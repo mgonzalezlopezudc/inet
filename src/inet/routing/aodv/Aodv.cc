@@ -479,6 +479,7 @@ void Aodv::eraseActiveSearch(const L3Address& target)
 
 void Aodv::releaseEligiblePackets()
 {
+    releaseOwnedPackets();
 }
 
 void Aodv::scheduleSearch(const L3Address& target)
@@ -918,8 +919,6 @@ void Aodv::handleRREP(const Ptr<Rrep>& rrep, const L3Address& sourceAddr)
                     createDefaultGatewayRoute();
                 updateGatewayRoute();
             }
-            if (hasOngoingRouteDiscovery(rrep->getDestAddr()))
-                completeRouteDiscovery(rrep->getDestAddr());
             return;
         }
 
@@ -1410,27 +1409,22 @@ void Aodv::handleCrashOperation(LifecycleOperation *operation)
     clearState();
 }
 
-void Aodv::clearState(bool)
+void Aodv::clearState(bool disposeQueued)
 {
     rerrCount = rreqCount = rreqId = sequenceNum = 0;
-    addressToRreqRetries.clear();
     for (auto& search : searches)
         cancelAndDelete(search.second.timer);
     searches.clear();
     readySearches.clear();
-    for (auto& elem : waitForRREPTimers)
-        cancelAndDelete(elem.second);
-
-    // FIXME Drop the queued datagrams.
-//    for (auto it = targetAddressToDelayedPackets.begin(); it != targetAddressToDelayedPackets.end(); it++)
-//       networkProtocol->dropQueuedDatagram(it->second);
-
-    targetAddressToDelayedPackets.clear();
-
-    waitForRREPTimers.clear();
+    auto queues = std::move(delayedPackets);
+    delayedPackets.clear();
+    queueOwners.clear();
+    if (disposeQueued)
+        for (const auto& fifo : queues)
+            for (auto packet : fifo.second)
+                networkProtocol->dropQueuedDatagram(packet);
     rreqsArrivalTime.clear();
-
-    if (useHelloMessages)
+    if (helloMsgTimer)
         cancelEvent(helloMsgTimer);
     if (expungeTimer)
         cancelEvent(expungeTimer);
@@ -1761,7 +1755,7 @@ void Aodv::sendRERRWhenNoRouteToForward(const L3Address& unreachableAddr)
 
 void Aodv::cancelRouteDiscovery(const L3Address& target)
 {
-    cancelLegacyRouteDiscovery(target);
+    cancelOwnedDiscovery(target);
 }
 
 void Aodv::cancelLegacyRouteDiscovery(const L3Address& destAddr)
@@ -1955,8 +1949,9 @@ void Aodv::updateGatewayRoute()
     AodvRouteData *defaultRouteData = check_and_cast<AodvRouteData *>(defaultGatewayRoute->getProtocolData());
 
     // Find route to gateway
-    IRoute *gatewayRoute = routingTable->findBestMatchingRoute(gatewayAddress);
-    if (gatewayRoute && gatewayRoute->getSource() == this) {
+    IRoute *gatewayRoute = findExactRoute(gatewayAddress);
+    expireRouteIfDue(gatewayRoute);
+    if (gatewayRoute && check_and_cast<AodvRouteData *>(gatewayRoute->getProtocolData())->isActive()) {
         AodvRouteData *gatewayRouteData = check_and_cast<AodvRouteData *>(gatewayRoute->getProtocolData());
 
         if (gatewayRouteData->isActive()) {
