@@ -11,11 +11,13 @@
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/Packet.h"
+#include "inet/common/packet/dissector/PacketDissector.h"
 #include "inet/common/stlutils.h"
 #include "inet/linklayer/common/InterfaceTag_m.h"
 #include "inet/networklayer/common/HopLimitTag_m.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/networklayer/common/NextHopAddressTag_m.h"
 #include "inet/networklayer/common/L3Tools.h"
 #include "inet/networklayer/ipv4/IcmpHeader.h"
 #include "inet/networklayer/ipv4/Ipv4Header_m.h"
@@ -34,6 +36,7 @@ namespace aodv {
 Define_Module(Aodv);
 
 const int KIND_DELAYEDSEND = 100;
+const int KIND_SEARCH = 101;
 
 void Aodv::initialize(int stage)
 {
@@ -305,6 +308,254 @@ INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram)
     }
 }
 
+// Inspect a copy because IP owns the datagram.
+bool Aodv::isControlPacket(const Packet *packet) const
+{
+    class UdpFinder : public PacketDissector::ChunkFinder {
+      public:
+        UdpFinder() : ChunkFinder(&Protocol::udp) {}
+        bool shouldDissectProtocolDataUnit(const Protocol *protocol) override { return protocol != &Protocol::udp; }
+    } finder;
+    std::unique_ptr<Packet> inspection(packet->dup());
+    try {
+        PacketDissector(ProtocolDissectorRegistry::getInstance(), finder).dissectPacket(inspection.get());
+        auto datagram = finder.getChunk();
+        if (!datagram)
+            return false;
+        auto udp = datagram->peek<UdpHeader>(Chunk::ForwardIterator(B(0)), B(8));
+        if (udp->getDestPort() != aodvUDPPort || udp->getSrcPort() != aodvUDPPort)
+            return false;
+        auto control = datagram->peek<AodvControlPacket>(Chunk::ForwardIterator(udp->getChunkLength()), b(-1), Chunk::PF_ALLOW_NULLPTR);
+        if (!control)
+            return true; // reserved control datagrams must never start a data search
+        auto type = control->getPacketType();
+        return usingIpv6 ? type >= RREQ_IPv6 && type <= RREPACK_IPv6 : type >= RREQ && type <= RREPACK;
+    }
+    catch (const cRuntimeError&) {
+        return false;
+    }
+}
+
+IRoute *Aodv::selectDataRoute(const L3Address& destination)
+{
+    if (defaultGatewayRoute)
+        updateGatewayRoute();
+    int blockedPrefix = -1;
+    // Both supported IP tables enumerate routes in their native lookup order.
+    for (int i = 0; i < routingTable->getNumRoutes(); i++) {
+        auto route = routingTable->getRoute(i);
+        if (!destination.matches(route->getDestinationAsGeneric(), route->getPrefixLength()))
+            continue;
+        auto iface = route->getInterface();
+        if (!iface || !iface->isUp())
+            continue;
+        if (route->getSource() != this) {
+            // A connected MANET subnet describes address scope, not reachability.
+            auto type = route->getSourceType();
+            if (iface == interface && (type == IRoute::IFACENETMASK ||
+                    type == IRoute::OWN_ADV_PREFIX || type == IRoute::ROUTER_ADVERTISEMENT))
+                continue;
+            return route;
+        }
+        expireRouteIfDue(route);
+        auto data = check_and_cast<AodvRouteData *>(route->getProtocolData());
+        if (!data->isActive()) {
+            if (data->hasValidDestNum())
+                blockedPrefix = std::max(blockedPrefix, route->getPrefixLength());
+            continue;
+        }
+        if (route->getPrefixLength() < blockedPrefix || route->getNextHopAsGeneric().isUnspecified())
+            continue;
+        return route;
+    }
+    return nullptr;
+}
+
+bool Aodv::prepareDataPacket(Packet *packet, IRoute *route)
+{
+    if (!route)
+        return false;
+    auto destination = getNetworkProtocolHeader(packet)->getDestinationAddress();
+    auto nextHop = route->getNextHopAsGeneric();
+    if (nextHop.isUnspecified())
+        nextHop = destination;
+    auto iface = packet->findTag<InterfaceReq>();
+    auto next = packet->findTag<NextHopAddressReq>();
+    if ((iface && iface->getInterfaceId() != -1 && iface->getInterfaceId() != route->getInterface()->getInterfaceId()) ||
+            (next && !next->getNextHopAddress().isUnspecified() && next->getNextHopAddress() != nextHop))
+        return false;
+    packet->addTagIfAbsent<InterfaceReq>()->setInterfaceId(route->getInterface()->getInterfaceId());
+    packet->addTagIfAbsent<NextHopAddressReq>()->setNextHopAddress(nextHop);
+    if (route->getSource() == this) {
+        auto data = check_and_cast<AodvRouteData *>(route->getProtocolData());
+        data->setLifeTime(std::max(data->getLifeTime(), simTime() + activeRouteTimeout));
+        updateValidRouteLifeTime(nextHop, simTime() + activeRouteTimeout);
+        if (route == defaultGatewayRoute)
+            updateValidRouteLifeTime(gatewayAddress, simTime() + activeRouteTimeout);
+        scheduleExpungeRoutes();
+    }
+    return true;
+}
+
+INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram, bool local)
+{
+    const auto& header = getNetworkProtocolHeader(datagram);
+    auto destination = header->getDestinationAddress();
+    if (destination.isBroadcast() || destination.isMulticast() || routingTable->isLocalAddress(destination) ||
+            isControlPacket(datagram))
+        return ACCEPT;
+
+    L3Address target = destination;
+    if (hasExternalGateway && isExternalAddress(destination)) {
+        if (gatewayAddress.isUnspecified())
+            gatewayAddress = L3AddressResolver().resolve(par("gatewayAddress"));
+        if (getSelfIPAddress() == gatewayAddress)
+            return ACCEPT;
+        if (!defaultGatewayRoute)
+            createDefaultGatewayRoute();
+        target = gatewayAddress;
+    }
+    releaseEligiblePackets(); // an older FIFO must not be overtaken by this arrival
+    if (auto route = selectDataRoute(destination))
+        return prepareDataPacket(datagram, route) ? ACCEPT : DROP;
+    if (!local) {
+        sendRERRWhenNoRouteToForward(destination);
+        return DROP;
+    }
+    delayOwnedDatagram(datagram);
+    queueOwners[destination] = target;
+    if (!hasOngoingRouteDiscovery(target)) {
+        auto retained = findExactRoute(target);
+        startRouteDiscovery(target, retained ? std::min(netDiameter, unsigned(retained->getMetric()) + ttlIncrement) : ttlStart);
+    }
+    return QUEUE;
+}
+
+void Aodv::delayOwnedDatagram(Packet *datagram)
+{
+    auto destination = getNetworkProtocolHeader(datagram)->getDestinationAddress();
+    delayedPackets[destination].push_back(datagram);
+}
+
+void Aodv::releaseOwnedPackets()
+{
+    std::vector<std::pair<L3Address, std::deque<Packet *>>> released;
+    for (auto it = delayedPackets.begin(); it != delayedPackets.end();) {
+        if (selectDataRoute(it->first)) {
+            released.emplace_back(it->first, std::move(it->second));
+            queueOwners.erase(it->first);
+            it = delayedPackets.erase(it);
+        }
+        else
+            ++it;
+    }
+    std::vector<L3Address> completed;
+    for (const auto& search : searches) {
+        bool ownsQueue = false;
+        for (const auto& owner : queueOwners)
+            ownsQueue |= owner.second == search.first;
+        if (!ownsQueue)
+            completed.push_back(search.first);
+    }
+    for (const auto& target : completed)
+        eraseSearch(target);
+    // Detach every owner before calling IP: reinjection may reenter this module.
+    for (const auto& fifo : released)
+        for (auto packet : fifo.second) {
+            if (operationalState == OPERATING && prepareDataPacket(packet, selectDataRoute(fifo.first)))
+                networkProtocol->reinjectQueuedDatagram(packet);
+            else
+                networkProtocol->dropQueuedDatagram(packet);
+        }
+}
+
+void Aodv::eraseActiveSearch(const L3Address& target)
+{
+    auto timer = waitForRREPTimers.find(target);
+    ASSERT(timer != waitForRREPTimers.end());
+    cancelAndDelete(timer->second);
+    waitForRREPTimers.erase(timer);
+}
+
+void Aodv::releaseEligiblePackets()
+{
+}
+
+void Aodv::scheduleSearch(const L3Address& target)
+{
+    auto& search = searches.at(target);
+    search.phase = SearchPhase::SEND_DELAY;
+    simtime_t jitter = *jitterPar;
+    if (jitter < SIMTIME_ZERO || jitter > maxJitter)
+        throw cRuntimeError("AODV jitter must be between zero and maxJitter");
+    scheduleAfter(jitter, search.timer);
+}
+
+void Aodv::refreshRateWindow()
+{
+    int64_t window = (simTime() - rateEpoch).inUnit(SIMTIME_S);
+    if (window > rateWindow) {
+        rateWindow = window;
+        rreqCount = rerrCount = 0;
+    }
+}
+
+void Aodv::handleSearchTimer(cMessage *timer)
+{
+    auto target = *static_cast<L3Address *>(timer->getContextPointer());
+    releaseEligiblePackets();
+    auto it = searches.find(target);
+    if (it == searches.end())
+        return;
+    auto& search = it->second;
+    if (search.phase == SearchPhase::WAIT_REPLY) {
+        if (search.ttl == netDiameter && search.networkAttempts >= rreqRetries + 1) {
+            cancelRouteDiscovery(target);
+            return;
+        }
+        search.ttl = search.ttl + ttlIncrement > ttlThreshold ? netDiameter : search.ttl + ttlIncrement;
+        scheduleSearch(target);
+    }
+    else {
+        search.phase = SearchPhase::READY;
+        readySearches.push_back(target);
+        drainReadySearches();
+    }
+}
+
+void Aodv::drainReadySearches()
+{
+    refreshRateWindow();
+    while (!readySearches.empty() && rreqCount < rreqRatelimit) {
+        auto target = readySearches.front();
+        readySearches.pop_front();
+        auto it = searches.find(target);
+        if (it == searches.end() || it->second.phase != SearchPhase::READY)
+            continue;
+        auto& search = it->second;
+        auto request = createRREQ(target); // IDs and sequence numbers belong to actual sends
+        rreqCount++;
+        simtime_t wait = 2 * nodeTraversalTime * (search.ttl + timeoutBuffer);
+        if (search.ttl == netDiameter) {
+            wait = netTraversalTime * std::pow(2.0, search.networkAttempts);
+            search.networkAttempts++;
+        }
+        search.phase = SearchPhase::WAIT_REPLY;
+        scheduleAfter(wait, search.timer);
+        sendAODVPacket(request, addressType->getBroadcastAddress(), search.ttl, 0);
+    }
+}
+
+void Aodv::eraseSearch(const L3Address& target)
+{
+    auto it = searches.find(target);
+    if (it != searches.end()) {
+        cancelAndDelete(it->second.timer);
+        searches.erase(it);
+    }
+    readySearches.erase(std::remove(readySearches.begin(), readySearches.end(), target), readySearches.end());
+}
+
 Aodv::Aodv()
 {
 }
@@ -316,11 +567,26 @@ bool Aodv::hasOngoingRouteDiscovery(const L3Address& target)
 
 void Aodv::startRouteDiscovery(const L3Address& target, unsigned timeToLive)
 {
+    startLegacyRouteDiscovery(target, timeToLive);
+}
+
+void Aodv::startLegacyRouteDiscovery(const L3Address& target, unsigned timeToLive)
+{
     EV_INFO << "Starting route discovery with originator " << getSelfIPAddress() << " and destination " << target << endl;
     ASSERT(!hasOngoingRouteDiscovery(target));
     auto rreq = createRREQ(target);
     addressToRreqRetries[target] = 0;
     sendRREQ(rreq, addressType->getBroadcastAddress(), timeToLive);
+}
+
+void Aodv::startScheduledRouteDiscovery(const L3Address& target, unsigned timeToLive)
+{
+    ASSERT(!hasOngoingRouteDiscovery(target));
+    auto& search = searches[target];
+    search.timer = new cMessage("aodv-search", KIND_SEARCH);
+    search.timer->setContextPointer(const_cast<L3Address *>(&searches.find(target)->first));
+    search.ttl = timeToLive ? std::min(timeToLive, netDiameter) : ttlStart;
+    scheduleSearch(target);
 }
 
 L3Address Aodv::getSelfIPAddress() const
@@ -617,62 +883,66 @@ const Ptr<Rrep> Aodv::createGratuitousRREP(const Ptr<Rreq>& rreq, IRoute *origin
 
 void Aodv::handleRREP(const Ptr<Rrep>& rrep, const L3Address& sourceAddr)
 {
-    if (rrep->getOriginatorAddr().isUnspecified()) {
-        if (rrep->getDestAddr() == sourceAddr)
-            handleHelloMessage(rrep);
-        return;
-    }
-
-    // RFC 3561 section 6.7. An aliased previous hop must not preempt reply selection.
-    if (sourceAddr != rrep->getDestAddr())
-        refreshNeighbor(sourceAddr);
-    IRoute *destRoute = findExactRoute(rrep->getDestAddr());
-    expireRouteIfDue(destRoute);
-    auto data = destRoute ? check_and_cast<AodvRouteData *>(destRoute->getProtocolData()) : nullptr;
-    uint32_t sequence = rrep->getDestSeqNum();
-    unsigned int hops = unsigned(rrep->getHopCount()) + 1;
-    bool accepted = rrep->getLifeTime() > SIMTIME_ZERO && hops <= 255 &&
-        (!data || !data->hasValidDestNum() || AodvSequence::isNewer(sequence, data->getDestSeqNum()) ||
-         (sequence == data->getDestSeqNum() && (!data->isActive() || hops < unsigned(destRoute->getMetric()))));
-    if (!accepted)
-        return;
-
-    rrep->setHopCount(hops);
-    if (destRoute)
-        updateRoutingTable(destRoute, sourceAddr, hops, true, sequence, true, simTime() + rrep->getLifeTime());
-    else
-        destRoute = createRoute(rrep->getDestAddr(), sourceAddr, hops, true, sequence, true,
-                simTime() + rrep->getLifeTime());
-    data = check_and_cast<AodvRouteData *>(destRoute->getProtocolData());
-
-    if (getSelfIPAddress() == rrep->getOriginatorAddr()) {
-        if (!gatewayAddress.isUnspecified() && rrep->getDestAddr() == gatewayAddress) {
-            if (!defaultGatewayRoute)
-                createDefaultGatewayRoute();
-            updateGatewayRoute();
+    auto process = [&]() {
+        if (rrep->getOriginatorAddr().isUnspecified()) {
+            if (rrep->getDestAddr() == sourceAddr)
+                handleHelloMessage(rrep);
+            return;
         }
-        if (hasOngoingRouteDiscovery(rrep->getDestAddr()))
-            completeRouteDiscovery(rrep->getDestAddr());
-        return;
-    }
 
-    auto reverse = findExactRoute(rrep->getOriginatorAddr());
-    expireRouteIfDue(reverse);
-    auto reverseData = reverse ? check_and_cast<AodvRouteData *>(reverse->getProtocolData()) : nullptr;
-    if (!reverseData || !reverseData->isActive())
-        return;
-    updateValidRouteLifeTime(rrep->getOriginatorAddr(), simTime() + activeRouteTimeout);
-    if (simTime() > rebootTime + deletePeriod || rebootTime == 0) {
-        if (rrep->getAckRequiredFlag()) {
-            sendRREPACK(createRREPACK(), sourceAddr);
-            rrep->setAckRequiredFlag(false);
+        // RFC 3561 section 6.7. An aliased previous hop must not preempt reply selection.
+        if (sourceAddr != rrep->getDestAddr())
+            refreshNeighbor(sourceAddr);
+        IRoute *destRoute = findExactRoute(rrep->getDestAddr());
+        expireRouteIfDue(destRoute);
+        auto data = destRoute ? check_and_cast<AodvRouteData *>(destRoute->getProtocolData()) : nullptr;
+        uint32_t sequence = rrep->getDestSeqNum();
+        unsigned int hops = unsigned(rrep->getHopCount()) + 1;
+        bool accepted = rrep->getLifeTime() > SIMTIME_ZERO && hops <= 255 &&
+            (!data || !data->hasValidDestNum() || AodvSequence::isNewer(sequence, data->getDestSeqNum()) ||
+             (sequence == data->getDestSeqNum() && (!data->isActive() || hops < unsigned(destRoute->getMetric()))));
+        if (!accepted)
+            return;
+
+        rrep->setHopCount(hops);
+        if (destRoute)
+            updateRoutingTable(destRoute, sourceAddr, hops, true, sequence, true, simTime() + rrep->getLifeTime());
+        else
+            destRoute = createRoute(rrep->getDestAddr(), sourceAddr, hops, true, sequence, true,
+                    simTime() + rrep->getLifeTime());
+        data = check_and_cast<AodvRouteData *>(destRoute->getProtocolData());
+
+        if (getSelfIPAddress() == rrep->getOriginatorAddr()) {
+            if (!gatewayAddress.isUnspecified() && rrep->getDestAddr() == gatewayAddress) {
+                if (!defaultGatewayRoute)
+                    createDefaultGatewayRoute();
+                updateGatewayRoute();
+            }
+            if (hasOngoingRouteDiscovery(rrep->getDestAddr()))
+                completeRouteDiscovery(rrep->getDestAddr());
+            return;
         }
-        auto nextHop = reverse->getNextHopAsGeneric();
-        data->addPrecursor(nextHop);
-        if (auto neighbor = findExactRoute(destRoute->getNextHopAsGeneric()))
-            check_and_cast<AodvRouteData *>(neighbor->getProtocolData())->addPrecursor(nextHop);
-        forwardRREP(rrep, nextHop, 100);
-    }
+
+        auto reverse = findExactRoute(rrep->getOriginatorAddr());
+        expireRouteIfDue(reverse);
+        auto reverseData = reverse ? check_and_cast<AodvRouteData *>(reverse->getProtocolData()) : nullptr;
+        if (!reverseData || !reverseData->isActive())
+            return;
+        updateValidRouteLifeTime(rrep->getOriginatorAddr(), simTime() + activeRouteTimeout);
+        if (simTime() > rebootTime + deletePeriod || rebootTime == 0) {
+            if (rrep->getAckRequiredFlag()) {
+                sendRREPACK(createRREPACK(), sourceAddr);
+                rrep->setAckRequiredFlag(false);
+            }
+            auto nextHop = reverse->getNextHopAsGeneric();
+            data->addPrecursor(nextHop);
+            if (auto neighbor = findExactRoute(destRoute->getNextHopAsGeneric()))
+                check_and_cast<AodvRouteData *>(neighbor->getProtocolData())->addPrecursor(nextHop);
+            forwardRREP(rrep, nextHop, 100);
+        }
+    };
+    process();
+    releaseEligiblePackets();
 }
 
 IRoute *Aodv::findExactRoute(const L3Address& destination) const
@@ -791,74 +1061,78 @@ void Aodv::socketClosed(UdpSocket *socket)
 
 void Aodv::handleRREQ(const Ptr<Rreq>& rreq, const L3Address& sourceAddr, unsigned int timeToLive)
 {
-    if (containsKey(blacklist, sourceAddr))
-        return;
-    // RFC 3561 sections 6.2 and 6.5. Only the originator transition owns an aliased record.
-    if (sourceAddr != rreq->getOriginatorAddr())
-        refreshNeighbor(sourceAddr);
-    if (rreq->getOriginatorAddr() == getSelfIPAddress())
-        return;
-    RreqIdentifier identifier(rreq->getOriginatorAddr(), rreq->getRreqId());
-    auto previous = rreqsArrivalTime.find(identifier);
-    if (previous != rreqsArrivalTime.end() && simTime() - previous->second <= pathDiscoveryTime)
-        return;
-    rreqsArrivalTime[identifier] = simTime();
-    unsigned int hops = unsigned(rreq->getHopCount()) + 1;
-    if (hops > 255)
-        return;
-    rreq->setHopCount(hops);
-    IRoute *reverse = findExactRoute(rreq->getOriginatorAddr());
-    expireRouteIfDue(reverse);
-    auto reverseData = reverse ? check_and_cast<AodvRouteData *>(reverse->getProtocolData()) : nullptr;
-    uint32_t sequence = rreq->getOriginatorSeqNum();
-    simtime_t lifetime = std::max(simTime(), simTime() + 2 * netTraversalTime - 2 * hops * nodeTraversalTime);
-    if (reverseData)
-        lifetime = std::max(lifetime, reverseData->getLifeTime());
-    if (!reverse)
-        reverse = createRoute(rreq->getOriginatorAddr(), sourceAddr, hops, true, sequence, true, lifetime);
-    else if (!reverseData->hasValidDestNum() || AodvSequence::isNewer(sequence, reverseData->getDestSeqNum()) ||
-            (sequence == reverseData->getDestSeqNum() && hops < unsigned(reverse->getMetric())))
-        updateRoutingTable(reverse, sourceAddr, hops, true, sequence, true, lifetime);
+    auto process = [&]() {
+        if (containsKey(blacklist, sourceAddr))
+            return;
+        // RFC 3561 sections 6.2 and 6.5. Only the originator transition owns an aliased record.
+        if (sourceAddr != rreq->getOriginatorAddr())
+            refreshNeighbor(sourceAddr);
+        if (rreq->getOriginatorAddr() == getSelfIPAddress())
+            return;
+        RreqIdentifier identifier(rreq->getOriginatorAddr(), rreq->getRreqId());
+        auto previous = rreqsArrivalTime.find(identifier);
+        if (previous != rreqsArrivalTime.end() && simTime() - previous->second <= pathDiscoveryTime)
+            return;
+        rreqsArrivalTime[identifier] = simTime();
+        unsigned int hops = unsigned(rreq->getHopCount()) + 1;
+        if (hops > 255)
+            return;
+        rreq->setHopCount(hops);
+        IRoute *reverse = findExactRoute(rreq->getOriginatorAddr());
+        expireRouteIfDue(reverse);
+        auto reverseData = reverse ? check_and_cast<AodvRouteData *>(reverse->getProtocolData()) : nullptr;
+        uint32_t sequence = rreq->getOriginatorSeqNum();
+        simtime_t lifetime = std::max(simTime(), simTime() + 2 * netTraversalTime - 2 * hops * nodeTraversalTime);
+        if (reverseData)
+            lifetime = std::max(lifetime, reverseData->getLifeTime());
+        if (!reverse)
+            reverse = createRoute(rreq->getOriginatorAddr(), sourceAddr, hops, true, sequence, true, lifetime);
+        else if (!reverseData->hasValidDestNum() || AodvSequence::isNewer(sequence, reverseData->getDestSeqNum()) ||
+                (sequence == reverseData->getDestSeqNum() && hops < unsigned(reverse->getMetric())))
+            updateRoutingTable(reverse, sourceAddr, hops, true, sequence, true, lifetime);
 
-    // RFC 3561 section 6.5. Lifetime refresh is independent of path selection.
-    reverseData = check_and_cast<AodvRouteData *>(reverse->getProtocolData());
-    reverseData->setLifeTime(std::max(reverseData->getLifeTime(), lifetime));
-    scheduleExpungeRoutes();
+        // RFC 3561 section 6.5. Lifetime refresh is independent of path selection.
+        reverseData = check_and_cast<AodvRouteData *>(reverse->getProtocolData());
+        reverseData->setLifeTime(std::max(reverseData->getLifeTime(), lifetime));
+        scheduleExpungeRoutes();
 
-    auto destination = findExactRoute(rreq->getDestAddr());
-    expireRouteIfDue(destination);
-    auto destinationData = destination ? check_and_cast<AodvRouteData *>(destination->getProtocolData()) : nullptr;
-    if (rreq->getDestAddr() == getSelfIPAddress()) {
-        sendRREP(createRREP(rreq, destination, reverse, sourceAddr), rreq->getOriginatorAddr(), 255);
-        return;
-    }
-    bool known = destinationData && destinationData->hasValidDestNum();
-    bool fresh = known && (rreq->getUnknownSeqNumFlag() ||
-        AodvSequence::isAtLeast(destinationData->getDestSeqNum(), rreq->getDestSeqNum()));
-    if (fresh && destinationData->isActive() && !rreq->getDestOnlyFlag() &&
-            !destination->getNextHopAsGeneric().isUnspecified() && destination->getNextHopAsGeneric() != sourceAddr)
-    {
-        auto reply = createRREP(rreq, destination, reverse, sourceAddr);
-        if (reply) {
-            sendRREP(reply, rreq->getOriginatorAddr(), 255);
-            if (rreq->getGratuitousRREPFlag()) {
-                auto gratuitousReply = createGratuitousRREP(rreq, reverse);
-                if (gratuitousReply)
-                    sendGRREP(gratuitousReply, rreq->getDestAddr(), 100);
-            }
+        auto destination = findExactRoute(rreq->getDestAddr());
+        expireRouteIfDue(destination);
+        auto destinationData = destination ? check_and_cast<AodvRouteData *>(destination->getProtocolData()) : nullptr;
+        if (rreq->getDestAddr() == getSelfIPAddress()) {
+            sendRREP(createRREP(rreq, destination, reverse, sourceAddr), rreq->getOriginatorAddr(), 255);
             return;
         }
-    }
-    if (timeToLive > 0 && (simTime() > rebootTime + deletePeriod || rebootTime == 0)) {
-        // RFC 3561 section 6.5. Unknown placeholders are not serial operands.
-        if (known) {
-            if (rreq->getUnknownSeqNumFlag() ||
-                    AodvSequence::isNewer(destinationData->getDestSeqNum(), rreq->getDestSeqNum()))
-                rreq->setDestSeqNum(destinationData->getDestSeqNum());
-            rreq->setUnknownSeqNumFlag(false);
+        bool known = destinationData && destinationData->hasValidDestNum();
+        bool fresh = known && (rreq->getUnknownSeqNumFlag() ||
+            AodvSequence::isAtLeast(destinationData->getDestSeqNum(), rreq->getDestSeqNum()));
+        if (fresh && destinationData->isActive() && !rreq->getDestOnlyFlag() &&
+                !destination->getNextHopAsGeneric().isUnspecified() && destination->getNextHopAsGeneric() != sourceAddr)
+        {
+            auto reply = createRREP(rreq, destination, reverse, sourceAddr);
+            if (reply) {
+                sendRREP(reply, rreq->getOriginatorAddr(), 255);
+                if (rreq->getGratuitousRREPFlag()) {
+                    auto gratuitousReply = createGratuitousRREP(rreq, reverse);
+                    if (gratuitousReply)
+                        sendGRREP(gratuitousReply, rreq->getDestAddr(), 100);
+                }
+                return;
+            }
         }
-        forwardRREQ(rreq, timeToLive);
-    }
+        if (timeToLive > 0 && (simTime() > rebootTime + deletePeriod || rebootTime == 0)) {
+            // RFC 3561 section 6.5. Unknown placeholders are not serial operands.
+            if (known) {
+                if (rreq->getUnknownSeqNumFlag() ||
+                        AodvSequence::isNewer(destinationData->getDestSeqNum(), rreq->getDestSeqNum()))
+                    rreq->setDestSeqNum(destinationData->getDestSeqNum());
+                rreq->setUnknownSeqNumFlag(false);
+            }
+            forwardRREQ(rreq, timeToLive);
+        }
+    };
+    process();
+    releaseEligiblePackets();
 }
 
 IRoute *Aodv::createRoute(const L3Address& destAddr, const L3Address& nextHop,
@@ -1129,10 +1403,14 @@ void Aodv::handleCrashOperation(LifecycleOperation *operation)
     clearState();
 }
 
-void Aodv::clearState()
+void Aodv::clearState(bool)
 {
     rerrCount = rreqCount = rreqId = sequenceNum = 0;
     addressToRreqRetries.clear();
+    for (auto& search : searches)
+        cancelAndDelete(search.second.timer);
+    searches.clear();
+    readySearches.clear();
     for (auto& elem : waitForRREPTimers)
         cancelAndDelete(elem.second);
 
@@ -1216,11 +1494,7 @@ void Aodv::completeRouteDiscovery(const L3Address& target)
     // clear the multimap
     targetAddressToDelayedPackets.erase(lt, ut);
 
-    // we have a route for the destination, thus we must cancel the WaitForRREPTimer events
-    auto waitRREPIter = waitForRREPTimers.find(target);
-    ASSERT(waitRREPIter != waitForRREPTimers.end());
-    cancelAndDelete(waitRREPIter->second);
-    waitForRREPTimers.erase(waitRREPIter);
+    eraseActiveSearch(target);
 }
 
 void Aodv::sendGRREP(const Ptr<Rrep>& grrep, const L3Address& destAddr, unsigned int timeToLive)
@@ -1309,6 +1583,7 @@ void Aodv::handleHelloMessage(const Ptr<Rrep>& helloMessage)
         updateRoutingTable(route, sender, 1, true, sequence, true, lifetime);
     else
         createRoute(sender, sender, 1, true, sequence, true, lifetime);
+    releaseEligiblePackets();
 }
 
 void Aodv::expungeRoutes()
@@ -1331,7 +1606,7 @@ void Aodv::expungeRoutes()
                 else {
                     // Any routing table entry waiting for a RREP SHOULD NOT be expunged
                     // before (current_time + 2 * NET_TRAVERSAL_TIME).
-                    if (hasOngoingRouteDiscovery(route->getDestinationAsGeneric())) {
+                    if (hasOngoingRouteDiscovery(route->getDestinationAsGeneric()) || queueOwners.count(route->getDestinationAsGeneric())) {
                         EV_DETAIL << "Route to " << route->getDestinationAsGeneric() << " expired and is inactive, but we are waiting for a RREP to this destination, so we extend its lifetime with 2 * NET_TRAVERSAL_TIME" << endl;
                         routeData->setLifeTime(simTime() + 2 * netTraversalTime);
                     }
@@ -1477,7 +1752,12 @@ void Aodv::sendRERRWhenNoRouteToForward(const L3Address& unreachableAddr)
     sendAODVPacket(rerr, addressType->getBroadcastAddress(), 1, *jitterPar); // TODO unicast if there exists a route to the source
 }
 
-void Aodv::cancelRouteDiscovery(const L3Address& destAddr)
+void Aodv::cancelRouteDiscovery(const L3Address& target)
+{
+    cancelLegacyRouteDiscovery(target);
+}
+
+void Aodv::cancelLegacyRouteDiscovery(const L3Address& destAddr)
 {
     ASSERT(hasOngoingRouteDiscovery(destAddr));
     auto lt = targetAddressToDelayedPackets.lower_bound(destAddr);
@@ -1487,10 +1767,27 @@ void Aodv::cancelRouteDiscovery(const L3Address& destAddr)
 
     targetAddressToDelayedPackets.erase(lt, ut);
 
-    auto waitRREPIter = waitForRREPTimers.find(destAddr);
-    ASSERT(waitRREPIter != waitForRREPTimers.end());
-    cancelAndDelete(waitRREPIter->second);
-    waitForRREPTimers.erase(waitRREPIter);
+    eraseActiveSearch(destAddr);
+}
+
+void Aodv::cancelOwnedDiscovery(const L3Address& target)
+{
+    std::vector<Packet *> dropped;
+    for (auto it = queueOwners.begin(); it != queueOwners.end();) {
+        if (it->second == target) {
+            auto queue = delayedPackets.find(it->first);
+            if (queue != delayedPackets.end()) {
+                dropped.insert(dropped.end(), queue->second.begin(), queue->second.end());
+                delayedPackets.erase(queue);
+            }
+            it = queueOwners.erase(it);
+        }
+        else
+            ++it;
+    }
+    eraseSearch(target);
+    for (auto packet : dropped)
+        networkProtocol->dropQueuedDatagram(packet);
 }
 
 bool Aodv::updateValidRouteLifeTime(const L3Address& destAddr, simtime_t lifetime)
@@ -1676,7 +1973,7 @@ void Aodv::updateGatewayRoute()
 
 Aodv::~Aodv()
 {
-    clearState();
+    clearState(false);
     delete helloMsgTimer;
     delete expungeTimer;
     delete counterTimer;
