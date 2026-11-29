@@ -69,6 +69,7 @@ void Aodv::initialize(int stage)
         ttlIncrement = par("ttlIncrement");
         ttlThreshold = par("ttlThreshold");
         localAddTTL = par("localAddTTL");
+        maxJitter = par("maxJitter");
         jitterPar = &par("jitter");
         periodicJitter = &par("periodicJitter");
         hasExternalGateway = !par("gatewayAddress").stdstringValue().empty();
@@ -116,15 +117,17 @@ void Aodv::initialize(int stage)
 void Aodv::handleMessageWhenUp(cMessage *msg)
 {
     if (msg->isSelfMessage()) {
-        if (auto waitForRrep = dynamic_cast<WaitForRrep *>(msg))
-            handleWaitForRREP(waitForRrep);
+        if (msg->getKind() == KIND_SEARCH)
+            handleSearchTimer(msg);
         else if (msg == helloMsgTimer)
             sendHelloMessagesIfNeeded();
         else if (msg == expungeTimer)
             expungeRoutes();
         else if (msg == counterTimer) {
-            rreqCount = rerrCount = 0;
-            scheduleAfter(1, counterTimer);
+            refreshRateWindow();
+            releaseEligiblePackets();
+            drainReadySearches();
+            scheduleAt(rateEpoch + SimTime(rateWindow + 1), counterTimer);
         }
         else if (msg == rrepAckTimer)
             handleRREPACKTimer();
@@ -471,10 +474,7 @@ void Aodv::releaseOwnedPackets()
 
 void Aodv::eraseActiveSearch(const L3Address& target)
 {
-    auto timer = waitForRREPTimers.find(target);
-    ASSERT(timer != waitForRREPTimers.end());
-    cancelAndDelete(timer->second);
-    waitForRREPTimers.erase(timer);
+    eraseSearch(target);
 }
 
 void Aodv::releaseEligiblePackets()
@@ -562,12 +562,12 @@ Aodv::Aodv()
 
 bool Aodv::hasOngoingRouteDiscovery(const L3Address& target)
 {
-    return containsKey(waitForRREPTimers, target);
+    return searches.find(target) != searches.end();
 }
 
 void Aodv::startRouteDiscovery(const L3Address& target, unsigned timeToLive)
 {
-    startLegacyRouteDiscovery(target, timeToLive);
+    startScheduledRouteDiscovery(target, timeToLive);
 }
 
 void Aodv::startLegacyRouteDiscovery(const L3Address& target, unsigned timeToLive)
@@ -1273,6 +1273,7 @@ void Aodv::handleLinkBreakSendRERR(const L3Address& unreachableAddr)
     // TTL == 1) with the unreachable destinations, and their corresponding
     // destination sequence numbers, included in the packet.
 
+    refreshRateWindow();
     if (rerrCount >= rerrRatelimit) {
         EV_WARN << "A node should not generate more than RERR_RATELIMIT RERR messages per second. Canceling sending RERR" << endl;
         return;
@@ -1379,6 +1380,8 @@ void Aodv::handleStartOperation(LifecycleOperation *operation)
     usingIpv6 = (getSelfIPAddress().getType() == L3Address::IPv6);
 
     rebootTime = simTime();
+    rateEpoch = simTime();
+    rateWindow = 0;
 
     socket.setOutputGate(gate("socketOut"));
     socket.setCallback(this);
