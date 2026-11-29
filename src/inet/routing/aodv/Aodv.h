@@ -120,9 +120,6 @@ class INET_API Aodv : public RoutingProtocolBase, public NetfilterBase::HookBase
         unsigned int networkAttempts = 0;
     };
     std::map<L3Address, Search> searches;
-    std::map<L3Address, WaitForRrep *> waitForRREPTimers;
-    std::map<L3Address, unsigned int> addressToRreqRetries;
-    std::multimap<L3Address, Packet *> targetAddressToDelayedPackets;
     std::deque<L3Address> readySearches;
     simtime_t rateEpoch;
     int64_t rateWindow = 0;
@@ -172,17 +169,6 @@ class INET_API Aodv : public RoutingProtocolBase, public NetfilterBase::HookBase
     void drainReadySearches();
     void refreshRateWindow();
     void eraseSearch(const L3Address& target);
-    void eraseActiveSearch(const L3Address& target);
-    void startLegacyRouteDiscovery(const L3Address& target, unsigned int timeToLive);
-    void startScheduledRouteDiscovery(const L3Address& target, unsigned int timeToLive);
-    void sendRREQ(const Ptr<Rreq>& rreq, const L3Address& destAddr, unsigned int timeToLive);
-    void handleWaitForRREP(WaitForRrep *timer);
-    void completeRouteDiscovery(const L3Address& target);
-    void cancelLegacyRouteDiscovery(const L3Address& target);
-    void cancelOwnedDiscovery(const L3Address& target);
-    void releaseOwnedPackets();
-    void delayOwnedDatagram(Packet *packet);
-    Result ensureRouteForDatagram(Packet *datagram);
     static simtime_t quantizeAdvertisementLifetime(simtime_t duration);
 
   protected:

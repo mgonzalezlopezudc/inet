@@ -212,106 +212,8 @@ void Aodv::processPacket(Packet *packet)
     }
 }
 
-INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram)
-{
-    const auto& networkHeader = getNetworkProtocolHeader(datagram);
-    const L3Address& destAddr = networkHeader->getDestinationAddress();
-    const L3Address& sourceAddr = networkHeader->getSourceAddress();
-
-    if (destAddr.isBroadcast() || destAddr.isMulticast() || routingTable->isLocalAddress(destAddr) || isControlPacket(datagram))
-        return ACCEPT;
-
-    // Check if this is an external address
-    if (hasExternalGateway && isExternalAddress(destAddr)) {
-        EV_INFO << "External address detected: " << destAddr << ", routing via gateway" << endl;
-
-        // Resolve gateway address on first use
-        if (gatewayAddress.isUnspecified()) {
-            gatewayAddress = L3AddressResolver().resolve(par("gatewayAddress"));
-            EV_INFO << "Gateway address resolved: " << gatewayAddress << endl;
-        }
-
-        // if we are the gateway and the address is external, no AODV routing is needed
-        // as the packet is routed to the external interface immediately.
-        if (getSelfIPAddress() == gatewayAddress) {
-            EV_INFO << "Packet routed to the external network" << endl;
-            return ACCEPT;
-        }
-
-        // Lazy initialization of gateway route
-        if (!defaultGatewayRoute)
-            createDefaultGatewayRoute();
-
-        // Update gateway route status
-        updateGatewayRoute();
-
-        // Check if default route is active
-        AodvRouteData *defaultRouteData = check_and_cast<AodvRouteData *>(defaultGatewayRoute->getProtocolData());
-        if (defaultRouteData->isActive()) {
-            EV_INFO << "Using active default route for external traffic" << endl;
-            return ACCEPT;
-        }
-
-        // No active route to gateway, start discovery
-        EV_INFO << "Starting route discovery to gateway: " << gatewayAddress << endl;
-        delayDatagram(datagram);
-
-        if (!hasOngoingRouteDiscovery(gatewayAddress)) {
-            startRouteDiscovery(gatewayAddress);
-        }
-
-        return QUEUE;
-    }
-
-    // Normal AODV logic for internal addresses
-    else {
-        EV_INFO << "Finding route for source " << sourceAddr << " with destination " << destAddr << endl;
-        IRoute *route = routingTable->findBestMatchingRoute(destAddr);
-        AodvRouteData *routeData = route ? dynamic_cast<AodvRouteData *>(route->getProtocolData()) : nullptr;
-        bool isActive = routeData && routeData->isActive();
-
-        if (isActive && !route->getNextHopAsGeneric().isUnspecified()) {
-            EV_INFO << "Active route found: " << route << endl;
-
-            // Each time a route is used to forward a data packet, its Active Route
-            // Lifetime field of the source, destination and the next hop on the
-            // path to the destination is updated to be no less than the current
-            // time plus ACTIVE_ROUTE_TIMEOUT.
-
-            updateValidRouteLifeTime(destAddr, simTime() + activeRouteTimeout);
-            updateValidRouteLifeTime(route->getNextHopAsGeneric(), simTime() + activeRouteTimeout);
-
-            return ACCEPT;
-        }
-        else {
-            bool isInactive = routeData && !routeData->isActive();
-            // A node disseminates a RREQ when it determines that it needs a route
-            // to a destination and does not have one available.  This can happen if
-            // the destination is previously unknown to the node, or if a previously
-            // valid route to the destination expires or is marked as invalid.
-
-            EV_INFO << (isInactive ? "Inactive" : "Missing") << " route for destination " << destAddr << endl;
-
-            delayDatagram(datagram);
-
-            if (!hasOngoingRouteDiscovery(destAddr)) {
-                // When a new route to the same destination is required at a later time
-                // (e.g., upon route loss), the TTL in the RREQ IP header is initially
-                // set to the Hop Count plus TTL_INCREMENT.
-                if (isInactive)
-                    startRouteDiscovery(destAddr, route->getMetric() + ttlIncrement);
-                else
-                    startRouteDiscovery(destAddr);
-            }
-            else
-                EV_DETAIL << "Route discovery is in progress, originator " << getSelfIPAddress() << " target " << destAddr << endl;
-
-            return QUEUE;
-        }
-    }
-}
-
-// Inspect a copy because IP owns the datagram.
+// Dissect an inspection copy: IP owns the original, including while queued.
+// Stopping at UDP supports a configured AODV port without changing global demux.
 bool Aodv::isControlPacket(const Packet *packet) const
 {
     class UdpFinder : public PacketDissector::ChunkFinder {
@@ -425,7 +327,7 @@ INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram, bool lo
         sendRERRWhenNoRouteToForward(destination);
         return DROP;
     }
-    delayOwnedDatagram(datagram);
+    delayDatagram(datagram);
     queueOwners[destination] = target;
     if (!hasOngoingRouteDiscovery(target)) {
         auto retained = findExactRoute(target);
@@ -434,52 +336,23 @@ INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram, bool lo
     return QUEUE;
 }
 
-void Aodv::delayOwnedDatagram(Packet *datagram)
+Aodv::Aodv()
 {
-    auto destination = getNetworkProtocolHeader(datagram)->getDestinationAddress();
-    delayedPackets[destination].push_back(datagram);
 }
 
-void Aodv::releaseOwnedPackets()
+bool Aodv::hasOngoingRouteDiscovery(const L3Address& target)
 {
-    std::vector<std::pair<L3Address, std::deque<Packet *>>> released;
-    for (auto it = delayedPackets.begin(); it != delayedPackets.end();) {
-        if (selectDataRoute(it->first)) {
-            released.emplace_back(it->first, std::move(it->second));
-            queueOwners.erase(it->first);
-            it = delayedPackets.erase(it);
-        }
-        else
-            ++it;
-    }
-    std::vector<L3Address> completed;
-    for (const auto& search : searches) {
-        bool ownsQueue = false;
-        for (const auto& owner : queueOwners)
-            ownsQueue |= owner.second == search.first;
-        if (!ownsQueue)
-            completed.push_back(search.first);
-    }
-    for (const auto& target : completed)
-        eraseSearch(target);
-    // Detach every owner before calling IP: reinjection may reenter this module.
-    for (const auto& fifo : released)
-        for (auto packet : fifo.second) {
-            if (operationalState == OPERATING && prepareDataPacket(packet, selectDataRoute(fifo.first)))
-                networkProtocol->reinjectQueuedDatagram(packet);
-            else
-                networkProtocol->dropQueuedDatagram(packet);
-        }
+    return searches.find(target) != searches.end();
 }
 
-void Aodv::eraseActiveSearch(const L3Address& target)
+void Aodv::startRouteDiscovery(const L3Address& target, unsigned timeToLive)
 {
-    eraseSearch(target);
-}
-
-void Aodv::releaseEligiblePackets()
-{
-    releaseOwnedPackets();
+    ASSERT(!hasOngoingRouteDiscovery(target));
+    auto& search = searches[target];
+    search.timer = new cMessage("aodv-search", KIND_SEARCH);
+    search.timer->setContextPointer(const_cast<L3Address *>(&searches.find(target)->first));
+    search.ttl = timeToLive ? std::min(timeToLive, netDiameter) : ttlStart;
+    scheduleSearch(target);
 }
 
 void Aodv::scheduleSearch(const L3Address& target)
@@ -557,37 +430,36 @@ void Aodv::eraseSearch(const L3Address& target)
     readySearches.erase(std::remove(readySearches.begin(), readySearches.end(), target), readySearches.end());
 }
 
-Aodv::Aodv()
+void Aodv::releaseEligiblePackets()
 {
-}
-
-bool Aodv::hasOngoingRouteDiscovery(const L3Address& target)
-{
-    return searches.find(target) != searches.end();
-}
-
-void Aodv::startRouteDiscovery(const L3Address& target, unsigned timeToLive)
-{
-    startScheduledRouteDiscovery(target, timeToLive);
-}
-
-void Aodv::startLegacyRouteDiscovery(const L3Address& target, unsigned timeToLive)
-{
-    EV_INFO << "Starting route discovery with originator " << getSelfIPAddress() << " and destination " << target << endl;
-    ASSERT(!hasOngoingRouteDiscovery(target));
-    auto rreq = createRREQ(target);
-    addressToRreqRetries[target] = 0;
-    sendRREQ(rreq, addressType->getBroadcastAddress(), timeToLive);
-}
-
-void Aodv::startScheduledRouteDiscovery(const L3Address& target, unsigned timeToLive)
-{
-    ASSERT(!hasOngoingRouteDiscovery(target));
-    auto& search = searches[target];
-    search.timer = new cMessage("aodv-search", KIND_SEARCH);
-    search.timer->setContextPointer(const_cast<L3Address *>(&searches.find(target)->first));
-    search.ttl = timeToLive ? std::min(timeToLive, netDiameter) : ttlStart;
-    scheduleSearch(target);
+    std::vector<std::pair<L3Address, std::deque<Packet *>>> released;
+    for (auto it = delayedPackets.begin(); it != delayedPackets.end();) {
+        if (selectDataRoute(it->first)) {
+            released.emplace_back(it->first, std::move(it->second));
+            queueOwners.erase(it->first);
+            it = delayedPackets.erase(it);
+        }
+        else
+            ++it;
+    }
+    std::vector<L3Address> completed;
+    for (const auto& search : searches) {
+        bool ownsQueue = false;
+        for (const auto& owner : queueOwners)
+            ownsQueue |= owner.second == search.first;
+        if (!ownsQueue)
+            completed.push_back(search.first);
+    }
+    for (const auto& target : completed)
+        eraseSearch(target);
+    // Detach every owner before calling IP: reinjection may reenter this module.
+    for (const auto& fifo : released)
+        for (auto packet : fifo.second) {
+            if (operationalState == OPERATING && prepareDataPacket(packet, selectDataRoute(fifo.first)))
+                networkProtocol->reinjectQueuedDatagram(packet);
+            else
+                networkProtocol->dropQueuedDatagram(packet);
+        }
 }
 
 L3Address Aodv::getSelfIPAddress() const
@@ -597,81 +469,8 @@ L3Address Aodv::getSelfIPAddress() const
 
 void Aodv::delayDatagram(Packet *datagram)
 {
-    const auto& networkHeader = getNetworkProtocolHeader(datagram);
-    EV_DETAIL << "Queuing datagram, source " << networkHeader->getSourceAddress() << ", destination " << networkHeader->getDestinationAddress() << endl;
-    const L3Address& target = networkHeader->getDestinationAddress();
-    targetAddressToDelayedPackets.insert(std::pair<L3Address, Packet *>(target, datagram));
-}
-
-void Aodv::sendRREQ(const Ptr<Rreq>& rreq, const L3Address& destAddr, unsigned int timeToLive)
-{
-    // In an expanding ring search, the originating node initially uses a TTL =
-    // TTL_START in the RREQ packet IP header and sets the timeout for
-    // receiving a RREP to RING_TRAVERSAL_TIME milliseconds.
-    // RING_TRAVERSAL_TIME is calculated as described in section 10.  The
-    // TTL_VALUE used in calculating RING_TRAVERSAL_TIME is set equal to the
-    // value of the TTL field in the IP header.  If the RREQ times out
-    // without a corresponding RREP, the originator broadcasts the RREQ
-    // again with the TTL incremented by TTL_INCREMENT.  This continues
-    // until the TTL set in the RREQ reaches TTL_THRESHOLD, beyond which a
-    // TTL = NET_DIAMETER is used for each attempt.
-
-    if (rreqCount >= rreqRatelimit) {
-        EV_WARN << "A node should not originate more than RREQ_RATELIMIT RREQ messages per second. Canceling sending RREQ" << endl;
-        return;
-    }
-
-    auto rrepTimer = waitForRREPTimers.find(rreq->getDestAddr());
-    WaitForRrep *rrepTimerMsg = nullptr;
-    if (rrepTimer != waitForRREPTimers.end()) {
-        rrepTimerMsg = rrepTimer->second;
-        unsigned int lastTTL = rrepTimerMsg->getLastTTL();
-        rrepTimerMsg->setDestAddr(rreq->getDestAddr());
-
-        // The Hop Count stored in an invalid routing table entry indicates the
-        // last known hop count to that destination in the routing table.  When
-        // a new route to the same destination is required at a later time
-        // (e.g., upon route loss), the TTL in the RREQ IP header is initially
-        // set to the Hop Count plus TTL_INCREMENT.  Thereafter, following each
-        // timeout the TTL is incremented by TTL_INCREMENT until TTL =
-        // TTL_THRESHOLD is reached.  Beyond this TTL = NET_DIAMETER is used.
-        // Once TTL = NET_DIAMETER, the timeout for waiting for the RREP is set
-        // to NET_TRAVERSAL_TIME, as specified in section 6.3.
-
-        if (timeToLive != 0) {
-            rrepTimerMsg->setLastTTL(timeToLive);
-            rrepTimerMsg->setFromInvalidEntry(true);
-            cancelEvent(rrepTimerMsg);
-        }
-        else if (lastTTL + ttlIncrement < ttlThreshold) {
-            ASSERT(!rrepTimerMsg->isScheduled());
-            timeToLive = lastTTL + ttlIncrement;
-            rrepTimerMsg->setLastTTL(lastTTL + ttlIncrement);
-        }
-        else {
-            ASSERT(!rrepTimerMsg->isScheduled());
-            timeToLive = netDiameter;
-            rrepTimerMsg->setLastTTL(netDiameter);
-        }
-    }
-    else {
-        rrepTimerMsg = new WaitForRrep();
-        waitForRREPTimers[rreq->getDestAddr()] = rrepTimerMsg;
-        ASSERT(hasOngoingRouteDiscovery(rreq->getDestAddr()));
-
-        timeToLive = ttlStart;
-        rrepTimerMsg->setLastTTL(ttlStart);
-        rrepTimerMsg->setFromInvalidEntry(false);
-        rrepTimerMsg->setDestAddr(rreq->getDestAddr());
-    }
-
-    // Each time, the timeout for receiving a RREP is RING_TRAVERSAL_TIME.
-    simtime_t ringTraversalTime = 2.0 * nodeTraversalTime * (timeToLive + timeoutBuffer);
-    scheduleAfter(ringTraversalTime, rrepTimerMsg);
-
-    EV_INFO << "Sending a Route Request with target " << rreq->getDestAddr() << " and TTL= " << timeToLive << endl;
-    sendAODVPacket(rreq, destAddr, timeToLive, *jitterPar);
-    rreqCount++;
+    auto destination = getNetworkProtocolHeader(datagram)->getDestinationAddress();
+    delayedPackets[destination].push_back(datagram);
 }
 
 void Aodv::sendRREP(const Ptr<Rrep>& rrep, const L3Address& destAddr, unsigned int timeToLive)
@@ -1437,28 +1236,6 @@ void Aodv::clearState(bool disposeQueued)
     defaultGatewayRoute = nullptr;
 }
 
-void Aodv::handleWaitForRREP(WaitForRrep *rrepTimer)
-{
-    EV_INFO << "We didn't get any Route Reply within RREP timeout" << endl;
-    L3Address destAddr = rrepTimer->getDestAddr();
-
-    ASSERT(containsKey(addressToRreqRetries, destAddr));
-    if (addressToRreqRetries[destAddr] == rreqRetries) {
-        cancelRouteDiscovery(destAddr);
-        EV_WARN << "Re-discovery attempts for node " << destAddr << " reached RREQ_RETRIES= " << rreqRetries << " limit. Stop sending RREQ." << endl;
-        return;
-    }
-
-    auto rreq = createRREQ(destAddr);
-
-    // the node MAY try again to discover a route by broadcasting another
-    // RREQ, up to a maximum of RREQ_RETRIES times at the maximum TTL value.
-    if (rrepTimer->getLastTTL() == netDiameter) // netDiameter is the maximum TTL value
-        addressToRreqRetries[destAddr]++;
-
-    sendRREQ(rreq, addressType->getBroadcastAddress(), 0);
-}
-
 void Aodv::forwardRREP(const Ptr<Rrep>& rrep, const L3Address& destAddr, unsigned int timeToLive)
 {
     EV_INFO << "Forwarding the Route Reply to the node " << rrep->getOriginatorAddr() << " which originated the Route Request" << endl;
@@ -1474,28 +1251,6 @@ void Aodv::forwardRREQ(const Ptr<Rreq>& rreq, unsigned int timeToLive)
 {
     EV_INFO << "Forwarding the Route Request message with TTL= " << timeToLive << endl;
     sendAODVPacket(rreq, addressType->getBroadcastAddress(), timeToLive, *jitterPar);
-}
-
-void Aodv::completeRouteDiscovery(const L3Address& target)
-{
-    EV_DETAIL << "Completing route discovery, originator " << getSelfIPAddress() << ", target " << target << endl;
-    ASSERT(hasOngoingRouteDiscovery(target));
-
-    auto lt = targetAddressToDelayedPackets.lower_bound(target);
-    auto ut = targetAddressToDelayedPackets.upper_bound(target);
-
-    // reinject the delayed datagrams
-    for (auto it = lt; it != ut; it++) {
-        Packet *datagram = it->second;
-        const auto& networkHeader = getNetworkProtocolHeader(datagram);
-        EV_DETAIL << "Sending queued datagram: source " << networkHeader->getSourceAddress() << ", destination " << networkHeader->getDestinationAddress() << endl;
-        networkProtocol->reinjectQueuedDatagram(datagram);
-    }
-
-    // clear the multimap
-    targetAddressToDelayedPackets.erase(lt, ut);
-
-    eraseActiveSearch(target);
 }
 
 void Aodv::sendGRREP(const Ptr<Rrep>& grrep, const L3Address& destAddr, unsigned int timeToLive)
@@ -1754,24 +1509,6 @@ void Aodv::sendRERRWhenNoRouteToForward(const L3Address& unreachableAddr)
 }
 
 void Aodv::cancelRouteDiscovery(const L3Address& target)
-{
-    cancelOwnedDiscovery(target);
-}
-
-void Aodv::cancelLegacyRouteDiscovery(const L3Address& destAddr)
-{
-    ASSERT(hasOngoingRouteDiscovery(destAddr));
-    auto lt = targetAddressToDelayedPackets.lower_bound(destAddr);
-    auto ut = targetAddressToDelayedPackets.upper_bound(destAddr);
-    for (auto it = lt; it != ut; it++)
-        networkProtocol->dropQueuedDatagram(it->second);
-
-    targetAddressToDelayedPackets.erase(lt, ut);
-
-    eraseActiveSearch(destAddr);
-}
-
-void Aodv::cancelOwnedDiscovery(const L3Address& target)
 {
     std::vector<Packet *> dropped;
     for (auto it = queueOwners.begin(); it != queueOwners.end();) {
