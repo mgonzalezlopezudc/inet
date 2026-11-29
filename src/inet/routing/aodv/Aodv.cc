@@ -215,7 +215,7 @@ INetfilter::IHook::Result Aodv::ensureRouteForDatagram(Packet *datagram)
     const L3Address& destAddr = networkHeader->getDestinationAddress();
     const L3Address& sourceAddr = networkHeader->getSourceAddress();
 
-    if (destAddr.isBroadcast() || destAddr.isMulticast() || routingTable->isLocalAddress(destAddr))
+    if (destAddr.isBroadcast() || destAddr.isMulticast() || routingTable->isLocalAddress(destAddr) || isControlPacket(datagram))
         return ACCEPT;
 
     // Check if this is an external address
@@ -1025,7 +1025,11 @@ void Aodv::sendAODVPacket(const Ptr<AodvControlPacket>& aodvPacket, const L3Addr
     int interfaceId = interface->getInterfaceId(); // TODO Implement: support for multiple interfaces
     packet->addTag<InterfaceReq>()->setInterfaceId(interfaceId);
     packet->addTag<HopLimitReq>()->setHopLimit(timeToLive);
-    packet->addTag<L3AddressReq>()->setDestAddress(destAddr);
+    auto addresses = packet->addTag<L3AddressReq>();
+    addresses->setDestAddress(destAddr);
+    addresses->setSrcAddress(getSelfIPAddress());
+    if (!destAddr.isBroadcast() && !destAddr.isMulticast())
+        packet->addTag<NextHopAddressReq>()->setNextHopAddress(destAddr);
     packet->addTag<L4PortReq>()->setDestPort(aodvUDPPort);
 
     if (destAddr.isBroadcast())
