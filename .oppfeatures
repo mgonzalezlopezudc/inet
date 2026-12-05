@@ -1583,6 +1583,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "SumoTraCI"
+        name = "SUMO TraCI"
+        description = "Drive INET mobility with the Eclipse SUMO traffic simulator on Linux."
+        initiallyEnabled = "false"
+        requires = ""
+        recommended = ""
+        labels = "mobility"
+        nedPackages = "inet.mobility.sumo"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = "-ltracicpp"
+        />
+    <feature
         id = "TcpCommon"
         name = "TCP Common"
         description = "The common part of TCP implementations."

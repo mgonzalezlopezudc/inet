@@ -1,0 +1,107 @@
+%description:
+Run the pinned headless SUMO fixture through libtraci. Check normal and failed launches,
+one-session enforcement, an occupied port, and restart after loss of the owned child.
+
+%includes:
+#include <arpa/inet.h>
+#include <csignal>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "inet/mobility/sumo/SumoTraCISession.h"
+
+%global:
+class TestSession : public inet::SumoTraCISession {
+  public:
+    pid_t getChild() const { return child; }
+};
+
+%activity:
+auto root = std::getenv("INET_ROOT");
+ASSERT(root != nullptr);
+auto path = std::string(root) + "/showcases/mobility/sumo/basic/cars.sumocfg";
+inet::SumoSession::Options options{"sumo", path};
+TestSession session;
+auto verifyStep = [&] {
+    auto clock = session.open(options);
+    ASSERT(clock.time == 0 && clock.stepLength == 0.1);
+    auto first = session.advance();
+    ASSERT(first.time == 0.1 && first.vehicles.size() == 2);
+    ASSERT(first.vehicles.at("lead").position.distance(inet::Coord(20, 10, 0)) < 1e-6);
+    ASSERT(first.vehicles.at("follow").speed == 2);
+};
+auto verifyReaped = [](pid_t child) {
+    ASSERT(waitpid(child, nullptr, WNOHANG) == -1 && errno == ECHILD);
+};
+auto expectError = [](auto action, const char *diagnostic) {
+    try {
+        action();
+    }
+    catch (const std::exception& error) {
+        ASSERT(std::string(error.what()).find(diagnostic) != std::string::npos);
+        return;
+    }
+    throw cRuntimeError("Expected SUMO error containing '%s'", diagnostic);
+};
+
+for (int run = 0; run < 2; ++run) {
+    verifyStep();
+    TestSession other;
+    expectError([&] { other.open(options); }, "Only one SUMO TraCI session");
+    auto child = session.getChild();
+    session.close();
+    verifyReaped(child);
+}
+
+auto invalid = options;
+invalid.executable = "/nonexistent/sumo";
+expectError([&] { session.open(invalid); }, "Cannot launch SUMO executable");
+invalid = options;
+invalid.configuration += ".missing";
+expectError([&] { session.open(invalid); }, "exited before listening");
+ASSERT(session.getChild() == -1);
+
+int listener = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+ASSERT(listener >= 0);
+sockaddr_in address{};
+address.sin_family = AF_INET;
+address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+ASSERT(bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0);
+ASSERT(listen(listener, 1) == 0);
+socklen_t length = sizeof(address);
+ASSERT(getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) == 0);
+invalid = options;
+invalid.port = ntohs(address.sin_port);
+expectError([&] { session.open(invalid); }, "Cannot reserve SUMO TraCI port");
+int client = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+ASSERT(client >= 0);
+ASSERT(connect(client, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0);
+int accepted = accept(listener, nullptr, nullptr);
+ASSERT(accepted >= 0);
+ASSERT(recv(accepted, &length, 1, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+::close(accepted);
+::close(client);
+::close(listener);
+
+verifyStep();
+auto child = session.getChild();
+ASSERT(kill(child, SIGKILL) == 0);
+siginfo_t childStatus{};
+ASSERT(waitid(P_PID, child, &childStatus, WEXITED | WNOWAIT) == 0);
+try {
+    session.advance();
+    throw cRuntimeError("Expected stepping after SUMO termination to fail");
+}
+catch (const std::exception&) {
+    ASSERT(session.getChild() == -1);
+}
+verifyReaped(child);
+verifyStep();
+child = session.getChild();
+session.close();
+verifyReaped(child);
+EV << "SUMO session and restart checks passed" << endl;
+
+%contains: stdout
+SUMO session and restart checks passed
