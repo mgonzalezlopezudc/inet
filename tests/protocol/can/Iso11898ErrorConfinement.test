@@ -1,0 +1,86 @@
+%description:
+
+ISO 11898-1:2024 Clause 12 / Bosch CAN 2.0 Part B Section 7 -- TX error confinement.
+Injects 16 TX errors on ecuA (TEC = 16 * 8 = 128 -> CAN_ERROR_PASSIVE), verifies
+canErrorStateChanged to ERROR_PASSIVE, subsequent CAN FD frame carries ESI=true,
+and successful TX decrements TEC from 128 to 127 (returning to ERROR_ACTIVE).
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_error_confinement")
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_PASSIVE)
+                  .describe("ecuA transitions to ERROR_PASSIVE at TEC=128")
+                  .within(0.05))
+        .once(on("ecuB.can[0].mac").signal("canRecChanged")
+                  .filterValue(15)
+                  .describe("ecuB REC decrements from 16 to 15 after successful RX")
+                  .within(0.05))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getFrameFormat() == CAN_FBFF && h->getEsi();
+                  })
+                  .describe("ecuB receives ecuA FD frame with ESI=true while ecuA is Error Passive")
+                  .within(0.05))
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_ACTIVE)
+                  .describe("ecuA returns to ERROR_ACTIVE after successful TX decrements TEC to 127")
+                  .within(0.05));
+}
+
+%activity:
+EV << "iso11898_error_confinement compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanErrorConfinementNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanErrorConfinementNet
+sim-time-limit = 0.1s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecuA.can[0].phy.errorFrameSchedule = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16"
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "fbff"
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].brs = true
+*.ecuA.app[0].payloadLength = 16B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_error_confinement: PASS

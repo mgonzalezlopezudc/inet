@@ -1,0 +1,104 @@
+%description:
+
+ISO 11898-1:2024 CAN XL 2048-byte payload, SDT/VCID/AF fields, and fixed-stuffing
+data-phase duration at 500 kbps nominal / 10 Mbps XL data (stuffingMode = "none").
+
+2048 B CAN XL frame before 3-bit IFS:
+  - Nominal: 32 - 3 = 29 bits @ 500 kbps = 58.0 us
+  - Data: (117 + 16384) = 16501 raw + 1650 fixed stuff = 18151 bits @ 10 Mbps = 1815.1 us
+  - Total RX offset = 1873.1 us.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t txStartXl = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_can_xl_payload")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getFrameFormat() == CAN_XL && h->getPayloadLength() == 2048) {
+                          txStartXl = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - txStartXl).dbl();
+                      return h->getXlf() && h->getPayloadLength() == 2048 && h->getVcid() == 0x2A
+                             && h->getSdt() == 0x03 && h->getAf() == 0x11223344
+                             && std::fabs(dt - 1873.1e-6) < 1e-9;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getFrameFormat() == CAN_XL
+                             && ind->getVcid() == 0x2A && ind->getSdt() == 0x03
+                             && ind->getAf() == 0x11223344 && ind->getRxBitrate() == bps(10000000)
+                             && c.event.packet->getByteLength() == 2048;
+                  })
+                  .within(0.01));
+}
+
+%activity:
+EV << "iso11898_can_xl_payload compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanXlPayloadNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanXlPayloadNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "xl"
+*.ecuA.app[0].canId = 0x150
+*.ecuA.app[0].vcid = 0x2A
+*.ecuA.app[0].sdt = 0x03
+*.ecuA.app[0].af = 0x11223344
+*.ecuA.app[0].payloadLength = 2048B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_can_xl_payload: PASS

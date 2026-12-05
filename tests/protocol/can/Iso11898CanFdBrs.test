@@ -1,0 +1,122 @@
+%description:
+
+ISO 11898-1:2024 CAN FD Bit Rate Switch (BRS) dual-bitrate timing and 64-byte payload delivery.
+
+500 kbps nominal / 2 Mbps FD data bus, stuffingMode = "none":
+  - 64 B FBFF BRS=0: (30 - 3 + 549) = 576 bits @ 500 kbps = 1152 us before 3-bit IFS.
+  - 64 B FBFF BRS=1: 27 nom bits @ 500 kbps (54 us) + 549 data bits @ 2 Mbps (274.5 us) = 328.5 us.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t txNoBrs = SIMTIME_ZERO;
+    static simtime_t txBrs = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_can_fd_brs")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getFrameFormat() == CAN_FBFF && !h->getBrs()) {
+                          txNoBrs = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - txNoBrs).dbl();
+                      return h->getPayloadLength() == 64 && !h->getBrs() && std::fabs(dt - 1152e-6) < 1e-9;
+                  })
+                  .within(0.01))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getFrameFormat() == CAN_FBFF && h->getBrs()) {
+                          txBrs = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - txBrs).dbl();
+                      return h->getPayloadLength() == 64 && h->getBrs() && std::fabs(dt - 328.5e-6) < 1e-9;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getBrs() && ind->getRxBitrate() == bps(2000000) && c.event.packet->getByteLength() == 64;
+                  })
+                  .within(0.01));
+}
+
+%activity:
+EV << "iso11898_can_fd_brs compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanFdBrsNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanFdBrsNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+
+*.ecuA.numApps = 2
+*.ecuA.app[0].frameFormat = "fbff"
+*.ecuA.app[0].canId = 0x110
+*.ecuA.app[0].brs = false
+*.ecuA.app[0].payloadLength = 64B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuA.app[1].frameFormat = "fbff"
+*.ecuA.app[1].canId = 0x111
+*.ecuA.app[1].brs = true
+*.ecuA.app[1].payloadLength = 64B
+*.ecuA.app[1].startTime = 4ms
+*.ecuA.app[1].sendCount = 1
+*.ecuA.app[1].receiveEnabled = false
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_can_fd_brs: PASS

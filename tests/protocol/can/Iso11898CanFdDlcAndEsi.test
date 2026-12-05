@@ -1,0 +1,95 @@
+%description:
+
+ISO 11898-1:2024 CAN FD non-linear DLC lengths (12, 24, 48 B) and CBFF vs FBFF
+arbitration precedence on identical 11-bit ID 0x100 (CBFF r0=0 beats FBFF FDF=1).
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_can_fd_dlc_and_arb")
+        // CBFF 0x100 beats FBFF 0x100 at t=1ms
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getCanId() == 0x100 && h->getFrameFormat() == CAN_CBFF;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getCanId() == 0x100 && h->getFrameFormat() == CAN_FBFF && h->getPayloadLength() == 24 && h->getDlc() == 12;
+                  })
+                  .within(0.01))
+        .once(on("ecuA.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getFrameFormat() == CAN_FEFF && h->getPayloadLength() == 48 && h->getDlc() == 14;
+                  })
+                  .within(0.01));
+}
+
+%activity:
+EV << "iso11898_can_fd_dlc_and_arb compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanFdDlcNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanFdDlcNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "cbff"
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 2
+*.ecuB.app[0].frameFormat = "fbff"
+*.ecuB.app[0].canId = 0x100
+*.ecuB.app[0].brs = true
+*.ecuB.app[0].payloadLength = 24B
+*.ecuB.app[0].startTime = 1ms
+*.ecuB.app[0].sendCount = 1
+*.ecuB.app[0].receiveEnabled = true
+
+*.ecuB.app[1].frameFormat = "feff"
+*.ecuB.app[1].canId = 0x10000100
+*.ecuB.app[1].brs = true
+*.ecuB.app[1].payloadLength = 48B
+*.ecuB.app[1].startTime = 4ms
+*.ecuB.app[1].sendCount = 1
+*.ecuB.app[1].receiveEnabled = false
+
+%contains: stdout
+PROTOCOLTEST iso11898_can_fd_dlc_and_arb: PASS

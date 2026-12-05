@@ -1,0 +1,56 @@
+# CAN Bus CSMA/CR Arbitration and Classical CAN: tests for C2
+
+Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C2`, `Can: add shared CAN bus, PHY, Classical CAN MAC, interface, and ECU node`.
+Included tests:
+- [Iso11898Arbitration.test](Iso11898Arbitration.test) (`iso11898_arbitration`)
+- [Iso11898ClassicalCanExchange.test](Iso11898ClassicalCanExchange.test) (`iso11898_classical_can_exchange`)
+- [Iso11898AcceptanceFilter.test](Iso11898AcceptanceFilter.test) (`iso11898_acceptance_filter`)
+
+## Protocol requirement and current gap
+
+ISO 11898-1:2024 Clause 10.4.2.6 (and Bosch CAN 2.0 Part B) requires non-destructive bitwise CSMA/CR arbitration on a shared wired bus, exact CBFF/CEFF frame durations, wired-AND ACK, 3-bit Intermission (IFS), and hardware ID+mask acceptance filtering. Before `C2`, INET had no CAN bus, PHY, MAC, or ECU node modules.
+
+## Code correction and protocol result
+
+`C2` adds `CanBus`, `CanPhy`, `CanMac` (with owned `CanAcceptanceFilter`), `CanInterface`, `CanNode`, and `CanApp`. Simultaneous bids at `CanBus` resolve strictly by `CanBitTiming::compareArbitrationPriority()`, losers receive `CAN_SIG_ARB_LOST` and retry after 3-bit IFS with zero drops, and receivers filter upward delivery via `CanAcceptanceFilter` while still ACKing on the bus.
+
+## Test scenarios and assertions
+
+1. **`Iso11898Arbitration.test`:** Three `CanNode` ECUs (`ecuA` CBFF `0x100`, `ecuB` CBFF `0x200`, `ecuC` CEFF `0x10000001`) submit simultaneously at `t = 1 ms` on a 500 kbps bus. Asserts strict TX/RX completion order `0x100 -> 0x200 -> 0x10000001` with automatic loser retry.
+2. **`Iso11898ClassicalCanExchange.test`:** `ecuA` sends 8 B CBFF (`0x123`) and 8 B CEFF (`0x1ABCDE01`) at 500 kbps (`stuffingMode = "none"`). Asserts exact RX timestamps (`216 us` and `256 us` within 1 ns) and `CanInd` delivery metadata.
+3. **`Iso11898AcceptanceFilter.test`:** `ecuB` sets `acceptanceFilter = "0x200/0x7F0"`. Asserts `0x205` reaches `packetSentToUpper` with `CanInd::canId == 0x205`, while `0x305` is received on the bus (`packetReceivedFromLower`) and never delivered upward (`never` on `packetSentToUpper` checking `CanInd`).
+
+## Protocol diagrams
+
+```mermaid
+sequenceDiagram
+    participant A as ecuA (CBFF 0x100)
+    participant B as ecuB (CBFF 0x200)
+    participant C as ecuC (CEFF 0x10000001)
+    participant Bus as CanBus (500 kbps)
+    A->>Bus: ARBITRATION_BID (0x100)
+    B->>Bus: ARBITRATION_BID (0x200)
+    C->>Bus: ARBITRATION_BID (0x10000001)
+    Note over Bus: 0x100 < 0x200 < CEFF 0x10000001
+    Bus-->>B: ARB_LOST
+    Bus-->>C: ARB_LOST
+    Bus-->>A: ARB_WON (TX 216 us)
+    Bus-->>B: DATA_FRAME (0x100)
+    Bus-->>C: DATA_FRAME (0x100)
+    Note over Bus: 3-bit IFS (6 us) -> BUS_IDLE
+    B->>Bus: ARBITRATION_BID (0x200)
+    C->>Bus: ARBITRATION_BID (0x10000001)
+    Note over Bus: 0x200 wins second, then 0x10000001 third
+```
+
+## Execution and evidence
+
+Build with `make -j2 MODE=debug` and run:
+
+```sh
+opp_run_protocol_tests -m debug -w '^tests/protocol/can$' -f '^Iso11898(Arbitration|ClassicalCanExchange|AcceptanceFilter)\.test$'
+```
+
+## Coverage limits
+
+Covers Classical CAN (CBFF/CEFF) nominal-rate arbitration, timing, and acceptance filtering. CAN FD, CAN XL, and ISO 11898-1 error confinement are covered in `C3`–`C5`.

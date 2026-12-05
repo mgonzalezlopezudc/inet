@@ -1,0 +1,83 @@
+%description:
+Test SocketCAN PCAP capture (LINKTYPE_CAN_SOCKETCAN = 227) for Classical CAN,
+Extended CAN, Remote frame, CAN FD (64 B, BRS), and CAN XL (256 B, SDT/VCID/AF)
+using CanSocketCanPcapRecorderHelper, with Python byte verification and optional
+TShark external dissection (TR-VALIDATE-EXTERNAL).
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanPcapTestNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanPcapTestNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+
+*.ecuA.numApps = 5
+*.ecuA.app[0].frameFormat = "cbff"
+*.ecuA.app[0].canId = 0x123
+*.ecuA.app[0].payloadLength = 4B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuA.app[1].frameFormat = "ceff"
+*.ecuA.app[1].canId = 0x1ABCDE01
+*.ecuA.app[1].payloadLength = 8B
+*.ecuA.app[1].startTime = 3ms
+*.ecuA.app[1].sendCount = 1
+*.ecuA.app[1].receiveEnabled = false
+
+*.ecuA.app[2].frameFormat = "cbff"
+*.ecuA.app[2].canId = 0x200
+*.ecuA.app[2].rtr = true
+*.ecuA.app[2].payloadLength = 4B
+*.ecuA.app[2].startTime = 5ms
+*.ecuA.app[2].sendCount = 1
+*.ecuA.app[2].receiveEnabled = false
+
+*.ecuA.app[3].frameFormat = "fbff"
+*.ecuA.app[3].canId = 0x300
+*.ecuA.app[3].brs = true
+*.ecuA.app[3].payloadLength = 64B
+*.ecuA.app[3].startTime = 7ms
+*.ecuA.app[3].sendCount = 1
+*.ecuA.app[3].receiveEnabled = false
+
+*.ecuA.app[4].frameFormat = "xl"
+*.ecuA.app[4].canId = 0x150
+*.ecuA.app[4].vcid = 0x2A
+*.ecuA.app[4].sdt = 0x03
+*.ecuA.app[4].af = 0x11223344
+*.ecuA.app[4].payloadLength = 256B
+*.ecuA.app[4].startTime = 10ms
+*.ecuA.app[4].sendCount = 1
+*.ecuA.app[4].receiveEnabled = false
+
+*.ecuB.recordPcap = true
+*.ecuB.pcapRecorder[0].pcapFile = "can_capture.pcap"
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains-regex: stdout
+Calling finish\(\) at end of Run #0

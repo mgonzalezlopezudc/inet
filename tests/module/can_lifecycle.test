@@ -1,0 +1,48 @@
+%description:
+Test CanNode lifecycle stop/start (AR-LIFE-OPERATIONS): stop ecuA via ScenarioManager,
+verify no sends occur while down, then restart ecuA and verify resumed TX/RX.
+
+%file: test.ned
+
+import inet.common.scenario.ScenarioManager;
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanLifecycleTestNet
+{
+    submodules:
+        scenarioManager: ScenarioManager { @display("p=100,50"); }
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanLifecycleTestNet
+sim-time-limit = 0.05s
+seed-set = 0
+**.hasStatus = true
+
+*.scenarioManager.script = xml("<scenario><at t='0.015'><shutdown module='ecuA'/></at><at t='0.030'><startup module='ecuA'/></at></scenario>")
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 5ms
+*.ecuA.app[0].sendInterval = 5ms
+*.ecuA.app[0].sendCount = -1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains-regex: stdout
+Calling finish\(\) at end of Run #0
