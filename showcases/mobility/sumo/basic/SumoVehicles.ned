@@ -10,6 +10,7 @@ import inet.node.inet.AdhocHost;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 import inet.visualizer.canvas.sumo.SumoRoadNetworkCanvasVisualizer;
+import inet.visualizer.canvas.sumo.traffic.SumoTrafficCanvasVisualizer;
 
 network SumoVehicles
 {
@@ -30,6 +31,9 @@ network SumoVehicles
         }
         roadVisualizer: SumoRoadNetworkCanvasVisualizer {
             @display("p=635,35");
+        }
+        trafficVisualizer: SumoTrafficCanvasVisualizer {
+            @display("p=770,35");
         }
         lead: AdhocHost {
             @display("i=misc/car;is=vs");
