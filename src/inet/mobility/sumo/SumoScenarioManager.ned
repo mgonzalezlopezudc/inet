@@ -15,5 +15,6 @@ simple SumoScenarioManager extends SimpleModule
         int sumoSeed = default(42);
         int traciPort = default(0); // Zero selects an available port
         @class(SumoScenarioManager);
+        @signal[stepCompleted](type=simtime_t);
         @display("i=block/control");
 }

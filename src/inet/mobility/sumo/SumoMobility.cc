@@ -4,12 +4,16 @@
 
 #include "inet/mobility/sumo/SumoMobility.h"
 
-#include "inet/common/ModuleAccess.h"
 #include "inet/mobility/sumo/SumoScenarioManager.h"
 
 namespace inet {
 
 Define_Module(SumoMobility);
+
+SumoMobility::~SumoMobility()
+{
+    unbind();
+}
 
 void SumoMobility::initialize(int stage)
 {
@@ -20,9 +24,30 @@ void SumoMobility::initialize(int stage)
             throw cRuntimeError("SUMO mobility requires a finite nonnegative maxSpeed");
         if (!std::isfinite(par("initialHeading").doubleValue()))
             throw cRuntimeError("SUMO mobility requires a finite initialHeading");
-        auto manager = getModuleFromPar<SumoScenarioManager>(par("sumoManagerModule"), this);
-        manager->bindMobility(par("vehicleId").stdstringValue(), *this);
+        vehicleId = par("vehicleId").stdstringValue();
+        manager.reference(this, "sumoManagerModule", true);
+        manager->bindMobility(vehicleId, *this);
     }
+}
+
+void SumoMobility::initializePosition()
+{
+    const auto& vehicles = manager->getSnapshot().vehicles;
+    auto sample = vehicles.find(vehicleId);
+    if (sample == vehicles.end()) {
+        MobilityBase::initializePosition();
+        return;
+    }
+
+    updateFromSnapshot(&sample->second);
+    checkPosition();
+    emitMobilityStateChangedSignal();
+}
+
+void SumoMobility::unbind()
+{
+    if (manager)
+        manager->unbindMobility(vehicleId, *this);
 }
 
 bool SumoMobility::updateFromSnapshot(const SumoVehicleState *state)

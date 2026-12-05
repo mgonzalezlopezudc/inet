@@ -15,6 +15,8 @@ namespace inet {
 
 Define_Module(SumoScenarioManager);
 
+const simsignal_t SumoScenarioManager::stepCompletedSignal = registerSignal("stepCompleted");
+
 static int64_t toMilliseconds(double seconds, const char *description)
 {
     double milliseconds = std::round(seconds * 1000);
@@ -72,6 +74,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
         commitSnapshot(validateObservation(session->advance(), simTime()));
+        emit(stepCompletedSignal, snapshot.time);
         if (stepLength <= SimTime::getMaxTime() - simTime())
             scheduleAt(simTime() + stepLength, stepTimer);
     }
@@ -155,8 +158,18 @@ void SumoScenarioManager::bindMobility(const std::string& vehicleId, SumoMobilit
 {
     if (vehicleId.empty())
         throw cRuntimeError("SUMO mobility vehicleId must not be empty");
+    auto sample = snapshot.vehicles.find(vehicleId);
+    if (sample != snapshot.vehicles.end())
+        checkMobilityBounds(vehicleId, sample->second, mobility);
     if (!mobilityBindings.emplace(vehicleId, &mobility).second)
         throw cRuntimeError("Duplicate SUMO mobility binding for vehicle '%s'", vehicleId.c_str());
+}
+
+void SumoScenarioManager::unbindMobility(const std::string& vehicleId, const SumoMobility& mobility)
+{
+    auto binding = mobilityBindings.find(vehicleId);
+    if (binding != mobilityBindings.end() && binding->second == &mobility)
+        mobilityBindings.erase(binding);
 }
 
 void SumoScenarioManager::finish()
