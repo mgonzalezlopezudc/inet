@@ -1,0 +1,3 @@
+ITS-G5 profile 1 applies local congestion control
+
+ItsG5Interface uses the local channel busy ratio and the station's recent on-air time to delay or reject initiated data attempts. Required immediate responses retain their timing and count toward the station's airtime budget. Set dccEnabled to false for an otherwise comparable run without the policy.
