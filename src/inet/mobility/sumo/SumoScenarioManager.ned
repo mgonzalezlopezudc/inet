@@ -10,6 +10,7 @@ import inet.common.SimpleModule;
 simple SumoScenarioManager extends SimpleModule
 {
     parameters:
+        string backend @enum("traci","embedded") = default("traci");
         string sumoExecutable = default("sumo"); // Headless executable, resolved via PATH if no directory is given
         string sumoConfiguration; // SUMO configuration file, relative to the simulation working directory
         int sumoSeed = default(42);

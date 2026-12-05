@@ -48,7 +48,7 @@ auto expectError = [](auto action, const char *diagnostic) {
 for (int run = 0; run < 2; ++run) {
     verifyStep();
     TestSession other;
-    expectError([&] { other.open(options); }, "Only one SUMO TraCI session");
+    expectError([&] { other.open(options); }, "Only one SUMO session");
     auto child = session.getChild();
     session.close();
     verifyReaped(child);

@@ -5,7 +5,6 @@
 #ifndef __INET_SUMOTRACISESSION_H
 #define __INET_SUMOTRACISESSION_H
 
-#include <atomic>
 #include <sys/types.h>
 
 #include "inet/mobility/sumo/SumoSession.h"
@@ -18,7 +17,6 @@ class INET_API SumoTraCISession : public SumoSession
     pid_t child = -1;
     int childDescriptor = -1;
     bool connected = false;
-    static std::atomic<SumoTraCISession *> activeSession;
 
     void reapChild() noexcept;
     void releaseClient() noexcept;

@@ -46,7 +46,8 @@ if [ "$TARGET_PLATFORM" != "linux" ]; then
     opp_featuretool disable -f \
         VoipStream VoipStreamExamples Z3GateSchedulingConfigurator \
         NetworkEmulationSupport NetworkEmulationExamples NetworkEmulationShowcases \
-        TcpLwip VisualizationOsg VisualizationOsgShowcases +        SumoTraCI SumoShowcases 2>&1
+        TcpLwip VisualizationOsg VisualizationOsgShowcases \
+        SumoTraCI SumoEmbedded SumoShowcases 2>&1
     echo "::endgroup::"
 fi
 

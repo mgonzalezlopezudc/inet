@@ -1,0 +1,50 @@
+%description:
+Run the pinned traffic fixture twice in process. Verify fresh traffic, no child
+process, and mutual exclusion between embedded and TraCI sessions.
+
+%includes:
+#include <sys/wait.h>
+
+#include "inet/mobility/sumo/embedded/SumoEmbeddedSession.h"
+#include "inet/mobility/sumo/SumoTraCISession.h"
+
+%activity:
+auto root = std::getenv("INET_ROOT");
+ASSERT(root != nullptr);
+inet::SumoSession::Options options{"sumo", std::string(root) + "/showcases/mobility/sumo/basic/cars.sumocfg"};
+inet::SumoEmbeddedSession embedded;
+inet::SumoTraCISession traci;
+auto expectBusy = [&](inet::SumoSession& other) {
+    try {
+        other.open(options);
+    }
+    catch (const std::exception& error) {
+        ASSERT(std::string(error.what()).find("Only one SUMO session") != std::string::npos);
+        return;
+    }
+    throw cRuntimeError("Expected the active SUMO session to exclude the other backend");
+};
+auto verifyNoChild = [] {
+    ASSERT(waitpid(-1, nullptr, WNOHANG) == -1 && errno == ECHILD);
+};
+verifyNoChild();
+for (int run = 0; run < 2; ++run) {
+    auto clock = embedded.open(options);
+    ASSERT(clock.time == 0 && clock.stepLength == 0.1);
+    expectBusy(traci);
+    auto first = embedded.advance();
+    ASSERT(first.time == 0.1 && first.vehicles.size() == 2);
+    ASSERT(first.vehicles.at("lead").position.distance(inet::Coord(20, 10, 0)) < 1e-6);
+    ASSERT(first.vehicles.at("follow").speed == 2);
+    verifyNoChild();
+    embedded.close();
+    verifyNoChild();
+    traci.open(options);
+    expectBusy(embedded);
+    traci.close();
+    verifyNoChild();
+}
+EV << "Embedded SUMO session and restart checks passed" << endl;
+
+%contains: stdout
+Embedded SUMO session and restart checks passed

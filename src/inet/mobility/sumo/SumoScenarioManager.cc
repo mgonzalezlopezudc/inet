@@ -37,7 +37,19 @@ SumoScenarioManager::~SumoScenarioManager()
 
 std::unique_ptr<SumoSession> SumoScenarioManager::createSession() const
 {
-    return std::make_unique<SumoTraCISession>();
+    auto backend = par("backend").stdstringValue();
+    if (backend == "traci")
+        return std::make_unique<SumoTraCISession>();
+    if (backend != "embedded")
+        throw cRuntimeError("Unknown SUMO backend '%s'", backend.c_str());
+    // The embedded adapter registers itself when the optional feature is built.
+    auto factory = cObjectFactory::find("inet::SumoEmbeddedSession");
+    if (factory == nullptr)
+        throw cRuntimeError("The embedded SUMO backend requires the SumoEmbedded project feature");
+    std::unique_ptr<cObject> object(factory->createOne());
+    auto adapter = check_and_cast<SumoSession *>(object.get());
+    object.release();
+    return std::unique_ptr<SumoSession>(adapter);
 }
 
 void SumoScenarioManager::initialize()
