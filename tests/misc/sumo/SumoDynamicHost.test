@@ -16,6 +16,7 @@ that the host, IPv4 address, and first antenna pose were ready before the send.
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
 
 using namespace inet;
 using namespace inet::physicallayer;
@@ -64,6 +65,7 @@ class DynamicHostProbe : public cSimpleModule, public cListener {
     int leadId = -1;
     int followId = -1;
     int sends = 0;
+    std::unique_ptr<Ieee80211ChannelInd> retainedChannel;
     int receives = 0;
     simtime_t receptionStarted;
     simtime_t receptionEnded;
@@ -125,8 +127,12 @@ class DynamicHostProbe : public cSimpleModule, public cListener {
                 return;
             if (signal == receptionStartedSignal)
                 receptionStarted = simTime();
-            else
+            else {
                 receptionEnded = simTime();
+                auto channel = check_and_cast<Packet *>(details)->getTag<Ieee80211ChannelInd>();
+                ASSERT(channel->getChannel()->getCenterFrequency() == MHz(2417));
+                retainedChannel.reset(channel->dup());
+            }
         }
         else if (source->isName("app") && value->isName("sumo-broadcast-0")) {
             if (signal == packetSentSignal) {
@@ -144,8 +150,10 @@ class DynamicHostProbe : public cSimpleModule, public cListener {
     void finish() override {
         if (par("removedVehicle").stdstringValue() == "follow")
             ASSERT(receives == 0 && receptionEnded == SIMTIME_ZERO);
-        else
+        else {
             ASSERT(receives == 1 && receptionEnded > 0.2);
+            ASSERT(retainedChannel != nullptr && retainedChannel->getChannel()->getCenterFrequency() == MHz(2417));
+        }
         ASSERT(sends == 1);
         EV << "Dynamic SUMO host checks passed" << endl;
     }

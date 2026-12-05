@@ -9,6 +9,10 @@ import inet.common.TagBase;
 import inet.physicallayer.wireless.ieee80211.mode.IIeee80211Mode;
 import inet.physicallayer.wireless.ieee80211.mode.Ieee80211Channel;
 
+cplusplus {{
+#include <optional>
+}}
+
 namespace inet::physicallayer;
 
 //
@@ -42,8 +46,37 @@ class Ieee80211ModeInd extends Ieee80211ModeTagBase
 //
 class Ieee80211ChannelTagBase extends TagBase
 {
-    const Ieee80211Channel *channel; // IEEE 802.11 band and channel
+    const Ieee80211Channel *channel @custom; // IEEE 802.11 band and channel
 }
+
+cplusplus(Ieee80211ChannelTagBase) {{
+  protected:
+    std::optional<Ieee80211Channel> channel;
+
+  public:
+    virtual const Ieee80211Channel *getChannel() const { return channel ? &*channel : nullptr; }
+    virtual void setChannel(const Ieee80211Channel *value) {
+        // Keep the channel valid after the originating radio changes channels or is deleted.
+        if (value != nullptr)
+            channel = *value;
+        else
+            channel.reset();
+    }
+}}
+
+cplusplus(Ieee80211ChannelTagBase::copy) {{
+    channel = other.channel;
+}}
+
+cplusplus(Ieee80211ChannelTagBase::parsimPack) {{
+    doParsimPacking(b, getChannel());
+}}
+
+cplusplus(Ieee80211ChannelTagBase::parsimUnpack) {{
+    const Ieee80211Channel *value = nullptr;
+    doParsimUnpacking(b, value);
+    setChannel(value);
+}}
 
 //
 // This request determines the IEEE 802.11 channel that should be used to transmit the packet.
