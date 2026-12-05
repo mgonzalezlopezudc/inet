@@ -1,0 +1,262 @@
+%description:
+Check the BTP-A and BTP-B wire forms and port binding over single-hop
+GeoNetworking, followed by rejection of unbound and truncated headers.
+Exercise the socket API and the registered packet dissector, printer and filter.
+
+%extraargs: -r 0..1
+
+%file: BtpDemultiplexing.cc
+#include "GeoNetworkingTestSupport.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/PacketFilter.h"
+#include "inet/common/packet/printer/PacketPrinter.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/transportlayer/contract/btp/BtpProtocol.h"
+#include "inet/transportlayer/contract/btp/BtpSocket.h"
+
+namespace inet::protocoltest {
+
+class BtpSocketEndpoint : public cSimpleModule, public BtpSocket::ICallback
+{
+  protected:
+    BtpSocket socket;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LAST) {
+            socket.setOutputGate(gate("out"));
+            socket.setCallback(this);
+            socket.bind(par("localPort"));
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override { socket.processMessage(message); }
+
+    virtual void socketDataArrived(BtpSocket *source, Packet *packet, const BtpInd&) override
+    {
+        if (source != &socket || !socket.belongsToSocket(packet))
+            throw cRuntimeError("BTP socket callback received the wrong socket identity");
+        emit(packetReceivedFromLowerSignal, packet);
+        delete packet;
+    }
+
+  public:
+    void close() { socket.close(); }
+    void bind() { socket.bind(par("localPort")); }
+
+    void submit(bool interactive, uint16_t destination)
+    {
+        auto packet = new Packet("btpPayload", makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
+        packet->addTag<GeoNetworkingReq>()->setTrafficClass(2);
+        packet->addTag<BtpInd>()->setSourcePort(1234);
+        socket.sendTo(packet, destination, interactive, interactive ? 4001 : 0, interactive ? 0 : 0x1234);
+    }
+};
+
+Define_Module(BtpSocketEndpoint);
+
+class BtpSocketTestPeer : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override
+    {
+        auto packet = check_and_cast<Packet *>(message);
+        if (packet->findTag<BtpInd>())
+            throw cRuntimeError("A local BTP indication crossed the transport boundary");
+        emit(packetReceivedFromUpperSignal, packet);
+        const auto request = packet->removeTag<GeoNetworkingReq>();
+        auto indication = packet->addTag<GeoNetworkingInd>();
+        indication->setNextHeader(request->getNextHeader());
+        auto stale = packet->addTag<BtpInd>();
+        stale->setSourcePort(1234);
+        stale->setDestinationPortInfo(2345);
+        send(packet, "out");
+    }
+};
+
+Define_Module(BtpSocketTestPeer);
+
+static Action sendAt(double time, bool interactive, uint16_t destination)
+{
+    return action().at(time).run<GeoNetworkingTestEndpoint>("sender.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submitTransport(interactive, destination);
+    });
+}
+
+static EventPattern wireHeader(bool interactive)
+{
+    return on("sender.wlan.mac").signal("packetSentToLower").assertEvent([=](const MatchContext& c) {
+        const auto packet = c.event.packet;
+        const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+        const auto offset = mac->getChunkLength() + B(8);
+        const auto common = packet->peekDataAt<GeoNetworkingCommonHeader>(offset + B(4));
+        const auto bytes = packet->peekDataAt<BytesChunk>(offset + B(40), B(4))->getBytes();
+        return common->getTrafficClass() == 2 &&
+            (interactive ? common->getNextHeader() == GEO_NETWORKING_BTP_A && bytes == std::vector<uint8_t>{7, 209, 15, 161} :
+                common->getNextHeader() == GEO_NETWORKING_BTP_B && bytes == std::vector<uint8_t>{7, 210, 0x12, 0x34});
+    });
+}
+
+static EventPattern socketWireHeader(bool interactive)
+{
+    return on("peer").signal("packetReceivedFromUpper").assertEvent([=](const MatchContext& c) {
+        auto packet = c.event.packet;
+        const auto expected = interactive ? &BtpProtocol::btpA : &BtpProtocol::btpB;
+        if (packet->getTag<PacketProtocolTag>()->getProtocol() != expected)
+            return false;
+        PacketFilter filter;
+        filter.setExpression(interactive ? "has(btpA) && btpA.destinationPort == 2001 && btpA.sourcePort == 4001" :
+            "has(btpB) && btpB.destinationPort == 2002 && btpB.destinationPortInfo == 4660");
+        std::unique_ptr<Packet> copy(packet->dup());
+        const auto description = PacketPrinter().printPacketToString(copy.get(), "%i");
+        return filter.matches(packet) && description.find(interactive ? "BTP-A 4001->2001" : "BTP-B destination 2002") != std::string::npos;
+    });
+}
+
+static EventPattern deliver(const char *path, bool interactive)
+{
+    return on(path).signal("packetReceivedFromLower").assertEvent([=](const MatchContext& c) {
+        const auto indication = c.event.packet->getTag<BtpInd>();
+        return indication->getInteractive() == interactive &&
+            indication->getDestinationPort() == (interactive ? 2001 : 2002) &&
+            indication->getSourcePort() == (interactive ? 4001 : 0) &&
+            indication->getDestinationPortInfo() == (interactive ? 0 : 0x1234) &&
+            c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>{1, 2, 3};
+    });
+}
+
+Define_ProtocolTest(btp_demultiplexing)
+{
+    const auto rejected = on("receiver.btp").signal("packetDropped");
+    if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1) {
+        const auto btpDrop = on("btp").signal("packetDropped");
+        auto submit = [](double time, bool interactive, uint16_t port) {
+            return action().at(time).run<BtpSocketEndpoint>("first", [=](BtpSocketEndpoint& endpoint) {
+                endpoint.submit(interactive, port);
+            });
+        };
+        return ProtocolTest("btp_demultiplexing")
+            .act(submit(0.01, true, 2001))
+            .once(socketWireHeader(true).within(0.003))
+            .once(deliver("first", true).within(0.003))
+            .act(submit(0.02, false, 2002))
+            .once(socketWireHeader(false).within(0.003))
+            .once(deliver("second", false).within(0.003))
+            .meanwhile(never(on("first").signal("packetReceivedFromLower").within(0.025)))
+            .meanwhile(never(on("second").signal("packetReceivedFromLower").within(0.06)))
+            .act(submit(0.03, false, 2800))
+            .once(EventPattern(btpDrop).within(0.005))
+            .act(action().at(0.04).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
+                endpoint.submit(true, 2001);
+                endpoint.close();
+            }))
+            .once(EventPattern(btpDrop).within(0.005))
+            .act(action().at(0.05).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
+                endpoint.bind();
+            }))
+            .act(submit(0.06, true, 2001))
+            .once(socketWireHeader(true).within(0.003))
+            .once(deliver("first", true).within(0.003));
+    }
+    return ProtocolTest("btp_demultiplexing")
+        .act(sendAt(0.01, true, 2001))
+        .once(wireHeader(true).within(0.003))
+        .once(deliver("receiver.endpoint", true).within(0.003))
+        .act(sendAt(0.02, false, 2002))
+        .once(wireHeader(false).within(0.003))
+        .once(deliver("receiver.otherEndpoint", false).within(0.003))
+        .meanwhile(never(on("receiver.endpoint").signal("packetReceivedFromLower").within(0.06)))
+        .meanwhile(never(on("receiver.otherEndpoint").signal("packetReceivedFromLower").within(0.06)))
+        .act(sendAt(0.03, false, 2800))
+        .once(EventPattern(rejected).within(0.005))
+        .act(action().at(0.05).run<GeoNetworkingTestEndpoint>("raw.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
+            endpoint.submit(7, 2);
+        }))
+        .once(EventPattern(rejected).within(0.005));
+}
+
+} // namespace inet::protocoltest
+
+%file: BtpDemultiplexing.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.GeoNetworkingTestStation;
+import inet.transportlayer.btp.Btp;
+
+simple BtpSocketEndpoint
+{
+    parameters:
+        int localPort;
+        @class(BtpSocketEndpoint);
+        @signal[packetReceivedFromLower](type=inet::Packet);
+    gates:
+        input in;
+        output out;
+}
+
+simple BtpSocketTestPeer
+{
+    parameters:
+        @class(BtpSocketTestPeer);
+        @signal[packetReceivedFromUpper](type=inet::Packet);
+    gates:
+        input in;
+        output out;
+}
+
+network BtpSocketNetwork
+{
+    submodules:
+        tester: ProtocolTester;
+        first: BtpSocketEndpoint { localPort = 2001; }
+        second: BtpSocketEndpoint { localPort = 2002; }
+        peer: BtpSocketTestPeer;
+        btp: Btp { localPorts = [2001, 2002]; }
+    connections:
+        first.out --> btp.upperLayerIn++;
+        second.out --> btp.upperLayerIn++;
+        first.in <-- btp.upperLayerOut++;
+        second.in <-- btp.upperLayerOut++;
+        btp.lowerLayerOut --> peer.in;
+        btp.lowerLayerIn <-- peer.out;
+}
+
+network BtpDemultiplexingNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        sender: GeoNetworkingTestStation { btpEnabled = true; }
+        receiver: GeoNetworkingTestStation { btpEnabled = true; }
+        raw: GeoNetworkingTestStation;
+}
+
+%inifile: test.ini
+[General]
+network = ${BtpDemultiplexingNetwork,BtpSocketNetwork}
+sim-time-limit = 100ms
+*.tester.testName = "btp_demultiplexing"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 60m
+*.raw.mobility.initialX = 120m
+**.wlan.dccEnabled = false
+**.router.beaconEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+
+%contains: stdout
+PROTOCOLTEST btp_demultiplexing: PASS
+
+%not-contains: stdout
+PROTOCOLTEST btp_demultiplexing: FAIL

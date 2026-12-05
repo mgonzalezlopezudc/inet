@@ -763,6 +763,8 @@
         labels = "wireless"
         nedPackages = "
                        inet.networklayer.geonetworking
+                       inet.transportlayer.btp
+                       inet.transportlayer.contract.btp
                       "
         extraSourceFolders = ""
         compileFlags = ""

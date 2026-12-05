@@ -1,0 +1,166 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#include <map>
+
+#include "inet/common/SimpleModule.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/socket/SocketTag_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/btp/BtpHeader_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+#include "inet/transportlayer/contract/btp/BtpProtocol.h"
+#include "inet/transportlayer/contract/btp/IBtpSocketService.h"
+
+namespace inet {
+
+class Btp : public SimpleModule, public IBtpSocketService
+{
+  protected:
+    std::map<uint16_t, int> bindings;
+    std::map<int, int> socketIds;
+
+    virtual void initialize() override;
+    virtual void handleMessage(cMessage *message) override;
+    void submit(Packet *packet);
+    void deliver(Packet *packet);
+    void drop(Packet *packet, PacketDropReason reason);
+
+  public:
+    void bindSocket(cGate *inputGate, int port, int socketId) override;
+    void closeSocket(cGate *inputGate, int socketId) override;
+};
+
+Define_Module(Btp);
+
+void Btp::initialize()
+{
+    SimpleModule::initialize();
+    const auto ports = check_and_cast<const cValueArray *>(par("localPorts").objectValue());
+    if (ports->size() != gateSize("upperLayerIn") || ports->size() != gateSize("upperLayerOut"))
+        throw cRuntimeError("BTP requires a port binding for each pair of facilities gates");
+    for (int i = 0; i < ports->size(); ++i) {
+        const auto port = ports->get(i).intValue();
+        if (port <= 0 || port > UINT16_MAX || !bindings.emplace(port, i).second)
+            throw cRuntimeError("Invalid or duplicate BTP local port %" PRId64, static_cast<int64_t>(port));
+    }
+}
+
+void Btp::handleMessage(cMessage *message)
+{
+    auto packet = check_and_cast<Packet *>(message);
+    if (packet->arrivedOn("lowerLayerIn"))
+        deliver(packet);
+    else
+        submit(packet);
+}
+
+void Btp::bindSocket(cGate *inputGate, int port, int socketId)
+{
+    Enter_Method("bind BTP socket");
+    const auto binding = bindings.find(port);
+    const auto existing = inputGate ? socketIds.find(inputGate->getIndex()) : socketIds.end();
+    if (!inputGate || inputGate->getOwnerModule() != this || inputGate->getBaseName() != std::string("upperLayerIn") ||
+        binding == bindings.end() || binding->second != inputGate->getIndex() ||
+        (existing != socketIds.end() && existing->second != -1))
+        throw cRuntimeError("BTP socket port does not match an available configured gate");
+    socketIds[binding->second] = socketId;
+}
+
+void Btp::closeSocket(cGate *inputGate, int socketId)
+{
+    Enter_Method("close BTP socket");
+    const auto found = socketIds.find(inputGate->getIndex());
+    if (found != socketIds.end() && found->second == socketId)
+        found->second = -1;
+}
+
+void Btp::submit(Packet *packet)
+{
+    const auto socket = packet->removeTagIfPresent<SocketReq>();
+    if (socket) {
+        const auto bound = socketIds.find(packet->getArrivalGate()->getIndex());
+        if (bound == socketIds.end() || bound->second != socket->getSocketId()) {
+            drop(packet, NO_PROTOCOL_FOUND);
+            return;
+        }
+    }
+    packet->removeTagIfPresent<SocketInd>();
+    packet->removeTagIfPresent<BtpInd>();
+    const auto request = packet->removeTagIfPresent<BtpReq>();
+    if (!request || request->getDestinationPort() == 0) {
+        drop(packet, NO_PROTOCOL_FOUND);
+        return;
+    }
+    const auto networkRequest = packet->addTagIfAbsent<GeoNetworkingReq>();
+    if (request->getInteractive()) {
+        auto header = makeShared<BtpAHeader>();
+        header->setDestinationPort(request->getDestinationPort());
+        header->setSourcePort(request->getSourcePort());
+        packet->insertAtFront(header);
+        networkRequest->setNextHeader(GEO_NETWORKING_BTP_A);
+        packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&BtpProtocol::btpA);
+    }
+    else {
+        auto header = makeShared<BtpBHeader>();
+        header->setDestinationPort(request->getDestinationPort());
+        header->setDestinationPortInfo(request->getDestinationPortInfo());
+        packet->insertAtFront(header);
+        networkRequest->setNextHeader(GEO_NETWORKING_BTP_B);
+        packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&BtpProtocol::btpB);
+    }
+    send(packet, "lowerLayerOut");
+}
+
+void Btp::deliver(Packet *packet)
+{
+    const auto networkIndication = packet->findTag<GeoNetworkingInd>();
+    const auto nextHeader = networkIndication ? networkIndication->getNextHeader() : GEO_NETWORKING_ANY;
+    const bool interactive = nextHeader == GEO_NETWORKING_BTP_A;
+    if (!interactive && nextHeader != GEO_NETWORKING_BTP_B) {
+        drop(packet, NO_PROTOCOL_FOUND);
+        return;
+    }
+    if (packet->getDataLength() < B(4)) {
+        drop(packet, INCORRECTLY_RECEIVED);
+        return;
+    }
+    Ptr<const BtpHeader> header;
+    if (interactive)
+        header = packet->popAtFront<BtpAHeader>(B(4), Chunk::PF_ALLOW_INCORRECT);
+    else
+        header = packet->popAtFront<BtpBHeader>(B(4), Chunk::PF_ALLOW_INCORRECT);
+    const auto binding = bindings.find(header->getDestinationPort());
+    if (!header->isCorrect() || binding == bindings.end()) {
+        drop(packet, header->isCorrect() ? NO_PROTOCOL_FOUND : INCORRECTLY_RECEIVED);
+        return;
+    }
+    const auto socket = socketIds.find(binding->second);
+    if (socket != socketIds.end() && socket->second == -1) {
+        drop(packet, NO_PROTOCOL_FOUND);
+        return;
+    }
+    // The remaining facilities bytes have no registered protocol identity here.
+    packet->removeTagIfPresent<PacketProtocolTag>();
+    const auto indication = packet->addTagIfAbsent<BtpInd>();
+    indication->setInteractive(interactive);
+    indication->setDestinationPort(header->getDestinationPort());
+    indication->setSourcePort(interactive ? staticPtrCast<const BtpAHeader>(header)->getSourcePort() : 0);
+    indication->setDestinationPortInfo(interactive ? 0 : staticPtrCast<const BtpBHeader>(header)->getDestinationPortInfo());
+    if (socket != socketIds.end())
+        packet->addTagIfAbsent<SocketInd>()->setSocketId(socket->second);
+    send(packet, "upperLayerOut", binding->second);
+}
+
+void Btp::drop(Packet *packet, PacketDropReason reason)
+{
+    PacketDropDetails details;
+    details.setReason(reason);
+    emit(packetDroppedSignal, packet, &details);
+    delete packet;
+}
+
+} // namespace inet
