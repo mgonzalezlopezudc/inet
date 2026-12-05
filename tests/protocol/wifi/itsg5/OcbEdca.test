@@ -1,0 +1,89 @@
+%description:
+IEEE Std 802.11-2020, Table 9-156 and 10.23.2.9. In one run per AC, queue two
+MSDUs during a peer's transmission, lose the first unicast's ACKs, and check
+the initial access delay, retry window and TXOP of every attempt.
+
+%extraargs: -r 0..3
+
+%file: OcbEdca.cc
+#include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/mac/channelaccess/Edcaf.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(ocb_edca)
+{
+    const int run = cSimulation::getActiveSimulation()->getEnvir()->getConfigEx()->getActiveRunNumber();
+    const int priorities[] = {1, 3, 5, 7};
+    const int aifsNumbers[] = {9, 6, 4, 2};
+    const int priority = priorities[run];
+    const auto aifs = SimTime(32 + 13 * aifsNumbers[run], SIMTIME_US);
+    const auto slot = SimTime(13, SIMTIME_US);
+    const int cwMin = run == AC_VO ? 3 : 15;
+    const int cwMax = run == AC_VO ? 7 : 1023;
+    const std::string edcafPath = "sender.wlan.mac.hcf.edca.edcaf[" + std::to_string(run) + "]";
+    const std::string contentionPath = edcafPath + ".contention";
+    auto data = [] { return on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame); };
+    auto verifyAttempt = [priority, edcafPath](const MatchContext& c, int cw, bool retry, uint8_t id) {
+        auto edcaf = check_and_cast<Edcaf *>(c.event.module->getSimulation()->getSystemModule()->getModuleByPath(edcafPath.c_str()));
+        auto txop = edcaf->getTxopProcedure();
+        auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+        auto payload = c.event.packet->peekDataAt<BytesChunk>(header->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH, B(1));
+        return edcaf->isOwning() && edcaf->getCw() == cw && txop->getLimit() == 0 &&
+               txop->getStart() == c.event.time && header->getTid() == priority &&
+               header->getRetry() == retry && payload->getBytes().at(0) == id;
+    };
+
+    ProtocolTest test("ocb_edca");
+    test.intercept(tap("radioMedium").from("receiver").to("sender")
+        .within(0.1).drop().describe("drop ACKs for the first unicast"))
+        .act(action().at(0.001).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(9, MacAddress::BROADCAST_ADDRESS, -1, 1000);
+        }))
+        .act(action().at(0.0012).run<OcbTestEndpoint>("sender.endpoint", [priority](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(1, receiverAddress, priority);
+            endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS, priority);
+        }))
+        .once(on(contentionPath.c_str()).signal("backoffPeriodGenerated").capture("slots", [](const PacketEvent& e) { return e.value; })
+            .describe("the first backoff draw in the selected AC").within(0.0001))
+        .once(on("sender.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
+            .capture("idle", [](const PacketEvent& e) { return e.time.dbl(); })
+            .describe("the end of the peer's busy period").within(0.002))
+        .once(data().assertEvent([=](const MatchContext& c) {
+            auto slots = c.get("slots").doubleValue();
+            // Seed 0 draws 15 slots from a 16-slot window or 3 from a 4-slot window here.
+            return slots == (priority == 7 ? 3 : 15) &&
+                   c.event.time == SimTime(c.get("idle").doubleValue()) + aifs + slot * slots &&
+                   verifyAttempt(c, cwMin, false, 1);
+        }).describe("first grant at CWmin after the OCB AIFS and the observed backoff").within(0.002));
+
+    int cw = cwMin;
+    for (int attempt = 1; attempt <= 8; ++attempt) {
+        cw = std::min(cwMax, 2 * cw + 1);
+        test.once(data().assertEvent([=](const MatchContext& c) { return verifyAttempt(c, cw, true, 1); })
+            .describe("a retry in a fresh grant with the expected contention window").within(0.018));
+    }
+    return test.once(data().assertEvent([=](const MatchContext& c) { return verifyAttempt(c, cwMax, false, 2); })
+        .describe("the second queued MSDU in its own zero-limit TXOP after the first reaches its retry limit").within(0.018));
+}
+
+} // namespace inet::protocoltest
+
+%inifile: test.ini
+[General]
+*.tester.testName = "ocb_edca"
+sim-time-limit = 250ms
+*.sender.wlan.mac.qosStation = true
+*.receiver.wlan.mac.qosStation = true
+*.peer.wlan.radio.channelNumber = 4
+*.sender.wlan.mac.hcf.edca.edcaf[*].contention.backoffOptimization = false
+*.sender.wlan.mac.hcf.edca.edcaf[*].recoveryProcedure.shortRetryLimit = 9
+*.sender.wlan.mac.hcf.edca.edcaf[*].txopProcedure.txopLimit = 5ms
+repeat = 4
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST ocb_edca: PASS
+
+%not-contains: stdout
+PROTOCOLTEST ocb_edca: FAIL

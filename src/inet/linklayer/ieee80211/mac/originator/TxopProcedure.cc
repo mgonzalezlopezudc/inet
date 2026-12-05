@@ -83,12 +83,15 @@ simtime_t TxopProcedure::getLimit() const
     return limit;
 }
 
-void TxopProcedure::startTxop(AccessCategory ac)
+void TxopProcedure::startTxop(AccessCategory ac, bool ocb)
 {
     Enter_Method("startTxop");
     if (start != -1)
         throw cRuntimeError("Txop is already running");
-    if (limit == -1) {
+    // IEEE Std 802.11-2020, 10.23.2.9: every OCB access category uses a zero limit.
+    if (ocb)
+        limit = SIMTIME_ZERO;
+    else if (limit == -1) {
         limit = getTxopLimit(modeSet->getPhyType(), ac).get<s>();
     }
     // The STA selects between single and multiple protection when it transmits the first frame of a TXOP.

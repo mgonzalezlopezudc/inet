@@ -46,7 +46,7 @@ class INET_API TxopProcedure : public ModeSetListener
     virtual ProtectionMechanism selectProtectionMechanism(AccessCategory ac) const;
 
   public:
-    virtual void startTxop(AccessCategory ac);
+    virtual void startTxop(AccessCategory ac, bool ocb = false);
     virtual void endTxop();
 
     virtual simtime_t getStart() const;

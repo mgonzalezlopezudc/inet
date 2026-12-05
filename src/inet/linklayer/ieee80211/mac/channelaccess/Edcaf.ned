@@ -26,6 +26,7 @@ module Edcaf extends Module
         string rxModule;
         string collisionControllerModule;
         string originatorMacDataServiceModule;
+        string mibModule = default("");
         string accessCategory @enum("AC_BK","AC_BE","AC_VI","AC_VO");
         int aifsn = default(-1);
         int cwMin = default(-1);

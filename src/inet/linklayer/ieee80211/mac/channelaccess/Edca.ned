@@ -21,10 +21,12 @@ module Edca extends Module
         int numEdcafs = default(4);
         string rxModule;
         string rateSelectionModule;
+        string mibModule = default("");
 
         *.rateSelectionModule = "^." + this.rateSelectionModule;
         *.rxModule = "^." + this.rxModule;
         *.collisionControllerModule = "^.collisionController";
+        *.mibModule = default(this.mibModule);
 
         edcaf[0].accessCategory = default("AC_BK");
         edcaf[1].accessCategory = default("AC_BE");
