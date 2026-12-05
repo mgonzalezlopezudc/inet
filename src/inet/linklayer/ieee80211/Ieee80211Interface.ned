@@ -42,6 +42,8 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
 // Use ~Ieee80211MgmtSta or ~Ieee80211MgmtStaSimplified for STA,
 // ~Ieee80211MgmtAp or ~Ieee80211MgmtApSimplified for AP, and
 // ~Ieee80211MgmtAdhoc for ad hoc mode.
+// Use ~Ieee80211MgmtOcb with the agent omitted for operation outside a BSS.
+// ~ItsG5Interface configures the OCB role for ETSI ITS-G5 profile 1.
 //
 // The agent submodule is responsible for initiating the process of connecting
 // to an AP and similar tasks normally done from "user space".

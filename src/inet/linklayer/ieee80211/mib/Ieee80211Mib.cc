@@ -407,6 +407,7 @@ const char *Ieee80211Mib::getModeStr(Ieee80211Mib::Mode mode)
         case INFRASTRUCTURE: return "Infrastructure";
         case INDEPENDENT: return "Ad-hoc";
         case MESH: return "Mesh";
+        case OCB: return "OCB";
         default: return "?";
     }
 }

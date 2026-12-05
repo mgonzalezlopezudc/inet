@@ -267,6 +267,11 @@ void Ieee80211Mac::encapsulate(Packet *packet)
     header->setTransmitterAddress(mib->address);
     if (mib->mode == Ieee80211Mib::INDEPENDENT)
         header->setReceiverAddress(destAddress);
+    else if (isOcb()) {
+        // IEEE Std 802.11-2020, 9.3.2.1.2 and 11.18: direct addresses and wildcard BSSID.
+        header->setReceiverAddress(destAddress);
+        header->setAddress3(MacAddress::BROADCAST_ADDRESS);
+    }
     else if (mib->mode == Ieee80211Mib::INFRASTRUCTURE) {
         if (mib->bssStationData.stationType == Ieee80211Mib::ACCESS_POINT) {
             header->setFromDS(true);
@@ -304,7 +309,7 @@ void Ieee80211Mac::decapsulate(Packet *packet)
     else if (dynamicPtrCast<const Ieee80211MgmtHeader>(header))
         packetProtocolTag->setProtocol(&Protocol::ieee80211Mgmt);
     auto macAddressInd = packet->addTagIfAbsent<MacAddressInd>();
-    if (mib->mode == Ieee80211Mib::INDEPENDENT) {
+    if (mib->mode == Ieee80211Mib::INDEPENDENT || isOcb()) {
         macAddressInd->setSrcAddress(header->getTransmitterAddress());
         macAddressInd->setDestAddress(header->getReceiverAddress());
     }
@@ -424,6 +429,17 @@ void Ieee80211Mac::processLowerFrame(Packet *packet, const Ptr<const Ieee80211Ma
     else
         // TODO what if the received frame is ST_DATA_WITH_QOS? drop?
         dcf->processLowerFrame(packet, header);
+}
+
+bool Ieee80211Mac::isOcbDataFrameForUs(const Ptr<const Ieee80211DataHeader>& header) const
+{
+    // IEEE Std 802.11-2020, 9.3.2.1.2, 10.2.7 and 11.18. Admit the two
+    // modeled OCB data subtypes and use TA to reject our own group frames.
+    const auto type = header->getType();
+    const auto& receiver = header->getReceiverAddress();
+    return (type == ST_DATA || (type == ST_DATA_WITH_QOS && mib->qos)) &&
+           !header->getToDS() && !header->getFromDS() && header->getAddress3().isBroadcast() &&
+           (receiver == getAddress() || (receiver.isMulticast() && header->getTransmitterAddress() != getAddress()));
 }
 
 // FIXME

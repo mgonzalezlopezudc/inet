@@ -103,6 +103,8 @@ class INET_API Ieee80211Mac : public MacProtocolBase, public IIeee80211Mac
 
     virtual FcsMode getFcsMode() const { return fcsMode; }
     virtual const MacAddress& getAddress() const { return mib->address; }
+    bool isOcb() const { return mib->mode == Ieee80211Mib::OCB; }
+    bool isOcbDataFrameForUs(const Ptr<const Ieee80211DataHeader>& header) const;
     virtual void sendUp(cMessage *message) override;
     virtual void sendUpFrame(Packet *frame);
     virtual void sendDownFrame(Packet *frame);

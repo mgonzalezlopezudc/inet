@@ -2448,6 +2448,9 @@ bool Hcf::isReceptionInProgress()
 
 bool Hcf::isForUs(const Ptr<const Ieee80211MacHeader>& header) const
 {
+    if (mac->isOcb())
+        if (auto dataHeader = dynamicPtrCast<const Ieee80211DataHeader>(header))
+            return mac->isOcbDataFrameForUs(dataHeader);
     return header->getReceiverAddress() == mac->getAddress() || (header->getReceiverAddress().isMulticast() && !isSentByUs(header));
 }
 

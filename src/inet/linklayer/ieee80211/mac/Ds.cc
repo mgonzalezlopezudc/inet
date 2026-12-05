@@ -28,7 +28,7 @@ void Ds::processDataFrame(Packet *frame, const Ptr<const Ieee80211DataHeader>& h
 {
     Enter_Method("processDataFrame");
     take(frame);
-    if (mib->mode == Ieee80211Mib::INDEPENDENT)
+    if (mib->mode == Ieee80211Mib::INDEPENDENT || mib->mode == Ieee80211Mib::OCB)
         mac->sendUp(frame);
     else if (mib->mode == Ieee80211Mib::INFRASTRUCTURE) {
         if (mib->bssStationData.stationType == Ieee80211Mib::ACCESS_POINT) {
