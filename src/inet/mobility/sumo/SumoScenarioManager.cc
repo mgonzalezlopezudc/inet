@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 
+#include "inet/mobility/sumo/SumoMobility.h"
 #include "inet/mobility/sumo/SumoTraCISession.h"
 
 namespace inet {
@@ -102,9 +103,36 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
     return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived)};
 }
 
+static void checkMobilityBounds(const std::string& id, const SumoVehicleState& state, const SumoMobility& mobility)
+{
+    if (state.speed > mobility.getMaxSpeed())
+        throw cRuntimeError("SUMO vehicle '%s' speed %g m/s exceeds its mobility bound of %g m/s",
+            id.c_str(), state.speed, mobility.getMaxSpeed());
+    const auto& minimum = mobility.getConstraintAreaMin();
+    const auto& maximum = mobility.getConstraintAreaMax();
+    if (!state.position.isInBoundary(minimum, maximum))
+        throw cRuntimeError("SUMO vehicle '%s' position (%g, %g, %g) m is outside its mobility bounds "
+            "(%g, %g, %g) to (%g, %g, %g) m", id.c_str(), state.position.x, state.position.y, state.position.z,
+            minimum.x, minimum.y, minimum.z, maximum.x, maximum.y, maximum.z);
+}
+
 void SumoScenarioManager::commitSnapshot(Snapshot&& next)
 {
+    for (const auto& [id, mobility] : mobilityBindings) {
+        auto vehicle = next.vehicles.find(id);
+        if (vehicle != next.vehicles.end())
+            checkMobilityBounds(id, vehicle->second, *mobility);
+    }
     snapshot = std::move(next);
+    std::vector<SumoMobility *> changed;
+    for (const auto& [id, mobility] : mobilityBindings) {
+        auto vehicle = snapshot.vehicles.find(id);
+        if (mobility->updateFromSnapshot(vehicle == snapshot.vehicles.end() ? nullptr : &vehicle->second))
+            changed.push_back(mobility);
+    }
+    for (auto mobility : changed)
+        mobility->emitMobilityStateChangedSignal();
+
     EV_DETAIL << "SUMO step " << snapshot.time << endl;
     for (const auto& id : snapshot.departed)
         EV_DETAIL << "SUMO departed " << id << endl;
@@ -113,7 +141,22 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;
+        auto binding = mobilityBindings.find(id);
+        if (binding != mobilityBindings.end()) {
+            auto mobility = binding->second;
+            const auto& position = mobility->getCurrentPosition();
+            EV_DETAIL << "SUMO pose " << id << " " << position.x << " " << position.y << " " << position.z
+                      << " " << mobility->getCurrentAngularPosition().toEulerAngles().alpha.get<deg>() << endl;
+        }
     }
+}
+
+void SumoScenarioManager::bindMobility(const std::string& vehicleId, SumoMobility& mobility)
+{
+    if (vehicleId.empty())
+        throw cRuntimeError("SUMO mobility vehicleId must not be empty");
+    if (!mobilityBindings.emplace(vehicleId, &mobility).second)
+        throw cRuntimeError("Duplicate SUMO mobility binding for vehicle '%s'", vehicleId.c_str());
 }
 
 void SumoScenarioManager::finish()

@@ -1,0 +1,210 @@
+%description:
+Exercise the production mobility binding, including the antenna's world position, the
+four cardinal directions, held motion, initial and arrived states, and atomic updates
+as seen by a synchronous observer. Refuse samples above the speed bound or outside the
+position bounds before publishing the traffic step or updating either host.
+
+%file: TestMobility.cc
+#include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/physicallayer/wireless/common/antenna/IsotropicAntenna.h"
+
+using namespace inet;
+
+namespace SumoMobility {
+
+class MobilitySession : public SumoSession {
+  public:
+    int step = 0;
+    bool highSpeed;
+
+    explicit MobilitySession(bool highSpeed) : highSpeed(highSpeed) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    SumoObservation advance() override {
+        static const double headings[] = {90, 0, 270, 180};
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        if (step <= 4) {
+            observation.vehicles.emplace("a", SumoVehicleState{{19.0 + step, 10, 0},
+                headings[step - 1], highSpeed ? 21.0 : 5.0, -2});
+            observation.vehicles.emplace("b", SumoVehicleState{{10.0 + step, 10, 0}, 90, 2, 1});
+        }
+        if (step == 1)
+            observation.departed = {"a", "b"};
+        if (step == 2) {
+            observation.departed = {"c"};
+            observation.arrived = {"c"};
+        }
+        if (step == 5)
+            observation.arrived = {"a", "b"};
+        return observation;
+    }
+};
+
+class MobilityManager : public inet::SumoScenarioManager {
+    bool rejected = false;
+
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<MobilitySession>(par("testCase").stdstringValue() == "highSpeed");
+    }
+    void handleMessage(cMessage *message) override {
+        try {
+            inet::SumoScenarioManager::handleMessage(message);
+        }
+        catch (const cRuntimeError& error) {
+            auto testCase = par("testCase").stdstringValue();
+            if (testCase == "highSpeed") {
+                ASSERT(std::string(error.what()).find("vehicle 'a' speed 21 m/s exceeds") != std::string::npos);
+                ASSERT(getSnapshot().time == SIMTIME_ZERO);
+            }
+            else {
+                ASSERT(testCase == "outOfBounds");
+                ASSERT(std::string(error.what()).find("vehicle 'b' position (13, 10, 0) m is outside") != std::string::npos);
+                ASSERT(getSnapshot().time == SimTime(200, SIMTIME_MS));
+                ASSERT(getSnapshot().vehicles.at("a").position == Coord(21, 10, 0));
+                auto first = check_and_cast<inet::SumoMobility *>(getParentModule()->getSubmodule("first"));
+                ASSERT(first->getCurrentPosition() == Coord(21, 10, 0));
+            }
+            ASSERT(session == nullptr);
+            rejected = true;
+        }
+    }
+    void finish() override {
+        ASSERT(rejected == (par("testCase").stdstringValue() != "normal"));
+        inet::SumoScenarioManager::finish();
+    }
+};
+Define_Module(MobilityManager);
+
+class MobilityProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+
+    inet::SumoMobility *first = nullptr;
+    inet::SumoMobility *second = nullptr;
+    inet::SumoMobility *unsampled = nullptr;
+    IMobility *antennaMobility = nullptr;
+    std::vector<std::string> changes;
+
+    void initialize() override {
+        auto network = getParentModule();
+        first = check_and_cast<inet::SumoMobility *>(network->getSubmodule("first"));
+        second = check_and_cast<inet::SumoMobility *>(network->getSubmodule("second"));
+        unsampled = check_and_cast<inet::SumoMobility *>(network->getSubmodule("unsampled"));
+        auto antenna = check_and_cast<physicallayer::IsotropicAntenna *>(network->getSubmodule("antenna"));
+        antennaMobility = antenna->getMobility();
+        first->subscribe(IMobility::mobilityStateChangedSignal, this);
+        second->subscribe(IMobility::mobilityStateChangedSignal, this);
+        unsampled->subscribe(IMobility::mobilityStateChangedSignal, this);
+        for (auto time : {0.05, 0.15, 0.55})
+            scheduleAt(time, new cMessage("probe"));
+    }
+    void receiveSignal(cComponent *source, simsignal_t, cObject *, cObject *) override {
+        if (simTime() == SIMTIME_ZERO)
+            return;
+        changes.emplace_back(source->getName());
+        ASSERT(source != unsampled);
+        if (source == first && simTime() < 0.5) {
+            const Coord headings[] = {Coord::X_AXIS, Coord::Y_AXIS, -Coord::X_AXIS, -Coord::Y_AXIS};
+            int step = simTime().inUnit(SIMTIME_MS) / 100;
+            Coord forward = headings[step - 1];
+            ASSERT(antennaMobility == first);
+            ASSERT(antennaMobility->getCurrentPosition() == Coord(19 + step, 10, 0));
+            ASSERT(antennaMobility->getCurrentAngularPosition().rotate(Coord::X_AXIS).distance(forward) < 1e-12);
+            ASSERT(first->getCurrentVelocity().distance(forward * 5) < 1e-12);
+            ASSERT(first->getCurrentAcceleration().distance(forward * -2) < 1e-12);
+            ASSERT(second->getCurrentPosition() == Coord(10 + step, 10, 0));
+        }
+    }
+    void handleMessage(cMessage *message) override {
+        ASSERT(first->getMaxSpeed() == 20);
+        ASSERT(Quaternion(first->getCurrentAngularVelocity()) == Quaternion::IDENTITY);
+        ASSERT(Quaternion(first->getCurrentAngularAcceleration()) == Quaternion::IDENTITY);
+        ASSERT(unsampled->getCurrentPosition() == Coord(3, 5, 0));
+        ASSERT(unsampled->getCurrentVelocity() == Coord::ZERO);
+        auto testCase = par("testCase").stdstringValue();
+        if (simTime() < 0.1 || testCase == "highSpeed") {
+            ASSERT(first->getCurrentPosition() == Coord(1, 5, 0));
+            ASSERT(first->getCurrentAngularPosition().rotate(Coord::X_AXIS).distance(Coord::Y_AXIS) < 1e-12);
+            ASSERT(first->getCurrentVelocity() == Coord::ZERO && first->getCurrentAcceleration() == Coord::ZERO);
+        }
+        else if (simTime() < 0.2) {
+            ASSERT(first->getCurrentPosition() == Coord(20, 10, 0));
+            ASSERT(first->getCurrentVelocity() == Coord(5, 0, 0));
+            ASSERT(first->getCurrentAcceleration() == Coord(-2, 0, 0));
+        }
+        else if (testCase == "outOfBounds") {
+            ASSERT(first->getCurrentPosition() == Coord(21, 10, 0));
+            ASSERT(second->getCurrentPosition() == Coord(12, 10, 0));
+        }
+        else {
+            ASSERT(first->getCurrentPosition() == Coord(23, 10, 0));
+            ASSERT(first->getCurrentAngularPosition().rotate(Coord::X_AXIS).distance(-Coord::Y_AXIS) < 1e-12);
+            ASSERT(first->getCurrentVelocity() == Coord::ZERO && first->getCurrentAcceleration() == Coord::ZERO);
+        }
+        delete message;
+    }
+    void finish() override {
+        auto testCase = par("testCase").stdstringValue();
+        size_t expectedChanges = testCase == "highSpeed" ? 0 : testCase == "outOfBounds" ? 4 : 10;
+        ASSERT(changes.size() == expectedChanges);
+        for (size_t i = 0; i < changes.size(); i += 2)
+            ASSERT(changes[i] == "first" && changes[i + 1] == "second");
+        EV << "SUMO mobility checks passed" << endl;
+    }
+};
+Define_Module(MobilityProbe);
+
+} // namespace SumoMobility
+
+%file: MobilityNetwork.ned
+import inet.mobility.sumo.SumoMobility;
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.physicallayer.wireless.common.antenna.IsotropicAntenna;
+
+simple MobilityManager extends SumoScenarioManager
+{
+    string testCase;
+    sumoConfiguration = "";
+    @class(MobilityManager);
+}
+
+simple MobilityProbe
+{
+    string testCase;
+}
+
+network MobilityNetwork
+{
+    submodules:
+        manager: MobilityManager;
+        first: SumoMobility;
+        second: SumoMobility;
+        unsampled: SumoMobility;
+        antenna: IsotropicAntenna;
+        probe: MobilityProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MobilityNetwork
+sim-time-limit = 600ms
+**.testCase = ${testCase="normal","highSpeed","outOfBounds"}
+*.second.constraintAreaMaxX = ${maxX=100m,100m,12m ! testCase}
+*.first.vehicleId = "a"
+*.second.vehicleId = "b"
+*.unsampled.vehicleId = "c"
+*.first.initialX = 1m
+*.second.initialX = 2m
+*.unsampled.initialX = 3m
+**.initialY = 5m
+**.initialHeading = 90deg
+**.maxSpeed = 20mps
+**.subjectModule = ""
+**.sumoManagerModule = "^.manager"
+*.antenna.mobilityModule = "^.first"
+
+%extraargs: -r 0..2
+
+%contains: stdout
+SUMO mobility checks passed

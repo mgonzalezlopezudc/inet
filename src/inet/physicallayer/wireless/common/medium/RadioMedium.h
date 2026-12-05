@@ -8,10 +8,11 @@
 #ifndef __INET_RADIOMEDIUM_H
 #define __INET_RADIOMEDIUM_H
 
-#include "inet/common/SimpleModule.h"
 #include <algorithm>
+#include <set>
 
 #include "inet/common/IntervalTree.h"
+#include "inet/common/SimpleModule.h"
 #include "inet/environment/contract/IMaterialRegistry.h"
 #include "inet/environment/contract/IPhysicalEnvironment.h"
 #include "inet/linklayer/common/MacAddress.h"
@@ -128,6 +129,7 @@ class INET_API RadioMedium : public SimpleModule, public cListener, public IRadi
      * Caches neighbors for all radios or nullptr if turned off.
      */
     mutable INeighborCache *neighborCache;
+    std::set<const IRadio *> discontinuouslyMovingRadios;
     /**
      * Caches list of radios and transmissions along with intermediate results.
      */

@@ -85,15 +85,35 @@ centerlines and junction outlines in Qtenv. It uses the default INET build and
 requires only the network XML file. The Cartesian coordinates in the file
 already include SUMO's network offset.
 
-The optional ``SumoTraCI`` feature requires Linux, the
+The live showcase in ``showcases/mobility/sumo/basic`` requires Linux, the
 ``sumo`` executable, the matching C++ headers, and the shared ``libtracicpp``
 library. The reference setup uses Eclipse SUMO 1.25.0 from Ubuntu 26.04's
 ``sumo=1.25.0+dfsg1-1build2`` package, which installs all three parts.
 The host must allow ``pidfd_open`` and ``pidfd_getfd`` for the process's own
 child so INET can verify the TraCI listener before connecting.
 
-Enable it with ``opp_featuretool enable SumoTraCI``, then regenerate the
-makefiles and rebuild INET.
+From the INET root, enable the live showcase and rebuild. The feature tool
+also enables its ``SumoTraCI`` dependency.
+
+.. code-block:: sh
+
+   opp_featuretool enable SumoShowcases
+   make makefiles
+   make -j"$(nproc)"
+   cd showcases/mobility/sumo/basic
+   inet -u Qtenv
+
+Use ``inet -u Cmdenv`` for the same simulation from the command line.
+The scenario manager starts one headless SUMO child per OMNeT++ process and
+connects via IPv4 loopback. SUMO 1.25.0's server listens on all IPv4
+interfaces. Each native SUMO step publishes a snapshot before ordinary
+network events at the same instant.
+
+Each :ned:`SumoMobility` binds to a specific vehicle ID and uses the sampled
+front-bumper position on the XY plane. Set its initial position, initial INET
+yaw, and maximum speed bound in the scenario configuration. The mobility
+holds the latest sample between steps and stays at the last pose with zero
+velocity and acceleration after the vehicle arrives.
 
 SUMO is installed separately and linked dynamically. SUMO's source is
 available under EPL-2.0 or, under its secondary-license terms,

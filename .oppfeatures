@@ -1587,13 +1587,26 @@
         name = "SUMO TraCI"
         description = "Drive INET mobility with the Eclipse SUMO traffic simulator on Linux."
         initiallyEnabled = "false"
-        requires = ""
+        requires = "Mobility"
         recommended = ""
         labels = "mobility"
         nedPackages = "inet.mobility.sumo"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = "-ltracicpp"
+        />
+    <feature
+        id = "SumoShowcases"
+        name = "Live SUMO showcases"
+        description = "Demonstrate wireless communication between hosts moving with SUMO vehicles."
+        initiallyEnabled = "false"
+        requires = "MobilityShowcases SumoTraCI"
+        recommended = ""
+        labels = "mobility wireless"
+        nedPackages = "inet.showcases.mobility.sumo.basic"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
         />
     <feature
         id = "TcpCommon"

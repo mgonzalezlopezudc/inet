@@ -7,6 +7,8 @@
 
 #include "inet/mobility/single/SuperpositioningMobility.h"
 
+#include <algorithm>
+
 #include "inet/common/geometry/common/Quaternion.h"
 
 namespace inet {
@@ -62,6 +64,21 @@ void SuperpositioningMobility::initialize(int stage)
 void SuperpositioningMobility::setInitialPosition()
 {
     lastPosition = getCurrentPosition();
+}
+
+bool SuperpositioningMobility::isPositionContinuous() const
+{
+    switch (positionComposition) {
+        case PositionComposition::PC_ZERO:
+            return true;
+        case PositionComposition::PC_SUM:
+        case PositionComposition::PC_AVERAGE:
+            return std::all_of(elements.begin(), elements.end(), [](const IMobility *element) { return element->isPositionContinuous(); });
+        case PositionComposition::PC_ELEMENT:
+            return elements[positionElementIndex]->isPositionContinuous();
+        default:
+            throw cRuntimeError("Unknown position composition");
+    }
 }
 
 const Coord& SuperpositioningMobility::getCurrentPosition()

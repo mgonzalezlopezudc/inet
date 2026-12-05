@@ -50,6 +50,12 @@ class INET_API IMobility
     virtual double getMaxSpeed() const = 0;
 
     /**
+     * Returns whether position changes continuously in simulation time.
+     * Sampled mobility may change position instantaneously at a sample boundary.
+     */
+    virtual bool isPositionContinuous() const { return true; }
+
+    /**
      * Returns the position at the current simulation time.
      */
     virtual const Coord& getCurrentPosition() = 0;

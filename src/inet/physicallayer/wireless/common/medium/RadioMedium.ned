@@ -24,6 +24,9 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IRadioMedium;
 // background noise, and other ongoing noises. The medium computes when, where
 // and how transmissions and noises arrive at receivers. It also efficiently
 // provides the set of interfering transmissions and noises for the receivers.
+// When an antenna's mobility reports discontinuous positions, the medium
+// checks all receivers using the configured filters because a speed-based
+// neighbor cache can miss receivers after an instantaneous position change.
 //
 module RadioMedium extends Module like IRadioMedium
 {

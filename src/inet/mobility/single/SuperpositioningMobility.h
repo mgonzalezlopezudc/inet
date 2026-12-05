@@ -51,6 +51,7 @@ class INET_API SuperpositioningMobility : public MobilityBase, public cListener
     virtual void setInitialPosition() override;
 
   public:
+    virtual bool isPositionContinuous() const override;
     virtual const Coord& getCurrentPosition() override;
     virtual const Coord& getCurrentVelocity() override;
     virtual const Coord& getCurrentAcceleration() override;

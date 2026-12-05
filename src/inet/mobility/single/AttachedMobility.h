@@ -29,6 +29,7 @@ class INET_API AttachedMobility : public MobilityBase, public cListener
     virtual void handleSelfMessage(cMessage *msg) override { throw cRuntimeError("Unknown self message"); }
 
   public:
+    virtual bool isPositionContinuous() const override { return mobility->isPositionContinuous(); }
     virtual const Coord& getCurrentPosition() override;
     virtual const Coord& getCurrentVelocity() override;
     virtual const Coord& getCurrentAcceleration() override;

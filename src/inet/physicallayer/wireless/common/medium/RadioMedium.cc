@@ -443,8 +443,11 @@ void RadioMedium::addRadio(const IRadio *radio)
 {
     Enter_Method("addRadio");
     communicationCache->addRadio(radio);
-    if (neighborCache)
+    if (neighborCache) {
+        if (!radio->getAntenna()->getMobility()->isPositionContinuous())
+            discontinuouslyMovingRadios.insert(radio);
         neighborCache->addRadio(radio);
+    }
     mediumLimitCache->addRadio(radio);
     // like addTransmission(), cache no arrival, interval or listening at a radio without a receiver
     if (radio->getReceiver() != nullptr) {
@@ -471,8 +474,10 @@ void RadioMedium::removeRadio(const IRadio *radio)
 {
     Enter_Method("removeRadio");
     communicationCache->removeRadio(radio);
-    if (neighborCache)
+    if (neighborCache) {
+        discontinuouslyMovingRadios.erase(radio);
         neighborCache->removeRadio(radio);
+    }
     mediumLimitCache->removeRadio(radio);
     cModule *radioModule = const_cast<cModule *>(check_and_cast<const cModule *>(radio));
     if (radioModeFilter)
@@ -601,7 +606,8 @@ void RadioMedium::sendToAffectedRadios(IRadio *radio, const IWirelessSignal *tra
     const WirelessSignal *signal = check_and_cast<const WirelessSignal *>(transmittedSignal);
     EV_DEBUG << "Sending " << transmittedSignal << " with " << signal->getBitLength() << " bits in " << signal->getDuration() * 1E+6 << " us transmission duration"
              << " from " << radio << " on " << (IRadioMedium *)this << "." << endl;
-    if (neighborCache && rangeFilter != RANGE_FILTER_ANYWHERE) {
+    // Speed-based padding cannot account for instantaneous position changes between cache updates.
+    if (neighborCache && discontinuouslyMovingRadios.empty() && rangeFilter != RANGE_FILTER_ANYWHERE) {
         double range;
         if (rangeFilter == RANGE_FILTER_COMMUNICATION_RANGE)
             range = mediumLimitCache->getMaxCommunicationRange(radio).get<m>();
