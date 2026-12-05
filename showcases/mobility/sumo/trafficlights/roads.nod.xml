@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nodes>
+    <node id="west" x="30" y="100" type="dead_end" shape="29,98 30,98 30,102 29,102"/>
+    <node id="south" x="150" y="185" type="dead_end" shape="148,185 152,185 152,186 148,186"/>
+    <node id="crossing" x="150" y="100" type="traffic_light" tl="crossing"/>
+    <node id="east" x="270" y="100" type="dead_end" shape="270,98 271,98 271,102 270,102"/>
+    <node id="north" x="150" y="25" type="dead_end" shape="148,24 152,24 152,25 148,25"/>
+</nodes>

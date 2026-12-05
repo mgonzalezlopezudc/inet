@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="westIn" from="west" to="crossing" spreadType="center"/>
+    <edge id="southIn" from="south" to="crossing" spreadType="center"/>
+    <edge id="eastOut" from="crossing" to="east" spreadType="center"/>
+    <edge id="northOut" from="crossing" to="north" spreadType="center"/>
+</edges>

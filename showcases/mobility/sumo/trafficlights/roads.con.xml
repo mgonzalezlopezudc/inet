@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<connections>
+    <connection from="westIn" to="eastOut" fromLane="0" toLane="0"/>
+    <connection from="westIn" to="northOut" fromLane="0" toLane="0"/>
+    <connection from="southIn" to="eastOut" fromLane="0" toLane="0"/>
+</connections>

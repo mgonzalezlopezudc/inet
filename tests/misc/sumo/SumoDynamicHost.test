@@ -32,6 +32,7 @@ class ScriptedSession : public SumoSession {
     Clock open(const Options&) override { return {0, 0.1}; }
     void close() noexcept override {}
     void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed command"); }
+    std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected traffic light query"); }
     SumoObservation advance() override {
         SumoObservation observation{};
         observation.time = ++step / 10.0;

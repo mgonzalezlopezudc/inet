@@ -38,6 +38,7 @@ class ScriptedSession : public SumoSession {
         return observation;
     }
 
+    std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected traffic light query"); }
     void setSpeed(const std::string& id, std::optional<double> speed) override {
         ASSERT(id == "lead" && simTime() == 0.2 && testCase == ORDER);
         commands.push_back(speed);
@@ -163,6 +164,7 @@ network SpeedControlNetwork
 network = SpeedControlNetwork
 sim-time-limit = 400ms
 **.testCase = ${case=0..5}
+*.manager.backend = ${backend="traci","embedded"}
 *.manager.sumoConfiguration = absFilePath("../../../../../showcases/mobility/sumo/basic/cars.sumocfg")
 *.host.mobility.sumoManagerModule = "^.^.manager"
 *.host.mobility.vehicleId = "lead"
@@ -170,7 +172,7 @@ sim-time-limit = 400ms
 *.host.mobility.initialY = 10m
 *.host.mobility.maxSpeed = 20mps
 
-%extraargs: -r 0..5
+%extraargs: -r 0..11
 
 %contains: stdout
 SUMO speed control checks passed
