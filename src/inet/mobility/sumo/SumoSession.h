@@ -6,6 +6,7 @@
 #define __INET_SUMOSESSION_H
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,7 @@ class INET_API SumoSession
     virtual ~SumoSession() = default;
     virtual Clock open(const Options& options) = 0;
     virtual SumoObservation advance() = 0;
+    virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;
     virtual void close() noexcept = 0;
 };
 

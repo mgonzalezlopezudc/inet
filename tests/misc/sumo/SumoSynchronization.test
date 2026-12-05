@@ -45,6 +45,7 @@ class ScriptedSession : public SumoSession {
         return observation;
     }
     void close() noexcept override { *closed = true; }
+    void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed command"); }
 };
 
 class ScriptedManager : public inet::SumoScenarioManager {

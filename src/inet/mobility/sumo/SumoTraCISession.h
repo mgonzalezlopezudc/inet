@@ -30,6 +30,7 @@ class INET_API SumoTraCISession : public SumoSession
     virtual ~SumoTraCISession() override;
     virtual Clock open(const Options& options) override;
     virtual SumoObservation advance() override;
+    virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
     virtual void close() noexcept override;
 };
 

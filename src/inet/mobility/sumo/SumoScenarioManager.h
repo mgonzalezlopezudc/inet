@@ -5,6 +5,7 @@
 #ifndef __INET_SUMOSCENARIOMANAGER_H
 #define __INET_SUMOSCENARIOMANAGER_H
 
+#include <deque>
 #include <memory>
 
 #include "inet/common/SimpleModule.h"
@@ -27,9 +28,16 @@ class INET_API SumoScenarioManager : public SimpleModule
     };
 
   protected:
+    struct SpeedRequest {
+        simtime_t requestedAt;
+        std::string vehicleId;
+        std::optional<double> speed;
+    };
+
     std::unique_ptr<SumoSession> session;
     Snapshot snapshot;
     std::map<std::string, SumoMobility *> mobilityBindings;
+    std::deque<SpeedRequest> speedRequests;
     simtime_t stepLength;
     cMessage *stepTimer = nullptr;
 
@@ -40,11 +48,13 @@ class INET_API SumoScenarioManager : public SimpleModule
 
     Snapshot validateObservation(SumoObservation&& observation, simtime_t expectedTime) const;
     void commitSnapshot(Snapshot&& next);
+    void submitSpeedRequests();
 
   public:
     virtual ~SumoScenarioManager() override;
     void bindMobility(const std::string& vehicleId, SumoMobility& mobility);
     void unbindMobility(const std::string& vehicleId, const SumoMobility& mobility);
+    void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     const Snapshot& getSnapshot() const { return snapshot; }
 };

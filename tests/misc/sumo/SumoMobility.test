@@ -20,6 +20,7 @@ class MobilitySession : public SumoSession {
     explicit MobilitySession(bool highSpeed) : highSpeed(highSpeed) {}
     Clock open(const Options&) override { return {0, 0.1}; }
     void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed command"); }
     SumoObservation advance() override {
         static const double headings[] = {90, 0, 270, 180};
         SumoObservation observation{};

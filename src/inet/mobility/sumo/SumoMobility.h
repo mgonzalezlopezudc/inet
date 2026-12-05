@@ -33,6 +33,8 @@ class INET_API SumoMobility : public MobilityBase
   public:
     virtual ~SumoMobility() override;
     void unbind();
+    void requestSpeed(double speed);
+    void releaseSpeedControl();
     virtual double getMaxSpeed() const override { return maxSpeed; }
     virtual const Coord& getCurrentPosition() override { return lastPosition; }
     virtual const Coord& getCurrentVelocity() override { return velocity; }

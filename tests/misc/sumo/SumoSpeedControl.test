@@ -1,0 +1,176 @@
+%description:
+Use one predefined host to request a lower speed from the pinned SUMO scenario.
+Check the one-step delay for a request at 135 ms and a request at exactly
+200 ms. Script ordered set and release requests, an arrival before the command
+boundary, and invalid requests.
+
+%file: TestSpeedControl.cc
+#include <limits>
+
+#include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoSpeedControl {
+
+enum TestCase { CONTROL, MID_STEP, BOUNDARY, ORDER, ARRIVAL, INVALID };
+
+class ScriptedSession : public SumoSession {
+  public:
+    int testCase;
+    int step = 0;
+    std::vector<std::optional<double>>& commands;
+
+    ScriptedSession(int testCase, std::vector<std::optional<double>>& commands) : testCase(testCase), commands(commands) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+
+    SumoObservation advance() override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        if (testCase == ARRIVAL && step >= 2) {
+            if (step == 2)
+                observation.arrived = {"lead"};
+        }
+        else
+            observation.vehicles.emplace("lead", SumoVehicleState{{20, 10, 0}, 90, 15, 0});
+        return observation;
+    }
+
+    void setSpeed(const std::string& id, std::optional<double> speed) override {
+        ASSERT(id == "lead" && simTime() == 0.2 && testCase == ORDER);
+        commands.push_back(speed);
+    }
+};
+
+class TestManager : public SumoScenarioManager {
+  public:
+    std::vector<std::optional<double>> commands;
+
+  protected:
+    std::unique_ptr<SumoSession> createSession() override {
+        int testCase = par("testCase");
+        if (testCase < ORDER)
+            return SumoScenarioManager::createSession();
+        return std::make_unique<ScriptedSession>(testCase, commands);
+    }
+};
+Define_Module(TestManager);
+
+class SpeedApplication : public cSimpleModule {
+    SumoMobility *mobility = nullptr;
+    TestManager *manager = nullptr;
+    int testCase = -1;
+
+    void initialize() override {
+        auto host = getParentModule();
+        mobility = check_and_cast<SumoMobility *>(host->getSubmodule("mobility"));
+        manager = check_and_cast<TestManager *>(host->getParentModule()->getSubmodule("manager"));
+        testCase = par("testCase");
+        if (testCase == INVALID)
+            scheduleAt(SimTime(50, SIMTIME_MS), new cMessage("inactive"));
+        if (testCase != CONTROL)
+            scheduleAt(testCase == BOUNDARY ? SimTime(200, SIMTIME_MS) : SimTime(135, SIMTIME_MS), new cMessage("request"));
+        for (int time : {200, 300, 400})
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("observe"));
+    }
+
+    template<typename Action>
+    void expectError(Action action, const char *text) {
+        try {
+            action();
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(std::string(error.what()).find(text) != std::string::npos);
+            return;
+        }
+        throw cRuntimeError("Expected speed request error containing '%s'", text);
+    }
+
+    void handleMessage(cMessage *message) override {
+        if (message->isName("inactive")) {
+            expectError([&] { mobility->requestSpeed(14.7); }, "live sample");
+        }
+        else if (message->isName("request")) {
+            if (testCase == INVALID) {
+                expectError([&] { mobility->requestSpeed(-1); }, "nonnegative");
+                expectError([&] { mobility->requestSpeed(std::numeric_limits<double>::quiet_NaN()); }, "finite");
+            }
+            else {
+                mobility->requestSpeed(14.7);
+                if (testCase == ORDER)
+                    mobility->releaseSpeedControl();
+            }
+        }
+        else if (testCase < ORDER) {
+            const auto& snapshot = manager->getSnapshot();
+            const auto& sample = snapshot.vehicles.at("lead");
+            ASSERT(snapshot.time == simTime());
+            bool slowed = (testCase == MID_STEP && simTime() >= 0.3) || (testCase == BOUNDARY && simTime() >= 0.4);
+            ASSERT(std::abs(sample.speed - (slowed ? 14.7 : 15)) < 1e-6);
+            if (!slowed)
+                ASSERT(std::abs(sample.position.x - (20 + 15 * (simTime().dbl() - 0.1))) < 1e-6);
+        }
+        delete message;
+    }
+
+    void finish() override {
+        if (testCase == ORDER) {
+            const std::vector<std::optional<double>> expected{14.7, std::nullopt};
+            ASSERT(manager->commands == expected);
+        }
+        else
+            ASSERT(manager->commands.empty());
+        EV << "SUMO speed control checks passed" << endl;
+    }
+};
+Define_Module(SpeedApplication);
+
+} // namespace SumoSpeedControl
+
+%file: SpeedControlNetwork.ned
+import inet.mobility.sumo.SumoMobility;
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple TestManager extends SumoScenarioManager
+{
+    int testCase;
+    @class(TestManager);
+}
+
+simple SpeedApplication
+{
+    int testCase;
+}
+
+module SpeedHost
+{
+    submodules:
+        mobility: SumoMobility;
+        application: SpeedApplication;
+}
+
+network SpeedControlNetwork
+{
+    submodules:
+        manager: TestManager;
+        host: SpeedHost;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SpeedControlNetwork
+sim-time-limit = 400ms
+**.testCase = ${case=0..5}
+*.manager.sumoConfiguration = absFilePath("../../../../../showcases/mobility/sumo/basic/cars.sumocfg")
+*.host.mobility.sumoManagerModule = "^.^.manager"
+*.host.mobility.vehicleId = "lead"
+*.host.mobility.initialX = 20m
+*.host.mobility.initialY = 10m
+*.host.mobility.maxSpeed = 20mps
+
+%extraargs: -r 0..5
+
+%contains: stdout
+SUMO speed control checks passed
