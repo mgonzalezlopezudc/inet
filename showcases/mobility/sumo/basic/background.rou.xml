@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="background" maxSpeed="10" speedFactor="1" sigma="0"/>
+    <vehicle id="background" type="background" route="eastbound" depart="0.5" departPos="150" departSpeed="10" arrivalPos="170"/>
+</routes>
