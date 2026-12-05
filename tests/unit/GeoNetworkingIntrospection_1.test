@@ -1,0 +1,118 @@
+%description:
+Check GeoNetworking packet dissection, field filters and printing for typed and
+serialized Beacon and single-hop broadcast PDUs. Verify the advertised payload
+boundary, retained trailing bytes and truncated input.
+
+%includes:
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/PacketFilter.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/common/packet/dissector/PacketDissector.h"
+#include "inet/common/packet/dissector/ProtocolDissectorRegistry.h"
+#include "inet/common/packet/printer/ProtocolPrinterRegistry.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingBasicHeader_m.h"
+
+using namespace omnetpp;
+using namespace inet;
+
+%global:
+class Inspection : public PacketDissector::ICallback
+{
+  public:
+    std::vector<std::string> chunks;
+    std::vector<int> lengths;
+    bool incorrect = false;
+
+    virtual bool shouldDissectProtocolDataUnit(const Protocol *) override { return true; }
+    virtual void startProtocolDataUnit(const Protocol *) override {}
+    virtual void endProtocolDataUnit(const Protocol *) override {}
+    virtual void markIncorrect() override { incorrect = true; }
+    virtual void visitChunk(const Ptr<const Chunk>& chunk, const Protocol *) override
+    {
+        const auto name = std::string(chunk->getClassName());
+        chunks.push_back(name.substr(name.rfind(':') + 1));
+        lengths.push_back(chunk->getChunkLength().get<B>());
+    }
+};
+
+static void checkPacket(Packet& packet, const std::vector<std::string>& chunks,
+        const std::vector<int>& lengths, bool incorrect)
+{
+    const auto front = packet.getFrontOffset();
+    const auto back = packet.getBackOffset();
+    Inspection inspection;
+    PacketDissector(ProtocolDissectorRegistry::getInstance(), inspection).dissectPacket(&packet);
+    if (inspection.chunks != chunks || inspection.lengths != lengths ||
+        inspection.incorrect != incorrect || packet.getFrontOffset() != front || packet.getBackOffset() != back)
+        throw cRuntimeError("Unexpected GeoNetworking dissection or packet offsets");
+}
+
+static Packet *makePacket(bool beacon, bool raw)
+{
+    auto packet = new Packet(beacon ? "beacon" : "shb");
+    auto basic = makeShared<GeoNetworkingBasicHeader>();
+    basic->setLifetime(4);
+    packet->insertAtBack(basic);
+    auto common = makeShared<GeoNetworkingCommonHeader>();
+    common->setHeaderType(beacon ? GEO_NETWORKING_BEACON : GEO_NETWORKING_TOPOLOGICAL_BROADCAST);
+    common->setPayloadLength(beacon ? 0 : 3);
+    common->setTrafficClass(2);
+    packet->insertAtBack(common);
+    GeoNetworkingLongPositionVector position;
+    position.address = MacAddress("02-00-00-00-00-01");
+    if (beacon) {
+        auto extended = makeShared<GeoNetworkingBeaconHeader>();
+        extended->setSourcePosition(position);
+        packet->insertAtBack(extended);
+    }
+    else {
+        auto extended = makeShared<GeoNetworkingShbHeader>();
+        extended->setSourcePosition(position);
+        packet->insertAtBack(extended);
+        packet->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
+        packet->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{4, 5}));
+    }
+    if (raw) {
+        const auto bytes = packet->peekDataAsBytes()->getBytes();
+        delete packet;
+        packet = new Packet(beacon ? "rawBeacon" : "rawShb", makeShared<BytesChunk>(bytes));
+    }
+    packet->addTag<PacketProtocolTag>()->setProtocol(&GeoNetworking::protocol);
+    return packet;
+}
+
+%activity:
+for (bool raw : {false, true}) {
+    std::unique_ptr<Packet> beacon(makePacket(true, raw));
+    std::unique_ptr<Packet> shb(makePacket(false, raw));
+    checkPacket(*beacon, {"GeoNetworkingBasicHeader", "GeoNetworkingCommonHeader", "GeoNetworkingBeaconHeader"}, {4, 8, 24}, false);
+    checkPacket(*shb, {"GeoNetworkingBasicHeader", "GeoNetworkingCommonHeader", "GeoNetworkingShbHeader", "BytesChunk", "BytesChunk"}, {4, 8, 28, 3, 2}, false);
+    PacketFilter filter;
+    filter.setExpression("GeoNetworkingBasicHeader.version == 1 && GeoNetworkingCommonHeader.trafficClass == 2 && has(GeoNetworkingShbHeader)");
+    if (!filter.matches(shb.get()))
+        throw cRuntimeError("GeoNetworking fields are unavailable to PacketFilter");
+}
+
+Packet truncated("truncated", makeShared<BytesChunk>(std::vector<uint8_t>{0x11, 0, 4}));
+truncated.addTag<PacketProtocolTag>()->setProtocol(&GeoNetworking::protocol);
+checkPacket(truncated, {"BytesChunk"}, {3}, true);
+
+std::unique_ptr<Packet> incomplete(makePacket(false, false));
+incomplete->setBackOffset(incomplete->getFrontOffset() + B(42));
+checkPacket(*incomplete, {"GeoNetworkingBasicHeader", "GeoNetworkingCommonHeader", "GeoNetworkingShbHeader", "BytesChunk"}, {4, 8, 28, 2}, true);
+
+const auto printer = ProtocolPrinterRegistry::getInstance().findProtocolPrinter(&GeoNetworking::protocol);
+if (!printer)
+    throw cRuntimeError("GeoNetworking printer is not registered");
+ProtocolPrinter::Context context;
+auto header = makeShared<GeoNetworkingCommonHeader>();
+header->setHeaderType(GEO_NETWORKING_TOPOLOGICAL_BROADCAST);
+header->setPayloadLength(3);
+printer->print(header, &GeoNetworking::protocol, nullptr, context);
+if (context.infoColumn.str().find("payload:3 B") == std::string::npos)
+    throw cRuntimeError("GeoNetworking printer omitted the payload length");
+std::cout << "GeoNetworking introspection passed" << std::endl;
+
+%contains: stdout
+GeoNetworking introspection passed

@@ -1,0 +1,171 @@
+%description:
+ETSI TS 103 836-4-1 V2.2.1, 9.5–9.8, 10.3.6, 10.3.10 and Annex C.
+Test one-hop delivery, traffic classes, malformed/expired frames, beacon
+rescheduling and neighbor expiry, and freshness through a timestamp wrap.
+
+%extraargs: -r 0..2
+
+%file: GeoNetworkingShb.cc
+#include "GeoNetworkingTestSupport.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
+
+namespace inet::protocoltest {
+
+using namespace ieee80211;
+
+static Action submitAt(double at, uint8_t identifier, int trafficClass)
+{
+    return action().at(at).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(identifier, trafficClass);
+    });
+}
+
+static b getGeoNetworkingOffset(const Packet *packet)
+{
+    auto mac = packet->peekAtFront<Ieee80211DataHeader>();
+    return mac->getChunkLength() + B(8);
+}
+
+static EventPattern outgoing(int type)
+{
+    return on("first.wlan.mac").signal("packetSentToLower").filterEvent([=](const MatchContext& c) {
+        auto offset = getGeoNetworkingOffset(c.event.packet);
+        auto common = c.event.packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4));
+        return common->getHeaderType() == type;
+    });
+}
+
+Define_ProtocolTest(geonetworking_shb)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto delivered = on("middle.endpoint").signal("packetReceivedFromLower");
+    ProtocolTest test("geonetworking_shb");
+    test.meanwhile(never(on("last.endpoint").signal("packetReceivedFromLower").within(0.25)));
+    if (run == 0) {
+        for (int trafficClass = 0; trafficClass < 4; ++trafficClass) {
+            test.act(submitAt(0.020 * (trafficClass + 1), trafficClass, trafficClass))
+                .once(outgoing(GEO_NETWORKING_TOPOLOGICAL_BROADCAST).assertEvent([=](const MatchContext& c) {
+                    auto packet = c.event.packet;
+                    auto mac = packet->peekAtFront<Ieee80211DataHeader>();
+                    auto offset = getGeoNetworkingOffset(packet);
+                    auto bytes = packet->peekDataAt<BytesChunk>(mac->getChunkLength(), B(12))->getBytes();
+                    auto shb = packet->peekAt<GeoNetworkingShbHeader>(offset + B(12));
+                    const auto& position = shb->getSourcePosition();
+                    const std::vector<uint8_t> expected = {0xaa, 0xaa, 3, 0, 0, 0, 0x89, 0x47, 0x11, 0, 0x50, 1};
+                    const std::vector<int> priorities = {7, 5, 3, 1};
+                    return bytes == expected && mac->getTid() == priorities[trafficClass] &&
+                        position.latitude == 420000000 && position.longitude == -80000000 &&
+                        packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4))->getTrafficClass() == trafficClass;
+                }).within(0.005))
+                .once(EventPattern(delivered).assertEvent([=](const MatchContext& c) {
+                    const auto& indication = c.event.packet->getTag<GeoNetworkingInd>();
+                    return indication->getNextHeader() == GEO_NETWORKING_BTP_B && indication->getRemainingLifetime() == SimTime(1) &&
+                        indication->getTrafficClass() == trafficClass &&
+                        c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>{static_cast<uint8_t>(trafficClass), 2, 3};
+                }).within(0.005));
+        }
+    }
+    else if (run == 1) {
+        test.intercept(tap("radioMedium").from("first").to("middle").mutate([index = 0](Packet *packet) mutable {
+            auto phyHeader = physicallayer::Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+            auto macHeader = packet->peekAt<Ieee80211DataHeader>(phyHeader->getChunkLength());
+            auto prefix = packet->popAtFront<Chunk>(phyHeader->getChunkLength() + macHeader->getChunkLength() + B(8));
+            auto basic = packet->removeAtFront<GeoNetworkingBasicHeader>();
+            if (index++ == 0)
+                basic->setVersion(7);
+            else
+                basic->setLifetime(0);
+            packet->insertAtFront(basic);
+            packet->insertAtFront(prefix);
+        })).meanwhile(never(EventPattern(delivered).within(0.25)))
+          .act(submitAt(0.02, 1, 0)).act(submitAt(0.04, 2, 0));
+    }
+    else {
+        const MacAddress first("02-00-00-00-00-01");
+        test.intercept(tap("radioMedium").from("first").to("middle").nth(1).duplicate(0.065))
+            .once(outgoing(GEO_NETWORKING_BEACON).within(0.003))
+            .act(submitAt(0.050, 1, 0))
+            .once(EventPattern(delivered).assertEvent([](const MatchContext& c) {
+                return c.event.packet->getTag<GeoNetworkingInd>()->getSourcePosition().timestamp == 10;
+            }).within(0.005))
+            .act(action().at(0.075).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+                auto location = router.findLocation(first);
+                if (!location || location->timestamp != 10)
+                    throw cRuntimeError("An old position vector replaced a post-wrap sample");
+            }))
+            .once(outgoing(GEO_NETWORKING_BEACON).assertEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(130, SIMTIME_MS);
+            }).within(0.060))
+            .act(action().at(0.150).run<GeoNetworking>("first.router", [](GeoNetworking& router) {
+                router.par("beaconEnabled").setBoolValue(false);
+            }))
+            .act(action().at(0.160).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+                if (!router.hasNeighbor(first))
+                    throw cRuntimeError("The announced station is not a neighbor");
+            }))
+            .act(action().at(0.220).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+                if (router.hasNeighbor(first) || router.findLocation(first) == nullptr)
+                    throw cRuntimeError("Neighbor and location expiration were not independent");
+            }));
+    }
+    return test;
+}
+
+} // namespace inet::protocoltest
+
+%file: GeoNetworkingShb.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.GeoNetworkingTestStation;
+
+network GeoNetworkingShbNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        first: GeoNetworkingTestStation;
+        middle: GeoNetworkingTestStation;
+        last: GeoNetworkingTestStation;
+}
+
+%inifile: test.ini
+[General]
+network = GeoNetworkingShbNetwork
+sim-time-limit = 260ms
+seed-set = 0
+*.tester.testName = "geonetworking_shb"
+*.radioMedium.propagation.typename = "ConstantTimePropagation"
+*.radioMedium.propagation.propagationTime = 0s
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.first.mobility.initialX = 0m
+*.middle.mobility.initialX = 60m
+*.last.mobility.initialX = 120m
+*.first.wlan.address = "02-00-00-00-00-01"
+*.middle.wlan.address = "02-00-00-00-00-02"
+*.last.wlan.address = "02-00-00-00-00-03"
+**.wlan.dccEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+*.first.router.beaconEnabled = ${false,false,true}
+**.router.beaconEnabled = false
+**.router.beaconInterval = 80ms
+**.router.beaconJitter = 0s
+**.position.epochMilliseconds = 4294967256
+
+%contains: stdout
+PROTOCOLTEST geonetworking_shb: PASS
+
+%not-contains: stdout
+PROTOCOLTEST geonetworking_shb: FAIL
