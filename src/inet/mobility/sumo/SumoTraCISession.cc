@@ -27,8 +27,9 @@
 #include <filesystem>
 #include <functional>
 #include <future>
-#include <limits>
 #include <utility>
+
+#include "inet/mobility/sumo/SumoObservationReader.h"
 
 namespace inet {
 
@@ -82,8 +83,6 @@ class BlockSigpipe
 };
 
 } // namespace
-
-std::atomic<SumoTraCISession *> SumoTraCISession::activeSession{nullptr};
 
 static FileDescriptor bindPort(int& port)
 {
@@ -168,11 +167,9 @@ SumoTraCISession::~SumoTraCISession()
 
 SumoSession::Clock SumoTraCISession::open(const Options& options)
 {
-    SumoTraCISession *expected = nullptr;
-    if (!activeSession.compare_exchange_strong(expected, this))
-        throw cRuntimeError("Only one SUMO TraCI session can be active in an OMNeT++ process");
+    claimSession();
     if (libtraci::Simulation::isLoaded()) {
-        activeSession = nullptr;
+        releaseSession();
         throw cRuntimeError("A SUMO TraCI client is already connected in this process");
     }
     try {
@@ -231,32 +228,13 @@ SumoSession::Clock SumoTraCISession::open(const Options& options)
     }
 }
 
-static double normalizeValue(double value)
-{
-    return value == libsumo::INVALID_DOUBLE_VALUE ? std::numeric_limits<double>::quiet_NaN() : value;
-}
-
 SumoObservation SumoTraCISession::advance()
 {
     if (!connected)
         throw cRuntimeError("Cannot advance a closed SUMO TraCI session");
     try {
         BlockSigpipe blockSigpipe;
-        libtraci::Simulation::step(0);
-        SumoObservation observation;
-        observation.time = libtraci::Simulation::getTime();
-        observation.departed = libtraci::Simulation::getDepartedIDList();
-        observation.arrived = libtraci::Simulation::getArrivedIDList();
-        observation.teleporting = libtraci::Simulation::getStartingTeleportIDList();
-        for (const auto& id : libtraci::Vehicle::getIDList()) {
-            auto position = libtraci::Vehicle::getPosition(id);
-            observation.vehicles.emplace(id, SumoVehicleState{
-                Coord(normalizeValue(position.x), normalizeValue(position.y), 0),
-                normalizeValue(libtraci::Vehicle::getAngle(id)),
-                normalizeValue(libtraci::Vehicle::getSpeed(id)),
-                normalizeValue(libtraci::Vehicle::getAcceleration(id))});
-        }
-        return observation;
+        return readSumoObservation<libtraci::Simulation, libtraci::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
     }
     catch (...) {
         connected = false;
@@ -317,7 +295,7 @@ void SumoTraCISession::releaseClient() noexcept
 
 void SumoTraCISession::close() noexcept
 {
-    if (activeSession != this)
+    if (!ownsSession())
         return;
     if (connected) {
         try {
@@ -333,7 +311,7 @@ void SumoTraCISession::close() noexcept
     reapChild();
     releaseClient();
     connected = false;
-    activeSession = nullptr;
+    releaseSession();
 }
 
 } // namespace inet

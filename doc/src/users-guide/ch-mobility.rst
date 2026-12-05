@@ -115,6 +115,12 @@ yaw, and maximum speed bound in the scenario configuration. The mobility
 holds the latest sample between steps and stays at the last pose with zero
 velocity and acceleration after the vehicle arrives.
 
+To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
+with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
+rebuild INET. The same package supplies the shared ``libsumocpp`` library.
+Select it with ``*.sumoManager.backend = "embedded"`` in the live showcase.
+An OMNeT++ process can have one active session across the two backends.
+
 SUMO is installed separately and linked dynamically. SUMO's source is
 available under EPL-2.0 or, under its secondary-license terms,
 GPL-2.0-or-later. The packaged Linux TraCI client links the standard C and

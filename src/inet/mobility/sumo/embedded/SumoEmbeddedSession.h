@@ -1,0 +1,24 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#ifndef __INET_SUMOEMBEDDEDSESSION_H
+#define __INET_SUMOEMBEDDEDSESSION_H
+
+#include "inet/mobility/sumo/SumoSession.h"
+
+namespace inet {
+
+class INET_API SumoEmbeddedSession : public SumoSession
+{
+  public:
+    virtual ~SumoEmbeddedSession() override;
+    virtual Clock open(const Options& options) override;
+    virtual SumoObservation advance() override;
+    virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
+    virtual void close() noexcept override;
+};
+
+} // namespace inet
+
+#endif

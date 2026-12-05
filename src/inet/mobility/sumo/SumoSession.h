@@ -5,6 +5,7 @@
 #ifndef __INET_SUMOSESSION_H
 #define __INET_SUMOSESSION_H
 
+#include <atomic>
 #include <map>
 #include <optional>
 #include <string>
@@ -31,9 +32,21 @@ struct SumoObservation
     std::vector<std::string> teleporting;
 };
 
-class INET_API SumoSession
+class INET_API SumoSession : public cObject
 {
+  private:
+    static std::atomic<SumoSession *> activeSession;
+
+  protected:
+    void claimSession();
+    void releaseSession() noexcept;
+    bool ownsSession() const { return activeSession == this; }
+
   public:
+    SumoSession() = default;
+    SumoSession(const SumoSession&) = delete;
+    SumoSession& operator=(const SumoSession&) = delete;
+
     struct Options {
         std::string executable;
         std::string configuration;

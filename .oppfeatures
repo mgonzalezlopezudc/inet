@@ -1596,6 +1596,19 @@
         linkerFlags = "-ltracicpp"
         />
     <feature
+        id = "SumoEmbedded"
+        name = "Embedded SUMO"
+        description = "Run Eclipse SUMO in the INET process on Linux."
+        initiallyEnabled = "false"
+        requires = "SumoTraCI"
+        recommended = ""
+        labels = "mobility"
+        nedPackages = "inet.mobility.sumo.embedded"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = "-lsumocpp"
+        />
+    <feature
         id = "SumoShowcases"
         name = "Live SUMO showcases"
         description = "Demonstrate wireless communication between hosts moving with SUMO vehicles."
