@@ -1,0 +1,108 @@
+%description:
+ETSI EN 303 797 V2.1.1, 4.3–4.5. Send one QoS frame at each mandatory
+profile 1 rate. Observe the actual PPDU, serialized LLC header and decoded
+payload. A generic p-mode run controls for its EPD default.
+
+%extraargs: -r 0..3
+
+%file: ItsG5Profile1.cc
+#include "OcbTestSupport.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
+
+namespace inet::protocoltest {
+
+class ItsG5Profile1Audit : public cSimpleModule, public cListener
+{
+    bool observed = false;
+
+  protected:
+    using cListener::finish;
+    void initialize() override
+    {
+        getModuleByPath("^.sender.wlan.radio")->subscribe(transmissionStartedSignal, this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+        const auto signal = check_and_cast<const INarrowbandSignalAnalogModel *>(tx->getAnalogModel());
+        const auto packet = tx->getPacket();
+        const auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+        const auto header = packet->peekAt<Ieee80211DataHeader>(phy->getChunkLength());
+        const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+        const auto rate = run == 0 ? 3 : run == 2 ? 12 : 6;
+        const bool lpd = run != 3;
+        const std::vector<uint8_t> llcBytes = lpd ? std::vector<uint8_t>{0xaa, 0xaa, 3, 0, 0, 0, 8, 0} :
+            std::vector<uint8_t>{8, 0};
+        const auto offset = phy->getChunkLength() + header->getChunkLength();
+        const auto onAirLlc = packet->peekDataAt<BytesChunk>(offset, B(llcBytes.size()))->getBytes();
+        const int psduBytes = 26 + llcBytes.size() + 20 + 100 + 4;
+        const int bitsPerSymbol = 8 * rate;
+        const int symbols = (16 + 8 * psduBytes + 6 + bitsPerSymbol - 1) / bitsPerSymbol;
+        const auto expectedDuration = SimTime(40 + 8 * symbols, SIMTIME_US);
+        if (observed || signal->getCenterFrequency() != GHz(5.9) || signal->getBandwidth() != MHz(10) ||
+            tx->getMode()->getDataMode()->getNetBitrate() != Mbps(rate) || onAirLlc != llcBytes ||
+            header->getTid() != 3 || tx->getDuration() != expectedDuration)
+            throw cRuntimeError("Unexpected profile 1 PPDU or LLC header: frequency=%s, width=%s, bitrate=%s, duration=%s (expected %s), TID=%d, LLC matches=%d",
+                signal->getCenterFrequency().str().c_str(), signal->getBandwidth().str().c_str(),
+                tx->getMode()->getDataMode()->getNetBitrate().str().c_str(), tx->getDuration().str().c_str(),
+                expectedDuration.str().c_str(), header->getTid(), onAirLlc == llcBytes);
+        observed = true;
+    }
+
+    void finish() override
+    {
+        if (!observed)
+            throw cRuntimeError("The profile 1 PPDU was not observed");
+    }
+};
+
+Define_Module(ItsG5Profile1Audit);
+
+Define_ProtocolTest(itsg5_profile1)
+{
+    const auto group = MacAddress::BROADCAST_ADDRESS;
+    return ProtocolTest("itsg5_profile1")
+        .meanwhile(never(on("peer.wlan.radio").signal("packetSentToUpper").within(0.02)))
+        .act(sendPayloadAt(0.001, 1, group, 3))
+        .once(on("receiver.endpoint").signal("packetReceivedFromLower").assertEvent([=](const MatchContext& c) {
+            return hasPayload(c.event, 1, group, 3);
+        }).describe("one payload demultiplexed by its IPv4 EtherType").within(0.004));
+}
+
+} // namespace inet::protocoltest
+
+%file: ItsG5Profile1.ned
+@namespace(inet::protocoltest);
+
+import inet.protocoltest.wifi.OcbTestNetwork;
+
+simple ItsG5Profile1Audit
+{
+}
+
+network ItsG5Profile1Network extends OcbTestNetwork
+{
+    submodules:
+        audit: ItsG5Profile1Audit;
+}
+
+%inifile: test.ini
+[General]
+network = ItsG5Profile1Network
+*.tester.testName = "itsg5_profile1"
+*.sender.wlan.bitrate = ${rate=3Mbps,6Mbps,12Mbps,6Mbps}
+*.sender.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface" ! rate}
+*.receiver.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface" ! rate}
+*.sender.wlan.llc.typename = ${llc="Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd" ! rate}
+*.receiver.wlan.llc.typename = ${llc}
+*.sender.wlan.mac.qosStation = true
+*.receiver.wlan.mac.qosStation = true
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST itsg5_profile1: PASS
+
+%not-contains: stdout
+PROTOCOLTEST itsg5_profile1: FAIL

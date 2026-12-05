@@ -1,0 +1,3 @@
+Legacy ITS-G5 profile 1 access
+
+ItsG5Interface configures OCB and LLC/SNAP on a fixed 10 MHz channel in the 5.9 GHz band. It defaults to a channel centered at 5.900 GHz and uses the scalar IEEE 802.11 radio model.
