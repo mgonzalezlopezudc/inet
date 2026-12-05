@@ -1,0 +1,54 @@
+%description:
+Read Cartesian lane and junction geometry with a network offset. Preserve signed world
+coordinates and skip internal edges and junctions with no outline.
+
+%includes:
+#include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
+
+%activity:
+using namespace inet;
+auto parse = [](const char *xml) {
+    return inet::visualizer::SumoRoadGeometry::parse(getEnvir()->getParsedXMLString(xml));
+};
+auto geometry = parse(R"(<net>
+    <location netOffset="100,-50"/>
+    <edge id="east">
+        <lane id="east_0" shape="-5.125,10 20,10"/>
+        <lane id="east_1" shape="-5,13.2 12.25,14.25 21,20"/>
+    </edge>
+    <edge id=":a" function="internal"><lane id=":a_0" shape="ignored"/></edge>
+    <junction id="a" shape="20,9 24,12 20,15"/>
+    <junction id="b" shape=""/>
+</net>)");
+ASSERT(geometry.lanes.size() == 2);
+ASSERT(geometry.junctions.size() == 1);
+ASSERT(geometry.lanes[0].id == "east_0");
+ASSERT(geometry.lanes[1].id == "east_1");
+ASSERT(geometry.junctions[0].id == "a");
+auto checkPoints = [](const auto& observed, const std::vector<Coord>& expected) {
+    ASSERT(observed.size() == expected.size());
+    for (size_t i = 0; i < observed.size(); ++i)
+        ASSERT(observed[i].distance(expected[i]) < 1e-6);
+};
+checkPoints(geometry.lanes[0].points, {{-5.125, 10, 0}, {20, 10, 0}});
+checkPoints(geometry.lanes[1].points, {{-5, 13.2, 0}, {12.25, 14.25, 0}, {21, 20, 0}});
+checkPoints(geometry.junctions[0].points, {{20, 9, 0}, {24, 12, 0}, {20, 15, 0}});
+
+auto checkRejected = [&](const char *xml, const char *diagnostic) {
+    try {
+        parse(xml);
+    }
+    catch (const cRuntimeError& error) {
+        ASSERT(std::string(error.what()).find(diagnostic) != std::string::npos);
+        return;
+    }
+    throw cRuntimeError("Expected malformed SUMO geometry to be rejected");
+};
+checkRejected(R"(<net><edge><lane id="badLane" shape="0,0 1,2,3"/></edge></net>)", "lane 'badLane'");
+checkRejected(R"(<net><edge><lane id="shortLane" shape="0,0"/></edge></net>)", "lane 'shortLane'");
+checkRejected(R"(<net><edge><lane id="nonfinite" shape="0,0 1,1e999"/></edge></net>)", "lane 'nonfinite'");
+checkRejected(R"(<net><junction id="shortJunction" shape="0,0 1,1"/></net>)", "junction 'shortJunction'");
+EV << "SUMO road geometry checks passed" << endl;
+
+%contains: stdout
+SUMO road geometry checks passed
