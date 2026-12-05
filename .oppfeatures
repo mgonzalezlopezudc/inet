@@ -1617,8 +1617,10 @@
         recommended = ""
         labels = "mobility wireless"
         nedPackages = "
+                       inet.applications.sumo
                        inet.showcases.mobility.sumo.basic
                        inet.showcases.mobility.sumo.dynamic
+                       inet.showcases.mobility.sumo.hazardwarning
                        inet.visualizer.canvas.sumo.traffic
                       "
         extraSourceFolders = ""
