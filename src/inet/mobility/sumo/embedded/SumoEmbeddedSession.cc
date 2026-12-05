@@ -49,6 +49,13 @@ void SumoEmbeddedSession::setSpeed(const std::string& id, std::optional<double> 
     libsumo::Vehicle::setSpeed(id, speed.value_or(-1));
 }
 
+std::string SumoEmbeddedSession::getTrafficLightState(const std::string& id)
+{
+    if (!ownsSession())
+        throw cRuntimeError("Cannot read traffic lights through a closed libsumo session");
+    return libsumo::TrafficLight::getRedYellowGreenState(id);
+}
+
 void SumoEmbeddedSession::close() noexcept
 {
     if (!ownsSession())

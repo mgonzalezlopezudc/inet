@@ -55,6 +55,9 @@ std::unique_ptr<SumoSession> SumoScenarioManager::createSession() const
 void SumoScenarioManager::initialize()
 {
     SimpleModule::initialize();
+    trafficLightIds = cStringTokenizer(par("trafficLightIds")).asVector();
+    std::sort(trafficLightIds.begin(), trafficLightIds.end());
+    trafficLightIds.erase(std::unique(trafficLightIds.begin(), trafficLightIds.end()), trafficLightIds.end());
     SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
         int(par("sumoSeed")), int(par("traciPort"))};
     session = createSession();
@@ -85,7 +88,10 @@ void SumoScenarioManager::handleMessage(cMessage *message)
     if (message != stepTimer)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
-        commitSnapshot(validateObservation(session->advance(), simTime()));
+        auto next = validateObservation(session->advance(), simTime());
+        for (const auto& id : trafficLightIds)
+            next.trafficLights.emplace(id, session->getTrafficLightState(id));
+        commitSnapshot(std::move(next));
         emit(stepCompletedSignal, snapshot.time);
         submitSpeedRequests();
         if (stepLength <= SimTime::getMaxTime() - simTime())
@@ -116,7 +122,7 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
             !std::binary_search(observation.arrived.begin(), observation.arrived.end(), id))
             throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
     }
-    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived)};
+    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}};
 }
 
 static void checkSpeedBound(const std::string& id, const SumoVehicleState& state, const SumoMobility& mobility)
@@ -148,6 +154,8 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
         EV_DETAIL << "SUMO departed " << id << endl;
     for (const auto& id : snapshot.arrived)
         EV_DETAIL << "SUMO arrived " << id << endl;
+    for (const auto& [id, state] : snapshot.trafficLights)
+        EV_DETAIL << "SUMO signal " << id << " " << state << endl;
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;

@@ -15,6 +15,7 @@ simple SumoScenarioManager extends SimpleModule
         string sumoConfiguration; // SUMO configuration file, relative to the simulation working directory
         int sumoSeed = default(42);
         int traciPort = default(0); // Zero selects an available port
+        string trafficLightIds = default(""); // Space-separated controllers to sample at each step
         @class(SumoScenarioManager);
         @signal[stepCompleted](type=simtime_t);
         @display("i=block/control");

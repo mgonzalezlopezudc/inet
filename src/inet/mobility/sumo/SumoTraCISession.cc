@@ -259,6 +259,21 @@ void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> spe
     }
 }
 
+std::string SumoTraCISession::getTrafficLightState(const std::string& id)
+{
+    if (!connected)
+        throw cRuntimeError("Cannot read traffic lights through a closed SUMO TraCI session");
+    try {
+        BlockSigpipe blockSigpipe;
+        return libtraci::TrafficLight::getRedYellowGreenState(id);
+    }
+    catch (...) {
+        connected = false;
+        close();
+        throw;
+    }
+}
+
 void SumoTraCISession::reapChild() noexcept
 {
     if (child < 0)

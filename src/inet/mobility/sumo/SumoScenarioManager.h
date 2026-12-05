@@ -25,6 +25,7 @@ class INET_API SumoScenarioManager : public SimpleModule
         std::map<std::string, SumoVehicleState> vehicles;
         std::vector<std::string> departed;
         std::vector<std::string> arrived;
+        std::map<std::string, std::string> trafficLights;
     };
 
   protected:
@@ -38,6 +39,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     Snapshot snapshot;
     std::map<std::string, SumoMobility *> mobilityBindings;
     std::deque<SpeedRequest> speedRequests;
+    std::vector<std::string> trafficLightIds;
     simtime_t stepLength;
     cMessage *stepTimer = nullptr;
 
