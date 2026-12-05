@@ -1,0 +1,210 @@
+%description:
+Create SUMO hosts at 100 ms and emit the same Wi-Fi broadcast in three cases.
+At 200 ms, keep both hosts, remove the sender, or remove the receiver while
+the frame is on air. Assert production radio and UDP observations and check
+that the host, IPv4 address, and first antenna pose were ready before the send.
+
+%file: TestDynamicHost.cc
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"
+#include "inet/node/sumo/SumoNodeManager.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IAntenna.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+namespace SumoDynamicHost {
+
+class ScriptedSession : public SumoSession {
+  public:
+    std::string removedVehicle;
+    int step = 0;
+
+    explicit ScriptedSession(const std::string& removedVehicle) : removedVehicle(removedVehicle) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    SumoObservation advance() override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        if (step == 1) {
+            observation.departed = {"lead", "follow", "unsampled"};
+            observation.arrived = {"unsampled"};
+        }
+        for (const auto& id : {"follow", "lead"}) {
+            if (step == 1 || (step == 2 && id != removedVehicle))
+                observation.vehicles.emplace(id, SumoVehicleState{{strcmp(id, "lead") == 0 ? 20.0 : 10.0, 10, 0}, 90, 0, 0});
+            else if ((step == 2 && id == removedVehicle) || (step == 3 && id != removedVehicle))
+                observation.arrived.emplace_back(id);
+        }
+        return observation;
+    }
+};
+
+class ScriptedManager : public SumoScenarioManager {
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<ScriptedSession>(par("removedVehicle").stdstringValue());
+    }
+};
+Define_Module(ScriptedManager);
+
+class DynamicHostProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+
+    SumoScenarioManager *manager = nullptr;
+    SumoNodeManager *nodes = nullptr;
+    int leadId = -1;
+    int followId = -1;
+    int sends = 0;
+    int receives = 0;
+    simtime_t receptionStarted;
+    simtime_t receptionEnded;
+
+    void initialize() override {
+        auto network = getParentModule();
+        manager = check_and_cast<SumoScenarioManager *>(network->getSubmodule("sumoManager"));
+        nodes = check_and_cast<SumoNodeManager *>(network->getSubmodule("nodeManager"));
+        for (auto signal : {packetSentSignal, packetReceivedSignal, receptionStartedSignal, receptionEndedSignal})
+            network->subscribe(signal, this);
+        for (int time : {100, 200, 300})
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("probe"));
+    }
+
+    void checkHost(const char *id, int moduleId, const Ipv4Address& address, double x) const {
+        auto host = getSimulation()->getModule(moduleId);
+        ASSERT(host != nullptr && manager->isVehicleBound(id));
+        auto interfaces = check_and_cast<IInterfaceTable *>(host->getSubmodule("interfaceTable"));
+        auto wlan = interfaces->findInterfaceByName("wlan0");
+        ASSERT(wlan->getProtocolData<Ipv4InterfaceData>()->getIPAddress() == address);
+        auto radio = check_and_cast<IRadio *>(wlan->getSubmodule("radio"));
+        ASSERT(radio->getAntenna()->getMobility()->getCurrentPosition() == Coord(x, 10, 0));
+    }
+
+    void checkRemoved(const char *id, int moduleId) const {
+        ASSERT(nodes->getHostModuleId(id) == -1 && getSimulation()->getModule(moduleId) == nullptr);
+        ASSERT(!manager->isVehicleBound(id));
+    }
+
+    void handleMessage(cMessage *message) override {
+        auto removedVehicle = par("removedVehicle").stdstringValue();
+        if (simTime() == 0.1) {
+            leadId = nodes->getHostModuleId("lead");
+            followId = nodes->getHostModuleId("follow");
+            ASSERT(leadId > 0 && followId > 0 && leadId != followId);
+            checkHost("lead", leadId, Ipv4Address("10.0.0.2"), 20);
+            checkHost("follow", followId, Ipv4Address("10.0.0.1"), 10);
+            ASSERT(nodes->getHostModuleId("unsampled") == -1 && !manager->isVehicleBound("unsampled"));
+        }
+        else if (simTime() == 0.2) {
+            ASSERT(sends == 1 && receptionStarted > 0.19995 && receptionStarted < simTime());
+            ASSERT(receptionEnded == SIMTIME_ZERO && receives == 0);
+            if (removedVehicle == "lead")
+                checkRemoved("lead", leadId);
+            if (removedVehicle == "follow")
+                checkRemoved("follow", followId);
+        }
+        else {
+            checkRemoved("lead", leadId);
+            checkRemoved("follow", followId);
+        }
+        delete message;
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override {
+        if (signal == receptionStartedSignal || signal == receptionEndedSignal) {
+            auto reception = check_and_cast<IReception *>(value);
+            if (!reception->getTransmission()->getPacket()->isName("sumo-broadcast-0"))
+                return;
+            if (signal == receptionStartedSignal)
+                receptionStarted = simTime();
+            else
+                receptionEnded = simTime();
+        }
+        else if (source->isName("app") && value->isName("sumo-broadcast-0")) {
+            if (signal == packetSentSignal) {
+                ASSERT(source->getParentModule()->getId() == leadId && simTime() == 0.19995);
+                checkHost("lead", leadId, Ipv4Address("10.0.0.2"), 20);
+                sends++;
+            }
+            else if (signal == packetReceivedSignal) {
+                ASSERT(source->getParentModule()->getId() == followId && simTime() > 0.2);
+                receives++;
+            }
+        }
+    }
+
+    void finish() override {
+        if (par("removedVehicle").stdstringValue() == "follow")
+            ASSERT(receives == 0 && receptionEnded == SIMTIME_ZERO);
+        else
+            ASSERT(receives == 1 && receptionEnded > 0.2);
+        ASSERT(sends == 1);
+        EV << "Dynamic SUMO host checks passed" << endl;
+    }
+};
+Define_Module(DynamicHostProbe);
+
+} // namespace SumoDynamicHost
+
+%file: DynamicHostNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.node.sumo.SumoNodeManager;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+import inet.showcases.mobility.sumo.dynamic.SumoBroadcastHost;
+
+simple ScriptedManager extends SumoScenarioManager
+{
+    string removedVehicle;
+    sumoConfiguration = "";
+    @class(ScriptedManager);
+}
+
+simple DynamicHostProbe
+{
+    string removedVehicle;
+}
+
+network DynamicHostNetwork
+{
+    submodules:
+        radioMedium: Ieee80211ScalarRadioMedium;
+        sumoManager: ScriptedManager;
+        nodeManager: SumoNodeManager {
+            hostType = "inet.showcases.mobility.sumo.dynamic.SumoBroadcastHost";
+        }
+        probe: DynamicHostProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = DynamicHostNetwork
+sim-time-limit = 310ms
+**.removedVehicle = ${removedVehicle="none","lead","follow"}
+*.vehicle[*].sendDelay = 99.95ms
+*.vehicle[*].app[0].destAddresses = "255.255.255.255"
+*.vehicle[*].app[0].destPort = 5000
+*.vehicle[*].app[0].packetName = "sumo-broadcast"
+*.vehicle[*].app[0].messageLength = 100B
+*.vehicle[*].app[0].sendInterval = 10s
+*.vehicle[*].app[0].receiveBroadcast = true
+*.radioMedium.communicationCache.typename = "VectorCommunicationCache"
+*.radioMedium.neighborCache.typename = ""
+*.radioMedium.pathLoss.typename = "FreeSpacePathLoss"
+*.radioMedium.backgroundNoise.power = -110dBm
+*.vehicle[*].wlan[0].opMode = "g(erp)"
+*.vehicle[*].wlan[0].radio.channelNumber = 1
+*.vehicle[*].wlan[0].radio.transmitter.power = 1mW
+*.vehicle[*].wlan[0].radio.receiver.sensitivity = -74dBm
+*.vehicle[*].wlan[0].radio.receiver.energyDetection = -74dBm
+*.vehicle[*].wlan[0].radio.receiver.snirThreshold = 4dB
+
+%extraargs: -r 0..2
+
+%contains: stdout
+Dynamic SUMO host checks passed

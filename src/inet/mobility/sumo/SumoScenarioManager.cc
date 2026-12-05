@@ -15,6 +15,8 @@ namespace inet {
 
 Define_Module(SumoScenarioManager);
 
+const simsignal_t SumoScenarioManager::stepCompletedSignal = registerSignal("stepCompleted");
+
 static int64_t toMilliseconds(double seconds, const char *description)
 {
     double milliseconds = std::round(seconds * 1000);
@@ -72,6 +74,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
         commitSnapshot(validateObservation(session->advance(), simTime()));
+        emit(stepCompletedSignal, snapshot.time);
         if (stepLength <= SimTime::getMaxTime() - simTime())
             scheduleAt(simTime() + stepLength, stepTimer);
     }
@@ -103,13 +106,19 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
     return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived)};
 }
 
+static void checkSpeedBound(const std::string& id, const SumoVehicleState& state, const SumoMobility& mobility)
+{
+    if (state.speed > mobility.getMaxSpeed())
+        throw cRuntimeError("SUMO vehicle '%s' speed %g m/s exceeds its mobility bound of %g m/s",
+            id.c_str(), state.speed, mobility.getMaxSpeed());
+}
+
 void SumoScenarioManager::commitSnapshot(Snapshot&& next)
 {
     for (const auto& [id, mobility] : mobilityBindings) {
         auto vehicle = next.vehicles.find(id);
-        if (vehicle != next.vehicles.end() && vehicle->second.speed > mobility->getMaxSpeed())
-            throw cRuntimeError("SUMO vehicle '%s' speed %g m/s exceeds its mobility bound of %g m/s",
-                id.c_str(), vehicle->second.speed, mobility->getMaxSpeed());
+        if (vehicle != next.vehicles.end())
+            checkSpeedBound(id, vehicle->second, *mobility);
     }
     snapshot = std::move(next);
     std::vector<SumoMobility *> changed;
@@ -143,8 +152,18 @@ void SumoScenarioManager::bindMobility(const std::string& vehicleId, SumoMobilit
 {
     if (vehicleId.empty())
         throw cRuntimeError("SUMO mobility vehicleId must not be empty");
+    auto sample = snapshot.vehicles.find(vehicleId);
+    if (sample != snapshot.vehicles.end())
+        checkSpeedBound(vehicleId, sample->second, mobility);
     if (!mobilityBindings.emplace(vehicleId, &mobility).second)
         throw cRuntimeError("Duplicate SUMO mobility binding for vehicle '%s'", vehicleId.c_str());
+}
+
+void SumoScenarioManager::unbindMobility(const std::string& vehicleId, const SumoMobility& mobility)
+{
+    auto binding = mobilityBindings.find(vehicleId);
+    if (binding != mobilityBindings.end() && binding->second == &mobility)
+        mobilityBindings.erase(binding);
 }
 
 void SumoScenarioManager::finish()

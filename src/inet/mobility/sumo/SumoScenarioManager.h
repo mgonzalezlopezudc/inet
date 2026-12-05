@@ -17,6 +17,8 @@ class SumoMobility;
 class INET_API SumoScenarioManager : public SimpleModule
 {
   public:
+    static const simsignal_t stepCompletedSignal;
+
     struct Snapshot {
         simtime_t time;
         std::map<std::string, SumoVehicleState> vehicles;
@@ -42,6 +44,8 @@ class INET_API SumoScenarioManager : public SimpleModule
   public:
     virtual ~SumoScenarioManager() override;
     void bindMobility(const std::string& vehicleId, SumoMobility& mobility);
+    void unbindMobility(const std::string& vehicleId, const SumoMobility& mobility);
+    bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     const Snapshot& getSnapshot() const { return snapshot; }
 };
 
