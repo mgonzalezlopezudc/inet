@@ -1,0 +1,160 @@
+%description:
+Check the traffic tick's priority, sample-and-hold, empty intervals, and the tick
+at the run limit. Reject invalid clocks and observations before replacing the
+last committed snapshot.
+
+%file: TestSynchronization.cc
+#include <limits>
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoSynchronization {
+
+enum TestCase { NORMAL, LATE_START, ZERO_STEP, UNREPRESENTABLE_STEP, WRONG_TIME, TELEPORT, INVALID_SAMPLE, DISAPPEAR, BACKEND_ERROR };
+
+class ScriptedSession : public SumoSession {
+  public:
+    int testCase;
+    int step = 0;
+    bool *closed;
+
+    ScriptedSession(int testCase, bool *closed) : testCase(testCase), closed(closed) {}
+    ~ScriptedSession() override { close(); }
+    Clock open(const Options&) override {
+        return {testCase == LATE_START ? 0.1 : 0, testCase == ZERO_STEP ? 0 : testCase == UNREPRESENTABLE_STEP ? 1e12 : 0.1};
+    }
+    SumoObservation advance() override {
+        ++step;
+        if (step == 2 && testCase == BACKEND_ERROR)
+            throw cRuntimeError("scripted connection loss");
+        SumoObservation observation{};
+        observation.time = step / 10.0;
+        if (step == 2) {
+            observation.departed = {"car"};
+            observation.vehicles.emplace("car", SumoVehicleState{{20, 10, 0}, 90, 2, 0});
+            if (testCase == WRONG_TIME)
+                observation.time = 0.3;
+            if (testCase == TELEPORT)
+                observation.teleporting = {"car"};
+            if (testCase == INVALID_SAMPLE)
+                observation.vehicles.at("car").position.x = std::numeric_limits<double>::quiet_NaN();
+        }
+        if (step == 3 && testCase != DISAPPEAR)
+            observation.arrived = {"car"};
+        return observation;
+    }
+    void close() noexcept override { *closed = true; }
+};
+
+class ScriptedManager : public inet::SumoScenarioManager {
+  protected:
+    mutable bool closed = false;
+    bool rejected = false;
+
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<ScriptedSession>(par("testCase"), &closed);
+    }
+    void initialize() override {
+        const char *initializationErrors[] = {nullptr, "must start at zero", "must be positive", "Cannot represent"};
+        int testCase = par("testCase");
+        try {
+            inet::SumoScenarioManager::initialize();
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(testCase >= LATE_START && testCase <= UNREPRESENTABLE_STEP);
+            ASSERT(std::string(error.what()).find(initializationErrors[testCase]) != std::string::npos);
+            ASSERT(closed && getSnapshot().time == SIMTIME_ZERO);
+            rejected = true;
+        }
+    }
+    void handleMessage(cMessage *message) override {
+        const char *stepErrors[] = {"clock mismatch", "'car' started teleporting", "Invalid SUMO sample for vehicle 'car'",
+                                     "'car' disappeared without arriving", "scripted connection loss"};
+        int testCase = par("testCase");
+        try {
+            inet::SumoScenarioManager::handleMessage(message);
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(testCase >= WRONG_TIME && testCase <= BACKEND_ERROR);
+            ASSERT(std::string(error.what()).find(stepErrors[testCase - WRONG_TIME]) != std::string::npos);
+            ASSERT(closed && getSnapshot().time == (testCase == DISAPPEAR ? 0.2 : 0.1));
+            ASSERT(getSnapshot().vehicles.size() == (testCase == DISAPPEAR ? 1 : 0));
+            rejected = true;
+        }
+    }
+    void finish() override {
+        if (int(par("testCase")) == NORMAL) {
+            ASSERT(getSnapshot().time == 0.4 && getSnapshot().vehicles.empty());
+            ASSERT(getSnapshot().departed.empty() && getSnapshot().arrived.empty());
+        }
+        else
+            ASSERT(rejected);
+        inet::SumoScenarioManager::finish();
+        EV << "SUMO synchronization checks passed" << endl;
+    }
+};
+Define_Module(ScriptedManager);
+
+class SnapshotProbe : public cSimpleModule {
+    void initialize() override {
+        if (int(par("testCase")) == NORMAL) {
+            scheduleAt(SimTime(199, SIMTIME_MS), new cMessage("before"));
+            scheduleAt(SimTime(200, SIMTIME_MS), new cMessage("coincident"));
+            scheduleAt(SimTime(201, SIMTIME_MS), new cMessage("after"));
+            scheduleAt(SimTime(300, SIMTIME_MS), new cMessage("arrival"));
+        }
+    }
+    void handleMessage(cMessage *message) override {
+        auto manager = check_and_cast<ScriptedManager *>(getParentModule()->getSubmodule("manager"));
+        const auto& snapshot = manager->getSnapshot();
+        if (simTime() < 0.2)
+            ASSERT(snapshot.time == 0.1 && snapshot.vehicles.empty());
+        else if (simTime() < 0.3) {
+            ASSERT(snapshot.time == 0.2 && snapshot.vehicles.count("car") == 1);
+            ASSERT(snapshot.departed == std::vector<std::string>{"car"});
+        }
+        else {
+            ASSERT(snapshot.time == 0.3 && snapshot.vehicles.empty());
+            ASSERT(snapshot.arrived == std::vector<std::string>{"car"});
+        }
+        delete message;
+    }
+};
+Define_Module(SnapshotProbe);
+
+} // namespace SumoSynchronization
+
+%file: SynchronizationNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple ScriptedManager extends SumoScenarioManager
+{
+    int testCase;
+    sumoConfiguration = "";
+    @class(ScriptedManager);
+}
+
+simple SnapshotProbe
+{
+    int testCase;
+}
+
+network SynchronizationNetwork
+{
+    submodules:
+        probe: SnapshotProbe;
+        manager: ScriptedManager;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SynchronizationNetwork
+sim-time-limit = 400ms
+simtime-resolution = 1ps
+**.testCase = ${testCase=0..8}
+
+%extraargs: -r 0..8
+
+%contains: stdout
+SUMO synchronization checks passed

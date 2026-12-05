@@ -1,0 +1,127 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "inet/mobility/sumo/SumoTraCISession.h"
+
+namespace inet {
+
+Define_Module(SumoScenarioManager);
+
+static int64_t toMilliseconds(double seconds, const char *description)
+{
+    double milliseconds = std::round(seconds * 1000);
+    if (std::isfinite(milliseconds) && milliseconds >= -0x1p63 && milliseconds < 0x1p63) {
+        double roundTrip = milliseconds / 1000;
+        double infinity = std::numeric_limits<double>::infinity();
+        if (seconds >= std::nextafter(roundTrip, -infinity) && seconds <= std::nextafter(roundTrip, infinity))
+            return static_cast<int64_t>(milliseconds);
+    }
+    throw cRuntimeError("Invalid SUMO %s %.17g s: expected whole milliseconds", description, seconds);
+}
+
+SumoScenarioManager::~SumoScenarioManager()
+{
+    if (stepTimer != nullptr)
+        cancelAndDelete(stepTimer);
+}
+
+std::unique_ptr<SumoSession> SumoScenarioManager::createSession() const
+{
+    return std::make_unique<SumoTraCISession>();
+}
+
+void SumoScenarioManager::initialize()
+{
+    SimpleModule::initialize();
+    SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
+        int(par("sumoSeed")), int(par("traciPort"))};
+    session = createSession();
+    try {
+        auto clock = session->open(options);
+        if (toMilliseconds(clock.time, "start time") != 0)
+            throw cRuntimeError("SUMO must start at zero, returned %.17g s", clock.time);
+        auto milliseconds = toMilliseconds(clock.stepLength, "step length");
+        if (milliseconds <= 0)
+            throw cRuntimeError("SUMO step length must be positive, returned %.17g s", clock.stepLength);
+        if (SimTime::getScaleExp() <= SIMTIME_MS &&
+            milliseconds > SimTime::getMaxTime().inUnit(SIMTIME_MS))
+            throw cRuntimeError("Cannot represent the SUMO step length %lld ms at the configured simulation time resolution",
+                static_cast<long long>(milliseconds));
+        stepLength = SimTime(milliseconds, SIMTIME_MS);
+        stepTimer = new cMessage("stepTimer");
+        stepTimer->setSchedulingPriority(-1);
+        scheduleAt(stepLength, stepTimer);
+    }
+    catch (const std::exception& error) {
+        session.reset();
+        throw cRuntimeError("SUMO initialization at t=0 failed: %s", error.what());
+    }
+}
+
+void SumoScenarioManager::handleMessage(cMessage *message)
+{
+    if (message != stepTimer)
+        throw cRuntimeError("Unexpected message '%s'", message->getName());
+    try {
+        commitSnapshot(validateObservation(session->advance(), simTime()));
+        if (stepLength <= SimTime::getMaxTime() - simTime())
+            scheduleAt(simTime() + stepLength, stepTimer);
+    }
+    catch (const std::exception& error) {
+        session.reset();
+        throw cRuntimeError("SUMO step at t=%s failed: %s", simTime().str().c_str(), error.what());
+    }
+}
+
+SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObservation&& observation, simtime_t expectedTime) const
+{
+    if (toMilliseconds(observation.time, "step time") != expectedTime.inUnit(SIMTIME_MS))
+        throw cRuntimeError("SUMO clock mismatch: expected %s s, returned %.17g s", expectedTime.str().c_str(), observation.time);
+    if (!observation.teleporting.empty())
+        throw cRuntimeError("SUMO vehicle '%s' started teleporting", observation.teleporting.front().c_str());
+    std::sort(observation.departed.begin(), observation.departed.end());
+    std::sort(observation.arrived.begin(), observation.arrived.end());
+    for (const auto& [id, state] : observation.vehicles) {
+        if (!std::isfinite(state.position.x) || !std::isfinite(state.position.y) || state.position.z != 0 ||
+            !std::isfinite(state.heading) || state.heading < 0 || state.heading >= 360 ||
+            !std::isfinite(state.speed) || state.speed < 0 || !std::isfinite(state.acceleration))
+            throw cRuntimeError("Invalid SUMO sample for vehicle '%s'", id.c_str());
+    }
+    for (const auto& [id, state] : snapshot.vehicles) {
+        if (observation.vehicles.count(id) == 0 &&
+            !std::binary_search(observation.arrived.begin(), observation.arrived.end(), id))
+            throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
+    }
+    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived)};
+}
+
+void SumoScenarioManager::commitSnapshot(Snapshot&& next)
+{
+    snapshot = std::move(next);
+    EV_DETAIL << "SUMO step " << snapshot.time << endl;
+    for (const auto& id : snapshot.departed)
+        EV_DETAIL << "SUMO departed " << id << endl;
+    for (const auto& id : snapshot.arrived)
+        EV_DETAIL << "SUMO arrived " << id << endl;
+    for (const auto& [id, state] : snapshot.vehicles) {
+        EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
+                  << state.heading << " " << state.speed << " " << state.acceleration << endl;
+    }
+}
+
+void SumoScenarioManager::finish()
+{
+    if (session != nullptr)
+        session->close();
+    session.reset();
+    SimpleModule::finish();
+}
+
+} // namespace inet

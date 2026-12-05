@@ -1,0 +1,19 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+package inet.mobility.sumo;
+
+import inet.common.SimpleModule;
+
+// Owns one SUMO session and commits its traffic snapshot at every native step.
+simple SumoScenarioManager extends SimpleModule
+{
+    parameters:
+        string sumoExecutable = default("sumo"); // Headless executable, resolved via PATH if no directory is given
+        string sumoConfiguration; // SUMO configuration file, relative to the simulation working directory
+        int sumoSeed = default(42);
+        int traciPort = default(0); // Zero selects an available port
+        @class(SumoScenarioManager);
+        @display("i=block/control");
+}
