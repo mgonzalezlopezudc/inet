@@ -10,6 +10,7 @@
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211PhyHeaderSerializer.h"
 
 #include "inet/common/packet/serializer/ChunkSerializerRegistry.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211OfdmSignalField.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211PhyHeader_m.h"
 
@@ -50,6 +51,69 @@ Register_Serializer(Ieee80211OfdmPhyHeader, Ieee80211OfdmPhyHeaderSerializer);
 Register_Serializer(Ieee80211ErpOfdmPhyHeader, Ieee80211ErpOfdmPhyHeaderSerializer);
 Register_Serializer(Ieee80211HtPhyHeader, Ieee80211HtPhyHeaderSerializer);
 Register_Serializer(Ieee80211VhtPhyHeader, Ieee80211VhtPhyHeaderSerializer);
+Register_Serializer(Ieee80211NgvPhyHeader, Ieee80211NgvPhyHeaderSerializer);
+
+void Ieee80211NgvPhyHeaderSerializer::serializeFields(MemoryOutputStream& stream, const Ptr<const Chunk>& chunk) const
+{
+    auto header = staticPtrCast<const Ieee80211NgvPhyHeader>(chunk);
+    for (int copy = 0; copy < 2; ++copy)
+        writeOfdmSignal(stream, header->getLegacyRate(), header->getLegacyReserved(), header->getLegacyLength(),
+                header->getLegacyParity(), header->getLegacyTail());
+    // IEEE Std 802.11-2024, 32.3.8.6–32.3.8.8. The repeated SIGNAL fields carry the same bits.
+    const uint32_t signal = Ieee80211NgvMode::packSignal(*header);
+    for (int copy = 0; copy < 2; ++copy)
+        for (int bit = 0; bit < 24; bit += 8)
+            stream.writeByte(signal >> bit);
+    stream.writeUint16Le(header->getService());
+}
+
+const Ptr<Chunk> Ieee80211NgvPhyHeaderSerializer::deserializeFields(MemoryInputStream& stream, const std::type_info&) const
+{
+    auto readSignal = [&stream]() {
+        uint32_t signal = 0;
+        for (int bit = 0; bit < 24; bit += 8)
+            signal |= uint32_t(stream.readByte()) << bit;
+        return signal;
+    };
+    const auto legacyBits = readSignal();
+    const auto repeatedLegacyBits = readSignal();
+    const auto signal = readSignal();
+    const auto repeatedSignal = readSignal();
+    const auto legacy = unpackIeee80211OfdmSignalField(legacyBits);
+    auto header = makeShared<Ieee80211NgvPhyHeader>();
+    header->setLegacyRate(legacy.rate);
+    header->setLegacyReserved(legacy.reserved);
+    header->setLegacyLength(legacy.length);
+    header->setLegacyParity(legacy.parity);
+    header->setLegacyTail(legacy.tail);
+    header->setPhyVersion(signal & 3);
+    header->setBandwidth((signal >> 2) & 1);
+    header->setMcs((signal >> 3) & 15);
+    header->setTwoSpatialStreams((signal >> 7) & 1);
+    header->setMidamblePeriodicity((signal >> 8) & 3);
+    header->setShortLtf((signal >> 10) & 1);
+    header->setExtraSymbol((signal >> 11) & 1);
+    header->setLtfRepetition((signal >> 12) & 1);
+    header->setReserved((signal >> 13) & 1);
+    header->setCrc((signal >> 14) & 15);
+    header->setTail((signal >> 18) & 63);
+    header->setService(stream.readUint16Le());
+    const int periodicity = 4 << header->getMidamblePeriodicity();
+    const auto mode = Ieee80211NgvMode::findMode(header->getMcs(), periodicity);
+    // Recover the PSDU capacity under Equation (32-43). A serialized SIGNAL
+    // field cannot distinguish a shorter MPDU from the octet padding it uses.
+    const int slots = (legacy.length + 3) / 3 - 5; // 80 us initial fields, 8 us slots.
+    if (mode && slots > 0) {
+        const int occupiedSymbols = slots - (slots - 1) / (periodicity + 1);
+        const int initialSymbols = occupiedSymbols - header->getExtraSymbol();
+        const int payloadBits = initialSymbols * mode->getDataMode()->getDataBitsPerSymbol() - 16;
+        if (payloadBits > 0)
+            header->setLengthField(B(payloadBits / 8));
+    }
+    if (legacyBits != repeatedLegacyBits || signal != repeatedSignal || !mode || !mode->matchesSignalFields(*header))
+        header->markIncorrect();
+    return header;
+}
 
 /**
  * FHSS

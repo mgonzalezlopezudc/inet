@@ -18,6 +18,7 @@
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211HrDsssMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211HtMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211IrMode.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211OfdmMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211VhtMode.h"
 
@@ -26,6 +27,27 @@ namespace inet {
 namespace physicallayer {
 
 Register_Abstract_Class(Ieee80211ModeSet);
+
+std::vector<Ieee80211ModeSet::Entry> Ieee80211ModeSet::getNgvModeEntries()
+{
+    using Ofdm = Ieee80211OfdmCompliantModes;
+    std::vector<Entry> entries = {
+        {true, &Ofdm::ofdmMode3MbpsCS10MHz, true},
+        {false, &Ofdm::ofdmMode4_5MbpsCS10MHz, true},
+        {true, &Ofdm::ofdmMode6MbpsCS10MHz, true},
+        {false, &Ofdm::ofdmMode9MbpsCS10MHz, true},
+        {true, &Ofdm::ofdmMode12MbpsCS10MHz, true},
+        {false, &Ofdm::ofdmMode18MbpsCS10MHz, true},
+        {false, &Ofdm::ofdmMode24MbpsCS10MHz, true},
+        {false, &Ofdm::ofdmMode27Mbps, true},
+    };
+    // The usual bitrate lookup picks the first matching entry. Use the ETSI
+    // default periodicity of eight for that lookup and accept all three on RX.
+    for (int mcs : {0, 1, 3})
+        for (int periodicity : {8, 4, 16})
+            entries.push_back({true, Ieee80211NgvMode::findMode(mcs, periodicity)});
+    return entries;
+}
 
 std::vector<Ieee80211ModeSet::Entry> Ieee80211ModeSet::getHtModeEntries(bool use5Ghz)
 {
@@ -224,6 +246,7 @@ const DelayedInitializer<std::vector<Ieee80211ModeSet>> Ieee80211ModeSet::modeSe
         { false, &Ieee80211OfdmCompliantModes::ofdmMode24MbpsCS10MHz, true },
         { false, &Ieee80211OfdmCompliantModes::ofdmMode27Mbps, true },
         }, &Ieee80211OfdmCompliantModes::ofdmMode3MbpsCS10MHz, PhyType::OFDM),
+    Ieee80211ModeSet("bd", getNgvModeEntries(), Ieee80211NgvMode::findMode(0, 8), PhyType::NGV),
     // IEEE Std 802.11-2024, Table 9-224, 10.17, and 19.1.1: receiver MCS,
     // channel-width, and short-GI capabilities are advertised independently.
     // Keep every MCS 0..31 x 20/40 MHz x long/short GI combination selectable.

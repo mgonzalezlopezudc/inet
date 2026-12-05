@@ -345,7 +345,7 @@ bool Rx::isCompletedAck(const ITransmission *transmission) const
     if (protocol != &Protocol::ieee80211FhssPhy && protocol != &Protocol::ieee80211IrPhy &&
             protocol != &Protocol::ieee80211DsssPhy && protocol != &Protocol::ieee80211HrDsssPhy &&
             protocol != &Protocol::ieee80211OfdmPhy && protocol != &Protocol::ieee80211ErpOfdmPhy &&
-            protocol != &Protocol::ieee80211HtPhy && protocol != &Protocol::ieee80211VhtPhy)
+            protocol != &Protocol::ieee80211HtPhy && protocol != &Protocol::ieee80211VhtPhy && protocol != &Ieee80211Radio::ngvProtocol)
         return false;
     // Optional evidence must not turn an unsupported representation into a MAC error.
     try {

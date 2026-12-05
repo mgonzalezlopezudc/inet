@@ -13,13 +13,13 @@ import inet.linklayer.ieee80211.mac.contract.ICtsPolicy;
 import inet.linklayer.ieee80211.mac.contract.IDcf;
 import inet.linklayer.ieee80211.mac.contract.IOriginatorAckPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRateControl;
+import inet.linklayer.ieee80211.mac.contract.IRateSelection;
 import inet.linklayer.ieee80211.mac.contract.IRecipientAckPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRtsPolicy;
 import inet.linklayer.ieee80211.mac.originator.AckHandler;
 import inet.linklayer.ieee80211.mac.originator.NonQosRecoveryProcedure;
 import inet.linklayer.ieee80211.mac.originator.OriginatorMacDataService;
 import inet.linklayer.ieee80211.mac.protectionmechanism.OriginatorProtectionMechanism;
-import inet.linklayer.ieee80211.mac.rateselection.RateSelection;
 import inet.linklayer.ieee80211.mac.recipient.RecipientMacDataService;
 
 //
@@ -85,7 +85,7 @@ module Dcf extends Module like IDcf
             parameters:
                 @display("p=150,300");
         }
-        rateSelection: RateSelection {
+        rateSelection: <default("RateSelection")> like IRateSelection {
             parameters:
                 rateControlModule = "^.rateControl";
                 @display("p=350,100");

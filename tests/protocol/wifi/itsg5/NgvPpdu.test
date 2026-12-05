@@ -1,0 +1,187 @@
+%description:
+IEEE Std 802.11-2024, 32.3.8, 32.3.9.9, 32.4.3 and Table 32-21.
+Observe NGV PPDUs at each mandatory MCS across a midamble boundary. A legacy
+listener defers its queued transmission throughout the NGV signal and does
+not decode its payload. The same listener decodes the legacy control.
+
+%extraargs: -r 0..6
+
+%file: NgvPpdu.cc
+#include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/mac/rateselection/RateSelection.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
+
+namespace inet::protocoltest {
+
+struct NgvPpduCase
+{
+    int payloadBytes;
+    int mcs;
+    int period;
+    int durationUs;
+    bool extraSymbol;
+};
+
+// Calculated from the 56-byte headers/FCS, Equations (21-62), (19-38),
+// (19-41), (32-36) and (32-42). Each adjacent length adds a data symbol
+// and a midamble. For MCS 3, 47 and 48 initial symbols both need the LDPC symbol.
+static constexpr NgvPpduCase cases[] = {
+    {410, 0, 4, 1512, false}, {411, 0, 4, 1528, false},
+    {410, 1, 8, 720, false}, {411, 1, 8, 736, false},
+    {553, 3, 16, 480, true}, {554, 3, 16, 496, true},
+    {410, -1, 0, 672, false},
+};
+
+class NgvPpduRateSelection : public RateSelection
+{
+  public:
+    virtual const IIeee80211Mode *computeMode(Packet *packet, const Ptr<const Ieee80211MacHeader>& header) override
+    {
+        const auto& input = cases[getEnvir()->getConfigEx()->getActiveRunNumber()];
+        if (input.mcs >= 0 && dynamicPtrCast<const Ieee80211DataHeader>(header))
+            return Ieee80211NgvMode::findMode(input.mcs, input.period);
+        return RateSelection::computeMode(packet, header);
+    }
+};
+
+Define_Module(NgvPpduRateSelection);
+
+class NgvPpduAudit : public cSimpleModule, public cListener
+{
+    const NgvPpduCase *input = nullptr;
+    cModule *senderRadio = nullptr;
+    cModule *peerRadio = nullptr;
+    cModule *receiverEndpoint = nullptr;
+    simtime_t senderEnd = -1;
+    int peerAttempts = 0;
+    int receiverDeliveries = 0;
+    int peerDeliveries = 0;
+
+  protected:
+    using cListener::finish;
+
+    void initialize() override
+    {
+        input = &cases[getEnvir()->getConfigEx()->getActiveRunNumber()];
+        senderRadio = getModuleByPath("^.sender.wlan.radio");
+        peerRadio = getModuleByPath("^.peer.wlan.radio");
+        receiverEndpoint = getModuleByPath("^.receiver.endpoint");
+        senderRadio->subscribe(transmissionStartedSignal, this);
+        peerRadio->subscribe(transmissionStartedSignal, this);
+        receiverEndpoint->subscribe(packetReceivedFromLowerSignal, this);
+        getModuleByPath("^.peer.endpoint")->subscribe(packetReceivedFromLowerSignal, this);
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signalID, cObject *value, cObject *) override
+    {
+        if (signalID == transmissionStartedSignal) {
+            const auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+            if (source == senderRadio) {
+                const auto signal = check_and_cast<const INarrowbandSignalAnalogModel *>(tx->getAnalogModel());
+                const auto packet = tx->getPacket();
+                const auto header = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+                const auto ngv = dynamicPtrCast<const Ieee80211NgvPhyHeader>(header);
+                if (senderEnd >= SIMTIME_ZERO || signal->getBandwidth() != MHz(10) || signal->getCenterFrequency() != GHz(5.9) ||
+                    tx->getDuration() != SimTime(input->durationUs, SIMTIME_US) || bool(ngv) != (input->mcs >= 0))
+                    throw cRuntimeError("Unexpected PPDU width, duration or format (%s, expected %dus)", tx->getDuration().str().c_str(), input->durationUs);
+                if (ngv) {
+                    const int legacyLength = (input->durationUs - 40) / 8 * 3 - 3;
+                    const int periodCode = input->period == 4 ? 0 : input->period == 8 ? 1 : 2;
+                    const auto bytes = packet->peekDataAt<BytesChunk>(b(0), B(14))->getBytes();
+                    const bool repeats = std::equal(bytes.begin(), bytes.begin() + 3, bytes.begin() + 3) &&
+                            std::equal(bytes.begin() + 6, bytes.begin() + 9, bytes.begin() + 9);
+                    Packet serialized("ngvSignals", makeShared<BytesChunk>(bytes));
+                    const auto decoded = serialized.peekAtFront<Ieee80211NgvPhyHeader>(B(14));
+                    if (ngv->getLegacyRate() != 13 || ngv->getLegacyLength() != legacyLength ||
+                        ngv->getMcs() != input->mcs || ngv->getMidamblePeriodicity() != periodCode ||
+                        ngv->getExtraSymbol() != input->extraSymbol || ngv->getShortLtf() || ngv->getTwoSpatialStreams() ||
+                        !repeats || decoded->getLegacyLength() != legacyLength || decoded->getMcs() != input->mcs)
+                        throw cRuntimeError("Unexpected NGV-SIG or legacy L-SIG fields");
+                }
+                senderEnd = tx->getEndTime();
+            }
+            else {
+                if (senderEnd < SIMTIME_ZERO || tx->getStartTime() < senderEnd + SimTime(32, SIMTIME_US))
+                    throw cRuntimeError("Legacy peer transmitted before the original PPDU cleared the channel");
+                ++peerAttempts;
+            }
+        }
+        else {
+            const auto packet = check_and_cast<Packet *>(value);
+            if (packet->getTag<MacAddressInd>()->getSrcAddress() == senderAddress) {
+                const auto payload = packet->peekDataAt<BytesChunk>(IPv4_MIN_HEADER_LENGTH)->getBytes();
+                if (payload != std::vector<uint8_t>(input->payloadBytes, 1))
+                    throw cRuntimeError("Unexpected delivered payload");
+                if (source == receiverEndpoint)
+                    ++receiverDeliveries;
+                else
+                    ++peerDeliveries;
+            }
+        }
+    }
+
+    void finish() override
+    {
+        if (receiverDeliveries != 1 || peerDeliveries != (input->mcs < 0 ? 1 : 0) || peerAttempts != 1)
+            throw cRuntimeError("Unexpected PPDU deliveries or legacy access attempts");
+        EV_INFO << "NGV PPDU and legacy coexistence verified\n";
+    }
+};
+
+Define_Module(NgvPpduAudit);
+
+Define_ProtocolTest(ngv_ppdu)
+{
+    const auto& input = cases[getEnvir()->getConfigEx()->getActiveRunNumber()];
+    return ProtocolTest("ngv_ppdu")
+        .meanwhile(exactlyTimes(1, on("peer.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame).within(0.01)))
+        .act(sendPayloadAt(0.001, 1, MacAddress::BROADCAST_ADDRESS, -1, input.payloadBytes))
+        .act(action().at(0.00128).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS);
+        }));
+}
+
+} // namespace inet::protocoltest
+
+%file: NgvPpdu.ned
+@namespace(inet::protocoltest);
+
+import inet.linklayer.ieee80211.mac.rateselection.RateSelection;
+import inet.protocoltest.wifi.OcbTestNetwork;
+
+simple NgvPpduRateSelection extends RateSelection
+{
+    @class(NgvPpduRateSelection);
+}
+
+simple NgvPpduAudit
+{
+}
+
+network NgvPpduNetwork extends OcbTestNetwork
+{
+    submodules:
+        audit: NgvPpduAudit;
+}
+
+%inifile: test.ini
+[General]
+network = NgvPpduNetwork
+*.tester.testName = "ngv_ppdu"
+*.sender.wlan.opMode = ${"bd","bd","bd","bd","bd","bd","p"}
+*.receiver.wlan.opMode = "bd"
+*.peer.wlan.radio.channelNumber = 4
+*.sender.wlan.mac.dcf.rateSelection.typename = "NgvPpduRateSelection"
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST ngv_ppdu: PASS
+
+%contains: stdout
+NGV PPDU and legacy coexistence verified
+
+%not-contains: stdout
+PROTOCOLTEST ngv_ppdu: FAIL
