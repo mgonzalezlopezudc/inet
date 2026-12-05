@@ -20,6 +20,7 @@
 #include "inet/linklayer/common/MacAddressTag_m.h"
 #include "inet/linklayer/common/UserPriorityTag_m.h"
 #include "inet/linklayer/ieee80211/llc/IIeee80211Llc.h"
+#include "inet/linklayer/ieee80211/llc/IIeee80211LlcProtocolSelector.h"
 #include "inet/linklayer/ieee80211/llc/LlcProtocolTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211SubtypeTag_m.h"
@@ -304,8 +305,10 @@ void Ieee80211Mac::decapsulate(Packet *packet)
 {
     const auto& header = packet->popAtFront<Ieee80211DataOrMgmtHeader>();
     auto packetProtocolTag = packet->addTagIfAbsent<PacketProtocolTag>();
-    if (dynamicPtrCast<const Ieee80211DataHeader>(header))
-        packetProtocolTag->setProtocol(llc->getProtocol());
+    if (dynamicPtrCast<const Ieee80211DataHeader>(header)) {
+        const auto selector = dynamic_cast<const IIeee80211LlcProtocolSelector *>(llc.get());
+        packetProtocolTag->setProtocol(selector ? selector->getProtocolForPacket(*packet) : llc->getProtocol());
+    }
     else if (dynamicPtrCast<const Ieee80211MgmtHeader>(header))
         packetProtocolTag->setProtocol(&Protocol::ieee80211Mgmt);
     auto macAddressInd = packet->addTagIfAbsent<MacAddressInd>();

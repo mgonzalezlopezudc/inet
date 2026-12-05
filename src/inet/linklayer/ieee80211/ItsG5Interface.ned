@@ -7,23 +7,25 @@ package inet.linklayer.ieee80211;
 import inet.linklayer.ieee80211.itsg5.ItsG5LocalBusyRatio;
 import inet.linklayer.ieee80211.itsg5.ItsG5Dcc;
 
-// ETSI EN 303 797 V2.1.1 profile 1 access on a fixed 10 MHz channel.
+// ETSI EN 303 797 V2.1.1 access on a fixed 10 MHz channel.
 // Use with a compatible scalar IEEE 802.11 radio medium.
 module ItsG5Interface extends Ieee80211Interface
 {
     parameters:
+        int profile = default(1); // ETSI access profile 1 or 2.
         int channelNumber = default(4); // Band-local index. Index 4 is centered at 5.900 GHz.
-        bool dccEnabled = default(true);
-        opMode = "p";
-        bitrate = default(6Mbps);
+        bool dccEnabled = default(this.profile == 1);
+        opMode = this.profile == 1 ? "p" : "bd";
+        bitrate = default(this.profile == 1 ? 6Mbps : 6.5Mbps);
         mgmt.typename = "Ieee80211MgmtOcb";
         agent.typename = "";
-        llc.typename = "Ieee80211LlcLpd";
-        mac.typename = "Ieee80211Mac";
-        mac.modeSet = "p";
+        llc.typename = this.profile == 1 ? "Ieee80211LlcLpd" : "ItsG5Llc";
+        mac.typename = this.profile == 1 ? "Ieee80211Mac" : "ItsG5Mac";
+        mac.modeSet = this.opMode;
         mac.qosStation = true;
         mac.hcf.isBlockAckSupported = false;
         mac.hcf.dataAdmissionModule = this.dccEnabled ? absPath(".dcc") : "";
+        mac.hcf.rateSelection.typename = this.profile == 1 ? "QosRateSelection" : "ItsG5RateSelection";
         mac.hcf.originatorMacDataService.msduAggregationPolicy.typename = "";
         mac.hcf.originatorMacDataService.mpduAggregationPolicy.typename = "";
         mac.hcf.originatorMacDataService.fragmentationPolicy.typename = "";

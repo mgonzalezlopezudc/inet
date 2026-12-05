@@ -14,12 +14,12 @@ import inet.linklayer.ieee80211.mac.contract.IHcf;
 import inet.linklayer.ieee80211.mac.contract.IOriginatorBlockAckAgreementPolicy;
 import inet.linklayer.ieee80211.mac.contract.IOriginatorQosAckPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRateControl;
+import inet.linklayer.ieee80211.mac.contract.IQosRateSelection;
 import inet.linklayer.ieee80211.mac.contract.IRecipientBlockAckAgreementPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRecipientQosAckPolicy;
 import inet.linklayer.ieee80211.mac.contract.IRtsPolicy;
 import inet.linklayer.ieee80211.mac.originator.OriginatorQosMacDataService;
 import inet.linklayer.ieee80211.mac.protectionmechanism.SingleProtectionMechanism;
-import inet.linklayer.ieee80211.mac.rateselection.QosRateSelection;
 import inet.linklayer.ieee80211.mac.recipient.RecipientQosMacDataService;
 
 //
@@ -107,7 +107,7 @@ module Hcf extends Module like IHcf
             parameters:
                 @display("p=150,500");
         }
-        rateSelection: QosRateSelection {
+        rateSelection: <default("QosRateSelection")> like IQosRateSelection {
             parameters:
                 rateControlModule = "^.rateControl";
                 @display("p=350,100");

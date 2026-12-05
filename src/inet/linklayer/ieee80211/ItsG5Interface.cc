@@ -14,6 +14,9 @@ void ItsG5Interface::initialize(int stage)
 {
     NetworkInterface::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
+        const auto profile = par("profile").intValue();
+        if (profile != 1 && profile != 2)
+            throw cRuntimeError("ITS-G5 profile must be 1 or 2");
         const auto channelNumber = par("channelNumber").intValue();
         const auto& band = physicallayer::Ieee80211CompliantBands::band5_9GHz;
         if (channelNumber < 0 || channelNumber >= band.getNumChannels())

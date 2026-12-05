@@ -1,16 +1,27 @@
 %description:
 ETSI EN 303 797 V2.1.1, 4.3–4.5. Send one QoS frame at each mandatory
 profile 1 rate. Observe the actual PPDU, serialized LLC header and decoded
-payload. A generic p-mode run controls for its EPD default.
+payload. A generic p-mode run controls for its EPD default. A separate
+receiver uses a custom implementation of the packet-independent LLC API.
 
-%extraargs: -r 0..3
+%extraargs: -r 0..4
 
 %file: ItsG5Profile1.cc
 #include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/llc/IIeee80211Llc.h"
+#include "inet/linklayer/ieee8022/Ieee8022Llc.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 
 namespace inet::protocoltest {
+
+class CustomOcbLlc : public Ieee8022Llc, public ieee80211::IIeee80211Llc
+{
+  public:
+    const Protocol *getProtocol() const override { return &Protocol::ieee8022llc; }
+};
+
+Define_Module(CustomOcbLlc);
 
 class ItsG5Profile1Audit : public cSimpleModule, public cListener
 {
@@ -77,6 +88,13 @@ Define_ProtocolTest(itsg5_profile1)
 @namespace(inet::protocoltest);
 
 import inet.protocoltest.wifi.OcbTestNetwork;
+import inet.linklayer.ieee80211.llc.IIeee80211Llc;
+import inet.linklayer.ieee8022.Ieee8022Llc;
+
+simple CustomOcbLlc extends Ieee8022Llc like IIeee80211Llc
+{
+    @class(CustomOcbLlc);
+}
 
 simple ItsG5Profile1Audit
 {
@@ -92,11 +110,11 @@ network ItsG5Profile1Network extends OcbTestNetwork
 [General]
 network = ItsG5Profile1Network
 *.tester.testName = "itsg5_profile1"
-*.sender.wlan.bitrate = ${rate=3Mbps,6Mbps,12Mbps,6Mbps}
-*.sender.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface" ! rate}
-*.receiver.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface" ! rate}
-*.sender.wlan.llc.typename = ${llc="Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd" ! rate}
-*.receiver.wlan.llc.typename = ${llc}
+*.sender.wlan.bitrate = ${rate=3Mbps,6Mbps,12Mbps,6Mbps,6Mbps}
+*.sender.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface","ItsG5Interface" ! rate}
+*.receiver.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface","Ieee80211Interface" ! rate}
+*.sender.wlan.llc.typename = ${"Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd","Ieee80211LlcLpd" ! rate}
+*.receiver.wlan.llc.typename = ${"Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd","CustomOcbLlc" ! rate}
 *.sender.wlan.mac.qosStation = true
 *.receiver.wlan.mac.qosStation = true
 include ../../ini/_ocb.ini

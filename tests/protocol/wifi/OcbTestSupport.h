@@ -9,11 +9,13 @@
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/Simsignals.h"
+#include "inet/common/checksum/Checksum.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/common/MacAddressTag_m.h"
 #include "inet/linklayer/common/UserPriorityTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
 #include "inet/networklayer/ipv4/Ipv4Header_m.h"
+#include "inet/networklayer/ipv4/Ipv4HeaderSerializer.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 
 namespace inet::protocoltest {
@@ -41,17 +43,25 @@ class OcbTestEndpoint : public cSimpleModule
     }
 
   public:
-    void sendPayload(uint8_t id, const MacAddress& destination, int priority = -1, size_t length = 100)
+    void sendPayload(uint8_t id, const MacAddress& destination, int priority = -1, size_t length = 100,
+            const std::function<void(Packet *)>& configure = {})
     {
         auto packet = new Packet("testPayload", makeShared<BytesChunk>(std::vector<uint8_t>(length, id)));
         auto ipv4 = makeShared<Ipv4Header>();
         ipv4->setTotalLengthField(IPv4_MIN_HEADER_LENGTH + B(length));
         ipv4->setProtocolId(static_cast<IpProtocolId>(253)); // Experimental IP protocol number.
+        ipv4->setChecksumMode(CHECKSUM_COMPUTED);
+        ipv4->setChecksum(0);
+        MemoryOutputStream headerBytes;
+        Ipv4HeaderSerializer::serialize(headerBytes, *ipv4);
+        ipv4->setChecksum(internetChecksum(headerBytes.getData()));
         packet->insertAtFront(ipv4);
         packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ipv4);
         packet->addTag<MacAddressReq>()->setDestAddress(destination);
         if (priority >= 0)
             packet->addTag<UserPriorityReq>()->setUserPriority(priority);
+        if (configure)
+            configure(packet);
         send(packet, "out");
     }
 };

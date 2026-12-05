@@ -8,6 +8,7 @@
 package inet.linklayer.ieee80211.mac.rateselection;
 
 import inet.common.SimpleModule;
+import inet.linklayer.ieee80211.mac.contract.IQosRateSelection;
 
 //
 // Implements rate selection for IEEE 802.11 QoS frames.
@@ -18,7 +19,7 @@ import inet.common.SimpleModule;
 //
 // @see IRateControl
 //
-simple QosRateSelection extends SimpleModule
+simple QosRateSelection extends SimpleModule like IQosRateSelection
 {
     parameters:
         @class(QosRateSelection);
