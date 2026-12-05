@@ -12,6 +12,8 @@
 
 namespace inet {
 
+class SumoMobility;
+
 class INET_API SumoScenarioManager : public SimpleModule
 {
   public:
@@ -25,6 +27,7 @@ class INET_API SumoScenarioManager : public SimpleModule
   protected:
     std::unique_ptr<SumoSession> session;
     Snapshot snapshot;
+    std::map<std::string, SumoMobility *> mobilityBindings;
     simtime_t stepLength;
     cMessage *stepTimer = nullptr;
 
@@ -38,6 +41,7 @@ class INET_API SumoScenarioManager : public SimpleModule
 
   public:
     virtual ~SumoScenarioManager() override;
+    void bindMobility(const std::string& vehicleId, SumoMobility& mobility);
     const Snapshot& getSnapshot() const { return snapshot; }
 };
 
