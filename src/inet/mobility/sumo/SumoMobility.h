@@ -33,6 +33,10 @@ class INET_API SumoMobility : public MobilityBase
   public:
     virtual ~SumoMobility() override;
     void unbind();
+    // Queue a speed override for this live vehicle at a traffic step boundary.
+    void requestSpeed(double speed);
+    // Return speed control to SUMO at a traffic step boundary.
+    void releaseSpeedControl();
     virtual double getMaxSpeed() const override { return maxSpeed; }
     virtual bool isPositionContinuous() const override { return false; }
     virtual const Coord& getCurrentPosition() override { return lastPosition; }

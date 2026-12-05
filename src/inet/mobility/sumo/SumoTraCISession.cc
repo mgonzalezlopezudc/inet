@@ -265,6 +265,22 @@ SumoObservation SumoTraCISession::advance()
     }
 }
 
+void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> speed)
+{
+    if (!connected)
+        throw cRuntimeError("Cannot set speed through a closed SUMO TraCI session");
+    try {
+        BlockSigpipe blockSigpipe;
+        // SUMO uses -1 to return the vehicle to its ordinary speed control.
+        libtraci::Vehicle::setSpeed(id, speed.value_or(-1));
+    }
+    catch (...) {
+        connected = false;
+        close();
+        throw;
+    }
+}
+
 void SumoTraCISession::reapChild() noexcept
 {
     if (child < 0)

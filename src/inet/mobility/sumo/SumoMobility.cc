@@ -50,6 +50,18 @@ void SumoMobility::unbind()
         manager->unbindMobility(vehicleId, *this);
 }
 
+void SumoMobility::requestSpeed(double speed)
+{
+    Enter_Method_Silent();
+    manager->requestSpeed(*this, speed);
+}
+
+void SumoMobility::releaseSpeedControl()
+{
+    Enter_Method_Silent();
+    manager->requestSpeed(*this, std::nullopt);
+}
+
 bool SumoMobility::updateFromSnapshot(const SumoVehicleState *state)
 {
     Coord position = lastPosition;

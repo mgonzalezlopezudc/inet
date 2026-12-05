@@ -75,6 +75,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
     try {
         commitSnapshot(validateObservation(session->advance(), simTime()));
         emit(stepCompletedSignal, snapshot.time);
+        submitSpeedRequests();
         if (stepLength <= SimTime::getMaxTime() - simTime())
             scheduleAt(simTime() + stepLength, stepTimer);
     }
@@ -170,6 +171,41 @@ void SumoScenarioManager::unbindMobility(const std::string& vehicleId, const Sum
     auto binding = mobilityBindings.find(vehicleId);
     if (binding != mobilityBindings.end() && binding->second == &mobility)
         mobilityBindings.erase(binding);
+}
+
+void SumoScenarioManager::requestSpeed(const SumoMobility& mobility, std::optional<double> speed)
+{
+    Enter_Method_Silent();
+    const auto& id = mobility.vehicleId;
+    if (speed && (!std::isfinite(*speed) || *speed < 0))
+        throw cRuntimeError("SUMO target speed for '%s' must be finite and nonnegative", id.c_str());
+    auto binding = mobilityBindings.find(id);
+    if (binding == mobilityBindings.end() || binding->second != &mobility || snapshot.vehicles.count(id) == 0)
+        throw cRuntimeError("SUMO vehicle '%s' needs a live sample before requesting speed control", id.c_str());
+    speedRequests.push_back({simTime(), id, speed});
+}
+
+void SumoScenarioManager::submitSpeedRequests()
+{
+    while (!speedRequests.empty() && speedRequests.front().requestedAt < snapshot.time) {
+        auto request = std::move(speedRequests.front());
+        speedRequests.pop_front();
+        const auto& id = request.vehicleId;
+        if (snapshot.vehicles.count(id) == 0 || std::binary_search(snapshot.arrived.begin(), snapshot.arrived.end(), id)) {
+            EV_DETAIL << "SUMO discarded speed request for " << id << endl;
+            continue;
+        }
+        try {
+            session->setSpeed(id, request.speed);
+        }
+        catch (const std::exception& error) {
+            throw cRuntimeError("Cannot submit SUMO speed request for '%s': %s", id.c_str(), error.what());
+        }
+        if (request.speed)
+            EV_DETAIL << "SUMO set speed " << id << " " << *request.speed << endl;
+        else
+            EV_DETAIL << "SUMO released speed " << id << endl;
+    }
 }
 
 void SumoScenarioManager::finish()
