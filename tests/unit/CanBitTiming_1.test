@@ -1,0 +1,254 @@
+%description:
+Test CAN bit-timing, DLC conversions, CRC algorithms, ISO 11898-1:2024 on-wire
+arbitration ordering, SocketCAN DLT 227 header serialization, and CanIdPacketComparator.
+
+%includes:
+#include <cmath>
+#include <vector>
+
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/ByteCountChunk.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/can/common/CanBitTiming.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanIdPacketComparator.h"
+#include "inet/linklayer/can/common/CanProtocol.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+using namespace inet;
+using namespace inet::can;
+
+%activity:
+
+// 1. Protocol self-registration without editing common/Protocol.h
+ASSERT(Protocol::getProtocol("can") == &can::protocol);
+EV << "Protocol registration OK\n";
+
+// 2. DLC <-> length tables (CC, FD, XL)
+ASSERT(CanBitTiming::dlcToLength(CAN_CBFF, 0) == 0);
+ASSERT(CanBitTiming::dlcToLength(CAN_CBFF, 8) == 8);
+ASSERT(CanBitTiming::dlcToLength(CAN_CBFF, 15) == 8); // len8_dlc
+ASSERT(CanBitTiming::dlcToLength(CAN_FBFF, 9) == 12);
+ASSERT(CanBitTiming::dlcToLength(CAN_FBFF, 12) == 24);
+ASSERT(CanBitTiming::dlcToLength(CAN_FBFF, 15) == 64);
+ASSERT(CanBitTiming::lengthToDlc(CAN_FBFF, 48) == 14);
+ASSERT(!CanBitTiming::isValidPayloadLength(CAN_FBFF, 13));
+ASSERT(CanBitTiming::dlcToLength(CAN_XL, 0) == 1);
+ASSERT(CanBitTiming::dlcToLength(CAN_XL, 2047) == 2048);
+ASSERT(CanBitTiming::lengthToDlc(CAN_XL, 2048) == 2047);
+EV << "DLC tables OK\n";
+
+// 3. Exact ISO 11898-1:2024 Clause 10.4.2.6 on-wire arbitration order
+// For identical 11-bit base ID 0x100:
+// CBFF Data < FBFF < CAN XL < CBFF Remote < CEFF Data < FEFF < CEFF Remote
+CanArbitrationKey cbffData  { CAN_CBFF, 0x100, false };
+CanArbitrationKey fbff      { CAN_FBFF, 0x100, false };
+CanArbitrationKey xl        { CAN_XL,   0x100, false };
+CanArbitrationKey cbffRtr   { CAN_CBFF, 0x100, true  };
+CanArbitrationKey ceffData  { CAN_CEFF, (0x100U << 18) | 0x00001U, false };
+CanArbitrationKey feff      { CAN_FEFF, (0x100U << 18) | 0x00001U, false };
+CanArbitrationKey ceffRtr   { CAN_CEFF, (0x100U << 18) | 0x00001U, true  };
+
+ASSERT(CanBitTiming::compareArbitrationPriority(cbffData, fbff) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(fbff, xl) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(xl, cbffRtr) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(cbffRtr, ceffData) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(ceffData, feff) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(feff, ceffRtr) < 0);
+ASSERT(CanBitTiming::compareArbitrationPriority(cbffData, cbffData) == 0);
+
+CanArbitrationKey lowId  { CAN_CBFF, 0x050, false };
+CanArbitrationKey highId { CAN_CBFF, 0x100, false };
+ASSERT(CanBitTiming::compareArbitrationPriority(lowId, highId) < 0);
+EV << "Arbitration order OK\n";
+
+// 4. Dynamic bit-stuffing and CRC sanity checks
+std::vector<uint8_t> fiveZeros = {0, 0, 0, 0, 0, 0}; // 5 zeros -> 1 stuff bit (1), then 0
+ASSERT(CanBitTiming::countDynamicStuffBits(fiveZeros) == 1);
+std::vector<uint8_t> tenZeros(10, 0); // 5 zeros -> stuff(1), then 5 zeros -> stuff(1)
+ASSERT(CanBitTiming::countDynamicStuffBits(tenZeros) == 2);
+std::vector<uint8_t> sampleBits = {0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1};
+ASSERT(CanBitTiming::computeCrc15(sampleBits) != 0);
+ASSERT(CanBitTiming::computeCrc17(sampleBits) != 0);
+ASSERT(CanBitTiming::computeCrc21(sampleBits) != 0);
+ASSERT(CanBitTiming::computePcrc13(sampleBits) != 0);
+ASSERT(CanBitTiming::computeFcrc32(sampleBits) != 0);
+EV << "Stuffing and CRC OK\n";
+
+// 5. Frame duration formulas (NONE stuffing mode for exact analytical verification)
+{
+    CanFrameHeader ccHdr;
+    ccHdr.setFrameFormat(CAN_CBFF);
+    ccHdr.setCanId(0x100);
+    ccHdr.setPayloadLength(8);
+    ccHdr.setDlc(8);
+    auto dur = CanBitTiming::computeFrameDuration(ccHdr, std::vector<uint8_t>(8, 0xAA),
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+    // 47 + 64 = 111 bits at 500 kbps = 222 us
+    ASSERT(dur.nominalBits == 111);
+    ASSERT(std::fabs(dur.duration.dbl() - 222e-6) < 1e-12);
+}
+{
+    CanFrameHeader fdHdr;
+    fdHdr.setFrameFormat(CAN_FBFF);
+    fdHdr.setCanId(0x100);
+    fdHdr.setFdf(true);
+    fdHdr.setBrs(true);
+    fdHdr.setPayloadLength(64);
+    fdHdr.setDlc(15);
+    auto durBrs = CanBitTiming::computeFrameDuration(fdHdr, std::vector<uint8_t>(64, 0x55),
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+    // FBFF BRS=1: 30 nom bits @ 500k + (1+4+512+4+21+7 = 549) data bits @ 2M
+    ASSERT(durBrs.nominalBits == 30);
+    ASSERT(durBrs.dataBits == 549);
+    double expected = 30.0 / 500000.0 + 549.0 / 2000000.0;
+    ASSERT(std::fabs(durBrs.duration.dbl() - expected) < 1e-12);
+
+    fdHdr.setBrs(false);
+    auto durNoBrs = CanBitTiming::computeFrameDuration(fdHdr, std::vector<uint8_t>(64, 0x55),
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+    ASSERT(durNoBrs.nominalBits == 579);
+    ASSERT(durNoBrs.dataBits == 0);
+    ASSERT(durNoBrs.duration > durBrs.duration);
+}
+{
+    CanFrameHeader xlHdr;
+    xlHdr.setFrameFormat(CAN_XL);
+    xlHdr.setCanId(0x100);
+    xlHdr.setFdf(true);
+    xlHdr.setXlf(true);
+    xlHdr.setPayloadLength(2048);
+    xlHdr.setDlc(2047);
+    auto durXl = CanBitTiming::computeFrameDuration(xlHdr, std::vector<uint8_t>(2048, 0x33),
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+    // XL: 32 nom bits @ 500k + (117+16384 = 16501 raw + 1650 fixed stuff = 18151) @ 10M
+    ASSERT(durXl.nominalBits == 32);
+    ASSERT(durXl.dataBits == 18151);
+    double expected = 32.0 / 500000.0 + 18151.0 / 10000000.0;
+    ASSERT(std::fabs(durXl.duration.dbl() - expected) < 1e-12);
+}
+EV << "Frame durations OK\n";
+
+// 6. SocketCAN DLT 227 header serialization round-trips (including CAN XL mixed endianness)
+{
+    // Classical Extended + RTR
+    auto hdr = makeShared<CanFrameHeader>();
+    hdr->setFrameFormat(CAN_CEFF);
+    hdr->setIde(true);
+    hdr->setRtr(true);
+    hdr->setCanId(0x12345678);
+    hdr->setPayloadLength(4);
+    hdr->setDlc(4);
+    Packet pkt("ceff-rtr");
+    pkt.insertAtFront(hdr);
+    auto bytes = pkt.peekDataAsBytes();
+    ASSERT(bytes->getChunkLength() == B(8));
+    // Verify big-endian ID with EFF (0x80) | RTR (0x40) flags -> 0xD2 0x34 0x56 0x78
+    ASSERT(bytes->getByte(0) == 0xD2);
+    ASSERT(bytes->getByte(1) == 0x34);
+    ASSERT(bytes->getByte(2) == 0x56);
+    ASSERT(bytes->getByte(3) == 0x78);
+    ASSERT(bytes->getByte(4) == 4);
+
+    Packet rxPkt("rx", bytes);
+    auto dec = rxPkt.peekAtFront<CanFrameHeader>();
+    ASSERT(dec->getFrameFormat() == CAN_CEFF);
+    ASSERT(dec->getIde());
+    ASSERT(dec->getRtr());
+    ASSERT(dec->getCanId() == 0x12345678);
+    ASSERT(dec->getDlc() == 4);
+}
+{
+    // CAN FD with BRS + ESI
+    auto hdr = makeShared<CanFrameHeader>();
+    hdr->setFrameFormat(CAN_FBFF);
+    hdr->setFdf(true);
+    hdr->setBrs(true);
+    hdr->setEsi(true);
+    hdr->setCanId(0x2AB);
+    hdr->setPayloadLength(64);
+    hdr->setDlc(15);
+    Packet pkt("fd");
+    pkt.insertAtFront(hdr);
+    auto bytes = pkt.peekDataAsBytes();
+    ASSERT(bytes->getChunkLength() == B(8));
+    ASSERT(bytes->getByte(4) == 64);
+    ASSERT(bytes->getByte(5) == 0x07); // FDF(0x04) | ESI(0x02) | BRS(0x01)
+
+    Packet rxPkt("rx", bytes);
+    auto dec = rxPkt.peekAtFront<CanFrameHeader>();
+    ASSERT(dec->getFrameFormat() == CAN_FBFF);
+    ASSERT(dec->getFdf() && dec->getBrs() && dec->getEsi());
+    ASSERT(dec->getCanId() == 0x2AB);
+    ASSERT(dec->getPayloadLength() == 64);
+    ASSERT(dec->getDlc() == 15);
+}
+{
+    // CAN XL mixed endianness: prio BE, flags(XLF|SEC), sdt, len LE, af LE
+    auto hdr = makeShared<CanFrameHeader>();
+    hdr->setChunkLength(B(12));
+    hdr->setFrameFormat(CAN_XL);
+    hdr->setFdf(true);
+    hdr->setXlf(true);
+    hdr->setSec(true);
+    hdr->setCanId(0x345);
+    hdr->setVcid(0xAB);
+    hdr->setSdt(0x03);
+    hdr->setPayloadLength(0x0401); // 1025 bytes -> LE: 0x01, 0x04
+    hdr->setDlc(1024);
+    hdr->setAf(0x11223344);        // LE: 0x44, 0x33, 0x22, 0x11
+    Packet pkt("xl");
+    pkt.insertAtFront(hdr);
+    auto bytes = pkt.peekDataAsBytes();
+    ASSERT(bytes->getChunkLength() == B(12));
+    // prio BE = 0x00AB0345
+    ASSERT(bytes->getByte(0) == 0x00);
+    ASSERT(bytes->getByte(1) == 0xAB);
+    ASSERT(bytes->getByte(2) == 0x03);
+    ASSERT(bytes->getByte(3) == 0x45);
+    ASSERT(bytes->getByte(4) == 0x81); // XLF(0x80) | SEC(0x01)
+    ASSERT(bytes->getByte(5) == 0x03); // SDT
+    ASSERT(bytes->getByte(6) == 0x01); // len LE low
+    ASSERT(bytes->getByte(7) == 0x04); // len LE high
+    ASSERT(bytes->getByte(8) == 0x44); // af LE byte 0
+    ASSERT(bytes->getByte(9) == 0x33);
+    ASSERT(bytes->getByte(10) == 0x22);
+    ASSERT(bytes->getByte(11) == 0x11);
+
+    Packet rxPkt("rx", bytes);
+    auto dec = rxPkt.peekAtFront<CanFrameHeader>();
+    ASSERT(dec->getFrameFormat() == CAN_XL);
+    ASSERT(dec->getCanId() == 0x345);
+    ASSERT(dec->getVcid() == 0xAB);
+    ASSERT(dec->getSdt() == 0x03);
+    ASSERT(dec->getSec());
+    ASSERT(dec->getPayloadLength() == 0x0401);
+    ASSERT(dec->getAf() == 0x11223344);
+}
+EV << "SocketCAN serializer OK\n";
+
+// 7. CanIdPacketComparator reads CanReq tag
+{
+    Packet p1("p1", makeShared<ByteCountChunk>(B(4)));
+    auto req1 = p1.addTag<CanReq>();
+    req1->setFrameFormat(CAN_CBFF);
+    req1->setCanId(0x100);
+
+    Packet p2("p2", makeShared<ByteCountChunk>(B(4)));
+    auto req2 = p2.addTag<CanReq>();
+    req2->setFrameFormat(CAN_CBFF);
+    req2->setCanId(0x200);
+
+    ASSERT(compareCanPackets(&p1, &p2) < 0);
+    ASSERT(compareCanPackets(&p2, &p1) > 0);
+}
+EV << "CanIdPacketComparator OK\n";
+
+%contains: stdout
+Protocol registration OK
+DLC tables OK
+Arbitration order OK
+Stuffing and CRC OK
+Frame durations OK
+SocketCAN serializer OK
+CanIdPacketComparator OK
