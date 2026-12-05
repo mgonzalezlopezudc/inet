@@ -15,12 +15,18 @@ using namespace physicallayer;
 
 Define_Module(ItsG5Tx);
 
+int ItsG5Tx::getDataRepetitionCount(const Packet *packet) const
+{
+    // The LLC has normalized this request for the format and the destination.
+    const auto request = packet->findTag<ItsG5TransmissionReq>();
+    return request ? request->getRepetitions() : 0;
+}
+
 void ItsG5Tx::transmitFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>& header, simtime_t ifs,
         bool updateLocalNav, ITx::ICallback *callback)
 {
     Enter_Method_Silent();
     repetitionsRemaining = 0;
-    const auto request = packet->findTag<ItsG5TransmissionReq>();
     const auto modeRequest = packet->findTag<Ieee80211ModeReq>();
     const auto mode = modeRequest ? modeRequest->getMode() : nullptr;
     const auto dataHeader = dynamicPtrCast<const Ieee80211DataOrMgmtHeader>(header);
@@ -36,8 +42,8 @@ void ItsG5Tx::transmitFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>&
             updated->setDurationField(group || header->getType() == ST_ACK ? SimTime(2, SIMTIME_US) : duration + SimTime(4, SIMTIME_US));
             packet->insertAtFront(updated);
         }
-        if (group && request) {
-            repetitionsRemaining = request->getRepetitions();
+        if (group) {
+            repetitionsRemaining = getDataRepetitionCount(packet);
             repeatSpacing = mode->getSifsTime();
         }
     }
@@ -52,6 +58,8 @@ void ItsG5Tx::radioTransmissionFinished()
         // MPDU and signal exchange completion after the final PPDU.
         --repetitionsRemaining;
         transmitting = false;
+        auto repetition = frame->addTagIfAbsent<ItsG5RepetitionTag>();
+        repetition->setCopyIndex(repetition->getCopyIndex() + 1);
         scheduleAfter(repeatSpacing, endIfsTimer);
     }
     else

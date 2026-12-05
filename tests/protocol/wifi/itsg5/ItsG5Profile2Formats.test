@@ -3,7 +3,7 @@ ETSI EN 303 797 V2.1.1 Table 6 and IEEE Std 802.11-2024, 31.2.1, 31.2.4
 and 32.2.5.2. Exercise mixed-profile decoding, NON_NGV_10 repetition spacing
 and duplicate identity, and the Duration/ID of data and ACKs.
 
-%extraargs: -r 0..11
+%extraargs: -r 0..12
 
 %file: ItsG5Profile2Formats.cc
 #include "OcbTestSupport.h"
@@ -137,7 +137,7 @@ Define_ProtocolTest(itsg5_profile2_formats)
     const bool targetsProfile1 = run == 9 || run >= 11;
     const auto destination = run < 8 ? MacAddress::BROADCAST_ADDRESS : targetsProfile1 ? peerAddress : receiverAddress;
     const auto origin = run == 10 ? "peer.endpoint" : "sender.endpoint";
-    const auto submitTime = 0.001;
+    const auto submitTime = run == 12 ? 0.101 : 0.001;
     return test.meanwhile(exactlyTimes(run == 7 ? 2 : targetsProfile1 ? 0 : 1,
             on("receiver.endpoint").signal("packetReceivedFromLower").within(submitTime + 0.02)))
         .act(action().at(submitTime).run<OcbTestEndpoint>(origin, [=](OcbTestEndpoint& endpoint) {
@@ -182,8 +182,8 @@ network = ItsG5Profile2FormatsNetwork
 *.receiver.wlan.bitrate = 6.5Mbps
 **.wlan.mac.fcsMode = "computed"
 sim-time-limit = 150ms
-*.sender.wlan.mac.hcf.rtsPolicy.rtsThreshold = ${rtsThreshold=2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,0B}
-*.sender.wlan.dccEnabled = false
+*.sender.wlan.mac.hcf.rtsPolicy.rtsThreshold = ${rtsThreshold=2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,0B,0B}
+*.sender.wlan.dccEnabled = ${false,false,false,false,false,false,false,false,false,false,false,false,true ! rtsThreshold}
 include ../../ini/_ocb.ini
 
 %contains: stdout

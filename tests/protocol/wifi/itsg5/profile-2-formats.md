@@ -23,4 +23,4 @@ sequenceDiagram
 
 For individually addressed legacy-format QoS traffic, §31.2.1 adds 4 µs to the SIFS and ACK airtime reserved in the final data frame. The response retains the ordinary remaining duration of 4 µs. A profile 2 ACK that would otherwise carry duration zero uses 2 µs. Each unicast case requests repetitions and requires only one data PPDU.
 
-Run 11 protects a legacy-format data frame sent to the profile 1 receiver 20 m away with DCC disabled. It checks the legacy RTS, CTS, data and ACK and confirms one payload delivery.
+Runs 11 and 12 enable RTS protection from the profile 2 sender to the profile 1 peer at a separation of 20 m. The sender requests NON_NGV_10. Both runs require a legacy RTS, a legacy CTS, DATA and ACK with 32 µs SIFS spacing and one delivery to the peer. Run 12 enables DCC and submits the packet at 101 ms after the first measurement. This exercises the admission forecast as well as the actual exchange.

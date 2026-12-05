@@ -19,6 +19,7 @@ class INET_API ItsG5Tx : public Tx
     using Tx::transmitFrame;
     virtual void transmitFrame(Packet *packet, const Ptr<const Ieee80211MacHeader>& header, simtime_t ifs,
             bool updateLocalNav, ITx::ICallback *callback) override;
+    virtual int getDataRepetitionCount(const Packet *packet) const override;
     virtual void radioTransmissionFinished() override;
 };
 

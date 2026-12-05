@@ -6,6 +6,7 @@ package inet.linklayer.ieee80211;
 
 import inet.linklayer.ieee80211.itsg5.ItsG5LocalBusyRatio;
 import inet.linklayer.ieee80211.itsg5.ItsG5Dcc;
+import inet.linklayer.ieee80211.itsg5.ItsG5RadioEnvironmentMeasurement;
 
 // ETSI EN 303 797 V2.1.1 access on a fixed 10 MHz channel.
 // Use with a compatible scalar IEEE 802.11 radio medium.
@@ -14,7 +15,7 @@ module ItsG5Interface extends Ieee80211Interface
     parameters:
         int profile = default(1); // ETSI access profile 1 or 2.
         int channelNumber = default(4); // Band-local index. Index 4 is centered at 5.900 GHz.
-        bool dccEnabled = default(this.profile == 1);
+        bool dccEnabled = default(true);
         opMode = this.profile == 1 ? "p" : "bd";
         bitrate = default(this.profile == 1 ? 6Mbps : 6.5Mbps);
         mgmt.typename = "Ieee80211MgmtOcb";
@@ -35,7 +36,12 @@ module ItsG5Interface extends Ieee80211Interface
         radio.receiver.bandwidth = 10MHz;
         @class(ItsG5Interface);
     submodules:
-        localBusyRatio: ItsG5LocalBusyRatio {
+        localBusyRatio: ItsG5LocalBusyRatio if profile == 1 {
+            parameters:
+                radioModule = "^.radio";
+                @display("p=500,400");
+        }
+        radioEnvironmentMeasurement: ItsG5RadioEnvironmentMeasurement if profile == 2 {
             parameters:
                 radioModule = "^.radio";
                 @display("p=500,400");
@@ -43,7 +49,7 @@ module ItsG5Interface extends Ieee80211Interface
         dcc: ItsG5Dcc if dccEnabled {
             parameters:
                 radioModule = "^.radio";
-                localBusyRatioModule = "^.localBusyRatio";
+                localBusyRatioModule = parent.profile == 1 ? "^.localBusyRatio" : "^.radioEnvironmentMeasurement";
                 @display("p=500,300");
         }
 }

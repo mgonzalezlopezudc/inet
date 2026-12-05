@@ -2103,7 +2103,9 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
         prepared->ackMode = rateSelection->computeResponseAckFrameMode(frame, header, ResponseQueryRole::PREDICT);
 
     DataTransmissionExchange exchange;
-    exchange.dataAirtime = prepared->dataMode->getDuration(frame->getDataLength());
+    const auto dataPpduAirtime = prepared->dataMode->getDuration(frame->getDataLength());
+    const auto dataPpduCount = 1 + tx->getDataRepetitionCount(frame);
+    exchange.dataAirtime = dataPpduCount * dataPpduAirtime;
     simtime_t dataOffset;
     if (!header->getReceiverAddress().isMulticast() && rtsPolicy->isRtsNeeded(frame, header)) {
         prepared->setRtsPrediction(new Packet("prepared-RTS", rtsProcedure->buildRtsFrame(header)));
@@ -2116,7 +2118,10 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
         exchange.intervals.push_back({SIMTIME_ZERO, rtsDuration});
         dataOffset = rtsDuration + 2 * modeSet->getSifsTime() + prepared->ctsMode->getDuration(LENGTH_CTS);
     }
-    exchange.intervals.push_back({dataOffset, dataOffset + exchange.dataAirtime});
+    for (int copy = 0; copy < dataPpduCount; ++copy) {
+        exchange.intervals.push_back({dataOffset, dataOffset + dataPpduAirtime});
+        dataOffset += dataPpduAirtime + modeSet->getSifsTime();
+    }
 
     if (!dataAdmission->canEverAdmit(exchange)) {
         PacketDropDetails details;

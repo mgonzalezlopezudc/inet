@@ -20,3 +20,9 @@ class ItsG5TransmissionReq extends TagBase
     int repetitions = 0;
     int midamblePeriodicity = 8;
 }
+
+// Local transmit accounting. The original PPDU has index zero.
+class ItsG5RepetitionTag extends TagBase
+{
+    int copyIndex = 0;
+}

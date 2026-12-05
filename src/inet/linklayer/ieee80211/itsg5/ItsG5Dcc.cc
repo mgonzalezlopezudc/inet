@@ -9,6 +9,7 @@
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/linklayer/ieee80211/itsg5/ItsG5LocalBusyRatio.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5TransmissionReq_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 
@@ -59,7 +60,10 @@ void ItsG5Dcc::receiveSignal(cComponent *, simsignal_t, cObject *value, cObject 
     auto header = packet->peekAt<Ieee80211MacHeader>(phyHeader->getChunkLength());
     if (dynamicPtrCast<const Ieee80211DataHeader>(header)) {
         lastDataEnd = now;
-        lastDataAirtime = now - transmission->getStartTime();
+        const auto repetition = packet->findTag<ItsG5RepetitionTag>();
+        if (!repetition || repetition->getCopyIndex() == 0)
+            lastDataAirtime = SIMTIME_ZERO;
+        lastDataAirtime += now - transmission->getStartTime();
     }
     else {
         auto occupied = getOccupiedAirtimeSince(now - airtimeWindow);
