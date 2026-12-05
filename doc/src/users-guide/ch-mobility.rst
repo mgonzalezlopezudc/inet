@@ -77,6 +77,31 @@ the following policies:
 
 -  stopping the simulation with an error
 
+SUMO traffic
+------------
+
+The road viewer in ``showcases/mobility/sumo/roads`` draws a SUMO network's lane
+centerlines and junction outlines in Qtenv. It uses the default INET build and
+requires only the network XML file. The Cartesian coordinates in the file
+already include SUMO's network offset.
+
+The optional ``SumoTraCI`` feature requires Linux, the
+``sumo`` executable, the matching C++ headers, and the shared ``libtracicpp``
+library. The reference setup uses Eclipse SUMO 1.25.0 from Ubuntu 26.04's
+``sumo=1.25.0+dfsg1-1build2`` package, which installs all three parts.
+The host must allow ``pidfd_open`` and ``pidfd_getfd`` for the process's own
+child so INET can verify the TraCI listener before connecting.
+
+Enable it with ``opp_featuretool enable SumoTraCI``, then regenerate the
+makefiles and rebuild INET.
+
+SUMO is installed separately and linked dynamically. SUMO's source is
+available under EPL-2.0 or, under its secondary-license terms,
+GPL-2.0-or-later. The packaged Linux TraCI client links the standard C and
+C++ runtimes. See the `SUMO dependency licenses
+<https://eclipse.dev/sumo/docs/Libraries_Licenses.html>`__ for the executable's
+additional dependencies and distribution terms.
+
 .. _ug:sec:mobility:built-in-mobility-models:
 
 Built-In Mobility Models

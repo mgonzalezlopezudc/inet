@@ -1,0 +1,38 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#ifndef __INET_SUMOTRACISESSION_H
+#define __INET_SUMOTRACISESSION_H
+
+#include <atomic>
+#include <sys/types.h>
+
+#include "inet/mobility/sumo/SumoSession.h"
+
+namespace inet {
+
+class INET_API SumoTraCISession : public SumoSession
+{
+  protected:
+    pid_t child = -1;
+    int childDescriptor = -1;
+    bool connected = false;
+    static std::atomic<SumoTraCISession *> activeSession;
+
+    void reapChild() noexcept;
+    void releaseClient() noexcept;
+
+  public:
+    SumoTraCISession() = default;
+    SumoTraCISession(const SumoTraCISession&) = delete;
+    SumoTraCISession& operator=(const SumoTraCISession&) = delete;
+    virtual ~SumoTraCISession() override;
+    virtual Clock open(const Options& options) override;
+    virtual SumoObservation advance() override;
+    virtual void close() noexcept override;
+};
+
+} // namespace inet
+
+#endif

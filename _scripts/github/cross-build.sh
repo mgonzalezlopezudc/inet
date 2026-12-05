@@ -40,12 +40,13 @@ if [ "$TARGET_PLATFORM" != "linux" ]; then
     # - we don't [want to?] have cross-compiled ffmpeg
     #   (and leaving it enabled messes up the include paths)
     # - ExternalInterface is only supported on Linux
+    # - SumoTraCI uses Linux process descriptors and a native SUMO library
     # - lwIP and NSC does not seem to compile on at least Windows, oh well...
     echo "::group::Disable some features"
     opp_featuretool disable -f \
         VoipStream VoipStreamExamples Z3GateSchedulingConfigurator \
         NetworkEmulationSupport NetworkEmulationExamples NetworkEmulationShowcases \
-        TcpLwip VisualizationOsg VisualizationOsgShowcases 2>&1
+        TcpLwip VisualizationOsg VisualizationOsgShowcases +        SumoTraCI 2>&1
     echo "::endgroup::"
 fi
 
