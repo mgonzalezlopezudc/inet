@@ -47,6 +47,8 @@ void GeoNetworkingProtocolDissector::dissect(Packet *packet, const Protocol *pro
         extendedLength = B(24);
     else if (common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST && common->getHeaderSubtype() == 0)
         extendedLength = B(28);
+    else if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST && common->getHeaderSubtype() == 0)
+        extendedLength = B(44);
 
     if (extendedLength == B(0) || packet->getDataLength() < extendedLength) {
         callback.markIncorrect();
@@ -59,8 +61,10 @@ void GeoNetworkingProtocolDissector::dissect(Packet *packet, const Protocol *pro
     Ptr<const Chunk> extended;
     if (common->getHeaderType() == GEO_NETWORKING_BEACON)
         extended = packet->popAtFront<GeoNetworkingBeaconHeader>(extendedLength, Chunk::PF_ALLOW_INCORRECT);
-    else
+    else if (common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST)
         extended = packet->popAtFront<GeoNetworkingShbHeader>(extendedLength, Chunk::PF_ALLOW_INCORRECT);
+    else
+        extended = packet->popAtFront<GeoNetworkingGbcHeader>(extendedLength, Chunk::PF_ALLOW_INCORRECT);
     callback.visitChunk(extended, protocol);
     if (!extended->isCorrect())
         callback.markIncorrect();

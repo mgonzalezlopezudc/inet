@@ -28,6 +28,7 @@ constexpr int maxSduBytes = 1398;
 constexpr int maxLifetimeSeconds = 600;
 constexpr int defaultLifetimeSeconds = 60;
 constexpr unsigned int mobileFlag = 0x80;
+constexpr unsigned int storeCarryForwardFlag = 0x80;
 
 }
 
@@ -45,6 +46,9 @@ ProtocolGroup *GeoNetworking::getNextHeaderProtocolGroup()
 GeoNetworking::~GeoNetworking()
 {
     cancelAndDelete(beaconTimer);
+    cancelAndDelete(bufferTimer);
+    for (const auto& entry : forwardingBuffer)
+        delete entry.packet;
 }
 
 uint8_t GeoNetworking::encodeLifetime(simtime_t lifetime)
@@ -87,12 +91,18 @@ void GeoNetworking::initialize(int stage)
         beaconJitter = par("beaconJitter");
         neighborLifetime = beaconInterval + beaconJitter;
         locationLifetime = par("locationLifetime");
+        maxAreaKm2 = par("maxAreaKm2");
+        maxPacketDataRate = par("maxPacketDataRate");
+        maxBufferLength = B(par("maxForwardingBufferBytes").intValue());
         if (stationType < 0 || stationType > 31 || beaconInterval <= SIMTIME_ZERO || beaconJitter < SIMTIME_ZERO || locationLifetime <= SIMTIME_ZERO)
             throw cRuntimeError("Invalid GeoNetworking station type or timer configuration");
+        if (!(maxAreaKm2 > 0) || !(maxPacketDataRate > 0) || maxBufferLength <= B(0))
+            throw cRuntimeError("Invalid GeoNetworking area, packet-rate, or forwarding-buffer limit");
         // Auto-address configuration fixes the MID to the MAC address. The
         // manual-configuration and reserved bits are zero (8.2 and 10.2.1.2).
         addressControl = stationType << 10;
         beaconTimer = new cMessage("beacon");
+        bufferTimer = new cMessage("broadcastForwardingBuffer");
         auto group = ProtocolGroup::getEthertypeProtocolGroup();
         if (const auto existing = group->findProtocol(etherType)) {
             if (existing != &protocol)
@@ -126,6 +136,8 @@ void GeoNetworking::handleMessage(cMessage *message)
 {
     if (message == beaconTimer)
         sendBeacon();
+    else if (message == bufferTimer)
+        updateForwardingBuffer();
     else if (message->arrivedOn("upperLayerIn"))
         processRequest(check_and_cast<Packet *>(message));
     else if (message->arrivedOn("lowerLayerIn"))
@@ -183,6 +195,16 @@ void GeoNetworking::processRequest(Packet *packet)
         dropReceivedPacket(packet, LIFETIME_EXPIRED);
     else if (trafficClass > 3 || nextHeader < GEO_NETWORKING_ANY || nextHeader > GEO_NETWORKING_IPV6)
         dropReceivedPacket(packet, NO_PROTOCOL_FOUND);
+    else if (request && request->getGeoBroadcast()) {
+        const auto& area = request->getDestination();
+        if (!isValidArea(area) || request->getHopLimit() == 0) {
+            dropReceivedPacket(packet, FORWARDING_DISABLED);
+            return;
+        }
+        const uint8_t encodedTrafficClass = trafficClass | (request->getStoreCarryForward() ? storeCarryForwardFlag : 0);
+        addHeaders(packet, GEO_NETWORKING_GEOBROADCAST, nextHeader, encodedTrafficClass, encodedLifetime, &area, request->getHopLimit());
+        forwardGeoBroadcast(packet, address);
+    }
     else {
         addHeaders(packet, GEO_NETWORKING_TOPOLOGICAL_BROADCAST, nextHeader, trafficClass, encodedLifetime);
         // ETSI TS 103 836-4-1 V2.2.1, 10.3.10.2. SHB announces the position.
@@ -192,13 +214,20 @@ void GeoNetworking::processRequest(Packet *packet)
 }
 
 void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, GeoNetworkingNextHeader nextHeader,
-        uint8_t trafficClass, uint8_t encodedLifetime)
+        uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingCircularArea *area, uint8_t hopLimit)
 {
     auto payloadLength = packet->getDataLength().get<B>();
     if (type == GEO_NETWORKING_BEACON) {
         auto beacon = makeShared<GeoNetworkingBeaconHeader>();
         beacon->setSourcePosition(getLocalPosition());
         packet->insertAtFront(beacon);
+    }
+    else if (type == GEO_NETWORKING_GEOBROADCAST) {
+        auto gbc = makeShared<GeoNetworkingGbcHeader>();
+        gbc->setSequenceNumber(nextSequenceNumber++);
+        gbc->setSourcePosition(getLocalPosition());
+        gbc->setArea(*area);
+        packet->insertAtFront(gbc);
     }
     else {
         auto shb = makeShared<GeoNetworkingShbHeader>();
@@ -211,9 +240,11 @@ void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, Geo
     common->setTrafficClass(trafficClass);
     common->setFlags(mobile ? mobileFlag : 0);
     common->setPayloadLength(payloadLength);
+    common->setMaximumHopLimit(hopLimit);
     packet->insertAtFront(common);
     auto basic = makeShared<GeoNetworkingBasicHeader>();
     basic->setLifetime(encodedLifetime);
+    basic->setRemainingHopLimit(hopLimit);
     packet->insertAtFront(basic);
 }
 
@@ -231,31 +262,42 @@ void GeoNetworking::transmit(Packet *packet, const MacAddress& destination, uint
 
 void GeoNetworking::processReceivedPacket(Packet *packet)
 {
+    const B length = packet->getDataLength();
     if (packet->hasBitError() || packet->getDataLength() < B(12)) {
         dropReceivedPacket(packet, INCORRECTLY_RECEIVED);
         return;
     }
     auto basic = packet->popAtFront<GeoNetworkingBasicHeader>(B(4), Chunk::PF_ALLOW_INCORRECT);
     auto common = packet->popAtFront<GeoNetworkingCommonHeader>(B(8), Chunk::PF_ALLOW_INCORRECT);
+    if (!basic->isCorrect() || !common->isCorrect() || basic->getVersion() != 1 || basic->getNextHeader() != 1 ||
+        basic->getRemainingHopLimit() == 0 || basic->getRemainingHopLimit() > common->getMaximumHopLimit() ||
+        common->getNextHeader() > GEO_NETWORKING_IPV6 || (common->getTrafficClass() & 0x3f) > 3)
+    {
+        dropReceivedPacket(packet, INCORRECTLY_RECEIVED);
+        return;
+    }
+    if (decodeLifetime(basic->getLifetime()) <= SIMTIME_ZERO) {
+        dropReceivedPacket(packet, LIFETIME_EXPIRED);
+        return;
+    }
+    const auto mac = packet->findTag<MacAddressInd>();
+    if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST && mac) {
+        receiveGeoBroadcast(packet, basic, common, mac->getSrcAddress(), length);
+        return;
+    }
     const bool beacon = common->getHeaderType() == GEO_NETWORKING_BEACON;
     const bool shb = common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST && common->getHeaderSubtype() == 0;
     const auto extendedLength = B(beacon ? 24 : 28);
-    if (!basic->isCorrect() || !common->isCorrect() || basic->getVersion() != 1 || basic->getNextHeader() != 1 ||
-        (!beacon && !shb) || (beacon && (common->getHeaderSubtype() != 0 || common->getPayloadLength() != 0)) ||
-        basic->getRemainingHopLimit() != 1 || common->getMaximumHopLimit() != 1 || common->getNextHeader() > GEO_NETWORKING_IPV6 ||
+    if ((!beacon && !shb) || (beacon && (common->getHeaderSubtype() != 0 || common->getPayloadLength() != 0)) ||
+        basic->getRemainingHopLimit() != 1 || common->getMaximumHopLimit() != 1 ||
         packet->getDataLength() < extendedLength + B(common->getPayloadLength()))
     {
         dropReceivedPacket(packet, INCORRECTLY_RECEIVED);
         return;
     }
     const auto lifetime = decodeLifetime(basic->getLifetime());
-    if (lifetime <= SIMTIME_ZERO) {
-        dropReceivedPacket(packet, LIFETIME_EXPIRED);
-        return;
-    }
     const auto source = beacon ? packet->popAtFront<GeoNetworkingBeaconHeader>(extendedLength)->getSourcePosition() :
         packet->popAtFront<GeoNetworkingShbHeader>(extendedLength)->getSourcePosition();
-    const auto mac = packet->findTag<MacAddressInd>();
     if (source.address.isUnspecified() || source.address.isMulticast() || source.address == address ||
         (mac && mac->getSrcAddress() != source.address))
     {
@@ -264,6 +306,8 @@ void GeoNetworking::processReceivedPacket(Packet *packet)
     }
     removeExpiredLocations();
     updateNeighbor(source);
+    recordReceivedData(source.address, length);
+    updateForwardingBuffer();
     if (shb)
         deliver(packet, *common, lifetime, source);
     else
@@ -271,7 +315,7 @@ void GeoNetworking::processReceivedPacket(Packet *packet)
 }
 
 void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& common, simtime_t lifetime,
-        const GeoNetworkingLongPositionVector& source)
+        const GeoNetworkingLongPositionVector& source, const GeoNetworkingCircularArea *area, uint8_t hopLimit)
 {
     packet->setBackOffset(packet->getFrontOffset() + B(common.getPayloadLength()));
     auto indication = packet->addTagIfAbsent<GeoNetworkingInd>();
@@ -279,16 +323,23 @@ void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& com
     indication->setTrafficClass(common.getTrafficClass());
     indication->setRemainingLifetime(lifetime);
     indication->setSourcePosition(source);
+    if (area) {
+        indication->setGeoBroadcast(true);
+        indication->setDestination(*area);
+        indication->setRemainingHopLimit(hopLimit);
+    }
     packet->removeTagIfPresent<DispatchProtocolReq>();
     send(packet, "upperLayerOut");
 }
 
 void GeoNetworking::updateNeighbor(const GeoNetworkingLongPositionVector& source)
 {
-    const auto it = locationEntries.find(source.address);
-    if (it == locationEntries.end() || isNewerTimestamp(source.timestamp, it->second.position.timestamp))
-        locationEntries.insert_or_assign(source.address,
-                LocationEntry{source, simTime() + locationLifetime, simTime() + neighborLifetime});
+    auto& entry = locationEntries[source.address];
+    if (entry.position.address.isUnspecified() || isNewerTimestamp(source.timestamp, entry.position.timestamp)) {
+        entry.position = source;
+        entry.locationExpiry = simTime() + locationLifetime;
+        entry.neighborExpiry = simTime() + neighborLifetime;
+    }
 }
 
 void GeoNetworking::removeExpiredLocations()
@@ -310,7 +361,8 @@ bool GeoNetworking::hasNeighbor(const MacAddress& neighbor) const
 const GeoNetworkingLongPositionVector *GeoNetworking::findLocation(const MacAddress& node) const
 {
     const auto it = locationEntries.find(node);
-    return it != locationEntries.end() && it->second.locationExpiry > simTime() ? &it->second.position : nullptr;
+    return it != locationEntries.end() && it->second.locationExpiry > simTime() && !it->second.position.address.isUnspecified() ?
+        &it->second.position : nullptr;
 }
 
 void GeoNetworking::dropReceivedPacket(Packet *packet, PacketDropReason reason)

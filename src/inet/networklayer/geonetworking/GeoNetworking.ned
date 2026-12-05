@@ -18,6 +18,9 @@ simple GeoNetworking extends SimpleModule
         double beaconInterval @unit(s) = default(3s);
         double beaconJitter @unit(s) = default(this.beaconInterval / 4);
         double locationLifetime @unit(s) = default(20s);
+        double maxAreaKm2 = default(10); // Maximum circular destination area in square kilometers.
+        double maxPacketDataRate @unit(Bps) = default(100000Bps);
+        int maxForwardingBufferBytes @unit(B) = default(1024kB);
         @class(GeoNetworking);
         @display("i=block/network2");
         @signal[packetDropped](type=inet::Packet);

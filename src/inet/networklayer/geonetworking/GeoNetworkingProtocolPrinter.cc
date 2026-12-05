@@ -30,6 +30,11 @@ void GeoNetworkingProtocolPrinter::print(const Ptr<const Chunk>& chunk, const Pr
         context.sourceColumn << shb->getSourcePosition().address;
         context.infoColumn << "GeoNetworking single-hop broadcast";
     }
+    else if (const auto gbc = dynamicPtrCast<const GeoNetworkingGbcHeader>(chunk)) {
+        context.sourceColumn << gbc->getSourcePosition().address;
+        context.infoColumn << "GeoNetworking GeoBroadcast sequence:" << gbc->getSequenceNumber()
+                           << " radius:" << gbc->getArea().radius << " m";
+    }
     else
         context.infoColumn << "(GeoNetworking) " << chunk;
 }

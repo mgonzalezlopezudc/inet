@@ -12,6 +12,7 @@ Register_Serializer(GeoNetworkingBasicHeader, GeoNetworkingHeaderSerializer);
 Register_Serializer(GeoNetworkingCommonHeader, GeoNetworkingHeaderSerializer);
 Register_Serializer(GeoNetworkingBeaconHeader, GeoNetworkingHeaderSerializer);
 Register_Serializer(GeoNetworkingShbHeader, GeoNetworkingHeaderSerializer);
+Register_Serializer(GeoNetworkingGbcHeader, GeoNetworkingHeaderSerializer);
 
 void GeoNetworkingHeaderSerializer::writePosition(MemoryOutputStream& stream, const GeoNetworkingLongPositionVector& position)
 {
@@ -58,6 +59,18 @@ void GeoNetworkingHeaderSerializer::serializeFields(MemoryOutputStream& stream, 
     }
     else if (auto beacon = dynamicPtrCast<const GeoNetworkingBeaconHeader>(chunk))
         writePosition(stream, beacon->getSourcePosition());
+    else if (auto gbc = dynamicPtrCast<const GeoNetworkingGbcHeader>(chunk)) {
+        stream.writeUint16Be(gbc->getSequenceNumber());
+        stream.writeUint16Be(gbc->getReserved());
+        writePosition(stream, gbc->getSourcePosition());
+        const auto& area = gbc->getArea();
+        stream.writeUint32Be(static_cast<uint32_t>(area.latitude));
+        stream.writeUint32Be(static_cast<uint32_t>(area.longitude));
+        stream.writeUint16Be(area.radius);
+        stream.writeUint16Be(gbc->getDistanceB());
+        stream.writeUint16Be(gbc->getAngle());
+        stream.writeUint16Be(gbc->getAreaReserved());
+    }
     else {
         auto shb = staticPtrCast<const GeoNetworkingShbHeader>(chunk);
         writePosition(stream, shb->getSourcePosition());
@@ -95,6 +108,21 @@ const Ptr<Chunk> GeoNetworkingHeaderSerializer::deserializeFields(MemoryInputStr
     if (type == typeid(GeoNetworkingBeaconHeader)) {
         auto header = makeShared<GeoNetworkingBeaconHeader>();
         header->setSourcePosition(readPosition(stream));
+        return header;
+    }
+    if (type == typeid(GeoNetworkingGbcHeader)) {
+        auto header = makeShared<GeoNetworkingGbcHeader>();
+        header->setSequenceNumber(stream.readUint16Be());
+        header->setReserved(stream.readUint16Be());
+        header->setSourcePosition(readPosition(stream));
+        GeoNetworkingCircularArea area;
+        area.latitude = static_cast<int32_t>(stream.readUint32Be());
+        area.longitude = static_cast<int32_t>(stream.readUint32Be());
+        area.radius = stream.readUint16Be();
+        header->setArea(area);
+        header->setDistanceB(stream.readUint16Be());
+        header->setAngle(stream.readUint16Be());
+        header->setAreaReserved(stream.readUint16Be());
         return header;
     }
     auto header = makeShared<GeoNetworkingShbHeader>();

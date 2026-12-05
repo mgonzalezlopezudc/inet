@@ -35,6 +35,13 @@ struct GeoNetworkingLongPositionVector
     uint16_t heading;
 }
 
+struct GeoNetworkingCircularArea
+{
+    int32_t latitude;
+    int32_t longitude;
+    uint16_t radius;
+}
+
 // ETSI TS 103 836-4-1 V2.2.1, Table 4.
 class GeoNetworkingBasicHeader extends FieldsChunk
 {
@@ -72,4 +79,17 @@ class GeoNetworkingShbHeader extends FieldsChunk
     chunkLength = B(28);
     GeoNetworkingLongPositionVector sourcePosition;
     uint32_t mediaDependentData = 0;
+}
+
+// ETSI TS 103 836-4-1 V2.2.1, Table 14. Circular destination area.
+class GeoNetworkingGbcHeader extends FieldsChunk
+{
+    chunkLength = B(44);
+    uint16_t sequenceNumber;
+    uint16_t reserved = 0;
+    GeoNetworkingLongPositionVector sourcePosition;
+    GeoNetworkingCircularArea area;
+    uint16_t distanceB = 0;
+    uint16_t angle = 0;
+    uint16_t areaReserved = 0;
 }
