@@ -5,7 +5,8 @@ the receiver's copy: legacy, HT and VHT modes, the channel, the signal power,
 the noise from the minimum SNIR, the start time and the bad FCS flag. A sent
 frame gives them from the request tags, and the helper removes the PHY header
 and the PHY tail. An imported frame without FCS gets no FCS flag. The helper
-does not convert other protocols.
+does not convert other protocols. A copied channel indication preserves the
+effective values of a custom channel after the source channel is destroyed.
 
 %includes:
 #include "inet/common/FcsInd_m.h"
@@ -31,6 +32,15 @@ using namespace inet::physicallayer;
 using namespace inet::units::values;
 
 %global:
+class TunedChannel : public Ieee80211Channel
+{
+  public:
+    TunedChannel() : Ieee80211Channel(&Ieee80211CompliantBands::band5GHzMapped20MHz, 0) {}
+    const IIeee80211Band *getBand() const override { return &Ieee80211CompliantBands::band2_4GHz; }
+    int getChannelNumber() const override { return 1; }
+    Hz getCenterFrequency() const override { return MHz(2420); }
+};
+
 static void require(bool condition, const char *message)
 {
     if (!condition)
@@ -96,6 +106,23 @@ require(header->getChannelFrequency() == 2437 && header->getChannelFlags() == (R
 require(header->getAntennaSignal() == -61 && header->getAntennaNoise() == -95, "erp: wrong signal or noise");
 EV << "erp: received\n";
 
+packet = createMacFrame();
+{
+    TunedChannel tuned;
+    addReceptionTags(packet, &Ieee80211ErpOfdmCompliantModes::erpOfdmMode54Mbps, &tuned);
+    auto indication = packet->getTag<Ieee80211ChannelInd>();
+    require(indication->getChannel()->getCenterFrequency() == MHz(2420), "custom: wrong initial frequency");
+    auto copy = packet->dup();
+    delete packet;
+    packet = copy;
+}
+auto channel = packet->getTag<Ieee80211ChannelInd>()->getChannel();
+require(channel->getBand() == &Ieee80211CompliantBands::band2_4GHz, "custom: wrong band");
+require(channel->getChannelNumber() == 1, "custom: wrong channel number");
+header = convert(helper, packet, b(0), b(0), DIRECTION_INBOUND);
+require(header->getChannelFrequency() == 2420, "custom: wrong recorded frequency after channel destruction");
+EV << "custom: received\n";
+
 // the same frame with bit errors
 packet = createMacFrame();
 addReceptionTags(packet, &Ieee80211ErpOfdmCompliantModes::erpOfdmMode54Mbps, &channel6);
@@ -153,6 +180,7 @@ EV << "other: not converted\n";
 
 %contains: stdout
 erp: received
+custom: received
 bad: bad FCS
 ht: received
 vht: received

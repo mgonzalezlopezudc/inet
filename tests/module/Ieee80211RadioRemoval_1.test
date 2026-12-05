@@ -1,0 +1,63 @@
+%description:
+Delete the transmitting Wi-Fi host while its ERP broadcast is in flight.
+The surviving receiver must complete reception and deliver the packet.
+
+%file: RemovalNetwork.ned
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.AdhocHost;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+
+network RemovalNetwork
+{
+    submodules:
+        scenarioManager: ScenarioManager;
+        configurator: Ipv4NetworkConfigurator;
+        radioMedium: Ieee80211ScalarRadioMedium;
+        lead: AdhocHost;
+        follow: AdhocHost;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RemovalNetwork
+sim-time-limit = 151ms
+seed-set = 0
+cmdenv-express-mode = false
+**.cmdenv-log-level = info
+
+*.lead.mobility.initialX = 20m
+*.follow.mobility.initialX = 10m
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initialY = 10m
+*.*.mobility.initialZ = 0m
+*.*.mobility.initFromDisplayString = false
+
+*.configurator.config = xml("<config><interface hosts='lead follow' names='wlan0' address='10.0.0.x' netmask='255.255.255.0'/></config>")
+*.lead.ipv4.ip.limitedBroadcast = true
+*.*.numApps = 1
+*.lead.app[0].typename = "UdpBasicApp"
+*.lead.app[0].destAddresses = "255.255.255.255"
+*.lead.app[0].destPort = 5000
+*.lead.app[0].packetName = "in-flight"
+*.lead.app[0].messageLength = 100B
+*.lead.app[0].startTime = 150ms
+*.lead.app[0].sendInterval = 1s
+*.follow.app[0].typename = "UdpSink"
+*.follow.app[0].localPort = 5000
+*.follow.app[0].receiveBroadcast = true
+
+*.radioMedium.communicationCache.typename = "VectorCommunicationCache"
+*.radioMedium.neighborCache.typename = ""
+*.radioMedium.pathLoss.typename = "FreeSpacePathLoss"
+*.radioMedium.backgroundNoise.power = -110dBm
+*.*.wlan[0].opMode = "g(erp)"
+*.*.wlan[0].radio.channelNumber = 1
+*.*.wlan[0].radio.transmitter.power = 1mW
+*.*.wlan[0].radio.receiver.sensitivity = -74dBm
+*.*.wlan[0].radio.antenna.mobilityModule = "^.^.^.mobility"
+
+*.scenarioManager.script = xml("<scenario><at t='150.04ms'><delete-module module='lead'/></at></scenario>")
+
+%contains-regex: stdout
+Transmission started: [^\n]*\bin-flight-0\b.*t=0\.15004[^\n]*scenarioManager.*processing <delete-module> command.*Received packet: [^\n]*\bin-flight-0\b

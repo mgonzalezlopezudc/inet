@@ -17,6 +17,13 @@ Ieee80211Channel::Ieee80211Channel(const IIeee80211Band *band, int channelNumber
 {
 }
 
+Ieee80211Channel Ieee80211Channel::snapshotOf(const Ieee80211Channel& channel)
+{
+    Ieee80211Channel snapshot(channel.getBand(), channel.getChannelNumber());
+    snapshot.centerFrequencySnapshot = channel.getCenterFrequency();
+    return snapshot;
+}
+
 std::ostream& Ieee80211Channel::printToStream(std::ostream& stream, int level, int evFlags) const
 {
     stream << "Ieee80211Channel";
