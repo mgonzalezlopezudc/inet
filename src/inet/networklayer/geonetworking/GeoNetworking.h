@@ -6,7 +6,10 @@
 #define __INET_GEONETWORKING_H
 
 #include <deque>
+#include <limits>
 #include <map>
+#include <optional>
+#include <vector>
 
 #include "inet/common/Protocol.h"
 #include "inet/common/SimpleModule.h"
@@ -16,20 +19,34 @@
 
 namespace inet {
 
-class ProtocolGroup;
-
 class ItsPosition;
 class NetworkInterface;
+class ProtocolGroup;
+namespace physicallayer { class FlatTransmitterBase; }
 
-class INET_API GeoNetworking : public SimpleModule
+class INET_API GeoNetworking : public SimpleModule, public cListener
 {
   public:
+    struct CongestionReport
+    {
+        int64_t updateTimestamp;
+        uint32_t sourceTimestamp;
+        double rssiDbm;
+        uint8_t eirpDbm;
+        uint8_t localBusyRatio;
+        uint8_t oneHopBusyRatio;
+        simtime_t expiry;
+    };
+
     static const Protocol protocol;
+    // Transport protocols register their GeoNetworking common-header IDs here.
     static ProtocolGroup *getNextHeaderProtocolGroup();
+    static const simsignal_t globalChannelBusyRatioSignal;
     static constexpr int etherType = 0x8947;
     static uint8_t encodeLifetime(simtime_t lifetime);
     static simtime_t decodeLifetime(uint8_t lifetime);
     static bool isNewerTimestamp(uint32_t candidate, uint32_t previous);
+    static double selectHopBusyRatio(const std::vector<uint8_t>& values);
 
   protected:
     struct LocationEntry
@@ -40,6 +57,7 @@ class INET_API GeoNetworking : public SimpleModule
         simtime_t lastReception = -1;
         double meanPacketDataRate = 0;
         std::deque<uint16_t> recentSequenceNumbers;
+        std::optional<CongestionReport> congestion;
     };
 
     struct BufferedBroadcast
@@ -57,6 +75,13 @@ class INET_API GeoNetworking : public SimpleModule
     bool beaconEnabled = true;
     cMessage *beaconTimer = nullptr;
     cMessage *bufferTimer = nullptr;
+    cMessage *congestionTimer = nullptr;
+    opp_component_ptr<cModule> busyRatioSource;
+    const physicallayer::FlatTransmitterBase *transmitter = nullptr;
+    double localBusyRatio = std::numeric_limits<double>::quiet_NaN();
+    double previousLocalBusyRatio = std::numeric_limits<double>::quiet_NaN();
+    double oneHopBusyRatio = 0;
+    bool congestionEnabled = false;
     simtime_t beaconInterval;
     simtime_t beaconJitter;
     simtime_t neighborLifetime;
@@ -73,13 +98,18 @@ class INET_API GeoNetworking : public SimpleModule
     virtual void initialize(int stage) override;
     virtual void handleMessage(cMessage *message) override;
     virtual void handleParameterChange(const char *parameterName) override;
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, double value, cObject *details) override;
     virtual void processRequest(Packet *packet);
     virtual void processReceivedPacket(Packet *packet);
 
     void scheduleNextBeacon(bool initial);
     void sendBeacon();
     GeoNetworkingLongPositionVector getLocalPosition() const;
-    void updateNeighbor(const GeoNetworkingLongPositionVector& source);
+    bool updateNeighbor(const GeoNetworkingLongPositionVector& source);
+    void setCongestionEnabled(bool enabled);
+    void updateGlobalBusyRatio();
+    uint32_t encodeCongestionReport() const;
+    void storeCongestionReport(const Packet& packet, const GeoNetworkingLongPositionVector& source, uint32_t data);
     void removeExpiredLocations();
     void addHeaders(Packet *packet, GeoNetworkingHeaderType type, GeoNetworkingNextHeader nextHeader,
             uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingCircularArea *area = nullptr, uint8_t hopLimit = 1);
@@ -101,6 +131,7 @@ class INET_API GeoNetworking : public SimpleModule
     virtual ~GeoNetworking();
     bool hasNeighbor(const MacAddress& neighbor) const;
     const GeoNetworkingLongPositionVector *findLocation(const MacAddress& node) const;
+    const CongestionReport *findCongestionReport(const MacAddress& node) const;
 };
 
 } // namespace inet

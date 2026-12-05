@@ -27,6 +27,8 @@ ItsG5Dcc::~ItsG5Dcc()
         radio->unsubscribe(transmissionEndedSignal, this);
     if (localBusyRatio)
         localBusyRatio->unsubscribe(ItsG5LocalBusyRatio::localChannelBusyRatioSignal, this);
+    if (globalBusyRatio)
+        globalBusyRatio->unsubscribe("globalChannelBusyRatio", this);
 }
 
 void ItsG5Dcc::initialize(int stage)
@@ -37,13 +39,20 @@ void ItsG5Dcc::initialize(int stage)
         radio->subscribe(transmissionEndedSignal, this);
         localBusyRatio = getModuleFromPar<cModule>(par("localBusyRatioModule"), this);
         localBusyRatio->subscribe(ItsG5LocalBusyRatio::localChannelBusyRatioSignal, this);
+        if (!par("globalBusyRatioModule").stdstringValue().empty()) {
+            globalBusyRatio = getModuleFromPar<cModule>(par("globalBusyRatioModule"), this);
+            globalBusyRatio->subscribe("globalChannelBusyRatio", this);
+        }
     }
 }
 
-void ItsG5Dcc::receiveSignal(cComponent *, simsignal_t, double value, cObject *)
+void ItsG5Dcc::receiveSignal(cComponent *source, simsignal_t, double value, cObject *)
 {
     Enter_Method_Silent();
-    localRatio = value;
+    if (globalBusyRatio && source == globalBusyRatio.get())
+        globalRatio = value;
+    else
+        localRatio = value;
     emit(dataTransmissionAdmissionChangedSignal, true);
 }
 
@@ -85,10 +94,11 @@ simtime_t ItsG5Dcc::getOffTime() const
 {
     // ETSI EN 303 797 V2.1.1, 4.6.2, Equations 6 and 7.
     constexpr double threshold = 0.62;
+    const auto ratio = std::isfinite(globalRatio) ? globalRatio : localRatio;
     auto minimum = SimTime(25, SIMTIME_MS);
-    if (localRatio < threshold)
+    if (ratio < threshold)
         return minimum;
-    auto scaled = lastDataAirtime * (4000 * (localRatio - threshold) / localRatio - 1);
+    auto scaled = lastDataAirtime * (4000 * (ratio - threshold) / ratio - 1);
     return std::max(minimum, std::min(SimTime(1), scaled));
 }
 

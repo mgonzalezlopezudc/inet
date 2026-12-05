@@ -18,8 +18,10 @@ class INET_API ItsG5Dcc : public SimpleModule, public IDataTransmissionAdmission
   protected:
     opp_component_ptr<cModule> radio;
     opp_component_ptr<cModule> localBusyRatio;
+    opp_component_ptr<cModule> globalBusyRatio;
     std::deque<DataTransmissionInterval> airtimeHistory;
     double localRatio = std::numeric_limits<double>::quiet_NaN();
+    double globalRatio = std::numeric_limits<double>::quiet_NaN();
     simtime_t lastDataAirtime;
     simtime_t lastDataEnd;
     const simtime_t airtimeWindow = SimTime(1);
@@ -37,7 +39,7 @@ class INET_API ItsG5Dcc : public SimpleModule, public IDataTransmissionAdmission
 
   public:
     virtual ~ItsG5Dcc();
-    virtual bool isAvailable() const override { return !std::isnan(localRatio); }
+    virtual bool isAvailable() const override { return std::isfinite(localRatio) || std::isfinite(globalRatio); }
     virtual bool canEverAdmit(const DataTransmissionExchange& exchange) const override;
     virtual simtime_t getEarliestStart(const DataTransmissionExchange& exchange, simtime_t now) const override;
 };

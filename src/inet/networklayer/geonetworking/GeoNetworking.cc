@@ -17,6 +17,9 @@
 #include "inet/networklayer/common/NetworkInterface.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/networklayer/geonetworking/ItsPosition.h"
+#include "inet/physicallayer/wireless/common/antenna/IsotropicAntenna.h"
+#include "inet/physicallayer/wireless/common/base/packetlevel/FlatTransmitterBase.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 
 namespace inet {
 
@@ -35,6 +38,7 @@ constexpr unsigned int storeCarryForwardFlag = 0x80;
 Define_Module(GeoNetworking);
 
 const Protocol GeoNetworking::protocol("geonetworking", "ETSI GeoNetworking", Protocol::NetworkLayer);
+const simsignal_t GeoNetworking::globalChannelBusyRatioSignal = registerSignal("globalChannelBusyRatio");
 
 ProtocolGroup *GeoNetworking::getNextHeaderProtocolGroup()
 {
@@ -47,6 +51,9 @@ GeoNetworking::~GeoNetworking()
 {
     cancelAndDelete(beaconTimer);
     cancelAndDelete(bufferTimer);
+    cancelAndDelete(congestionTimer);
+    if (busyRatioSource)
+        busyRatioSource->unsubscribe("localChannelBusyRatio", this);
     for (const auto& entry : forwardingBuffer)
         delete entry.packet;
 }
@@ -103,6 +110,7 @@ void GeoNetworking::initialize(int stage)
         addressControl = stationType << 10;
         beaconTimer = new cMessage("beacon");
         bufferTimer = new cMessage("broadcastForwardingBuffer");
+        congestionTimer = new cMessage("globalChannelBusyRatio");
         auto group = ProtocolGroup::getEthertypeProtocolGroup();
         if (const auto existing = group->findProtocol(etherType)) {
             if (existing != &protocol)
@@ -117,8 +125,19 @@ void GeoNetworking::initialize(int stage)
             throw cRuntimeError("GeoNetworking requires a fixed individual interface address");
         registerProtocol(protocol, gate("lowerLayerOut"), gate("lowerLayerIn"));
     }
-    else if (stage == INITSTAGE_LAST)
-        handleParameterChange("beaconEnabled");
+    else if (stage == INITSTAGE_LAST) {
+        if (!par("localBusyRatioModule").stdstringValue().empty()) {
+            busyRatioSource = getModuleFromPar<cModule>(par("localBusyRatioModule"), this);
+            busyRatioSource->subscribe("localChannelBusyRatio", this);
+        }
+        if (!par("radioModule").stdstringValue().empty()) {
+            const auto radio = getModuleFromPar<physicallayer::IRadio>(par("radioModule"), this);
+            if (!dynamic_cast<const physicallayer::IsotropicAntenna *>(radio->getAntenna()))
+                throw cRuntimeError("GeoNetworking congestion reporting requires an isotropic antenna");
+            transmitter = check_and_cast<const physicallayer::FlatTransmitterBase *>(radio->getTransmitter());
+        }
+        handleParameterChange(nullptr);
+    }
 }
 
 void GeoNetworking::handleParameterChange(const char *parameterName)
@@ -130,6 +149,8 @@ void GeoNetworking::handleParameterChange(const char *parameterName)
         else if (!beaconTimer->isScheduled())
             scheduleNextBeacon(true);
     }
+    if (congestionTimer && (!parameterName || !strcmp(parameterName, "congestionEnabled")))
+        setCongestionEnabled(par("congestionEnabled"));
 }
 
 void GeoNetworking::handleMessage(cMessage *message)
@@ -138,6 +159,8 @@ void GeoNetworking::handleMessage(cMessage *message)
         sendBeacon();
     else if (message == bufferTimer)
         updateForwardingBuffer();
+    else if (message == congestionTimer)
+        updateGlobalBusyRatio();
     else if (message->arrivedOn("upperLayerIn"))
         processRequest(check_and_cast<Packet *>(message));
     else if (message->arrivedOn("lowerLayerIn"))
@@ -232,6 +255,8 @@ void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, Geo
     else {
         auto shb = makeShared<GeoNetworkingShbHeader>();
         shb->setSourcePosition(getLocalPosition());
+        if (congestionEnabled)
+            shb->setMediaDependentData(encodeCongestionReport());
         packet->insertAtFront(shb);
     }
     auto common = makeShared<GeoNetworkingCommonHeader>();
@@ -296,8 +321,8 @@ void GeoNetworking::processReceivedPacket(Packet *packet)
         return;
     }
     const auto lifetime = decodeLifetime(basic->getLifetime());
-    const auto source = beacon ? packet->popAtFront<GeoNetworkingBeaconHeader>(extendedLength)->getSourcePosition() :
-        packet->popAtFront<GeoNetworkingShbHeader>(extendedLength)->getSourcePosition();
+    const auto shbHeader = shb ? packet->popAtFront<GeoNetworkingShbHeader>(extendedLength) : nullptr;
+    const auto source = beacon ? packet->popAtFront<GeoNetworkingBeaconHeader>(extendedLength)->getSourcePosition() : shbHeader->getSourcePosition();
     if (source.address.isUnspecified() || source.address.isMulticast() || source.address == address ||
         (mac && mac->getSrcAddress() != source.address))
     {
@@ -305,7 +330,9 @@ void GeoNetworking::processReceivedPacket(Packet *packet)
         return;
     }
     removeExpiredLocations();
-    updateNeighbor(source);
+    const bool updated = updateNeighbor(source);
+    if (congestionEnabled && updated && mac && shbHeader && shbHeader->getMediaDependentData() != 0)
+        storeCongestionReport(*packet, source, shbHeader->getMediaDependentData());
     recordReceivedData(source.address, length);
     updateForwardingBuffer();
     if (shb)
@@ -332,14 +359,16 @@ void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& com
     send(packet, "upperLayerOut");
 }
 
-void GeoNetworking::updateNeighbor(const GeoNetworkingLongPositionVector& source)
+bool GeoNetworking::updateNeighbor(const GeoNetworkingLongPositionVector& source)
 {
     auto& entry = locationEntries[source.address];
     if (entry.position.address.isUnspecified() || isNewerTimestamp(source.timestamp, entry.position.timestamp)) {
         entry.position = source;
         entry.locationExpiry = simTime() + locationLifetime;
         entry.neighborExpiry = simTime() + neighborLifetime;
+        return true;
     }
+    return false;
 }
 
 void GeoNetworking::removeExpiredLocations()
