@@ -20,6 +20,7 @@
 #include "inet/linklayer/ieee80211/mac/contract/IBlockAckAgreementHandlerCallback.h"
 #include "inet/linklayer/ieee80211/mac/contract/ICoordinationFunction.h"
 #include "inet/linklayer/ieee80211/mac/contract/ICtsPolicy.h"
+#include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionAdmission.h"
 #include "inet/linklayer/ieee80211/mac/contract/IOriginatorBlockAckAgreementHandler.h"
 #include "inet/linklayer/ieee80211/mac/contract/IOriginatorBlockAckAgreementPolicy.h"
 #include "inet/linklayer/ieee80211/mac/contract/IOriginatorBlockAckProcedure.h"
@@ -57,6 +58,18 @@ class INET_API Hcf : public ICoordinationFunction, public IFrameSequenceHandler:
     BlockAckVariant blockAckVariant = BlockAckVariant::BASIC;
     simtime_t zeroLimitFragmentRoundTripTime;
     bool validateBlockAckRequest(Packet *packet, const Ptr<const Ieee80211BlockAckReq>& bar) const;
+    struct DeferredDataTransmission
+    {
+        int64_t packetId;
+        DataTransmissionExchange exchange;
+    };
+    opp_component_ptr<cModule> dataAdmissionModule;
+    IDataTransmissionAdmission *dataAdmission = nullptr;
+    cMessage *dataAdmissionTimer = nullptr;
+    std::map<AccessCategory, DeferredDataTransmission> deferredDataTransmissions;
+    static simsignal_t dataTransmissionDeferredSignal;
+    void scheduleDataAdmission(bool wakeReady);
+    DataPreparationResult prepareAdmittedDataTransmission(FrameSequenceContext *context);
 
   public:
     static simsignal_t edcaCollisionDetectedSignal;

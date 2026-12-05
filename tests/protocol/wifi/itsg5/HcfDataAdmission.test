@@ -1,0 +1,159 @@
+%description:
+Exercise the generic HCF data admission interface with a scripted policy.
+Check temporary unavailability, deferred access, recontention and rejection.
+
+%extraargs: -r 0..1
+
+%file: HcfDataAdmission.cc
+#include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionAdmission.h"
+
+namespace inet::protocoltest {
+
+class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmission
+{
+  private:
+    bool available = false;
+    simtime_t eligibleAt = SIMTIME_ZERO;
+
+  protected:
+    void initialize() override
+    {
+        available = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        throw cRuntimeError("Unexpected message %s", message->getName());
+    }
+
+  public:
+    bool isAvailable() const override { return available; }
+
+    bool canEverAdmit(const DataTransmissionExchange& exchange) const override
+    {
+        return exchange.dataAirtime <= SimTime(700, SIMTIME_US);
+    }
+
+    simtime_t getEarliestStart(const DataTransmissionExchange&, simtime_t now) const override
+    {
+        return std::max(now, eligibleAt);
+    }
+
+    void setEligibility(bool isAvailable, simtime_t start)
+    {
+        Enter_Method("setEligibility");
+        available = isAvailable;
+        eligibleAt = start;
+        emit(dataTransmissionAdmissionChangedSignal, true);
+    }
+};
+
+Define_Module(ScriptedDataAdmission);
+
+static Action setEligibilityAt(double time, bool available, double start)
+{
+    return action().at(time).run<ScriptedDataAdmission>("admission", [=](ScriptedDataAdmission& policy) {
+        policy.setEligibility(available, SimTime(start));
+    });
+}
+
+Define_ProtocolTest(hcf_data_admission)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto data = on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame);
+    const auto received = on("receiver.endpoint").signal("packetReceivedFromLower");
+    ProtocolTest test("hcf_data_admission");
+    if (run == 0) {
+        return test.act(sendPayloadAt(0.001, 1, receiverAddress, 3))
+            .meanwhile(never(EventPattern(data).within(0.038)))
+            .act(setEligibilityAt(0.010, true, 0.050))
+            .once(on("sender.wlan.mac.hcf").signal("dataTransmissionDeferred").within(0.005))
+            .act(setEligibilityAt(0.020, false, 0.050))
+            .act(setEligibilityAt(0.030, true, 0.040))
+            .once(EventPattern(data).assertEvent([](const MatchContext& c) {
+                const auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+                return c.event.time >= SimTime(0.040) && !header->getRetry();
+            }).describe("first DATA after a fresh contention grant").within(0.015))
+            .once(EventPattern(received).assertEvent([](const MatchContext& c) {
+                return hasPayload(c.event, 1, receiverAddress, 3);
+            }).within(0.005))
+            .once(on("sender.wlan.mac").signal("packetReceivedFromLower").filterEvent(isAckFrame).within(0.005));
+    }
+    return test.act(sendPayloadAt(0.001, 1, receiverAddress, 3, 1000))
+        .meanwhile(never(EventPattern(data).within(0.009)))
+        .once(on("sender.wlan.mac.hcf").signal("packetDropped").filterEvent(isDataFrame)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->getDataLength() > B(1000);
+            })
+            .describe("the policy rejects the long exchange").within(0.005))
+        .act(sendPayloadAt(0.010, 2, receiverAddress, 3))
+        .once(EventPattern(data).assertEvent([](const MatchContext& c) {
+            return !c.event.packet->peekAtFront<Ieee80211DataHeader>()->getRetry();
+        }).within(0.005))
+        .once(EventPattern(received).assertEvent([](const MatchContext& c) {
+            return hasPayload(c.event, 2, receiverAddress, 3);
+        }).within(0.005))
+        .once(on("sender.wlan.mac").signal("packetReceivedFromLower").filterEvent(isAckFrame).within(0.005));
+}
+
+} // namespace inet::protocoltest
+
+%file: HcfDataAdmission.ned
+@namespace(inet::protocoltest);
+
+import inet.protocoltest.wifi.OcbTestNetwork;
+
+simple ScriptedDataAdmission
+{
+    @class(ScriptedDataAdmission);
+    @signal[admissionChanged](type=bool);
+}
+
+network HcfDataAdmissionNetwork extends OcbTestNetwork
+{
+    submodules:
+        admission: ScriptedDataAdmission;
+}
+
+%inifile: test.ini
+[General]
+network = HcfDataAdmissionNetwork
+sim-time-limit = 100ms
+seed-set = 0
+repeat = 2
+*.tester.testName = "hcf_data_admission"
+*.radioMedium.propagation.typename = "ConstantTimePropagation"
+*.radioMedium.propagation.propagationTime = 0s
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 10m
+*.peer.mobility.initialX = 20m
+*.sender.wlan.address = "02-00-00-00-00-01"
+*.receiver.wlan.address = "02-00-00-00-00-02"
+*.peer.wlan.address = "02-00-00-00-00-03"
+*.peer.wlan.radio.channelNumber = 0
+**.wlan.opMode = "p"
+**.wlan.bitrate = 6Mbps
+**.wlan.mgmt.typename = "Ieee80211MgmtOcb"
+**.wlan.agent.typename = ""
+**.wlan.llc.typename = "Ieee80211LlcLpd"
+**.wlan.radio.bandName = "5.9 GHz"
+**.wlan.radio.channelNumber = 4
+**.wlan.radio.typename = "Ieee80211ScalarRadio"
+**.wlan.radio.receiver.bandwidth = 10MHz
+*.sender.wlan.mac.qosStation = true
+*.receiver.wlan.mac.qosStation = true
+*.sender.wlan.mac.hcf.dataAdmissionModule = "^.^.^.^.admission"
+*.sender.wlan.mac.hcf.isBlockAckSupported = false
+*.sender.wlan.mac.hcf.originatorMacDataService.msduAggregationPolicy.typename = ""
+*.sender.wlan.mac.hcf.originatorMacDataService.mpduAggregationPolicy.typename = ""
+*.sender.wlan.mac.hcf.originatorMacDataService.fragmentationPolicy.typename = ""
+
+%contains: stdout
+PROTOCOLTEST hcf_data_admission: PASS
+
+%not-contains: stdout
+PROTOCOLTEST hcf_data_admission: FAIL

@@ -35,6 +35,7 @@ module Hcf extends Module like IHcf
         string rxModule;
         string txModule;
         string mibModule = default("^.^.mib");
+        string dataAdmissionModule = default(""); // Optional admission of unaggregated data exchanges.
 
         *.rateSelectionModule = "^.rateSelection";
         *.rxModule = "^." + this.rxModule;
@@ -54,6 +55,7 @@ module Hcf extends Module like IHcf
         @signal[frameSequenceFinished];
         @signal[frameSequenceAborted];
         @signal[datarateSelected](type=double);
+        @signal[dataTransmissionDeferred](type=long); // Packet tree ID
         @signal[blockAckAgreementAdded];
         @signal[blockAckAgreementDeleted];
         @statistic[packetSentToPeer](title="packets sent"; record=count,sum(packetBytes),vector(packetBytes); interpolationmode=none);

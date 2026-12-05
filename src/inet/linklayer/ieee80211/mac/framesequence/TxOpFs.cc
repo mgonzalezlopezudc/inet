@@ -56,10 +56,14 @@ int TxOpFs::selectTxOpSequence(AlternativesFs *frameSequence, FrameSequenceConte
         OriginatorBlockAckAgreement *agreement = nullptr;
         if (context->getQoSContext()->blockAckAgreementHandler)
             agreement = context->getQoSContext()->blockAckAgreementHandler->getAgreement(dataHeaderToTransmit->getReceiverAddress(), dataHeaderToTransmit->getTid());
-        auto ackPolicy = context->getQoSContext()->ackPolicy->computeAckPolicy(frameToTransmit, dataHeaderToTransmit, agreement);
-        auto updatedHeader = frameToTransmit->removeAtFront<Ieee80211DataHeader>();
-        updatedHeader->setAckPolicy(ackPolicy);
-        frameToTransmit->insertAtFront(updatedHeader);
+        auto prepared = qos->preparedData.get();
+        auto ackPolicy = dataHeaderToTransmit->getAckPolicy();
+        if (!prepared || prepared->frame != frameToTransmit) {
+            ackPolicy = qos->ackPolicy->computeAckPolicy(frameToTransmit, dataHeaderToTransmit, agreement);
+            auto updatedHeader = frameToTransmit->removeAtFront<Ieee80211DataHeader>();
+            updatedHeader->setAckPolicy(ackPolicy);
+            frameToTransmit->insertAtFront(updatedHeader);
+        }
         if (ackPolicy == AckPolicy::BLOCK_ACK)
             return 0;
         else if (ackPolicy == AckPolicy::NORMAL_ACK)
@@ -72,6 +76,9 @@ int TxOpFs::selectTxOpSequence(AlternativesFs *frameSequence, FrameSequenceConte
 bool TxOpFs::isRtsCtsNeeded(OptionalFs *frameSequence, FrameSequenceContext *context)
 {
     auto protectedFrame = context->getDataFrameToTransmit();
+    auto prepared = context->getQoSContext()->preparedData.get();
+    if (prepared && prepared->frame == protectedFrame)
+        return prepared->rtsPrediction != nullptr;
     // IEEE Std 802.11-2024, 10.23.2.9(a)(1) and (c)(1): a zero-limit fragment burst shares one protection exchange.
     if (context->getQoSContext()->txopProcedure->getLimit() == 0 &&
         context->isFragmentContinuation(protectedFrame, context->getNumSteps()))
