@@ -42,6 +42,11 @@ Ieee80211Radio::Ieee80211Radio() :
 {
 }
 
+const Ieee80211Channel *Ieee80211Radio::getChannel() const
+{
+    return check_and_cast<const Ieee80211Transmitter *>(transmitter)->getChannel();
+}
+
 void Ieee80211Radio::initialize(int stage)
 {
     FlatRadioBase::initialize(stage);

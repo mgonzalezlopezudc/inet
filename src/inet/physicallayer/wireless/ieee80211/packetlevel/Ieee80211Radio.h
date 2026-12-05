@@ -48,6 +48,8 @@ class INET_API Ieee80211Radio : public FlatRadioBase
   public:
     Ieee80211Radio();
 
+    const Ieee80211Channel *getChannel() const;
+
     virtual void setModeSet(const Ieee80211ModeSet *modeSet);
     virtual void setMode(const IIeee80211Mode *mode);
     virtual void setBand(const IIeee80211Band *band);
