@@ -11,7 +11,7 @@ import inet.transportlayer.isotp.contract.IIsoTp;
 
 //
 // ISO 15765-2:2024 (ISO-TP) transport layer providing segmentation, reassembly,
-// Flow Control (CTS/WAIT/OVFLW, BS, STmin), N_As/N_Ar/N_Bs/N_Cr timers, and
+// Flow Control (CTS/WAIT/OVFLW, BS, STmin), N_Bs/N_Cr timers, and
 // Normal/Extended addressing over Classical CAN and CAN FD (with optional
 // maxPayloadLength override for experimental CAN XL).
 //
@@ -39,8 +39,6 @@ simple IsoTp extends SimpleModule like IIsoTp
         double rxFcWaitInterval @unit(s) = default(2ms);
         double nBsTimeout @unit(s) = default(1s);
         double nCrTimeout @unit(s) = default(1s);
-        @signal[packetReceivedFromUpper](type=inet::Packet);
-        @signal[packetReceivedFromUpper](type=inet::Packet);
         @signal[packetReceivedFromUpper](type=inet::Packet);
         @signal[packetSentToLower](type=inet::Packet);
         @signal[packetReceivedFromLower](type=inet::Packet);

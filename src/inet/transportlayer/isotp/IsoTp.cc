@@ -55,6 +55,14 @@ void IsoTp::initialize(int stage)
         defaultTxCanId = static_cast<uint32_t>(par("txCanId").intValue());
         defaultRxCanId = static_cast<uint32_t>(par("rxCanId").intValue());
         txDl = par("txDl");
+        if (txDl < 8)
+            throw cRuntimeError("Invalid IsoTp txDl %d (must be >= 8)", txDl);
+        if ((frameFormat == CAN_CBFF || frameFormat == CAN_CEFF) && txDl > 8)
+            throw cRuntimeError("Invalid IsoTp txDl %d for Classical CAN (max 8)", txDl);
+        if ((frameFormat == CAN_FBFF || frameFormat == CAN_FEFF) && txDl > 64)
+            throw cRuntimeError("Invalid IsoTp txDl %d for CAN FD (max 64)", txDl);
+        if (frameFormat == CAN_XL && txDl > 2048)
+            throw cRuntimeError("Invalid IsoTp txDl %d for CAN XL (max 2048)", txDl);
         extendedAddressing = par("extendedAddressing");
         targetAddress = static_cast<uint8_t>(par("targetAddress").intValue());
         paddingEnabled = par("paddingEnabled");
@@ -175,6 +183,14 @@ void IsoTp::startNextTx(Packet *packet)
     activeTxTargetAddr = (req && req->getExtendedAddressing()) ? req->getTargetAddress() : targetAddress;
 
     txBuf = packet->getByteLength() > 0 ? packet->peekDataAsBytes()->getBytes() : std::vector<uint8_t>();
+    if (txBuf.empty()) {
+        PacketDropDetails details;
+        details.setReason(INCORRECTLY_RECEIVED);
+        emit(packetDroppedSignal, packet, &details);
+        delete packet;
+        resetTx();
+        return;
+    }
     delete packet;
 
     int extBytes = activeTxExtAddr ? 1 : 0;
@@ -281,7 +297,9 @@ void IsoTp::handleLowerPacket(Packet *packet)
     }
 
     emit(packetReceivedFromLowerSignal, packet);
-    auto hdr = packet->popAtFront<IsoTpHeader>(b(-1), Chunk::PF_ALLOW_NULLPTR);
+    Ptr<const IsoTpHeader> hdr = nullptr;
+    if (!extendedAddressing || (packet->getDataLength() > b(0) && dynamicPtrCast<const IsoTpHeader>(packet->peekAtFront<Chunk>()) != nullptr))
+        hdr = packet->popAtFront<IsoTpHeader>(b(-1), Chunk::PF_ALLOW_NULLPTR);
     if (hdr == nullptr) {
         // Deserialize from raw bytes if needed
         auto bytes = packet->peekDataAsBytes()->getBytes();
@@ -328,6 +346,8 @@ void IsoTp::handleLowerPacket(Packet *packet)
         else {
             return;
         }
+        if (extendedAddressing && parsed->getTargetAddress() != targetAddress)
+            return;
         std::vector<uint8_t> payload(bytes.begin() + pos, bytes.end());
         switch (parsed->getPciType()) {
             case ISOTP_SF: handleIncomingSf(parsed, payload, canId); break;
@@ -341,6 +361,9 @@ void IsoTp::handleLowerPacket(Packet *packet)
     std::vector<uint8_t> payload = packet->getByteLength() > 0 ? packet->peekDataAsBytes()->getBytes() : std::vector<uint8_t>();
     delete packet;
 
+    if (extendedAddressing && (!hdr->getExtendedAddressing() || hdr->getTargetAddress() != targetAddress))
+        return;
+
     switch (hdr->getPciType()) {
         case ISOTP_SF: handleIncomingSf(hdr, payload, canId); break;
         case ISOTP_FF: handleIncomingFf(hdr, payload, canId); break;
@@ -351,6 +374,8 @@ void IsoTp::handleLowerPacket(Packet *packet)
 
 void IsoTp::handleIncomingSf(const Ptr<const IsoTpHeader>& hdr, const std::vector<uint8_t>& payload, uint32_t canId)
 {
+    if (rxState != RxState::IDLE)
+        resetRx();
     uint32_t len = std::min<uint32_t>(hdr->getDataLength(), static_cast<uint32_t>(payload.size()));
     std::vector<uint8_t> sdu(payload.begin(), payload.begin() + len);
     deliverSdu(sdu, canId, hdr->getExtendedAddressing(), hdr->getTargetAddress());
@@ -391,7 +416,7 @@ void IsoTp::handleIncomingFf(const Ptr<const IsoTpHeader>& hdr, const std::vecto
 
 void IsoTp::handleIncomingCf(const Ptr<const IsoTpHeader>& hdr, const std::vector<uint8_t>& payload, uint32_t canId)
 {
-    if (rxState != RxState::WAIT_CF)
+    if (rxState != RxState::WAIT_CF || rxWaitTimer->isScheduled() || canId != rxActiveCanId)
         return;
     cancelEvent(nCrTimer);
 
@@ -423,7 +448,7 @@ void IsoTp::handleIncomingCf(const Ptr<const IsoTpHeader>& hdr, const std::vecto
 
 void IsoTp::handleIncomingFc(const Ptr<const IsoTpHeader>& hdr, uint32_t canId)
 {
-    if (txState != TxState::WAIT_FC)
+    if (txState != TxState::WAIT_FC || canId != activeRxCanId)
         return;
     cancelEvent(nBsTimer);
 
@@ -467,7 +492,6 @@ void IsoTp::deliverSdu(const std::vector<uint8_t>& data, uint32_t canId, bool ex
     ind->setRxCanId(canId);
     ind->setExtendedAddressing(extAddr);
     ind->setTargetAddress(ta);
-    pkt->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&isotp::protocol);
     pkt->addTagIfAbsent<DispatchProtocolReq>()->setProtocol(&isotp::protocol);
     emit(packetSentToUpperSignal, pkt);
     send(pkt, "upperLayerOut");

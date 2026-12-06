@@ -61,6 +61,11 @@ void IsoTpHeaderSerializer::serializeFields(MemoryOutputStream& stream, const Pt
 const Ptr<Chunk> IsoTpHeaderSerializer::deserializeFields(MemoryInputStream& stream, const std::type_info&) const
 {
     auto hdr = makeShared<IsoTpHeader>();
+    if (stream.getRemainingLength() < B(1)) {
+        hdr->setChunkLength(B(0));
+        hdr->markIncomplete();
+        return hdr;
+    }
     uint8_t b0 = stream.readUint8();
     uint8_t pci = (b0 >> 4) & 0x0FU;
     uint8_t low = b0 & 0x0FU;
@@ -72,22 +77,35 @@ const Ptr<Chunk> IsoTpHeaderSerializer::deserializeFields(MemoryInputStream& str
                 hdr->setChunkLength(B(1));
                 hdr->setDataLength(low);
             }
-            else {
+            else if (stream.getRemainingLength() >= B(1)) {
                 hdr->setChunkLength(B(2));
                 hdr->setDataLength(stream.readUint8());
+            }
+            else {
+                hdr->setChunkLength(B(1));
+                hdr->markIncomplete();
             }
             break;
         case 1: { // FF
             hdr->setPciType(ISOTP_FF);
+            if (stream.getRemainingLength() < B(1)) {
+                hdr->setChunkLength(B(1));
+                hdr->markIncomplete();
+                break;
+            }
             uint8_t b1 = stream.readUint8();
             uint32_t len12 = (static_cast<uint32_t>(low) << 8) | b1;
             if (len12 != 0) {
                 hdr->setChunkLength(B(2));
                 hdr->setDataLength(len12);
             }
-            else {
+            else if (stream.getRemainingLength() >= B(4)) {
                 hdr->setChunkLength(B(6));
                 hdr->setDataLength(stream.readUint32Be());
+            }
+            else {
+                hdr->setChunkLength(B(2));
+                hdr->markIncomplete();
             }
             break;
         }
@@ -98,13 +116,20 @@ const Ptr<Chunk> IsoTpHeaderSerializer::deserializeFields(MemoryInputStream& str
             break;
         case 3: // FC
             hdr->setPciType(ISOTP_FC);
+            if (stream.getRemainingLength() < B(2)) {
+                hdr->setChunkLength(B(1));
+                hdr->markIncomplete();
+                break;
+            }
             hdr->setChunkLength(B(3));
             hdr->setFlowStatus(static_cast<IsoTpFlowStatus>(low));
             hdr->setBlockSize(stream.readUint8());
             hdr->setStMin(stream.readUint8());
             break;
         default:
-            throw cRuntimeError("Invalid ISO-TP PCI nibble %u", pci);
+            hdr->setChunkLength(B(1));
+            hdr->markIncorrect();
+            break;
     }
     return hdr;
 }

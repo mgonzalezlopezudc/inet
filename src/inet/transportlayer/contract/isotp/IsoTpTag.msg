@@ -21,20 +21,22 @@ enum IsoTpResult
     ISOTP_N_BUFFER_OVFLW = 7;
 };
 
-class IsoTpReq extends TagBase
+class IsoTpTag extends TagBase
+{
+    bool extendedAddressing = false;
+    uint8_t targetAddress = 0;
+}
+
+class IsoTpReq extends IsoTpTag
 {
     uint32_t txCanId = 0;
     uint32_t rxCanId = 0;
-    bool extendedAddressing = false;
-    uint8_t targetAddress = 0;
     bool functional = false;
 }
 
-class IsoTpInd extends TagBase
+class IsoTpInd extends IsoTpTag
 {
     uint32_t rxCanId = 0;
-    bool extendedAddressing = false;
-    uint8_t targetAddress = 0;
 }
 
 class IsoTpErrorInd extends TagBase

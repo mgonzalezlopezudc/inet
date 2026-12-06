@@ -1,6 +1,6 @@
 # ISO-TP (ISO 15765-2) Segmentation, Reassembly, and Flow Control: tests for C7
 
-Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C7`, `IsoTp: add ISO 15765-2 segmentation, reassembly, and flow control`.
+Plan and commit: [can-bus-protocol.md](../../../plan/done/can-bus-protocol.md), `C7`, `IsoTp: add ISO 15765-2 segmentation, reassembly, and flow control`.
 Included tests:
 - [Iso15765SingleAndMultiFrame.test](Iso15765SingleAndMultiFrame.test) (`iso15765_single_and_multi_frame`)
 - [Iso15765FlowControlAndTimers.test](Iso15765FlowControlAndTimers.test) (`iso15765_flow_control_and_timers`)
