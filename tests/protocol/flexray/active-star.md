@@ -11,8 +11,9 @@ sequenceDiagram
     participant S as Active star
     participant R as Observing branch
     A->>S: Frame start
-    B->>S: Start within 500 ns of A
-    S->>R: Forward both starts after 100 ns
+    S->>R: Forward A after 100 ns
+    B->>S: Start at the 500 ns setup limit
+    S->>R: Forward B after its own 100 ns delay
     B->>S: Shorten B after A finishes
     S->>R: Update B's egress identity after 100 ns
     Note over R: Recognize idle after the shortened last contributor
@@ -23,7 +24,7 @@ sequenceDiagram
 | [Forwarding and isolation](FlexRayActiveStarForwarding.test) | Enabled peers see the 250 ns path. The sender sees no reflection. A disabled ingress causes no egress alone and has no effect when it overlaps the enabled sender. |
 | [Setup and contention](FlexRayActiveStarContention.test) | Starts inside and at the setup limit corrupt reception. A later start leaves the selected frame intact. Reversing simultaneous starts preserves idle timing. The shortening of B moves the end of activity and idle recognition together. |
 | [Dynamic overrun](FlexRayActiveStarOverrun.test) | Both observing branches receive the cutoff at 4942.25 µs. The same buffer reaches both receivers on its next-cycle retry. |
-| [Wakeup](FlexRayActiveStarWakeup.test) | One symbol leaves the star asleep. The 14-symbol pattern qualifies ingress at 234.075 µs and the star enters normal forwarding at 304.075 µs. The downstream driver qualifies the relayed pattern at 354.25 µs. |
+| [Wakeup](FlexRayActiveStarWakeup.test) | One symbol leaves the star asleep. The 14-symbol pattern qualifies ingress at 234.075 µs and the star enters normal forwarding at 304.075 µs. That transition cancels a second ingress's pending wakeup qualification. The downstream driver qualifies the relayed pattern at 354.25 µs. |
 | [Mixed cluster](FlexRayActiveStarCluster.test) | Two coldstart nodes and an ordinary integrator exchange startup frames over passive A and active B. The integrator receives static traffic on A and dynamic traffic on B. |
 
 Five debug star fixtures passed with seed 0. The selector was `-w '^tests/protocol/flexray$' -f 'FlexRayActiveStar.*\.test$'`. The digital wakeup stimulus uses the 6 µs low and 18 µs idle EPL timing reference. The modeled delay and wakeup inputs represent the functions described for the NXP transceiver and star. [EPL10 Figure 9-8](../../../../inet-standards/flexray-epl-3.0.1.pdf#page=91) · [NXP TJA1081](https://www.nxp.com/docs/en/data-sheet/TJA1081.pdf#page=13) · [NXP TJA1085](https://www.nxp.com/docs/en/data-sheet/TJA1085.pdf#page=6)

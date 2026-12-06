@@ -2,7 +2,7 @@
 
 > **Kind:** measurement · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [FlexRay model timing](notes.md), [FlexRay examples](../../../../../examples/flexray/README.md)
 
-Three deterministic runs used OMNeT++ 6.4.0aipre2, the debug INET library, run 0 and seed 0. Each ran for 240 ms with 1 fs resolution. Coldstart time is the interval from node 0's RUN command to the last ECU entering normal active. The phase spread is the maximum of the latest minus earliest start of the same cycle across the three ECUs. All nodes were active by cycle 8, so the 16-cycle measurement window is cycles 24–39. Each configuration has one independent simulation run.
+Each configuration ran once in debug and once in release on OMNeT++ 6.4.0aipre2, at run 0 and seed 0, for 240 ms with 1 fs resolution. The 75 exported vector series had identical sample times and values across the two build modes. Coldstart time is the interval from node 0's RUN command to the last ECU entering normal active. The phase spread is the maximum of the latest minus earliest start of the same cycle across the three ECUs. All nodes were active by cycle 8, so the 16-cycle measurement window is cycles 24–39.
 
 | Configuration | Coldstart time (ms) | Maximum phase spread (µs) | First static start / delivery (ms) | First dynamic start / delivery (ms) |
 | --- | ---: | ---: | --- | --- |

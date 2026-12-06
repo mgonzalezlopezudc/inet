@@ -233,4 +233,6 @@ Use the FlexRay standards skill to build or refresh the local corpus from the pi
   --document flexray-protocol-3.0.1 --output ../inet-standards/processed/flexray
 ```
 
-The protocol, module, unit and example runs in this plan remain proposed.
+## Implementation record
+
+Revision 9 is implemented on the `inet-flexray` branch. The [verified profile](../../doc/project/evidence/protocol/flexray/verification.md) records the executed checks, the build matrix and the existing serializer failure. The [example measurements](../../doc/project/evidence/model/flexray/results.md) record startup, wakeup, phase spread and application delivery for all three topologies.

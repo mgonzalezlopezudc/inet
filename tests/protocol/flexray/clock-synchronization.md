@@ -8,7 +8,7 @@ sequenceDiagram
     participant Odd as Odd cycle
     participant Next as Next even cycle
     Even->>Odd: Retain qualified deviations by ID and channel
-    Note over Odd: Pair same-channel measurements and compute offset
+    Note over Odd: Use current deviations for offset and same-channel pairs for rate
     Odd->>Odd: Distribute offset over the correction interval
     Odd->>Next: Apply the new rate at the next cycle start
 ```
