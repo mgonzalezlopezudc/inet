@@ -15,6 +15,8 @@ class BtpInd;
 class INET_API BtpSocket : public ISocket
 {
   public:
+    static constexpr int headerBytes = 4; // Both BTP-A and BTP-B
+
     class INET_API ICallback
     {
       public:

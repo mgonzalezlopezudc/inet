@@ -28,7 +28,6 @@ namespace {
 
 // ETSI TS 103 836-4-1 V2.2.1, Table 6 and Annex B.
 constexpr int lifetimeBasesInMs[] = {50, 1000, 10000, 100000};
-constexpr int maxSduBytes = 1398;
 constexpr int maxLifetimeSeconds = 600;
 constexpr int defaultLifetimeSeconds = 60;
 constexpr unsigned int mobileFlag = 0x80;

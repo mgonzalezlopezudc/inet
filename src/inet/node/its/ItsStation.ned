@@ -7,6 +7,7 @@ package inet.node.its;
 import inet.applications.its.CamService;
 import inet.applications.its.DenmEventSource;
 import inet.applications.its.DenmService;
+import inet.applications.its.MapemService;
 import inet.common.packet.recorder.PcapRecorder;
 import inet.linklayer.ieee80211.ItsG5Interface;
 import inet.mobility.contract.IMobility;
@@ -23,6 +24,7 @@ module ItsStation
         bool roadsideUnit = default(false);
         bool globalCongestionEnabled = default(true);
         bool camCongestionFeedbackEnabled = default(false);
+        bool mapemEnabled = default(false);
         bool legacyGeoNetworking = default(false); // Profile 2 uses NON_NGV_10 for GN.
         bool captureEnabled = default(false);
         string coordinateSystemModule = default("^.^.coordinateSystem");
@@ -52,7 +54,7 @@ module ItsStation
                 (parent.wlan.profile == 1 ? "^.wlan.localBusyRatio" : "^.wlan.radioEnvironmentMeasurement") : "";
         }
         btp: Btp {
-            localPorts = [2001, 2002];
+            localPorts = parent.mapemEnabled ? [2001, 2002, 2003] : [2001, 2002];
         }
         cam: CamService {
             stationId = parent.stationId;
@@ -65,6 +67,9 @@ module ItsStation
             stationId = parent.stationId;
             roadsideUnit = parent.roadsideUnit;
             positionModule = "^.position";
+        }
+        mapem: MapemService if mapemEnabled {
+            stationId = parent.stationId;
         }
         eventSource: DenmEventSource if roadsideUnit {
             denmModule = "^.denm";
@@ -80,6 +85,8 @@ module ItsStation
         cam.lowerLayerIn <-- btp.upperLayerOut++;
         denm.lowerLayerOut --> btp.upperLayerIn++;
         denm.lowerLayerIn <-- btp.upperLayerOut++;
+        mapem.lowerLayerOut --> btp.upperLayerIn++ if mapemEnabled;
+        mapem.lowerLayerIn <-- btp.upperLayerOut++ if mapemEnabled;
         btp.lowerLayerOut --> router.upperLayerIn;
         router.upperLayerOut --> btp.lowerLayerIn;
         router.lowerLayerOut --> wlan.upperLayerIn;

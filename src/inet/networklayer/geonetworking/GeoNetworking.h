@@ -43,6 +43,7 @@ class INET_API GeoNetworking : public SimpleModule, public cListener
     static ProtocolGroup *getNextHeaderProtocolGroup();
     static const simsignal_t globalChannelBusyRatioSignal;
     static constexpr int etherType = 0x8947;
+    static constexpr int maxSduBytes = 1398;
     static uint8_t encodeLifetime(simtime_t lifetime);
     static simtime_t decodeLifetime(uint8_t lifetime);
     static bool isNewerTimestamp(uint32_t candidate, uint32_t previous);

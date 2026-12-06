@@ -15,6 +15,7 @@
 #include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
 #include "inet/transportlayer/contract/btp/BtpProtocol.h"
 #include "inet/transportlayer/contract/btp/IBtpSocketService.h"
+#include "inet/transportlayer/contract/btp/BtpSocket.h"
 
 namespace inet {
 
@@ -130,15 +131,16 @@ void Btp::deliver(Packet *packet)
         drop(packet, NO_PROTOCOL_FOUND);
         return;
     }
-    if (packet->getDataLength() < B(4)) {
+    const auto headerLength = B(BtpSocket::headerBytes);
+    if (packet->getDataLength() < headerLength) {
         drop(packet, INCORRECTLY_RECEIVED);
         return;
     }
     Ptr<const BtpHeader> header;
     if (interactive)
-        header = packet->popAtFront<BtpAHeader>(B(4), Chunk::PF_ALLOW_INCORRECT);
+        header = packet->popAtFront<BtpAHeader>(headerLength, Chunk::PF_ALLOW_INCORRECT);
     else
-        header = packet->popAtFront<BtpBHeader>(B(4), Chunk::PF_ALLOW_INCORRECT);
+        header = packet->popAtFront<BtpBHeader>(headerLength, Chunk::PF_ALLOW_INCORRECT);
     const auto binding = bindings.find(header->getDestinationPort());
     if (!header->isCorrect() || binding == bindings.end()) {
         drop(packet, header->isCorrect() ? NO_PROTOCOL_FOUND : INCORRECTLY_RECEIVED);
