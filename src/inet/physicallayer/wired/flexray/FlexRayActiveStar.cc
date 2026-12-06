@@ -156,15 +156,21 @@ void FlexRayActiveStar::updateStar()
 {
     auto now = simTime();
     auto next = SimTime::getMaxTime();
-    std::vector<bool> low(wakeupBranches.size(), false);
+    using WakeupActivity = FlexRayWakeupDetector::Activity;
+    std::vector<WakeupActivity> activity(asleep ? wakeupBranches.size() : 0, WakeupActivity::IDLE);
     for (auto it = ingress.begin(); it != ingress.end(); ) {
         auto& input = it->second;
         if (input.selected && !input.forwarded && input.forwardAt <= now)
             forwardSignal(input);
         if (input.selected && !input.forwarded && input.forwardAt > now)
             next = std::min(next, input.forwardAt);
-        if (asleep && input.end > now && !input.signal->isFrame())
-            low[input.branch] = true;
+        if (asleep && input.end > now) {
+            auto& branchActivity = activity[input.branch];
+            if (input.signal->isFrame())
+                branchActivity = WakeupActivity::FRAME;
+            else if (branchActivity == WakeupActivity::IDLE)
+                branchActivity = WakeupActivity::LOW;
+        }
         auto finish = input.end + (input.selected ? forwardingDelay : SIMTIME_ZERO);
         if (finish <= now)
             it = ingress.erase(it);
@@ -176,15 +182,14 @@ void FlexRayActiveStar::updateStar()
     if (asleep) {
         for (size_t index = 0; index < wakeupBranches.size(); index++) {
             auto& branch = wakeupBranches[index];
-            if (branch.low == low[index])
+            auto qualification = branch.detector.transition(activity[index], now);
+            if (!qualification)
                 continue;
-            branch.low = low[index];
             if (branch.timer->isScheduled() && branch.timer->getArrivalTime() == now)
                 startWakeupReaction(index);
             cancelEvent(branch.timer);
-            auto qualified = branch.detector.transition(branch.low, now);
-            if (qualified != SimTime::getMaxTime())
-                scheduleAt(qualified, branch.timer);
+            if (*qualification != SimTime::getMaxTime())
+                scheduleAt(*qualification, branch.timer);
         }
     }
     if (next != SimTime::getMaxTime())

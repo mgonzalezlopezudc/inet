@@ -85,7 +85,8 @@ class INET_API FlexRayPhy : public OperationalBase
     simtime_t atBit(const Reception& reception, int bit) const;
     simtime_t atReferenceStrobe(const Reception& reception) const;
     bool getFrameLevel(const Reception& reception, simtime_t& next) const;
-    void observeWakeup(bool low);
+    void observeLowPulse(bool low, bool frameActive);
+    void observeWakeup(FlexRayWakeupDetector::Activity activity);
     void reportWakeup();
 
   public:

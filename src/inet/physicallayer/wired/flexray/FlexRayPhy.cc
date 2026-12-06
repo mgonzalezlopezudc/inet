@@ -338,6 +338,7 @@ void FlexRayPhy::examineWire()
     bool wireActive = false;
     bool wireLow = false;
     bool lowPulse = false;
+    bool frameActive = false;
     bool endedActivity = false;
     for (auto it = receptions.begin(); it != receptions.end(); ) {
         auto& reception = it->second;
@@ -383,6 +384,7 @@ void FlexRayPhy::examineWire()
             next = std::min(next, reception.end);
             wireActive = true;
             lowPulse |= !signal.isFrame();
+            frameActive |= signal.isFrame();
             if (observing && monitorCollision && signal.isFrame())
                 wireLow |= !getFrameLevel(reception, next);
             ++it;
@@ -393,7 +395,9 @@ void FlexRayPhy::examineWire()
             thresholdReported = true;
             notify(FlexRayPhyEvent::THRESHOLD, now);
         }
-        observeWakeup(lowPulse);
+        observeLowPulse(lowPulse, frameActive);
+        using WakeupActivity = FlexRayWakeupDetector::Activity;
+        observeWakeup(frameActive ? WakeupActivity::FRAME : lowPulse ? WakeupActivity::LOW : WakeupActivity::IDLE);
         wireLow |= lowPulse;
         if (wireLow != drivenLow) {
             if (wireLow) {
@@ -446,25 +450,31 @@ bool FlexRayPhy::getFrameLevel(const Reception& reception, simtime_t& next) cons
     return level;
 }
 
-void FlexRayPhy::observeWakeup(bool low)
+void FlexRayPhy::observeLowPulse(bool low, bool frameActive)
 {
     if (pulseLow == low)
         return;
     pulseLow = low;
     if (low)
         pulseLowClockStart = clock->getClockTime();
-    else if (driverEnabled) {
+    else if (driverEnabled && !frameActive) {
         // PS10 Figure 3-13 decodes CAS at the end of the low phase, before CHIRP.
         auto duration = clock->getClockTime() - pulseLowClockStart;
         if (duration >= ClockTime(2900, SIMTIME_NS) && duration <= ClockTime(100 * casRxLowMax, SIMTIME_NS))
             notify(FlexRayPhyEvent::CAS, simTime());
     }
+}
+
+void FlexRayPhy::observeWakeup(FlexRayWakeupDetector::Activity activity)
+{
+    auto qualification = wakeupDetector.transition(activity, simTime());
+    if (!qualification)
+        return;
     if (patternTimer->isScheduled() && patternTimer->getArrivalTime() == simTime())
         reportWakeup();
     cancelEvent(patternTimer);
-    auto time = wakeupDetector.transition(low, simTime());
-    if (time != SimTime::getMaxTime())
-        scheduleAt(time, patternTimer);
+    if (*qualification != SimTime::getMaxTime())
+        scheduleAt(*qualification, patternTimer);
 }
 
 void FlexRayPhy::reportWakeup()

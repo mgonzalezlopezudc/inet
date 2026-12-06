@@ -1,0 +1,50 @@
+%description:
+Interrupt the second wakeup idle phase on an ingress of a sleeping active star.
+Verify that a fresh, uninterrupted pattern still qualifies on that branch.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("star_frame_during_wakeup_idle")
+        .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(action().at(34e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(action().at(42e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
+        }))
+        .never(on("star").signal("starWakeupDetected").within(40e-6))
+        .act(action().at(90e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(action().at(114e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .once(on("star").signal("starWakeupDetected").within(20e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(124075, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "star_frame_during_wakeup_idle compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 150us
+seed-set = 0
+*.numNodes = 2
+*.star.initiallyAsleep = true
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST star_frame_during_wakeup_idle: PASS

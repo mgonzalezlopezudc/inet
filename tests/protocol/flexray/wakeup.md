@@ -24,5 +24,6 @@ sequenceDiagram
 | [Headers](FlexRayWakeupHeader.test) | A header on A ends B listening before the truncated payload ends, with no host delivery. Wrong header CRC and wrong BSS controls allow the pattern to proceed. A B header during send triggers COLLISION_HEADER. An A header during send leaves the B pattern intact. Repeating each header one cycle later leaves the completed wakeup results intact. |
 | [Rejection](FlexRayWakeupRejection.test) | An isolated symbol and a pair outside the receive window produce no wakeup. Two qualified symbols wake a sleeping driver and end a separate controller's listening phase. |
 | [Wakeup with the host omitted](FlexRayWakeupWithoutHost.test) | Two low pulses at 10 and 34 µs qualify at the sleeping PHY. The hostless controller remains in CONFIG through the 100 µs check. The original wiring sent an indication to a dispatcher with no registered FlexRay host and stopped the run. |
+| [Frame interrupts the idle phase](FlexRayWakeupFrameDuringIdle.test) | A frame begins 2 µs into the last 4 µs idle qualification. The original PHY reported wakeup at 44.125 µs. A fresh pair at 90 and 114 µs qualifies at 124.125 µs. [EPL10 Figure 8-14](../../../../inet-standards/flexray-epl-3.0.1.pdf#page=73) |
 
 The debug protocol cases use seed 0. Select them with `-w '^tests/protocol/flexray$' -f 'FlexRayWakeup.*\.test$'`.

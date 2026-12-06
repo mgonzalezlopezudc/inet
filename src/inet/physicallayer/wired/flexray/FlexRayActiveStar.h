@@ -30,7 +30,6 @@ class INET_API FlexRayActiveStar : public SimpleModule
     struct BranchWakeup {
         FlexRayWakeupDetector detector;
         cMessage *timer = nullptr;
-        bool low = false;
     };
 
     std::map<long, Ingress> ingress;
