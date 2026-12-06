@@ -37,6 +37,7 @@ class INET_API SumoMobility : public MobilityBase
     void requestSpeed(double speed);
     // Return speed control to SUMO at a traffic step boundary.
     void releaseSpeedControl();
+    bool hasLiveSample() const;
     std::optional<SumoVehicleApproach> getApproach() const;
     void requestRoute(const std::vector<std::string>& edges);
     virtual double getMaxSpeed() const override { return maxSpeed; }

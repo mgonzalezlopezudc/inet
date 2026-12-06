@@ -1,0 +1,197 @@
+%description:
+Deliver advisory packets to the production UDP receive callback. Ignore
+stale, future-dated, mismatched and wrong-movement advisories, and release
+one accepted override on expiry, stop, or crash while SUMO keeps the car alive.
+
+%file: AdvisoryProbe.cc
+#include "inet/applications/sumo/SumoSignalAdvisoryReceiver.h"
+#include "inet/applications/sumo/SumoSignalAdvisory_m.h"
+#include "inet/common/TimeTag_m.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/linklayer/common/InterfaceTag_m.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/networklayer/common/HopLimitTag_m.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
+
+using namespace inet;
+
+namespace SumoSignalAdvisory {
+
+enum Case { EXPIRE, STOP, CRASH, INVALID };
+
+class AdvisorySession : public SumoSession {
+    int step = 0;
+    std::vector<std::pair<simtime_t, std::optional<double>>>& commands;
+
+  public:
+    explicit AdvisorySession(std::vector<std::pair<simtime_t, std::optional<double>>>& commands) : commands(commands) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Advisory receiver queried the controller directly"); }
+    void setSpeed(const std::string& id, std::optional<double> speed) override {
+        ASSERT(id == "car");
+        commands.emplace_back(simTime(), speed);
+    }
+    SumoObservation advance(bool lanes) override {
+        ASSERT(lanes);
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        SumoVehicleState sample{{10, 10, 0}, 90, 8, 0};
+        sample.approach = SumoVehicleApproach{"in", "in_0", 10, SumoUpcomingSignal{"crossing", 0, 30, 'r'}};
+        observation.vehicles.emplace("car", std::move(sample));
+        return observation;
+    }
+};
+
+class AdvisoryManager : public SumoScenarioManager {
+  public:
+    mutable std::vector<std::pair<simtime_t, std::optional<double>>> commands;
+
+  protected:
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<AdvisorySession>(commands);
+    }
+};
+Define_Module(AdvisoryManager);
+
+class TestAdvisoryReceiver : public SumoSignalAdvisoryReceiver {
+    void handleMessageWhenUp(cMessage *message) override {
+        if (message->arrivedOn("fixtureIn"))
+            socketDataArrived(&socket, check_and_cast<Packet *>(message));
+        else
+            SumoSignalAdvisoryReceiver::handleMessageWhenUp(message);
+    }
+};
+Define_Module(TestAdvisoryReceiver);
+
+class AdvisoryProbe : public cSimpleModule, public LifecycleController {
+    cModule *host = nullptr;
+    cGate *receiver = nullptr;
+    int testCase;
+
+    void initialize() override {
+        host = getParentModule()->getSubmodule("host");
+        receiver = host->getSubmodule("app", 0)->gate("fixtureIn");
+        testCase = par("testCase");
+        scheduleAt(SimTime(135, SIMTIME_MS), new cMessage("send"));
+        if (testCase == STOP || testCase == CRASH)
+            scheduleAt(SimTime(250, SIMTIME_MS), new cMessage("down"));
+    }
+
+    void sendAdvisory(simtime_t sampleTime, const char *id, const char *state, simtime_t nextSwitch = 5) {
+        auto payload = makeShared<inet::SumoSignalAdvisory>();
+        payload->setChunkLength(B(100));
+        payload->setControllerId(id);
+        payload->setState(state);
+        payload->setSampleTime(sampleTime);
+        payload->setNextSwitch(nextSwitch);
+        payload->addTag<CreationTimeTag>()->setCreationTime(simTime());
+        auto packet = new Packet("fixture-advisory", payload);
+        auto addresses = packet->addTag<L3AddressInd>();
+        addresses->setSrcAddress(Ipv4Address("10.0.0.1"));
+        addresses->setDestAddress(Ipv4Address("10.0.0.2"));
+        auto ports = packet->addTag<L4PortInd>();
+        ports->setSrcPort(5000);
+        ports->setDestPort(5000);
+        packet->addTag<InterfaceInd>()->setInterfaceId(0);
+        packet->addTag<HopLimitInd>()->setHopLimit(64);
+        sendDirect(packet, receiver);
+    }
+
+    void handleMessage(cMessage *message) override {
+        if (message->isName("send")) {
+            if (testCase == INVALID) {
+                sendAdvisory(0, "crossing", "Gr");
+                sendAdvisory(0.2, "crossing", "Gr");
+                sendAdvisory(0.1, "elsewhere", "Gr");
+                sendAdvisory(0.1, "crossing", "rG");
+                sendAdvisory(0.1, "crossing", "Gr", 0.2);
+            }
+            else {
+                sendAdvisory(0.1, "crossing", "Gr");
+                sendAdvisory(0.1, "crossing", "Gr");
+            }
+        }
+        else {
+            auto operation = testCase == STOP ? static_cast<LifecycleOperation *>(new ModuleStopOperation()) : new ModuleCrashOperation();
+            LifecycleOperation::StringMap parameters;
+            operation->initialize(host, parameters);
+            initiateOperation(operation);
+        }
+        delete message;
+    }
+
+    void finish() override {
+        auto manager = check_and_cast<AdvisoryManager *>(getParentModule()->getSubmodule("manager"));
+        if (testCase == INVALID)
+            ASSERT(manager->commands.empty());
+        else {
+            const std::vector<std::pair<simtime_t, std::optional<double>>> expected{
+                {SimTime(200, SIMTIME_MS), 8}, {SimTime(testCase == EXPIRE ? 600 : 300, SIMTIME_MS), std::nullopt}};
+            ASSERT(manager->commands == expected);
+        }
+        EV << "SUMO signal advisory receiver checks passed" << endl;
+    }
+};
+Define_Module(AdvisoryProbe);
+
+} // namespace SumoSignalAdvisory
+
+%file: AdvisoryNetwork.ned
+import inet.applications.sumo.SumoSignalAdvisoryReceiver;
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.node.inet.StandardHost;
+
+simple AdvisoryManager extends SumoScenarioManager
+{
+    @class(AdvisoryManager);
+}
+
+simple TestAdvisoryReceiver extends SumoSignalAdvisoryReceiver
+{
+    parameters:
+        @class(TestAdvisoryReceiver);
+    gates:
+        input fixtureIn @directIn;
+}
+
+simple AdvisoryProbe
+{
+    int testCase;
+}
+
+network AdvisoryNetwork
+{
+    submodules:
+        manager: AdvisoryManager;
+        host: StandardHost;
+        probe: AdvisoryProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AdvisoryNetwork
+sim-time-limit = 800ms
+*.manager.sumoConfiguration = "unused.sumocfg"
+*.manager.observeVehicleLanes = true
+*.probe.testCase = ${caseNumber=0..3}
+*.host.hasStatus = true
+*.host.mobility.typename = "SumoMobility"
+*.host.mobility.vehicleId = "car"
+*.host.mobility.sumoManagerModule = "^.^.manager"
+*.host.mobility.initialX = 0m
+*.host.mobility.initialY = 0m
+*.host.mobility.maxSpeed = 20mps
+*.host.numApps = 1
+*.host.app[0].typename = "TestAdvisoryReceiver"
+*.host.app[0].localPort = 5000
+*.host.app[0].advisorySpeed = 8mps
+*.host.app[0].maximumAge = 100ms
+*.host.app[0].holdTime = 400ms
+
+%extraargs: -r 0..3
+
+%contains: stdout
+SUMO signal advisory receiver checks passed

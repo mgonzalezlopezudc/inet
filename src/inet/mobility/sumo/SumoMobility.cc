@@ -62,6 +62,11 @@ void SumoMobility::releaseSpeedControl()
     manager->requestSpeed(*this, std::nullopt);
 }
 
+bool SumoMobility::hasLiveSample() const
+{
+    return manager && manager->findBoundVehicle(*this) != nullptr;
+}
+
 std::optional<SumoVehicleApproach> SumoMobility::getApproach() const
 {
     const auto *vehicle = manager ? manager->findBoundVehicle(*this) : nullptr;

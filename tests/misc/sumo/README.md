@@ -10,7 +10,7 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
@@ -59,6 +59,7 @@ inspection in Qtenv, use `BackgroundTraffic` at 1 s and after arrival,
 | [Route control](SumoRouteControl.test) | A detour at an unsignalized fork and arrival and stale-request handling |
 | [Lane-area detector](SumoLaneAreaDetector.test) | Vehicle and halting counts for an approach with a red-light queue |
 | [Signal control](SumoTrafficLightControl.test) | Detector-triggered clearance and ordered phase requests |
+| [Advisory receiver](SumoSignalAdvisory.test) | Packet-driven speed requests and release on expiry, stop, or crash |
 
 Generate the two additional routing fixtures with SUMO 1.25.0.
 
