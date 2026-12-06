@@ -1,0 +1,269 @@
+%description:
+Replay Vanetza PDUs through production GeoNetworking, BTP and facilities.
+Capture INET's serialized PDUs at the same link service boundary for Vanetza.
+
+%file: VanetzaInteroperability.cc
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+#include "ProtocolTest.h"
+#include "inet/applications/its/ItsFacilitiesCodec.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/common/MacAddressTag_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+namespace fs = std::filesystem;
+const MacAddress peerAddress("02-00-00-00-00-01");
+
+static std::vector<uint8_t> readFixture(const char *name)
+{
+    const auto directory = std::getenv("INET_VANETZA_EXCHANGE_DIR");
+    const auto file = fs::path(directory ? directory : "../../vanetza/fixtures") / name;
+    std::ifstream input(file, std::ios::binary);
+    if (!input)
+        throw cRuntimeError("Cannot load Vanetza fixture %s", file.c_str());
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(input), {});
+}
+
+class VanetzaBoundary : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override
+    {
+        std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+        if (strncmp(packet->getName(), "peer-", 5) == 0)
+            return; // Local forwarding of a replayed GeoBroadcast.
+        if (const auto destination = std::getenv("INET_VANETZA_EXCHANGE_DIR")) {
+            std::string name = packet->getName();
+            if (name == "CAM")
+                name = "inet-cam.bin";
+            else if (name == "DENM")
+                name = "inet-denm.bin";
+            else if (name == "interactive")
+                name = "inet-btp-a.bin";
+            else
+                throw cRuntimeError("Unexpected outgoing GeoNetworking PDU");
+            const auto chunk = packet->peekDataAsBytes();
+            const auto& bytes = chunk->getBytes();
+            std::ofstream output(fs::path(destination) / name, std::ios::binary);
+            output.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            if (!output)
+                throw cRuntimeError("Failed to capture outgoing GeoNetworking PDU");
+        }
+        emit(packetSentToLowerSignal, packet.get());
+    }
+
+  public:
+    void indicate(const char *name)
+    {
+        auto packet = new Packet(name, makeShared<BytesChunk>(readFixture(name)));
+        auto mac = packet->addTag<MacAddressInd>();
+        mac->setSrcAddress(peerAddress);
+        mac->setDestAddress(MacAddress::BROADCAST_ADDRESS);
+        send(packet, "out");
+    }
+};
+
+class VanetzaBtpPeer : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override
+    {
+        emit(packetReceivedFromLowerSignal, message);
+        delete message;
+    }
+
+  public:
+    void submit()
+    {
+        auto packet = new Packet("interactive", makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
+        auto btp = packet->addTag<BtpReq>();
+        btp->setInteractive(true);
+        btp->setDestinationPort(4001);
+        btp->setSourcePort(4321);
+        packet->addTag<GeoNetworkingReq>()->setLifetime(SimTime(1));
+        send(packet, "out");
+    }
+};
+
+Define_Module(VanetzaBoundary);
+Define_Module(VanetzaBtpPeer);
+
+static Action receiveAt(double time, const char *name)
+{
+    return action().at(time).run<VanetzaBoundary>("boundary", [=](VanetzaBoundary& boundary) { boundary.indicate(name); });
+}
+
+Define_ProtocolTest(vanetza_interoperability)
+{
+    const auto onWire = on("boundary").signal("packetSentToLower");
+    return ProtocolTest("vanetza_interoperability")
+        .act(action().at(0.001).run<VanetzaBoundary>("boundary", [](VanetzaBoundary& boundary) {
+            const auto bytes = readFixture("peer-cam-vlf.uper");
+            const auto vehicle = its::Cam::decode(bytes);
+            if (!vehicle.lowFrequency || !vehicle.veryLowFrequency || vehicle.encode() != bytes)
+                throw cRuntimeError("INET disagrees with the Vanetza vehicle CAM extension vector");
+            boundary.emit(cComponent::registerSignal("localChannelBusyRatio"), 0.6);
+        }))
+        .act(receiveAt(0.02, "peer-btp-a.bin"))
+        .once(on("transport").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+            const auto btp = c.event.packet->getTag<BtpInd>();
+            return btp->getInteractive() && btp->getSourcePort() == 4321 && btp->getDestinationPort() == 4001 &&
+                c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>{1, 2, 3};
+        }).within(0.01))
+        .act(receiveAt(0.03, "peer-cam.bin"))
+        .once(on("cam").signal("camReceived").assertEvent([](const MatchContext& c) {
+            const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            return c.event.packet->getTag<BtpInd>()->getDestinationPortInfo() == 0x1234 &&
+                cam.stationId == 0x01020304 && cam.position.latitude == 413900000 && cam.position.longitude == 21700000;
+        }).within(0.01))
+        .act(action().at(0.035).run<GeoNetworking>("router", [](GeoNetworking& router) {
+            const auto report = router.findCongestionReport(peerAddress);
+            if (!report || report->localBusyRatio != 153 || report->oneHopBusyRatio != 0 || report->eirpDbm != 1)
+                throw cRuntimeError("Vanetza SHB DCC-MCO fields differ");
+        }))
+        .act(receiveAt(0.04, "peer-denm.bin"))
+        .once(on("denm").signal("denmReceived").assertEvent([](const MatchContext& c) {
+            const auto denm = its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
+            return c.event.packet->getTag<BtpInd>()->getDestinationPortInfo() == 0x4567 &&
+                gn->getGeoBroadcast() && gn->getDestination().radius == 100 &&
+                denm.actionId.stationId == 0x01020304 && denm.actionId.sequenceNumber == 17 &&
+                denm.eventPosition.latitude == 413900000 && denm.eventPosition.longitude == 21700000;
+        }).within(0.01))
+        .act(action().at(0.2).run<VanetzaBtpPeer>("transport", [](VanetzaBtpPeer& peer) { peer.submit(); }))
+        .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), "interactive");
+        }).within(0.01))
+        .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), "DENM");
+        }).within(0.22))
+        .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), "CAM");
+        }).within(0.25));
+}
+
+} // namespace inet::protocoltest
+
+%file: VanetzaInteroperability.ned
+@namespace(inet::protocoltest);
+
+import inet.applications.its.CamService;
+import inet.applications.its.DenmEventSource;
+import inet.applications.its.DenmService;
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.linklayer.ieee80211.ItsG5Interface;
+import inet.mobility.static.StationaryMobility;
+import inet.networklayer.common.InterfaceTable;
+import inet.networklayer.geonetworking.GeoNetworking;
+import inet.networklayer.geonetworking.ItsPosition;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.transportlayer.btp.Btp;
+
+simple VanetzaBoundary
+{
+    gates:
+        input in;
+        output out;
+}
+
+simple VanetzaBtpPeer
+{
+    gates:
+        input in;
+        output out;
+}
+
+network VanetzaInteroperabilityNetwork
+{
+    parameters:
+        @networkNode;
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 41.39deg;
+            sceneLongitude = 2.17deg;
+        }
+        radioMedium: Ieee80211ScalarRadioMedium;
+        mobility: StationaryMobility;
+        interfaceTable: InterfaceTable;
+        wlan: ItsG5Interface {
+            interfaceTableModule = "^.interfaceTable";
+            radio.antenna.mobilityModule = "^.^.^.mobility";
+        }
+        position: ItsPosition {
+            mobilityModule = "^.mobility";
+            coordinateSystemModule = "^.coordinateSystem";
+            epochMilliseconds = 710000001234;
+        }
+        tester: ProtocolTester;
+        boundary: VanetzaBoundary;
+        router: GeoNetworking {
+            positionModule = "^.position";
+            interfaceModule = "^.wlan";
+            radioModule = "^.wlan.radio";
+            localBusyRatioModule = "^.boundary";
+            stationType = 15;
+            mobile = false;
+        }
+        btp: Btp { localPorts = [2001, 2002, 4001]; }
+        cam: CamService {
+            stationId = 84281096;
+            roadsideUnit = true;
+            positionModule = "^.position";
+            radioModule = "^.wlan.radio";
+        }
+        denm: DenmService {
+            stationId = 84281096;
+            roadsideUnit = true;
+            positionModule = "^.position";
+        }
+        eventSource: DenmEventSource { denmModule = "^.denm"; }
+        transport: VanetzaBtpPeer;
+    connections allowunconnected:
+        boundary.out --> router.lowerLayerIn;
+        boundary.in <-- router.lowerLayerOut;
+        router.upperLayerOut --> btp.lowerLayerIn;
+        router.upperLayerIn <-- btp.lowerLayerOut;
+        cam.lowerLayerOut --> btp.upperLayerIn++;
+        cam.lowerLayerIn <-- btp.upperLayerOut++;
+        denm.lowerLayerOut --> btp.upperLayerIn++;
+        denm.lowerLayerIn <-- btp.upperLayerOut++;
+        transport.out --> btp.upperLayerIn++;
+        transport.in <-- btp.upperLayerOut++;
+}
+
+%inifile: test.ini
+[General]
+network = VanetzaInteroperabilityNetwork
+sim-time-limit = 0.8s
+*.tester.testName = "vanetza_interoperability"
+*.mobility.subjectModule = ""
+*.mobility.initFromDisplayString = false
+*.mobility.initialX = 0m
+*.mobility.initialY = 0m
+*.mobility.initialZ = 25m
+*.wlan.address = "02-00-00-00-00-02"
+*.wlan.radio.transmitter.power = 1.26mW
+*.wlan.dccEnabled = false
+*.router.beaconEnabled = false
+*.router.congestionEnabled = true
+*.eventSource.triggerTime = 0.4s
+*.eventSource.latitude = 41.39deg
+*.eventSource.longitude = 2.17deg
+*.eventSource.radius = 100m
+*.eventSource.validity = 30s
+*.eventSource.repetitionDuration = 0s
+
+%contains: stdout
+PROTOCOLTEST vanetza_interoperability: PASS
+
+%not-contains: stdout
+PROTOCOLTEST vanetza_interoperability: FAIL
