@@ -27,8 +27,7 @@ set -e
 
 # the packages of the jobs; a change of the list changes the key
 PACKAGES="git wget curl ca-certificates make ccache clang lld gdb bison flex perl doxygen graphviz libxml2-dev zlib1g-dev
-libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libz3-dev libopenscenegraph-dev python3 python3-venv jq
-sumo=1.25.0+dfsg1-1build2"
+libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libz3-dev libopenscenegraph-dev python3 python3-venv jq"
 
 apt_install() {  # apt options: installs the packages, and the coverage packages when COVERAGE is true
   # shellcheck disable=SC2086
@@ -39,6 +38,8 @@ apt_install() {  # apt options: installs the packages, and the coverage packages
     sudo apt-get "$@" install -y --no-install-recommends "libclang-rt-$llvm_version-dev" "llvm-$llvm_version" || return 1
   fi
 }
+
+PACKAGES+=" sumo=1.25.0+dfsg1-1build2"
 
 snapshot=(-o "Dir::State::Lists=$SNAPSHOT/lists" -o "Dir::Cache::Archives=$SNAPSHOT/archives")
 
