@@ -7,6 +7,7 @@
 
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/visualizer/base/VisualizerBase.h"
+#include "inet/visualizer/base/sumo/SumoTrafficLightVisualization.h"
 
 namespace inet {
 
@@ -17,11 +18,7 @@ namespace visualizer {
 class INET_API SumoTrafficLightCanvasVisualizer : public VisualizerBase
 {
   protected:
-    struct Movement {
-        std::string controller;
-        std::string incomingLane;
-        std::string outgoingLane;
-        int signalIndex;
+    struct Movement : SumoTrafficLightMovement {
         cLineFigure *figure;
     };
 
