@@ -1,0 +1,272 @@
+%description:
+Check a stationary-vehicle action over BTP-B and circular GeoBroadcast.
+Observe repetition, update, both forms of cancellation and event expiry.
+Check that a cancellation received before the active event is discarded.
+Check timestamp freshness and validity after updates and cancellation.
+
+%extraargs: -r 0..8
+
+%file: DenmDissemination.cc
+#include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/DenmService.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+constexpr int64_t epoch = 710000001234;
+constexpr its::DenmActionId actionId = {0x01020304, 0};
+
+static DenmService::Event event(int version = 0)
+{
+    DenmService::Event result;
+    result.position.latitude = 420000000;
+    result.position.longitude = -79981868 + version;
+    result.position.altitude = 0;
+    result.approachingPath = {{-410, 17 + version, 0}};
+    result.area.latitude = 420000000;
+    result.area.longitude = -79981868;
+    result.area.radius = 37;
+    result.repetitionInterval = SimTime(0.06);
+    result.repetitionDuration = SimTime(2);
+    result.validityDuration = 1;
+    return result;
+}
+
+class ItsFacilitiesTestTransport : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override { delete message; }
+
+  public:
+    void replay(bool cancellation = false, int detectionOffset = 60, int referenceOffset = 60)
+    {
+        const auto initial = event();
+        its::Denm denm;
+        denm.actionId = actionId;
+        denm.detectionTime = epoch + detectionOffset;
+        denm.referenceTime = epoch + referenceOffset;
+        denm.cancellation = cancellation;
+        denm.eventPosition = initial.position;
+        denm.validityDuration = initial.validityDuration;
+        if (!cancellation)
+            denm.approachingPath = initial.approachingPath;
+        auto packet = new Packet(cancellation ? "unseenCancellationDENM" : "olderActiveDENM", makeShared<BytesChunk>(denm.encode()));
+        packet->addTag<BtpReq>()->setDestinationPort(its::Denm::port);
+        auto request = packet->addTag<GeoNetworkingReq>();
+        request->setGeoBroadcast(true);
+        request->setDestination(initial.area);
+        request->setLifetime(SimTime(0.5));
+        send(packet, "out");
+    }
+};
+
+Define_Module(ItsFacilitiesTestTransport);
+
+static Action enableBeacon(double time, const char *path)
+{
+    return action().at(time).run<GeoNetworking>(path, [](GeoNetworking& router) {
+        router.par("beaconEnabled").setBoolValue(true);
+    });
+}
+
+static auto checkMessage(int referenceOffset, int version, bool cancelled, int detectionOffset = -1)
+{
+    return [=](const MatchContext& c) {
+        const auto decoded = its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes());
+        return decoded.actionId.stationId == actionId.stationId && decoded.actionId.sequenceNumber == actionId.sequenceNumber &&
+            decoded.detectionTime == epoch + (detectionOffset < 0 ? referenceOffset : detectionOffset) &&
+            decoded.referenceTime == epoch + referenceOffset &&
+            decoded.eventPosition.longitude == event(version).position.longitude && decoded.cancellation == cancelled &&
+            (cancelled ? decoded.approachingPath.empty() :
+                decoded.approachingPath.size() == 1 && decoded.approachingPath.front().longitude == 17 + version);
+    };
+}
+
+Define_ProtocolTest(denm_dissemination)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto submitted = on("first.denm").signal("denmSubmitted");
+    const auto received = on("last.denm").signal("denmReceived");
+    ProtocolTest test("denm_dissemination");
+    test.act(action().at(0).run<cModule>("first.denm", [](cModule&) {
+        const auto bytes = bytesFromHex("020101020304c100810182000894a9e9881a452a7a6209b4e5085e06c94efa0064032384190646000f078e5e020009fe65800418ce00");
+        const auto message = its::Denm::decode(bytes);
+        if (message.actionId.sequenceNumber != 17 || message.detectionTime != epoch || message.referenceTime != epoch + 100 ||
+            message.eventPosition.latitude != 413900000 || message.approachingPath.at(0).latitude != -410 || message.encode() != bytes)
+            throw cRuntimeError("INET DENM disagrees with the ETSI schema vector");
+        const auto cancellationBytes = bytesFromHex("0201010203040900810182000894a9e9881a452a7a620cd272842f0364a77d00320191c20c8323000783c0");
+        const auto cancellation = its::Denm::decode(cancellationBytes);
+        if (!cancellation.cancellation || cancellation.actionId.sequenceNumber != 17 ||
+            cancellation.detectionTime != epoch || cancellation.referenceTime != epoch + 200 ||
+            !cancellation.approachingPath.empty() || cancellation.encode() != cancellationBytes)
+            throw cRuntimeError("INET DENM disagrees with the ETSI cancellation vector");
+    })).meanwhile(never(on("relay.denm").signal("denmReceived").within(1.13)))
+        .act(enableBeacon(0.002, "first.router"))
+        .act(enableBeacon(0.007, "relay.router"))
+        .act(enableBeacon(0.012, "inside.router"))
+        .act(enableBeacon(0.017, "last.router"));
+    if (run == 3)
+        return test.act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+            transport.replay(true, 190, 190);
+        })).meanwhile(never(EventPattern(received).within(0.02)))
+            .once(on("last.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                return !strcmp(c.event.packet->getName(), "unseenCancellationDENM");
+            }).within(0.02))
+            .act(action().at(0.240).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+                transport.replay();
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).within(0.02));
+    if (run == 4 || run == 6) {
+        test.act(action().at(0.060).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+            transport.replay();
+        })).once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).within(0.02));
+        if (run == 4)
+            return test.act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+                transport.replay(true);
+            }))
+                .once(EventPattern(received).assertEvent(checkMessage(60, 0, true)).within(0.02))
+                .act(action().at(0.230).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+                    transport.replay(true);
+                }))
+                .meanwhile(never(EventPattern(received).within(0.02)));
+        return test.act(action().at(0.150).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+            transport.replay(false, 150, 150);
+        }))
+            .once(EventPattern(received).assertEvent(checkMessage(150, 0, false)).within(0.02))
+            .act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+                transport.replay(false, 60, 190);
+            }))
+            .meanwhile(never(EventPattern(received).within(0.02)))
+            .act(action().at(0.220).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+                transport.replay(true, 150, 150);
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(150, 0, true)).within(0.02));
+    }
+    if (run == 5)
+        return test.act(action().at(0.060).run<DenmService>("first.denm", [](DenmService& service) {
+            service.trigger(event());
+        }))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).within(0.02))
+            .act(action().at(0.900).run<DenmService>("first.denm", [](DenmService& service) {
+                service.update(actionId, event(1));
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(900, 1, false)).within(0.02))
+            .meanwhile(never(on("last.denm").signal("denmExpired").within(0.98)))
+            .once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(1.900);
+            }).within(1.02));
+    if (run == 7)
+        return test.act(action().at(0.060).run<DenmService>("first.denm", [](DenmService& service) {
+            service.trigger(event());
+        }))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).within(0.02))
+            .act(action().at(0.900).run<DenmService>("first.denm", [](DenmService& service) {
+                service.cancel(actionId);
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(900, 0, true)).within(0.02))
+            .meanwhile(never(on("last.denm").signal("denmExpired").within(0.98)))
+            .once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(1.900);
+            }).within(1.02));
+    if (run == 8)
+        return test.act(action().at(0.060).run<DenmService>("first.denm", [](DenmService& service) {
+            const auto id = service.trigger(event());
+            bool updateRejected = false;
+            try {
+                service.update(id, event(1));
+            }
+            catch (const cRuntimeError&) {
+                updateRejected = true;
+            }
+            if (!updateRejected)
+                throw cRuntimeError("A DENM update with unchanged reference time was accepted");
+            service.cancel(id);
+        }))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).within(0.02))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, true)).within(0.05));
+    test.act(action().at(0.060).run<DenmService>("first.denm", [](DenmService& service) {
+            service.trigger(event());
+        }))
+        .once(EventPattern(received).assertEvent(checkMessage(60, 0, false))
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->getTag<BtpInd>()->getDestinationPort() == 2002 &&
+                    c.event.packet->getTag<GeoNetworkingInd>()->getGeoBroadcast();
+            }).within(0.02))
+        .once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false)).within(0.06));
+    if (run == 2)
+        return test.once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
+                    return c.event.time == SimTime(1.06);
+                }).within(0.945))
+            .meanwhile(never(EventPattern(submitted).within(0.07)));
+    test.act(action().at(0.150).run<DenmService>("first.denm", [](DenmService& service) {
+        service.update(actionId, event(1));
+    })).once(EventPattern(received).assertEvent(checkMessage(150, 1, false)).within(0.02))
+        .act(action().at(0.190).run<DenmService>("first.denm", [=](DenmService& service) {
+            service.cancel(actionId, SimTime(run == 1 ? 0.04 : 0), SimTime(run == 1 ? 0.10 : 0));
+        }))
+        .once(EventPattern(received).assertEvent(checkMessage(190, 1, true)).within(0.02))
+        .meanwhile(never(EventPattern(received).within(0.16)));
+    if (run == 1)
+        test.once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true)).within(0.045))
+            .once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true)).within(0.045));
+    return test.meanwhile(never(EventPattern(submitted).within(0.12)))
+        .act(action().at(0.300).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+            transport.replay();
+        }));
+}
+
+} // namespace inet::protocoltest
+
+%file: DenmDissemination.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.ItsDenmTestStation;
+
+network DenmDisseminationNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        first: ItsDenmTestStation { stationId = 16909060; }
+        relay: ItsDenmTestStation { stationId = 2; }
+        inside: ItsDenmTestStation { stationId = 3; }
+        last: ItsDenmTestStation { stationId = 4; }
+}
+
+%inifile: test.ini
+[General]
+network = DenmDisseminationNetwork
+sim-time-limit = 2s
+seed-set = 0
+repeat = 9
+*.tester.testName = "denm_dissemination"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.first.mobility.initialX = 0m
+*.relay.mobility.initialX = 60m
+*.inside.mobility.initialX = 120m
+*.last.mobility.initialX = 180m
+**.position.epochMilliseconds = 710000001234
+**.cam.generationEnabled = false
+**.wlan.dccEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+**.router.beaconEnabled = false
+**.router.beaconInterval = 2s
+**.router.beaconJitter = 0s
+
+%contains: stdout
+PROTOCOLTEST denm_dissemination: PASS
+
+%not-contains: stdout
+PROTOCOLTEST denm_dissemination: FAIL

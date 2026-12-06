@@ -32,6 +32,7 @@ class INET_API ItsPosition : public SimpleModule
 
   public:
     int64_t getTimestamp() const;
+    simtime_t toSimulationTime(int64_t timestamp) const;
     ItsPositionSample sample() const;
     Coord toScene(const GeoCoord& position) const;
 };

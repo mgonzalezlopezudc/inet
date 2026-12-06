@@ -112,6 +112,14 @@ messages["CAM-vehicle"] = {
         },
     },
 }
+messages["DENM-cancellation"] = {
+    "header": messages["DENM"]["header"],
+    "denm": {"management": {
+        **messages["DENM"]["denm"]["management"],
+        "referenceTime": its_time + 200,
+        "termination": "isCancellation",
+    }},
+}
 result = {
     "encoder": f"asn1tools {asn1tools.__version__}",
     "schemaSha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in schemas},

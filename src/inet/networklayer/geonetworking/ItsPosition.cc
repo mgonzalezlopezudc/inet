@@ -31,6 +31,12 @@ int64_t ItsPosition::getTimestamp() const
     return epochMilliseconds + simTime().inUnit(SIMTIME_MS);
 }
 
+simtime_t ItsPosition::toSimulationTime(int64_t timestamp) const
+{
+    Enter_Method_Silent();
+    return SimTime(timestamp - epochMilliseconds, SIMTIME_MS);
+}
+
 ItsPositionSample ItsPosition::sample() const
 {
     Enter_Method_Silent();

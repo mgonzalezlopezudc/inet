@@ -1,0 +1,3 @@
+Stationary-vehicle event dissemination
+
+The ITS DENM service disseminates stationary-vehicle events over circular GeoBroadcast and models event updates, repetition, cancellation, and expiry.
