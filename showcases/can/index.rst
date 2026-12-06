@@ -10,3 +10,7 @@ CAN XL) and ISO-TP (ISO 15765-2) models in the INET Framework:
    arbitration/doc/index
    errorconfinement/doc/index
    isotp/doc/index
+   coexistence/doc/index
+   filtering/doc/index
+   bitstuffing/doc/index
+   rtroneshot/doc/index
