@@ -35,6 +35,12 @@ The network ``CanIsoTpShowcase`` connects three ``CanNode`` modules to a shared
 - ``busSniffer``: passively records every CAN / CAN FD frame on the bus into a
   standard SocketCAN DLT 227 PCAP file via ``recordPcap = true``.
 
+.. figure:: media/topology.png
+   :align: center
+   :width: 80%
+
+   Network topology of ``CanIsoTpShowcase`` in Qtenv.
+
 .. literalinclude:: ../CanIsoTpShowcase.ned
    :language: ned
 

@@ -41,6 +41,12 @@ unrelated broadcast frames before upper-layer dispatch. All PHYs use
 ``stuffingMode = "exact"`` to compute exact bit-stuffed frame durations per
 ISO 11898-1:2024.
 
+.. figure:: media/topology.png
+   :align: center
+   :width: 85%
+
+   Network topology of ``CanArbitrationShowcase`` in Qtenv.
+
 .. literalinclude:: ../CanArbitrationShowcase.ned
    :language: ned
 

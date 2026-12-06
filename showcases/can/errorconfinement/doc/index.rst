@@ -41,6 +41,12 @@ a 500 kbps ``CanBus``:
 - ``observerEcu``: receives all valid frames and records its own ``REC``
   evolution alongside ``faultyEcu``'s ``TEC`` and ``canErrorState`` vectors.
 
+.. figure:: media/topology.png
+   :align: center
+   :width: 80%
+
+   Network topology of ``CanErrorConfinementShowcase`` in Qtenv.
+
 .. literalinclude:: ../CanErrorConfinementShowcase.ned
    :language: ned
 
