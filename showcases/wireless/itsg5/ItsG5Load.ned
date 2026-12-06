@@ -14,6 +14,7 @@ module ItsG5LoadStation
 {
     parameters:
         @networkNode;
+        @display("i=misc/car2;is=s");
     submodules:
         mobility: StationaryMobility;
         interfaceTable: InterfaceTable;
@@ -32,8 +33,16 @@ module ItsG5LoadStation
 
 network ItsG5Load
 {
+    parameters:
+        @display("bgb=94,140,#f4f7fa,#b8c5d0,1");
+        @figure[margin](type=rectangle; pos=-24,0; size=24,140; fillColor=#f4f7fa; lineOpacity=0);
+        @figure[submodules];
     submodules:
-        radioMedium: Ieee80211ScalarRadioMedium;
+        radioMedium: Ieee80211ScalarRadioMedium {
+            @display("p=44,46;is=s");
+        }
         sender: ItsG5LoadStation;
-        receiver: ItsG5LoadStation;
+        receiver: ItsG5LoadStation {
+            @display("i=misc/car3");
+        }
 }

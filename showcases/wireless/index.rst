@@ -16,6 +16,7 @@ General Wireless:
    power/doc/index
    coexistence/doc/index
    analogmodel/doc/index
+   itsg5/doc/index
 .. levelofdetail/doc/index
 .. scaling/doc/index
 
