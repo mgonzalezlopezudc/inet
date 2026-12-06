@@ -87,16 +87,27 @@ The SUMO route file also contains a pedestrian named ``walker``.
 The network uses SUMO
 `sidewalks, walking areas, and crossings <https://sumo.dlr.de/docs/Simulation/Pedestrians.html>`__.
 
-Pedestrian markers
-------------------
+Pedestrian markers and beacons
+------------------------------
 
 .. code-block:: sh
 
    (cd crossing && inet --debug -u Qtenv -c PedestrianMarkers)
+   (cd crossing && inet --debug -u Qtenv -c PedestrianBeacon)
+   (cd crossing && inet --debug -u Cmdenv -c PedestrianBeaconNoDelivery)
 
 In ``PedestrianMarkers``, an orange marker appears for ``walker`` at 1.1 s.
 At 20 s the marker is stopped in the waiting area. At 26.1 s it enters the
 controlled crossing, and at 44.1 s it disappears when ``walker`` arrives.
+
+In ``PedestrianBeacon``, an ad hoc Wi-Fi host follows ``walker`` in place of
+the marker. The host broadcasts one UDP beacon at 1.135 s from the 1.1 s
+pose. A fixed roadside unit on channel 1 receives it before the next SUMO
+tick at 1.2 s. In ``PedestrianBeaconNoDelivery``, the roadside unit listens
+on channel 6. The pedestrian still transmits, and the roadside unit
+receives no beacon. The pedestrian, vehicle, and signal traces are the
+same in the three configurations. To use the in-process backend, append
+``'--*.sumoManager.backend="embedded"'`` with ``SumoEmbedded`` enabled.
 
 Signal advisory
 ---------------

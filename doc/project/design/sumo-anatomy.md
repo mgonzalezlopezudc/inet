@@ -2,7 +2,9 @@
 
 > **Kind:** design · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [node anatomy](node-anatomy.md), [SUMO mobility in the user guide](../../src/users-guide/ch-mobility.rst)
 
-Eclipse SUMO simulates the road traffic. INET simulates wireless communication for the vehicles that the scenario equips with radios. INET reads the traffic state in snapshots, each describing a single simulation time. In an equipped vehicle, `SumoMobility` takes the car's pose, meaning its position and orientation, from the snapshot and exposes it to the antenna. INET applications can also request speed, route, or signal phase changes. [Model architecture](sumo-model-architecture.md)
+Eclipse SUMO simulates the road traffic. INET simulates wireless communication for the vehicles and pedestrians that the scenario equips with radios. INET reads the traffic state in snapshots, each describing a single simulation time. `SumoMobility` exposes the sampled vehicle position and orientation to the antenna. `SumoPedestrianMobility` does the same for an on-foot person. INET applications can also request vehicle speed, vehicle route, or signal phase changes. [Model architecture](sumo-model-architecture.md)
+
+In the crossing showcase, `walker` can appear as an unbound canvas marker or as a dynamically created Wi-Fi host. The pedestrian host sends one UDP beacon to a fixed roadside receiver. SUMO still determines when `walker` stops, crosses, and arrives. [Crossing showcase](../../../showcases/mobility/sumo/doc/index.rst)
 
 ## A car passing a roadside unit
 

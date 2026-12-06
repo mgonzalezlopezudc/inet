@@ -5,6 +5,24 @@ and event logs in the supplied directory, then compares selected traffic
 and packet records and checks expected diagnostics. It also generates a
 small SUMO grid with pedestrian crossings. [check-followup-showcases.py](check-followup-showcases.py)
 
+## Pedestrian crossing
+
+For each backend the checker compares all 430 samples of `walker` to a
+standalone SUMO FCD export at seed 42. A snapshot at time `t` corresponds
+to the FCD timestamp `t - 0.1 s` in this fixture. Person departure and
+arrival come from the simulation API. The checker expects them at 1.1 s
+and 44.1 s. The observation-off control preserves the vehicle and signal
+records. A separate short run checks that a stationary on-foot stop
+supplies poses and waiting to board a bus supplies only the departure event.
+
+`PedestrianMarkers` gives the same traffic trace as the observation-on
+control. In both `PedestrianBeacon` variants, one host is created at 1.1 s,
+sends one Wi-Fi beacon during the 1.1 s traffic interval, and is removed
+at 44.1 s. The roadside UDP sink receives exactly one beacon on channel 1
+and none in the channel 6 control. All three configurations preserve the
+same SUMO records. Use Qtenv to inspect the marker and its replacement
+by the host. [Crossing configurations](../../../showcases/mobility/sumo/crossing/omnetpp.ini)
+
 ## Sampled radio positions
 
 The script moves the first broadcast in the basic showcase to 200 ms, the

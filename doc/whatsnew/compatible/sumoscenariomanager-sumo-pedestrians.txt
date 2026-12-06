@@ -1,0 +1,3 @@
+SUMO pedestrians can appear as markers or carry INET hosts
+
+Enable observePedestrians to publish walking and on-foot stop poses alongside vehicle and signal state. An INET scenario can draw unequipped pedestrians, bind a predefined host to a person, or create hosts for selected pedestrian samples. The crossing showcase includes a Wi-Fi beacon from an equipped pedestrian to a roadside unit.

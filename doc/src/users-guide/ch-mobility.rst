@@ -117,14 +117,32 @@ yaw, and maximum speed bound in the scenario configuration. The mobility
 holds the latest sample between steps and stays at the last pose with zero
 velocity and acceleration after the vehicle arrives.
 
-When a scenario uses :ned:`SumoNodeManager`, it equips each sampled vehicle
-by default. Set ``vehicleIds`` or ``vehicleTypeIds`` to space-separated lists
+When a scenario sets ``hostType`` on :ned:`SumoNodeManager`, it equips each
+sampled vehicle by default. Set ``vehicleIds`` or ``vehicleTypeIds`` to space-separated lists
 to restrict selection. A car must match both lists when both are set.
 ``equipmentRate`` selects a fraction of the eligible IDs using
 ``equipmentSeed``. The rate is a per-vehicle probability, and an eligible
 car's selection is fixed for its trip. Cars without an INET host remain in
 SUMO traffic. In the crossing advisory, a rate of 0.5 with equipment seed 42
 gives ``northCar`` a radio while ``eastCar`` remains background traffic.
+
+Enable ``observePedestrians`` on :ned:`SumoScenarioManager` to sample poses
+during walks and on-foot stops. Person departure and arrival events cover
+the whole trip. Waiting to board and riding yield no pedestrian pose.
+Set ``displayPedestrianMarkers`` on :ned:`SumoTrafficCanvasVisualizer` to
+show sampled pedestrians without INET mobility bindings.
+
+To equip a predefined host, select :ned:`SumoPedestrianMobility` and set
+``personId``, ``sumoManagerModule``, and a finite ``maxSpeed``. Its antenna
+uses the sampled XY on the ground plane. The host uses its configured
+initial pose until the first sample, and holds its last pose with zero
+velocity during gaps. To create hosts dynamically, set ``pedestrianHostType``
+on the node manager. The host type supplies settable ``personId`` and
+``sumoManagerModule`` parameters and a :ned:`SumoPedestrianMobility` submodule
+named ``mobility``. Set ``pedestrianIds`` to restrict the selection, or leave
+it empty to equip all usable samples that lack a predefined binding.
+Dynamic hosts are removed when their samples disappear and recreated if
+samples return. A pedestrian-only node manager can leave ``hostType`` empty.
 
 On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
 edge, lane and next controlled movement. Enable ``observeTrafficLightTiming``

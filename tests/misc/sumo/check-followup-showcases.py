@@ -14,7 +14,7 @@ EVENT_TIME = re.compile(r"^E # \d+ t (\S+)")
 SUMO_RECORD = re.compile(r"^- (?:\[DETAIL\]|DETAIL:)\s+SUMO (.*)$")
 PACKET_RECORD = re.compile(
     r"^- (?:\[INFO\]|INFO:)\s+(Transmission (?:started|ended)|Reception (?:started|ended)|Received packet):"
-    r".*?\b((?:sumo-broadcast|building-broadcast|hazard-warning|signal-advisory)-\d+)\b"
+    r".*?\b((?:sumo-broadcast|building-broadcast|hazard-warning|signal-advisory|pedestrian-beacon)-\d+)\b"
 )
 
 
@@ -225,6 +225,7 @@ def check_pedestrian_crossing(run, root, output):
     config.write(config_path, encoding="utf-8", xml_declaration=True)
 
     first, last = Decimal("1.1"), Decimal("44.1")
+    send_time, next_tick = Decimal("1.135"), Decimal("1.2")
     first_samples = None
     observe = "--*.sumoManager.observePedestrians=true"
     fake_gui = "--cmdenv-fake-gui=true"
@@ -264,8 +265,23 @@ def check_pedestrian_crossing(run, root, output):
         markers = run(directory, f"pedestrian-markers-{backend}", "PedestrianMarkers", backend, (fake_gui,))
         traffic = pedestrian_crossing_traffic(markers)
         require(traffic == pedestrian_crossing_traffic(on), f"{backend}: pedestrian markers changed the traffic trace")
-        print(f"{backend}: 430 pedestrian samples matched SUMO and marker display preserved traffic")
-
+        for config_name in ("PedestrianBeacon", "PedestrianBeaconNoDelivery"):
+            beacon = run(directory, f"{config_name}-{backend}", config_name, backend)
+            require(pedestrian_crossing_traffic(beacon) == traffic, f"{backend}/{config_name}: wireless changed traffic")
+            creations = [record for record in beacon if record[1:5] == ("traffic", "person", "created", "host")]
+            removals = [record for record in beacon if record[1:5] == ("traffic", "person", "removed", "host")]
+            require(len(creations) == 1 and creations[0][0] == first and creations[0][5] == "walker" and
+                    removals == [(last, "traffic", "person", "removed", "host", "walker")],
+                    f"{backend}/{config_name}: unexpected pedestrian host lifetime")
+            sent = [record[0] for record in beacon if record[1:] == ("Transmission started", "pedestrian-beacon-0")]
+            received = [record[0] for record in beacon if record[1:] == ("Received packet", "pedestrian-beacon-0")]
+            require(len(sent) == 1 and send_time <= sent[0] < next_tick, f"{backend}/{config_name}: expected one beacon transmission")
+            if config_name == "PedestrianBeacon":
+                require(len(received) == 1 and sent[0] < received[0] < next_tick,
+                        f"{backend}: expected one beacon delivery before the next traffic tick")
+            else:
+                require(not received, f"{backend}: beacon received on the wrong channel")
+        print(f"{backend}: 430 pedestrian samples matched SUMO and only the matched-channel beacon was delivered")
 
 
 def check_signal_advisory(run, root, output):
