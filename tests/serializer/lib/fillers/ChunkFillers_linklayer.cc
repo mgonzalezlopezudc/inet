@@ -14,6 +14,9 @@
 #include "inet/linklayer/acking/AckingMacHeader_m.h"
 #include "inet/linklayer/bmac/BMacHeader_m.h"
 #include "inet/linklayer/csmaca/CsmaCaMacHeader_m.h"
+#ifdef INET_WITH_FLEXRAY
+#include "inet/linklayer/flexray/FlexRayHeader_m.h"
+#endif
 #include "inet/linklayer/ieee802154/Ieee802154MacHeader_m.h"
 #include "inet/linklayer/shortcut/ShortcutMacHeader_m.h"
 #include "inet/linklayer/xmac/XMacHeader_m.h"
@@ -22,6 +25,27 @@ namespace inet {
 
 void addFillers_linklayer(std::vector<ChunkFiller>& fillers)
 {
+#ifdef INET_WITH_FLEXRAY
+    fillers.push_back({"inet::flexray::FlexRayHeader", "", [](Chunk *c) {
+        auto header = check_and_cast<flexray::FlexRayHeader *>(c);
+        FillValues values;
+        header->setReserved(true);
+        header->setPayloadPreamble(true);
+        header->setNonNull(true);
+        header->setSync(true);
+        header->setStartup(true);
+        header->setFrameId(values.u16() & 0x7FF);
+        header->setPayloadWords(values.u8() & 0x7F);
+        header->setHeaderCrc(values.u16() & 0x7FF);
+        header->setCycleCount(values.u8() & 0x3F);
+    }});
+    fillers.push_back({"inet::flexray::FlexRayTrailer", "", [](Chunk *c) {
+        auto trailer = check_and_cast<flexray::FlexRayTrailer *>(c);
+        FillValues values;
+        trailer->setFrameCrc(values.u32() & 0xFFFFFF);
+    }});
+#endif
+
     // AckingMacHeader: self-padding -- it writes its own length as the first byte,
     // then pads to it (see AckingMacHeaderSerializer), so the .msg leaves chunkLength
     // unset and it must be given explicitly; any value from the 23-byte fixed part

@@ -423,6 +423,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "FlexRay"
+        name = "FlexRay"
+        description = "FlexRay digital frame format and channel CRCs."
+        initiallyEnabled = "true"
+        requires = ""
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "inet.linklayer.flexray"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_FLEXRAY"
+        linkerFlags = ""
+        />
+    <feature
         id = "GeneralShowcases"
         name = "General showcases"
         description = "Showcases that demonstrate features which are independent of any specific

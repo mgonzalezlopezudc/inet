@@ -1,0 +1,75 @@
+%description:
+Check PS10 chapter 4 framing against the five PCTS10 §2.7.5 cycle 8
+vectors. The supplied 0x123 and 0x321 CRCs are intentionally incorrect.
+They remain in the serialized header and contribute to the frame CRC.
+
+%includes:
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/flexray/FlexRayFrameSerializer.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+%activity:
+struct Vector {
+    int id;
+    int words;
+    int headerCrc;
+    bool preamble;
+    std::vector<uint8_t> header;
+    std::vector<uint8_t> payload;
+    uint32_t crcA;
+    uint32_t crcB;
+};
+const Vector vectors[] = {
+    {2, 1, 0x026, false, {0x18, 0x02, 0x02, 0x09, 0x88}, {0, 0}, 0xF339C1, 0xD5B910},
+    {10, 1, 0x123, true, {0x60, 0x0A, 0x02, 0x48, 0xC8}, {1, 2}, 0x646D70, 0x42EDA1},
+    {86, 3, 0x321, false, {0x20, 0x56, 0x06, 0xC8, 0x48}, {16, 32, 48, 64, 80, 96}, 0x474380, 0xE6D9BE},
+    {46, 3, 0x321, false, {0x20, 0x2E, 0x06, 0xC8, 0x48}, {16, 32, 48, 64, 80, 96}, 0x96C9D1, 0x3753EF},
+    {26, 3, 0x321, false, {0x20, 0x1A, 0x06, 0xC8, 0x48}, {16, 32, 48, 64, 80, 96}, 0xB072EB, 0x11E8D5},
+};
+for (const auto& vector : vectors) {
+    auto header = makeShared<FlexRayHeader>();
+    header->setFrameId(vector.id);
+    header->setCycleCount(8);
+    header->setPayloadWords(vector.words);
+    header->setHeaderCrc(vector.headerCrc);
+    header->setPayloadPreamble(vector.preamble);
+    header->setNonNull(vector.id != 2);
+    header->setStartup(vector.id == 2);
+    header->setSync(vector.id == 2);
+    Packet packet("frame", header);
+    if (packet.peekAllAsBytes()->getBytes() != vector.header)
+        throw cRuntimeError("Wrong header bytes for frame %d", vector.id);
+    auto expected = vector.header;
+    expected.insert(expected.end(), vector.payload.begin(), vector.payload.end());
+    packet.insertAtBack(makeShared<BytesChunk>(vector.payload));
+    if (computeFlexRayFrameCrc(expected, FlexRayChannel::A) != vector.crcA ||
+        computeFlexRayFrameCrc(expected, FlexRayChannel::B) != vector.crcB)
+        throw cRuntimeError("Wrong frame CRC for frame %d", vector.id);
+    auto trailer = makeShared<FlexRayTrailer>();
+    trailer->setFrameCrc(vector.crcA);
+    packet.insertAtBack(trailer);
+    expected.push_back(vector.crcA >> 16);
+    expected.push_back(vector.crcA >> 8);
+    expected.push_back(vector.crcA);
+    if (packet.peekAllAsBytes()->getBytes() != expected)
+        throw cRuntimeError("Wrong trailer bytes for frame %d", vector.id);
+    Packet decoded("wire", makeShared<BytesChunk>(expected));
+    if (decoded.peekAtFront<FlexRayHeader>()->getPayloadWords() * 2 != vector.payload.size() ||
+        decoded.peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() != vector.crcA)
+        throw cRuntimeError("Wrong decoded length or CRC for frame %d", vector.id);
+    expected.front() |= 0x80;
+    Packet reserved("reserved", makeShared<BytesChunk>(expected));
+    auto received = reserved.peekAtFront<FlexRayHeader>();
+    if (!received->getReserved() || received->getHeaderCrc() != vector.headerCrc)
+        throw cRuntimeError("Wrong decoded header for frame %d", vector.id);
+    // Long division of (0x01A << 20) XOR (0xC0101 << 11) by 0xB85 yields 0x026.
+    if (vector.id == 2 && computeFlexRayHeaderCrc(*received) != 0x026)
+        throw cRuntimeError("Wrong header CRC for startup frame");
+}
+EV_INFO << "Five PCTS10 wire vectors verified on both channels\n";
+
+%contains: stdout
+Five PCTS10 wire vectors verified on both channels
