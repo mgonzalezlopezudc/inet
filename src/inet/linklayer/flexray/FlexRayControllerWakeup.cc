@@ -172,6 +172,8 @@ void FlexRayController::finishWakeup(FlexRayWakeupStatus result)
 
 void FlexRayController::notifyHostStatus(FlexRayHostStatus status, int channel, int result)
 {
+    if (!gate("hostOut")->isPathOK())
+        return;
     auto message = new Message("flexRayStatus");
     auto indication = message->addTag<FlexRayStatusInd>();
     indication->setStatus(status);

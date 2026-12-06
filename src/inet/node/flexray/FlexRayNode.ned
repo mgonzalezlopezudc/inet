@@ -47,7 +47,7 @@ module FlexRayNode extends NodeBase
         host.flexrayOut --> dispatcher.in++ if exists(host);
         dispatcher.out++ --> host.flexrayIn if exists(host);
         dispatcher.out++ --> flexray.hostIn;
-        flexray.hostOut --> dispatcher.in++;
+        flexray.hostOut --> dispatcher.in++ if exists(host);
         channelA <--> flexray.channelA if hasChannelA;
         channelB <--> flexray.channelB if hasChannelB;
 }

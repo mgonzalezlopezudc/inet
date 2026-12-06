@@ -476,7 +476,7 @@ void FlexRayController::receiveFrame(int channel, FlexRayPhyEvent& event)
 
 void FlexRayController::deliverFrame(int channel, Packet& frame)
 {
-    if (state != NORMAL_ACTIVE && state != NORMAL_PASSIVE)
+    if ((state != NORMAL_ACTIVE && state != NORMAL_PASSIVE) || !gate("hostOut")->isPathOK())
         return;
     auto header = frame.popAtFront<FlexRayHeader>(B(5));
     if (!header->getNonNull())

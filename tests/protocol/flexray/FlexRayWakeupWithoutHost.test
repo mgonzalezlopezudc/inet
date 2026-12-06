@@ -1,0 +1,42 @@
+%description:
+A sleeping PHY qualifies a remote pattern when its ECU has no host. The
+controller remains in CONFIG and the simulation continues past the indication.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_wakeup_without_host")
+        .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(action().at(34e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .once(on("node[1].flexray.phyA").signal("remoteWakeup").within(0.00002))
+        .act(action().at(100e-6).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& controller) {
+            if (FlexRayTestSupport::state(controller) != 4)
+                throw cRuntimeError("The hostless controller left CONFIG");
+        }));
+}
+
+%activity:
+EV << "flexray_wakeup_without_host compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 150us
+seed-set = 0
+*.node[1].initiallyAwake = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_wakeup_without_host: PASS
