@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" maxSpeed="10" speedFactor="1" sigma="0"/>
+    <route id="eastbound" edges="eastbound"/>
+    <vehicle id="first" type="car" route="eastbound" depart="0" departPos="20" departSpeed="10" arrivalPos="120"/>
+    <vehicle id="second" type="car" route="eastbound" depart="3.2" departPos="20" departSpeed="10" arrivalPos="120"/>
+</routes>

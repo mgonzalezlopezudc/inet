@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="eastbound" from="west" to="east" speed="10" spreadType="center"/>
+</edges>
