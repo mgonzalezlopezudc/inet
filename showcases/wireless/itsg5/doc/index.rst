@@ -32,3 +32,37 @@ The configurations are in :download:`omnetpp.ini <../omnetpp.ini>`.
 The road scenarios share :download:`ItsG5Road.ned <../ItsG5Road.ned>`
 and the load replay uses :download:`ItsG5Load.ned <../ItsG5Load.ned>`.
 The road plots use :download:`plot_itsg5.py <../plot_itsg5.py>`.
+
+Tracing packet decisions
+------------------------
+
+To follow both CAM and DENM traffic, save the following as ``trace.ini``
+in the showcase directory:
+
+.. code-block:: ini
+
+   include omnetpp.ini
+
+   [Config Trace]
+   extends = Profile1
+   **.cam.cmdenv-log-level = detail
+   **.denm.cmdenv-log-level = detail
+   **.btp.cmdenv-log-level = detail
+   **.router.cmdenv-log-level = detail
+   **.wlan.dcc.cmdenv-log-level = detail
+   **.wlan.mac.hcf.cmdenv-log-level = info
+   **.cmdenv-log-level = off
+
+Run the trace with event numbers, simulation times, and module paths:
+
+.. code-block:: sh
+
+   inet --debug -u Cmdenv -f trace.ini -c Trace -r 0 \
+       --cmdenv-express-mode=false --cmdenv-event-banners=false \
+       '--cmdenv-log-prefix=[%l] event=%e time=%t module=%M: '
+
+Match ``treeId`` across layers to follow packet copies. The DENM action
+identifier and reference time tie repeated submissions to the same event
+and version. The GeoBroadcast source address and sequence number identify
+one submission across relays. BTP, congestion samples, and packet drop
+reasons appear at detail level.

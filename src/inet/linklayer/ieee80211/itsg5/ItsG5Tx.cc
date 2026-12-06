@@ -60,6 +60,8 @@ void ItsG5Tx::radioTransmissionFinished()
         transmitting = false;
         auto repetition = frame->addTagIfAbsent<ItsG5RepetitionTag>();
         repetition->setCopyIndex(repetition->getCopyIndex() + 1);
+        EV_DETAIL << "Scheduled ITS-G5 repetition treeId=" << frame->getTreeId() << " copyIndex=" << repetition->getCopyIndex()
+                  << " after " << repeatSpacing << " s\n";
         scheduleAfter(repeatSpacing, endIfsTimer);
     }
     else

@@ -81,6 +81,9 @@ void GeoNetworking::updateGlobalBusyRatio()
     oneHopBusyRatio = selectHopBusyRatio(local);
     const auto global = std::isfinite(previousLocalBusyRatio) ?
         std::max({previousLocalBusyRatio, oneHopBusyRatio, selectHopBusyRatio(oneHop)}) : previousLocalBusyRatio;
+    EV_DETAIL << "Updated GeoNetworking congestion estimate with " << local.size() << " neighbor reports"
+              << ", previousLocalBusyRatio=" << previousLocalBusyRatio << ", oneHopBusyRatio=" << oneHopBusyRatio
+              << ", globalBusyRatio=" << global << "\n";
     previousLocalBusyRatio = localBusyRatio;
     emit(globalChannelBusyRatioSignal, global);
     scheduleAfter(triggerInterval, congestionTimer);

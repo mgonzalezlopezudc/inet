@@ -189,10 +189,15 @@ void GeoNetworking::forwardGeoBroadcast(Packet *packet, const MacAddress& sender
             earliestExpiration = std::min(earliestExpiration, bufferTimer->getArrivalTime());
         forwardingBuffer.push_back({packet, expiration, sender});
         bufferedLength += length;
+        EV_INFO << "Buffered GeoBroadcast treeId=" << packet->getTreeId() << " source=" << gbc->getSourcePosition().address
+                << " sequenceNumber=" << gbc->getSequenceNumber() << " awaiting a next hop until " << expiration << " s\n";
         if (!bufferTimer->isScheduled() || earliestExpiration != bufferTimer->getArrivalTime())
             rescheduleAt(earliestExpiration, bufferTimer);
     }
     else {
+        EV_INFO << (sender == address ? "Sending" : "Forwarding") << " GeoBroadcast treeId=" << packet->getTreeId()
+                << " source=" << gbc->getSourcePosition().address << " sequenceNumber=" << gbc->getSequenceNumber()
+                << " nextHop=" << nextHop << " remainingHopLimit=" << unsigned(basic->getRemainingHopLimit()) << "\n";
         // ETSI TS 103 836-4-1 V2.2.1, 10.3.6.1. Only a locally originated
         // packet advertises this router's position vector.
         if (sender == address)

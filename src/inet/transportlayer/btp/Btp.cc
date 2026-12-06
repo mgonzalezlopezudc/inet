@@ -116,6 +116,8 @@ void Btp::submit(Packet *packet)
         networkRequest->setNextHeader(GEO_NETWORKING_BTP_B);
         packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&BtpProtocol::btpB);
     }
+    EV_DETAIL << "Submitted " << (request->getInteractive() ? "BTP-A" : "BTP-B") << " treeId=" << packet->getTreeId()
+              << " destinationPort=" << request->getDestinationPort() << " to GeoNetworking\n";
     send(packet, "lowerLayerOut");
 }
 
@@ -156,11 +158,15 @@ void Btp::deliver(Packet *packet)
     indication->setDestinationPortInfo(interactive ? 0 : staticPtrCast<const BtpBHeader>(header)->getDestinationPortInfo());
     if (socket != socketIds.end())
         packet->addTagIfAbsent<SocketInd>()->setSocketId(socket->second);
+    EV_DETAIL << "Delivered " << (interactive ? "BTP-A" : "BTP-B") << " treeId=" << packet->getTreeId()
+              << " destinationPort=" << header->getDestinationPort() << " via upperLayerOut[" << binding->second << "]\n";
     send(packet, "upperLayerOut", binding->second);
 }
 
 void Btp::drop(Packet *packet, PacketDropReason reason)
 {
+    EV_DETAIL << "Dropped BTP packet " << packet->getName() << " treeId=" << packet->getTreeId()
+              << " reason=" << cEnum::get("inet::PacketDropReason")->getStringFor(reason) << "\n";
     PacketDropDetails details;
     details.setReason(reason);
     emit(packetDroppedSignal, packet, &details);

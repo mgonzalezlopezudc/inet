@@ -2126,6 +2126,8 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
     }
 
     if (!dataAdmission->canEverAdmit(exchange)) {
+        EV_INFO << "Rejected data transmission treeId=" << frame->getTreeId()
+                << " because the exchange exceeds admission limits, data airtime=" << exchange.dataAirtime << " s\n";
         PacketDropDetails details;
         details.setReason(PACKET_TOO_BIG);
         emit(packetDroppedSignal, frame, &details);
@@ -2133,7 +2135,10 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
         frames->dropFrame(frame);
         return DataPreparationResult::DEFERRED;
     }
-    if (dataAdmission->getEarliestStart(exchange, simTime()) > simTime()) {
+    const auto earliestStart = dataAdmission->getEarliestStart(exchange, simTime());
+    if (earliestStart > simTime()) {
+        EV_INFO << "Deferred data transmission treeId=" << frame->getTreeId()
+                << (earliestStart == SimTime::getMaxTime() ? " until admission becomes available" : " until " + earliestStart.str() + " s") << "\n";
         deferredDataTransmissions[ac] = {frame->getId(), std::move(exchange)};
         emit(dataTransmissionDeferredSignal, static_cast<intval_t>(frame->getTreeId()));
         return DataPreparationResult::DEFERRED;

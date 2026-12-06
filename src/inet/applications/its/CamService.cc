@@ -94,11 +94,13 @@ void CamService::checkGeneration()
     const auto elapsed = simTime() - lastGeneration;
     if (elapsed >= dccMinimumInterval) {
         if (motionCheck && lastTransmittedTreeId >= 0 && moved(sample)) {
+            EV_DETAIL << "CAM motion threshold reached after " << elapsed << " s\n";
             generationInterval = elapsed;
             consecutiveIntervalTriggers = 0;
             generate(sample);
         }
         else if (elapsed >= generationInterval) {
+            EV_DETAIL << "CAM generation interval elapsed after " << elapsed << " s\n";
             if (++consecutiveIntervalTriggers == 3) {
                 generationInterval = SimTime(1);
                 consecutiveIntervalTriggers = 0;
@@ -151,6 +153,8 @@ void CamService::generate(const ItsPositionSample& sample)
     geo->setTrafficClass(trafficClass);
     lastGeneration = now;
     generated = true;
+    EV_INFO << "Generated CAM treeId=" << packet->getTreeId() << " stationId=" << cam.stationId
+            << " generationDeltaTime=" << cam.generationDeltaTime << " ms, speed=" << motion->getSpeed() << " m/s\n";
     emit(camGeneratedSignal, packet);
     socket.send(packet);
 }
@@ -166,6 +170,7 @@ void CamService::receiveSignal(cComponent *, simsignal_t, cObject *value, cObjec
         lastTransmittedPosition = motion->getPosition();
         lastTransmittedHeading = motion->getHeading();
         lastTransmittedSpeed = motion->getSpeed();
+        EV_INFO << "Started CAM transmission treeId=" << lastTransmittedTreeId << " stationId=" << stationId << "\n";
         emit(camTransmittedSignal, packet);
     }
 }
@@ -176,11 +181,13 @@ void CamService::socketDataArrived(BtpSocket *, Packet *packet, const BtpInd& bt
     if (!btp.getInteractive() && btp.getDestinationPort() == its::Cam::port && geo && !geo->getGeoBroadcast()) {
         bool decoded = false;
         try {
-            its::Cam::decode(packet->peekDataAsBytes()->getBytes());
+            const auto cam = its::Cam::decode(packet->peekDataAsBytes()->getBytes());
+            EV_INFO << "Received CAM treeId=" << packet->getTreeId() << " stationId=" << cam.stationId
+                    << " generationDeltaTime=" << cam.generationDeltaTime << " ms\n";
             decoded = true;
         }
         catch (const cRuntimeError& error) {
-            EV_WARN << "Dropping CAM: " << error.what() << endl;
+            EV_WARN << "Dropping CAM treeId=" << packet->getTreeId() << ": " << error.what() << "\n";
         }
         if (decoded)
             emit(camReceivedSignal, packet);

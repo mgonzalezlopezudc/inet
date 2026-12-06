@@ -146,6 +146,9 @@ void DenmService::submit(const OriginatedAction& action)
     request->setStoreCarryForward(action.storeCarryForward);
     request->setTrafficClass(trafficClass);
     request->setLifetime(action.expiration - simTime());
+    EV_INFO << "Submitted DENM treeId=" << packet->getTreeId() << " action=" << action.denm.actionId.stationId
+            << "/" << action.denm.actionId.sequenceNumber << " referenceTime=" << action.denm.referenceTime
+            << " ms, " << (action.denm.cancellation ? "cancellation" : "active") << ", expires at " << action.expiration << " s\n";
     emit(denmSubmittedSignal, packet);
     socket.send(packet);
 }
@@ -180,18 +183,24 @@ void DenmService::socketDataArrived(BtpSocket *, Packet *packet, const BtpInd& b
         // ETSI TS 103 831 V2.3.1, 8.4.2. Compare in ITS milliseconds to
         // discard old messages even when their expiry predates the SimTime range.
         const auto expiresAt = denm.detectionTime + 1000LL * denm.validityDuration;
-        if (expiresAt <= position->getTimestamp())
+        if (expiresAt <= position->getTimestamp()) {
+            EV_DETAIL << "Ignoring expired DENM treeId=" << packet->getTreeId() << " action=" << denm.actionId.stationId
+                    << "/" << denm.actionId.sequenceNumber << "\n";
             return;
+        }
         expiration = position->toSimulationTime(expiresAt);
     }
     catch (const cRuntimeError& error) {
-        EV_WARN << "Dropping DENM: " << error.what() << endl;
+        EV_WARN << "Dropping DENM treeId=" << packet->getTreeId() << ": " << error.what() << "\n";
         return;
     }
     const auto current = received.find(denm.actionId);
     // ETSI TS 103 831 V2.3.1, 8.4.2: termination requires a receiver entry.
-    if (denm.cancellation && current == received.end())
+    if (denm.cancellation && current == received.end()) {
+        EV_DETAIL << "Ignoring DENM cancellation treeId=" << packet->getTreeId() << " for unknown action="
+                << denm.actionId.stationId << "/" << denm.actionId.sequenceNumber << "\n";
         return;
+    }
     if (denm.referenceTime < denm.detectionTime || denm.actionId.stationId == stationId ||
         (current != received.end() && (denm.referenceTime < current->second.denm.referenceTime ||
             denm.detectionTime < current->second.denm.detectionTime ||
@@ -199,7 +208,15 @@ void DenmService::socketDataArrived(BtpSocket *, Packet *packet, const BtpInd& b
                 denm.detectionTime == current->second.denm.detectionTime &&
                 denm.cancellation == current->second.denm.cancellation) ||
             (current->second.denm.cancellation && !denm.cancellation))))
+    {
+        EV_DETAIL << "Ignoring DENM treeId=" << packet->getTreeId() << " action=" << denm.actionId.stationId
+                << "/" << denm.actionId.sequenceNumber << " referenceTime=" << denm.referenceTime
+                << " ms due to origin, timestamp, or action state\n";
         return;
+    }
+    EV_INFO << "Accepted DENM treeId=" << packet->getTreeId() << " action=" << denm.actionId.stationId
+            << "/" << denm.actionId.sequenceNumber << " referenceTime=" << denm.referenceTime
+            << " ms, " << (denm.cancellation ? "cancellation" : "active") << ", expires at " << expiration << " s\n";
     received.insert_or_assign(denm.actionId, ReceivedAction{std::move(denm), expiration});
     emit(denmReceivedSignal, packet);
 }
@@ -215,6 +232,7 @@ void DenmService::processExpiredActions()
     for (auto it = received.begin(); it != received.end();) {
         if (it->second.expiration <= simTime()) {
             const auto sequence = it->first.sequenceNumber;
+            EV_INFO << "Expired received DENM action=" << it->first.stationId << "/" << sequence << "\n";
             it = received.erase(it);
             emit(denmExpiredSignal, static_cast<long>(sequence));
         }

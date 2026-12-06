@@ -58,6 +58,8 @@ void ItsG5Dcc::receiveSignal(cComponent *source, simsignal_t, double value, cObj
         globalRatio = value;
     else
         localRatio = value;
+    EV_DETAIL << "Updated DCC admission inputs localBusyRatio=" << localRatio << " globalBusyRatio=" << globalRatio
+              << ", offTime=" << (isAvailable() ? getOffTime().str() + " s" : "unavailable") << "\n";
     emit(dataTransmissionAdmissionChangedSignal, true);
 }
 

@@ -294,6 +294,9 @@ void GeoNetworking::transmit(Packet *packet, const MacAddress& destination, uint
     // The Basic Header reflects any time already spent in the GeoNetworking buffer.
     const auto lifetime = decodeLifetime(packet->peekAtFront<GeoNetworkingBasicHeader>()->getLifetime());
     packet->addTagIfAbsent<TransmissionDeadlineReq>()->setDeadline(simTime() + lifetime);
+    EV_DETAIL << "Submitted " << packet->getName() << " treeId=" << packet->getTreeId()
+              << " to MAC destination=" << destination << " trafficClass=" << (trafficClass & 0x3f)
+              << " expires at " << simTime() + lifetime << " s\n";
     send(packet, "lowerLayerOut");
 }
 
@@ -368,6 +371,8 @@ void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& com
         indication->setRemainingHopLimit(hopLimit);
     }
     packet->removeTagIfPresent<DispatchProtocolReq>();
+    EV_DETAIL << "Delivered " << (area ? "GeoBroadcast" : "SHB") << " treeId=" << packet->getTreeId()
+              << " source=" << source.address << " to upper layer\n";
     send(packet, "upperLayerOut");
 }
 
@@ -410,6 +415,8 @@ const GeoNetworkingLongPositionVector *GeoNetworking::findLocation(const MacAddr
 
 void GeoNetworking::dropReceivedPacket(Packet *packet, PacketDropReason reason)
 {
+    EV_DETAIL << "Dropped " << packet->getName() << " treeId=" << packet->getTreeId()
+              << " reason=" << cEnum::get("inet::PacketDropReason")->getStringFor(reason) << "\n";
     PacketDropDetails details;
     details.setReason(reason);
     emit(packetDroppedSignal, packet, &details);

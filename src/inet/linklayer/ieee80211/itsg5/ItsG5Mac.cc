@@ -83,6 +83,7 @@ void ItsG5Mac::sendUpFrame(Packet *packet)
 {
     Enter_Method_Silent();
     if (isRepetition(packet)) {
+        EV_DETAIL << "Suppressed ITS-G5 repetition treeId=" << packet->getTreeId() << "\n";
         take(packet);
         delete packet;
     }
