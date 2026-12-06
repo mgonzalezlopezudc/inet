@@ -41,7 +41,23 @@ class INET_API FlexRayController : public OperationalBase
         bool frameSent = false;
     };
 
-    enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END };
+    struct DynamicChannel {
+        int index = 0;
+        int id = 0;
+        int nextIndex = 0;
+        int elementIndex = 0;
+        int idleIndex = 0;
+        simtime_t start;
+        bool occupied = false;
+        bool threshold = false;
+        bool dts = false;
+        bool transmitting = false;
+        bool skipSlot = false;
+        bool blockNext = false;
+    };
+
+    enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END, DYNAMIC_START, SYMBOL_WINDOW_START, NETWORK_IDLE_START };
+    enum DynamicBoundary { DYNAMIC_ACTION, DYNAMIC_ADVANCE, DYNAMIC_CUTOFF };
     ModuleRefByPar<IClock> clock;
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     const FlexRayCycleConfiguration *cycle = nullptr;
@@ -49,11 +65,14 @@ class INET_API FlexRayController : public OperationalBase
     std::map<FlexRayBufferKey, TransmitBuffer> buffers;
     std::array<Slot, 2> slots;
     ClockEvent *boundaryTimer = nullptr;
+    std::array<ClockEvent *, 2> dynamicTimers = {};
+    std::array<DynamicChannel, 2> dynamicChannels;
     clocktime_t cycleStart;
     simtime_t staticSlotStart;
     int cycleCount = 0;
     int staticSlot = 0;
     bool running = false;
+    bool dynamicSegment = false;
 
     simsignal_t cycleStartedSignal;
     simsignal_t staticSlotStartedSignal;
@@ -61,6 +80,10 @@ class INET_API FlexRayController : public OperationalBase
     simsignal_t frameRejectedSignal;
     simsignal_t hostWriteRejectedSignal;
     simsignal_t frameSentSignal;
+    std::array<simsignal_t, 2> dynamicSlotSignals;
+    simsignal_t dynamicOverrunSignal;
+    simsignal_t symbolWindowStartedSignal;
+    simsignal_t networkIdleStartedSignal;
 
     void initialize(int stage) override;
     bool isInitializeStage(int stage) const override;
@@ -81,11 +104,20 @@ class INET_API FlexRayController : public OperationalBase
     void beginStaticSlot();
     void endStaticSlot();
     void assembleFrame(int channel, int slotId);
-    void transmitFrame(int channel, bool dynamic);
+    void transmitFrame(int channel, bool dynamic, clocktime_t stopTime = CLOCKTIME_ZERO);
     void handlePhyEvent(int channel, FlexRayPhyEvent& event);
     void receiveFrame(int channel, FlexRayPhyEvent& event);
     void deliverFrame(int channel, Packet& packet);
     void commitTransmission(Slot& slot);
+    int minislotStart(int index) const;
+    int currentMinislot() const;
+    void startDynamicSegment();
+    void endDynamicSegment();
+    void startDynamicSlot(int channel, int index, int id);
+    void scheduleDynamic(int channel, DynamicBoundary boundary, int macrotick);
+    void handleDynamicBoundary(int channel);
+    void finishDynamicSlot(int channel);
+    void handleDynamicEvent(int channel, FlexRayPhyEvent& event);
 
   public:
     ~FlexRayController();

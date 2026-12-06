@@ -27,14 +27,13 @@ class INET_API FlexRayPhy : public OperationalBase
         bool lost = false;
         bool referenceReported = false;
         bool headerReported = false;
-        bool thresholdReported = false;
-        bool dtsReported = false;
     };
 
     ModuleRefByPar<IClock> clock;
     simsignal_t wireTransmissionStartedSignal;
     simsignal_t wireTransmissionEndedSignal;
     simsignal_t wireReceptionStartedSignal;
+    simsignal_t wireReceptionUpdatedSignal;
     simsignal_t channelIdleSignal;
     cMessage *wireTimer = nullptr;
     cMessage *txEndTimer = nullptr;
@@ -46,7 +45,9 @@ class INET_API FlexRayPhy : public OperationalBase
     int ignoreAfterTx = 0;
     simtime_t blindUntil;
     simtime_t lowStart;
+    simtime_t thresholdTime;
     bool active = false;
+    bool thresholdReported = false;
     bool drivenLow = false;
     bool driverEnabled = true;
 

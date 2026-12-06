@@ -18,7 +18,7 @@ Define_Module(FlexRayPhy);
 // PS10 §3.2 and Appendix A.
 static constexpr int MICROTICKS_PER_BIT = 4;
 static constexpr int CHANNEL_IDLE_BITS = 11;
-static constexpr int FRAME_THRESHOLD_BITS = 17;
+static constexpr int FRAME_THRESHOLD_BITS = 80;
 
 static bool decodeBytes(const FlexRayWireSignal& signal, int byteCount, std::vector<uint8_t>& bytes)
 {
@@ -76,6 +76,7 @@ void FlexRayPhy::initialize(int stage)
         wireTransmissionStartedSignal = registerSignal("wireTransmissionStarted");
         wireTransmissionEndedSignal = registerSignal("wireTransmissionEnded");
         wireReceptionStartedSignal = registerSignal("wireReceptionStarted");
+        wireReceptionUpdatedSignal = registerSignal("wireReceptionUpdated");
         channelIdleSignal = registerSignal("channelIdle");
         wireTimer = new cMessage("wireTimer");
         wireTimer->setSchedulingPriority(-10);
@@ -198,6 +199,8 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
     ignoreAfterTx = command.ignoreAfterTx;
     auto end = afterMicroticks(signal->getBitLength() * MICROTICKS_PER_BIT);
     signal->encodingDuration = end - simTime();
+    if (command.dynamic)
+        end = std::max(end, clock->computeSimTimeFromClockTime(command.stopTime));
     scheduleAt(end, txEndTimer);
     cancelEvent(idleTimer);
     active = false;
@@ -239,8 +242,10 @@ void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
     auto id = signal->getTransmissionId();
     if (signal->isUpdate()) {
         auto it = receptions.find(id);
-        if (it != receptions.end())
+        if (it != receptions.end()) {
             it->second.end = simTime() + signal->getRemainingDuration();
+            emit(wireReceptionUpdatedSignal, signal);
+        }
         delete signal;
     }
     else {
@@ -304,12 +309,6 @@ void FlexRayPhy::examineWire()
                         delete packet;
                 }
             }
-            if (milestone(FRAME_THRESHOLD_BITS, reception.thresholdReported))
-                notify(FlexRayPhyEvent::THRESHOLD, reception.start);
-            if (signal.dynamic && milestone(signal.frameEndBit + 3, reception.dtsReported) &&
-                !reception.corrupted && signal.bits.size() == static_cast<size_t>(signal.frameEndBit + 3) &&
-                !signal.bits[signal.frameEndBit] && signal.bits[signal.frameEndBit + 1] && !signal.bits[signal.frameEndBit + 2])
-                notify(FlexRayPhyEvent::DTS, now);
         }
         if (reception.end <= now) {
             if (observing && !reception.lost && signal.isFrame())
@@ -332,10 +331,21 @@ void FlexRayPhy::examineWire()
             drivenLow = wireLow;
         }
         if (wireActive) {
-            if (!active)
+            if (!active) {
                 notify(FlexRayPhyEvent::START, now);
+                thresholdTime = afterMicroticks(FRAME_THRESHOLD_BITS * MICROTICKS_PER_BIT);
+                thresholdReported = false;
+            }
             active = true;
             cancelEvent(idleTimer);
+            if (!thresholdReported) {
+                if (thresholdTime <= now) {
+                    thresholdReported = true;
+                    notify(FlexRayPhyEvent::THRESHOLD, now);
+                }
+                else
+                    next = std::min(next, thresholdTime);
+            }
         }
         else if (active && !idleTimer->isScheduled())
             scheduleIdle(now);
@@ -369,6 +379,8 @@ void FlexRayPhy::completeReception(Reception& reception)
     packet->addTag<PacketProtocolTag>()->setProtocol(&flexrayProtocol);
     emit(packetReceivedFromLowerSignal, packet);
     notify(FlexRayPhyEvent::DECODED, reception.start, reception.reference, packet);
+    if (signal.dynamic)
+        notify(FlexRayPhyEvent::DTS, simTime());
 }
 
 void FlexRayPhy::scheduleIdle(simtime_t start)

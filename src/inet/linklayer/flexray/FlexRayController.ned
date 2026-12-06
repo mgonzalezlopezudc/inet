@@ -20,6 +20,11 @@ simple FlexRayController extends SimpleModule
         @signal[frameRejected](type=string);
         @signal[hostWriteRejected](type=string);
         @signal[frameSent](type=inet::Packet);
+        @signal[dynamicSlotA](type=long);
+        @signal[dynamicSlotB](type=long);
+        @signal[dynamicOverrun](type=long);
+        @signal[symbolWindowStarted](type=long);
+        @signal[networkIdleStarted](type=long);
     gates:
         input hostIn;
         output hostOut;

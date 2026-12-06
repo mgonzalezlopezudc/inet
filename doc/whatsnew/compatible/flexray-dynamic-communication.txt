@@ -1,0 +1,3 @@
+FlexRay dynamic-slot communication
+
+FlexRay can send dynamic-slot traffic. Each channel advances through its own minislots as it observes bus activity, and a single-shot payload that runs out of time before being sent remains available for another cycle.

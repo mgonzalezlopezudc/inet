@@ -28,6 +28,15 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         registerProtocol(flexrayProtocol, gate("flexrayIn"), SP_INDICATION);
         controller = getParentModule()->getSubmodule("flexray")->getSubmodule("controller");
         controller->subscribe("frameRejected", this);
+        controller->subscribe("frameSent", this);
+        auto interface = getParentModule()->getSubmodule("flexray");
+        for (auto channel : {0, 1}) {
+            phys[channel] = interface->getSubmodule(channel == 0 ? "phyA" : "phyB");
+            if (phys[channel] != nullptr) {
+                phys[channel]->subscribe("wireTransmissionStarted", this);
+                phys[channel]->subscribe("wireReceptionUpdated", this);
+            }
+        }
     }
 
     void handleMessage(cMessage *message) override
@@ -43,14 +52,45 @@ class FlexRayTestHost : public cSimpleModule, public cListener
     }
 
     opp_component_ptr<cModule> controller;
+    std::array<opp_component_ptr<cModule>, 2> phys;
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *details) override
+    {
+        std::string name = getSignalName(signal);
+        if (name == "frameSent") {
+            sentIds.push_back(check_and_cast<Packet *>(object)->peekAtFront<FlexRayHeader>(B(5))->getFrameId());
+        }
+        else {
+            int channel = source == phys[0].getNullable() ? 0 : 1;
+            auto wire = check_and_cast<FlexRayWireSignal *>(object);
+            if (name == "wireReceptionUpdated")
+                updates[channel].push_back(simTime() + wire->getRemainingDuration());
+            else if (wire->isFrame()) {
+                auto frame = check_and_cast<const Packet *>(wire->getEncapsulatedPacket());
+                if (frame->findTag<PacketProtocolTag>() != nullptr || frame->findTag<DispatchProtocolReq>() != nullptr)
+                    throw cRuntimeError("A local tag escaped onto the FlexRay wire");
+                starts[channel].push_back(simTime());
+            }
+        }
+    }
 
   public:
     std::vector<std::string> rejections;
+    std::array<std::vector<simtime_t>, 2> starts, updates;
+    std::vector<int> sentIds;
 
     ~FlexRayTestHost()
     {
-        if (controller != nullptr)
+        if (controller != nullptr) {
             controller->unsubscribe("frameRejected", this);
+            controller->unsubscribe("frameSent", this);
+        }
+        for (auto& phy : phys) {
+            if (phy != nullptr) {
+                phy->unsubscribe("wireTransmissionStarted", this);
+                phy->unsubscribe("wireReceptionUpdated", this);
+            }
+        }
     }
 
     void write(int slot, int channel, int repetition, int offset, const std::vector<uint8_t>& bytes, bool invalidate)
@@ -127,12 +167,13 @@ class FlexRayTestSupport
     }
 
     static void sendFrame(FlexRayPhy& phy, int slot, int count, int channel, bool nonNull = true, bool sync = false,
-            bool startup = false, bool preamble = false, bool reserved = false, bool badCrc = false, int encodedBits = -1)
+            bool startup = false, bool preamble = false, bool reserved = false, bool badCrc = false, int encodedBits = -1,
+            bool dynamic = false, int payloadWords = 8, int wireMicroseconds = 0)
     {
         auto header = makeShared<FlexRayHeader>();
         header->setFrameId(slot);
         header->setCycleCount(count);
-        header->setPayloadWords(8);
+        header->setPayloadWords(payloadWords);
         header->setNonNull(nonNull);
         header->setSync(sync);
         header->setStartup(startup);
@@ -140,14 +181,15 @@ class FlexRayTestSupport
         header->setReserved(reserved);
         header->setHeaderCrc(computeFlexRayHeaderCrc(*header));
         Packet packet("scriptedFrame", header);
-        packet.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(16, 0)));
+        if (payloadWords != 0)
+            packet.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(2 * payloadWords, 0)));
         auto trailer = makeShared<FlexRayTrailer>();
         trailer->setFrameCrc(computeFlexRayFrameCrc(packet.peekAllAsBytes()->getBytes(), static_cast<FlexRayChannel>(channel)) ^ badCrc);
         packet.insertAtBack(trailer);
         auto signal = new FlexRayWireSignal("scriptedFrame");
-        FlexRayPhy::encodeFrame(*signal, packet.peekAllAsBytes()->getBytes(), 11, false);
+        FlexRayPhy::encodeFrame(*signal, packet.peekAllAsBytes()->getBytes(), 11, dynamic);
         int durationBits = encodedBits == -1 ? signal->getBitLength() : encodedBits;
-        auto duration = SimTime(100 * durationBits, SIMTIME_NS);
+        auto duration = wireMicroseconds ? SimTime(wireMicroseconds, SIMTIME_US) : SimTime(100 * durationBits, SIMTIME_NS);
         signal->encodingDuration = SimTime(100 * signal->getBitLength(), SIMTIME_NS);
         phy.send(signal, SendOptions().transmissionId(signal->getId()).duration(duration), "wire$o");
     }

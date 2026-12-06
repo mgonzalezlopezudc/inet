@@ -45,6 +45,7 @@ struct FlexRayNodeConfiguration
     std::array<bool, 2> channels;
     int keySlotId;
     int ignoreAfterTx;
+    int latestTx;
     std::vector<FlexRayTransmitConfiguration> transmit;
 };
 

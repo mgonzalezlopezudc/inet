@@ -1,0 +1,46 @@
+%description:
+A 2 us pulse and its idle delimiter straddle the first minislot boundary.
+Check the skipped slot ID and blocked transmission. On the next cycle, a
+longer undecodable pulse drives the slot length through confirmed idle start.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_noise_recovery")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 88, 0, {7, 8}))
+        .act(action().at(2993e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(2, SIMTIME_US)); }))
+        .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(88).within(0.00002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(3003, SIMTIME_US); }))
+        .act(action().at(3100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+        }))
+        .act(action().at(7990e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(10, SIMTIME_US)); }))
+        .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.00004)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(8012, SIMTIME_US); }));
+}
+
+%activity:
+EV << "flexray_dynamic_noise_recovery compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ></node><node name='node[1]' channels='A' ><transmit slotId='88' channel='A' headerCrc='0x7e4' payloadWords='1' mode='continuous' /></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_noise_recovery: PASS

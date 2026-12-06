@@ -21,6 +21,11 @@ FlexRayController::~FlexRayController()
     if (clock && boundaryTimer != nullptr && boundaryTimer->isScheduled())
         clock->cancelClockEvent(boundaryTimer);
     cancelAndDelete(boundaryTimer);
+    for (auto timer : dynamicTimers) {
+        if (clock && timer != nullptr && timer->isScheduled())
+            clock->cancelClockEvent(timer);
+        cancelAndDelete(timer);
+    }
 }
 
 void FlexRayController::initialize(int stage)
@@ -32,12 +37,20 @@ void FlexRayController::initialize(int stage)
         boundaryTimer = new ClockEvent("boundaryTimer");
         // Incoming decode/idle indications at a boundary precede the MAC timer.
         boundaryTimer->setSchedulingPriority(10);
+        for (auto& timer : dynamicTimers) {
+            timer = new ClockEvent("dynamicTimer");
+            timer->setSchedulingPriority(9);
+        }
         cycleStartedSignal = registerSignal("cycleStarted");
         staticSlotStartedSignal = registerSignal("staticSlotStarted");
         frameAssembledSignal = registerSignal("frameAssembled");
         frameRejectedSignal = registerSignal("frameRejected");
         hostWriteRejectedSignal = registerSignal("hostWriteRejected");
         frameSentSignal = registerSignal("frameSent");
+        dynamicSlotSignals = {registerSignal("dynamicSlotA"), registerSignal("dynamicSlotB")};
+        dynamicOverrunSignal = registerSignal("dynamicOverrun");
+        symbolWindowStartedSignal = registerSignal("symbolWindowStarted");
+        networkIdleStartedSignal = registerSignal("networkIdleStarted");
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         registerService(flexrayProtocol, gate("hostIn"), SP_REQUEST);
@@ -83,13 +96,18 @@ void FlexRayController::handleCrashOperation(LifecycleOperation *operation)
 
 void FlexRayController::clearController()
 {
-    clock->cancelClockEvent(boundaryTimer);
+    if (boundaryTimer->isScheduled())
+        clock->cancelClockEvent(boundaryTimer);
+    for (auto timer : dynamicTimers)
+        if (timer->isScheduled())
+            clock->cancelClockEvent(timer);
     slots = {};
     for (auto& [key, buffer] : buffers) {
         buffer.payload = nullptr;
         buffer.valid = false;
     }
     running = false;
+    dynamicSegment = false;
     staticSlot = 0;
 }
 
@@ -97,6 +115,8 @@ void FlexRayController::handleMessageWhenUp(cMessage *message)
 {
     if (message == boundaryTimer)
         handleBoundary();
+    else if (message == dynamicTimers[0] || message == dynamicTimers[1])
+        handleDynamicBoundary(message == dynamicTimers[0] ? 0 : 1);
     else if (message->arrivedOn("hostIn")) {
         std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
         updateBuffer(*packet);
@@ -179,10 +199,26 @@ void FlexRayController::handleBoundary()
             }
             else {
                 staticSlot = 0;
-                cycleStart = timeAtMacrotick(cycle->macroPerCycle);
-                cycleCount = (cycleCount + 1) % (cycle->cycleCountMax + 1);
-                scheduleBoundary(CYCLE_START, 0);
+                if (cycle->minislots)
+                    scheduleBoundary(DYNAMIC_START, cycle->getDynamicStart());
+                else
+                    scheduleBoundary(SYMBOL_WINDOW_START, cycle->getSymbolWindowStart());
             }
+            break;
+        case DYNAMIC_START:
+            startDynamicSegment();
+            scheduleBoundary(SYMBOL_WINDOW_START, cycle->getSymbolWindowStart());
+            break;
+        case SYMBOL_WINDOW_START:
+            endDynamicSegment();
+            emit(symbolWindowStartedSignal, static_cast<long>(cycleCount));
+            scheduleBoundary(NETWORK_IDLE_START, cycle->getNetworkIdleStart());
+            break;
+        case NETWORK_IDLE_START:
+            emit(networkIdleStartedSignal, static_cast<long>(cycleCount));
+            cycleStart = timeAtMacrotick(cycle->macroPerCycle);
+            cycleCount = (cycleCount + 1) % (cycle->cycleCountMax + 1);
+            scheduleBoundary(CYCLE_START, 0);
             break;
         default:
             throw cRuntimeError("Unknown FlexRay controller boundary");
@@ -253,7 +289,7 @@ void FlexRayController::assembleFrame(int channel, int slotId)
     emit(frameAssembledSignal, slot.outgoing.get());
 }
 
-void FlexRayController::transmitFrame(int channel, bool dynamic)
+void FlexRayController::transmitFrame(int channel, bool dynamic, clocktime_t stopTime)
 {
     auto& slot = slots[channel];
     if (slot.outgoing != nullptr) {
@@ -261,6 +297,7 @@ void FlexRayController::transmitFrame(int channel, bool dynamic)
         command->tssBits = cycle->tssBits;
         command->ignoreAfterTx = node->ignoreAfterTx;
         command->dynamic = dynamic;
+        command->stopTime = stopTime;
         command->encapsulate(slot.outgoing.release());
         send(command, "phyOut", channel);
     }
@@ -268,6 +305,10 @@ void FlexRayController::transmitFrame(int channel, bool dynamic)
 
 void FlexRayController::handlePhyEvent(int channel, FlexRayPhyEvent& event)
 {
+    if (dynamicSegment) {
+        handleDynamicEvent(channel, event);
+        return;
+    }
     auto& slot = slots[channel];
     switch (event.event) {
         case FlexRayPhyEvent::IDLE:
@@ -305,18 +346,24 @@ void FlexRayController::receiveFrame(int channel, FlexRayPhyEvent& event)
     auto trailer = packet->peekAtBack<FlexRayTrailer>(B(3));
     auto bytes = packet->peekDataAsBytes()->getBytes();
     bytes.resize(bytes.size() - 3);
+    int slotId = dynamicSegment ? dynamicChannels[channel].id : staticSlot;
+    simtime_t slotStart = dynamicSegment ? dynamicChannels[channel].start : staticSlotStart;
+    bool invalidContent = header->getFrameId() != slotId || header->getCycleCount() != cycleCount;
+    if (dynamicSegment)
+        invalidContent |= header->getSync() || header->getStartup() || !header->getNonNull();
+    else
+        invalidContent |= header->getPayloadWords() != cycle->staticPayloadWords ||
+            (header->getStartup() && !header->getSync()) || (!header->getNonNull() && header->getPayloadPreamble());
     // PS10 §§4.5 and 6.3.4.2.1: framing, CRC and slot semantics are separate checks.
-    if (event.start < staticSlotStart)
+    if (event.start < slotStart)
         emit(frameRejectedSignal, "spanning frame");
     else if (header->getHeaderCrc() != computeFlexRayHeaderCrc(*header))
         emit(frameRejectedSignal, "header CRC");
     else if (trailer->getFrameCrc() != computeFlexRayFrameCrc(bytes, static_cast<FlexRayChannel>(channel)))
         emit(frameRejectedSignal, "frame CRC");
-    else if (header->getFrameId() != staticSlot || header->getCycleCount() != cycleCount ||
-        header->getPayloadWords() != cycle->staticPayloadWords ||
-        (header->getStartup() && !header->getSync()) || (!header->getNonNull() && header->getPayloadPreamble())) {
+    else if (invalidContent) {
         slot.contentError = true;
-        emit(frameRejectedSignal, "static slot content");
+        emit(frameRejectedSignal, dynamicSegment ? "dynamic slot content" : "static slot content");
     }
     else if (slot.incoming == nullptr) {
         slot.reference = event.reference;

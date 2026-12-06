@@ -1,0 +1,48 @@
+%description:
+With a six-bit TSS, dynamic frames reach the end of their first DTS bit
+25, 27 and 29 us after starting. The respective cycle's cutoff is 27 us.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_cutoff")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 300, 0, std::vector<uint8_t>(16, 0), 4, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 300, 0, std::vector<uint8_t>(18, 0), 4, 1))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(3, SIMTIME_US), 300, 0, std::vector<uint8_t>(20, 0), 4, 2))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 300, 0, 0, {}, 8); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 300, 0, 1, {}, 9); }))
+        .once(on("node[0].flexray.controller").signal("dynamicOverrun").filterValue(0).within(0.0051)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14942, SIMTIME_US); }))
+        .act(action().at(15000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(4915, SIMTIME_US), SimTime(9915, SIMTIME_US), SimTime(14915, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+            if (host.sentIds != std::vector<int>{300, 300})
+                throw cRuntimeError("FrameSent must be absent for the late DTS");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_cutoff compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gdTSSTransmitter='6'><node name='node[0]' channels='A' pLatestTx='215'><transmit slotId='300' channel='A' headerCrc='0x764' payloadWords='8' mode='singleShot' cycleRepetition='4'/><transmit slotId='300' channel='A' headerCrc='0x4e1' payloadWords='9' mode='singleShot' cycleRepetition='4' cycleOffset='1'/><transmit slotId='300' channel='A' headerCrc='0x06e' payloadWords='10' mode='singleShot' cycleRepetition='4' cycleOffset='2'/></node><node name='node[1]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_cutoff: PASS

@@ -35,6 +35,7 @@ class FlexRayPhyCommand : public cPacket
     int ignoreAfterTx = 0;
     bool dynamic = false;
     int lowBits = 0;
+    clocktime_t stopTime;
 
     explicit FlexRayPhyCommand(Kind command) : cPacket("flexRayPhyCommand"), command(command) {}
     FlexRayPhyCommand *dup() const override { return new FlexRayPhyCommand(*this); }

@@ -1,0 +1,47 @@
+%description:
+Inject same-length dynamic frames with valid CRCs. A null, sync or startup
+indicator causes a content error and keeps the following action point stable.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_frame_validation")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 87, 0, {5, 6}))
+        .act(action().at(2989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 0, 0, true, false, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(7989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 1, 0, false, false, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(12989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 2, 0, true, true, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(17989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 3, 0, true, false, true, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(18200e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(3025, SIMTIME_US), SimTime(8025, SIMTIME_US), SimTime(13025, SIMTIME_US), SimTime(18025, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+            if (host.rejections != std::vector<std::string>(3, "dynamic slot content"))
+                throw cRuntimeError("Expected three independent dynamic content errors");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_frame_validation compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 20ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ></node><node name='node[1]' channels='A' ><transmit slotId='87' channel='A' headerCrc='0x602' payloadWords='1' mode='continuous' /></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_frame_validation: PASS

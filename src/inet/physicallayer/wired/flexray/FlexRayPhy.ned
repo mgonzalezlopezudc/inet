@@ -16,6 +16,7 @@ simple FlexRayPhy extends SimpleModule
         @signal[wireTransmissionStarted](type=cPacket);
         @signal[wireTransmissionEnded](type=long);
         @signal[wireReceptionStarted](type=cPacket);
+        @signal[wireReceptionUpdated](type=cPacket);
         @signal[packetReceivedFromLower](type=inet::Packet);
         @signal[channelIdle](type=simtime_t);
     gates:

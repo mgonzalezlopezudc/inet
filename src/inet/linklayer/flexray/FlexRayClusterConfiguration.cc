@@ -105,6 +105,7 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
         node.channels = {channels != "B", channels != "A"};
         node.keySlotId = readInteger(*element, "pKeySlotID", 0, cycle.staticSlots, 0);
         node.ignoreAfterTx = readInteger(*element, "gdIgnoreAfterTx", 0, 15, 7);
+        node.latestTx = readInteger(*element, "pLatestTx", 0, 7988, std::min(cycle.minislots, 188));
         requireMode(*element, "pKeySlotOnlyEnabled", "false");
         requireMode(*element, "pAllowPassiveToActive", "0");
 
