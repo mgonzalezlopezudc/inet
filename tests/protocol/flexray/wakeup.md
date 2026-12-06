@@ -6,21 +6,22 @@ The parent has no host-driven wakeup or sleeping driver. On a nominal A/B passiv
 
 ```mermaid
 sequenceDiagram
-    participant Host
+    participant Host as Initiating host
     participant Controller
     participant Receiver as Sleeping B driver
+    participant Peer as Remote host
     Host->>Controller: Select B, CONFIG_COMPLETE, WAKEUP
     Note over Controller: Listen for headers or a wakeup pattern
     Controller->>Receiver: Low 6 µs, idle 18 µs, repeat
     Note over Receiver: Qualify two low and idle phases
-    Receiver->>Host: Remote B wakeup
+    Receiver->>Peer: Remote B wakeup
     Controller->>Host: TRANSMITTED after all 14 symbols
 ```
 
 | Fixture | Observation |
 | --- | --- |
-| [Pattern and collision](FlexRayWakeupPattern.test) | The remote B driver wakes and A remains quiet. A received wakeup during listening returns RECEIVED_WUP. A 6.6 µs pulse arrives when the first 6 µs transmit-low phase starts. Zero blanking leaves enough low time for COLLISION_UNKNOWN. Seven bit times of blanking cover the remaining pulse and the pattern completes. |
-| [Headers](FlexRayWakeupHeader.test) | A header on A ends B listening before a truncated payload ends. Wrong header CRC and wrong BSS controls allow the pattern to proceed. A B header during send triggers COLLISION_HEADER. An A header during send leaves the B pattern intact. |
+| [Pattern and collision](FlexRayWakeupPattern.test) | The remote B driver wakes and A remains quiet. A received wakeup during listening returns RECEIVED_WUP. A 6.6 µs pulse arrives when the first 6 µs transmit-low phase starts. Zero blanking leaves enough low time for COLLISION_UNKNOWN. Seven bit times of blanking cover the remaining pulse and the pattern completes. In a separate attempt, a peer pattern during B transmission qualifies at 1744 µs and returns COLLISION_WUP. |
+| [Headers](FlexRayWakeupHeader.test) | A header on A ends B listening before the truncated payload ends, with no host delivery. Wrong header CRC and wrong BSS controls allow the pattern to proceed. A B header during send triggers COLLISION_HEADER. An A header during send leaves the B pattern intact. Repeating each header one cycle later leaves the completed wakeup results intact. |
 | [Rejection](FlexRayWakeupRejection.test) | An isolated symbol and a pair outside the receive window produce no wakeup. Two qualified symbols wake a sleeping driver and end a separate controller's listening phase. |
 
 All three debug protocol cases passed with seed 0. The selector was `-w '^tests/protocol/flexray$' -f 'FlexRayWakeup.*\.test$'`.

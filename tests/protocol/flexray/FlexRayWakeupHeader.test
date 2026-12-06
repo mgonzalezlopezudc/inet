@@ -21,6 +21,7 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_RECEIVED_HEADER)
             .assertEvent([](const MatchContext& c) { return c.event.time < SimTime(29, SIMTIME_US); }))
+        .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00002))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(50, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         .act(action().at(70e-6).run<FlexRayPhy>("node[1].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, true, false); }))
@@ -38,6 +39,14 @@ Define_ProtocolTestProgram()
         .act(action().at(1250e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[1].size() != 29)
                 throw cRuntimeError("Only the selected-channel collision may shorten the pattern");
+        }))
+        .act(action().at(5715e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 2, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(5915e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(5930e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.wakeupResults.size() != 4)
+                throw cRuntimeError("A repeated header one cycle later must leave the completed wakeup results intact");
         }));
 }
 
@@ -48,7 +57,7 @@ EV << "flexray_wakeup_header compiled\n";
 [General]
 network = inet.tests.flexray.FlexRayPassiveTestNetwork
 simtime-resolution = fs
-sim-time-limit = 5ms
+sim-time-limit = 6ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true

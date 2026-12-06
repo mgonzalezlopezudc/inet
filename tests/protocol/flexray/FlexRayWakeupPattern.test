@@ -1,7 +1,7 @@
 %description:
 Wake sleeping B drivers while leaving A quiet. Then classify a received
-pattern during listening and compare equal low pulses with zero and seven
-bit times of post-transmit blanking.
+pattern during listening, compare equal low pulses with zero and seven
+bit times of post-transmit blanking, and classify a collision with a peer pattern.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -57,6 +57,19 @@ Define_ProtocolTestProgram()
         .act(action().at(1450e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[1].size() != 14)
                 throw cRuntimeError("Seven bits of blanking must preserve all symbols");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        // The two lows reach the initiator at 1710 and 1734 us, after its first low ends at 1706 us.
+        .act(action().at(1709.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
+        .act(action().at(1733.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_COLLISION_WUP)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(1744, SIMTIME_US); }))
+        .act(action().at(1750e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 16 || host.wakeupResults.size() != 4 ||
+                host.wakeupResults.back() != std::make_pair(1, static_cast<int>(FLEXRAY_COLLISION_WUP)))
+                throw cRuntimeError("The peer pattern must stop the local pattern and be reported on B");
         }));
 }
 
