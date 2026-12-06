@@ -63,6 +63,8 @@ In the order of the chain.
 | [design/protocol-anatomy.md](design/protocol-anatomy.md) | design | — | What does one protocol need, across all four artifact kinds? |
 | [design/ieee80211-anatomy.md](design/ieee80211-anatomy.md) | design | — | What is the IEEE 802.11 model made of, and how do its parts communicate? |
 | [design/ieee80211-model-architecture.md](design/ieee80211-model-architecture.md) | design | — | Who owns IEEE 802.11 catalog, capability, control, and status, and how do they change? |
+| [design/flexray-anatomy.md](design/flexray-anatomy.md) | design | — | What makes up a FlexRay cluster, and how does a host payload cross it? |
+| [design/flexray-model-architecture.md](design/flexray-model-architecture.md) | design | — | Who owns the FlexRay schedule, channel state, and clock corrections, and when do they change? |
 | [design/packet-anatomy.md](design/packet-anatomy.md) | design | — | What is a packet made of? |
 | [design/test-anatomy.md](design/test-anatomy.md) | design | — | What can each of the twelve test categories establish? |
 | [rule/architecture.md](rule/architecture.md) | rule | `AR-*` | What must the structure of the code respect? |
