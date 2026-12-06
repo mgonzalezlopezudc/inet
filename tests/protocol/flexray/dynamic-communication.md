@@ -23,6 +23,7 @@ sequenceDiagram
 | [Independent channels](FlexRayDynamicDualChannel.test) | An occupied slot 86 on A leaves B's slot 87 at 2998 µs while A's slot 87 moves to 3025 µs. |
 | [Frame validation](FlexRayDynamicFrameValidation.test) | Null, sync and startup indicators each cause a content error. Equal-length valid coding preserves the following action point. |
 | [Noise recovery](FlexRayDynamicNoiseRecovery.test) | A two-microsecond pulse crossing the CHIRP boundary increments the slot ID twice and blocks the next transmit slot. Longer activity without DTS uses CHIRP to confirm the preceding idle start. |
+| [Activity spanning the static boundary](FlexRayDynamicAlreadyBusy.test) | A pulse crosses into the dynamic segment after reaching the frame threshold in the static segment. The original counter advanced while A was still busy. The listener now uses idle recognition and the two-minislot idle phase and opens slot 87 at 3039 µs. [PS10 Figures 5-20 and 5-21](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=142) |
 | [Overrun](FlexRayDynamicOverrun.test) | Frame 268 occupies 32 minislots. Frame 269 stops at 4942 µs and its shortening reaches the far PHY at 4942.125 µs. The next cycle retries frame 269. The invalid host write leaves its pending 254-byte payload intact. |
 | [DTS cutoff](FlexRayDynamicCutoff.test) | A 6-bit TSS, 1-bit FSS, 10 bits for each encoded byte, 2-bit FES and one DTS bit give 25, 27 and 29 µs for 8, 9 and 10 words. The deadline is 27 µs. The first two frames deliver. The last is shortened before FES. |
 | [Segment offset](FlexRayDynamicSegmentOffset.test) | A 5-macrotick static action-point offset and a 4-macrotick minislot offset place the first dynamic action at macrotick 2980. The symbol window and network idle start at macroticks 4947 and 4987. |
@@ -31,4 +32,4 @@ sequenceDiagram
 
 The cutoff compares the oscillator timestamp at the end of the first DTS bit with the MAC action point. Equality meets the deadline. The PHY retains the drive through the selected stop action point so that the receiver can use the recognized DTS to determine the occupied slot's end. [PS10 Figures 3-21 and 5-22](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=144)
 
-The seven dynamic cases and the six static cases passed with the debug build and seed 0. The selector was `-w '^tests/protocol/flexray$' -f 'FlexRay(Dynamic|Static|Configured|FrameValidation).*\.test$'`.
+The dynamic and static protocol cases use seed 0. Select them with `-w '^tests/protocol/flexray$' -f 'FlexRay(Dynamic|Static|Configured|FrameValidation).*\.test$'`.

@@ -70,6 +70,13 @@ void FlexRayController::startDynamicSlot(int channel, int index, int id)
         assembleFrame(channel, dynamic.id);
     if (slots[channel].outgoing != nullptr)
         scheduleDynamic(channel, DYNAMIC_ACTION, minislotStart(index) + cycle->minislotActionPoint);
+    else if (channelBusy[channel]) {
+        // The channel may have become busy before this dynamic slot opened.
+        dynamic.occupied = true;
+        dynamic.threshold = channelFrameThreshold[channel];
+        dynamic.elementIndex = index;
+        dynamic.idleIndex = index;
+    }
     else
         scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
 }

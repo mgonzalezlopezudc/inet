@@ -154,6 +154,7 @@ void FlexRayController::clearController()
     }
     coldstartInhibited = true;
     channelBusy = {};
+    channelFrameThreshold = {};
     setState(CONFIG);
 }
 
@@ -406,8 +407,12 @@ void FlexRayController::transmitFrame(int channel, bool dynamic, clocktime_t sto
 
 void FlexRayController::handlePhyEvent(int channel, FlexRayPhyEvent& event)
 {
-    if (event.event == FlexRayPhyEvent::START || event.event == FlexRayPhyEvent::IDLE)
+    if (event.event == FlexRayPhyEvent::START || event.event == FlexRayPhyEvent::IDLE) {
         channelBusy[channel] = event.event == FlexRayPhyEvent::START;
+        channelFrameThreshold[channel] = false;
+    }
+    else if (event.event == FlexRayPhyEvent::THRESHOLD)
+        channelFrameThreshold[channel] = true;
     handleWakeupEvent(channel, event);
     handleStartupEvent(channel, event);
     if (dynamicSegment) {
