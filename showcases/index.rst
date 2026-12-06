@@ -18,6 +18,7 @@ the simulations (NED, ini, and other files) and the web pages are in the
 
 Latest updates:
 
+- Added: :doc:`CAN Bus showcases </showcases/can/index>` (2026-12-06)
 - Added: :doc:`ethernet/tenbaset1s/doc/index` (2026-11-17)
 - Added: :doc:`ethernet/sharedcore/doc/index` (2026-10-30)
 - Added: :doc:`quic/linksharing/doc/index` (2026-02-26)
@@ -48,6 +49,7 @@ All showcases:
 
    emulation/index
    tsn/index
+   can/index
    ethernet/index
    general/index
    measurement/index

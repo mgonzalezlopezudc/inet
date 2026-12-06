@@ -171,6 +171,21 @@
         linkerFlags = ""
         />
     <feature
+        id = "CanShowcases"
+        name = "CAN bus showcases"
+        description = "Illustrative showcases for Classical CAN, CAN FD, CAN XL, error confinement, and ISO-TP."
+        initiallyEnabled = "true"
+        requires = "Can IsoTp"
+        recommended = "VisualizationCanvas"
+        labels = "linklayer wired automotive"
+        nedPackages = "
+                       inet.showcases.can
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Clock"
         name = "Clock"
         description = "Support for the simulation of hardware clocks and clock drifting."
