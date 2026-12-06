@@ -82,14 +82,21 @@ road and pedestrian movements. Watch the eastbound car stop around 4.4 s.
 Its light turns green at the 13.1 s INET step, and the car proceeds through
 the intersection.
 
-The SUMO route file also contains a pedestrian. INET displays the pedestrian
-signal permissions and the vehicle positions. To see the pedestrian's
-position, open ``traffic.sumocfg`` in SUMO-GUI. At 26 s in the standalone
-SUMO run, the pedestrian enters a signal-controlled crossing.
-The overlay reads the signal states from SUMO, and
-``NoSignalOverlay`` gives the same traffic and signal records with the arrows
-hidden. The network uses SUMO
+The SUMO route file also contains a pedestrian named ``walker``.
+``NoSignalOverlay`` hides the signal arrows while the same traffic runs.
+The network uses SUMO
 `sidewalks, walking areas, and crossings <https://sumo.dlr.de/docs/Simulation/Pedestrians.html>`__.
+
+Pedestrian markers
+------------------
+
+.. code-block:: sh
+
+   (cd crossing && inet --debug -u Qtenv -c PedestrianMarkers)
+
+In ``PedestrianMarkers``, an orange marker appears for ``walker`` at 1.1 s.
+At 20 s the marker is stopped in the waiting area. At 26.1 s it enters the
+controlled crossing, and at 44.1 s it disappears when ``walker`` arrives.
 
 Signal advisory
 ---------------

@@ -261,7 +261,10 @@ def check_pedestrian_crossing(run, root, output):
             (first, "traffic", "person", "departed", "rider"), (first, "traffic", "person", "departed", "waiter"),
         ], f"{backend}: missing stop or waiting-to-board departure")
 
-        print(f"{backend}: 430 pedestrian samples matched SUMO and trip events matched")
+        markers = run(directory, f"pedestrian-markers-{backend}", "PedestrianMarkers", backend, (fake_gui,))
+        traffic = pedestrian_crossing_traffic(markers)
+        require(traffic == pedestrian_crossing_traffic(on), f"{backend}: pedestrian markers changed the traffic trace")
+        print(f"{backend}: 430 pedestrian samples matched SUMO and marker display preserved traffic")
 
 
 
