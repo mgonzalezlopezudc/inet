@@ -64,6 +64,10 @@ def check_markers(run):
     enabled = run("mobility/sumo/basic", "markers-on", "BackgroundTraffic", overrides=("--cmdenv-fake-gui=true",))
     disabled = run("mobility/sumo/basic", "markers-off", "NoTrafficMarkers", overrides=("--cmdenv-fake-gui=true",))
     require(enabled == disabled, "The vehicle marker layer changed the traffic or packet trace")
+    larger = run("mobility/sumo/basic", "markers-large", "BackgroundTraffic", overrides=(
+        "--cmdenv-fake-gui=true", '--*.trafficVisualizer.vehicleIcon="misc/sumocar_l"',
+    ))
+    require(enabled == larger, "Changing the vehicle icon size changed the traffic or packet trace")
     departures = [(time, fields[1]) for time, kind, *fields in enabled if kind == "traffic" and fields[0] == "departed"]
     arrivals = [(time, fields[1]) for time, kind, *fields in enabled if kind == "traffic" and fields[0] == "arrived"]
     require((Decimal("0.6"), "background") in departures and any(car == "background" for _, car in arrivals),

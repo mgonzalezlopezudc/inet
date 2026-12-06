@@ -4,6 +4,8 @@
 
 #include "inet/visualizer/canvas/sumo/traffic/SumoTrafficCanvasVisualizer.h"
 
+#include <cmath>
+
 #include "inet/common/geometry/common/CanvasProjection.h"
 #include "inet/mobility/sumo/SumoScenarioManager.h"
 
@@ -37,7 +39,7 @@ void SumoTrafficCanvasVisualizer::initialize(int stage)
 
 template<typename Samples, typename IsBound>
 static void refreshMarkers(cGroupFigure& layer, const Samples& samples, IsBound isBound,
-        const CanvasProjection& projection, const char *tags, const char *fillColor, const char *lineColor)
+        const CanvasProjection& projection, const char *tags, const char *imageName)
 {
     for (int i = layer.getNumFigures() - 1; i >= 0; --i) {
         auto figure = layer.getFigure(i);
@@ -49,18 +51,24 @@ static void refreshMarkers(cGroupFigure& layer, const Samples& samples, IsBound 
     for (const auto& [id, state] : samples) {
         if (isBound(id))
             continue;
-        auto marker = static_cast<cOvalFigure *>(layer.getFigure(id.c_str()));
+        auto marker = static_cast<cPanelFigure *>(layer.getFigure(id.c_str()));
         if (marker == nullptr) {
-            marker = new cOvalFigure(id.c_str());
-            marker->setTags(tags);
-            marker->setTooltip(id.c_str());
-            marker->setFilled(true);
-            marker->setFillColor(cFigure::Color(fillColor));
-            marker->setLineColor(cFigure::Color(lineColor));
+            // Match the fixed screen size of Qtenv's equipped-host icons.
+            marker = new cPanelFigure(id.c_str());
+            auto image = new cImageFigure("icon");
+            image->setTags(tags);
+            image->setTooltip(id.c_str());
+            image->setImageName(imageName);
+            image->setAnchor(cFigure::ANCHOR_CENTER);
+            marker->addFigure(image);
             layer.addFigure(marker);
         }
         auto point = projection.computeCanvasPoint(state.position);
-        marker->setBounds(cFigure::Rectangle(point.x - 4, point.y - 4, 8, 8));
+        double heading = math::deg2rad(state.heading);
+        auto direction = projection.computeCanvasDirection(state.position, Coord(std::sin(heading), std::cos(heading), 0));
+        double angle = std::atan2(direction.y, direction.x);
+        marker->setPosition(point);
+        marker->setTransform(cFigure::Transform().rotate(angle));
     }
 }
 
@@ -74,10 +82,10 @@ void SumoTrafficCanvasVisualizer::refreshDisplay() const
     const auto& snapshot = manager->getSnapshot();
     if (vehicleLayer != nullptr)
         refreshMarkers(*vehicleLayer, snapshot.vehicles, [this](const std::string& id) { return manager->isVehicleBound(id); },
-            *projection, tags, "dodgerblue", "navy");
+            *projection, tags, par("vehicleIcon").stringValue());
     if (pedestrianLayer != nullptr)
         refreshMarkers(*pedestrianLayer, snapshot.pedestrians.samples, [this](const std::string& id) { return manager->isPedestrianBound(id); },
-            *projection, tags, "orange", "saddlebrown");
+            *projection, tags, par("pedestrianIcon").stringValue());
 }
 
 } // namespace visualizer

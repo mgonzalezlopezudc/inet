@@ -231,6 +231,13 @@ void MobilityBase::updateDisplayStringFromMobilityState() const
         }
         snprintf(buf, sizeof(buf), "%lf", angle);
         displayString.setTagArg("a", 0, buf);
+        if (par("updateDisplayStringIconRotation").boolValue()) {
+            auto forward = angularPosition.rotate(Coord::X_AXIS);
+            auto direction = canvasProjection->computeCanvasDirection(position, forward);
+            double iconAngle = math::rad2deg(std::atan2(direction.y, direction.x));
+            snprintf(buf, sizeof(buf), "%lf", iconAngle);
+            displayString.setTagArg("it", 0, buf);
+        }
     }
 }
 

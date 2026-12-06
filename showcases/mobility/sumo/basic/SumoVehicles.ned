@@ -36,9 +36,9 @@ network SumoVehicles
             @display("p=770,35");
         }
         lead: AdhocHost {
-            @display("i=misc/car;is=vs");
+            @display("i=misc/sumoconnectedcar");
         }
         follow: AdhocHost {
-            @display("i=misc/car;is=vs");
+            @display("i=misc/sumoconnectedcar");
         }
 }

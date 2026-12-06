@@ -12,6 +12,7 @@ module SumoAdhocHost extends AdhocHost
         string vehicleId;
         string sumoManagerModule;
         mobility.typename = "SumoMobility";
+        mobility.updateDisplayStringIconRotation = default(true);
         mobility.vehicleId = this.vehicleId;
         mobility.sumoManagerModule = this.sumoManagerModule;
         mobility.initialX = 0m;
@@ -22,5 +23,5 @@ module SumoAdhocHost extends AdhocHost
         ipv4.configurator.netmask = "255.255.0.0";
         ipv4.ip.limitedBroadcast = true;
         wlan[0].address = "auto";
-        @display("i=misc/car;is=vs");
+        @display("i=misc/sumoconnectedcar");
 }

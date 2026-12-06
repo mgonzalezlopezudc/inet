@@ -1,0 +1,3 @@
+SUMO showcases use top-down traffic and roadside unit icons
+
+Equipped cars and pedestrians are shown in blue. The car, pedestrian, and roadside unit artwork comes in the standard Qtenv sizes. The vehicleIcon and pedestrianIcon parameters select images for background traffic, and MobilityBase provides opt-in rotation of a module icon from its projected heading.

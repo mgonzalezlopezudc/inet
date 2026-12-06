@@ -76,7 +76,7 @@ Signalized intersection
    (cd crossing && inet --debug -u Qtenv -c NoSignalOverlay)
 
 Two cars approach a four-way junction from perpendicular roads.
-:ned:`SumoTrafficCanvasVisualizer` draws a marker for each car, and
+:ned:`SumoTrafficCanvasVisualizer` draws a top-down icon for each car, and
 :ned:`SumoTrafficLightCanvasVisualizer` colors the arrows for the controlled
 road and pedestrian movements. Watch the eastbound car stop around 4.4 s.
 Its light turns green at the 13.1 s INET step, and the car proceeds through
@@ -96,17 +96,22 @@ Pedestrian markers and beacons
    (cd crossing && inet --debug -u Qtenv -c PedestrianBeacon)
    (cd crossing && inet --debug -u Cmdenv -c PedestrianBeaconNoDelivery)
 
-In ``PedestrianMarkers``, an orange marker appears for ``walker`` at 1.1 s.
+In ``PedestrianMarkers``, an orange pedestrian icon appears for ``walker`` at 1.1 s.
 At 20 s the marker is stopped in the waiting area. At 26.1 s it enters the
 controlled crossing, and at 44.1 s it disappears when ``walker`` arrives.
 The canvas uses SUMO lane widths and junction shapes to draw the road
 surface, with lighter sidewalks and striped crossings. Set
 ``*.roadVisualizer.displayRoadSurfaces = false`` to inspect lane centerlines.
 
-In ``PedestrianBeacon``, an ad hoc Wi-Fi host follows ``walker`` in place of
-the marker. The host broadcasts one UDP beacon at 1.135 s from the 1.1 s
-pose. A fixed roadside unit on channel 1 receives it before the next SUMO
-tick at 1.2 s. In ``PedestrianBeaconNoDelivery``, the roadside unit listens
+The SUMO car, pedestrian, and roadside unit icons come in the standard
+Qtenv sizes. Use an ``is`` display-string tag for a host, such as ``is=l``.
+For background traffic, select a suffixed image directly, for example
+``*.trafficVisualizer.pedestrianIcon = "misc/sumopedestrian_l"``.
+
+In ``PedestrianBeacon``, a blue pedestrian icon represents the ad hoc Wi-Fi
+host that follows ``walker``. The host broadcasts one UDP beacon at 1.135 s
+from the 1.1 s pose. A fixed roadside unit on channel 1 receives it before
+the next SUMO tick at 1.2 s. In ``PedestrianBeaconNoDelivery``, the roadside unit listens
 on channel 6. The pedestrian still transmits, and the roadside unit
 receives no beacon. The pedestrian, vehicle, and signal traces are the
 same in the three configurations. To use the in-process backend, append
@@ -161,8 +166,9 @@ Related configurations
 ----------------------
 
 - ``roads`` opens a SUMO road map in Qtenv without starting SUMO.
-- ``basic`` binds two predefined Wi-Fi hosts to SUMO vehicles. Its
-  ``BackgroundTraffic`` configuration also displays a vehicle without Wi-Fi.
+- ``basic`` binds two predefined Wi-Fi hosts to SUMO vehicles, shown in blue
+  with a roof badge. Its ``BackgroundTraffic`` configuration adds a gray
+  vehicle without Wi-Fi.
 - ``dynamic`` has SUMO create a transmitting host and a receiving host as
   vehicles enter.
 - ``hazardwarning`` shows an INET UDP warning triggering a SUMO speed change.

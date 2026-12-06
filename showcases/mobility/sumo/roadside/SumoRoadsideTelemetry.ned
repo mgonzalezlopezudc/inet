@@ -41,6 +41,6 @@ network SumoRoadsideTelemetry
             @display("p=460,23;is=s");
         }
         roadsideUnit: AdhocHost {
-            @display("i=device/antennatower;is=s");
+            @display("i=misc/sumorsu");
         }
 }
