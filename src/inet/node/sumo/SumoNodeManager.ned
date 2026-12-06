@@ -13,6 +13,8 @@ simple SumoNodeManager extends SimpleModule
         string sumoManagerModule = default("^.sumoManager");
         string hostType; // Fully qualified NED type with vehicleId, sumoManagerModule, and a SumoMobility submodule
         string vehicleIds = default(""); // Space-separated vehicle IDs, empty accepts all IDs
+        double equipmentRate = default(1); // Per-vehicle probability after ID and type selection
+        int equipmentSeed = default(0); // Independent 32-bit seed for vehicle selection
         @class(SumoNodeManager);
         @display("i=block/control");
 }

@@ -23,12 +23,16 @@ class INET_API SumoNodeManager : public SimpleModule, public cListener
     cModuleType *hostType = nullptr;
     std::map<std::string, int> hostModuleIds;
     std::set<std::string> vehicleIds;
+    std::set<std::string> unequippedVehicleIds;
+    double equipmentRate = 1;
+    uint32_t equipmentSeed = 0;
 
     virtual void initialize() override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& time, cObject *details) override;
 
     void createHost(const std::string& vehicleId);
     void removeHost(const std::string& vehicleId);
+    bool selectVehicle(const std::string& vehicleId);
 
   public:
     virtual ~SumoNodeManager() override;

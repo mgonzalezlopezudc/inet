@@ -1,5 +1,5 @@
 %description:
-Select dynamic hosts by ID without removing the
+Select dynamic hosts by ID and equipment rate without removing the
 background vehicles from the shared snapshot. Keep the same hosts through
 successive samples and remove them at arrival.
 
@@ -142,10 +142,12 @@ sim-time-limit = 400ms
 *.manager.reverseOrder = ${reverse=false,true}
 *.nodes.sumoManagerModule = "^.manager"
 *.nodes.hostType = "EquipmentHost"
-*.nodes.vehicleIds = ${ids="","eastCar bus"}
-*.probe.equipped = ${equipped="eastCar northCar westCar southCar bus","eastCar bus" ! ids}
+*.nodes.equipmentSeed = 37
+*.nodes.equipmentRate = ${rate=0,1,0.5,0.625,1}
+*.nodes.vehicleIds = ${ids="","","","","eastCar bus" ! rate}
+*.probe.equipped = ${equipped="","eastCar northCar westCar southCar bus","southCar","bus southCar westCar","eastCar bus" ! rate}
 
-%extraargs: -r 0..3
+%extraargs: -r 0..9
 
 %contains: stdout
 SUMO vehicle equipment checks passed

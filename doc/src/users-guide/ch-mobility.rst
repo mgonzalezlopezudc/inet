@@ -121,6 +121,10 @@ When a scenario uses :ned:`SumoNodeManager`, it equips each sampled vehicle
 by default. Set ``vehicleIds`` to a space-separated list of SUMO vehicle IDs
 to restrict selection. Cars without an INET host remain in SUMO traffic.
 
+Set ``equipmentRate`` to select a fraction of eligible IDs using
+``equipmentSeed``. The rate is a per-vehicle probability, and an eligible
+car's selection is fixed for its trip.
+
 To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
 with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
 rebuild INET. The same package supplies the shared ``libsumocpp`` library.

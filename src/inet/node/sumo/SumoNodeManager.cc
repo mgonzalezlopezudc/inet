@@ -4,6 +4,10 @@
 
 #include "inet/node/sumo/SumoNodeManager.h"
 
+#include <cmath>
+#include <limits>
+#include <random>
+
 #include "inet/common/scenario/ScenarioManager.h"
 #include "inet/mobility/sumo/SumoMobility.h"
 #include "inet/mobility/sumo/SumoScenarioManager.h"
@@ -25,6 +29,13 @@ void SumoNodeManager::initialize()
     hostType = cModuleType::get(par("hostType").stringValue());
     const auto ids = cStringTokenizer(par("vehicleIds")).asVector();
     vehicleIds.insert(ids.begin(), ids.end());
+    equipmentRate = par("equipmentRate");
+    const auto seed = par("equipmentSeed").intValue();
+    if (!std::isfinite(equipmentRate) || equipmentRate < 0 || equipmentRate > 1)
+        throw cRuntimeError("SUMO equipmentRate must be finite and between 0 and 1");
+    if (seed < 0 || seed > std::numeric_limits<uint32_t>::max())
+        throw cRuntimeError("SUMO equipmentSeed must fit in an unsigned 32-bit integer");
+    equipmentSeed = seed;
     getParentModule()->addSubmoduleVector("vehicle", 0);
     manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
 }
@@ -33,12 +44,35 @@ void SumoNodeManager::receiveSignal(cComponent *source, simsignal_t signal, cons
 {
     Enter_Method_Silent();
     const auto& snapshot = manager->getSnapshot();
-    for (const auto& vehicleId : snapshot.arrived)
+    for (const auto& vehicleId : snapshot.arrived) {
         removeHost(vehicleId);
+        unequippedVehicleIds.erase(vehicleId);
+    }
     for (const auto& [vehicleId, sample] : snapshot.vehicles) {
-        if (hostModuleIds.count(vehicleId) == 0 && (vehicleIds.empty() || vehicleIds.count(vehicleId) != 0))
+        if (hostModuleIds.count(vehicleId) == 0 && selectVehicle(vehicleId))
             createHost(vehicleId);
     }
+}
+
+bool SumoNodeManager::selectVehicle(const std::string& vehicleId)
+{
+    if (equipmentRate == 0 || (!vehicleIds.empty() && vehicleIds.count(vehicleId) == 0))
+        return false;
+    if (equipmentRate == 1)
+        return true;
+    if (unequippedVehicleIds.count(vehicleId) != 0)
+        return false;
+
+    // The score depends on the ID, not on the order in which vehicles enter the network.
+    std::vector<uint32_t> seedMaterial{equipmentSeed};
+    for (unsigned char byte : vehicleId)
+        seedMaterial.push_back(byte);
+    std::seed_seq sequence(seedMaterial.begin(), seedMaterial.end());
+    std::mt19937 generator(sequence);
+    if (std::ldexp(static_cast<double>(generator()), -32) < equipmentRate)
+        return true;
+    unequippedVehicleIds.insert(vehicleId);
+    return false;
 }
 
 void SumoNodeManager::createHost(const std::string& vehicleId)

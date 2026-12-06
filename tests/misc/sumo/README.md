@@ -53,4 +53,4 @@ inspection in Qtenv, use `BackgroundTraffic` at 1 s and after arrival,
 
 | Test | What it exercises |
 | --- | --- |
-| [Vehicle equipping](SumoVehicleEquipment.test) | Selection by SUMO vehicle ID |
+| [Vehicle equipping](SumoVehicleEquipment.test) | Selection by vehicle ID and seeded equipment rate |
