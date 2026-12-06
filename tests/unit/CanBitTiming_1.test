@@ -62,17 +62,65 @@ CanArbitrationKey highId { CAN_CBFF, 0x100, false };
 ASSERT(CanBitTiming::compareArbitrationPriority(lowId, highId) < 0);
 EV << "Arbitration order OK\n";
 
-// 4. Dynamic bit-stuffing and CRC sanity checks
+// 4. Dynamic bit-stuffing and exact CRC reference vectors
 std::vector<uint8_t> fiveZeros = {0, 0, 0, 0, 0, 0}; // 5 zeros -> 1 stuff bit (1), then 0
 ASSERT(CanBitTiming::countDynamicStuffBits(fiveZeros) == 1);
 std::vector<uint8_t> tenZeros(10, 0); // 5 zeros -> stuff(1), then 5 zeros -> stuff(1)
 ASSERT(CanBitTiming::countDynamicStuffBits(tenZeros) == 2);
 std::vector<uint8_t> sampleBits = {0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1};
-ASSERT(CanBitTiming::computeCrc15(sampleBits) != 0);
-ASSERT(CanBitTiming::computeCrc17(sampleBits) != 0);
-ASSERT(CanBitTiming::computeCrc21(sampleBits) != 0);
-ASSERT(CanBitTiming::computePcrc13(sampleBits) != 0);
-ASSERT(CanBitTiming::computeFcrc32(sampleBits) != 0);
+ASSERT(CanBitTiming::computeCrc15(sampleBits) == 0x5B3BU);
+ASSERT(CanBitTiming::computeCrc17(sampleBits) == 0x127C3U);
+ASSERT(CanBitTiming::computeCrc21(sampleBits) == 0x0CAF0BU);
+ASSERT(CanBitTiming::computePcrc13(sampleBits) == 0x0DF2U);
+ASSERT(CanBitTiming::computeFcrc32(sampleBits) == 0x45617AEAU);
+{
+    // CAN_FEFF arbitration field has 34 bits (SOF + 34 + BRS = 36) ending with FDF=1, res=0
+    auto feffArb = CanBitTiming::buildArbitrationBits(CanArbitrationKey{ CAN_FEFF, 0x12345678, false });
+    ASSERT(feffArb.size() == 34);
+    ASSERT(feffArb[32] == 1); // FDF = 1
+    ASSERT(feffArb[33] == 0); // res = 0
+
+    // Cross-BRS stuffing continuity: BRS=1, ESI=1, DLC=14 (1110) creates 5 consecutive 1s ending inside DLC
+    CanFrameHeader fdE;
+    fdE.setFrameFormat(CAN_FBFF);
+    fdE.setCanId(0x155);
+    fdE.setFdf(true);
+    fdE.setBrs(true);
+    fdE.setEsi(true);
+    fdE.setDlc(14);
+    fdE.setPayloadLength(48);
+    auto bsE = CanBitTiming::buildFrameBitstream(fdE, std::vector<uint8_t>(48, 0x00), true);
+    ASSERT(bsE.dynamicStuffBitsNominal == 0);
+    ASSERT(bsE.dynamicStuffBits == 78);
+
+    // Cross-BRS stuffing + CRC-21 over stuffed bits + stuff count (DLC=15, 64x0xFF)
+    CanFrameHeader fdF;
+    fdF.setFrameFormat(CAN_FBFF);
+    fdF.setCanId(0x155);
+    fdF.setFdf(true);
+    fdF.setBrs(true);
+    fdF.setEsi(true);
+    fdF.setDlc(15);
+    fdF.setPayloadLength(64);
+    auto bsF = CanBitTiming::buildFrameBitstream(fdF, std::vector<uint8_t>(64, 0xFF), true);
+    ASSERT(bsF.dynamicStuffBitsNominal == 0);
+    ASSERT(bsF.dynamicStuffBits == 103);
+    ASSERT(bsF.stuffCount == 0x9);
+    ASSERT(bsF.crc == 0x0D1CB5U);
+
+    // CRC-17 over stuffed bits + stuff count (8 B CAN FD)
+    CanFrameHeader fd8;
+    fd8.setFrameFormat(CAN_FBFF);
+    fd8.setCanId(0x123);
+    fd8.setFdf(true);
+    fd8.setBrs(true);
+    fd8.setDlc(8);
+    fd8.setPayloadLength(8);
+    auto bs8 = CanBitTiming::buildFrameBitstream(fd8, {0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88}, true);
+    ASSERT(bs8.dynamicStuffBitsNominal == 0);
+    ASSERT(bs8.dynamicStuffBits == 1);
+    ASSERT(bs8.crc == 0x1C60FU);
+}
 EV << "Stuffing and CRC OK\n";
 
 // 5. Frame duration formulas (NONE stuffing mode for exact analytical verification)
@@ -110,8 +158,47 @@ EV << "Stuffing and CRC OK\n";
     ASSERT(durNoBrs.nominalBits == 579);
     ASSERT(durNoBrs.dataBits == 0);
     ASSERT(durNoBrs.duration > durBrs.duration);
+
+    // Exhaustive CAN FD DLC 0..15 (0..64 B) for FBFF and FEFF
+    for (uint16_t dlc = 0; dlc < 16; ++dlc) {
+        uint16_t len = CanBitTiming::dlcToLength(CAN_FBFF, dlc);
+        int crcBits = (len <= 16) ? 17 : 21;
+        int fixedStuff = (len <= 16) ? 6 : 7;
+        CanFrameHeader h;
+        h.setFrameFormat(CAN_FEFF);
+        h.setIde(true);
+        h.setFdf(true);
+        h.setBrs(true);
+        h.setCanId(0x12345678);
+        h.setDlc(dlc);
+        h.setPayloadLength(len);
+        auto dNone = CanBitTiming::computeFrameDuration(h, std::vector<uint8_t>(len, 0x55),
+            bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+        ASSERT(dNone.nominalBits == 49);
+        ASSERT(dNone.fixedStuffBits == fixedStuff);
+        ASSERT(dNone.dataBits == 1 + 4 + 8 * len + 4 + crcBits + fixedStuff);
+
+        auto dExact = CanBitTiming::computeFrameDuration(h, std::vector<uint8_t>(len, 0x55),
+            bps(500000), bps(2000000), bps(10000000), CanStuffingMode::EXACT);
+        ASSERT(dExact.nominalBits == 49 + dExact.stuffBitsNominal);
+        ASSERT(dExact.dataBits == 1 + 4 + 8 * len + 4 + crcBits + fixedStuff + dExact.stuffBitsData);
+    }
 }
 {
+    CanFrameHeader xlMin;
+    xlMin.setFrameFormat(CAN_XL);
+    xlMin.setCanId(0x100);
+    xlMin.setFdf(true);
+    xlMin.setXlf(true);
+    xlMin.setPayloadLength(1);
+    xlMin.setDlc(0);
+    auto durXlMin = CanBitTiming::computeFrameDuration(xlMin, std::vector<uint8_t>(1, 0x55),
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
+    // 117 + 8 = 125 raw -> 12 fixed stuff bits -> 137 data bits
+    ASSERT(durXlMin.nominalBits == 32);
+    ASSERT(durXlMin.fixedStuffBits == 12);
+    ASSERT(durXlMin.dataBits == 137);
+
     CanFrameHeader xlHdr;
     xlHdr.setFrameFormat(CAN_XL);
     xlHdr.setCanId(0x100);
@@ -224,6 +311,25 @@ EV << "Frame durations OK\n";
     ASSERT(dec->getSec());
     ASSERT(dec->getPayloadLength() == 0x0401);
     ASSERT(dec->getAf() == 0x11223344);
+}
+{
+    // SocketCAN CAN_ERR_FLAG round-trip
+    auto hdr = makeShared<CanFrameHeader>();
+    hdr->setFrameFormat(CAN_CBFF);
+    hdr->setErr(true);
+    hdr->setCanId(0x004); // controller error class bit
+    hdr->setPayloadLength(8);
+    hdr->setDlc(8);
+    Packet pkt("err", makeShared<ByteCountChunk>(B(8)));
+    pkt.insertAtFront(hdr);
+    auto bytes = pkt.peekDataAsBytes();
+    ASSERT(bytes->getChunkLength() == B(16));
+    ASSERT(bytes->getByte(0) == 0x20); // CAN_ERR_FLAG (0x20000000) BE
+    ASSERT(bytes->getByte(3) == 0x04);
+    Packet rxPkt("rx", bytes);
+    auto dec = rxPkt.peekAtFront<CanFrameHeader>();
+    ASSERT(dec->getErr());
+    ASSERT((dec->getCanId() & CanBitTiming::CAN_SFF_MASK) == 0x004);
 }
 EV << "SocketCAN serializer OK\n";
 

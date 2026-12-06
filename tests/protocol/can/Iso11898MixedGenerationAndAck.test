@@ -1,0 +1,162 @@
+%description:
+
+ISO 11898-1:2024 ACK-slot timing, listenOnlyMode, and mixed-generation Protocol
+Exception handling (PR 4):
+Bus has ecuA (canXl, oneShotMode=true), ecuB (listenOnlyMode=true), ecuC (canFd),
+and ecuD (canFdTolerant):
+1. t = 1 ms: ecuA sends CAN XL (1 B, 500k/10M, txTime = 29*2us + 137*0.1us = 71.7 us).
+   ecuB is listen-only, ecuC (canFd) and ecuD (canFdTolerant) enter Protocol Exception.
+   No eligible ACK receiver -> ACK error at exact ACK slot (71.7 - 14 = 57.7 us).
+2. t = 5 ms: ecuA sends CAN FD (8 B). ecuC (canFd) ACKs; ecuB (listenOnly) receives
+   the frame; ecuD (canFdTolerant) enters Protocol Exception (does not receive).
+3. t = 10 ms: ecuA sends CBFF (8 B). ecuD has exited Protocol Exception after 11
+   recessive bits and receives CBFF alongside ecuC and ecuB.
+4. t = 15 ms: ecuB attempts to transmit in listenOnlyMode -> never transmits.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tTxXl = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_mixed_generation_and_ack")
+        // 1. CAN XL aborted at exact ACK slot (57.7 us after SOF)
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_XL) {
+                          tTxXl = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.004))
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tTxXl).dbl();
+                      // 29 nom bits @ 500k (58 us) + 137 data bits @ 10M (13.7 us) = 71.7 us txTime;
+                      // ACK slot abort is 7 nom bits (14 us) earlier = 57.7 us
+                      return c.event.value == 8 && std::fabs(dt - 57.7e-6) < 1e-9;
+                  })
+                  .describe("ACK error occurs at exact ACK slot (txTime - 7 nominal bits)")
+                  .within(0.004))
+        // 2. CAN FD received by ecuB (listenOnly) and ecuC (canFd)
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;
+                  })
+                  .describe("listenOnly ecuB still receives compatible CAN FD frames")
+                  .within(0.009))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;
+                  })
+                  .within(0.009))
+        // 3. CBFF at t=10ms received by ecuC and ecuD (exited Protocol Exception)
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x130;
+                  })
+                  .within(0.015))
+        .once(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x130;
+                  })
+                  .describe("canFdTolerant ecuD exits Protocol Exception and receives CBFF")
+                  .within(0.015))
+        // 4. listenOnly ecuB never transmits even when app submits at t=15ms
+        .never(on("ecuB.can[0].mac").signal("packetSentToLower")
+                   .describe("listenOnlyMode ecuB never transmits")
+                   .within(0.02));
+}
+
+%activity:
+EV << "iso11898_mixed_generation_and_ack compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanMixedGenAckNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=100,100"); }
+        ecuB: CanNode { @display("p=230,100"); }
+        ecuC: CanNode { @display("p=370,100"); }
+        ecuD: CanNode { @display("p=500,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+        ecuD.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanMixedGenAckNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+
+*.ecuA.can[0].mac.controllerCapability = "canXl"
+*.ecuA.can[0].mac.oneShotMode = true
+*.ecuA.numApps = 3
+*.ecuA.app[0].receiveEnabled = true
+*.ecuA.app[*].receiveEnabled = false
+
+*.ecuA.app[0].frameFormat = "xl"
+*.ecuA.app[0].canId = 0x110
+*.ecuA.app[0].payloadLength = 1B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuA.app[1].frameFormat = "fbff"
+*.ecuA.app[1].canId = 0x120
+*.ecuA.app[1].brs = true
+*.ecuA.app[1].payloadLength = 8B
+*.ecuA.app[1].startTime = 5ms
+*.ecuA.app[1].sendCount = 1
+
+*.ecuA.app[2].frameFormat = "cbff"
+*.ecuA.app[2].canId = 0x130
+*.ecuA.app[2].payloadLength = 8B
+*.ecuA.app[2].startTime = 10ms
+*.ecuA.app[2].sendCount = 1
+
+*.ecuB.can[0].mac.controllerCapability = "canXl"
+*.ecuB.can[0].mac.listenOnlyMode = true
+*.ecuB.numApps = 1
+*.ecuB.app[0].canId = 0x400
+*.ecuB.app[0].payloadLength = 4B
+*.ecuB.app[0].startTime = 15ms
+*.ecuB.app[0].sendCount = 1
+*.ecuB.app[0].receiveEnabled = true
+
+*.ecuC.can[0].mac.controllerCapability = "canFd"
+*.ecuC.numApps = 1
+*.ecuC.app[0].sendCount = 0
+*.ecuC.app[0].receiveEnabled = true
+
+*.ecuD.can[0].mac.controllerCapability = "canFdTolerant"
+*.ecuD.numApps = 1
+*.ecuD.app[0].sendCount = 0
+*.ecuD.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_mixed_generation_and_ack: PASS

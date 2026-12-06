@@ -1,0 +1,91 @@
+%description:
+
+ISO 11898-1:2024 mixed-generation Classical CAN Form Error on FDF=1 (PR 4):
+ecuA (canXl, oneShotMode=true) transmits a CAN FD frame (0x255, FBFF) on a bus
+with ecuB (canClassic). ecuB detects FDF=1 at bit 14 (28 us at 500 kbps) and
+raises an Active Form Error Flag, aborting the frame and incrementing ecuB REC
+to 1 and ecuA TEC to 8.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tTxFd = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_classic_form_error")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      tTxFd = c.event.time;
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_FBFF;
+                  })
+                  .within(0.01))
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tTxFd).dbl();
+                      // SOF(1)+ID(11,0x255)+RRS(1)+IDE(1)+FDF(1): FDF is bit index 14 -> 28 us at 500 kbps
+                      return c.event.value == 8 && std::fabs(dt - 28e-6) < 1e-9;
+                  })
+                  .describe("canClassic raises Form Error at exact FDF bit (28 us)")
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("canRecChanged")
+                  .filterValue(1)
+                  .describe("canClassic ecuB increments REC on Form Error")
+                  .within(0.01))
+        .never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                   .within(0.005));
+}
+
+%activity:
+EV << "iso11898_classic_form_error compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanClassicFormErrorNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanClassicFormErrorNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+
+*.ecuA.can[0].mac.controllerCapability = "canXl"
+*.ecuA.can[0].mac.oneShotMode = true
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "fbff"
+*.ecuA.app[0].canId = 0x255
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.can[0].mac.controllerCapability = "canClassic"
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_classic_form_error: PASS

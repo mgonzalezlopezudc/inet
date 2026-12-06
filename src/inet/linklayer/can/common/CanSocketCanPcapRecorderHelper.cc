@@ -6,6 +6,8 @@
 
 #include "inet/linklayer/can/common/CanSocketCanPcapRecorderHelper.h"
 
+#include <memory>
+
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
@@ -35,7 +37,7 @@ Packet *CanSocketCanPcapRecorderHelper::tryConvertToLinkType(const Packet *packe
     if (protocol == nullptr || *protocol != can::protocol || pcapLinkType != LINKTYPE_CAN_SOCKETCAN)
         return nullptr;
 
-    auto dupPkt = packet->dup();
+    std::unique_ptr<Packet> dupPkt(packet->dup());
     if (frontOffset > b(0))
         dupPkt->eraseAtFront(frontOffset);
     if (backOffset > b(0))
@@ -45,7 +47,7 @@ Packet *CanSocketCanPcapRecorderHelper::tryConvertToLinkType(const Packet *packe
     CanFrameFormat fmt = hdr->getFrameFormat();
 
     auto rawBytes = dupPkt->peekDataAsBytes()->getBytes();
-    delete dupPkt;
+    dupPkt.reset();
 
     size_t targetSize = rawBytes.size();
     if (fmt == CAN_CBFF || fmt == CAN_CEFF)

@@ -25,7 +25,7 @@ enum CanErrorType
 //
 // Base metadata tag carrying CAN frame attributes between upper layers and CanMac.
 //
-class CanTagBase extends TagBase
+class CanTag extends TagBase
 {
     CanFrameFormat frameFormat = CAN_CBFF;
     uint32_t canId = 0;
@@ -43,14 +43,14 @@ class CanTagBase extends TagBase
 //
 // Attached by upper layers (CanApp, IsoTp) to request CAN frame transmission.
 //
-class CanReq extends CanTagBase
+class CanReq extends CanTag
 {
 }
 
 //
 // Attached by CanMac to received packets delivered upward.
 //
-class CanInd extends CanTagBase
+class CanInd extends CanTag
 {
     bool acked = true;
     bps rxBitrate = bps(0);

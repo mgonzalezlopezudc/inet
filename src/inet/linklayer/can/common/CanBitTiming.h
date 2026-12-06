@@ -38,7 +38,7 @@ struct INET_API CanArbitrationKey
     bool rtr = false;
 
     static CanArbitrationKey fromHeader(const CanFrameHeader& header);
-    static CanArbitrationKey fromTag(const CanTagBase& tag);
+    static CanArbitrationKey fromTag(const CanTag& tag);
 };
 
 /**
@@ -49,30 +49,37 @@ struct INET_API CanFrameDuration
 {
     int nominalBits = 0;
     int dataBits = 0;
-    int stuffBitsNominal = 0;
-    int stuffBitsData = 0;
+    int stuffBitsNominal = 0; // dynamic stuff bits transmitted at the nominal bit rate
+    int stuffBitsData = 0;    // dynamic stuff bits transmitted at the data bit rate (CAN FD with BRS)
+    int fixedStuffBits = 0;   // fixed stuff bits (CAN FD stuff count/CRC, CAN XL data phase)
     simtime_t duration = SIMTIME_ZERO;
+};
+
+/**
+ * On-wire bit sequence of one frame from SOF up to and including the last CRC
+ * bit (CAN FD: including the stuff count and the fixed stuff bits; CAN XL:
+ * through the data-phase part of DAS). Bits are 0 = dominant, 1 = recessive.
+ */
+struct INET_API CanFrameBitstream
+{
+    std::vector<uint8_t> bits;
+    int dataPhaseStart = 0;    // index of the first bit sent at the data bit rate; == bits.size() without bit rate switch
+    int dynamicStuffBits = 0;  // total dynamic stuff bits inserted
+    int dynamicStuffBitsNominal = 0; // dynamic stuff bits located before dataPhaseStart
+    int fixedStuffBits = 0;    // total fixed stuff bits inserted
+    uint32_t crc = 0;          // CRC-15/17/21 (CC/FD) or FCRC-32 (XL) transmitted in the frame
+    uint16_t stuffCount = 0;   // CAN FD stuff count field (Gray code + parity), 0 otherwise
 };
 
 class INET_API CanBitTiming
 {
+  private:
+    // CAN FD stuff count field: (dynamic stuff count mod 8) Gray coded, followed by an even parity bit.
+    static uint16_t computeFdStuffCount(int dynamicStuffBits);
+
   public:
-    // SocketCAN constants from include/uapi/linux/can.h
-    static constexpr uint32_t CAN_EFF_FLAG = 0x80000000U;
-    static constexpr uint32_t CAN_RTR_FLAG = 0x40000000U;
-    static constexpr uint32_t CAN_ERR_FLAG = 0x20000000U;
+    // 11-bit standard CAN identifier mask
     static constexpr uint32_t CAN_SFF_MASK = 0x000007FFU;
-    static constexpr uint32_t CAN_EFF_MASK = 0x1FFFFFFFU;
-
-    static constexpr uint8_t CANFD_BRS = 0x01U;
-    static constexpr uint8_t CANFD_ESI = 0x02U;
-    static constexpr uint8_t CANFD_FDF = 0x04U;
-
-    static constexpr uint8_t CANXL_SEC = 0x01U;
-    static constexpr uint8_t CANXL_RRS = 0x02U;
-    static constexpr uint8_t CANXL_XLF = 0x80U;
-    static constexpr unsigned CANXL_VCID_OFFSET = 16U;
-    static constexpr uint32_t CANXL_VCID_VAL_MASK = 0xFFU;
 
     // DLC <-> payload length helpers (ISO 11898-1:2024)
     static uint16_t dlcToLength(CanFrameFormat format, uint16_t dlc);
@@ -88,6 +95,19 @@ class INET_API CanBitTiming
 
     // Count dynamic stuff bits (1 stuff bit inserted after 5 consecutive identical bits).
     static int countDynamicStuffBits(const std::vector<uint8_t>& bits);
+
+    // Insert dynamic stuff bits. The optional positions output receives, for each inserted
+    // stuff bit, the index of the raw bit after which it was inserted.
+    static std::vector<uint8_t> applyDynamicStuffing(const std::vector<uint8_t>& raw, std::vector<int> *stuffPositions = nullptr);
+
+    // Build the on-wire bitstream of a frame. Without stuffing, no stuff bits are inserted.
+    static CanFrameBitstream buildFrameBitstream(const CanFrameHeader& header, const std::vector<uint8_t>& payload, bool stuffing = true);
+
+    // Payload whose bits maximize dynamic stuffing after the given header's control field.
+    static std::vector<uint8_t> makeWorstCaseStuffingPayload(const CanFrameHeader& header, uint16_t payloadLength);
+
+    // Time offset of the start of the given bitstream bit, measured from the start of SOF.
+    static simtime_t computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate);
 
     // CRC generators per ISO 11898-1:2024 / Bosch CAN 2.0 Part B Section 3.2.5.
     static uint16_t computeCrc15(const std::vector<uint8_t>& bits);
@@ -106,7 +126,8 @@ class INET_API CanBitTiming
         bps nominalBitrate,
         bps fdDataBitrate,
         bps xlDataBitrate,
-        CanStuffingMode stuffingMode = CanStuffingMode::EXACT);
+        CanStuffingMode stuffingMode = CanStuffingMode::EXACT,
+        bool sampleAlignedBrs = false);
 };
 
 } // namespace can

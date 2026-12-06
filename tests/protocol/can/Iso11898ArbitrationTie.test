@@ -1,0 +1,185 @@
+%description:
+
+ISO 11898-1:2024 arbitration tie handling (PR 2):
+1. At t = 1 ms: ecuA and ecuB simultaneously send identical CBFF 0x100 (4 B, 0x55)
+   with ecuC on the bus. Both co-winners succeed without error, ecuC receives
+   the frame once, and neither co-winner receives it as RX.
+2. At t = 5 ms: ecuA (0x00) and ecuB (0xFF, oneShotMode=true) simultaneously send
+   CBFF 0x155 (1 B) with differing payloads. Bit error occurs at exact first
+   differing bit (bit 19 -> 38 us at 500 kbps).
+3. At t = 10 ms: ecuA (BRS=0) and ecuB (BRS=1, oneShotMode=true) simultaneously send
+   FBFF 0x255 (8 B, 0x55). Bit error occurs at BRS bit (bit 16 -> 32 us at 500 kbps).
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tCol1 = SIMTIME_ZERO;
+    static simtime_t tCol2 = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_arbitration_tie")
+        // Scenario 1: identical co-winners succeed when ecuC ACKs
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                  })
+                  .describe("ecuA co-wins 0x100")
+                  .within(0.004))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                  })
+                  .describe("ecuB co-wins 0x100")
+                  .within(0.004))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                  })
+                  .describe("ecuC receives 0x100 once")
+                  .within(0.004))
+        .never(on("ecuA.can[0].mac").signal("packetReceivedFromLower")
+                   .filterEvent([](const MatchContext& c) {
+                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                   })
+                   .describe("co-winner ecuA does not receive own frame")
+                   .within(0.001))
+        .never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                   .filterEvent([](const MatchContext& c) {
+                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                   })
+                   .describe("co-winner ecuB does not receive own frame")
+                   .within(0.001))
+        // Scenario 2: differing payload on 0x155 -> bit error at bit 19 (38 us)
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x155) {
+                          tCol1 = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.009))
+        .once(on("ecuB.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tCol1).dbl();
+                      return c.event.value == 8 && std::fabs(dt - 40e-6) < 1e-9;
+                  })
+                  .describe("0x155 payload collision detected at bit 20 including 1 stuff bit (40 us)")
+                  .within(0.009))
+        // Scenario 3: differing BRS on FBFF 0x255 -> bit error at bit 16 (32 us)
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x255) {
+                          tCol2 = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.02))
+        .once(on("ecuB.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tCol2).dbl();
+                      return c.event.value == 16 && std::fabs(dt - 32e-6) < 1e-9;
+                  })
+                  .describe("0x255 BRS collision detected at bit 16 (32 us)")
+                  .within(0.02));
+}
+
+%activity:
+EV << "iso11898_arbitration_tie compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanArbitrationTieNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=300,100"); }
+        ecuC: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanArbitrationTieNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecuB.can[0].mac.oneShotMode = true
+
+*.ecuA.numApps = 3
+*.ecuA.app[0].receiveEnabled = true
+*.ecuA.app[*].receiveEnabled = false
+*.ecuA.app[0].frameFormat = "cbff"
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 4B
+*.ecuA.app[0].fillByte = 0x55
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuA.app[1].frameFormat = "cbff"
+*.ecuA.app[1].canId = 0x155
+*.ecuA.app[1].payloadLength = 1B
+*.ecuA.app[1].fillByte = 0x00
+*.ecuA.app[1].startTime = 5ms
+*.ecuA.app[1].sendCount = 1
+
+*.ecuA.app[2].frameFormat = "fbff"
+*.ecuA.app[2].canId = 0x255
+*.ecuA.app[2].brs = false
+*.ecuA.app[2].payloadLength = 8B
+*.ecuA.app[2].fillByte = 0x55
+*.ecuA.app[2].startTime = 10ms
+*.ecuA.app[2].sendCount = 1
+
+*.ecuB.numApps = 3
+*.ecuB.app[0].receiveEnabled = true
+*.ecuB.app[*].receiveEnabled = false
+*.ecuB.app[0].frameFormat = "cbff"
+*.ecuB.app[0].canId = 0x100
+*.ecuB.app[0].payloadLength = 4B
+*.ecuB.app[0].fillByte = 0x55
+*.ecuB.app[0].startTime = 1ms
+*.ecuB.app[0].sendCount = 1
+
+*.ecuB.app[1].frameFormat = "cbff"
+*.ecuB.app[1].canId = 0x155
+*.ecuB.app[1].payloadLength = 1B
+*.ecuB.app[1].fillByte = 0xFF
+*.ecuB.app[1].startTime = 5ms
+*.ecuB.app[1].sendCount = 1
+
+*.ecuB.app[2].frameFormat = "fbff"
+*.ecuB.app[2].canId = 0x255
+*.ecuB.app[2].brs = true
+*.ecuB.app[2].payloadLength = 8B
+*.ecuB.app[2].fillByte = 0x55
+*.ecuB.app[2].startTime = 10ms
+*.ecuB.app[2].sendCount = 1
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].sendCount = 0
+*.ecuC.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_arbitration_tie: PASS

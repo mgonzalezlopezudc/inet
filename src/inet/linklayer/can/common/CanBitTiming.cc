@@ -56,7 +56,7 @@ CanArbitrationKey CanArbitrationKey::fromHeader(const CanFrameHeader& header)
     return key;
 }
 
-CanArbitrationKey CanArbitrationKey::fromTag(const CanTagBase& tag)
+CanArbitrationKey CanArbitrationKey::fromTag(const CanTag& tag)
 {
     CanArbitrationKey key;
     key.frameFormat = tag.getFrameFormat();
@@ -136,7 +136,7 @@ std::vector<uint8_t> CanBitTiming::buildArbitrationBits(const CanArbitrationKey&
     // Exact ISO 11898-1:2024 Clause 10.4.2.6 on-wire arbitration bit sequence (MSB-first):
     // Dominant = 0, Recessive = 1.
     std::vector<uint8_t> bits;
-    bits.reserve(34);
+    bits.reserve(35);
 
     switch (key.frameFormat) {
         case CAN_CBFF:
@@ -174,6 +174,7 @@ std::vector<uint8_t> CanBitTiming::buildArbitrationBits(const CanArbitrationKey&
             appendBitsMsb(bits, key.canId & 0x3FFFFU, 18);             // Ext ID [17:0]
             bits.push_back(0);                                         // RRS = 0
             bits.push_back(1);                                         // FDF = 1
+            bits.push_back(0);                                         // res = 0 (XLF position)
             break;
         default:
             throw cRuntimeError("Unknown CAN frame format %d", static_cast<int>(key.frameFormat));
@@ -242,8 +243,10 @@ uint32_t CanBitTiming::computeCrc21(const std::vector<uint8_t>& bits)
 
 uint16_t CanBitTiming::computePcrc13(const std::vector<uint8_t>& bits)
 {
-    // ISO 11898-1:2024 CAN XL header PCRC: x^13+x^12+x^11+x^8+x^3+x^2+1
-    return static_cast<uint16_t>(computeBitwiseCrc(bits, 13, 0x190DU, 0x0000U));
+    // CAN XL preface CRC (CiA 610-1 / ISO 11898-1:2024):
+    // x^13+x^12+x^11+x^8+x^7+x^6+x^5+x^2+x+1. The register starts at zero; the
+    // standardized initialization vector was not available for verification.
+    return static_cast<uint16_t>(computeBitwiseCrc(bits, 13, 0x19E7U, 0x0000U));
 }
 
 uint32_t CanBitTiming::computeFcrc32(const std::vector<uint8_t>& bits)
@@ -252,8 +255,240 @@ uint32_t CanBitTiming::computeFcrc32(const std::vector<uint8_t>& bits)
     return computeBitwiseCrc(bits, 32, 0xF4ACFB13U, 0x00000000U);
 }
 
+std::vector<uint8_t> CanBitTiming::applyDynamicStuffing(const std::vector<uint8_t>& raw, std::vector<int> *stuffPositions)
+{
+    std::vector<uint8_t> out;
+    out.reserve(raw.size() + raw.size() / 4 + 1);
+    if (stuffPositions != nullptr)
+        stuffPositions->clear();
+    uint8_t lastBit = 2;
+    int runLen = 0;
+    for (size_t i = 0; i < raw.size(); ++i) {
+        uint8_t cur = raw[i] & 1U;
+        out.push_back(cur);
+        if (cur == lastBit)
+            ++runLen;
+        else {
+            lastBit = cur;
+            runLen = 1;
+        }
+        if (runLen == 5) {
+            uint8_t stuff = static_cast<uint8_t>(1U - lastBit);
+            out.push_back(stuff);
+            if (stuffPositions != nullptr)
+                stuffPositions->push_back(static_cast<int>(i));
+            lastBit = stuff;
+            runLen = 1;
+        }
+    }
+    return out;
+}
+
+uint16_t CanBitTiming::computeFdStuffCount(int dynamicStuffBits)
+{
+    static constexpr uint8_t GRAY[8] = { 0, 1, 3, 2, 6, 7, 5, 4 };
+    uint8_t gray = GRAY[dynamicStuffBits & 7];
+    uint8_t ones = (gray & 1U) + ((gray >> 1) & 1U) + ((gray >> 2) & 1U);
+    uint8_t parity = ones & 1U; // even parity over the 4-bit field
+    return static_cast<uint16_t>((gray << 1) | parity);
+}
+
+namespace {
+
+// Bits from SOF up to (excluding) the data field, without stuff bits.
+std::vector<uint8_t> buildRawControlPrefix(const CanFrameHeader& header)
+{
+    std::vector<uint8_t> bits;
+    const auto fmt = header.getFrameFormat();
+    bits.push_back(0); // SOF
+    auto arb = CanBitTiming::buildArbitrationBits(CanArbitrationKey::fromHeader(header));
+    bits.insert(bits.end(), arb.begin(), arb.end());
+    if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
+        if (fmt == CAN_CEFF)
+            bits.push_back(0); // r0
+        appendBitsMsb(bits, header.getDlc() & 0xFU, 4);
+    }
+    else if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
+        bits.push_back(header.getBrs() ? 1 : 0);
+        bits.push_back(header.getEsi() ? 1 : 0);
+        appendBitsMsb(bits, header.getDlc() & 0xFU, 4);
+    }
+    else if (fmt == CAN_XL) {
+        bits.push_back(0); // resXL
+        bits.push_back(1); // ADH
+    }
+    return bits;
+}
+
+void appendFixedStuffed(std::vector<uint8_t>& out, const std::vector<uint8_t>& raw, int period, bool leadingStuffBit, int& fixedStuffBits)
+{
+    if (leadingStuffBit) {
+        out.push_back(static_cast<uint8_t>(1U - out.back()));
+        ++fixedStuffBits;
+    }
+    for (size_t i = 0; i < raw.size(); ++i) {
+        out.push_back(raw[i] & 1U);
+        if ((i + 1) % period == 0) {
+            out.push_back(static_cast<uint8_t>(1U - (raw[i] & 1U)));
+            ++fixedStuffBits;
+        }
+    }
+}
+
+} // namespace
+
+CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header, const std::vector<uint8_t>& payload, bool stuffing)
+{
+    CanFrameBitstream res;
+    const auto fmt = header.getFrameFormat();
+    std::vector<uint8_t> raw = buildRawControlPrefix(header);
+    const bool hasData = !header.getRtr();
+    const uint16_t dataLen = hasData ? static_cast<uint16_t>(header.getPayloadLength()) : 0;
+    std::vector<uint8_t> normalizedPayload;
+    if (hasData && dataLen > 0) {
+        normalizedPayload = payload;
+        normalizedPayload.resize(dataLen, 0);
+    }
+
+    if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
+        // ISO 11898-1: dynamic stuffing and CRC-15 cover SOF..data; stuffing also covers the CRC sequence
+        if (hasData)
+            appendBytesMsb(raw, normalizedPayload);
+        res.crc = computeCrc15(raw);
+        appendBitsMsb(raw, res.crc, 15);
+        std::vector<int> positions;
+        res.bits = stuffing ? applyDynamicStuffing(raw, &positions) : raw;
+        res.dynamicStuffBits = res.dynamicStuffBitsNominal = static_cast<int>(positions.size());
+        res.dataPhaseStart = static_cast<int>(res.bits.size());
+        return res;
+    }
+
+    if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
+        // ISO 11898-1:2015/2024 CAN FD: dynamic stuffing continues across BRS up to the end
+        // of the data field. CRC-17/21 covers the dynamically stuffed SOF..data bits and the
+        // stuff count; fixed stuff bits precede the stuff count and follow every 4 bits.
+        const int brsRawIndex = (fmt == CAN_FBFF) ? 16 : 35;
+        appendBytesMsb(raw, normalizedPayload);
+        std::vector<int> positions;
+        res.bits = stuffing ? applyDynamicStuffing(raw, &positions) : raw;
+        res.dynamicStuffBits = static_cast<int>(positions.size());
+        for (int pos : positions)
+            if (pos < brsRawIndex)
+                ++res.dynamicStuffBitsNominal;
+        const int brsIndex = brsRawIndex + res.dynamicStuffBitsNominal;
+        res.stuffCount = computeFdStuffCount(res.dynamicStuffBits);
+        std::vector<uint8_t> crcInput = res.bits;
+        appendBitsMsb(crcInput, res.stuffCount, 4);
+        const bool crc21 = header.getPayloadLength() > 16;
+        res.crc = crc21 ? computeCrc21(crcInput) : computeCrc17(crcInput);
+        std::vector<uint8_t> tail;
+        appendBitsMsb(tail, res.stuffCount, 4);
+        appendBitsMsb(tail, res.crc, crc21 ? 21 : 17);
+        appendFixedStuffed(res.bits, tail, 4, true, res.fixedStuffBits);
+        res.dataPhaseStart = header.getBrs() ? brsIndex + 1 : static_cast<int>(res.bits.size());
+        if (!header.getBrs())
+            res.dynamicStuffBitsNominal = res.dynamicStuffBits;
+        return res;
+    }
+
+    if (fmt == CAN_XL) {
+        // Arbitration phase (SOF..ADH) with dynamic stuffing, then the data phase with a fixed
+        // stuff bit after every 10 bits. The data phase holds 117 + 8 * L raw bits:
+        // DH1 DH2 DL1, SDT(8), SEC, DLC(11), SBC(3), PCRC(13), VCID(8), AF(32), data,
+        // FCRC(32), FCP(4), DAH, AH1.
+        std::vector<int> positions;
+        res.bits = stuffing ? applyDynamicStuffing(raw, &positions) : raw;
+        res.dynamicStuffBits = res.dynamicStuffBitsNominal = static_cast<int>(positions.size());
+        res.dataPhaseStart = static_cast<int>(res.bits.size());
+        std::vector<uint8_t> data = { 1, 1, 0 }; // DH1, DH2, DL1
+        appendBitsMsb(data, header.getSdt(), 8);
+        data.push_back(header.getSec() ? 1 : 0);
+        appendBitsMsb(data, header.getDlc() & 0x7FFU, 11);
+        uint8_t sbcGray = static_cast<uint8_t>((res.dynamicStuffBits & 3) ^ ((res.dynamicStuffBits & 3) >> 1));
+        appendBitsMsb(data, sbcGray, 2);
+        data.push_back(static_cast<uint8_t>(((sbcGray & 1U) + ((sbcGray >> 1) & 1U)) & 1U));
+        std::vector<uint8_t> pcrcInput = raw;
+        pcrcInput.insert(pcrcInput.end(), data.begin(), data.end());
+        uint16_t pcrc = computePcrc13(pcrcInput);
+        appendBitsMsb(data, pcrc, 13);
+        appendBitsMsb(data, header.getVcid(), 8);
+        appendBitsMsb(data, header.getAf(), 32);
+        appendBytesMsb(data, normalizedPayload);
+        std::vector<uint8_t> fcrcInput = res.bits;
+        fcrcInput.insert(fcrcInput.end(), data.begin(), data.end());
+        res.crc = computeFcrc32(fcrcInput);
+        appendBitsMsb(data, res.crc, 32);
+        appendBitsMsb(data, 0xC, 4); // FCP = 1100
+        data.push_back(1);            // DAH
+        data.push_back(1);            // AH1
+        appendFixedStuffed(res.bits, data, 10, false, res.fixedStuffBits);
+        return res;
+    }
+
+    throw cRuntimeError("Unknown CAN frame format %d", static_cast<int>(fmt));
+}
+
+std::vector<uint8_t> CanBitTiming::makeWorstCaseStuffingPayload(const CanFrameHeader& header, uint16_t payloadLength)
+{
+    std::vector<uint8_t> payload(payloadLength, 0);
+    if (header.getFrameFormat() == CAN_XL)
+        return payload; // the CAN XL data phase uses fixed stuffing only
+    auto prefix = buildRawControlPrefix(header);
+    uint8_t lastBit = 2;
+    int runLen = 0;
+    auto feed = [&](uint8_t bit) {
+        if (bit == lastBit)
+            ++runLen;
+        else {
+            lastBit = bit;
+            runLen = 1;
+        }
+        if (runLen == 5) {
+            lastBit = static_cast<uint8_t>(1U - lastBit);
+            runLen = 1;
+        }
+    };
+    for (uint8_t bit : prefix)
+        feed(bit);
+    // Extending the current run makes every stuff bit start a run that is closed by 4 data bits.
+    for (uint16_t i = 0; i < payloadLength; ++i) {
+        uint8_t byte = 0;
+        for (int b = 0; b < 8; ++b) {
+            uint8_t bit = lastBit & 1U;
+            byte = static_cast<uint8_t>((byte << 1) | bit);
+            feed(bit);
+        }
+        payload[i] = byte;
+    }
+    return payload;
+}
+
+simtime_t CanBitTiming::computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate)
+{
+    if (nominalBitrate <= bps(0))
+        throw cRuntimeError("CAN nominalBitrate must be > 0");
+    if (bitIndex < 0)
+        throw cRuntimeError("CAN bitIndex must be >= 0 (got %d)", bitIndex);
+    const int size = static_cast<int>(bitstream.bits.size());
+    const int dps = std::min(bitstream.dataPhaseStart, size);
+    if (dps < size && dataBitrate <= bps(0))
+        throw cRuntimeError("CAN dataBitrate must be > 0");
+    const double tNom = 1.0 / nominalBitrate.get();
+    const double tData = dps < size ? 1.0 / dataBitrate.get() : tNom;
+    double t = 0;
+    if (bitIndex <= dps)
+        t = bitIndex * tNom;
+    else if (bitIndex <= size)
+        t = dps * tNom + (bitIndex - dps) * tData;
+    else
+        t = dps * tNom + (size - dps) * tData + (bitIndex - size) * tNom;
+    return SimTime(t);
+}
+
 CanStuffingMode CanBitTiming::parseStuffingMode(const char *modeStr)
 {
+    if (modeStr == nullptr)
+        throw cRuntimeError("Invalid CAN stuffingMode '(null)' (expected exact|average|worst-case|none)");
     if (strcmp(modeStr, "exact") == 0)
         return CanStuffingMode::EXACT;
     if (strcmp(modeStr, "average") == 0)
@@ -271,7 +506,8 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
     bps nominalBitrate,
     bps fdDataBitrate,
     bps xlDataBitrate,
-    CanStuffingMode stuffingMode)
+    CanStuffingMode stuffingMode,
+    bool sampleAlignedBrs)
 {
     if (nominalBitrate <= bps(0))
         throw cRuntimeError("CAN nominalBitrate must be > 0");
@@ -281,12 +517,10 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
     const uint16_t dataLen = header.getRtr() ? 0 : static_cast<uint16_t>(header.getPayloadLength());
     const double rNom = nominalBitrate.get();
 
-    auto estimateStuff = [stuffingMode](const std::vector<uint8_t>& bits, int rawLen) -> int {
+    auto estimateStuff = [stuffingMode](int rawLen) -> int {
         switch (stuffingMode) {
             case CanStuffingMode::NONE:
                 return 0;
-            case CanStuffingMode::EXACT:
-                return countDynamicStuffBits(bits);
             case CanStuffingMode::WORST_CASE:
                 // Worst-case dynamic stuffing: floor((rawLen - 1) / 4)
                 return rawLen > 1 ? (rawLen - 1) / 4 : 0;
@@ -298,27 +532,73 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
         }
     };
 
+    std::vector<uint8_t> normalizedPayload;
+    if (!header.getRtr() && dataLen > 0) {
+        normalizedPayload = payload;
+        normalizedPayload.resize(dataLen, 0);
+    }
+
+    if (stuffingMode == CanStuffingMode::EXACT) {
+        auto bs = buildFrameBitstream(header, normalizedPayload, true);
+        res.fixedStuffBits = bs.fixedStuffBits;
+        if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
+            // 13 trailer nominal bits: CRC Del (1) + ACK Slot (1) + ACK Del (1) + EOF (7) + IFS (3)
+            res.stuffBitsNominal = bs.dynamicStuffBitsNominal;
+            res.nominalBits = static_cast<int>(bs.bits.size()) + 13;
+            res.dataBits = 0;
+            res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom);
+            return res;
+        }
+        if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
+            // 13 trailer nominal bits: CRC Del (1) + ACK Slot (1) + ACK Del (1) + EOF (7) + IFS (3)
+            res.stuffBitsNominal = bs.dynamicStuffBitsNominal;
+            res.stuffBitsData = bs.dynamicStuffBits - bs.dynamicStuffBitsNominal;
+            if (header.getBrs()) {
+                if (fdDataBitrate <= bps(0))
+                    throw cRuntimeError("CAN FD fdDataBitrate must be > 0 when BRS=1");
+                res.nominalBits = bs.dataPhaseStart + 13;
+                res.dataBits = static_cast<int>(bs.bits.size()) - bs.dataPhaseStart;
+                double dur = static_cast<double>(res.nominalBits) / rNom +
+                             static_cast<double>(res.dataBits) / fdDataBitrate.get();
+                if (sampleAlignedBrs) {
+                    // BRS bit switches at sample point (~80% of bit); remaining 20% runs at data bitrate
+                    dur -= 0.2 * (1.0 / rNom - 1.0 / fdDataBitrate.get());
+                }
+                res.duration = SimTime(dur);
+            }
+            else {
+                res.nominalBits = static_cast<int>(bs.bits.size()) + 13;
+                res.dataBits = 0;
+                res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom);
+            }
+            return res;
+        }
+        if (fmt == CAN_XL) {
+            if (xlDataBitrate <= bps(0))
+                throw cRuntimeError("CAN XL xlDataBitrate must be > 0");
+            // 14 trailer nominal bits: DAS nominal (AH2 + AL1) + ACK (2) + EOF (7) + IFS (3)
+            res.stuffBitsNominal = bs.dynamicStuffBitsNominal;
+            res.stuffBitsData = bs.fixedStuffBits;
+            res.nominalBits = bs.dataPhaseStart + 14;
+            res.dataBits = static_cast<int>(bs.bits.size()) - bs.dataPhaseStart;
+            double dur = static_cast<double>(res.nominalBits) / rNom +
+                         static_cast<double>(res.dataBits) / xlDataBitrate.get();
+            if (sampleAlignedBrs) {
+                dur -= 0.2 * (1.0 / rNom - 1.0 / xlDataBitrate.get());
+            }
+            res.duration = SimTime(dur);
+            return res;
+        }
+        throw cRuntimeError("Unknown CAN frame format %d", static_cast<int>(fmt));
+    }
+
     if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
         // Bosch CAN 2.0 Part B / ISO 11898-1:
         // CBFF: 47 base bits + 8*L + dynamic stuff bits
         // CEFF: 67 base bits + 8*L + dynamic stuff bits
         const int baseBits = (fmt == CAN_CBFF) ? 47 : 67;
         const int stuffedRegionLen = (fmt == CAN_CBFF ? 34 : 54) + 8 * dataLen; // SOF..CRC
-        std::vector<uint8_t> bits;
-        if (stuffingMode == CanStuffingMode::EXACT) {
-            bits.reserve(stuffedRegionLen);
-            bits.push_back(0); // SOF
-            auto arb = buildArbitrationBits(CanArbitrationKey::fromHeader(header));
-            bits.insert(bits.end(), arb.begin(), arb.end());
-            if (fmt == CAN_CEFF)
-                bits.push_back(0); // r0
-            appendBitsMsb(bits, header.getDlc() & 0xFU, 4);
-            if (!header.getRtr())
-                appendBytesMsb(bits, payload);
-            uint16_t crc = computeCrc15(bits);
-            appendBitsMsb(bits, crc, 15);
-        }
-        res.stuffBitsNominal = estimateStuff(bits, stuffedRegionLen);
+        res.stuffBitsNominal = estimateStuff(stuffedRegionLen);
         res.nominalBits = baseBits + 8 * dataLen + res.stuffBitsNominal;
         res.dataBits = 0;
         res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom);
@@ -335,23 +615,9 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
         const int fixedStuffBits = 1 + (4 + crcBits) / 4; // 6 for CRC-17, 7 for CRC-21
         const int dataStuffedRegionLen = 1 + 4 + 8 * dataLen; // ESI + DLC + Data
 
-        std::vector<uint8_t> arbBits;
-        std::vector<uint8_t> dataBits;
-        if (stuffingMode == CanStuffingMode::EXACT) {
-            arbBits.reserve(arbRawLen);
-            arbBits.push_back(0); // SOF
-            auto arb = buildArbitrationBits(CanArbitrationKey::fromHeader(header));
-            arbBits.insert(arbBits.end(), arb.begin(), arb.end());
-            arbBits.push_back(header.getBrs() ? 1 : 0); // BRS
-
-            dataBits.reserve(dataStuffedRegionLen);
-            dataBits.push_back(header.getEsi() ? 1 : 0);
-            appendBitsMsb(dataBits, header.getDlc() & 0xFU, 4);
-            appendBytesMsb(dataBits, payload);
-        }
-
-        res.stuffBitsNominal = estimateStuff(arbBits, arbRawLen);
-        res.stuffBitsData = estimateStuff(dataBits, dataStuffedRegionLen);
+        res.fixedStuffBits = fixedStuffBits;
+        res.stuffBitsNominal = estimateStuff(arbRawLen);
+        res.stuffBitsData = estimateStuff(dataStuffedRegionLen);
         const int totalNomBits = nomFixed + res.stuffBitsNominal;
         const int totalDataBits = 1 + 4 + 8 * dataLen + 4 + crcBits + fixedStuffBits + res.stuffBitsData;
 
@@ -360,10 +626,15 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
                 throw cRuntimeError("CAN FD fdDataBitrate must be > 0 when BRS=1");
             res.nominalBits = totalNomBits;
             res.dataBits = totalDataBits;
-            res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom +
-                                   static_cast<double>(res.dataBits) / fdDataBitrate.get());
+            double dur = static_cast<double>(res.nominalBits) / rNom +
+                         static_cast<double>(res.dataBits) / fdDataBitrate.get();
+            if (sampleAlignedBrs)
+                dur -= 0.2 * (1.0 / rNom - 1.0 / fdDataBitrate.get());
+            res.duration = SimTime(dur);
         }
         else {
+            res.stuffBitsNominal += res.stuffBitsData;
+            res.stuffBitsData = 0;
             res.nominalBits = totalNomBits + totalDataBits;
             res.dataBits = 0;
             res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom);
@@ -378,23 +649,18 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
         // Nominal bits: 18 (SOF..ADH) + N_stuff_arb + 14 (DAS nominal + ACK + EOF + IFS)
         // Data bits: 117 + 8*L raw bits + floor((117 + 8*L) / 10) fixed stuff bits (no dynamic stuffing in XL data phase)
         const int arbRawLen = 18;
-        std::vector<uint8_t> arbBits;
-        if (stuffingMode == CanStuffingMode::EXACT) {
-            arbBits.reserve(arbRawLen);
-            arbBits.push_back(0); // SOF
-            auto arb = buildArbitrationBits(CanArbitrationKey::fromHeader(header));
-            arbBits.insert(arbBits.end(), arb.begin(), arb.end());
-            arbBits.push_back(0); // resXL
-            arbBits.push_back(1); // ADH
-        }
-        res.stuffBitsNominal = estimateStuff(arbBits, arbRawLen);
+        res.stuffBitsNominal = estimateStuff(arbRawLen);
         res.nominalBits = 18 + 14 + res.stuffBitsNominal;
 
         const int xlRawBits = 117 + 8 * dataLen;
-        res.stuffBitsData = xlRawBits / 10; // fixed stuff bit every 10 bits
-        res.dataBits = xlRawBits + res.stuffBitsData;
-        res.duration = SimTime(static_cast<double>(res.nominalBits) / rNom +
-                               static_cast<double>(res.dataBits) / xlDataBitrate.get());
+        res.fixedStuffBits = xlRawBits / 10; // fixed stuff bit every 10 bits
+        res.stuffBitsData = res.fixedStuffBits;
+        res.dataBits = xlRawBits + res.fixedStuffBits;
+        double dur = static_cast<double>(res.nominalBits) / rNom +
+                     static_cast<double>(res.dataBits) / xlDataBitrate.get();
+        if (sampleAlignedBrs)
+            dur -= 0.2 * (1.0 / rNom - 1.0 / xlDataBitrate.get());
+        res.duration = SimTime(dur);
         return res;
     }
 

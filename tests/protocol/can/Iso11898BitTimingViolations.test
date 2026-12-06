@@ -1,0 +1,120 @@
+%description:
+
+ISO 11898-1:2024 analytical bit-timing constraint violations (PR 10):
+1. Bus with nodePositions="0, 100, 10": ecuA (0m) -> ecuB (100m, listenOnly=false)
+   exceeds propSeg=5 budget (round-trip 1000 ns > 625 ns), triggering CAN_ERR_BIT
+   on ecuA (TEC=8) and ecuB (REC=1).
+2. In a second bus (net2) or after ecuB enters listenOnly, bitrate mismatch on
+   fdDataBitrate (2Mbps vs 4Mbps) triggers Form Error on BRS=1 CAN FD frame.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_bit_timing_violations")
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterValue(8)
+                  .describe("excessive propagation delay (100m) causes bit error on ecuA")
+                  .within(0.005))
+        .once(on("ecuB.can[0].mac").signal("canRecChanged")
+                  .filterValue(1)
+                  .describe("ecuB detects propagation budget violation")
+                  .within(0.005))
+        .once(on("ecuC.can[0].mac").signal("canTecChanged")
+                  .filterValue(8)
+                  .describe("fdDataBitrate mismatch causes Form Error on BRS=1 FD frame")
+                  .within(0.01))
+        .never(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+                   .describe("mismatched bitrate receiver ecuD never delivers FD frame")
+                   .within(0.002));
+}
+
+%activity:
+EV << "iso11898_bit_timing_violations compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanBitTimingViolationsNet
+{
+    submodules:
+        bus1: CanBus { @display("p=200,200"); }
+        ecuA: CanNode { @display("p=100,100"); }
+        ecuB: CanNode { @display("p=300,100"); }
+
+        bus2: CanBus { @display("p=550,200"); }
+        ecuC: CanNode { @display("p=450,100"); }
+        ecuD: CanNode { @display("p=650,100"); }
+    connections:
+        ecuA.cang[0] <--> bus1.port++;
+        ecuB.cang[0] <--> bus1.port++;
+        ecuC.cang[0] <--> bus2.port++;
+        ecuD.cang[0] <--> bus2.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanBitTimingViolationsNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+# Bus 1: 100m cable exceeds 500 kbps propSeg=5 budget
+*.bus1.nominalBitrate = 500kbps
+*.bus1.enablePropagationDelay = true
+*.bus1.busLength = 100m
+*.bus1.propagationSpeed = 2e8mps
+*.ecuA.can[0].bitrate = 500kbps
+*.ecuA.can[0].mac.oneShotMode = true
+*.ecuA.can[0].phy.enableBitTimingCheck = true
+*.ecuA.can[0].phy.timeQuanta = 16
+*.ecuA.can[0].phy.propSeg = 5
+*.ecuB.can[0].bitrate = 500kbps
+*.ecuB.can[0].phy.enableBitTimingCheck = true
+*.ecuB.can[0].phy.timeQuanta = 16
+*.ecuB.can[0].phy.propSeg = 5
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+# Bus 2: fdDataBitrate mismatch (2 Mbps vs 4 Mbps)
+*.bus2.nominalBitrate = 500kbps
+*.ecuC.can[0].bitrate = 500kbps
+*.ecuC.can[0].mac.oneShotMode = true
+*.ecuC.can[0].phy.fdDataBitrate = 2Mbps
+*.ecuC.can[0].phy.enableBitTimingCheck = true
+*.ecuD.can[0].bitrate = 500kbps
+*.ecuD.can[0].phy.fdDataBitrate = 4Mbps
+*.ecuD.can[0].phy.enableBitTimingCheck = true
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].frameFormat = "fbff"
+*.ecuC.app[0].brs = true
+*.ecuC.app[0].canId = 0x200
+*.ecuC.app[0].payloadLength = 8B
+*.ecuC.app[0].startTime = 5ms
+*.ecuC.app[0].sendCount = 1
+
+*.ecuD.numApps = 1
+*.ecuD.app[0].sendCount = 0
+*.ecuD.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_bit_timing_violations: PASS

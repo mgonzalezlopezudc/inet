@@ -7,6 +7,7 @@
 import inet.common.INETDefs;
 import inet.common.Units;
 import inet.linklayer.can.common.CanFrameHeader;
+import inet.linklayer.can.common.CanTag;
 
 namespace inet::physicallayer;
 
@@ -23,6 +24,11 @@ enum CanSignalType
     CAN_SIG_BUS_IDLE       = 8;
     CAN_SIG_WITHDRAW       = 9;
     CAN_SIG_REJOIN         = 10;
+    CAN_SIG_PORT_CONFIG    = 11;
+    CAN_SIG_FRAME_START    = 12;
+    CAN_SIG_RX_ERROR_IND   = 13;
+    CAN_SIG_RECESSIVE_SEQ  = 14;
+    CAN_SIG_BUS_BUSY       = 15;
 };
 
 //
@@ -41,4 +47,23 @@ packet CanSignal
     simtime_t ifsDuration = SIMTIME_ZERO;
     bool activeErrorFlag = false;
     bool bitErrorInjected = false;
+    inet::can::CanErrorType errorType = inet::can::CAN_ERR_NONE;
+    bool isErrorDetector = false;
+    bool dominantAfterErrorFlag = false;
+    bool duringArbitration = false;
+    int controllerCapability = 3;
+    bool listenOnly = false;
+    inet::can::CanErrorState errorState = inet::can::CAN_ERROR_ACTIVE;
+    int recessiveOccurrences = 0;
+    bool busBusy = false;
+    int errorBitPosition = -1;
+    bool hasRxFaultSchedule = false;
+    bool localFaultOnly = false;
+    bool bitTimingCheckEnabled = false;
+    int timeQuanta = 16;
+    int propSeg = 5;
+    int phaseSeg1 = 6;
+    int phaseSeg2 = 4;
+    int sjw = 2;
+    double oscillatorTolerance = 0;
 }

@@ -1,0 +1,251 @@
+%description:
+
+ISO 11898-1:2024 MAC queueing, retry reselection, loopback, and RX buffer (PR 7a/7b):
+1. t = 1 ms: ecuB (0x300) loses arbitration to ecuA (0x050); while waiting,
+   ecuB queues 0x100 at t = 1.05 ms. With reselectOnRetry=true, ecuB sends
+   0x100 BEFORE 0x300 after BUS_IDLE.
+2. t = 5 ms: ecuC uses CanLatestValueQueue and queues 0x250 twice (0x11 then 0x22)
+   while ecuA holds the bus; rxSink receives only the latest payload (0x22).
+3. t = 10 ms: ecuD (loopbackMode="internal") delivers 0x400 to itself; rxSink
+   never sees 0x400 on the bus.
+4. t = 12 ms: ecuE (loopbackMode="external") transmits 0x410 to both rxSink and
+   itself.
+5. t = 15 ms: rxSink (rxBufferCapacity=1, rxDrainInterval=1ms, overwriteOldest)
+   receives 0x500 then 0x501 within 222 us -> emits canRxBufferOverflow and
+   delivers 0x501 upward.
+6. t = 20 ms: ecuF (oneShotMode=true, reselectOnRetry=true) loses arbitration to
+   ecuA (0x050) -> emits canFrameDropped and never transmits 0x600.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_queueing_and_loopback")
+        // 1. Priority reselection on retry: 0x050 -> 0x100 -> 0x300
+        .once(on("ecuB.can[0].mac").signal("canArbitrationLost")
+                  .within(0.004))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                  })
+                  .describe("reselectOnRetry transmits higher-priority 0x100 before 0x300")
+                  .within(0.004))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300;
+                  })
+                  .within(0.004))
+        // 2. CanLatestValueQueue overwrites 0x250 (0x11 -> 0x22)
+        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getCanId() != 0x250)
+                          return false;
+                      auto raw = c.event.packet->peekDataAt<BytesChunk>(h->getChunkLength(), B(1));
+                      return raw->getByte(0) == 0x22;
+                  })
+                  .describe("CanLatestValueQueue delivers latest 0x22 payload")
+                  .within(0.009))
+        // 3. Internal loopback delivers 0x400 locally without bus TX
+        .once(on("ecuD.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x400;
+                  })
+                  .describe("internal loopback delivers 0x400 to ecuD upper layer")
+                  .within(0.0115))
+        .never(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                   .filterEvent([](const MatchContext& c) {
+                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x400;
+                   })
+                   .describe("internal loopback 0x400 never hits the bus")
+                   .within(0.0004))
+        // 4. External loopback delivers 0x410 to both rxSink and ecuE
+        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x410;
+                  })
+                  .within(0.014))
+        .once(on("ecuE.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x410;
+                  })
+                  .describe("external loopback delivers 0x410 to ecuE upper layer")
+                  .within(0.014))
+        // 5. Bounded RX buffer overflow (overwriteOldest)
+        .once(on("rxSink.can[0].mac").signal("packetDropped")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x500;
+                  })
+                  .describe("rxSink evicts older 0x500 on RX buffer overflow")
+                  .within(0.018))
+        .once(on("rxSink.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x501;
+                  })
+                  .describe("overwriteOldest delivers newer 0x501 upward")
+                  .within(0.018))
+        // 6. oneShotMode arbitration loss drop with reselectOnRetry=true
+        .once(on("ecuF.can[0].mac").signal("packetDropped")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x600;
+                  })
+                  .describe("ecuF drops 0x600 on oneShotMode arbitration loss while peeking")
+                  .within(0.025))
+        .never(on("ecuF.can[0].mac").signal("packetSentToLower")
+                   .within(0.002));
+}
+
+%activity:
+EV << "iso11898_queueing_and_loopback compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanQueueingLoopbackNet
+{
+    submodules:
+        bus: CanBus { @display("p=350,250"); }
+        ecuA: CanNode { @display("p=100,100"); }
+        ecuB: CanNode { @display("p=200,100"); }
+        ecuC: CanNode { @display("p=300,100"); }
+        ecuD: CanNode { @display("p=400,100"); }
+        ecuE: CanNode { @display("p=500,100"); }
+        ecuF: CanNode { @display("p=600,100"); }
+        rxSink: CanNode { @display("p=350,350"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+        ecuD.cang[0] <--> bus.port++;
+        ecuE.cang[0] <--> bus.port++;
+        ecuF.cang[0] <--> bus.port++;
+        rxSink.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanQueueingLoopbackNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+*.rxSink.can[0].bitrate = 500kbps
+*.rxSink.can[0].phy.stuffingMode = "none"
+
+# ecuA sends 0x050 at t=1ms, t=5ms, t=20ms, and burst 0x500/0x501 at t=15ms
+*.ecuA.numApps = 5
+*.ecuA.app[0].receiveEnabled = true
+*.ecuA.app[*].receiveEnabled = false
+
+*.ecuA.app[0].canId = 0x050
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuA.app[1].canId = 0x050
+*.ecuA.app[1].payloadLength = 8B
+*.ecuA.app[1].startTime = 5ms
+*.ecuA.app[1].sendCount = 1
+
+*.ecuA.app[2].canId = 0x500
+*.ecuA.app[2].payloadLength = 8B
+*.ecuA.app[2].startTime = 15ms
+*.ecuA.app[2].sendCount = 1
+
+*.ecuA.app[3].canId = 0x501
+*.ecuA.app[3].payloadLength = 8B
+*.ecuA.app[3].startTime = 15.01ms
+*.ecuA.app[3].sendCount = 1
+
+*.ecuA.app[4].canId = 0x050
+*.ecuA.app[4].payloadLength = 8B
+*.ecuA.app[4].startTime = 20ms
+*.ecuA.app[4].sendCount = 1
+
+# ecuB tests reselectOnRetry
+*.ecuB.can[0].mac.reselectOnRetry = true
+*.ecuB.numApps = 2
+*.ecuB.app[0].receiveEnabled = true
+*.ecuB.app[1].receiveEnabled = false
+*.ecuB.app[0].canId = 0x300
+*.ecuB.app[0].payloadLength = 4B
+*.ecuB.app[0].startTime = 1ms
+*.ecuB.app[0].sendCount = 1
+*.ecuB.app[1].canId = 0x100
+*.ecuB.app[1].payloadLength = 4B
+*.ecuB.app[1].startTime = 1.05ms
+*.ecuB.app[1].sendCount = 1
+
+# ecuC tests CanLatestValueQueue
+*.ecuC.can[0].queue.typename = "CanLatestValueQueue"
+*.ecuC.numApps = 2
+*.ecuC.app[0].receiveEnabled = true
+*.ecuC.app[1].receiveEnabled = false
+*.ecuC.app[0].canId = 0x250
+*.ecuC.app[0].payloadLength = 4B
+*.ecuC.app[0].fillByte = 0x11
+*.ecuC.app[0].startTime = 5.02ms
+*.ecuC.app[0].sendCount = 1
+*.ecuC.app[1].canId = 0x250
+*.ecuC.app[1].payloadLength = 4B
+*.ecuC.app[1].fillByte = 0x22
+*.ecuC.app[1].startTime = 5.05ms
+*.ecuC.app[1].sendCount = 1
+
+# ecuD tests internal loopback
+*.ecuD.can[0].mac.loopbackMode = "internal"
+*.ecuD.numApps = 1
+*.ecuD.app[0].canId = 0x400
+*.ecuD.app[0].payloadLength = 4B
+*.ecuD.app[0].startTime = 10ms
+*.ecuD.app[0].sendCount = 1
+*.ecuD.app[0].receiveEnabled = true
+
+# ecuE tests external loopback
+*.ecuE.can[0].mac.loopbackMode = "external"
+*.ecuE.numApps = 1
+*.ecuE.app[0].canId = 0x410
+*.ecuE.app[0].payloadLength = 4B
+*.ecuE.app[0].startTime = 12ms
+*.ecuE.app[0].sendCount = 1
+*.ecuE.app[0].receiveEnabled = true
+
+# ecuF tests oneShotMode arbitration-loss drop with reselectOnRetry=true
+*.ecuF.can[0].mac.oneShotMode = true
+*.ecuF.can[0].mac.reselectOnRetry = true
+*.ecuF.numApps = 1
+*.ecuF.app[0].canId = 0x600
+*.ecuF.app[0].payloadLength = 4B
+*.ecuF.app[0].startTime = 20ms
+*.ecuF.app[0].sendCount = 1
+*.ecuF.app[0].receiveEnabled = true
+
+# rxSink tests bounded RX buffer (activated via rxBufferCapacity=1, rxDrainInterval=1ms)
+*.rxSink.can[0].mac.rxBufferCapacity = 1
+*.rxSink.can[0].mac.rxDrainInterval = 1ms
+*.rxSink.can[0].mac.rxOverflowPolicy = "overwriteOldest"
+*.rxSink.numApps = 1
+*.rxSink.app[0].sendCount = 0
+*.rxSink.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_queueing_and_loopback: PASS

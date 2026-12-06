@@ -7,10 +7,13 @@
 #ifndef __INET_CANBUS_H
 #define __INET_CANBUS_H
 
+#include <algorithm>
 #include <map>
+#include <set>
 #include <vector>
 
 #include "inet/common/SimpleModule.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
 #include "inet/physicallayer/wired/can/CanSignal_m.h"
 
 namespace inet {
@@ -28,41 +31,102 @@ class INET_API CanBus : public SimpleModule
     };
 
     BusPhase phase = BusPhase::IDLE;
+    simtime_t phaseStartTime = SIMTIME_ZERO;
     simtime_t arbitrationWindow = SIMTIME_ZERO;
     bps nominalBitrate = bps(500000);
 
+    bool enablePropagationDelay = false;
+    double busLength = 0.0;
+    double propagationSpeed = 2e8;
+    bool reportArbitrationLossAtBitTime = false;
+    bool anyBitTimingCheckEnabled = false;
+
+    struct PortTimingConfig {
+        bool checkEnabled = false;
+        bps nominalBitrate = bps(500000);
+        bps fdDataBitrate = bps(2000000);
+        bps xlDataBitrate = bps(10000000);
+        int timeQuanta = 16;
+        int propSeg = 5;
+        int phaseSeg1 = 6;
+        int phaseSeg2 = 4;
+        int sjw = 2;
+        double oscillatorTolerance = 0.0;
+    };
+
     std::vector<bool> portActive;
+    std::vector<bool> portHasRxFaultSchedule;
+    std::vector<int> portCapability;
+    std::vector<bool> portListenOnly;
+    std::vector<can::CanErrorState> portErrorState;
+    std::vector<bool> portInProtocolException;
+    std::vector<PortTimingConfig> portTiming;
+    std::vector<double> portPositions;
     std::map<int, CanSignal *> pendingBids;
 
-    int activeWinnerPort = -1;
+    std::vector<int> activeWinnerPorts;
+    std::set<int> erroredRxPorts;
+    int consecutiveOverloadCount = 0;
+    bool currentErrorIsOverload = false;
     CanSignal *activeFrame = nullptr;
+    std::vector<int> pendingErrorDetectorPorts;
+    can::CanErrorType pendingErrorType = can::CAN_ERR_NONE;
+    bool pendingErrorActiveFlag = true;
     simtime_t errorFlagStartTime = SIMTIME_ZERO;
     simtime_t errorDominantEndTime = SIMTIME_ZERO;
 
     cMessage *arbTimer = nullptr;
+    cMessage *ackSlotTimer = nullptr;
     cMessage *frameEndTimer = nullptr;
     cMessage *errorAbortTimer = nullptr;
     cMessage *errorEndTimer = nullptr;
     cMessage *ifsTimer = nullptr;
+    cMessage *idleRecessiveTimer = nullptr;
+    std::vector<cMessage *> arbLostTimers;
 
     static simsignal_t packetReceivedSignal;
+    static simsignal_t canBusArbitrationTimeSignal;
+    static simsignal_t canBusDataTimeSignal;
+    static simsignal_t canBusErrorTimeSignal;
+    static simsignal_t canBusOverloadTimeSignal;
+    static simsignal_t canBusIfsTimeSignal;
+    static simsignal_t canBusNominalTimeSignal;
+    static simsignal_t canBusDataRateTimeSignal;
 
   protected:
     virtual void initialize() override;
     virtual void handleMessage(cMessage *msg) override;
+    virtual void refreshDisplay() const override;
     virtual ~CanBus();
 
+    void setPhase(BusPhase nextPhase);
+    void emitOccupancySplit(simtime_t dataPhaseDuration);
+
     void handleArbitrationBid(int portIdx, CanSignal *sig);
+    void handlePortConfig(int portIdx, CanSignal *sig);
     void handleErrorOrOverloadSignal(int portIdx, CanSignal *sig);
     void resolveArbitration();
+    void handleAckSlot();
     void finishDataFrame();
-    void startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate);
+    void startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate,
+        can::CanErrorType errorType = can::CAN_ERR_NONE,
+        const std::vector<int>& detectors = {},
+        bool duringArbitration = false,
+        bool dominantAfterErrorFlag = false);
     void finishErrorOrOverload();
     void startIfs(simtime_t ifsDuration);
     void finishIfs();
     void sendControlToPort(int portIdx, CanSignalType type);
+    void sendErrorControlToPort(int portIdx, CanSignalType type, can::CanErrorType errorType, bool isDetector, bool activeFlag, bool duringArbitration = false, bool dominantAfterErrorFlag = false);
     void broadcastControl(CanSignalType type, int excludePort = -1);
-    int countActivePeers(int excludePort) const;
+    int countEligibleAckReceivers() const;
+    bool isFormatCompatible(int capability, can::CanFrameFormat fmt) const;
+    bool isActiveWinner(int portIdx) const;
+    bool hasBusOffPort() const;
+    void notifyBusOffPortsRecessive(int occurrences, bool busy);
+    void armIdleRecessiveTimerIfNeeded();
+    void cancelPendingArbLostTimers();
+    double getPairPropagationDistance(int portA, int portB) const;
     void clearPendingBids();
 };
 
