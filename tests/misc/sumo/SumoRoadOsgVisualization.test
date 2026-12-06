@@ -1,0 +1,138 @@
+%description:
+Check planar SUMO road geometry and depth bias in the actual OSG scene.
+Exercise an existing scene, the display switch, and an ordinary Cmdenv run.
+
+%file: RoadProbe.cc
+#include <osg/Geode>
+#include <osg/Geometry>
+#include <osg/Group>
+#include <osg/PolygonOffset>
+#include <osg/TriangleFunctor>
+#include <omnetpp.h>
+
+using namespace omnetpp;
+
+namespace SumoRoadOsgVisualization {
+
+struct JunctionArea {
+    double area = 0;
+    void operator()(const osg::Vec3& a, const osg::Vec3& b, const osg::Vec3& c) {
+        area += std::abs(((b - a) ^ (c - a)).z()) / 2;
+        auto center = (a + b + c) / 3;
+        ASSERT(center.x() < 1 || center.y() < 11);
+    }
+};
+
+class RoadProbe : public cSimpleModule
+{
+  public:
+    RoadProbe() : cSimpleModule(64 * 1024) {}
+
+  protected:
+    void activity() override {
+        auto canvas = getParentModule()->getOsgCanvas();
+        osg::ref_ptr<osg::Group> root = dynamic_cast<osg::Group *>(canvas->getScene());
+        if (par("expectRoad").boolValue()) {
+            ASSERT(root && root->getNumChildren() == 1);
+            auto scene = check_and_cast<osg::Group *>(root->getChild(0));
+            ASSERT(scene->getNumChildren() == 1);
+            auto road = check_and_cast<osg::Group *>(scene->getChild(0));
+            ASSERT(road->getName() == "sumoRoadNetwork" && road->getNumChildren() == 3);
+            const auto& home = canvas->getGenericViewpoint();
+            ASSERT(home.valid && home.eye.z > home.center.z);
+            if (getParentModule()->par("existingScene").boolValue())
+                ASSERT(home.center.x == 0 && home.center.y == 0);
+            else {
+                auto center = road->getBound().center();
+                ASSERT(home.center.x == center.x() && home.center.y == center.y());
+            }
+            float previousBias = 1;
+            for (unsigned int i = 0; i < road->getNumChildren(); ++i) {
+                auto surface = check_and_cast<osg::Geode *>(road->getChild(i));
+                const auto state = surface->getStateSet();
+                auto bias = check_and_cast<const osg::PolygonOffset *>(state->getAttribute(osg::StateAttribute::POLYGONOFFSET));
+                ASSERT(bias->getUnits() < previousBias);
+                previousBias = bias->getUnits();
+                ASSERT(surface->getNumDrawables() != 0);
+                for (unsigned int j = 0; j < surface->getNumDrawables(); ++j) {
+                    auto drawable = check_and_cast<osg::Geometry *>(surface->getDrawable(j));
+                    auto vertices = check_and_cast<osg::Vec3Array *>(drawable->getVertexArray());
+                    for (const auto& vertex : *vertices)
+                        ASSERT(std::isfinite(vertex.x()) && std::isfinite(vertex.y()) && vertex.z() == 0);
+                    if (drawable->getName() == "straight") {
+                        auto bound = drawable->getBoundingBox();
+                        ASSERT(bound.xMin() == -9 && bound.xMax() == -3);
+                        ASSERT(std::abs(bound.yMin() + 1.8) < 1e-5 && std::abs(bound.yMax() - 1.8) < 1e-5);
+                    }
+                    else if (drawable->getName() == "concave") {
+                        osg::TriangleFunctor<JunctionArea> triangles;
+                        drawable->accept(triangles);
+                        ASSERT(std::abs(triangles.area - 5) < 1e-6);
+                    }
+                }
+            }
+        }
+        else
+            ASSERT(!root);
+        canvas->setScene(nullptr);
+        EV << "SUMO 3D road checks passed" << endl;
+    }
+};
+
+Define_Module(RoadProbe);
+
+} // namespace SumoRoadOsgVisualization
+
+%file: RoadScene.ned
+import inet.visualizer.osg.scene.NetworkNodeOsgVisualizer;
+import inet.visualizer.osg.scene.SceneOsgVisualizer;
+import inet.visualizer.osg.sumo.SumoRoadNetworkOsgVisualizer;
+
+simple RoadProbe
+{
+    bool expectRoad;
+}
+
+network RoadScene
+{
+    parameters:
+        bool existingScene = default(false);
+    submodules:
+        sceneVisualizer: SceneOsgVisualizer if existingScene {
+            displayScene = false;
+        }
+        networkNodeVisualizer: NetworkNodeOsgVisualizer if existingScene;
+        roads: SumoRoadNetworkOsgVisualizer;
+        probe: RoadProbe;
+}
+
+%file: roads.net.xml
+<net>
+    <location netOffset="100,-50"/>
+    <edge id="west">
+        <lane id="straight" width="3.6" shape="-9,0,2 -3,0,-1"/>
+        <lane id="bend" width="2.8" shape="-3,4 -3,4 1,4 3,6"/>
+        <lane id="sidewalk" allow="pedestrian" shape="-9,8 -3,8"/>
+    </edge>
+    <edge id="crosswalk" function="crossing">
+        <lane id="crosswalk_0" shape="4,0 4,6"/>
+    </edge>
+    <junction id="concave" shape="0,10 3,10 3,11 1,11 1,13 0,13 0,10"/>
+</net>
+
+%inifile: omnetpp.ini
+[General]
+network = RoadScene
+cmdenv-fake-gui = ${gui=true,true,true,false}
+*.existingScene = ${false,true,false,false ! gui}
+*.probe.expectRoad = ${true,true,false,false ! gui}
+*.roads.displayRoadNetwork = ${true,true,false,true ! gui}
+*.roads.roadNetwork = ${xmldoc("roads.net.xml"),xmldoc("roads.net.xml"),xml("<ignored/>"),xml("<ignored/>") ! gui}
+
+%file: makefrag
+LIBS += $(OSG_LIBS)
+
+%extraargs: -r 0..3
+
+%contains: stdout
+SUMO 3D road checks passed
