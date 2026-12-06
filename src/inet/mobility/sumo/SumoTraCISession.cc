@@ -228,13 +228,14 @@ SumoSession::Clock SumoTraCISession::open(const Options& options)
     }
 }
 
-SumoObservation SumoTraCISession::advance()
+template<typename Action>
+decltype(auto) SumoTraCISession::call(const char *operation, Action action)
 {
     if (!connected)
-        throw cRuntimeError("Cannot advance a closed SUMO TraCI session");
+        throw cRuntimeError("Cannot %s with a closed SUMO TraCI session", operation);
     try {
         BlockSigpipe blockSigpipe;
-        return readSumoObservation<libtraci::Simulation, libtraci::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
+        return action();
     }
     catch (...) {
         connected = false;
@@ -243,35 +244,27 @@ SumoObservation SumoTraCISession::advance()
     }
 }
 
-void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> speed)
+SumoObservation SumoTraCISession::advance()
 {
-    if (!connected)
-        throw cRuntimeError("Cannot set speed through a closed SUMO TraCI session");
-    try {
-        BlockSigpipe blockSigpipe;
-        // SUMO uses -1 to return the vehicle to its ordinary speed control.
-        libtraci::Vehicle::setSpeed(id, speed.value_or(-1));
-    }
-    catch (...) {
-        connected = false;
-        close();
-        throw;
-    }
+    return call("advance", [&] {
+        return readSumoObservation<libtraci::Simulation, libtraci::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
+    });
+}
+
+std::string SumoTraCISession::getVehicleTypeId(const std::string& id)
+{
+    return call("read vehicle type", [&] { return libtraci::Vehicle::getTypeID(id); });
 }
 
 std::string SumoTraCISession::getTrafficLightState(const std::string& id)
 {
-    if (!connected)
-        throw cRuntimeError("Cannot read traffic lights through a closed SUMO TraCI session");
-    try {
-        BlockSigpipe blockSigpipe;
-        return libtraci::TrafficLight::getRedYellowGreenState(id);
-    }
-    catch (...) {
-        connected = false;
-        close();
-        throw;
-    }
+    return call("read traffic lights", [&] { return libtraci::TrafficLight::getRedYellowGreenState(id); });
+}
+
+void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> speed)
+{
+    // SUMO uses -1 to return the vehicle to its ordinary speed control.
+    call("set speed", [&] { libtraci::Vehicle::setSpeed(id, speed.value_or(-1)); });
 }
 
 void SumoTraCISession::reapChild() noexcept

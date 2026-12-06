@@ -29,6 +29,14 @@ static int64_t toMilliseconds(double seconds, const char *description)
     throw cRuntimeError("Invalid SUMO %s %.17g s: expected whole milliseconds", description, seconds);
 }
 
+static std::vector<std::string> readIds(const cPar& parameter)
+{
+    auto ids = cStringTokenizer(parameter.stringValue()).asVector();
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
+}
+
 SumoScenarioManager::~SumoScenarioManager()
 {
     if (stepTimer != nullptr)
@@ -55,9 +63,7 @@ std::unique_ptr<SumoSession> SumoScenarioManager::createSession() const
 void SumoScenarioManager::initialize()
 {
     SimpleModule::initialize();
-    trafficLightIds = cStringTokenizer(par("trafficLightIds")).asVector();
-    std::sort(trafficLightIds.begin(), trafficLightIds.end());
-    trafficLightIds.erase(std::unique(trafficLightIds.begin(), trafficLightIds.end()), trafficLightIds.end());
+    trafficLightIds = readIds(par("trafficLightIds"));
     SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
         int(par("sumoSeed")), int(par("traciPort"))};
     session = createSession();
@@ -89,8 +95,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
         auto next = validateObservation(session->advance(), simTime());
-        for (const auto& id : trafficLightIds)
-            next.trafficLights.emplace(id, session->getTrafficLightState(id));
+        readOptionalObservations(next);
         commitSnapshot(std::move(next));
         emit(stepCompletedSignal, snapshot.time);
         submitSpeedRequests();
@@ -123,6 +128,35 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
             throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
     }
     return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}};
+}
+
+void SumoScenarioManager::readOptionalObservations(Snapshot& next)
+{
+    if (observeVehicleTypes) {
+        for (auto& [id, state] : next.vehicles) {
+            auto previous = snapshot.vehicles.find(id);
+            if (previous != snapshot.vehicles.end() && !std::binary_search(next.departed.begin(), next.departed.end(), id))
+                state.typeId = previous->second.typeId;
+            else {
+                try {
+                    state.typeId = session->getVehicleTypeId(id);
+                    if (state.typeId.empty())
+                        throw cRuntimeError("empty type ID");
+                }
+                catch (const std::exception& error) {
+                    throw cRuntimeError("Cannot read type for SUMO vehicle '%s': %s", id.c_str(), error.what());
+                }
+            }
+        }
+    }
+    for (const auto& id : trafficLightIds) {
+        try {
+            next.trafficLights.emplace(id, session->getTrafficLightState(id));
+        }
+        catch (const std::exception& error) {
+            throw cRuntimeError("Cannot read SUMO traffic light '%s': %s", id.c_str(), error.what());
+        }
+    }
 }
 
 static void checkMobilityBounds(const std::string& id, const SumoVehicleState& state, const SumoMobility& mobility)
@@ -196,6 +230,14 @@ void SumoScenarioManager::unbindMobility(const std::string& vehicleId, const Sum
 bool SumoScenarioManager::isTrafficLightRequested(const std::string& trafficLightId) const
 {
     return std::binary_search(trafficLightIds.begin(), trafficLightIds.end(), trafficLightId);
+}
+
+void SumoScenarioManager::requestVehicleTypes()
+{
+    Enter_Method_Silent();
+    if (snapshot.time != SIMTIME_ZERO)
+        throw cRuntimeError("SUMO vehicle type sampling must be requested before the first step");
+    observeVehicleTypes = true;
 }
 
 void SumoScenarioManager::requestSpeed(const SumoMobility& mobility, std::optional<double> speed)

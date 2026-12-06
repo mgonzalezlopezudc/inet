@@ -20,6 +20,7 @@ class INET_API SumoTraCISession : public SumoSession
 
     void reapChild() noexcept;
     void releaseClient() noexcept;
+    template<typename Action> decltype(auto) call(const char *operation, Action action);
 
   public:
     SumoTraCISession() = default;
@@ -28,6 +29,7 @@ class INET_API SumoTraCISession : public SumoSession
     virtual ~SumoTraCISession() override;
     virtual Clock open(const Options& options) override;
     virtual SumoObservation advance() override;
+    virtual std::string getVehicleTypeId(const std::string& id) override;
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
     virtual void close() noexcept override;

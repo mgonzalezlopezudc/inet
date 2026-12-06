@@ -21,4 +21,9 @@ void SumoSession::releaseSession() noexcept
     activeSession.compare_exchange_strong(expected, nullptr);
 }
 
+std::string SumoSession::getVehicleTypeId(const std::string& id)
+{
+    throw cRuntimeError("SUMO session does not provide the type of vehicle '%s'", id.c_str());
+}
+
 } // namespace inet

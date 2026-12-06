@@ -40,6 +40,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     std::map<std::string, SumoMobility *> mobilityBindings;
     std::deque<SpeedRequest> speedRequests;
     std::vector<std::string> trafficLightIds;
+    bool observeVehicleTypes = false;
     simtime_t stepLength;
     cMessage *stepTimer = nullptr;
 
@@ -49,6 +50,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     virtual void finish() override;
 
     Snapshot validateObservation(SumoObservation&& observation, simtime_t expectedTime) const;
+    void readOptionalObservations(Snapshot& next);
     void commitSnapshot(Snapshot&& next);
     void submitSpeedRequests();
 
@@ -56,6 +58,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     virtual ~SumoScenarioManager() override;
     void bindMobility(const std::string& vehicleId, SumoMobility& mobility);
     void unbindMobility(const std::string& vehicleId, const SumoMobility& mobility);
+    void requestVehicleTypes();
     void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     bool isTrafficLightRequested(const std::string& trafficLightId) const;

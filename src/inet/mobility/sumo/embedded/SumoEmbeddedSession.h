@@ -11,10 +11,14 @@ namespace inet {
 
 class INET_API SumoEmbeddedSession : public SumoSession
 {
+  private:
+    void checkOpen(const char *operation) const;
+
   public:
     virtual ~SumoEmbeddedSession() override;
     virtual Clock open(const Options& options) override;
     virtual SumoObservation advance() override;
+    virtual std::string getVehicleTypeId(const std::string& id) override;
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
     virtual void close() noexcept override;

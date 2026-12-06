@@ -29,6 +29,8 @@ void SumoNodeManager::initialize()
     hostType = cModuleType::get(par("hostType").stringValue());
     const auto ids = cStringTokenizer(par("vehicleIds")).asVector();
     vehicleIds.insert(ids.begin(), ids.end());
+    const auto typeIds = cStringTokenizer(par("vehicleTypeIds")).asVector();
+    vehicleTypeIds.insert(typeIds.begin(), typeIds.end());
     equipmentRate = par("equipmentRate");
     const auto seed = par("equipmentSeed").intValue();
     if (!std::isfinite(equipmentRate) || equipmentRate < 0 || equipmentRate > 1)
@@ -36,6 +38,8 @@ void SumoNodeManager::initialize()
     if (seed < 0 || seed > std::numeric_limits<uint32_t>::max())
         throw cRuntimeError("SUMO equipmentSeed must fit in an unsigned 32-bit integer");
     equipmentSeed = seed;
+    if (!vehicleTypeIds.empty())
+        manager->requestVehicleTypes();
     getParentModule()->addSubmoduleVector("vehicle", 0);
     manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
 }
@@ -49,14 +53,15 @@ void SumoNodeManager::receiveSignal(cComponent *source, simsignal_t signal, cons
         unequippedVehicleIds.erase(vehicleId);
     }
     for (const auto& [vehicleId, sample] : snapshot.vehicles) {
-        if (hostModuleIds.count(vehicleId) == 0 && selectVehicle(vehicleId))
+        if (hostModuleIds.count(vehicleId) == 0 && selectVehicle(vehicleId, sample.typeId))
             createHost(vehicleId);
     }
 }
 
-bool SumoNodeManager::selectVehicle(const std::string& vehicleId)
+bool SumoNodeManager::selectVehicle(const std::string& vehicleId, const std::string& typeId)
 {
-    if (equipmentRate == 0 || (!vehicleIds.empty() && vehicleIds.count(vehicleId) == 0))
+    if (equipmentRate == 0 || (!vehicleIds.empty() && vehicleIds.count(vehicleId) == 0) ||
+        (!vehicleTypeIds.empty() && vehicleTypeIds.count(typeId) == 0))
         return false;
     if (equipmentRate == 1)
         return true;

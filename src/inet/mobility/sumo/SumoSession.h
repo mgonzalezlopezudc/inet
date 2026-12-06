@@ -21,6 +21,7 @@ struct SumoVehicleState
     double heading; // SUMO navigation angle in degrees
     double speed; // m/s
     double acceleration; // m/s², along the heading
+    std::string typeId = {};
 };
 
 struct SumoObservation
@@ -62,6 +63,7 @@ class INET_API SumoSession : public cObject
     virtual ~SumoSession() = default;
     virtual Clock open(const Options& options) = 0;
     virtual SumoObservation advance() = 0;
+    virtual std::string getVehicleTypeId(const std::string& id);
     virtual std::string getTrafficLightState(const std::string& id) = 0;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;
     virtual void close() noexcept = 0;

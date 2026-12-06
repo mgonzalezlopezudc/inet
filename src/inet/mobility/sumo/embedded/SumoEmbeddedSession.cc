@@ -35,24 +35,33 @@ SumoSession::Clock SumoEmbeddedSession::open(const Options& options)
     }
 }
 
-SumoObservation SumoEmbeddedSession::advance()
+void SumoEmbeddedSession::checkOpen(const char *operation) const
 {
     if (!ownsSession())
-        throw cRuntimeError("Cannot advance a closed libsumo session");
+        throw cRuntimeError("Cannot %s with a closed libsumo session", operation);
+}
+
+SumoObservation SumoEmbeddedSession::advance()
+{
+    checkOpen("advance");
     return readSumoObservation<libsumo::Simulation, libsumo::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
+}
+
+std::string SumoEmbeddedSession::getVehicleTypeId(const std::string& id)
+{
+    checkOpen("read vehicle type");
+    return libsumo::Vehicle::getTypeID(id);
 }
 
 void SumoEmbeddedSession::setSpeed(const std::string& id, std::optional<double> speed)
 {
-    if (!ownsSession())
-        throw cRuntimeError("Cannot set speed through a closed libsumo session");
+    checkOpen("set speed");
     libsumo::Vehicle::setSpeed(id, speed.value_or(-1));
 }
 
 std::string SumoEmbeddedSession::getTrafficLightState(const std::string& id)
 {
-    if (!ownsSession())
-        throw cRuntimeError("Cannot read traffic lights through a closed libsumo session");
+    checkOpen("read traffic lights");
     return libsumo::TrafficLight::getRedYellowGreenState(id);
 }
 

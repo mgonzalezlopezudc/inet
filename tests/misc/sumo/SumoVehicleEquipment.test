@@ -1,5 +1,5 @@
 %description:
-Select dynamic hosts by ID and equipment rate without removing the
+Select dynamic hosts by ID, equipment rate and type without removing the
 background vehicles from the shared snapshot. Keep the same hosts through
 successive samples and remove them at arrival.
 
@@ -17,13 +17,18 @@ const std::vector<std::string> ids{"eastCar", "northCar", "westCar", "southCar",
 class EquipmentSession : public SumoSession {
     int step = 0;
     bool reverseOrder;
+    std::map<std::string, int>& queries;
 
   public:
-    explicit EquipmentSession(bool reverseOrder) : reverseOrder(reverseOrder) {}
+    EquipmentSession(bool reverseOrder, std::map<std::string, int>& queries) : reverseOrder(reverseOrder), queries(queries) {}
     Clock open(const Options&) override { return {0, 0.1}; }
     void close() noexcept override {}
     std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected signal query"); }
     void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed request"); }
+    std::string getVehicleTypeId(const std::string& id) override {
+        ASSERT(++queries[id] == 1);
+        return id == "bus" ? "busType" : "carType";
+    }
     SumoObservation advance() override {
         SumoObservation observation{};
         observation.time = ++step / 10.0;
@@ -46,10 +51,11 @@ class EquipmentSession : public SumoSession {
 
 class EquipmentManager : public SumoScenarioManager {
   public:
+    mutable std::map<std::string, int> queries;
 
   protected:
     std::unique_ptr<SumoSession> createSession() const override {
-        return std::make_unique<EquipmentSession>(par("reverseOrder"));
+        return std::make_unique<EquipmentSession>(par("reverseOrder"), queries);
     }
 };
 Define_Module(EquipmentManager);
@@ -86,6 +92,7 @@ class EquipmentProbe : public cSimpleModule {
             for (const auto& [id, hostId] : hosts)
                 ASSERT(getSimulation()->getModule(hostId) == nullptr);
             ASSERT(hosts.size() == expected.size());
+            ASSERT(manager->queries.size() == (par("typed").boolValue() ? ids.size() : 0));
             EV << "SUMO vehicle equipment checks passed" << endl;
         }
         delete message;
@@ -109,6 +116,7 @@ simple EquipmentManager extends SumoScenarioManager
 simple EquipmentProbe
 {
     string equipped;
+    bool typed;
 }
 
 module EquipmentHost
@@ -143,11 +151,13 @@ sim-time-limit = 400ms
 *.nodes.sumoManagerModule = "^.manager"
 *.nodes.hostType = "EquipmentHost"
 *.nodes.equipmentSeed = 37
-*.nodes.equipmentRate = ${rate=0,1,0.5,0.625,1}
-*.nodes.vehicleIds = ${ids="","","","","eastCar bus" ! rate}
-*.probe.equipped = ${equipped="","eastCar northCar westCar southCar bus","southCar","bus southCar westCar","eastCar bus" ! rate}
+*.nodes.equipmentRate = ${rate=0,1,0.5,0.625,1,1}
+*.nodes.vehicleIds = ${ids="","","","","eastCar bus","northCar bus" ! rate}
+*.nodes.vehicleTypeIds = ${types="","","","","","busType" ! rate}
+*.probe.equipped = ${equipped="","eastCar northCar westCar southCar bus","southCar","bus southCar westCar","eastCar bus","bus" ! rate}
+*.probe.typed = ${typed=false,false,false,false,false,true ! rate}
 
-%extraargs: -r 0..9
+%extraargs: -r 0..11
 
 %contains: stdout
 SUMO vehicle equipment checks passed
