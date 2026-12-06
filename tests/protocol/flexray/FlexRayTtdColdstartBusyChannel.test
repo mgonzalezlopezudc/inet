@@ -1,0 +1,60 @@
+%description:
+One A-only and one B-only coldstarter listen to their respective buses. Noise
+outlasts both listen timers. Each ECU must wait for its own bus to go idle.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart_busy_channel")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[2].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(500, SIMTIME_US));
+        }))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[2].flexray.phyB", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(600, SIMTIME_US));
+        }))
+        .act(action().at(400e-6)
+            .run<FlexRayController>("node[0].flexray.controller", [](FlexRayController& controller) {
+                if (FlexRayTestSupport::state(controller) != 8)
+                    throw cRuntimeError("The A-only controller left COLDSTART_LISTEN while A was busy");
+            })
+            .run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& controller) {
+                if (FlexRayTestSupport::state(controller) != 8)
+                    throw cRuntimeError("The B-only controller left COLDSTART_LISTEN while B was busy");
+            }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.00012).assertValue(0)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(511350, SIMTIME_NS); }))
+        .once(on("node[1].flexray.controller").signal("casSent").within(0.00011).assertValue(1)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(611350, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart_busy_channel compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 650us
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[0].hasChannelB = false
+*.node[1].hasChannelA = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='B' pKeySlotID='2' pdListenTimeout='4000'><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart_busy_channel: PASS

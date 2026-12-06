@@ -82,7 +82,11 @@ void FlexRayController::beginColdstartAttempt(bool sendCas)
 void FlexRayController::handleStartupTimer(bool auxiliary)
 {
     if (state == COLDSTART_LISTEN) {
-        if ((!channelBusy[0] && !channelBusy[1]) || (auxiliary && !(channelBusy[0] && channelBusy[1])))
+        // PS10 Figure 7-15 requires an idle attached channel after the noise timeout.
+        bool idleA = !channelBusy[0];
+        bool idleB = !channelBusy[1];
+        bool mayStart = auxiliary ? (node->channels[0] && idleA) || (node->channels[1] && idleB) : idleA && idleB;
+        if (mayStart)
             beginColdstartAttempt(true);
     }
     else if (state == INITIALIZE_SCHEDULE) {
@@ -117,8 +121,15 @@ void FlexRayController::handleStartupEvent(int channel, FlexRayPhyEvent& event)
     if (state == COLDSTART_LISTEN) {
         if (event.event == FlexRayPhyEvent::START && startupTimer->isScheduled())
             clock->cancelClockEvent(startupTimer);
-        if (event.event == FlexRayPhyEvent::IDLE && !channelBusy[0] && !channelBusy[1] && !startupTimer->isScheduled())
-            clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), startupTimer);
+        if (event.event == FlexRayPhyEvent::IDLE) {
+            // While listening, an unscheduled noise timer means the timeout already expired.
+            if (!startupAuxTimer->isScheduled()) {
+                beginColdstartAttempt(true);
+                return;
+            }
+            if (!channelBusy[0] && !channelBusy[1] && !startupTimer->isScheduled())
+                clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), startupTimer);
+        }
         if (headerOrCas) {
             if (startupAuxTimer->isScheduled())
                 clock->cancelClockEvent(startupAuxTimer);
