@@ -112,7 +112,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
         readOptionalObservations(next);
         commitSnapshot(std::move(next));
         emit(stepCompletedSignal, snapshot.time);
-        submitSpeedRequests();
+        submitTrafficRequests();
         if (stepLength <= SimTime::getMaxTime() - simTime())
             scheduleAt(simTime() + stepLength, stepTimer);
     }
@@ -293,33 +293,37 @@ void SumoScenarioManager::requestSpeed(const SumoMobility& mobility, std::option
     const auto& id = mobility.vehicleId;
     if (speed && (!std::isfinite(*speed) || *speed < 0))
         throw cRuntimeError("SUMO target speed for '%s' must be finite and nonnegative", id.c_str());
-    auto binding = mobilityBindings.find(id);
-    if (binding == mobilityBindings.end() || binding->second != &mobility || snapshot.vehicles.count(id) == 0)
+    if (!findBoundVehicle(mobility))
         throw cRuntimeError("SUMO vehicle '%s' needs a live sample before requesting speed control", id.c_str());
-    speedRequests.push_back({simTime(), id, speed});
+    trafficRequests.push_back({simTime(), SpeedRequest{id, speed}});
 }
 
-void SumoScenarioManager::submitSpeedRequests()
+void SumoScenarioManager::submitTrafficRequests()
 {
-    while (!speedRequests.empty() && speedRequests.front().requestedAt < snapshot.time) {
-        auto request = std::move(speedRequests.front());
-        speedRequests.pop_front();
-        const auto& id = request.vehicleId;
-        if (snapshot.vehicles.count(id) == 0 || std::binary_search(snapshot.arrived.begin(), snapshot.arrived.end(), id)) {
-            EV_DETAIL << "SUMO discarded speed request for " << id << endl;
-            continue;
-        }
-        try {
-            session->setSpeed(id, request.speed);
-        }
-        catch (const std::exception& error) {
-            throw cRuntimeError("Cannot submit SUMO speed request for '%s': %s", id.c_str(), error.what());
-        }
-        if (request.speed)
-            EV_DETAIL << "SUMO set speed " << id << " " << *request.speed << endl;
-        else
-            EV_DETAIL << "SUMO released speed " << id << endl;
+    while (!trafficRequests.empty() && trafficRequests.front().requestedAt < snapshot.time) {
+        auto request = std::move(trafficRequests.front());
+        trafficRequests.pop_front();
+        submit(request.command);
     }
+}
+
+void SumoScenarioManager::submit(const SpeedRequest& request)
+{
+    const auto& id = request.vehicleId;
+    if (!findActiveVehicle(id)) {
+        EV_DETAIL << "SUMO discarded speed request for " << id << endl;
+        return;
+    }
+    try {
+        session->setSpeed(id, request.speed);
+    }
+    catch (const std::exception& error) {
+        throw cRuntimeError("Cannot submit SUMO speed request for '%s': %s", id.c_str(), error.what());
+    }
+    if (request.speed)
+        EV_DETAIL << "SUMO set speed " << id << " " << *request.speed << endl;
+    else
+        EV_DETAIL << "SUMO released speed " << id << endl;
 }
 
 void SumoScenarioManager::finish()

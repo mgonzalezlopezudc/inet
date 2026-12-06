@@ -37,15 +37,19 @@ class INET_API SumoScenarioManager : public SimpleModule
 
   protected:
     struct SpeedRequest {
-        simtime_t requestedAt;
         std::string vehicleId;
         std::optional<double> speed;
+    };
+
+    struct TrafficRequest {
+        simtime_t requestedAt;
+        SpeedRequest command;
     };
 
     std::unique_ptr<SumoSession> session;
     Snapshot snapshot;
     std::map<std::string, SumoMobility *> mobilityBindings;
-    std::deque<SpeedRequest> speedRequests;
+    std::deque<TrafficRequest> trafficRequests;
     std::vector<std::string> trafficLightIds;
     bool observeVehicleTypes = false;
     bool observeVehicleLanes = false;
@@ -62,7 +66,8 @@ class INET_API SumoScenarioManager : public SimpleModule
     void readOptionalObservations(Snapshot& next);
     void commitSnapshot(Snapshot&& next);
     const SumoVehicleState *findActiveVehicle(const std::string& id) const;
-    void submitSpeedRequests();
+    void submitTrafficRequests();
+    void submit(const SpeedRequest& request);
 
   public:
     virtual ~SumoScenarioManager() override;
