@@ -344,6 +344,12 @@ const IIeee80211Mode *QosRateSelection::computeControlFrameMode(const Ptr<const 
         throw cRuntimeError("Control frames cannot terminate TXOPs");
 }
 
+const IIeee80211Mode *QosRateSelection::computeRtsFrameMode(Packet *packet, const Ptr<const Ieee80211RtsFrame>& rtsFrame,
+        const Packet *protectedPacket, TxopProcedure *txopProcedure)
+{
+    return computeMode(packet, rtsFrame, txopProcedure);
+}
+
 const IIeee80211Mode *QosRateSelection::computeMode(Packet *packet, const Ptr<const Ieee80211MacHeader>& header, TxopProcedure *txopProcedure)
 {
     if (auto dataOrMgmtHeader = dynamicPtrCast<const Ieee80211DataOrMgmtHeader>(header))

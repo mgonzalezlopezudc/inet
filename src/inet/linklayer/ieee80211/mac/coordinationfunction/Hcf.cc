@@ -2057,7 +2057,7 @@ DataPreparationResult Hcf::prepareDataTransmission(FrameSequenceContext *context
             prepared->rtsPrediction->insertAtBack(makeShared<Ieee80211MacTrailer>());
             auto rts = prepared->rtsPrediction->peekAtFront<Ieee80211RtsFrame>();
             if (!selectedRtsMode)
-                selectedRtsMode = rateSelection->computeMode(prepared->rtsPrediction.get(), rts, txop);
+                selectedRtsMode = rateSelection->computeRtsFrameMode(prepared->rtsPrediction.get(), rts, packet, txop);
             prepared->rtsMode = selectedRtsMode;
             setFrameMode(prepared->rtsPrediction.get(), rts, selectedRtsMode);
             prepared->ctsMode = rateSelection->computeResponseCtsFrameMode(prepared->rtsPrediction.get(), rts, ResponseQueryRole::PREDICT);
@@ -2109,7 +2109,7 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
         prepared->setRtsPrediction(new Packet("prepared-RTS", rtsProcedure->buildRtsFrame(header)));
         prepared->rtsPrediction->insertAtBack(makeShared<Ieee80211MacTrailer>());
         auto rts = prepared->rtsPrediction->peekAtFront<Ieee80211RtsFrame>();
-        prepared->rtsMode = rateSelection->computeMode(prepared->rtsPrediction.get(), rts, txop);
+        prepared->rtsMode = rateSelection->computeRtsFrameMode(prepared->rtsPrediction.get(), rts, frame, txop);
         setFrameMode(prepared->rtsPrediction.get(), rts, prepared->rtsMode);
         prepared->ctsMode = rateSelection->computeResponseCtsFrameMode(prepared->rtsPrediction.get(), rts, ResponseQueryRole::PREDICT);
         auto rtsDuration = prepared->rtsMode->getDuration(LENGTH_RTS);
@@ -2173,7 +2173,7 @@ std::pair<simtime_t, simtime_t> Hcf::estimateSingleProtectionExchange(Packet *ca
         Packet rts("forecast-RTS", rtsProcedure->buildRtsFrame(nextHeader));
         rts.insertAtBack(makeShared<Ieee80211MacTrailer>());
         auto rtsHeader = rts.peekAtFront<Ieee80211RtsFrame>();
-        auto rtsMode = rateSelection->computeMode(&rts, rtsHeader, txop);
+        auto rtsMode = rateSelection->computeRtsFrameMode(&rts, rtsHeader, forecast.get(), txop);
         setFrameMode(&rts, rtsHeader, rtsMode);
         auto ctsDuration = rateSelection->computeResponseCtsFrameMode(&rts, rtsHeader, ResponseQueryRole::PREDICT)->getDuration(LENGTH_CTS);
         // The field estimates the next holder frame and its response, not its whole protected exchange.
@@ -2249,10 +2249,17 @@ bool Hcf::transmitFrame(Packet *packet, simtime_t ifs)
             retainedPacket->findTag<Ieee80211ModeReq>() : nullptr;
         auto retainedMode = retainedModeTag ? retainedModeTag->getMode() : nullptr;
         auto compressedBar = dynamicPtrCast<const Ieee80211CompressedBlockAckReq>(header);
-        auto mode = preparedStep ? (rtsStep ? prepared->rtsMode : prepared->dataMode) :
-            compressedBar ? rateSelection->computeCompressedBlockAckReqMode(packet, compressedBar, context->getNumSteps() == 1) :
-            dataAfterCts && (scopedSingle || basicContinuation) ? packet->getTag<Ieee80211ModeReq>()->getMode() :
-            rateSelection->computeMode(packet, header, txop);
+        const IIeee80211Mode *mode;
+        if (preparedStep)
+            mode = rtsStep ? prepared->rtsMode : prepared->dataMode;
+        else if (rtsStep)
+            mode = rateSelection->computeRtsFrameMode(packet, staticPtrCast<const Ieee80211RtsFrame>(header), rtsStep->getProtectedFrame(), txop);
+        else if (compressedBar)
+            mode = rateSelection->computeCompressedBlockAckReqMode(packet, compressedBar, context->getNumSteps() == 1);
+        else if (dataAfterCts && (scopedSingle || basicContinuation))
+            mode = packet->getTag<Ieee80211ModeReq>()->getMode();
+        else
+            mode = rateSelection->computeMode(packet, header, txop);
         setFrameMode(packet, header, mode);
         if (auto bar = dynamicPtrCast<const Ieee80211BlockAckReq>(header)) {
             auto basic = dynamicPtrCast<const Ieee80211BasicBlockAckReq>(bar);
