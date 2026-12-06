@@ -8,7 +8,10 @@ Check that DENMs with expiry outside the simulation time range are discarded.
 %extraargs: -r 0..9
 
 %file: DenmDissemination.cc
+#include <omnetpp/cmemcommbuffer.h>
+
 #include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/DenmPacket_m.h"
 #include "inet/applications/its/DenmService.h"
 #include "inet/networklayer/geonetworking/GeoNetworking.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
@@ -93,10 +96,34 @@ Define_ProtocolTest(denm_dissemination)
     ProtocolTest test("denm_dissemination");
     test.act(action().at(0).run<cModule>("first.denm", [](cModule&) {
         const auto bytes = bytesFromHex("020101020304c100810182000894a9e9881a452a7a6209b4e5085e06c94efa0064032384190646000f078e5e020009fe65800418ce00");
-        const auto message = its::Denm::decode(bytes);
+        const Packet packet("encoded DENM", makeShared<BytesChunk>(bytes));
+        const auto pdu = packet.peekData<its::DenmPacket>(Chunk::PF_ALLOW_REINTERPRETATION);
+        const auto& message = pdu->getDenm();
         if (message.actionId.sequenceNumber != 17 || message.detectionTime != epoch || message.referenceTime != epoch + 100 ||
             message.eventPosition.latitude != 413900000 || message.approachingPath.at(0).latitude != -410 || message.encode() != bytes)
             throw cRuntimeError("INET DENM disagrees with the ETSI schema vector");
+        const auto *descriptor = pdu->getDescriptor();
+        const auto actionIdField = descriptor->findField("actionId");
+        const auto detectionTimeField = descriptor->findField("detectionTime");
+        const auto pathField = descriptor->findField("approachingPath");
+        const auto object = toAnyPtr(pdu.get());
+        if (descriptor->findField("denm") >= 0 || actionIdField < 0 || detectionTimeField < 0 || pathField < 0 ||
+            fromAnyPtr<its::DenmActionId>(descriptor->getFieldStructValuePointer(object, actionIdField, 0)) != &message.actionId ||
+            descriptor->getFieldValue(object, detectionTimeField, 0).intValue() != message.detectionTime ||
+            descriptor->getFieldArraySize(object, pathField) != static_cast<int>(message.approachingPath.size()) ||
+            fromAnyPtr<its::RelativePosition>(descriptor->getFieldStructValuePointer(object, pathField, 0)) != &message.approachingPath.front())
+            throw cRuntimeError("DENM inspector fields must refer to the packet's decoded values at the first level");
+        its::DenmPacket copySource;
+        copySource.setDenm(message);
+        copySource.setChunkLength(pdu->getChunkLength());
+        const its::DenmPacket copy(copySource);
+        cMemCommBuffer buffer;
+        copy.parsimPack(&buffer);
+        const auto unpacked = makeShared<its::DenmPacket>();
+        unpacked->parsimUnpack(&buffer);
+        const Packet serializedCopy("copied DENM", unpacked);
+        if (!buffer.isBufferEmpty() || serializedCopy.peekDataAsBytes()->getBytes() != bytes)
+            throw cRuntimeError("DENM bytes disagree with the ETSI schema vector after copying and parallel simulation packing");
         const auto cancellationBytes = bytesFromHex("0201010203040900810182000894a9e9881a452a7a620cd272842f0364a77d00320191c20c8323000783c0");
         const auto cancellation = its::Denm::decode(cancellationBytes);
         if (!cancellation.cancellation || cancellation.actionId.sequenceNumber != 17 ||
@@ -211,7 +238,12 @@ Define_ProtocolTest(denm_dissemination)
                 return c.event.packet->getTag<BtpInd>()->getDestinationPort() == 2002 &&
                     c.event.packet->getTag<GeoNetworkingInd>()->getGeoBroadcast();
             }).within(0.02))
-        .once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false)).within(0.06));
+        .once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false))
+            .assertEvent([](const MatchContext& c) {
+                const auto pdu = dynamicPtrCast<const its::DenmPacket>(c.event.packet->peekData());
+                return pdu && pdu->getDenm().approachingPath.size() == 1 &&
+                    pdu->getDenm().approachingPath.front().longitude == 17;
+            }).within(0.06));
     if (run == 2)
         return test.once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
                     return c.event.time == SimTime(1.06);

@@ -8,6 +8,7 @@
 #include <map>
 
 #include "inet/applications/its/ItsFacilitiesCodec.h"
+#include "inet/common/Ptr.h"
 #include "inet/common/SimpleModule.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingBasicHeader_m.h"
 #include "inet/transportlayer/contract/btp/BtpSocket.h"
@@ -16,6 +17,8 @@ namespace inet {
 
 class ItsPosition;
 class Packet;
+
+namespace its { class DenmPacket; }
 
 class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
 {
@@ -41,7 +44,7 @@ class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
         simtime_t repeatUntil;
         simtime_t nextRepeat;
         simtime_t repetitionInterval;
-        std::vector<uint8_t> encoded;
+        Ptr<const its::DenmPacket> pdu;
     };
 
     struct ReceivedAction

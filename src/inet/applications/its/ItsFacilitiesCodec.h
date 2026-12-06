@@ -63,8 +63,9 @@ struct RelativePosition
     int16_t altitude = 0;
 };
 
-struct INET_API Denm
+class INET_API Denm
 {
+  public:
     static constexpr int port = 2002;
     static constexpr int defaultValidity = 600;
 

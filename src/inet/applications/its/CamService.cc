@@ -6,12 +6,11 @@
 
 #include <algorithm>
 
+#include "inet/applications/its/CamPacket_m.h"
 #include "inet/applications/its/CamTransmissionTag_m.h"
-#include "inet/applications/its/ItsFacilitiesCodec.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
-#include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
@@ -136,7 +135,7 @@ void CamService::generate(const ItsPositionSample& sample)
         if (cam.veryLowFrequency)
             lastVeryLowFrequency = now;
     }
-    auto packet = new Packet("CAM", makeShared<BytesChunk>(cam.encode()));
+    auto packet = new Packet("CAM", makeShared<its::CamPacket>(cam));
     auto motion = packet->addTag<CamTransmissionTag>();
     motion->setPosition(position->toScene(GeoCoord(deg(cam.position.latitude * 1e-7),
             deg(cam.position.longitude * 1e-7), m(cam.position.altitude * 0.01))));

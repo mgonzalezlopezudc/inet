@@ -6,9 +6,9 @@
 
 #include <algorithm>
 
+#include "inet/applications/its/DenmPacket_m.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/packet/Packet.h"
-#include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/networklayer/geonetworking/ItsPosition.h"
 #include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
@@ -93,7 +93,7 @@ void DenmService::cancel(const its::DenmActionId& actionId, simtime_t repetition
     cancelled.denm.detectionTime = cancelled.denm.referenceTime = position->getTimestamp();
     cancelled.denm.cancellation = true;
     cancelled.denm.approachingPath.clear();
-    cancelled.encoded = cancelled.denm.encode();
+    cancelled.pdu = makeShared<its::DenmPacket>(cancelled.denm);
     cancelled.expiration = position->toSimulationTime(cancelled.denm.detectionTime + 1000LL * cancelled.denm.validityDuration);
     configureRepetition(cancelled, repetitionInterval, repetitionDuration);
     stored = std::move(cancelled);
@@ -116,7 +116,7 @@ void DenmService::setEvent(OriginatedAction& action, const Event& event)
     action.denm.validityDuration = event.validityDuration;
     action.area = event.area;
     action.storeCarryForward = event.storeCarryForward;
-    action.encoded = action.denm.encode();
+    action.pdu = makeShared<its::DenmPacket>(action.denm);
     action.expiration = position->toSimulationTime(action.denm.detectionTime + 1000LL * event.validityDuration);
     if (action.expiration <= simTime())
         throw cRuntimeError("DENM action validity has expired");
@@ -135,7 +135,7 @@ void DenmService::configureRepetition(OriginatedAction& action, simtime_t interv
 
 void DenmService::submit(const OriginatedAction& action)
 {
-    auto packet = new Packet("DENM", makeShared<BytesChunk>(action.encoded));
+    auto packet = new Packet("DENM", action.pdu);
     socket.prepareDatagram(packet, its::Denm::port);
     auto request = packet->addTag<GeoNetworkingReq>();
     request->setGeoBroadcast(true);

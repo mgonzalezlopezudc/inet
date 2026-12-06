@@ -5,9 +5,11 @@ ETSI Release 2 constraints and the independent roadside CAM vector.
 %extraargs: -r 0..6
 
 %file: CamDissemination.cc
+#include <omnetpp/cmemcommbuffer.h>
+
 #include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/CamPacket_m.h"
 #include "inet/applications/its/CamTransmissionTag_m.h"
-#include "inet/applications/its/ItsFacilitiesCodec.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
 
@@ -16,7 +18,10 @@ namespace inet::protocoltest {
 static auto camFields(bool roadside, bool low, bool veryLow)
 {
     return [=](const MatchContext& c) {
-        const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+        const auto pdu = dynamicPtrCast<const its::CamPacket>(c.event.packet->peekData());
+        if (!pdu)
+            return false;
+        const auto& cam = pdu->getCam();
         return cam.stationId == 0x01020304 && cam.isRoadsideUnit() == roadside &&
             cam.lowFrequency == low && cam.veryLowFrequency == veryLow;
     };
@@ -45,10 +50,31 @@ Define_ProtocolTest(cam_dissemination)
     ProtocolTest test("cam_dissemination");
     test.act(action().at(0).run<cModule>("sender.cam", [](cModule&) {
         const auto bytes = bytesFromHex("02020102030440d200f9ca10bc0d929df400c8064708320c8c80");
-        const auto cam = its::Cam::decode(bytes);
+        const Packet packet("encoded CAM", makeShared<BytesChunk>(bytes));
+        const auto pdu = packet.peekData<its::CamPacket>(Chunk::PF_ALLOW_REINTERPRETATION);
+        const auto& cam = pdu->getCam();
         if (!cam.isRoadsideUnit() || cam.generationDeltaTime != 16594 || cam.stationId != 0x01020304 ||
             cam.position.latitude != 413900000 || cam.position.longitude != 21700000 || cam.encode() != bytes)
             throw cRuntimeError("INET CAM disagrees with the ETSI schema vector");
+        const auto *descriptor = pdu->getDescriptor();
+        const auto stationIdField = descriptor->findField("stationId");
+        const auto positionField = descriptor->findField("position");
+        const auto object = toAnyPtr(pdu.get());
+        if (descriptor->findField("cam") >= 0 || stationIdField < 0 || positionField < 0 ||
+            descriptor->getFieldValue(object, stationIdField, 0).intValue() != cam.stationId ||
+            fromAnyPtr<its::ReferencePosition>(descriptor->getFieldStructValuePointer(object, positionField, 0)) != &cam.position)
+            throw cRuntimeError("CAM inspector fields must refer to the packet's decoded values at the first level");
+        its::CamPacket copySource;
+        copySource.setCam(cam);
+        copySource.setChunkLength(pdu->getChunkLength());
+        const its::CamPacket copy(copySource);
+        cMemCommBuffer buffer;
+        copy.parsimPack(&buffer);
+        const auto unpacked = makeShared<its::CamPacket>();
+        unpacked->parsimUnpack(&buffer);
+        const Packet serializedCopy("copied CAM", unpacked);
+        if (!buffer.isBufferEmpty() || serializedCopy.peekDataAsBytes()->getBytes() != bytes)
+            throw cRuntimeError("CAM bytes disagree with the ETSI schema vector after copying and parallel simulation packing");
         const auto vehicleBytes = bytesFromHex("0202ffffffffffff40500000001ad274801ffffffc2200001e00000fdfff7e3fe1ed0737feebfff6000000");
         const auto vehicle = its::Cam::decode(vehicleBytes);
         if (vehicle.isRoadsideUnit() || !vehicle.lowFrequency || vehicle.stationId != UINT32_MAX ||

@@ -1,0 +1,3 @@
+Inspect CAM and DENM fields in Qtenv
+
+The ITS-G5 stations expose CAM and DENM fields directly in the Qtenv packet inspector. Expand the CAM or DENM payload to see station identifiers, positions, and DENM path points. Packet captures retain the same UPER encoding.
