@@ -1,5 +1,7 @@
 # Stationary-vehicle event dissemination
 
+`DenmEventSourceCoordinates.test` attempts to publish a roadside event with longitude `421.4985428deg`. The earlier conversion narrowed this to `-7.9981868deg` before the router saw it. The fixture requires an error at the configured event source, before the service submits a DENM.
+
 The facilities test uses the same road geometry as the circular
 GeoBroadcast fixture. A station outside the circle originates an action
 at 60 ms and the last in-area station accepts it. The intermediate

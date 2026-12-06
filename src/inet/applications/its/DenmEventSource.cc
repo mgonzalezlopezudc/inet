@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
+#include <cmath>
+
 #include "inet/applications/its/DenmService.h"
 #include "inet/common/ModuleAccess.h"
 
@@ -42,8 +44,12 @@ class DenmEventSource : public SimpleModule
             event.area.shape = GEO_NETWORKING_ELLIPSE;
         else if (shape != "circle")
             throw cRuntimeError("Unknown DENM destination shape: %s", shape.c_str());
-        event.position.latitude = std::lround(1e7 * par("latitude").doubleValue());
-        event.position.longitude = std::lround(1e7 * par("longitude").doubleValue());
+        const auto latitude = par("latitude").doubleValue();
+        const auto longitude = par("longitude").doubleValue();
+        if (!std::isfinite(latitude) || !std::isfinite(longitude) || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+            throw cRuntimeError("DENM event coordinates must be finite and within latitude [-90, 90] and longitude [-180, 180] degrees");
+        event.position.latitude = std::lround(1e7 * latitude);
+        event.position.longitude = std::lround(1e7 * longitude);
         event.area.latitude = event.position.latitude;
         event.area.longitude = event.position.longitude;
         event.area.distanceA = distanceA;
