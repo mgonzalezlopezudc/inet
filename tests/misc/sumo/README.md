@@ -15,6 +15,13 @@ python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
 
+With `VisualizationOsg` enabled, run the same `opp_run_opp_tests`
+command with `-f 'SumoRoadOsgVisualization\.test$'` to inspect the offline
+road scene graph. Enable `SumoOsgVisualization` and use
+`-f 'SumoTrafficLightOsgVisualization\.test$'` for the live signal scene.
+Both checks use Cmdenv's fake GUI, so they also run on an OSG-enabled build
+without Qtenv.
+
 The network for the live showcase comes from the two authored node and edge
 inputs. Generate it with Eclipse SUMO 1.25.0 in
 `showcases/mobility/sumo/basic`.

@@ -63,6 +63,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     void unbindMobility(const std::string& vehicleId, const SumoMobility& mobility);
     void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
+    bool isTrafficLightRequested(const std::string& trafficLightId) const;
     const Snapshot& getSnapshot() const { return snapshot; }
 };
 

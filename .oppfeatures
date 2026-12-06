@@ -1665,6 +1665,15 @@
         linkerFlags = "-lsumocpp"
         />
     <feature
+        id = "SumoOsgVisualization"
+        name = "SUMO 3D visualization"
+        description = "Display live SUMO traffic lights in Qtenv 3D."
+        initiallyEnabled = "false"
+        requires = "SumoTraCI VisualizationOsg"
+        labels = "mobility information"
+        nedPackages = "inet.visualizer.osg.sumo.traffic"
+        />
+    <feature
         id = "SumoShowcases"
         name = "Live SUMO showcases"
         description = "Demonstrate wireless communication between hosts moving with SUMO vehicles."

@@ -13,6 +13,11 @@
 
 namespace inet {
 
+bool SumoScenarioManager::isTrafficLightRequested(const std::string& trafficLightId) const
+{
+    return std::binary_search(trafficLightIds.begin(), trafficLightIds.end(), trafficLightId);
+}
+
 Define_Module(SumoScenarioManager);
 
 const simsignal_t SumoScenarioManager::stepCompletedSignal = registerSignal("stepCompleted");
