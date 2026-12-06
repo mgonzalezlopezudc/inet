@@ -119,7 +119,7 @@ class SumoIntersectionStateProvider : public SimpleModule, public cListener
         phases.geometryRevision = topology.geometryRevision;
         phases.status = 0x0400; // IntersectionStatusObject.fixedTimeOperation.
         phases.setPublicationTime(utcOriginMilliseconds + time.inUnit(SIMTIME_MS));
-        const auto endMark = light->second.nextSwitch ? std::optional<uint16_t>(its::Spatem::endTimeMark(
+        const auto endMark = light->second.nextSwitch ? std::optional<uint16_t>(phases.getEndTimeMark(
             utcOriginMilliseconds + light->second.nextSwitch->inUnit(SIMTIME_MS))) : std::nullopt;
         for (const auto& [group, index] : linkIndices) {
             if (index >= light->second.state.size())

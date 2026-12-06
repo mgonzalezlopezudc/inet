@@ -2,7 +2,7 @@
 Join decoded intersection geometry and signal phases from a live SUMO junction.
 Check revision mismatch, old observations, expiry and recovery with a scripted publisher.
 
-%extraargs: -c IntersectionVerification -r 0..1
+%extraargs: -c IntersectionVerification -r 0..2
 
 %file: SumoItsG5Intersection.cc
 #include "inet/applications/its/MapemService.h"
@@ -16,10 +16,13 @@ using namespace inet;
 class IntersectionProbe : public cSimpleModule, public cListener
 {
   private:
+    using cListener::finish;
+
     struct Observation {
         int phase = -1;
         simtime_t bound = -1;
         int updates = 0;
+        int indefiniteUpdates = 0;
         int unknownBeforeMap = 0;
         bool expired = false;
         bool recovered = false;
@@ -31,9 +34,11 @@ class IntersectionProbe : public cSimpleModule, public cListener
     cMessage *stimulus = nullptr;
     int step = 0;
     bool live = true;
+    bool longPhase = false;
 
     void initialize() override {
         live = par("live");
+        longPhase = par("longPhase");
         auto network = getParentModule();
         network->subscribe("stepCompleted", this);
         network->subscribe("movementPhase", this);
@@ -116,10 +121,15 @@ class IntersectionProbe : public cSimpleModule, public cListener
         ++observation.updates;
         observation.phases.insert(observation.phase);
         if (live) {
-            const auto& light = lightSteps.at(simTime() - value);
+            const auto published = simTime() - value;
+            const auto& light = lightSteps.at(published);
             const char state = light.state.at(id == "west" ? 1 : 0);
             ASSERT(observation.phase == (state == 'G' ? 6 : state == 'y' ? 8 : 3));
-            if (light.nextSwitch)
+            if (light.nextSwitch && *light.nextSwitch - published >= SimTime(3600)) {
+                ASSERT(observation.bound < SIMTIME_ZERO);
+                ++observation.indefiniteUpdates;
+            }
+            else if (light.nextSwitch)
                 ASSERT(observation.bound == *light.nextSwitch);
             else
                 ASSERT(observation.bound < SIMTIME_ZERO);
@@ -135,7 +145,9 @@ class IntersectionProbe : public cSimpleModule, public cListener
     void finish() override {
         for (const auto id : {"west", "south"}) {
             const auto& observation = vehicles.at(id);
-            if (live)
+            if (longPhase)
+                ASSERT(observation.indefiniteUpdates >= 12);
+            else if (live)
                 ASSERT(observation.updates >= 12 && observation.phases.size() == 3);
             else
                 ASSERT(observation.unknownBeforeMap == 2 && observation.expired && observation.recovered);
@@ -157,6 +169,7 @@ import inet.showcases.wireless.itsg5.sumo.ItsG5Intersection;
 simple IntersectionProbe
 {
     bool live;
+    bool longPhase;
     xml road;
 }
 
@@ -166,14 +179,38 @@ network SumoItsG5IntersectionVerification extends ItsG5Intersection
         probe: IntersectionProbe;
 }
 
+%file: longphase.add.xml
+<additional>
+    <tlLogic id="crossing" type="static" programID="longPhase" offset="0.2">
+        <phase duration="3700" state="Gr"/>
+        <phase duration="0.5" state="yr"/>
+        <phase duration="2" state="rG"/>
+        <phase duration="0.5" state="ry"/>
+    </tlLogic>
+</additional>
+
+%file: longphase.sumocfg
+<configuration>
+    <input>
+        <net-file value="../../../../../showcases/wireless/itsg5/sumo/intersection.net.xml"/>
+        <route-files value="../../../../../showcases/wireless/itsg5/sumo/intersection.rou.xml"/>
+        <additional-files value="longphase.add.xml"/>
+    </input>
+    <time>
+        <step-length value="0.1"/>
+    </time>
+</configuration>
+
 %inifile: omnetpp.ini
 include ../../../../../showcases/wireless/itsg5/sumo/intersection.ini
 
 [Config IntersectionVerification]
 extends = Intersection
 network = SumoItsG5IntersectionVerification
-*.intersectionProviderEnabled = ${live=true,false}
-*.probe.live = ${true,false ! live}
+*.intersectionProviderEnabled = ${true,false,true ! scenario}
+*.probe.live = ${true,false,true ! scenario}
+*.probe.longPhase = ${false,false,true ! scenario}
+*.sumoManager.sumoConfiguration = ${scenario=0..2} == 2 ? absFilePath("longphase.sumocfg") : absFilePath("../../../../../showcases/wireless/itsg5/sumo/intersection.sumocfg")
 *.probe.road = xmldoc("../../../../../showcases/wireless/itsg5/sumo/intersection.net.xml")
 
 %contains: stdout

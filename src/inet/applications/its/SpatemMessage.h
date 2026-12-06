@@ -43,6 +43,7 @@ struct INET_API Spatem
     void setPublicationTime(int64_t elapsedMilliseconds);
     int64_t getPublicationTime() const;
     static uint16_t endTimeMark(int64_t earliestEndMilliseconds);
+    uint16_t getEndTimeMark(int64_t earliestEndMilliseconds) const;
     std::optional<int64_t> getMinEndTime(const SignalMovement& movement) const;
     std::vector<uint8_t> encode() const;
     static Spatem decode(const std::vector<uint8_t>& bytes);

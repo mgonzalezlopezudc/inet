@@ -45,6 +45,15 @@ Define_ProtocolTest(spatem_dissemination)
         }
         const auto untimed = its::Spatem::decode(bytesFromHex(untimedSpatem));
         ASSERT(!untimed.getMinEndTime(untimed.movements.front()));
+        auto boundary = its::Spatem::decode(bytesFromHex(beforeHourSpatem));
+        const auto publication = boundary.getPublicationTime();
+        auto& movement = boundary.movements.front();
+        movement.minEndTime = boundary.getEndTimeMark(publication + 3599900);
+        ASSERT(boundary.getMinEndTime(movement) == publication + 3599900);
+        movement.minEndTime = boundary.getEndTimeMark(publication + 3600000);
+        ASSERT(movement.minEndTime == 36000 && !boundary.getMinEndTime(movement));
+        movement.minEndTime = boundary.getEndTimeMark(publication + 3700000);
+        ASSERT(movement.minEndTime == 36000 && !boundary.getMinEndTime(movement));
         for (const bool wrongMessage : {false, true}) {
             auto bytes = bytesFromHex(beforeHourSpatem);
             if (wrongMessage)

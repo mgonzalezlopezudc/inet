@@ -52,6 +52,18 @@ uint16_t Spatem::endTimeMark(int64_t endMilliseconds)
     return (endMilliseconds / millisecondsPerDecisecond) % decisecondsPerHour;
 }
 
+uint16_t Spatem::getEndTimeMark(int64_t endMilliseconds) const
+{
+    const auto publication = getPublicationTime();
+    if (endMilliseconds < publication)
+        throw cRuntimeError("SPATEM movement end time precedes publication");
+    // TS 103 301 V2.3.1, Annex A, DSRC TimeMark. At one full turn the
+    // modulo value would be indistinguishable from the publication tick.
+    if (endMilliseconds / millisecondsPerDecisecond - publication / millisecondsPerDecisecond >= decisecondsPerHour)
+        return decisecondsPerHour;
+    return endTimeMark(endMilliseconds);
+}
+
 std::optional<int64_t> Spatem::getMinEndTime(const SignalMovement& movement) const
 {
     if (!movement.minEndTime || *movement.minEndTime >= decisecondsPerHour)
