@@ -3,7 +3,7 @@ Read Cartesian lane and junction geometry with a network offset. Preserve signed
 coordinates and skip internal edges and junctions with no outline.
 
 %includes:
-#include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
+#include "inet/visualizer/base/sumo/SumoRoadGeometry.h"
 
 %activity:
 using namespace inet;
@@ -49,6 +49,22 @@ checkRejected(R"(<net><edge><lane id="badLane" shape="0,0 1,2,3"/></edge></net>)
 checkRejected(R"(<net><edge><lane id="shortLane" shape="0,0"/></edge></net>)", "lane 'shortLane'");
 checkRejected(R"(<net><edge><lane id="nonfinite" shape="0,0 1,1e999"/></edge></net>)", "lane 'nonfinite'");
 checkRejected(R"(<net><junction id="shortJunction" shape="0,0 1,1"/></net>)", "junction 'shortJunction'");
+using inet::visualizer::SumoRoadGeometry;
+auto surfaces = SumoRoadGeometry::parse(getEnvir()->getParsedXMLString(R"(<net>
+    <edge id="road">
+        <lane id="right" width="3.6" shape="0,0,2 10,0,-1"/>
+        <lane id="left" shape="0,3.2 10,3.2"/>
+        <lane id="sidewalk" allow="pedestrian" shape="0,6 10,6"/>
+    </edge>
+    <edge id="crossing" function="crossing"><lane id="crosswalk" shape="5,0 5,6"/></edge>
+    <junction id="deadEnd" shape="0,0 0,1"/>
+</net>)"), SumoRoadGeometry::EdgeSelection::SURFACES);
+ASSERT(surfaces.lanes.size() == 4 && surfaces.junctions.empty());
+ASSERT(surfaces.lanes[0].width == 3.6 && !surfaces.lanes[0].hasRightLaneDivider);
+ASSERT(surfaces.lanes[1].width == 3.2 && surfaces.lanes[1].hasRightLaneDivider);
+ASSERT(surfaces.lanes[2].kind == SumoRoadGeometry::LaneKind::SIDEWALK && surfaces.lanes[2].width == 2);
+ASSERT(surfaces.lanes[3].kind == SumoRoadGeometry::LaneKind::CROSSING && surfaces.lanes[3].width == 4);
+checkPoints(surfaces.lanes[0].points, {{0, 0, 0}, {10, 0, 0}});
 EV << "SUMO road geometry checks passed" << endl;
 
 %contains: stdout
