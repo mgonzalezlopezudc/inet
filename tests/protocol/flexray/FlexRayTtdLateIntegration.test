@@ -1,0 +1,87 @@
+%description:
+Two A/B copies still represent one startup identity. The first pair can
+initialize the schedule. The later check rejects a second identity outside
+the accepted startup range, then integrates after two valid double cycles.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_late_integration")
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(15104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(15104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20146.05e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051))
+        .act(action().at(30104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 6, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(30104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 6, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(35104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 7, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(35104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 7, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(40104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 8, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(40139e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 8, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(45104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 9, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(45139e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 9, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(50104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 10, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(50139e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 10, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(55104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 11, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(55139e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 11, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.0051))
+        .act(action().at(60174e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 12, 0, true, false, false, false, false, false, -1, false, 4); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 12, {}, 4); }));
+}
+
+%activity:
+EV << "flexray_ttd_late_integration compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 80ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster gPayloadLengthStatic='4'><node name='node[0]' channels='AB' ></node><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pdAcceptedStartupRange='281'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_late_integration: PASS

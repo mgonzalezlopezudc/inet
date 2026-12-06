@@ -30,6 +30,11 @@ FlexRayController::~FlexRayController()
     if (clock && wakeupTimer != nullptr && wakeupTimer->isScheduled())
         clock->cancelClockEvent(wakeupTimer);
     cancelAndDelete(wakeupTimer);
+    for (auto timer : {startupTimer, startupAuxTimer}) {
+        if (clock && timer != nullptr && timer->isScheduled())
+            clock->cancelClockEvent(timer);
+        cancelAndDelete(timer);
+    }
 }
 
 void FlexRayController::initialize(int stage)
@@ -47,6 +52,10 @@ void FlexRayController::initialize(int stage)
         }
         wakeupTimer = new ClockEvent("wakeupTimer");
         wakeupTimer->setSchedulingPriority(10);
+        startupTimer = new ClockEvent("startupTimer");
+        startupTimer->setSchedulingPriority(10);
+        startupAuxTimer = new ClockEvent("startupAuxTimer");
+        startupAuxTimer->setSchedulingPriority(10);
         cycleStartedSignal = registerSignal("cycleStarted");
         staticSlotStartedSignal = registerSignal("staticSlotStarted");
         frameAssembledSignal = registerSignal("frameAssembled");
@@ -66,6 +75,11 @@ void FlexRayController::initialize(int stage)
         rateStatusSignal = registerSignal("rateCorrectionStatus");
         wakeupResultSignal = registerSignal("wakeupResult");
         hostCommandRejectedSignal = registerSignal("hostCommandRejected");
+        casSentSignal = registerSignal("casSent");
+        coldstartAttemptsSignal = registerSignal("coldstartAttempts");
+        startupChannelSignal = registerSignal("startupChannel");
+        startupGridSignal = registerSignal("startupGrid");
+        startupAbortedSignal = registerSignal("startupAborted");
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         registerService(flexrayProtocol, gate("hostIn"), SP_REQUEST);
@@ -115,18 +129,27 @@ void FlexRayController::handleCrashOperation(LifecycleOperation *operation)
 
 void FlexRayController::clearController()
 {
+    cancelSchedule();
+    clearStartupTimers();
+    if (wakeupTimer->isScheduled())
+        clock->cancelClockEvent(wakeupTimer);
+    for (auto& [key, buffer] : buffers) {
+        buffer.payload = nullptr;
+        buffer.valid = false;
+    }
+    coldstartInhibited = true;
+    channelBusy = {};
+    setState(CONFIG);
+}
+
+void FlexRayController::cancelSchedule()
+{
     if (boundaryTimer->isScheduled())
         clock->cancelClockEvent(boundaryTimer);
     for (auto timer : dynamicTimers)
         if (timer->isScheduled())
             clock->cancelClockEvent(timer);
-    if (wakeupTimer->isScheduled())
-        clock->cancelClockEvent(wakeupTimer);
     slots = {};
-    for (auto& [key, buffer] : buffers) {
-        buffer.payload = nullptr;
-        buffer.valid = false;
-    }
     running = false;
     dynamicSegment = false;
     synchronize = false;
@@ -134,8 +157,6 @@ void FlexRayController::clearController()
     missingDoubleCycles = 0;
     offsetTerm = {};
     rateTerm = {};
-    channelBusy = {};
-    setState(CONFIG);
     staticSlot = 0;
 }
 
@@ -147,6 +168,8 @@ void FlexRayController::handleMessageWhenUp(cMessage *message)
         handleDynamicBoundary(message == dynamicTimers[0] ? 0 : 1);
     else if (message == wakeupTimer)
         handleWakeupTimer();
+    else if (message == startupTimer || message == startupAuxTimer)
+        handleStartupTimer(message == startupAuxTimer);
     else if (message->arrivedOn("hostIn")) {
         std::unique_ptr<cMessage> owner(message);
         if (auto packet = dynamic_cast<Packet *>(message))
@@ -308,7 +331,7 @@ void FlexRayController::endStaticSlot()
 
 void FlexRayController::assembleFrame(int channel, int slotId)
 {
-    if (state != NORMAL_ACTIVE)
+    if (state != NORMAL_ACTIVE && !(sendingStartupFrames() && slotId == node->keySlotId))
         return;
     const auto channelId = static_cast<FlexRayChannel>(channel);
     auto it = buffers.lower_bound(FlexRayBufferKey{slotId, channelId, 0, 0});
@@ -365,6 +388,7 @@ void FlexRayController::transmitFrame(int channel, bool dynamic, clocktime_t sto
 void FlexRayController::handlePhyEvent(int channel, FlexRayPhyEvent& event)
 {
     handleWakeupEvent(channel, event);
+    handleStartupEvent(channel, event);
     if (dynamicSegment) {
         handleDynamicEvent(channel, event);
         return;
@@ -433,6 +457,8 @@ void FlexRayController::receiveFrame(int channel, FlexRayPhyEvent& event)
 
 void FlexRayController::deliverFrame(int channel, Packet& frame)
 {
+    if (state != NORMAL_ACTIVE && state != NORMAL_PASSIVE)
+        return;
     auto header = frame.popAtFront<FlexRayHeader>(B(5));
     if (!header->getNonNull())
         return;

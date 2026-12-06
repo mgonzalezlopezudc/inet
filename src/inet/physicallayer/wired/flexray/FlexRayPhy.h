@@ -50,6 +50,7 @@ class INET_API FlexRayPhy : public OperationalBase
     int ignoreAfterTx = 0;
     simtime_t blindUntil;
     simtime_t lowStart;
+    clocktime_t pulseLowClockStart;
     simtime_t thresholdTime;
     bool active = false;
     bool thresholdReported = false;
@@ -58,6 +59,8 @@ class INET_API FlexRayPhy : public OperationalBase
     bool remoteWakeupLatched = false;
     bool monitorCollision = false;
     bool pulseLow = false;
+    bool possibleCas = false;
+    int casRxLowMax = 97;
     FlexRayWakeupDetector wakeupDetector;
 
     void initialize(int stage) override;

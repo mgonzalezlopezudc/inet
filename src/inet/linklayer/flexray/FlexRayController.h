@@ -61,7 +61,16 @@ class INET_API FlexRayController : public OperationalBase
     enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END, DYNAMIC_START, SYMBOL_WINDOW_START, NETWORK_IDLE_START, CYCLE_END };
     enum DynamicBoundary { DYNAMIC_ACTION, DYNAMIC_ADVANCE, DYNAMIC_CUTOFF };
     enum State { READY = 0, NORMAL_ACTIVE = 1, NORMAL_PASSIVE = 2, HALT = 3, CONFIG = 4,
-        WAKEUP_LISTEN = 5, WAKEUP_SEND = 6, WAKEUP_DETECT = 7 };
+        WAKEUP_LISTEN = 5, WAKEUP_SEND = 6, WAKEUP_DETECT = 7,
+        COLDSTART_LISTEN = 8, COLDSTART_COLLISION_RESOLUTION = 9, COLDSTART_CONSISTENCY_CHECK = 10,
+        COLDSTART_GAP = 11, INTEGRATION_LISTEN = 12, INITIALIZE_SCHEDULE = 13,
+        INTEGRATION_COLDSTART_CHECK = 14, COLDSTART_JOIN = 15, INTEGRATION_CONSISTENCY_CHECK = 16 };
+
+    struct StartupCandidate {
+        int frameId = 0;
+        int evenCycle = 0;
+        clocktime_t reference;
+    };
     ModuleRefByPar<IClock> clock;
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     const FlexRayCycleConfiguration *cycle = nullptr;
@@ -89,6 +98,19 @@ class INET_API FlexRayController : public OperationalBase
     int wakeupChannel = 0;
     int wakeupSymbolsSent = 0;
     bool wakeupNoiseWait = false;
+    ClockEvent *startupTimer = nullptr;
+    ClockEvent *startupAuxTimer = nullptr;
+    std::array<StartupCandidate, 2> startupCandidates;
+    std::array<clocktime_t, 2> startupReference;
+    std::map<int, std::array<unsigned, 2>> startupIdentities;
+    int startupChannel = -1;
+    int startupSourceId = 0;
+    int coldstartAttempts = 0;
+    int startupCycles = 0;
+    int consecutiveStartupPairs = 0;
+    bool coldstartInhibited = true;
+    bool startupGrid = false;
+    bool startupConfirmed = false;
 
     simsignal_t cycleStartedSignal;
     simsignal_t staticSlotStartedSignal;
@@ -103,6 +125,7 @@ class INET_API FlexRayController : public OperationalBase
     simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal;
     simsignal_t offsetCorrectionSignal, offsetStatusSignal, rateCorrectionSignal, rateStatusSignal;
     simsignal_t wakeupResultSignal, hostCommandRejectedSignal;
+    simsignal_t casSentSignal, coldstartAttemptsSignal, startupChannelSignal, startupGridSignal, startupAbortedSignal;
 
     void initialize(int stage) override;
     bool isInitializeStage(int stage) const override;
@@ -115,6 +138,7 @@ class INET_API FlexRayController : public OperationalBase
     void handleMessageWhenDown(cMessage *message) override;
 
     void clearController();
+    void cancelSchedule();
     void updateBuffer(Packet& packet);
     void startAtEpoch(int count, clocktime_t epoch, bool synchronize = false);
     void scheduleBoundary(Boundary boundary, int macrotick);
@@ -149,6 +173,18 @@ class INET_API FlexRayController : public OperationalBase
     void handleWakeupEvent(int channel, FlexRayPhyEvent& event);
     void finishWakeup(FlexRayWakeupStatus result);
     void notifyHostStatus(FlexRayHostStatus status, int channel, int result = 0);
+    bool startupInProgress() const;
+    bool sendingStartupFrames() const;
+    bool canLeadColdstart() const;
+    void enterStartupListen();
+    void clearStartupTimers();
+    void beginColdstartAttempt(bool sendCas);
+    void handleStartupTimer(bool auxiliary);
+    void handleStartupEvent(int channel, FlexRayPhyEvent& event);
+    void receiveStartupFrame(int channel, FlexRayPhyEvent& event);
+    void confirmStartupGrid();
+    void abortStartup();
+    bool startupCycleEnd();
 
   public:
     ~FlexRayController();

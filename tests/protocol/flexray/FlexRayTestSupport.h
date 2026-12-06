@@ -210,7 +210,7 @@ class FlexRayTestSupport
         phy.send(signal, SendOptions().transmissionId(signal->getId()).duration(duration), "wire$o");
     }
 
-    static void sendFrame(FlexRayPhy& phy, int slot, int count, int channel, bool nonNull = true, bool sync = false,
+    static long sendFrame(FlexRayPhy& phy, int slot, int count, int channel, bool nonNull = true, bool sync = false,
             bool startup = false, bool preamble = false, bool reserved = false, bool badCrc = false, int encodedBits = -1,
             bool dynamic = false, int payloadWords = 8, int wireMicroseconds = 0, bool badHeaderCrc = false, bool badFollowingBss = false)
     {
@@ -237,7 +237,14 @@ class FlexRayTestSupport
         int durationBits = encodedBits == -1 ? signal->getBitLength() : encodedBits;
         auto duration = wireMicroseconds ? SimTime(wireMicroseconds, SIMTIME_US) : SimTime(100 * durationBits, SIMTIME_NS);
         signal->encodingDuration = SimTime(100 * signal->getBitLength(), SIMTIME_NS);
-        phy.send(signal, SendOptions().transmissionId(signal->getId()).duration(duration), "wire$o");
+        long id = signal->getId();
+        phy.send(signal, SendOptions().transmissionId(id).duration(duration), "wire$o");
+        return id;
+    }
+
+    static void shorten(FlexRayPhy& phy, long id)
+    {
+        phy.send(new FlexRayWireSignal("testShortening"), SendOptions().finishTx(id), "wire$o");
     }
 };
 

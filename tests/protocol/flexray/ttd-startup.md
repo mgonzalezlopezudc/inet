@@ -1,0 +1,33 @@
+# FlexRay TT-D startup
+
+C6 starts a cluster from host commands and wire exchanges. The parent required the test fixture to supply a common epoch. The leader sends a collision avoidance symbol and starts its key-slot frames. A receiver derives its own schedule from the first eligible even/odd startup pair on one channel and checks consistency before sending or delivering ordinary traffic. [PS10 §§7.2.4 and 8.4.2](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=179)
+
+```mermaid
+sequenceDiagram
+    participant L as Leading coldstarter
+    participant F as Following coldstarter
+    participant I as Integrating ECU
+    L->>F: Send CAS and a startup frame in cycle 0
+    L->>I: Send the same startup identity
+    L->>F: Send the corresponding odd frame
+    L->>I: Send the corresponding odd frame
+    Note over F,I: Confirm local grids and check cycles 2 and 3
+    F->>L: Join with key-slot frames in cycles 4 and 5
+    Note over L: Enter normal active in cycle 6
+    Note over F: Enter normal active in cycle 7
+    Note over I: Enter normal active in cycle 8 after two distinct-ID pairs
+```
+
+In the simultaneous fixture, both ECUs send CAS before the other symbol arrives. The slot 2 ECU receives the slot 1 header while still resolving collisions and aborts its attempt. It misses the initial even-frame reference. The leader enters COLDSTART_GAP for cycle 5, resumes startup frames in cycle 6 without a new CAS, receives the follower's first key-slot frame in cycle 10 and becomes active before the follower.
+
+| Fixture | Observation |
+| --- | --- |
+| [Staggered coldstart](FlexRayTtdColdstart.test) | Two coldstart nodes and an ordinary integrator reach normal operation with independent oscillators. The integrator receives an ordinary payload in cycle 8. |
+| [Simultaneous attempts](FlexRayTtdSimultaneousColdstart.test) | The follower aborts before its first startup frame. The leader's gap and retry precede the follower's join in cycle 10. |
+| [Exhausted attempts](FlexRayTtdColdstartInsufficientPeers.test) | One CAS and ten startup frames span two attempts and a gap. The leader ends in integration listen. After a later wakeup, leading coldstart requires a fresh host command. |
+| [Header and CAS abort](FlexRayTtdColdstartAbort.test) | A header with a valid CRC aborts a leading attempt before reaching the truncated payload's end. A valid CAS aborts the next attempt. |
+| [Provisional channel](FlexRayTtdStartupChannelSelection.test) | The earlier B prefix selects the grid. A valid A copy cannot rescue it when B truncates before the header. A later complete B copy confirms integration. |
+| [Late integration](FlexRayTtdLateIntegration.test) | A/B copies yield one identity. An otherwise valid second identity 282 microticks late misses the 281-microtick startup qualification window. Two subsequent qualifying double cycles establish operation. |
+| [Lifecycle](FlexRayTtdLifecycle.test) | The integrator discards a start and shortening while down. Its host configures it on restart and waits for a new startup exchange before receiving payload. |
+
+The debug protocol suite used seed 0 and `-w '^tests/protocol/flexray$' -f 'FlexRayTtd.*\.test$'`.

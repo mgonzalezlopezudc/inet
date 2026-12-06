@@ -56,6 +56,8 @@ struct FlexRayNodeConfiguration
     bool allowHaltDueToClock;
     int listenTimeout;
     int wakeupPattern;
+    std::array<int, 2> macroInitialOffset;
+    std::array<int, 2> microInitialOffset;
     std::vector<FlexRayTransmitConfiguration> transmit;
 };
 
@@ -83,6 +85,8 @@ struct FlexRayCycleConfiguration
     int wakeupRxLow;
     int wakeupRxIdle;
     int wakeupRxWindow;
+    int coldstartAttempts;
+    int casRxLowMax;
 
     int getStaticEnd() const { return staticSlots * staticSlot; }
     int getDynamicStart() const { return getStaticEnd() + (minislots ? std::max(0, actionPoint - minislotActionPoint) : 0); }

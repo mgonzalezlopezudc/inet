@@ -1,0 +1,52 @@
+%description:
+A silent configured peer leaves the leading coldstarter without valid
+startup frames. It takes one gap, retries with no additional CAS and then
+enters integration listen with zero remaining attempts.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart_insufficient_peers")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(30, SIMTIME_US), 3, 0, {1, 2}))
+        .once(on("node[0].flexray.controller").signal("coldstartAttempts").filterValue(1).within(0.0002))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(11).within(0.026))
+        .once(on("node[0].flexray.controller").signal("coldstartAttempts").filterValue(0).within(0.006))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(12).within(0.027))
+        .act(action().at(55500e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[0].size() != 1 || !host.sentIds.empty() || host.starts[0].size() != 10)
+                throw cRuntimeError("Only one CAS and ten null startup frames were expected");
+        }))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(56000, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(56001, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(56002, SIMTIME_US), FLEXRAY_WAKEUP))
+        .once(on("node[1].flexray.controller").signal("wakeupResult").within(0.001).assertValue(FLEXRAY_TRANSMITTED))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(56500, SIMTIME_US), FLEXRAY_RUN))
+        .once(on("node[1].flexray.controller").signal("controllerState").within(0.00001).assertValue(12))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(56501, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .once(on("node[1].flexray.controller").signal("controllerState").within(0.00001).assertValue(8));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart_insufficient_peers compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 80ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gColdstartAttempts='2'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart_insufficient_peers: PASS

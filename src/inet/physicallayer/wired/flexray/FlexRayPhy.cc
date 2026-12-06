@@ -146,6 +146,7 @@ void FlexRayPhy::clearChannel()
     active = false;
     drivenLow = false;
     pulseLow = false;
+    possibleCas = false;
     monitorCollision = false;
     blindUntil = SIMTIME_ZERO;
 }
@@ -162,6 +163,10 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
         active = false;
         emit(channelIdleSignal, simTime());
         notify(FlexRayPhyEvent::IDLE, simTime());
+        if (possibleCas) {
+            possibleCas = false;
+            notify(FlexRayPhyEvent::CAS, simTime());
+        }
     }
     else if (message == patternTimer)
         reportWakeup();
@@ -184,6 +189,7 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
             cancelEvent(patternTimer);
         }
         else if (command->command == FlexRayPhyCommand::CONFIGURE_WAKEUP) {
+            casRxLowMax = command->casRxLowMax;
             if (driverEnabled) {
                 wakeupDetector.configure(afterMicroticks(4 * command->wakeupRxLow) - simTime(),
                         afterMicroticks(4 * command->wakeupRxIdle) - simTime(),
@@ -245,6 +251,7 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
     wakeupDetector.reset();
     drivenLow = false;
     pulseLow = false;
+    possibleCas = false;
     active = false;
     for (auto& [id, reception] : receptions)
         reception.lost = true;
@@ -448,6 +455,14 @@ void FlexRayPhy::observeWakeup(bool low)
     if (pulseLow == low)
         return;
     pulseLow = low;
+    if (low) {
+        pulseLowClockStart = clock->getClockTime();
+        possibleCas = false;
+    }
+    else if (driverEnabled) {
+        auto duration = clock->getClockTime() - pulseLowClockStart;
+        possibleCas = duration >= ClockTime(2900, SIMTIME_NS) && duration <= ClockTime(100 * casRxLowMax, SIMTIME_NS);
+    }
     if (patternTimer->isScheduled() && patternTimer->getArrivalTime() == simTime())
         reportWakeup();
     cancelEvent(patternTimer);

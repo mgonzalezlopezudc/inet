@@ -1,0 +1,53 @@
+%description:
+The earlier B prefix selects the provisional grid and then truncates.
+The complete odd frame on A cannot confirm it. A complete B copy confirms
+the next attempt and advances to the following coldstart check.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_startup_channel_selection")
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, -1, false, 8); }))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, -1, false, 8); }))
+        .act(action().at(5103e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true, false, false, false, 16, false, 8); }))
+        .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true, false, false, false, -1, false, 8); }))
+        .once(on("node[1].flexray.controller").signal("startupGrid").filterValue(1).within(0.00001))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.00005))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true, false, false, false, -1, false, 8); }))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true, false, false, false, -1, false, 8); }))
+        .act(action().at(15103e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 1, true, true, true, false, false, false, -1, false, 8); }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.00004));
+}
+
+%activity:
+EV << "flexray_ttd_startup_channel_selection compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 80ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.delayB = 125ns
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' ></node><node name='node[1]' channels='AB' pKeySlotID='2' pDelayCompensationA='5' pDelayCompensationB='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_startup_channel_selection: PASS

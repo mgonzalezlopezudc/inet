@@ -110,6 +110,8 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
     cycle.wakeupRxLow = readInteger(cluster, "gdWakeupRxLow", 10, 59, 40);
     cycle.wakeupRxIdle = readInteger(cluster, "gdWakeupRxIdle", 10, 59, 40);
     cycle.wakeupRxWindow = readInteger(cluster, "gdWakeupRxWindow", 76, 485, 480);
+    cycle.coldstartAttempts = readInteger(cluster, "gColdstartAttempts", 2, 31, 8);
+    cycle.casRxLowMax = readInteger(cluster, "gdCASRxLowMax", 28, 254, 97);
 
     for (auto element = cluster.getFirstChild(); element != nullptr; element = element->getNextSibling()) {
         if (strcmp(element->getTagName(), "node") != 0)
@@ -142,6 +144,15 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
         node.allowHaltDueToClock = readBoolean(*element, "pAllowHaltDueToClock", true);
         node.listenTimeout = readInteger(*element, "pdListenTimeout", 1, 2000000, 400242);
         node.wakeupPattern = readInteger(*element, "pWakeupPattern", 2, 63, 14);
+        for (int channel = 0; channel < 2; channel++) {
+            const char *macroName = channel == 0 ? "pMacroInitialOffsetA" : "pMacroInitialOffsetB";
+            const char *microName = channel == 0 ? "pMicroInitialOffsetA" : "pMicroInitialOffsetB";
+            int compensation = node.decodingCorrection + node.delayCompensation[channel];
+            node.macroInitialOffset[channel] = readInteger(*element, macroName, 1, cycle.staticSlot - 1,
+                    cycle.actionPoint + (compensation + 39) / 40);
+            node.microInitialOffset[channel] = readInteger(*element, microName, 0, 239,
+                    std::max(0, 40 * (node.macroInitialOffset[channel] - cycle.actionPoint) - compensation));
+        }
         requireMode(*element, "pKeySlotOnlyEnabled", "false");
         requireMode(*element, "pAllowPassiveToActive", "0");
 

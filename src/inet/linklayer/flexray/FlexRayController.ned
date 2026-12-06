@@ -35,6 +35,11 @@ simple FlexRayController extends SimpleModule
         @signal[rateCorrectionStatus](type=long);
         @signal[wakeupResult](type=long);
         @signal[hostCommandRejected](type=string);
+        @signal[casSent](type=long);
+        @signal[coldstartAttempts](type=long);
+        @signal[startupChannel](type=long);
+        @signal[startupGrid](type=long);
+        @signal[startupAborted](type=long);
     gates:
         input hostIn;
         output hostOut;

@@ -10,14 +10,19 @@ void FlexRayController::setState(State next)
 {
     if (state != next) {
         state = next;
+        if (state == READY)
+            coldstartInhibited = true;
         emit(stateSignal, static_cast<long>(state));
     }
 }
 
 void FlexRayController::beginCycleMeasurements()
 {
-    if (synchronize && cycleCount % 2 == 0)
-        correction.beginPair(cycle->syncFrameIdCountMax, node->keySlotId);
+    if (synchronize && cycleCount % 2 == 0) {
+        int localSyncId = sendingStartupFrames() || state == NORMAL_ACTIVE || state == NORMAL_PASSIVE ? node->keySlotId : 0;
+        correction.beginPair(cycle->syncFrameIdCountMax, localSyncId);
+        startupIdentities.clear();
+    }
 }
 
 void FlexRayController::measureStaticSlot()
@@ -35,8 +40,11 @@ void FlexRayController::measureStaticSlot()
         // PS10 §3.2.6 and Figure 8-14. Decode and delay corrections are in microticks.
         int deviation = (reception.reference - actionPoint).raw() / ClockTime(25, SIMTIME_NS).raw() -
             node->decodingCorrection - node->delayCompensation[channel];
-        if (correction.measure(header->getFrameId(), channel, cycleCount, deviation))
+        if (correction.measure(header->getFrameId(), channel, cycleCount, deviation)) {
             emit(syncMeasuredSignal, static_cast<long>(deviation));
+            if (header->getStartup() && std::abs(deviation) <= node->acceptedStartupRange)
+                startupIdentities[header->getFrameId()][cycleCount % 2] |= 1U << channel;
+        }
         else
             emit(syncOverflowSignal, static_cast<long>(header->getFrameId()));
     }
@@ -59,7 +67,10 @@ void FlexRayController::calculateClockCorrection()
 void FlexRayController::advanceCycle()
 {
     auto nextStart = timeAtMacrotick(cycle->macroPerCycle);
-    if (synchronize) {
+    bool wasStarting = startupInProgress();
+    if (wasStarting && !startupCycleEnd())
+        return;
+    if (synchronize && !wasStarting) {
         bool odd = cycleCount % 2 != 0;
         bool outOfBounds = offsetTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS ||
             (odd && rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS);
@@ -78,6 +89,8 @@ void FlexRayController::advanceCycle()
         if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
             setState(NORMAL_PASSIVE);
     }
+    else if (synchronize && cycleCount % 2 != 0)
+        appliedRate = rateTerm.value;
     offsetTerm = {};
     cycleStart = nextStart;
     cycleCount = (cycleCount + 1) % (cycle->cycleCountMax + 1);

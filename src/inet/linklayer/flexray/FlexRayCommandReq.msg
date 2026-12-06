@@ -13,6 +13,8 @@ enum FlexRayHostCommand
     FLEXRAY_CONFIG_COMPLETE = 2;
     FLEXRAY_WAKEUP = 3;
     FLEXRAY_ENABLE_DRIVER = 4;
+    FLEXRAY_ALLOW_COLDSTART = 5;
+    FLEXRAY_RUN = 6;
 }
 
 enum FlexRayWakeupStatus

@@ -53,6 +53,22 @@ void FlexRayController::handleHostCommand(const FlexRayCommandReq& request)
                 return;
             }
             break;
+        case FLEXRAY_ALLOW_COLDSTART:
+            if ((state == READY || state == INTEGRATION_LISTEN) && node->keySlotId != 0 &&
+                (!node->channels[0] || driverAwake[0]) && (!node->channels[1] || driverAwake[1])) {
+                coldstartInhibited = false;
+                if (state == INTEGRATION_LISTEN)
+                    enterStartupListen();
+                return;
+            }
+            break;
+        case FLEXRAY_RUN:
+            if (state == READY && (driverAwake[0] || driverAwake[1])) {
+                coldstartAttempts = cycle->coldstartAttempts;
+                enterStartupListen();
+                return;
+            }
+            break;
     }
     emit(hostCommandRejectedSignal, "command is unavailable in the current state or channel");
 }
@@ -63,6 +79,7 @@ void FlexRayController::sendWakeupConfiguration(int channel)
     command->wakeupRxLow = cycle->wakeupRxLow;
     command->wakeupRxIdle = cycle->wakeupRxIdle;
     command->wakeupRxWindow = cycle->wakeupRxWindow;
+    command->casRxLowMax = cycle->casRxLowMax;
     send(command, "phyOut", channel);
 }
 
