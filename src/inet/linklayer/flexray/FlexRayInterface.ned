@@ -30,12 +30,10 @@ module FlexRayInterface extends Module
             initiallyAwake = parent.initiallyAwake;
         }
         phyA: FlexRayPhy if hasChannelA {
-            channelName = "A";
             clockModule = parent.clockModule;
             initiallyAwake = parent.initiallyAwake;
         }
         phyB: FlexRayPhy if hasChannelB {
-            channelName = "B";
             clockModule = parent.clockModule;
             initiallyAwake = parent.initiallyAwake;
         }

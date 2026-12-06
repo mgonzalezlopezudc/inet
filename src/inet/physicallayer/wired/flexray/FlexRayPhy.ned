@@ -10,7 +10,6 @@ import inet.common.SimpleModule;
 simple FlexRayPhy extends SimpleModule
 {
     parameters:
-        string channelName @enum("A", "B");
         string clockModule;
         bool initiallyAwake;
         @class(::inet::flexray::FlexRayPhy);
