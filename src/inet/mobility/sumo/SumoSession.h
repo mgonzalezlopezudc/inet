@@ -15,6 +15,22 @@
 
 namespace inet {
 
+struct SumoUpcomingSignal
+{
+    std::string id;
+    int linkIndex;
+    double distance; // metres along the route
+    char state;
+};
+
+struct SumoVehicleApproach
+{
+    std::string edgeId;
+    std::string laneId;
+    std::optional<double> lanePosition; // metres from the start of the lane
+    std::optional<SumoUpcomingSignal> signal;
+};
+
 struct SumoVehicleState
 {
     Coord position;
@@ -22,6 +38,7 @@ struct SumoVehicleState
     double speed; // m/s
     double acceleration; // m/s², along the heading
     std::string typeId = {};
+    std::optional<SumoVehicleApproach> approach = std::nullopt;
 };
 
 struct SumoObservation
@@ -62,7 +79,7 @@ class INET_API SumoSession : public cObject
 
     virtual ~SumoSession() = default;
     virtual Clock open(const Options& options) = 0;
-    virtual SumoObservation advance() = 0;
+    virtual SumoObservation advance(bool observeVehicleLanes = false) = 0;
     virtual std::string getVehicleTypeId(const std::string& id);
     virtual std::string getTrafficLightState(const std::string& id) = 0;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;

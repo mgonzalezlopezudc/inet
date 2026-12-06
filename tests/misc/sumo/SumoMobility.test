@@ -23,7 +23,7 @@ class MobilitySession : public SumoSession {
     void close() noexcept override {}
     void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed command"); }
     std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected traffic light query"); }
-    SumoObservation advance() override {
+    SumoObservation advance(bool) override {
         static const double headings[] = {90, 0, 270, 180};
         SumoObservation observation{};
         observation.time = ++step / 10.0;

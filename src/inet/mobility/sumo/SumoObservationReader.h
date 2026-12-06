@@ -5,6 +5,7 @@
 #ifndef __INET_SUMOOBSERVATIONREADER_H
 #define __INET_SUMOOBSERVATIONREADER_H
 
+#include <cmath>
 #include <limits>
 
 #include "inet/mobility/sumo/SumoSession.h"
@@ -13,7 +14,7 @@ namespace inet {
 
 // Both SUMO client APIs expose the same vehicle and simulation domains.
 template<typename Simulation, typename Vehicle>
-SumoObservation readSumoObservation(double invalidValue)
+SumoObservation readSumoObservation(double invalidValue, bool observeVehicleLanes)
 {
     auto normalize = [invalidValue](double value) {
         return value == invalidValue ? std::numeric_limits<double>::quiet_NaN() : value;
@@ -27,11 +28,29 @@ SumoObservation readSumoObservation(double invalidValue)
     observation.teleporting = Simulation::getStartingTeleportIDList();
     for (const auto& id : Vehicle::getIDList()) {
         auto position = Vehicle::getPosition(id);
-        observation.vehicles.emplace(id, SumoVehicleState{
+        SumoVehicleState state{
             Coord(normalize(position.x), normalize(position.y), 0),
             normalize(Vehicle::getAngle(id)),
             normalize(Vehicle::getSpeed(id)),
-            normalize(Vehicle::getAcceleration(id))});
+            normalize(Vehicle::getAcceleration(id))};
+        if (observeVehicleLanes) {
+            auto laneId = Vehicle::getLaneID(id);
+            if (!laneId.empty()) {
+                auto edgeId = Vehicle::getRoadID(id);
+                auto positionOnLane = normalize(Vehicle::getLanePosition(id));
+                SumoVehicleApproach approach{std::move(edgeId), std::move(laneId), std::nullopt, std::nullopt};
+                if (std::isfinite(positionOnLane) && positionOnLane >= 0)
+                    approach.lanePosition = positionOnLane;
+                auto signals = Vehicle::getNextTLS(id);
+                if (!signals.empty()) {
+                    const auto& signal = signals.front();
+                    if (!signal.id.empty() && signal.tlIndex >= 0 && std::isfinite(signal.dist) && signal.dist >= 0)
+                        approach.signal = SumoUpcomingSignal{signal.id, signal.tlIndex, signal.dist, signal.state};
+                }
+                state.approach = std::move(approach);
+            }
+        }
+        observation.vehicles.emplace(id, std::move(state));
     }
     return observation;
 }

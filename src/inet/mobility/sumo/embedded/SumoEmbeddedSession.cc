@@ -41,10 +41,10 @@ void SumoEmbeddedSession::checkOpen(const char *operation) const
         throw cRuntimeError("Cannot %s with a closed libsumo session", operation);
 }
 
-SumoObservation SumoEmbeddedSession::advance()
+SumoObservation SumoEmbeddedSession::advance(bool observeVehicleLanes)
 {
     checkOpen("advance");
-    return readSumoObservation<libsumo::Simulation, libsumo::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
+    return readSumoObservation<libsumo::Simulation, libsumo::Vehicle>(libsumo::INVALID_DOUBLE_VALUE, observeVehicleLanes);
 }
 
 std::string SumoEmbeddedSession::getVehicleTypeId(const std::string& id)

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-06T13:35:20.495859+01:00 by Eclipse SUMO netconvert 1.25.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="turn.nod.xml"/>
+        <edge-files value="turn.edg.xml"/>
+        <connection-files value="turn.con.xml"/>
+        <tllogic-files value="turn.tll.xml"/>
+    </input>
+
+    <output>
+        <write-metadata value="false"/>
+        <output-file value="turn.net.xml"/>
+    </output>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="0.00,100.00" convBoundary="0.00,0.00,200.00,100.00" origBoundary="0.00,-100.00,200.00,0.00" projParameter="!"/>
+
+    <edge id=":crossing_0" function="internal">
+        <lane id=":crossing_0_0" index="0" speed="6.51" length="9.03" shape="92.80,98.40 95.25,98.05 97.00,97.00 98.05,95.25 98.40,92.80"/>
+    </edge>
+    <edge id=":crossing_1" function="internal">
+        <lane id=":crossing_1_0" index="0" speed="10.00" length="11.20" shape="92.80,98.40 104.00,98.40"/>
+    </edge>
+
+    <edge id="in" from="start" to="crossing" priority="-1">
+        <lane id="in_0" index="0" speed="10.00" length="92.80" shape="0.00,98.40 92.80,98.40"/>
+    </edge>
+    <edge id="right" from="crossing" to="south" priority="-1">
+        <lane id="right_0" index="0" speed="10.00" length="92.80" shape="98.40,92.80 98.40,0.00"/>
+    </edge>
+    <edge id="straight" from="crossing" to="east" priority="-1">
+        <lane id="straight_0" index="0" speed="10.00" length="96.00" shape="104.00,98.40 200.00,98.40"/>
+    </edge>
+
+    <tlLogic id="crossing" type="static" programID="0" offset="0">
+        <phase duration="20" state="Gr"/>
+        <phase duration="2"  state="yr"/>
+        <phase duration="20" state="rG"/>
+        <phase duration="2"  state="ry"/>
+    </tlLogic>
+
+    <junction id="crossing" type="traffic_light" x="100.00" y="100.00" incLanes="in_0" intLanes=":crossing_0_0 :crossing_1_0" shape="104.00,100.00 104.00,96.80 101.78,96.36 101.00,95.80 100.44,95.02 100.11,94.02 100.00,92.80 96.80,92.80 96.36,95.02 95.80,95.80 95.02,96.36 94.02,96.69 92.80,96.80 92.80,100.00">
+        <request index="0" response="00" foes="00" cont="0"/>
+        <request index="1" response="00" foes="00" cont="0"/>
+    </junction>
+    <junction id="east" type="dead_end" x="200.00" y="100.00" incLanes="straight_0" intLanes="" shape="200.00,96.80 200.00,100.00"/>
+    <junction id="south" type="dead_end" x="100.00" y="0.00" incLanes="right_0" intLanes="" shape="96.80,0.00 100.00,0.00"/>
+    <junction id="start" type="dead_end" x="0.00" y="100.00" incLanes="" intLanes="" shape="0.00,100.00 0.00,96.80"/>
+
+    <connection from="in" to="right" fromLane="0" toLane="0" via=":crossing_0_0" tl="crossing" linkIndex="0" dir="r" state="O"/>
+    <connection from="in" to="straight" fromLane="0" toLane="0" via=":crossing_1_0" tl="crossing" linkIndex="1" dir="s" state="O"/>
+
+    <connection from=":crossing_0" to="right" fromLane="0" toLane="0" dir="r" state="M"/>
+    <connection from=":crossing_1" to="straight" fromLane="0" toLane="0" dir="s" state="M"/>
+
+</net>

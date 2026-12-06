@@ -17,7 +17,7 @@ class INET_API SumoEmbeddedSession : public SumoSession
   public:
     virtual ~SumoEmbeddedSession() override;
     virtual Clock open(const Options& options) override;
-    virtual SumoObservation advance() override;
+    virtual SumoObservation advance(bool observeVehicleLanes = false) override;
     virtual std::string getVehicleTypeId(const std::string& id) override;
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;

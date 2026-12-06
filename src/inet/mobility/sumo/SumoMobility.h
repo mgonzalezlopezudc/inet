@@ -7,10 +7,10 @@
 
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/mobility/base/MobilityBase.h"
+#include "inet/mobility/sumo/SumoSession.h"
 
 namespace inet {
 
-struct SumoVehicleState;
 class SumoScenarioManager;
 
 class INET_API SumoMobility : public MobilityBase
@@ -37,6 +37,7 @@ class INET_API SumoMobility : public MobilityBase
     void requestSpeed(double speed);
     // Return speed control to SUMO at a traffic step boundary.
     void releaseSpeedControl();
+    std::optional<SumoVehicleApproach> getApproach() const;
     virtual double getMaxSpeed() const override { return maxSpeed; }
     virtual bool isPositionContinuous() const override { return false; }
     virtual const Coord& getCurrentPosition() override { return lastPosition; }

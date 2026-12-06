@@ -244,10 +244,10 @@ decltype(auto) SumoTraCISession::call(const char *operation, Action action)
     }
 }
 
-SumoObservation SumoTraCISession::advance()
+SumoObservation SumoTraCISession::advance(bool observeVehicleLanes)
 {
     return call("advance", [&] {
-        return readSumoObservation<libtraci::Simulation, libtraci::Vehicle>(libsumo::INVALID_DOUBLE_VALUE);
+        return readSumoObservation<libtraci::Simulation, libtraci::Vehicle>(libsumo::INVALID_DOUBLE_VALUE, observeVehicleLanes);
     });
 }
 

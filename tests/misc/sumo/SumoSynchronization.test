@@ -24,7 +24,7 @@ class ScriptedSession : public SumoSession {
     Clock open(const Options&) override {
         return {testCase == LATE_START ? 0.1 : 0, testCase == ZERO_STEP ? 0 : testCase == UNREPRESENTABLE_STEP ? 1e12 : 0.1};
     }
-    SumoObservation advance() override {
+    SumoObservation advance(bool) override {
         ++step;
         if (step == 2 && testCase == BACKEND_ERROR)
             throw cRuntimeError("scripted connection loss");

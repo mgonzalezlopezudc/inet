@@ -62,6 +62,12 @@ void SumoMobility::releaseSpeedControl()
     manager->requestSpeed(*this, std::nullopt);
 }
 
+std::optional<SumoVehicleApproach> SumoMobility::getApproach() const
+{
+    const auto *vehicle = manager ? manager->findBoundVehicle(*this) : nullptr;
+    return vehicle ? vehicle->approach : std::nullopt;
+}
+
 bool SumoMobility::updateFromSnapshot(const SumoVehicleState *state)
 {
     Coord position = lastPosition;

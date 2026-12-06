@@ -28,7 +28,7 @@ class INET_API SumoTraCISession : public SumoSession
     SumoTraCISession& operator=(const SumoTraCISession&) = delete;
     virtual ~SumoTraCISession() override;
     virtual Clock open(const Options& options) override;
-    virtual SumoObservation advance() override;
+    virtual SumoObservation advance(bool observeVehicleLanes = false) override;
     virtual std::string getVehicleTypeId(const std::string& id) override;
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;

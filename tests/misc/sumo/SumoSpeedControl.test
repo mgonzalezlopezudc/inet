@@ -26,7 +26,7 @@ class ScriptedSession : public SumoSession {
     Clock open(const Options&) override { return {0, 0.1}; }
     void close() noexcept override {}
 
-    SumoObservation advance() override {
+    SumoObservation advance(bool) override {
         SumoObservation observation{};
         observation.time = ++step / 10.0;
         if (testCase == ARRIVAL && step >= 2) {

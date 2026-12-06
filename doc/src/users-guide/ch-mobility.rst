@@ -125,6 +125,9 @@ to restrict selection. A car must match both lists when both are set.
 car's selection is fixed for its trip. Cars without an INET host remain in
 SUMO traffic.
 
+On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
+edge, lane and next controlled movement.
+
 To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
 with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
 rebuild INET. The same package supplies the shared ``libsumocpp`` library.

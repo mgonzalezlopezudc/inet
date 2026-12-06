@@ -29,7 +29,8 @@ class EquipmentSession : public SumoSession {
         ASSERT(++queries[id] == 1);
         return id == "bus" ? "busType" : "carType";
     }
-    SumoObservation advance() override {
+    SumoObservation advance(bool lanes) override {
+        ASSERT(!lanes);
         SumoObservation observation{};
         observation.time = ++step / 10.0;
         if (step == 1) {

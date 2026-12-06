@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<connections>
+    <connection from="in" to="straight" fromLane="0" toLane="0" tl="crossing" linkIndex="0"/>
+    <connection from="in" to="right" fromLane="0" toLane="0" tl="crossing" linkIndex="1"/>
+</connections>

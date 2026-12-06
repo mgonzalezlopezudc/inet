@@ -64,6 +64,7 @@ void SumoScenarioManager::initialize()
 {
     SimpleModule::initialize();
     trafficLightIds = readIds(par("trafficLightIds"));
+    observeVehicleLanes = par("observeVehicleLanes");
     SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
         int(par("sumoSeed")), int(par("traciPort"))};
     session = createSession();
@@ -94,7 +95,7 @@ void SumoScenarioManager::handleMessage(cMessage *message)
     if (message != stepTimer)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
-        auto next = validateObservation(session->advance(), simTime());
+        auto next = validateObservation(session->advance(observeVehicleLanes), simTime());
         readOptionalObservations(next);
         commitSnapshot(std::move(next));
         emit(stepCompletedSignal, snapshot.time);
@@ -199,6 +200,16 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;
+        if (state.approach) {
+            const auto& approach = *state.approach;
+            EV_DETAIL << "SUMO lane " << id << " " << approach.edgeId << " " << approach.laneId << " "
+                      << approach.lanePosition.value_or(-1) << endl;
+            if (approach.signal) {
+                const auto& signal = *approach.signal;
+                EV_DETAIL << "SUMO approach " << id << " " << signal.id << " " << signal.linkIndex << " "
+                          << signal.distance << " " << signal.state << endl;
+            }
+        }
         auto binding = mobilityBindings.find(id);
         if (binding != mobilityBindings.end()) {
             auto mobility = binding->second;
@@ -238,6 +249,22 @@ void SumoScenarioManager::requestVehicleTypes()
     if (snapshot.time != SIMTIME_ZERO)
         throw cRuntimeError("SUMO vehicle type sampling must be requested before the first step");
     observeVehicleTypes = true;
+}
+
+const SumoVehicleState *SumoScenarioManager::findActiveVehicle(const std::string& id) const
+{
+    auto sample = snapshot.vehicles.find(id);
+    if (sample == snapshot.vehicles.end() || std::binary_search(snapshot.arrived.begin(), snapshot.arrived.end(), id))
+        return nullptr;
+    return &sample->second;
+}
+
+const SumoVehicleState *SumoScenarioManager::findBoundVehicle(const SumoMobility& mobility) const
+{
+    auto binding = mobilityBindings.find(mobility.vehicleId);
+    if (binding == mobilityBindings.end() || binding->second != &mobility)
+        return nullptr;
+    return findActiveVehicle(mobility.vehicleId);
 }
 
 void SumoScenarioManager::requestSpeed(const SumoMobility& mobility, std::optional<double> speed)

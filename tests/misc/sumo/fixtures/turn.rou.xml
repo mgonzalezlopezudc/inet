@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" speedFactor="1" sigma="0"/>
+    <route id="normal" edges="in straight"/>
+    <route id="turn" edges="in right"/>
+    <vehicle id="lead" type="car" route="normal" depart="0" departPos="25" departSpeed="8"/>
+    <vehicle id="follow" type="car" route="turn" depart="0" departPos="8" departSpeed="8"/>
+</routes>

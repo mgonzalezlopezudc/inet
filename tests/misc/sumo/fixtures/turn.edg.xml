@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="in" from="start" to="crossing" speed="10"/>
+    <edge id="straight" from="crossing" to="east" speed="10"/>
+    <edge id="right" from="crossing" to="south" speed="10"/>
+</edges>
