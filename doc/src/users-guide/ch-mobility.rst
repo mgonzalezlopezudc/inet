@@ -87,6 +87,9 @@ centerlines and junction outlines in Qtenv. It uses the default INET build and
 requires only the network XML file. The Cartesian coordinates in the file
 already include SUMO's network offset.
 
+For planar roads, traffic models, and signal heads in Qtenv's 3D view, see
+the :docs:`SUMO 3D showcase <showcases/mobility/sumo/doc/index.html#sumo-qtenv-3d>`.
+
 The live showcase in ``showcases/mobility/sumo/basic`` requires Linux, the
 ``sumo`` executable, the matching C++ headers, and the shared ``libtracicpp``
 library. The reference setup uses Eclipse SUMO 1.25.0 from Ubuntu 26.04's

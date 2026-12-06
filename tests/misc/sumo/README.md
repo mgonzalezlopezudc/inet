@@ -35,6 +35,21 @@ python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
 
+## Checking the 3D showcases
+
+With `SumoOsgShowcases` and `SumoEmbedded` enabled, run the focused OSG checks
+and compare the 2D and 3D traffic and wireless traces. The tests inspect the
+scene graph in Cmdenv without a Qt window.
+
+```sh
+(cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
+    -f 'Sumo(Road|Traffic|TrafficLight)OsgVisualization\.test')
+python3 tests/misc/sumo/check-followup-showcases.py "$(mktemp -d)" --with-osg
+```
+
+The road test also runs with live SUMO features disabled. Use
+`-f 'SumoRoadOsgVisualization\.test'` on an OSG-enabled build.
+
 ## Recording the basic showcase
 
 The network for the live showcase comes from the two authored node and edge

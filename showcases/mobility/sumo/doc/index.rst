@@ -144,6 +144,38 @@ no-delivery run a different Wi-Fi channel prevents the reception.
 ``northCar`` takes 10.10 s with the response and 9.90 s in both controls,
 with no stops in these runs. ``eastCar`` takes 21.90 s in all three.
 
+.. _sumo-qtenv-3d:
+
+Viewing the crossing in 3D
+-------------------------
+
+Build OMNeT++ with Qtenv and OpenSceneGraph support (``WITH_QTENV=yes`` and
+``WITH_OSG=yes``). From the INET root, enable ``SumoOsgShowcases`` and rebuild.
+Use the ``3D scene`` button on the network inspector's toolbar to open the
+3D view and the ``Module`` button to return to the canvas.
+
+.. code-block:: sh
+
+   opp_featuretool enable SumoOsgShowcases
+   make -j"$(nproc)"
+   cd showcases/mobility/sumo/osg/crossing
+   inet -u Qtenv -c PedestrianBeacon3D -r 0
+
+``PedestrianMarkers3D`` shows the unequipped pedestrian. In
+``PedestrianBeacon3D``, inspect the equipped pedestrian's host from its 3D
+model. Pause after the traffic events at 1.1 s and 44.1 s to see the pedestrian
+enter and leave. Check the south approach at 26.0 s and 26.1 s to see the
+vehicle light turn green and the pedestrian indication switch to WALK.
+Switch to 2D while paused to compare the same traffic snapshot.
+
+The road surface is flat. The 3D and 2D renderers use the same SUMO positions
+and signals. The 3D renderers read the snapshots and leave traffic and
+wireless communication unchanged.
+
+For a build without SUMO libraries, leave ``SumoTraCI`` disabled and enable
+``VisualizationOsgShowcases``. Rebuild INET, then run ``inet -u Qtenv`` from
+``showcases/visualizer/osg/sumoroads`` to view the network XML.
+
 Regenerating the inputs
 -----------------------
 

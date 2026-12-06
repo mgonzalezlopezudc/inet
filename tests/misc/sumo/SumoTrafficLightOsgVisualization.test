@@ -1,0 +1,193 @@
+%description:
+Check shared and independent traffic signals, pedestrian indications and malformed link indices.
+
+%file: SignalProbe.cc
+#include <array>
+#include <osg/Geode>
+
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/visualizer/osg/sumo/traffic/SumoTrafficLightOsgVisualizer.h"
+
+using namespace inet;
+using namespace inet::visualizer;
+
+namespace SumoTrafficLightOsgVisualization {
+
+class SignalSession : public SumoSession
+{
+    int step = 0;
+    std::string variant;
+
+  public:
+    explicit SignalSession(const std::string& variant) : variant(variant) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { ASSERT(false); }
+    SumoObservation advance(bool) override {
+        SumoObservation result{};
+        result.time = ++step / 10.0;
+        return result;
+    }
+    std::string getTrafficLightState(const std::string&) override {
+        if (variant == "invalid")
+            return "r";
+        if (variant == "independent")
+            return step == 1 ? "Grr" : "rGG";
+        const std::array<const char *, 4> states = {"Gr", "gr", "yr", "rg"};
+        return states.at(step - 1);
+    }
+};
+
+class SignalSceneManager : public SumoScenarioManager
+{
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<SignalSession>(getParentModule()->par("variant").stdstringValue());
+    }
+};
+
+Define_Module(SignalSceneManager);
+
+class CheckedSignalVisualizer : public SumoTrafficLightOsgVisualizer
+{
+  public:
+    mutable bool invalidIndexRejected = false;
+
+  protected:
+    void refreshDisplay() const override {
+        try {
+            SumoTrafficLightOsgVisualizer::refreshDisplay();
+        }
+        catch (const cRuntimeError& error) {
+            if (getParentModule()->par("variant").stdstringValue() != "invalid" ||
+                std::string(error.what()).find("linkIndex 1 is out of range") == std::string::npos)
+                throw;
+            invalidIndexRejected = true;
+        }
+    }
+};
+
+Define_Module(CheckedSignalVisualizer);
+
+class SignalProbe : public cSimpleModule
+{
+  public:
+    SignalProbe() : cSimpleModule(64 * 1024) {}
+
+  protected:
+    void activity() override {
+        auto parent = getParentModule();
+        auto variant = parent->par("variant").stdstringValue();
+        auto canvas = parent->getOsgCanvas();
+        ::osg::ref_ptr<::osg::Group> root = check_and_cast<::osg::Group *>(canvas->getScene());
+        auto scene = check_and_cast<::osg::Group *>(root->getChild(0));
+        auto layer = check_and_cast<::osg::Group *>(scene->getChild(0));
+        ASSERT(layer->getName() == "sumoTrafficLights");
+        auto model = [layer](int index) {
+            return check_and_cast<::osg::Geode *>(layer->getChild(index)->asGroup()->getChild(0));
+        };
+        auto color = [&](int index, int drawable) {
+            return check_and_cast<::osg::ShapeDrawable *>(model(index)->getDrawable(drawable))->getColor();
+        };
+        const SimTime tick(100, SIMTIME_MS);
+        if (variant == "shared") {
+            ASSERT(layer->getNumChildren() == 2);
+            ASSERT(layer->getChild(0)->getName() == "southIn_0 to eastOut_0");
+            ASSERT(layer->getChild(1)->getName() == "westIn_0 to northOut_0");
+            auto inactive = color(0, 4);
+            wait(tick);
+            auto priorityGreen = color(0, 4);
+            ASSERT(priorityGreen.g() > priorityGreen.r() && color(0, 2) == inactive);
+            ASSERT(color(1, 2).r() > color(1, 2).g());
+            wait(tick);
+            ASSERT(color(0, 4) != priorityGreen && color(0, 4) != inactive);
+            wait(tick);
+            ASSERT(color(0, 3).r() > color(0, 3).g() && color(0, 4) == inactive);
+            wait(tick);
+            ASSERT(color(1, 4) != inactive && color(1, 2) == inactive);
+        }
+        else if (variant == "independent") {
+            ASSERT(layer->getNumChildren() == 3);
+            ASSERT(layer->getChild(0)->getBound().center() != layer->getChild(1)->getBound().center());
+            auto label = check_and_cast<osgText::Text *>(model(2)->getDrawable(3));
+            ASSERT(label->getText().createUTF8EncodedString() == "-");
+            wait(tick);
+            ASSERT(color(0, 0).g() > color(0, 0).r() && color(1, 0).r() > color(1, 0).g());
+            ASSERT(label->getText().createUTF8EncodedString() == "WAIT");
+            wait(tick);
+            ASSERT(color(0, 0).r() > color(0, 0).g() && color(1, 0).g() > color(1, 0).r());
+            ASSERT(label->getText().createUTF8EncodedString() == "WALK");
+        }
+        else {
+            wait(tick);
+            auto visualizer = check_and_cast<CheckedSignalVisualizer *>(parent->getSubmodule("light"));
+            ASSERT(visualizer->invalidIndexRejected);
+        }
+        canvas->setScene(nullptr);
+        EV << "SUMO 3D signal checks passed" << endl;
+        endSimulation();
+    }
+};
+
+Define_Module(SignalProbe);
+
+} // namespace SumoTrafficLightOsgVisualization
+
+%file: SignalScene.ned
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.visualizer.osg.sumo.traffic.SumoTrafficLightOsgVisualizer;
+
+simple SignalSceneManager extends SumoScenarioManager
+{
+    sumoConfiguration = "";
+    trafficLightIds = "crossing";
+    @class(SignalSceneManager);
+}
+
+simple CheckedSignalVisualizer extends SumoTrafficLightOsgVisualizer
+{
+    @class(CheckedSignalVisualizer);
+}
+
+simple SignalProbe
+{
+}
+
+network SignalScene
+{
+    parameters:
+        string variant;
+    submodules:
+        sumoManager: SignalSceneManager;
+        light: CheckedSignalVisualizer {
+            roadNetwork = parent.variant == "shared" ?
+                xmldoc("../../../../../showcases/mobility/sumo/trafficlights/roads.net.xml") : xmldoc("independent.net.xml");
+        }
+        probe: SignalProbe;
+}
+
+%file: independent.net.xml
+<net>
+    <edge id="west"><lane id="west_0" shape="0,10 8,10"/></edge>
+    <edge id="east"><lane id="east_0" shape="12,10 20,10"/></edge>
+    <edge id="north"><lane id="north_0" shape="10,12 10,20"/></edge>
+    <edge id="walk" function="walkingarea"><lane id="walk_0" shape="11,11 12,11 12,12"/></edge>
+    <edge id="pedestrian" function="crossing"><lane id="pedestrian_0" shape="12,12 12,8"/></edge>
+    <connection from="west" fromLane="0" to="east" toLane="0" tl="crossing" linkIndex="0"/>
+    <connection from="west" fromLane="0" to="north" toLane="0" tl="crossing" linkIndex="1"/>
+    <connection from="walk" fromLane="0" to="pedestrian" toLane="0" tl="crossing" linkIndex="2"/>
+    <connection from="invalid" tl="unrequested" linkIndex="bad"/>
+</net>
+
+%inifile: omnetpp.ini
+[General]
+network = SignalScene
+cmdenv-fake-gui = true
+*.variant = ${variant="shared","independent","invalid"}
+
+%file: makefrag
+LIBS += $(OSG_LIBS) -losgText
+
+%extraargs: -r 0..2
+
+%contains: stdout
+SUMO 3D signal checks passed
