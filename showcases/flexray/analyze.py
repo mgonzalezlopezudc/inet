@@ -12,6 +12,7 @@ from omnetpp.scave import results
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 
 
 SHOWCASE = Path(__file__).resolve().parent
@@ -26,6 +27,7 @@ SIGNALS = (
     "receivedOnB", "remoteWakeupChannel", "runIssued", "wakeupCompletedChannel",
 )
 GREEN, BLUE, ORANGE = "#007f75", "#2263a4", "#b44b20"
+CHANNEL_COLORS = {"A": BLUE, "B": GREEN}
 NORMAL_ACTIVE = 1
 WAKEUP_SEND = 6
 COLDSTART_COLLISION_RESOLUTION = 9
@@ -87,15 +89,16 @@ def plot_wakeup(runs):
         axis.hlines(row, 0, end, color="0.79", lw=2, zorder=1)
         for node, peer in enumerate(peers, start=1):
             axis.scatter((peer - start) * 1e6, row + (node - 1.5) * 0.26,
-                         color=(BLUE, GREEN)[node - 1], marker=("o", "s")[node - 1],
-                         label=f"ECU {node} wakes" if row == 0 else None)
-        axis.scatter(end, row, color=ORANGE, marker="D", zorder=3,
-                     label="Sender returns to READY" if row == 0 else None)
+                         color=CHANNEL_COLORS["AB"[channel]], marker=("o", "s")[node - 1])
+        axis.scatter(end, row, color=ORANGE, marker="D", zorder=3)
         print(f"{configuration} {'AB'[channel]}: start {start*1e3:.6f} ms, "
               f"peers {peers[0]*1e3:.6f}/{peers[1]*1e3:.6f} ms, completion {completion*1e3:.6f} ms")
     axis.set(yticks=range(len(cases)), yticklabels=[case[2] for case in cases],
              xlabel="Time since the wakeup pattern started (µs)", xlim=(0, 360), ylim=(3.5, -0.5))
-    axis.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncols=3, frameon=False)
+    markers = [Line2D([], [], linestyle="none", marker="o", color="0.35", label="ECU 1 wakes"),
+               Line2D([], [], linestyle="none", marker="s", color="0.35", label="ECU 2 wakes"),
+               Line2D([], [], linestyle="none", marker="D", color=ORANGE, label="Sender returns to READY")]
+    axis.legend(handles=markers, loc="lower center", bbox_to_anchor=(0.5, 1.02), ncols=3, frameon=False)
     axis.grid(axis="x", color="0.9")
     return figure
 
@@ -175,7 +178,7 @@ def plot_scheduling(runs):
         static = single_timestamp(in_cycle("node[0].flexray.phyA", "frameTransmissionStarted", 3))
         axes[0].scatter(static, row * 2, color=BLUE, marker="o", label="Slot 3" if row == 0 else None)
         slot86 = in_cycle("node[0].flexray.phyA", "frameTransmissionStarted", 86)
-        axes[1].scatter(slot86, np.full(len(slot86), row * 2), color=ORANGE, marker="s", label="Slot 86" if row == 1 else None)
+        axes[1].scatter(slot86, np.full(len(slot86), row * 2), color=ORANGE, marker="s")
         later = []
         for channel, offset in (("A", 0), ("B", 1)):
             start87 = single_timestamp(in_cycle(f"node[1].flexray.phy{channel}", "frameTransmissionStarted", 87))
@@ -184,10 +187,8 @@ def plot_scheduling(runs):
                 raise ValueError(f"Slot 87 {channel} delivery precedes transmission")
             later.append(start87)
             axes[1].hlines(row * 2 + offset, start87, delivery, color="0.79", lw=2, zorder=1)
-            axes[1].scatter(start87, row * 2 + offset, color=GREEN, marker="o", zorder=3,
-                            label="Slot 87 starts" if row == offset == 0 else None)
-            axes[1].scatter(delivery, row * 2 + offset, color=GREEN, marker="x", zorder=3,
-                            label="ECU 2 receives slot 87" if row == offset == 0 else None)
+            axes[1].scatter(start87, row * 2 + offset, color=CHANNEL_COLORS[channel], marker="o", zorder=3)
+            axes[1].scatter(delivery, row * 2 + offset, color=CHANNEL_COLORS[channel], marker="x", zorder=3)
             print(f"{configuration} {channel}: slot 87 starts {start87:.6f} µs, delivered {delivery:.6f} µs")
         observations.append((static, slot86, *later))
         print(f"{configuration}: static slot 3 starts {static:.6f} µs after the leader's cycle start")
@@ -197,9 +198,13 @@ def plot_scheduling(runs):
     labels = ("Empty · A", "Empty · B", "Occupied on A · A", "Occupied on A · B")
     axes[0].set(title="Static window", xlim=(69, 80), yticks=range(4), yticklabels=labels, ylim=(3.6, -0.6))
     axes[1].set(title="Dynamic window", xlim=(2972, 3055))
+    axes[0].legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.12))
+    markers = [Line2D([], [], linestyle="none", marker="o", color="0.35", label="Slot 87 starts"),
+               Line2D([], [], linestyle="none", marker="x", color="0.35", label="ECU 2 receives slot 87"),
+               Line2D([], [], linestyle="none", marker="s", color=ORANGE, label="Slot 86")]
+    axes[1].legend(handles=markers, frameon=False, ncols=2, loc="lower center", bbox_to_anchor=(0.5, 1.12))
     for axis in axes:
         axis.grid(axis="x", color="0.9")
-        axis.legend(frameon=False, ncols=2, loc="lower center", bbox_to_anchor=(0.5, 1.12))
     figure.supxlabel("Time since ECU 0's cycle 8 start (µs)")
     return figure
 

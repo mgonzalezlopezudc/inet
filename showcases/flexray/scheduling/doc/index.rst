@@ -16,22 +16,12 @@ both channels. The schedule provides a slot 86 buffer on A for ECU 0 in
 every eighth cycle. ``EarlierSlotEmpty`` leaves that buffer empty.
 ``EarlierSlotOccupied`` enables the periodic writes to that buffer.
 
-.. graphviz::
-   :caption: The experiment fills slot 86 on A while leaving the B buffers and static schedule intact.
+.. figure:: ../../wakeup/doc/media/mixed-channels.png
+   :align: center
+   :alt: Qtenv canvas showing the blue A bus and the green B star carrying separate copies of the schedule.
 
-   digraph slots {
-       rankdir=LR;
-       node [shape=box];
-       static [label="A · Static slot 3"];
-       dynamic [label="A · Dynamic slot 86\nEmpty or occupied"];
-       later_a [label="A · Dynamic slot 87"];
-       empty [label="B · Dynamic slot 86\nEmpty in both runs"];
-       later_b [label="B · Dynamic slot 87"];
-       static -> dynamic -> later_a;
-       empty -> later_b;
-       { rank=same; dynamic; empty; }
-       { rank=same; later_a; later_b; }
-   }
+   The mixed topology gives each ECU two independent channels. ECU 0 sends
+   slot 86 over the blue bus. ECU 1 sends slot 87 over both paths.
 
 Results
 -------
@@ -41,6 +31,14 @@ When A carries slot 86, the earlier transmission occupies multiple
 minislots. The A copy of slot 87 starts about 27 µs later and reaches ECU 2
 about 27 µs later. The start and delivery on B are identical across the two
 runs. Slot 3 starts at 74.007401 µs after ECU 0's cycle start in both runs.
+
+.. figure:: media/scheduling.png
+   :align: center
+   :alt: A two-panel timing plot showing static slot 3 at the same time in both runs and dynamic slot 87 shifting later only on A.
+
+   The left panel shows static slot 3. In the dynamic window on the right,
+   the orange square marks the earlier slot 86 transmission. The blue slot
+   87 start and arrival move later on A, while the two green B rows align.
 
 .. list-table:: Events in cycle 8 relative to ECU 0's cycle start (µs)
    :header-rows: 1

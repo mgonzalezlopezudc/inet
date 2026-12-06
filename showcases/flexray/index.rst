@@ -28,7 +28,16 @@ Qtenv, replace ``-u Cmdenv`` with ``-u Qtenv``. Every reported result is from
 run 0, seed 0, with 1 fs simulation time resolution. The debug and release
 libraries produced identical selected vector timestamps and values.
 
-To regenerate the four PNG figures after running the named configurations,
+Reproducing the figures
+-----------------------
+
+The topology figures show the Qtenv network canvas at time zero with
+OMNeT++ 6.4.0aipre2. Open ``ClusterStartup`` for the passive bus, ``StarWakeup``
+for the A star, and ``SequentialWakeup`` for the mixed topology. Export the
+module rectangle of ``FlexRayShowcase`` from the canvas before advancing
+the simulation. The blue paths are channel A and the green paths are B.
+
+To regenerate the four performance plots after running the named configurations,
 run the following from the INET root. The script reads the vector files with
 OMNeT++'s Python result-analysis API and uses Matplotlib to render the figures.
 

@@ -16,21 +16,24 @@ The sleeping peers report remote wakeup after qualifying the pattern. Their
 hosts enable the corresponding drivers. In the mixed cluster, ECU 0 waits
 for completion on B, reconfigures its controller, then requests wakeup on A.
 
-.. graphviz::
-   :caption: The mixed cluster routes the B and A wakeup requests through different media.
+.. figure:: media/passive-bus.png
+   :align: center
+   :alt: Qtenv canvas showing three ECUs connected to separate taps on a blue passive bus.
 
-   digraph wakeup {
-       rankdir=LR;
-       node [shape=box];
-       source [label="ECU 0"];
-       star [label="Sleeping star on B"];
-       bus [label="Passive bus on A"];
-       peers [label="ECUs 1 and 2"];
-       source -> star [label="First"];
-       source -> bus [label="Second"];
-       star -> peers;
-       bus -> peers;
-   }
+   In ``PassiveWakeup``, the three ECUs attach to the same passive bus on A.
+
+.. figure:: media/active-star.png
+   :align: center
+   :alt: Qtenv canvas showing three blue links converging on the channel A star.
+
+   In ``StarWakeup``, each ECU has a separate branch to the sleeping star on A.
+
+.. figure:: media/mixed-channels.png
+   :align: center
+   :alt: Qtenv canvas showing the green B star above the ECUs and the blue A bus below them.
+
+   In ``SequentialWakeup``, ECU 0 wakes the peers through the star on B (green),
+   then through the passive bus on A (blue).
 
 Results
 -------
@@ -41,6 +44,14 @@ A sleeping star first qualifies an incoming pattern and waits its configured
 downstream drivers to qualify a pattern of their own. In this setup, the
 star adds about 120 µs to ECU 1's remote wakeup time. The initiating
 controller finishes sending at the same time in the two single-channel runs.
+
+.. figure:: media/wakeup.png
+   :align: center
+   :alt: Wakeup events relative to pattern start. Both peers wake after about 34 microseconds on the bus and 154 microseconds through the star.
+
+   Each row starts at the first wakeup symbol on its channel. Both peer
+   markers shift by about 120 µs when the pattern travels through the star.
+   Blue marks A and green marks B.
 
 .. list-table:: Wakeup events in simulation time (ms)
    :header-rows: 1

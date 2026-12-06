@@ -22,6 +22,13 @@ ECU 1's ``RUN`` beyond the 140 ms observation window. ECU 2 can hear ECU 0's
 startup frames in this case, and ECU 0 retries after failing the consistency
 check.
 
+.. figure:: ../../wakeup/doc/media/passive-bus.png
+   :align: center
+   :alt: Qtenv canvas showing ECU nodes 0, 1, and 2 on one passive bus.
+
+   The three configurations use this Qtenv topology. ECU 0 leads coldstart,
+   ECU 1 can follow, and ECU 2 integrates from the startup frames on A.
+
 Results
 -------
 
@@ -30,6 +37,13 @@ same times in the first two runs. When ECU 2 starts late, it enters normal
 active about 32.052 ms after its own ``RUN`` and receives slot 3 in that
 cycle. With one coldstarter, no controller becomes normal active and ECU 2
 receives no slot 3 payload during the run.
+
+.. figure:: media/startup.png
+   :align: center
+   :alt: Three timelines show host RUN, entry to normal active, and first delivery. Four attempts appear in the single-coldstarter run.
+
+   ECU 2's later ``RUN`` shifts its first delivery to about 132 ms. The two
+   coldstarters enter normal active at the same times in both successful runs.
 
 .. list-table:: First normal-active transitions and first application delivery (ms)
    :header-rows: 1
