@@ -219,24 +219,82 @@ For the controlled access-layer comparison, use a deterministic packet source to
 
 **Verification task** Replay Vanetza-produced PDUs through the production INET receive path. Capture PDUs emitted by the production INET send path and feed them to a separately invoked Vanetza receiver. In both directions verify BTP-A source port, BTP-B destination-port information, SHB delivery for CAM on port 2001 and GBC delivery inside a target area for DENM on port 2002. Assert decoded CAM station and position and DENM action identifier and event position. Compare shared congestion field encoding with the C11 expectations. Choose inputs in the common supported subset and document the expected behavior of version-specific cases. Store reproducible peer frames and expected decoded values for the normal INET test. Run the external peer in both directions for implementation acceptance. The parent already verifies INET-to-INET exchanges. This commit adds interoperability evidence and changes only test artifacts.
 
-## Implementation verification
+## Access milestone verification
 
-Build the debug INET library with `make MODE=debug -j$(nproc)` and keep it current for every commit. Use an opp_repl revision compatible with the checkout's `inet.opp`. Each behavior commit selects its own cases using the suite's full-path filter. The commands below select the complete proposed suite once the fixtures exist. Associate each reviewer document with the plan ID, subject and test files. Show the setup, stimulus, expected exchange or event diagram, observed parent and child results when available, and coverage limits.
+C1–C5 are implemented in the `inet-its-g5` worktree. The profile 1 integration uncovered a width error in the existing half-clocked OFDM modes. Their rates and airtime were computed for 10 MHz operation while their analog width was set to 20 MHz. The PHY prerequisite corrects the catalog and C3 verifies the width on air.
+
+| Stage | Reviewer evidence |
+| --- | --- |
+| C1 | [OCB data exchanges](../../tests/protocol/wifi/itsg5/ocb-data-exchanges.md) |
+| C2 | [OCB EDCA defaults](../../tests/protocol/wifi/itsg5/ocb-edca.md) |
+| C3 | [Profile 1 access](../../tests/protocol/wifi/itsg5/profile-1.md) |
+| C4 | [Local channel busy ratio](../../tests/protocol/wifi/itsg5/local-busy-ratio.md) |
+| C5 | [Local DCC airtime and response policy](../../tests/protocol/wifi/itsg5/local-dcc-airtime.md) |
+
+The independent [Vanetza codec experiment](../../tests/protocol/itsg5/vanetza/codec-experiment.md) produced the initial CAM and DENM vectors and a serialized GeoNetworking/BTP-B SHB.
+
+The access checks used OMNeT++ `6.4.0aipre2` and opp_repl `6f4ea05fb94e89024957cde7ff9fb77c03843243`. The debug and release builds passed with two jobs. The DCC fixture covers runs 0–6, including the off-time cases. The focused run commands below use the worktree root.
 
 ```sh
-opp_run_protocol_tests -m debug -w '^tests/protocol/wifi$' \
-  -f '/itsg5/(OcbDataExchange|OcbReceiveFiltering|OcbEdca|ItsG5Profile1|ItsG5LocalBusyRatio|ItsG5DccAirtime|NgvPpdu|ItsG5Profile2Formats|ItsG5Profile2Congestion)\.test$'
-opp_run_protocol_tests -m debug -w '^tests/protocol/itsg5$' \
-  -f '/(GeoNetworkingShb|GeoNetworkingGbc|GeoNetworkingDccNet|BtpDemultiplexing|CamDissemination|DenmDissemination|ItsG5EndToEnd|VanetzaInteroperability)\.test$'
+make MODE=debug -j2
+make MODE=release -j2
+opp_run_protocol_tests --load . -p inet --no-build -m debug -w '^tests/protocol/wifi$' \
+  -f '/(ItsG5DccAirtime|OcbDataExchange|OcbReceiveFiltering|OcbEdca|ItsG5Profile1|ItsG5LocalBusyRatio|WifiAssociation|N_TxopFragments|N_TxopFragmentRetry|N_BlockAck|WifiBlockAckDataRetry|WifiBasicBarReservation)\.test$' \
+  --no-concurrent
+opp_run_unit_tests --load . -p inet --no-build -m debug --no-concurrent \
+  -f '(Ieee80211Ofdm10MHzBandwidth_1|Ieee80211SupportedRates_1|Ieee80211TxopProcedure_1)\.test$'
+```
+
+In `examples/wireless/nic`, direct Cmdenv runs matched the three stored fingerprints in both debug and release. Broad configuration discovery encounters `unused-entry-check`, which is unsupported by this OMNeT++ installation.
+
+```sh
+inet --debug -u Cmdenv -c Ieee80211MacV2X -r 0 --sim-time-limit=1s \
+  --fingerprintcalculator-class=inet::FingerprintCalculator \
+  --fingerprint=e13c-8d37/tplx,24f3-e65f/~tND,cfe1-e3ca/~tNl
+```
+
+The release scalar comparison passed for `Ieee80211MacV2X` with run 0, seed set 0 and a 1 s simulation limit against `statistics` at `97690fa6464c`. The release Wi-Fi QoS control ran `NonQos` and `Qos` for 10 s at run 0. All eight charts matched `media` at `011b84ec1030`. The combined jitter chart emitted a warning about observed column names during rendering and passed the image comparison. For each check, configuration discovery was limited to the scenario directory.
+
+The published test maps selected the full suites by rule R7 because the branch adds C++ translation units. The fingerprint and statistical maps at `908c7f07c5` contain 3,267 fingerprints and 942 statistical cases. The chart map at `da17fbc977` contains 236 charts. These are counts of mapped entries. The selection ignored mismatches in OMNeT++, opp_repl, Python packages and enabled features. Broad suites require a matching simulation environment.
+
+The commit-series and source-seal gates passed. The repository-wide architecture, naming and interface checks reported findings on paths outside this series. The parent comparisons in the commit descriptions use the prior source and fixture requirements. The builds and focused test results above are from the access milestone tip.
+
+## C6–C16 verification
+
+The current selectors cover 12 milestone protocol files and 62 simulation runs at the integrated tip. The counts include the extended cases for both profiles, station position, GeoNetworking, BTP, CAM and DENM.
+
+| Stage | Runs | Reviewer evidence |
+| --- | ---: | --- |
+| C6 | 7 | [10 MHz NGV PPDUs](../../tests/protocol/wifi/itsg5/ngv-ppdu.md) |
+| C7, C8 | 13 | [Profile 2 formats and repetitions](../../tests/protocol/wifi/itsg5/profile-2-formats.md) |
+| C8 | 2 | [Profile 2 congestion measurement and admission](../../tests/protocol/wifi/itsg5/profile-2-congestion.md) |
+| C9a | 1 | [Station position and ITS time](../../tests/protocol/itsg5/its-position.md) |
+| C9 | 3 | [GeoNetworking SHB and Beacon](../../tests/protocol/itsg5/geonetworking-shb.md) |
+| C10 | 12 | [Circular GeoBroadcast forwarding](../../tests/protocol/itsg5/geonetworking-gbc.md) |
+| C11 | 2 | [DCC_NET exchange and admission](../../tests/protocol/itsg5/geonetworking-dcc-net.md) |
+| C12 | 2 | [BTP-A and BTP-B](../../tests/protocol/itsg5/btp-multiplexing.md) |
+| C13 | 7 | [CAM generation and delivery](../../tests/protocol/itsg5/cam-dissemination.md) |
+| C14 | 9 | [DENM lifecycle](../../tests/protocol/itsg5/denm-dissemination.md) |
+| C15 | 3 | [Profile matrix, capture, and matched workload](../../tests/protocol/itsg5/end-to-end-stations.md) |
+| C16 | 1 | [Serialized exchange with Vanetza](../../tests/protocol/itsg5/vanetza-interoperability.md) |
+
+Build the debug INET library and use an opp_repl revision compatible with the checkout's `inet.opp`. The two commands select all 19 ITS-G5 protocol files, including the seven access milestone files.
+
+```sh
+make MODE=debug -j4
+opp_run_protocol_tests --load . -p inet --no-build -m debug -w '^tests/protocol/wifi$' \
+  -f '/itsg5/(OcbDataExchange|OcbReceiveFiltering|OcbEdca|ItsG5Profile1|ItsG5LocalBusyRatio|HcfDataAdmission|ItsG5DccAirtime|NgvPpdu|ItsG5Profile2Formats|ItsG5Profile2Congestion)\.test$' \
+  --no-concurrent
+opp_run_protocol_tests --load . -p inet --no-build -m debug -w '^tests/protocol/itsg5$' \
+  -f '/(ItsPosition|GeoNetworkingShb|GeoNetworkingGbc|GeoNetworkingDccNet|BtpDemultiplexing|CamDissemination|DenmDissemination|ItsG5EndToEnd|VanetzaInteroperability)\.test$' \
+  --no-concurrent
 ```
 
 For shared MAC/PHY changes, run the affected legacy and infrastructure protocol cases and applicable unit tests. Use the current INET test maps to select affected fingerprint, statistical and chart regressions. Compare against the proposed parent with the same environment, seeds, and baseline revisions. Run the showcase smoke and load configurations and retain the commands, seed sets, durations and paired results. Any expectation change follows the baseline review procedure. See [running the gates](../../doc/project/guide/run-the-gates.md) and [changing baselines](../../doc/project/guide/change-a-baseline.md).
 
-The access milestone passed six new protocol test files and six existing Wi-Fi protocol controls in debug mode. The V2X example matched the selected stored fingerprints. The remaining protocol tests, live peer exchanges, capture decoding and showcase runs are implementation tasks.
+The combined series also passed the six existing Wi-Fi protocol controls and three PHY and MAC unit tests listed under the access milestone. The V2X example matched its three stored fingerprints and the selected V2X scalar baseline. All three live showcase profiles completed, the paired replay confirmed identical offered workloads, and TShark decoded the on-air profile 1 CAM encapsulation. The external Vanetza run verified BTP-A SHB, CAM SHB, and DENM GBC in both directions.
 
-## Optional SUMO showcase
-
-After the native SUMO integration and C15 are available, configure the same ITS station with SUMO-backed INET mobility. C9 and C15 use the station's INET mobility and geographic coordinate system. Use a georeferenced road network and check at a known vehicle position and simulation time that the Cartesian position seen by the radio and the latitude and longitude encoded in CAM and GeoNetworking describe the same location, within coordinate and wire-format precision. Keep the deterministic C15 scenarios as the acceptance cases for both access profiles. [SUMO geographic coordinates](https://sumo.dlr.de/docs/Geo-Coordinates.html)
+The debug statistical control used run 0, seed set 0, and a 1 s limit with `statistics` at `97690fa6464c`. Both 10 s Wi-Fi QoS control simulations completed in debug mode and all eight charts matched `media` at `011b84ec1030`. Chart discovery used the QoS showcase directory. The combined jitter chart emitted an observed-column warning during export and passed image comparison.
 
 ## Commit sequence
 
@@ -276,3 +334,17 @@ The C5a parent grants an initiated exchange after EDCA contention and offers no 
 ### C9a · ITS position and time test and reviewer document
 
 The C9a parent provides station mobility and access-layer delivery. No facility can sample a common geographic position and configured ITS epoch, and no existing test exercises that query. In C9a, add [ItsPosition.test](../../tests/protocol/itsg5/ItsPosition.test) and write [its-position.md](../../tests/protocol/itsg5/its-position.md) beside it. Give a stationary station a geographic origin at 42° N, 8° W and a nonzero ITS epoch. Query the station's production adapter at 21.5 ms. Check that the timestamp is 710000001255 ms and that converting the geographic result back yields the station's scene position. The parent cannot compose that adapter. The new module samples mobility, uses the scene coordinate system and adds elapsed whole milliseconds to the configured ITS epoch. Build the debug library and select `/ItsPosition\.test$` in `opp_run_protocol_tests`. This fixed-seed run covers the query and the fractional-millisecond boundary. C9 independently checks the wrapped timestamp on the wire.
+
+## Audit corrections
+
+| Affected step | Correction and regression |
+|---|---|
+| C7 · Profile 2 LLC | Preserve `IIeee80211Llc::getProtocol()` for existing implementations. Use a separate packet-aware selector for LLC implementations that receive several formats. `ItsG5Profile1.test` run 4 compiles and exercises a custom fixed-format LLC, which became abstract in the audited revision. `ItsG5Profile2Formats.test` covers both encapsulations and the mixed-profile exchange. [Reviewer notes](../../tests/protocol/wifi/itsg5/profile-1.md) |
+| C10 · GeoBroadcast forwarding | Apply oldest-packet eviction under ETSI TS 103 836-4-1 V2.2.1 §8.6.3 and retain the expiry schedule for the remaining packets. In `GeoNetworkingGbc.test` runs 10 and 11, an SHB releases the relay's one-PDU buffer. The control delivers payload 1. With overflow the corrected relay delivers payload 2, where the audited revision delivered payload 1. [Reviewer notes](../../tests/protocol/itsg5/geonetworking-gbc.md) |
+| C14 · DENM action state | Under ETSI TS 103 831 V2.3.1 §8.4.2, discard cancellation for an unseen action, compare both received timestamps, and distinguish a state change from a repeat. Updates and cancellations refresh validity using their current detection time. `DenmDissemination.test` exercises known and unknown cancellation, equal-timestamp termination, stale detection with a newer reference, and refreshed expiry at both ends. The source also accepts cancellation in the same encoded millisecond as the active message. [Reviewer notes](../../tests/protocol/itsg5/denm-dissemination.md) |
+
+Build the INET debug library and run the four named files with `opp_run_protocol_tests --load . -p inet --no-build -m debug -f '/(ItsG5Profile1|ItsG5Profile2Formats|GeoNetworkingGbc|DenmDissemination)\.test$'`. These fixtures cover fixed-seed cases at the modeled MAC and facilities boundaries.
+
+## Optional SUMO showcase
+
+After the native SUMO integration and C15 are available, configure the same ITS station with SUMO-backed INET mobility. C9 and C15 use the station's INET mobility and geographic coordinate system. Use a georeferenced road network and check at a known vehicle position and simulation time that the Cartesian position seen by the radio and the latitude and longitude encoded in CAM and GeoNetworking describe the same location, within coordinate and wire-format precision. Keep the deterministic C15 scenarios as the acceptance cases for both access profiles. [SUMO geographic coordinates](https://sumo.dlr.de/docs/Geo-Coordinates.html)
