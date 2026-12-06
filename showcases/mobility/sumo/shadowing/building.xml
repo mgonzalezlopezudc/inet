@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<environment>
+  <object name="warehouse" position="min 65 17 0" shape="cuboid 10 4 8" material="concrete" />
+</environment>

@@ -1613,7 +1613,7 @@
         name = "Live SUMO showcases"
         description = "Demonstrate wireless communication between hosts moving with SUMO vehicles."
         initiallyEnabled = "false"
-        requires = "MobilityShowcases SumoTraCI"
+        requires = "MobilityShowcases PhysicalEnvironment SumoTraCI"
         recommended = ""
         labels = "mobility wireless"
         nedPackages = "
@@ -1622,6 +1622,7 @@
                        inet.showcases.mobility.sumo.dynamic
                        inet.showcases.mobility.sumo.hazardwarning
                        inet.showcases.mobility.sumo.roadside
+                       inet.showcases.mobility.sumo.shadowing
                        inet.showcases.mobility.sumo.trafficlights
                        inet.visualizer.canvas.sumo.traffic
                       "
