@@ -6,6 +6,8 @@
 
 #include "inet/physicallayer/wired/common/WireJunction.h"
 
+#include <algorithm>
+
 #include "inet/common/PacketEventTag.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/TimeTag.h"
@@ -83,6 +85,7 @@ void WireJunction::receiveSignal(cComponent *source, simsignal_t signalID, cObje
 void WireJunction::handleMessage(cMessage *msg)
 {
     cPacket *signal = check_and_cast<cPacket *>(msg);
+    pruneFinishedTransmissions();
 
     // Handle frame sent down from the network entity: send out on every other port
     int arrivalPort = signal->getArrivalGate()->getIndex();
@@ -150,19 +153,19 @@ void WireJunction::addTxInfo(long incomingTxId, int port, long outgoingTxId, sim
 
 WireJunction::TxInfo *WireJunction::findTxInfo(long incomingTxId, int port)
 {
-    // find transmission, purge expired ones
-    int txIndex = -1;
-    simtime_t now = getSimulation()->getSimTime();
-    for (size_t i = 0; i < txList.size(); i++) {
-        if (txList[i].finishTime < now) {
-            txList[i] = txList.back(); // no-op if txList[i] is the last item (i.e. txList.back())
-            txList.pop_back();
-            i--;
-        }
-        else if (incomingTxId == txList[i].incomingTxId && port == txList[i].outgoingPort)
-            txIndex = i;
-    }
-    return (txIndex == -1) ? nullptr : &txList[txIndex];
+    auto it = std::find_if(txList.begin(), txList.end(), [incomingTxId, port](const TxInfo& info) {
+        return info.incomingTxId == incomingTxId && info.outgoingPort == port;
+    });
+    return it == txList.end() ? nullptr : &*it;
+}
+
+void WireJunction::pruneFinishedTransmissions()
+{
+    auto now = simTime();
+    // An update can still arrive at the recorded finish time.
+    txList.erase(std::remove_if(txList.begin(), txList.end(), [now](const TxInfo& info) {
+        return info.finishTime < now;
+    }), txList.end());
 }
 
 } // namespace physicallayer

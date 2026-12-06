@@ -52,6 +52,7 @@ class INET_API WireJunction : public SimpleModule, protected cListener
 
     virtual void setChannelModes();
     virtual void setGateModes();
+    void pruneFinishedTransmissions();
     virtual void addTxInfo(long incomingTxId, int port, long outgoingTxId, simtime_t finishTime);
     virtual void updateTxInfo(TxInfo *txInfo, simtime_t finishTime) { txInfo->finishTime = finishTime; }
     virtual TxInfo *findTxInfo(long incomingTxId, int port);
