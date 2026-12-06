@@ -23,6 +23,8 @@ void SumoNodeManager::initialize()
     SimpleModule::initialize();
     manager.reference(this, "sumoManagerModule", true);
     hostType = cModuleType::get(par("hostType").stringValue());
+    const auto ids = cStringTokenizer(par("vehicleIds")).asVector();
+    vehicleIds.insert(ids.begin(), ids.end());
     getParentModule()->addSubmoduleVector("vehicle", 0);
     manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
 }
@@ -34,7 +36,7 @@ void SumoNodeManager::receiveSignal(cComponent *source, simsignal_t signal, cons
     for (const auto& vehicleId : snapshot.arrived)
         removeHost(vehicleId);
     for (const auto& [vehicleId, sample] : snapshot.vehicles) {
-        if (hostModuleIds.count(vehicleId) == 0)
+        if (hostModuleIds.count(vehicleId) == 0 && (vehicleIds.empty() || vehicleIds.count(vehicleId) != 0))
             createHost(vehicleId);
     }
 }

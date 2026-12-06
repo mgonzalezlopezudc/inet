@@ -6,6 +6,7 @@
 #define __INET_SUMONODEMANAGER_H
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "inet/common/ModuleRefByPar.h"
@@ -21,6 +22,7 @@ class INET_API SumoNodeManager : public SimpleModule, public cListener
     ModuleRefByPar<SumoScenarioManager> manager;
     cModuleType *hostType = nullptr;
     std::map<std::string, int> hostModuleIds;
+    std::set<std::string> vehicleIds;
 
     virtual void initialize() override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& time, cObject *details) override;

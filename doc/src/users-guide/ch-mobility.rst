@@ -117,6 +117,10 @@ yaw, and maximum speed bound in the scenario configuration. The mobility
 holds the latest sample between steps and stays at the last pose with zero
 velocity and acceleration after the vehicle arrives.
 
+When a scenario uses :ned:`SumoNodeManager`, it equips each sampled vehicle
+by default. Set ``vehicleIds`` to a space-separated list of SUMO vehicle IDs
+to restrict selection. Cars without an INET host remain in SUMO traffic.
+
 To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
 with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
 rebuild INET. The same package supplies the shared ``libsumocpp`` library.

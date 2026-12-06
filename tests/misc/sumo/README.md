@@ -10,7 +10,7 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
@@ -48,3 +48,9 @@ The follow-up showcase checker runs the background traffic, building
 obstruction, hazard warning, and traffic light examples. For visual
 inspection in Qtenv, use `BackgroundTraffic` at 1 s and after arrival,
 `ViewBuilding`, and the traffic light showcase at 0.5 s, 1.2 s, and 1.8 s.
+
+## Traffic-control tests
+
+| Test | What it exercises |
+| --- | --- |
+| [Vehicle equipping](SumoVehicleEquipment.test) | Selection by SUMO vehicle ID |
