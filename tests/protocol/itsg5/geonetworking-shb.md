@@ -18,5 +18,6 @@ With an 80 ms beacon interval and zero jitter, an SHB at 50 ms moves the periodi
 | Run | Stimulus | Expected observation |
 |---|---|---|
 | 3 | First sends a GeoBroadcast followed by a direct SHB within the same ITS millisecond. | The GeoBroadcast creates a location entry. The SHB establishes the sender as a neighbor. |
+| 4 | Middle forwards a GeoBroadcast at about 50 ms after its initial Beacon. | Middle's next Beacon remains due at 80 ms because the relayed frame advertises the originator's position. |
 
-The added cases use seed set 0 and cover ETSI TS 103 836-4-1 V2.2.1 §10.3.10.3.
+The added cases use seed set 0 and cover ETSI TS 103 836-4-1 V2.2.1 §§10.3.10.3 and 10.3.6.1.

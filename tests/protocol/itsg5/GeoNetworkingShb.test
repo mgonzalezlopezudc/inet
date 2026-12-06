@@ -2,9 +2,9 @@
 ETSI TS 103 836-4-1 V2.2.1, 9.5–9.8, 10.3.6, 10.3.10 and Annex C.
 Test one-hop delivery, traffic classes, malformed/expired frames, beacon
 rescheduling and neighbor expiry, and freshness through a timestamp wrap.
-Check neighbor discovery across packet types.
+Check neighbor discovery across packet types and the relay's own beacon schedule.
 
-%extraargs: -r 0..3
+%extraargs: -r 0..4
 
 %file: GeoNetworkingShb.cc
 #include "GeoNetworkingTestSupport.h"
@@ -46,9 +46,9 @@ static b getGeoNetworkingOffset(const Packet *packet)
     return mac->getChunkLength() + B(8);
 }
 
-static EventPattern outgoing(int type)
+static EventPattern outgoing(int type, const char *path = "first.wlan.mac")
 {
-    return on("first.wlan.mac").signal("packetSentToLower").filterEvent([=](const MatchContext& c) {
+    return on(path).signal("packetSentToLower").filterEvent([=](const MatchContext& c) {
         auto offset = getGeoNetworkingOffset(c.event.packet);
         auto common = c.event.packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4));
         return common->getHeaderType() == type;
@@ -60,7 +60,8 @@ Define_ProtocolTest(geonetworking_shb)
     const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
     const auto delivered = on("middle.endpoint").signal("packetReceivedFromLower");
     ProtocolTest test("geonetworking_shb");
-    test.meanwhile(never(on("last.endpoint").signal("packetReceivedFromLower").within(0.25)));
+    if (run != 4)
+        test.meanwhile(never(on("last.endpoint").signal("packetReceivedFromLower").within(0.25)));
     if (run == 0) {
         for (int trafficClass = 0; trafficClass < 4; ++trafficClass) {
             test.act(submitAt(0.020 * (trafficClass + 1), trafficClass, trafficClass))
@@ -142,6 +143,15 @@ Define_ProtocolTest(geonetworking_shb)
                     throw cRuntimeError("A direct SHB with the same position timestamp did not establish the neighbor");
             }));
     }
+    else if (run == 4) {
+        const auto beacon = outgoing(GEO_NETWORKING_BEACON, "middle.wlan.mac");
+        test.once(EventPattern(beacon).within(0.003))
+            .act(submitGbcAt(0.050, 3))
+            .once(outgoing(GEO_NETWORKING_GEOBROADCAST, "middle.wlan.mac").within(0.005))
+            .once(EventPattern(beacon).assertEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(80, SIMTIME_MS) && c.event.time < SimTime(85, SIMTIME_MS);
+            }).describe("relay transmits its own Beacon on the original schedule").within(0.10));
+    }
     return test;
 }
 
@@ -189,7 +199,8 @@ seed-set = 0
 **.wlan.dccEnabled = false
 **.wlan.radio.transmitter.power = 1.26mW
 **.wlan.radio.receiver.sensitivity = -85dBm
-*.first.router.beaconEnabled = ${false,false,true,false}
+*.first.router.beaconEnabled = ${beacon=false,false,true,false,false}
+*.middle.router.beaconEnabled = ${false,false,false,false,true ! beacon}
 **.router.beaconEnabled = false
 **.router.beaconInterval = 80ms
 **.router.beaconJitter = 0s

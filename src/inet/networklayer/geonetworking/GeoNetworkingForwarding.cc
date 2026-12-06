@@ -193,7 +193,10 @@ void GeoNetworking::forwardGeoBroadcast(Packet *packet, const MacAddress& sender
             rescheduleAt(earliestExpiration, bufferTimer);
     }
     else {
-        scheduleNextBeacon(false);
+        // ETSI TS 103 836-4-1 V2.2.1, 10.3.6.1. Only a locally originated
+        // packet advertises this router's position vector.
+        if (sender == address)
+            scheduleNextBeacon(false);
         transmit(packet, nextHop, common->getTrafficClass());
     }
 }
