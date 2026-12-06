@@ -7,7 +7,7 @@
 #include <algorithm>
 
 #include "inet/common/geometry/common/CanvasProjection.h"
-#include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
+#include "inet/visualizer/base/sumo/SumoRoadGeometry.h"
 
 namespace inet {
 namespace visualizer {

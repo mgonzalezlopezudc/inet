@@ -3,7 +3,7 @@ Read two- and three-dimensional lane and junction shapes with a network offset.
 Project them to signed XY coordinates and select the lane geometry for each canvas view.
 
 %includes:
-#include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
+#include "inet/visualizer/base/sumo/SumoRoadGeometry.h"
 
 %activity:
 using namespace inet;

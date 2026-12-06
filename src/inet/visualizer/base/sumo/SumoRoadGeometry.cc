@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-#include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
+#include "inet/visualizer/base/sumo/SumoRoadGeometry.h"
 
 #include <locale>
 #include <sstream>
