@@ -1,0 +1,46 @@
+%description:
+Unequal static and dynamic action-point offsets introduce one macrotick
+before the first dynamic minislot. The cycle extent includes that interval.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_segment_offset")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 86, 0, {1, 2}))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0031)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 0, {1, 2}, 1); }))
+        .once(on("node[0].flexray.controller").signal("symbolWindowStarted").within(0.002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4957, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("networkIdleStarted").within(0.00005)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4997, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("cycleStarted").within(0.00002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US) && c.event.value == 1; }))
+        .act(action().at(0.00502).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(2990, SIMTIME_US)})
+                throw cRuntimeError("Expected first dynamic action at macrotick 2980");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_segment_offset compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 6ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gdActionPointOffset='5' gdNIT='13'><node name='node[0]' channels='A'><transmit slotId='86' channel='A' headerCrc='0x7F7' payloadWords='1' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_segment_offset: PASS

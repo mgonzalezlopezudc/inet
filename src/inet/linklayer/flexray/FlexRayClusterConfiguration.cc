@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstring>
 
 namespace inet::flexray {
@@ -58,6 +59,25 @@ static bool readBoolean(const cXMLElement& element, const char *name, bool defau
     throw cRuntimeError("FlexRay %s must be true or false in %s", name, element.getSourceLocation());
 }
 
+static void checkAttributes(const cXMLElement& element, std::initializer_list<std::string_view> supported)
+{
+    for (const auto& attribute : element.getAttributes()) {
+        if (std::find(supported.begin(), supported.end(), attribute.first) == supported.end())
+            throw cRuntimeError("Unsupported FlexRay attribute '%s' in %s", attribute.first.c_str(), element.getSourceLocation());
+    }
+}
+
+static double readClockDeviation(const cXMLElement& cluster)
+{
+    const char *text = readText(cluster, "gClockDeviationMax", "0.0003");
+    const char *end = text + strlen(text);
+    double value = 0;
+    auto result = std::from_chars(text, end, value);
+    if (result.ec != std::errc() || result.ptr != end || !std::isfinite(value) || value < 0 || value > 0.0015)
+        throw cRuntimeError("Invalid FlexRay gClockDeviationMax in %s", cluster.getSourceLocation());
+    return value;
+}
+
 static FlexRayChannel readChannel(const cXMLElement& element)
 {
     std::string channel = readText(element, "channel");
@@ -82,6 +102,12 @@ void FlexRayClusterConfiguration::initialize(int stage)
 
 void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
 {
+    checkAttributes(cluster, {"bitRate", "microtickNs", "macrotickNs", "synchronization", "clockCorrection",
+        "gNumberOfStaticSlots", "gdStaticSlot", "gdActionPointOffset", "gPayloadLengthStatic", "gNumberOfMinislots",
+        "gdMinislot", "gdMinislotActionPointOffset", "gdDynamicSlotIdlePhase", "gdSymbolWindow", "gdNIT",
+        "gMacroPerCycle", "gCycleCountMax", "gdTSSTransmitter", "gSyncFrameIDCountMax", "gMaxWithoutClockCorrectionPassive",
+        "gMaxWithoutClockCorrectionFatal", "gListenNoise", "gdWakeupTxActive", "gdWakeupTxIdle", "gdWakeupRxLow",
+        "gdWakeupRxIdle", "gdWakeupRxWindow", "gColdstartAttempts", "gdCASRxLowMax", "gClockDeviationMax"});
     readInteger(cluster, "bitRate", 10000000, 10000000, 10000000);
     readInteger(cluster, "microtickNs", 25, 25, 25);
     readInteger(cluster, "macrotickNs", 1000, 1000, 1000);
@@ -112,10 +138,16 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
     cycle.wakeupRxWindow = readInteger(cluster, "gdWakeupRxWindow", 76, 485, 480);
     cycle.coldstartAttempts = readInteger(cluster, "gColdstartAttempts", 2, 31, 8);
     cycle.casRxLowMax = readInteger(cluster, "gdCASRxLowMax", 28, 254, 97);
+    cycle.clockDeviationMax = readClockDeviation(cluster);
 
     for (auto element = cluster.getFirstChild(); element != nullptr; element = element->getNextSibling()) {
         if (strcmp(element->getTagName(), "node") != 0)
             throw cRuntimeError("Expected FlexRay <node> in %s", element->getSourceLocation());
+        checkAttributes(*element, {"name", "channels", "pKeySlotID", "gdIgnoreAfterTx", "pLatestTx",
+            "pDelayCompensationA", "pDelayCompensationB", "pDecodingCorrection", "pdAcceptedStartupRange",
+            "pClusterDriftDamping", "pOffsetCorrectionStart", "pOffsetCorrectionOut", "pRateCorrectionOut",
+            "pAllowHaltDueToClock", "pdListenTimeout", "pWakeupPattern", "pMacroInitialOffsetA", "pMacroInitialOffsetB",
+            "pMicroInitialOffsetA", "pMicroInitialOffsetB", "pKeySlotOnlyEnabled", "pAllowPassiveToActive"});
         std::string name = readText(*element, "name");
         auto [it, inserted] = nodes.try_emplace(name);
         if (!inserted)
@@ -159,6 +191,7 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
         for (auto entry = element->getFirstChild(); entry != nullptr; entry = entry->getNextSibling()) {
             if (strcmp(entry->getTagName(), "transmit") != 0)
                 throw cRuntimeError("Expected FlexRay <transmit> in %s", entry->getSourceLocation());
+            checkAttributes(*entry, {"slotId", "channel", "cycleRepetition", "cycleOffset", "mode", "headerCrc", "payloadWords"});
             int slotId = readInteger(*entry, "slotId", 1, std::min(2047, cycle.staticSlots + cycle.minislots));
             auto channel = readChannel(*entry);
             if (!node.channels[static_cast<int>(channel)])
@@ -171,7 +204,9 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
             std::string mode = readText(*entry, "mode");
             if (mode != "continuous" && mode != "singleShot")
                 throw cRuntimeError("FlexRay transmit mode must be continuous or singleShot in %s", entry->getSourceLocation());
-            int payloadWords = slotId <= cycle.staticSlots ? cycle.staticPayloadWords : readInteger(*entry, "payloadWords", 0, 127);
+            int payloadWords = slotId <= cycle.staticSlots ?
+                readInteger(*entry, "payloadWords", cycle.staticPayloadWords, cycle.staticPayloadWords, cycle.staticPayloadWords) :
+                readInteger(*entry, "payloadWords", 0, 127);
             int headerCrc = readInteger(*entry, "headerCrc", 0, 2047);
             node.transmit.push_back({{slotId, channel, repetition, offset}, static_cast<uint16_t>(headerCrc), payloadWords, mode == "singleShot"});
         }

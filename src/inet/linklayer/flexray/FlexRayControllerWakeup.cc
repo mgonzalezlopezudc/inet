@@ -90,14 +90,17 @@ void FlexRayController::handleWakeupTimer()
         return;
     }
     if (state == WAKEUP_LISTEN) {
-        if (channelBusy[0] || channelBusy[1]) {
+        // A drive beginning at the timer boundary did not occupy the listen window.
+        bool busyA = channelBusy[0] && channelActivityStart[0] < simTime();
+        bool busyB = channelBusy[1] && channelActivityStart[1] < simTime();
+        if (busyA || busyB) {
             // PS10 Figure 7-3: wait longer when activity disturbs the quiet interval.
             if (!wakeupNoiseWait) {
                 wakeupNoiseWait = true;
                 clock->scheduleClockEventAfter(ClockTime(25LL * cycle->listenNoise * node->listenTimeout, SIMTIME_NS), wakeupTimer);
                 return;
             }
-            if (channelBusy[wakeupChannel])
+            if (wakeupChannel == 0 ? busyA : busyB)
                 return;
         }
         setState(WAKEUP_SEND);
@@ -120,6 +123,7 @@ void FlexRayController::handleWakeupEvent(int channel, FlexRayPhyEvent& event)
     switch (event.event) {
         case FlexRayPhyEvent::START:
             channelBusy[channel] = true;
+            channelActivityStart[channel] = event.start;
             break;
         case FlexRayPhyEvent::IDLE:
             channelBusy[channel] = false;

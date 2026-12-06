@@ -79,6 +79,7 @@ void FlexRayPhy::initialize(int stage)
         wireTransmissionEndedSignal = registerSignal("wireTransmissionEnded");
         wireReceptionStartedSignal = registerSignal("wireReceptionStarted");
         wireReceptionUpdatedSignal = registerSignal("wireReceptionUpdated");
+        frameTransmissionStartedSignal = registerSignal("frameTransmissionStarted");
         channelIdleSignal = registerSignal("channelIdle");
         remoteWakeupSignal = registerSignal("remoteWakeup");
         wireTimer = new cMessage("wireTimer");
@@ -116,8 +117,8 @@ bool FlexRayPhy::isModuleStopStage(int stage) const
 void FlexRayPhy::handleStartOperation(LifecycleOperation *operation)
 {
     auto channel = dynamic_cast<cDatarateChannel *>(gate("wire$o")->findTransmissionChannel());
-    if (channel == nullptr)
-        throw cRuntimeError("FlexRay PHY requires a transmission channel on its wire");
+    if (channel == nullptr || channel->getDatarate() != 10000000)
+        throw cRuntimeError("FlexRay PHY requires a 10 Mbit/s transmission channel on its wire");
     channel->setMode(cDatarateChannel::MULTI);
     driverEnabled = par("initiallyAwake");
     remoteWakeupLatched = false;
@@ -234,7 +235,7 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
         signal->setBitLength(signal->bits.size());
         if (sentFrame != nullptr)
             scheduleAt(afterMicroticks(signal->frameEndBit * MICROTICKS_PER_BIT), frameSentTimer);
-        emit(registerSignal("frameTransmissionStarted"), static_cast<long>(packet->peekAtFront<FlexRayHeader>(B(5))->getFrameId()));
+        emit(frameTransmissionStartedSignal, static_cast<long>(packet->peekAtFront<FlexRayHeader>(B(5))->getFrameId()));
     }
     else
         signal->setBitLength(command.lowBits);
@@ -343,6 +344,7 @@ void FlexRayPhy::examineWire()
     bool wireActive = false;
     bool wireLow = false;
     bool lowPulse = false;
+    bool endedActivity = false;
     for (auto it = receptions.begin(); it != receptions.end(); ) {
         auto& reception = it->second;
         const auto& signal = *reception.signal;
@@ -378,6 +380,7 @@ void FlexRayPhy::examineWire()
             }
         }
         if (reception.end <= now) {
+            endedActivity |= reception.end == now;
             if (observing && !reception.lost && signal.isFrame())
                 completeReception(reception);
             it = receptions.erase(it);
@@ -392,6 +395,10 @@ void FlexRayPhy::examineWire()
         }
     }
     if (observing) {
+        if (active && !thresholdReported && (wireActive || endedActivity) && thresholdTime <= now) {
+            thresholdReported = true;
+            notify(FlexRayPhyEvent::THRESHOLD, now);
+        }
         observeWakeup(lowPulse);
         wireLow |= lowPulse;
         if (wireLow != drivenLow) {
@@ -414,14 +421,8 @@ void FlexRayPhy::examineWire()
             }
             active = true;
             cancelEvent(idleTimer);
-            if (!thresholdReported) {
-                if (thresholdTime <= now) {
-                    thresholdReported = true;
-                    notify(FlexRayPhyEvent::THRESHOLD, now);
-                }
-                else
-                    next = std::min(next, thresholdTime);
-            }
+            if (!thresholdReported)
+                next = std::min(next, thresholdTime);
         }
         else if (active && !idleTimer->isScheduled())
             scheduleIdle(now);

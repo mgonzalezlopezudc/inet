@@ -4,7 +4,11 @@
 
 #include "inet/linklayer/flexray/FlexRayController.h"
 
+#include <cmath>
+
 #include "inet/clock/common/ClockEvent_m.h"
+#include "inet/clock/model/OscillatorBasedClock.h"
+#include "inet/clock/oscillator/ConstantDriftOscillator.h"
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
@@ -104,6 +108,19 @@ void FlexRayController::handleStartOperation(LifecycleOperation *operation)
 {
     cycle = &configuration->getCycle();
     node = &configuration->getNode(par("nodeName").stringValue());
+    auto oscillatorClock = dynamic_cast<const OscillatorBasedClock *>(clock.get());
+    if (oscillatorClock == nullptr || typeid(*oscillatorClock) != typeid(OscillatorBasedClock) ||
+        !oscillatorClock->par("useFutureEventSet").boolValue())
+        throw cRuntimeError("FlexRay requires an OscillatorBasedClock with future event set scheduling");
+    auto oscillator = dynamic_cast<const ConstantDriftOscillator *>(oscillatorClock->getOscillator());
+    if (oscillator == nullptr || oscillator->getNominalTickLength() != SimTime(25, SIMTIME_NS))
+        throw cRuntimeError("FlexRay requires a constant drift oscillator with a 25 ns nominal tick");
+    double drift = units::values::ppm(oscillator->par("driftRate")).get() * 1e-6;
+    if (std::abs(drift) > cycle->clockDeviationMax)
+        throw cRuntimeError("FlexRay oscillator drift exceeds gClockDeviationMax");
+    simtime_t granularity = oscillatorClock->par("clockGranularity");
+    if (granularity != SIMTIME_ZERO && granularity != oscillator->getNominalTickLength())
+        throw cRuntimeError("FlexRay requires oscillator microtick clock granularity");
     for (int channel = 0; channel < 2; channel++) {
         if (gate("phyOut", channel)->isConnected() != node->channels[channel])
             throw cRuntimeError("FlexRay node '%s' channel %c configuration does not match the PHY ports",

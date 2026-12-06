@@ -20,6 +20,7 @@ sequenceDiagram
 | [Same-channel rate pairs](FlexRaySyncRatePairing.test) | Alternating channel loss gives a missing rate term. Two later same-channel pairs accumulate +4 and +8 microticks with damping. A subsequent missing term retains +8. |
 | [Clock loss](FlexRaySyncLoss.test) | Without a peer sync source, a sync sender becomes passive after the first missing double cycle. It still receives ordinary traffic. It halts after the second missing double cycle. |
 | [Offset boundary](FlexRaySyncOffsetBoundary.test) | A +40-microtick correction places macrotick 4995 at 4995.5 µs after the odd-cycle start and extends the cycle to 5001 µs. |
+| [Correction limits](FlexRaySyncBounds.test) | A +154-microtick even-cycle deviation halts a receiver when configured to halt. A second receiver clips the odd-cycle offset to +153 and stays passive after receiving an in-bounds measurement. |
 | [Clock arithmetic](../../unit/FlexRayClockCorrection_1.test) | Independent checks cover midpoint trimming, signed rounding, same-channel pairs, configured bounds and microtick distribution. |
 
 Five debug protocol cases passed with seed 0 under `-w '^tests/protocol/flexray$' -f 'FlexRaySync.*\.test$'`. The debug unit test passed under `-f 'FlexRay(ClockCorrection|FrameCodec)_1\.test$'`.

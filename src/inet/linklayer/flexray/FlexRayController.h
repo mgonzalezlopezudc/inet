@@ -95,6 +95,7 @@ class INET_API FlexRayController : public OperationalBase
     ClockEvent *wakeupTimer = nullptr;
     std::array<bool, 2> driverAwake = {};
     std::array<bool, 2> channelBusy = {};
+    std::array<simtime_t, 2> channelActivityStart;
     int wakeupChannel = 0;
     int wakeupSymbolsSent = 0;
     bool wakeupNoiseWait = false;

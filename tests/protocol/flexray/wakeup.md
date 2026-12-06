@@ -19,7 +19,7 @@ sequenceDiagram
 
 | Fixture | Observation |
 | --- | --- |
-| [Pattern and collision](FlexRayWakeupPattern.test) | The remote B driver wakes and A remains quiet. A received wakeup during listening returns RECEIVED_WUP. A 6.6 µs pulse arrives one microtick into the first 6 µs transmit-low phase. Zero blanking leaves enough low time for COLLISION_UNKNOWN. Seven bit times of blanking cover the remaining pulse and the pattern completes. |
+| [Pattern and collision](FlexRayWakeupPattern.test) | The remote B driver wakes and A remains quiet. A received wakeup during listening returns RECEIVED_WUP. A 6.6 µs pulse arrives when the first 6 µs transmit-low phase starts. Zero blanking leaves enough low time for COLLISION_UNKNOWN. Seven bit times of blanking cover the remaining pulse and the pattern completes. |
 | [Headers](FlexRayWakeupHeader.test) | A header on A ends B listening before a truncated payload ends. Wrong header CRC and wrong BSS controls allow the pattern to proceed. A B header during send triggers COLLISION_HEADER. An A header during send leaves the B pattern intact. |
 | [Rejection](FlexRayWakeupRejection.test) | An isolated symbol and a pair outside the receive window produce no wakeup. Two qualified symbols wake a sleeping driver and end a separate controller's listening phase. |
 

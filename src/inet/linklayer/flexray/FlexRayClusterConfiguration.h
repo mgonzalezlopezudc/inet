@@ -87,6 +87,7 @@ struct FlexRayCycleConfiguration
     int wakeupRxWindow;
     int coldstartAttempts;
     int casRxLowMax;
+    double clockDeviationMax;
 
     int getStaticEnd() const { return staticSlots * staticSlot; }
     int getDynamicStart() const { return getStaticEnd() + (minislots ? std::max(0, actionPoint - minislotActionPoint) : 0); }

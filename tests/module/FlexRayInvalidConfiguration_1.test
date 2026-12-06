@@ -33,6 +33,11 @@ for (const auto& [attributes, parameter] : std::vector<std::pair<std::string, co
     checkSchedule("<cluster " + attributes + ">" + a + end, parameter);
 checkSchedule("<cluster gCycleCountMax='63'>" + a + end);
 checkSchedule("<cluster><node name='a' channels='A' pKeySlotOnlyEnabled='true'>" + end, "pKeySlotOnlyEnabled");
+checkSchedule("<cluster synchronization='TT-L'>" + a + end, "synchronization");
+checkSchedule("<cluster microtickNs='50'>" + a + end, "microtickNs");
+checkSchedule("<cluster macrotickNs='2000'>" + a + end, "macrotickNs");
+checkSchedule("<cluster gClockDeviationMax='nan'>" + a + end, "gClockDeviationMax");
+checkSchedule("<cluster pExternalSync='true'>" + a + end, "pExternalSync");
 checkSchedule("<cluster>" + a + buffer + " cycleRepetition='3'/>" + end, "cycleRepetition");
 checkSchedule("<cluster>" + a + buffer + " cycleRepetition='2' cycleOffset='2'/>" + end, "cycleOffset");
 checkSchedule("<cluster>" + a + buffer + "/></node>" + b + buffer + "/>" + end, "cycle 0: 'a repetition 1 offset 0' and 'b repetition 1 offset 0'");

@@ -1,0 +1,44 @@
+%description:
+pLatestTx can be more permissive than the dynamic idle requirement. A
+pending frame at minislot 218 of Basic Configuration 1a cannot start.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_final_minislot")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 303, 0, {1, 2}))
+        .meanwhile(never(on("node[0].flexray.controller").signal("dynamicOverrun").within(0.005)))
+        .once(on("node[0].flexray.controller").signal("dynamicSlotA").filterValue(303).within(0.005)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4938, SIMTIME_US); }))
+        .act(action().at(0.005).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (!host.starts[0].empty() || !host.sentIds.empty())
+                throw cRuntimeError("A frame started in the final available minislot");
+        }))
+        .act(action().at(0.005001).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (!host.updates[0].empty() || !host.receivedStarts[0].empty())
+                throw cRuntimeError("A peer saw a prohibited start or shortening");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_final_minislot compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 6ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pLatestTx='219'><transmit slotId='303' channel='A' headerCrc='0x000' payloadWords='1' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_final_minislot: PASS

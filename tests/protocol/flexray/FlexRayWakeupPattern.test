@@ -40,14 +40,14 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00005).assertValue(FLEXRAY_RECEIVED_WUP))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(700, SIMTIME_US), FLEXRAY_WAKEUP, 0))
-        // Arrive one microtick into the local low phase on both attempts.
-        .act(action().at(799.775e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+        // Arrive at the start of the local low phase on both attempts.
+        .act(action().at(799.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00012).assertValue(FLEXRAY_COLLISION_UNKNOWN))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(950, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(951, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
-        .act(action().at(1099.775e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+        .act(action().at(1099.75e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
         .once(on("node[1].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
         .act(action().at(1440e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {

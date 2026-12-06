@@ -36,6 +36,7 @@ class INET_API FlexRayPhy : public OperationalBase
     simsignal_t wireTransmissionEndedSignal;
     simsignal_t wireReceptionStartedSignal;
     simsignal_t wireReceptionUpdatedSignal;
+    simsignal_t frameTransmissionStartedSignal;
     simsignal_t channelIdleSignal;
     simsignal_t remoteWakeupSignal;
     cMessage *wireTimer = nullptr;

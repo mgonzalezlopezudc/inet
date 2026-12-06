@@ -24,7 +24,7 @@ The XML files share Basic Configuration 1a geometry. A 5 ms cycle has 85 static 
 
 For static slots 1 and 2, the configured CRC covers the sync and startup indicators as well as the slot ID and eight-word payload length. Slot 3 carries the periodic two-byte value padded to eight words. Dynamic entries use one word. Their A/B schedules can reach the same frame ID at different action points. In the mixed case, A carries slot 86 before slot 87, and B reaches slot 87 with slot 86 empty.
 
-Each star path totals 250 ns. A passive path covers one or two 125 ns trunk segments. An endpoint compensates a sync frame from the neighboring coldstarter by 5 microticks on the bus and 10 on the star. The integrator uses the midpoint of the two bus path delays, rounded down to 7 microticks. The startup offsets follow from the static action point and the time of the second bit of the first byte start sequence. [PS10 §§3.2.6 and 8.4.2](../../../inet-standards/flexray-protocol-3.0.1.pdf#page=81)
+Each star path totals 250 ns. A passive path covers one or two 125 ns trunk segments. An endpoint compensates a sync frame from the neighboring coldstarter by 5 microticks on the bus and 10 on the star. The integrator uses the midpoint of the two bus path delays, rounded down to 7 microticks. The startup offsets follow from the static action point and the time of the second bit of the first byte start sequence. Set `gClockDeviationMax` to the allowed fractional oscillator deviation if you change the selected drifts. The preset allows 300 ppm. [PS10 §§3.2.6 and 8.4.2](../../../inet-standards/flexray-protocol-3.0.1.pdf#page=81)
 
 ## Results
 

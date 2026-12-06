@@ -1,0 +1,39 @@
+%description:
+The dynamic slot identifier reaches 2047, changes to zero and remains
+there until the next static segment. The minislot grid continues.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_slot_rollover")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .once(on("node[0].flexray.controller").signal("dynamicSlotA").filterValue(2047).within(0.015)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14781, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("dynamicSlotA").within(0.00001)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14788, SIMTIME_US) && c.event.value == 0; }))
+        .meanwhile(never(on("node[0].flexray.controller").signal("dynamicSlotA").within(0.00005)))
+        .once(on("node[0].flexray.controller").signal("staticSlotStarted").within(0.0001)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14863, SIMTIME_US) && c.event.value == 1; }));
+}
+
+%activity:
+EV << "flexray_dynamic_slot_rollover compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 16ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gMacroPerCycle='14853' gNumberOfStaticSlots='16' gNumberOfMinislots='2034' gdMinislot='7' gdMinislotActionPointOffset='3'><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_slot_rollover: PASS
