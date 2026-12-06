@@ -120,6 +120,15 @@ void FlexRayController::handleDynamicBoundary(int channel)
             finishDynamicSlot(channel);
             dynamic.id = 0;
             break;
+        case DYNAMIC_RESYNC:
+            // PS10 Figure 5-21 advances the slot counter while reception continues.
+            finishDynamicSlot(channel);
+            dynamic.id = dynamic.id == 2047 ? 0 : dynamic.id + 1;
+            emit(dynamicSlotSignals[channel], static_cast<long>(dynamic.id));
+            dynamic.elementIndex++;
+            if (dynamic.id != 0 && dynamic.nextIndex != 0)
+                scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
+            break;
         case DYNAMIC_ADVANCE: {
             int id = dynamic.id + (dynamic.skipSlot ? 2 : 1);
             int index = dynamic.nextIndex;
@@ -156,14 +165,28 @@ void FlexRayController::handleDynamicEvent(int channel, FlexRayPhyEvent& event)
     if (dynamic.transmitting)
         return;
     int index = currentMinislot();
+    auto timer = dynamicTimers[channel];
+    bool resyncPending = timer->isScheduled() && timer->getKind() == DYNAMIC_RESYNC;
     switch (event.event) {
         case FlexRayPhyEvent::START:
-            if (!dynamic.occupied) {
-                dynamic.occupied = true;
-                dynamic.elementIndex = index;
+            if (dynamic.skipSlot && dynamic.nextIndex == index + 1 && timer->isScheduled()) {
+                // A new element in the second minislot of the noise-occupied slot
+                // replaces the double increment if reception is still in progress.
+                dynamic.skipSlot = false;
+                dynamic.blockNext = false;
+                dynamic.start = event.start;
+                dynamic.idleIndex = index;
+                dynamic.nextIndex = 0;
+                timer->setKind(DYNAMIC_RESYNC);
             }
-            if (!dynamic.dts && dynamicTimers[channel]->isScheduled())
-                clock->cancelClockEvent(dynamicTimers[channel]);
+            else {
+                if (!dynamic.occupied) {
+                    dynamic.occupied = true;
+                    dynamic.elementIndex = index;
+                }
+                if (!resyncPending && !dynamic.dts && timer->isScheduled())
+                    clock->cancelClockEvent(timer);
+            }
             break;
         case FlexRayPhyEvent::THRESHOLD:
             dynamic.threshold = true;
@@ -171,7 +194,8 @@ void FlexRayController::handleDynamicEvent(int channel, FlexRayPhyEvent& event)
         case FlexRayPhyEvent::DTS:
             dynamic.dts = true;
             dynamic.nextIndex = index + cycle->dynamicIdlePhase + 1;
-            scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
+            if (!resyncPending || dynamic.nextIndex == index + 1)
+                scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
             break;
         case FlexRayPhyEvent::IDLE_START:
             dynamic.idleIndex = index;
@@ -189,6 +213,8 @@ void FlexRayController::handleDynamicEvent(int channel, FlexRayPhyEvent& event)
                 }
                 scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
             }
+            else if (resyncPending)
+                scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
             break;
         case FlexRayPhyEvent::DECODED:
             receiveFrame(channel, event);

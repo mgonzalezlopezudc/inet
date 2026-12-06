@@ -1,0 +1,52 @@
+%description:
+A short disturbance crosses a minislot boundary before a valid frame in the
+second minislot. The receiver advances its slot ID during reception and delivers
+the frame with the same timing as the next cycle's undisturbed transmission.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_frame_after_noise")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(action().at(2993e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(2, SIMTIME_US));
+        }))
+        .act(action().at(2998e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 87, 0, 0, true, false, false, false, false, false, -1, true, 1, 18);
+        }))
+        .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(6e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(3003, SIMTIME_US); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(30e-6)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(3030, SIMTIME_US) && FlexRayTestSupport::isPayload(c, 87, 0, 0, {}, 1);
+            }))
+        .act(action().at(7998e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 87, 1, 0, true, false, false, false, false, false, -1, true, 1, 18);
+        }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(35e-6)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(8030, SIMTIME_US) && FlexRayTestSupport::isPayload(c, 87, 0, 1, {}, 1);
+            }));
+}
+
+%activity:
+EV << "flexray_dynamic_frame_after_noise compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 9ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_frame_after_noise: PASS
