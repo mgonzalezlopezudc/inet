@@ -40,6 +40,10 @@ simple FlexRayController extends SimpleModule
         @signal[startupChannel](type=long);
         @signal[startupGrid](type=long);
         @signal[startupAborted](type=long);
+        @statistic[cycleStarted](record=vector);
+        @statistic[controllerState](record=vector);
+        @statistic[dynamicSlotA](record=vector);
+        @statistic[dynamicSlotB](record=vector);
     gates:
         input hostIn;
         output hostOut;

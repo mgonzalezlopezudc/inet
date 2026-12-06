@@ -21,6 +21,8 @@ simple FlexRayPhy extends SimpleModule
         @signal[packetReceivedFromLower](type=inet::Packet);
         @signal[channelIdle](type=simtime_t);
         @signal[remoteWakeup](type=long);
+        @signal[frameTransmissionStarted](type=long);
+        @statistic[frameTransmissionStarted](record=vector);
     gates:
         input controllerIn;
         output controllerOut;

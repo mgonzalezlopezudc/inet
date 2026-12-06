@@ -234,6 +234,7 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
         signal->setBitLength(signal->bits.size());
         if (sentFrame != nullptr)
             scheduleAt(afterMicroticks(signal->frameEndBit * MICROTICKS_PER_BIT), frameSentTimer);
+        emit(registerSignal("frameTransmissionStarted"), static_cast<long>(packet->peekAtFront<FlexRayHeader>(B(5))->getFrameId()));
     }
     else
         signal->setBitLength(command.lowBits);

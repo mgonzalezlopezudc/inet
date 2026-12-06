@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<cluster>
+    <node name="node[0]" channels="A" pKeySlotID="1" pDelayCompensationA="5">
+        <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+        <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="continuous"/>
+    </node>
+    <node name="node[1]" channels="A" pKeySlotID="2" pDelayCompensationA="5">
+        <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+        <transmit slotId="87" channel="A" cycleRepetition="8" payloadWords="1" headerCrc="0x602" mode="continuous"/>
+    </node>
+    <node name="node[2]" channels="A" pDelayCompensationA="7"/>
+</cluster>
