@@ -31,6 +31,11 @@ SumoSignalTiming SumoSession::getTrafficLightTiming(const std::string& id)
     throw cRuntimeError("SUMO session does not provide timing for traffic light '%s'", id.c_str());
 }
 
+SumoLaneAreaCounts SumoSession::getLaneAreaCounts(const std::string& id)
+{
+    throw cRuntimeError("SUMO session does not provide counts for detector '%s'", id.c_str());
+}
+
 void SumoSession::setRoute(const std::string& id, const std::vector<std::string>& edges)
 {
     throw cRuntimeError("SUMO session does not support rerouting vehicle '%s'", id.c_str());

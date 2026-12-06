@@ -76,6 +76,7 @@ void SumoScenarioManager::initialize()
 {
     SimpleModule::initialize();
     trafficLightIds = readIds(par("trafficLightIds"));
+    laneAreaDetectorIds = readIds(par("laneAreaDetectorIds"));
     observeVehicleLanes = par("observeVehicleLanes");
     observeTrafficLightTiming = par("observeTrafficLightTiming");
     SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
@@ -141,7 +142,7 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
             !std::binary_search(observation.arrived.begin(), observation.arrived.end(), id))
             throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
     }
-    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}, {}};
+    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}, {}, {}};
 }
 
 void SumoScenarioManager::readOptionalObservations(Snapshot& next)
@@ -173,6 +174,14 @@ void SumoScenarioManager::readOptionalObservations(Snapshot& next)
         }
         catch (const std::exception& error) {
             throw cRuntimeError("Cannot read SUMO traffic light '%s': %s", id.c_str(), error.what());
+        }
+    }
+    for (const auto& id : laneAreaDetectorIds) {
+        try {
+            next.laneAreaCounts.emplace(id, session->getLaneAreaCounts(id));
+        }
+        catch (const std::exception& error) {
+            throw cRuntimeError("Cannot read SUMO lane-area detector '%s': %s", id.c_str(), error.what());
         }
     }
 }
@@ -217,6 +226,8 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
     for (const auto& [id, timing] : snapshot.trafficLightTiming)
         EV_DETAIL << "SUMO timing " << id << " " << timing.programId << " " << timing.phaseIndex << " "
                   << (timing.nextSwitch ? timing.nextSwitch->str() : "-") << endl;
+    for (const auto& [id, counts] : snapshot.laneAreaCounts)
+        EV_DETAIL << "SUMO detector " << id << " " << counts.vehicles << " " << counts.halting << endl;
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;

@@ -21,6 +21,7 @@ class INET_API SumoEmbeddedSession : public SumoSession
     virtual std::string getVehicleTypeId(const std::string& id) override;
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual SumoSignalTiming getTrafficLightTiming(const std::string& id) override;
+    virtual SumoLaneAreaCounts getLaneAreaCounts(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
     virtual void setRoute(const std::string& id, const std::vector<std::string>& edges) override;
     virtual void close() noexcept override;

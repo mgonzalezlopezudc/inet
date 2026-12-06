@@ -10,7 +10,7 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|RouteControl)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
@@ -57,3 +57,13 @@ inspection in Qtenv, use `BackgroundTraffic` at 1 s and after arrival,
 | [Vehicle approach](SumoVehicleApproach.test) | Distinct controlled movements from one lane and the bound vehicle's approach view |
 | [Signal timing](SumoTrafficLightTiming.test) | Phase and switch-time snapshots around a signal change |
 | [Route control](SumoRouteControl.test) | A detour at an unsignalized fork and arrival and stale-request handling |
+| [Lane-area detector](SumoLaneAreaDetector.test) | Vehicle and halting counts for an approach with a red-light queue |
+
+Generate the two additional routing fixtures with SUMO 1.25.0.
+
+```sh
+cd tests/misc/sumo/fixtures
+netconvert -n fork.nod.xml -e fork.edg.xml -o fork.net.xml --write-metadata false
+netconvert -n turn.nod.xml -e turn.edg.xml -x turn.con.xml -i turn.tll.xml \
+    -o turn.net.xml --write-metadata false
+```

@@ -268,6 +268,13 @@ SumoSignalTiming SumoTraCISession::getTrafficLightTiming(const std::string& id)
     });
 }
 
+SumoLaneAreaCounts SumoTraCISession::getLaneAreaCounts(const std::string& id)
+{
+    return call("read lane-area detector", [&] {
+        return SumoLaneAreaCounts{libtraci::LaneArea::getLastStepVehicleNumber(id), libtraci::LaneArea::getLastStepHaltingNumber(id)};
+    });
+}
+
 void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> speed)
 {
     // SUMO uses -1 to return the vehicle to its ordinary speed control.

@@ -18,6 +18,7 @@ simple SumoScenarioManager extends SimpleModule
         string trafficLightIds = default(""); // Space-separated controllers to sample at each step
         bool observeVehicleLanes = default(false); // Sample the current edge, lane, and next controlled movement
         bool observeTrafficLightTiming = default(false); // Sample the program, phase, and next switch for trafficLightIds
+        string laneAreaDetectorIds = default(""); // Space-separated SUMO E2 detectors to sample at each step
         @class(SumoScenarioManager);
         @signal[stepCompleted](type=simtime_t);
         @display("i=block/control");

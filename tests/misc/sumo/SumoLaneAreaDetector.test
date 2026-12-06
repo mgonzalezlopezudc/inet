@@ -1,0 +1,89 @@
+%description:
+Observe real E2 detector counts as eastCar enters, queues at the red signal,
+and leaves on green. With the detector list empty the vehicle still queues.
+
+%file: LaneAreaProbe.cc
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoLaneAreaDetector {
+
+class LaneAreaProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+    SumoScenarioManager *manager = nullptr;
+    int observations = 0;
+
+    void initialize() override {
+        manager = check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("manager"));
+        manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override {
+        const auto& snapshot = manager->getSnapshot();
+        if (time == 4.4)
+            ASSERT(snapshot.vehicles.at("eastCar").speed <= 0.1);
+        if (time != 0.1 && time != 0.5 && time != 4.4 && time != 13.1 && time != 15.1)
+            return;
+        if (par("enabled").boolValue()) {
+            const auto& counts = snapshot.laneAreaCounts.at("west");
+            ASSERT(counts.vehicles == (time == 0.1 || time == 15.1 ? 0 : 1));
+            ASSERT(counts.halting == (time == 4.4 ? 1 : 0));
+        }
+        else
+            ASSERT(snapshot.laneAreaCounts.empty());
+        observations++;
+    }
+
+    void finish() override {
+        ASSERT(observations == 5);
+        EV << "SUMO lane area detector checks passed" << endl;
+    }
+};
+Define_Module(LaneAreaProbe);
+
+} // namespace SumoLaneAreaDetector
+
+%file: LaneAreaNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple LaneAreaProbe
+{
+    bool enabled;
+}
+
+network LaneAreaNetwork
+{
+    submodules:
+        manager: SumoScenarioManager;
+        probe: LaneAreaProbe;
+}
+
+%file: detector.add.xml
+<additional>
+    <laneAreaDetector id="west" lane="westIn_1" pos="25" endPos="52.8" period="1" file="detector.xml" timeThreshold="0.5" speedThreshold="0.1"/>
+</additional>
+
+%file: detector.sumocfg
+<configuration>
+    <input>
+        <net-file value="../../../../../showcases/mobility/sumo/crossing/crossing.net.xml"/>
+        <route-files value="../../../../../showcases/mobility/sumo/crossing/traffic.rou.xml"/>
+        <additional-files value="detector.add.xml"/>
+    </input>
+    <time><step-length value="0.1"/></time>
+</configuration>
+
+%inifile: omnetpp.ini
+[General]
+network = LaneAreaNetwork
+sim-time-limit = 15.1s
+*.manager.backend = ${backend="traci","embedded"}
+*.manager.sumoConfiguration = absFilePath("detector.sumocfg")
+*.manager.laneAreaDetectorIds = ${ids="west",""}
+*.probe.enabled = ${enabled=true,false ! ids}
+
+%extraargs: -r 0..3
+
+%contains: stdout
+SUMO lane area detector checks passed

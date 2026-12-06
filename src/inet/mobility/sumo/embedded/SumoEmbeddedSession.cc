@@ -71,6 +71,12 @@ SumoSignalTiming SumoEmbeddedSession::getTrafficLightTiming(const std::string& i
     return {libsumo::TrafficLight::getProgram(id), libsumo::TrafficLight::getPhase(id), libsumo::TrafficLight::getNextSwitch(id)};
 }
 
+SumoLaneAreaCounts SumoEmbeddedSession::getLaneAreaCounts(const std::string& id)
+{
+    checkOpen("read lane-area detector");
+    return {libsumo::LaneArea::getLastStepVehicleNumber(id), libsumo::LaneArea::getLastStepHaltingNumber(id)};
+}
+
 void SumoEmbeddedSession::setRoute(const std::string& id, const std::vector<std::string>& edges)
 {
     checkOpen("set route");

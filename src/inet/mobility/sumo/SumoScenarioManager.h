@@ -34,6 +34,7 @@ class INET_API SumoScenarioManager : public SimpleModule
         std::vector<std::string> arrived;
         std::map<std::string, std::string> trafficLights;
         std::map<std::string, TrafficLightTiming> trafficLightTiming;
+        std::map<std::string, SumoLaneAreaCounts> laneAreaCounts;
     };
 
   protected:
@@ -57,6 +58,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     std::map<std::string, SumoMobility *> mobilityBindings;
     std::deque<TrafficRequest> trafficRequests;
     std::vector<std::string> trafficLightIds;
+    std::vector<std::string> laneAreaDetectorIds;
     bool observeVehicleTypes = false;
     bool observeVehicleLanes = false;
     bool observeTrafficLightTiming = false;

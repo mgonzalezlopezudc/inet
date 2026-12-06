@@ -127,7 +127,10 @@ SUMO traffic.
 
 On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
 edge, lane and next controlled movement. Enable ``observeTrafficLightTiming``
-to sample phase timing for the controllers in ``trafficLightIds``.
+to sample phase timing for the controllers in ``trafficLightIds``. Enter
+space-separated E2 detector IDs in ``laneAreaDetectorIds`` to publish their
+last-step vehicle and halting counts. Define the detectors in a SUMO
+additional file referenced by the SUMO configuration.
 
 To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
 with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
