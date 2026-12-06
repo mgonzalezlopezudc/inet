@@ -9,6 +9,10 @@
 
 #include "inet/linklayer/ieee80211/mac/lifetime/EdcaTransmitLifetimeHandler.h"
 
+#include <algorithm>
+
+#include "inet/linklayer/common/TransmissionDeadlineReq_m.h"
+
 namespace inet {
 namespace ieee80211 {
 
@@ -46,7 +50,11 @@ bool EdcaTransmitLifetimeHandler::eraseDeadline(int64_t packetId)
 void EdcaTransmitLifetimeHandler::registerFrame(Packet *packet, AccessCategory ac)
 {
     // IEEE Std 802.11-2024, 10.23.2.12.1: start at MAC acceptance or the latest A-MSDU addition.
-    addDeadline(packet, simTime() + msduLifetime[ac]);
+    const auto request = packet->findTag<TransmissionDeadlineReq>();
+    auto deadline = simTime() + msduLifetime[ac];
+    if (request)
+        deadline = std::min(deadline, request->getDeadline());
+    addDeadline(packet, deadline);
     if (deadlineChanged)
         deadlineChanged();
 }

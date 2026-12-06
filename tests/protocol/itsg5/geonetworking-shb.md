@@ -19,5 +19,6 @@ With an 80 ms beacon interval and zero jitter, an SHB at 50 ms moves the periodi
 |---|---|---|
 | 3 | First sends a GeoBroadcast followed by a direct SHB within the same ITS millisecond. | The GeoBroadcast creates a location entry. The SHB establishes the sender as a neighbor. |
 | 4 | Middle forwards a GeoBroadcast at about 50 ms after its initial Beacon. | Middle's next Beacon remains due at 80 ms because the relayed frame advertises the originator's position. |
+| 5–6 | First submits a 50 ms SHB at 1 ms, before the first DCC sample, using access profiles 1 and 2. | HCF drops the queued SHB at 51 ms. A later unexpired SHB goes through the same path and reaches the middle station. |
 
-The added cases use seed set 0 and cover ETSI TS 103 836-4-1 V2.2.1 §§10.3.10.3 and 10.3.6.1.
+These runs use seed set 0. Runs 3 and 4 cover ETSI TS 103 836-4-1 V2.2.1 §§10.3.10.3 and 10.3.6.1, respectively. Runs 5 and 6 observe the local access deadline through the HCF drop signal and receiver delivery.

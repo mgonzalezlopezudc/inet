@@ -2,9 +2,10 @@
 ETSI TS 103 836-4-1 V2.2.1, 9.5–9.8, 10.3.6, 10.3.10 and Annex C.
 Test one-hop delivery, traffic classes, malformed/expired frames, beacon
 rescheduling and neighbor expiry, and freshness through a timestamp wrap.
-Check neighbor discovery across packet types and the relay's own beacon schedule.
+Check neighbor discovery across packet types, the relay's own beacon schedule
+and SHB expiry while access is deferred.
 
-%extraargs: -r 0..4
+%extraargs: -r 0..6
 
 %file: GeoNetworkingShb.cc
 #include "GeoNetworkingTestSupport.h"
@@ -17,10 +18,12 @@ namespace inet::protocoltest {
 
 using namespace ieee80211;
 
-static Action submitAt(double at, uint8_t identifier, int trafficClass)
+static Action submitAt(double at, uint8_t identifier, int trafficClass, simtime_t lifetime = SimTime(1))
 {
     return action().at(at).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
-        endpoint.submit(identifier, trafficClass);
+        endpoint.submit(identifier, trafficClass, [=](GeoNetworkingReq& request) {
+            request.setLifetime(lifetime);
+        });
     });
 }
 
@@ -152,6 +155,17 @@ Define_ProtocolTest(geonetworking_shb)
                 return c.event.time >= SimTime(80, SIMTIME_MS) && c.event.time < SimTime(85, SIMTIME_MS);
             }).describe("relay transmits its own Beacon on the original schedule").within(0.10));
     }
+    else {
+        test.act(submitAt(0.001, 1, 0, SimTime(50, SIMTIME_MS)))
+            .meanwhile(never(EventPattern(delivered).within(0.12)))
+            .once(on("first.wlan.mac.hcf").signal("packetDropped").assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(51, SIMTIME_MS);
+            }).describe("queued SHB expires at its GeoNetworking deadline").within(0.055))
+            .act(submitAt(0.130, 2, 0))
+            .once(EventPattern(delivered).assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekDataAsBytes()->getBytes().at(0) == 2;
+            }).within(0.02));
+    }
     return test;
 }
 
@@ -196,11 +210,13 @@ seed-set = 0
 *.first.wlan.address = "02-00-00-00-00-01"
 *.middle.wlan.address = "02-00-00-00-00-02"
 *.last.wlan.address = "02-00-00-00-00-03"
+*.first.wlan.dccEnabled = ${dcc=false,false,false,false,false,true,true}
 **.wlan.dccEnabled = false
+**.wlan.profile = ${1,1,1,1,1,1,2 ! dcc}
 **.wlan.radio.transmitter.power = 1.26mW
 **.wlan.radio.receiver.sensitivity = -85dBm
-*.first.router.beaconEnabled = ${beacon=false,false,true,false,false}
-*.middle.router.beaconEnabled = ${false,false,false,false,true ! beacon}
+*.first.router.beaconEnabled = ${false,false,true,false,false,false,false ! dcc}
+*.middle.router.beaconEnabled = ${false,false,false,false,true,false,false ! dcc}
 **.router.beaconEnabled = false
 **.router.beaconInterval = 80ms
 **.router.beaconJitter = 0s

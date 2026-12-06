@@ -13,6 +13,7 @@
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/Simsignals.h"
 #include "inet/linklayer/common/MacAddressTag_m.h"
+#include "inet/linklayer/common/TransmissionDeadlineReq_m.h"
 #include "inet/linklayer/common/UserPriorityTag_m.h"
 #include "inet/networklayer/common/NetworkInterface.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
@@ -282,6 +283,9 @@ void GeoNetworking::transmit(Packet *packet, const MacAddress& destination, uint
     packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&protocol);
     packet->addTagIfAbsent<MacAddressReq>()->setDestAddress(destination);
     packet->addTagIfAbsent<UserPriorityReq>()->setUserPriority(priorities[trafficClass & 0x3f]);
+    // The Basic Header reflects any time already spent in the GeoNetworking buffer.
+    const auto lifetime = decodeLifetime(packet->peekAtFront<GeoNetworkingBasicHeader>()->getLifetime());
+    packet->addTagIfAbsent<TransmissionDeadlineReq>()->setDeadline(simTime() + lifetime);
     send(packet, "lowerLayerOut");
 }
 
