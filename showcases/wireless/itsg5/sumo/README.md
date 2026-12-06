@@ -6,6 +6,25 @@ The roadside station at the origin publishes a 35 m circular DENM. One vehicle i
 
 The native vehicle and antenna reference is SUMO's front-bumper centre. The flat INET scene uses SUMO's raw X east and Y north coordinates. The road coordinates already include the 15 m east and 10 m south offsets. The WGS84 origin is 0° N, 0° E.
 
+## 3D views in Qtenv
+
+Build OMNeT++ with Qtenv and OpenSceneGraph, enable `ItsG5SumoOsgShowcases`
+and rebuild INET. From the `osg/` directory, launch either scene and select
+the 3D view in the network inspector. Append `-3D` to the corresponding
+configuration name for the other radio profiles.
+
+```sh
+inet --debug -u Qtenv -c Profile1-3D --result-dir=results/road-3d
+inet --debug -u Qtenv -f intersection.ini -c Intersection-3D --result-dir=results/intersection-3d
+```
+
+In the 3D intersection the signal heads display the latest SUMO sample.
+Inspect each vehicle's observation vectors to see the phase and timing bound
+delivered over ITS-G5. A received observation reflects the sample at
+publication time and becomes unavailable when it expires.
+
+![Two equipped cars approach a SUMO intersection with 3D signal heads and a roadside mast.](../doc/media/intersection-3d.png)
+
 Generate the road network from the checked-in definitions with SUMO 1.25.0.
 
 ```sh
