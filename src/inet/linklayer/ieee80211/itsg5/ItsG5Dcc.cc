@@ -19,6 +19,7 @@ using namespace physicallayer;
 
 Define_Module(ItsG5Dcc);
 
+const simsignal_t ItsG5Dcc::effectiveChannelBusyRatioSignal = registerSignal("effectiveChannelBusyRatio");
 simsignal_t ItsG5Dcc::airtimeBudgetOverrunSignal = registerSignal("airtimeBudgetOverrun");
 
 ItsG5Dcc::~ItsG5Dcc()
@@ -61,6 +62,7 @@ void ItsG5Dcc::receiveSignal(cComponent *source, simsignal_t, double value, cObj
     EV_DETAIL << "Updated DCC admission inputs localBusyRatio=" << localRatio << " globalBusyRatio=" << globalRatio
               << ", offTime=" << (isAvailable() ? getOffTime().str() + " s" : "unavailable") << "\n";
     emit(dataTransmissionAdmissionChangedSignal, true);
+    emit(effectiveChannelBusyRatioSignal, getEffectiveChannelBusyRatio());
 }
 
 void ItsG5Dcc::receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *)
@@ -101,7 +103,7 @@ simtime_t ItsG5Dcc::getOffTime() const
 {
     // ETSI EN 303 797 V2.1.1, 4.6.2, Equations 6 and 7.
     constexpr double threshold = 0.62;
-    const auto ratio = std::isfinite(globalRatio) ? globalRatio : localRatio;
+    const auto ratio = getEffectiveChannelBusyRatio();
     auto minimum = SimTime(25, SIMTIME_MS);
     if (ratio < threshold)
         return minimum;

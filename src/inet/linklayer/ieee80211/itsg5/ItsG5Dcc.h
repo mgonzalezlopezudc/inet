@@ -38,8 +38,11 @@ class INET_API ItsG5Dcc : public SimpleModule, public IDataTransmissionAdmission
     simtime_t getOffTime() const;
 
   public:
+    static const simsignal_t effectiveChannelBusyRatioSignal;
+
     virtual ~ItsG5Dcc();
-    virtual bool isAvailable() const override { return std::isfinite(localRatio) || std::isfinite(globalRatio); }
+    double getEffectiveChannelBusyRatio() const { return std::isfinite(globalRatio) ? globalRatio : localRatio; }
+    virtual bool isAvailable() const override { return std::isfinite(getEffectiveChannelBusyRatio()); }
     virtual bool canEverAdmit(const DataTransmissionExchange& exchange) const override;
     virtual simtime_t getEarliestStart(const DataTransmissionExchange& exchange, simtime_t now) const override;
 };

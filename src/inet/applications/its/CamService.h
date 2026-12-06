@@ -23,12 +23,14 @@ class INET_API CamService : public SimpleModule, public cListener, public BtpSoc
     ItsPosition *position = nullptr;
     BtpSocket socket;
     opp_component_ptr<cModule> radio;
+    opp_component_ptr<cModule> congestionSource;
     cMessage *checkTimer = nullptr;
     uint32_t stationId = 0;
     uint8_t trafficClass = 0;
     bool roadsideUnit = false;
     simtime_t checkInterval;
     simtime_t nextMotionCheck;
+    simtime_t configuredDccMinimumInterval;
     simtime_t dccMinimumInterval;
     simtime_t generationInterval;
     simtime_t lastGeneration;
@@ -45,7 +47,9 @@ class INET_API CamService : public SimpleModule, public cListener, public BtpSoc
     virtual void initialize(int stage) override;
     virtual void handleMessage(cMessage *message) override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override;
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, double value, cObject *details) override;
 
+    void updateDccMinimumInterval(double ratio);
     void checkGeneration();
     void generate(const ItsPositionSample& sample);
     bool moved(const ItsPositionSample& sample) const;

@@ -16,6 +16,8 @@ simple ItsG5Dcc extends SimpleModule
         @class(ItsG5Dcc);
         @display("i=block/cogwheel");
         @signal[admissionChanged](type=bool);
+        @signal[effectiveChannelBusyRatio](type=double);
+        @statistic[effectiveChannelBusyRatio](record=vector?);
         @signal[airtimeBudgetOverrun](type=simtime_t);
         @statistic[airtimeBudgetOverrun](record=count,vector);
 }

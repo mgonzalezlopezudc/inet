@@ -42,3 +42,9 @@ network ItsG5Road
             @display("i=misc/car3;is=s");
         }
 }
+
+network ItsG5CamLoad extends ItsG5Road
+{
+    submodules:
+        background: ItsG5LoadStation;
+}

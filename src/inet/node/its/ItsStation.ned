@@ -22,6 +22,7 @@ module ItsStation
         int stationId = default(componentId()); // Override to use a fixed on-wire identifier.
         bool roadsideUnit = default(false);
         bool globalCongestionEnabled = default(true);
+        bool camCongestionFeedbackEnabled = default(false);
         bool legacyGeoNetworking = default(false); // Profile 2 uses NON_NGV_10 for GN.
         bool captureEnabled = default(false);
         string coordinateSystemModule = default("^.^.coordinateSystem");
@@ -58,6 +59,7 @@ module ItsStation
             roadsideUnit = parent.roadsideUnit;
             positionModule = "^.position";
             radioModule = "^.wlan.radio";
+            congestionSourceModule = parent.camCongestionFeedbackEnabled && parent.wlan.dccEnabled ? "^.wlan.dcc" : "";
         }
         denm: DenmService {
             stationId = parent.stationId;

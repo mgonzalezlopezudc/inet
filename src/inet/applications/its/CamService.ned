@@ -15,6 +15,7 @@ simple CamService extends SimpleModule
         bool roadsideUnit = default(false);
         string positionModule = default("^.position");
         string radioModule = default("^.wlan.radio");
+        string congestionSourceModule = default(""); // Optional ItsG5Dcc source for generating vehicles.
         int trafficClass = default(2);
         double checkInterval @unit(s) = default(100ms);
         double dccMinimumInterval @unit(s) = default(100ms);
