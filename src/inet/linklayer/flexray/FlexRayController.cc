@@ -83,6 +83,32 @@ void FlexRayController::initialize(int stage)
         startupChannelSignal = registerSignal("startupChannel");
         startupGridSignal = registerSignal("startupGrid");
         startupAbortedSignal = registerSignal("startupAborted");
+
+        WATCH_EXPR("state", std::string(getStateName(state)));
+        WATCH(wakeupChannel);
+        WATCH(wakeupSymbolsSent);
+        WATCH(coldstartAttempts);
+        WATCH(coldstartInhibited);
+        WATCH(startupChannel);
+        WATCH(startupSourceId);
+        WATCH(startupGrid);
+        WATCH(startupConfirmed);
+
+        WATCH(running);
+        WATCH(cycleCount);
+        WATCH(cycleStart);
+        WATCH(staticSlot);
+        WATCH(dynamicSegment);
+        WATCH_EXPR("dynamicSlotA", dynamicSegment && node != nullptr && node->channels[0] ? dynamicChannels[0].id : 0);
+        WATCH_EXPR("dynamicSlotB", dynamicSegment && node != nullptr && node->channels[1] ? dynamicChannels[1].id : 0);
+        WATCH_EXPR("channelBusyA", channelBusy[0]);
+        WATCH_EXPR("channelBusyB", channelBusy[1]);
+
+        WATCH(synchronize);
+        WATCH_EXPR("offsetCorrectionMicroticks", offsetTerm.value);
+        WATCH_EXPR("rateCorrectionMicroticks", rateTerm.value);
+        WATCH_EXPR("appliedRateMicroticks", appliedRate);
+        WATCH(missingDoubleCycles);
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         registerService(flexrayProtocol, gate("hostIn"), SP_REQUEST);
@@ -217,6 +243,7 @@ void FlexRayController::updateBuffer(Packet& packet)
 {
     const auto& request = packet.findTag<FlexRayReq>();
     if (request == nullptr || request->getChannel() < 0 || request->getChannel() > 1) {
+        EV_WARN << "Rejecting host write: missing or invalid FlexRayReq" << endl;
         emit(hostWriteRejectedSignal, "missing or invalid FlexRayReq");
         return;
     }
@@ -224,18 +251,26 @@ void FlexRayController::updateBuffer(Packet& packet)
         request->getCycleRepetition(), request->getCycleOffset()};
     auto it = buffers.find(key);
     if (it == buffers.end()) {
+        EV_WARN << "Rejecting host write for unconfigured slot " << key.slotId
+                << " on channel " << "AB"[request->getChannel()] << ", repetition " << key.cycleRepetition
+                << ", offset " << key.cycleOffset << endl;
         emit(hostWriteRejectedSignal, "unconfigured transmit buffer");
         return;
     }
     auto& buffer = it->second;
     if (!request->getInvalidate() && (packet.getDataLength().get() % 16 != 0 ||
         (key.slotId > cycle->staticSlots && packet.getDataLength() != B(2 * buffer.configuration->payloadWords)))) {
+        EV_WARN << "Rejecting host write of " << packet.getDataLength() << " for slot " << key.slotId
+                << " on channel " << "AB"[request->getChannel()] << ": wrong payload length" << endl;
         emit(hostWriteRejectedSignal, "wrong transmit payload length");
         return;
     }
     buffer.valid = !request->getInvalidate();
     buffer.payload = buffer.valid && packet.getDataLength() > b(0) ? packet.peekData() : nullptr;
     buffer.version++;
+    EV_DETAIL << (buffer.valid ? "Updated" : "Invalidated") << " transmit buffer for slot " << key.slotId
+              << " on channel " << "AB"[request->getChannel()] << ", repetition " << key.cycleRepetition
+              << ", offset " << key.cycleOffset << ", version " << buffer.version << endl;
 }
 
 void FlexRayController::startAtEpoch(int count, clocktime_t epoch, bool synchronize)
@@ -277,6 +312,7 @@ void FlexRayController::handleBoundary()
     switch (boundaryTimer->getKind()) {
         case CYCLE_START:
             beginCycleMeasurements();
+            EV_DETAIL << "Starting cycle " << cycleCount << " at local clock time " << cycleStart << endl;
             emit(cycleStartedSignal, static_cast<long>(cycleCount));
             staticSlot = 1;
             beginStaticSlot();
@@ -337,6 +373,8 @@ void FlexRayController::endStaticSlot()
     for (int channel = 0; channel < 2; channel++) {
         auto& slot = slots[channel];
         if (slot.elementOpen) {
+            EV_DETAIL << "Rejecting frame spanning the end of static slot " << staticSlot << " in cycle "
+                      << cycleCount << " on channel " << "AB"[channel] << endl;
             emit(frameRejectedSignal, "spanning frame");
             slot.waitForIdle = true;
         }
@@ -465,15 +503,22 @@ void FlexRayController::receiveFrame(int channel, FlexRayPhyEvent& event)
         invalidContent |= header->getPayloadWords() != cycle->staticPayloadWords ||
             (header->getStartup() && !header->getSync()) || (!header->getNonNull() && header->getPayloadPreamble());
     // PS10 §§4.5 and 6.3.4.2.1: framing, CRC and slot semantics are separate checks.
+    const char *rejectionReason = nullptr;
     if (event.start < slotStart)
-        emit(frameRejectedSignal, "spanning frame");
+        rejectionReason = "spanning frame";
     else if (header->getHeaderCrc() != computeFlexRayHeaderCrc(*header))
-        emit(frameRejectedSignal, "header CRC");
+        rejectionReason = "header CRC";
     else if (trailer->getFrameCrc() != computeFlexRayFrameCrc(bytes, static_cast<FlexRayChannel>(channel)))
-        emit(frameRejectedSignal, "frame CRC");
+        rejectionReason = "frame CRC";
     else if (invalidContent) {
         slot.contentError = true;
-        emit(frameRejectedSignal, dynamicSegment ? "dynamic slot content" : "static slot content");
+        rejectionReason = dynamicSegment ? "dynamic slot content" : "static slot content";
+    }
+    if (rejectionReason != nullptr) {
+        EV_DETAIL << "Rejecting frame " << header->getFrameId() << " (cycle " << unsigned(header->getCycleCount())
+                  << ") on channel " << "AB"[channel] << " in slot " << slotId << ", local cycle "
+                  << cycleCount << ": " << rejectionReason << endl;
+        emit(frameRejectedSignal, rejectionReason);
     }
     else if (slot.incoming == nullptr) {
         slot.reference = event.reference;
@@ -499,6 +544,9 @@ void FlexRayController::deliverFrame(int channel, Packet& frame)
     auto dispatch = packet->addTag<DispatchProtocolReq>();
     dispatch->setProtocol(&flexrayProtocol);
     dispatch->setServicePrimitive(SP_INDICATION);
+    EV_INFO << "Delivering payload from frame " << header->getFrameId() << " in cycle "
+            << unsigned(header->getCycleCount()) << " on channel " << "AB"[channel]
+            << ", length " << packet->getDataLength() << endl;
     send(packet, "hostOut");
 }
 

@@ -60,6 +60,10 @@ void FlexRayActiveStar::initialize(int stage)
     starStateSignal = registerSignal("starState");
     branchForwardedSignal = registerSignal("branchForwarded");
     branchShortenedSignal = registerSignal("branchShortened");
+
+    WATCH(asleep);
+    WATCH(selectedAt);
+    WATCH_EXPR("numIngressSignals", ingress.size());
 }
 
 void FlexRayActiveStar::handleMessage(cMessage *message)
@@ -116,6 +120,9 @@ void FlexRayActiveStar::selectIngress(Ingress& input)
         input.selected = true;
         input.forwardAt = simTime() + forwardingDelay;
     }
+    else
+        EV_DETAIL << "Ignoring transmission ID " << input.signal->getTransmissionId()
+                  << " on branch " << input.branch << ": outside the ingress setup window" << endl;
 }
 
 void FlexRayActiveStar::forwardSignal(Ingress& input)
@@ -134,6 +141,8 @@ void FlexRayActiveStar::forwardSignal(Ingress& input)
         long id = outgoing->getId();
         input.outgoingIds[branch] = id;
         outgoing->setDuration(duration);
+        EV_DETAIL << "Forwarding transmission ID " << input.signal->getTransmissionId() << " from branch "
+                  << input.branch << " to branch " << branch << " as transmission ID " << id << endl;
         emit(branchForwardedSignal, outgoing);
         send(outgoing, SendOptions().transmissionId(id).duration(duration), out);
     }
@@ -201,6 +210,7 @@ void FlexRayActiveStar::updateStar()
 void FlexRayActiveStar::startWakeupReaction(int branch)
 {
     if (!reactionTimer->isScheduled()) {
+        EV_INFO << "Detected wakeup on branch " << branch << ", enabling forwarding after " << reactionTime << endl;
         emit(wakeupDetectedSignal, static_cast<long>(branch));
         scheduleAfter(reactionTime, reactionTimer);
     }
@@ -209,6 +219,7 @@ void FlexRayActiveStar::startWakeupReaction(int branch)
 void FlexRayActiveStar::enableForwarding()
 {
     asleep = false;
+    EV_INFO << "Enabled forwarding after wakeup" << endl;
     emit(starStateSignal, 1L);
     for (auto& branch : wakeupBranches)
         cancelEvent(branch.timer);

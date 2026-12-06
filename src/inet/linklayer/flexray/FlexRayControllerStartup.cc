@@ -57,6 +57,7 @@ void FlexRayController::beginColdstartAttempt(bool sendCas)
     clearStartupTimers();
     ASSERT(coldstartAttempts > 0);
     coldstartAttempts--;
+    EV_INFO << "Beginning coldstart attempt with " << coldstartAttempts << " attempts remaining" << endl;
     emit(coldstartAttemptsSignal, static_cast<long>(coldstartAttempts));
     startupCycles = 0;
     setState(COLDSTART_COLLISION_RESOLUTION);
@@ -67,6 +68,7 @@ void FlexRayController::beginColdstartAttempt(bool sendCas)
                 command->lowBits = cycle->tssBits + 30;
                 command->ignoreAfterTx = node->ignoreAfterTx;
                 send(command, "phyOut", channel);
+                EV_DETAIL << "Sent collision avoidance symbol on channel " << "AB"[channel] << endl;
                 emit(casSentSignal, static_cast<long>(channel));
             }
         }
@@ -105,7 +107,7 @@ void FlexRayController::handleStartupTimer(bool auxiliary)
                 confirmStartupGrid();
         }
         else
-            abortStartup();
+            abortStartup("startup frame pair timed out");
     }
 }
 
@@ -115,7 +117,7 @@ void FlexRayController::handleStartupEvent(int channel, FlexRayPhyEvent& event)
         return;
     bool headerOrCas = event.event == FlexRayPhyEvent::HEADER || event.event == FlexRayPhyEvent::CAS;
     if (headerOrCas && (state == COLDSTART_COLLISION_RESOLUTION || state == COLDSTART_GAP)) {
-        abortStartup();
+        abortStartup("received a frame header or collision avoidance symbol during coldstart");
         return;
     }
     if (state == COLDSTART_LISTEN) {
@@ -205,6 +207,8 @@ void FlexRayController::confirmStartupGrid()
 {
     clearStartupTimers();
     startupSourceId = startupCandidates[startupChannel].frameId;
+    EV_INFO << "Confirmed startup schedule from frame " << startupSourceId
+            << " on channel " << "AB"[startupChannel] << endl;
     synchronize = true;
     running = true;
     startupCycles = 0;
@@ -215,8 +219,9 @@ void FlexRayController::confirmStartupGrid()
     scheduleBoundary(CYCLE_START, 0);
 }
 
-void FlexRayController::abortStartup()
+void FlexRayController::abortStartup(const char *reason)
 {
+    EV_INFO << "Aborting startup in " << getStateName(state) << " in cycle " << cycleCount << ": " << reason << endl;
     emit(startupAbortedSignal, static_cast<long>(state));
     enterStartupListen();
 }
@@ -245,7 +250,7 @@ bool FlexRayController::startupCycleEnd()
             if (!odd && observed == 0 && coldstartAttempts > 0)
                 setState(COLDSTART_GAP);
             else if (observed == 0 || !correctionValid)
-                abortStartup();
+                abortStartup(observed == 0 ? "no other startup frame observed" : "invalid clock correction");
             else if (odd)
                 setState(NORMAL_ACTIVE);
             break;
@@ -254,7 +259,7 @@ bool FlexRayController::startupCycleEnd()
             break;
         case INTEGRATION_COLDSTART_CHECK:
             if (!correctionValid || (observed < 2 && !reference))
-                abortStartup();
+                abortStartup(!correctionValid ? "invalid clock correction" : "insufficient startup frames");
             else if (odd) {
                 startupCycles = 0;
                 setState(COLDSTART_JOIN);
@@ -262,13 +267,13 @@ bool FlexRayController::startupCycleEnd()
             break;
         case COLDSTART_JOIN:
             if (!correctionValid || observed == 0)
-                abortStartup();
+                abortStartup(!correctionValid ? "invalid clock correction" : "no other startup frame observed");
             else if (++startupCycles == 3)
                 setState(NORMAL_ACTIVE);
             break;
         case INTEGRATION_CONSISTENCY_CHECK:
             if (!correctionValid || (observed < 2 && (startupCycles != 0 || !reference)))
-                abortStartup();
+                abortStartup(!correctionValid ? "invalid clock correction" : "insufficient startup frames");
             else if (odd) {
                 startupCycles++;
                 consecutiveStartupPairs = observed >= 2 ? consecutiveStartupPairs + 1 : 0;

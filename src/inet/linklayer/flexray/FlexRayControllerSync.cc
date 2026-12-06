@@ -6,9 +6,34 @@
 
 namespace inet::flexray {
 
+const char *FlexRayController::getStateName(State state)
+{
+    switch (state) {
+        case READY: return "READY";
+        case NORMAL_ACTIVE: return "NORMAL_ACTIVE";
+        case NORMAL_PASSIVE: return "NORMAL_PASSIVE";
+        case HALT: return "HALT";
+        case CONFIG: return "CONFIG";
+        case WAKEUP_LISTEN: return "WAKEUP_LISTEN";
+        case WAKEUP_SEND: return "WAKEUP_SEND";
+        case WAKEUP_DETECT: return "WAKEUP_DETECT";
+        case COLDSTART_LISTEN: return "COLDSTART_LISTEN";
+        case COLDSTART_COLLISION_RESOLUTION: return "COLDSTART_COLLISION_RESOLUTION";
+        case COLDSTART_CONSISTENCY_CHECK: return "COLDSTART_CONSISTENCY_CHECK";
+        case COLDSTART_GAP: return "COLDSTART_GAP";
+        case INTEGRATION_LISTEN: return "INTEGRATION_LISTEN";
+        case INITIALIZE_SCHEDULE: return "INITIALIZE_SCHEDULE";
+        case INTEGRATION_COLDSTART_CHECK: return "INTEGRATION_COLDSTART_CHECK";
+        case COLDSTART_JOIN: return "COLDSTART_JOIN";
+        case INTEGRATION_CONSISTENCY_CHECK: return "INTEGRATION_CONSISTENCY_CHECK";
+    }
+    return "UNKNOWN";
+}
+
 void FlexRayController::setState(State next)
 {
     if (state != next) {
+        EV_INFO << "Controller state " << getStateName(state) << " -> " << getStateName(next) << endl;
         state = next;
         if (state == READY)
             coldstartInhibited = true;
@@ -41,6 +66,8 @@ void FlexRayController::measureStaticSlot()
         int deviation = (reception.reference - actionPoint).raw() / ClockTime(25, SIMTIME_NS).raw() -
             node->decodingCorrection - node->delayCompensation[channel];
         if (correction.measure(header->getFrameId(), channel, cycleCount, deviation)) {
+            EV_DEBUG << "Sync frame " << header->getFrameId() << " in cycle " << cycleCount
+                     << " on channel " << "AB"[channel] << " arrived with deviation " << deviation << " microticks" << endl;
             emit(syncMeasuredSignal, static_cast<long>(deviation));
             if (header->getStartup() && std::abs(deviation) <= node->acceptedStartupRange)
                 startupIdentities[header->getFrameId()][cycleCount % 2] |= 1U << channel;
@@ -55,10 +82,16 @@ void FlexRayController::calculateClockCorrection()
     if (!synchronize)
         return;
     offsetTerm = correction.getOffset(cycleCount, node->offsetCorrectionOut);
+    EV_DETAIL << "Cycle " << cycleCount << " offset correction " << offsetTerm.value
+              << " microticks (valid=" << (offsetTerm.status == FlexRayClockCorrection::VALID)
+              << ", out of bounds=" << (offsetTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS) << ")" << endl;
     emit(offsetCorrectionSignal, static_cast<long>(offsetTerm.value));
     emit(offsetStatusSignal, static_cast<long>(offsetTerm.status));
     if (cycleCount % 2 != 0) {
         rateTerm = correction.getRate(appliedRate, node->driftDamping, node->rateCorrectionOut);
+        EV_DETAIL << "Cycle " << cycleCount << " rate correction " << rateTerm.value
+                  << " microticks (valid=" << (rateTerm.status == FlexRayClockCorrection::VALID)
+                  << ", out of bounds=" << (rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS) << ")" << endl;
         emit(rateCorrectionSignal, static_cast<long>(rateTerm.value));
         emit(rateStatusSignal, static_cast<long>(rateTerm.status));
     }
@@ -81,6 +114,9 @@ void FlexRayController::advanceCycle()
             appliedRate = rateTerm.value;
         }
         bool fatal = outOfBounds || missingDoubleCycles >= cycle->maxWithoutClockCorrectionFatal;
+        if (state == NORMAL_ACTIVE && (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive))
+            EV_WARN << "Clock correction lost in cycle " << cycleCount << ", correction out of bounds="
+                    << outOfBounds << ", consecutive double cycles with missing terms=" << missingDoubleCycles << endl;
         if (fatal && node->allowHaltDueToClock) {
             setState(HALT);
             running = false;

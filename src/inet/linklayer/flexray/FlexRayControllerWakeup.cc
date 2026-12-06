@@ -36,6 +36,7 @@ void FlexRayController::handleHostCommand(const FlexRayCommandReq& request)
             break;
         case FLEXRAY_WAKEUP:
             if (state == READY && driverAwake[wakeupChannel]) {
+                EV_INFO << "Starting wakeup on channel " << "AB"[wakeupChannel] << endl;
                 setState(WAKEUP_LISTEN);
                 wakeupSymbolsSent = 0;
                 if (!channelBusy[0] && !channelBusy[1])
@@ -71,6 +72,8 @@ void FlexRayController::handleHostCommand(const FlexRayCommandReq& request)
             }
             break;
     }
+    EV_WARN << "Rejecting host command " << static_cast<int>(request.getCommand())
+            << " (channel index " << channel << ") in state " << getStateName(state) << endl;
     emit(hostCommandRejectedSignal, "command is unavailable in the current state or channel");
 }
 
@@ -104,6 +107,8 @@ void FlexRayController::handleWakeupTimer()
     command->monitorCollision = true;
     send(command, "phyOut", wakeupChannel);
     wakeupSymbolsSent++;
+    EV_DETAIL << "Sent wakeup symbol " << wakeupSymbolsSent << " of " << node->wakeupPattern
+              << " on channel " << "AB"[wakeupChannel] << endl;
     clock->scheduleClockEventAfter(ClockTime(100 * (cycle->wakeupTxActive + cycle->wakeupTxIdle), SIMTIME_NS), wakeupTimer);
 }
 
@@ -171,6 +176,7 @@ void FlexRayController::handleWakeupEvent(int channel, FlexRayPhyEvent& event)
             }
             break;
         case FlexRayPhyEvent::REMOTE_WAKEUP:
+            EV_INFO << "Received remote wakeup indication on channel " << "AB"[channel] << endl;
             notifyHostStatus(FLEXRAY_REMOTE_WAKEUP, channel);
             break;
         default:
@@ -180,6 +186,7 @@ void FlexRayController::handleWakeupEvent(int channel, FlexRayPhyEvent& event)
 
 void FlexRayController::finishWakeup(FlexRayWakeupStatus result)
 {
+    EV_INFO << "Wakeup completed on channel " << "AB"[wakeupChannel] << ": " << cEnum::getNameForValue(result) << endl;
     clearWakeupTimers();
     send(new FlexRayPhyCommand(FlexRayPhyCommand::STOP_WAKEUP_MONITOR), "phyOut", wakeupChannel);
     setState(READY);

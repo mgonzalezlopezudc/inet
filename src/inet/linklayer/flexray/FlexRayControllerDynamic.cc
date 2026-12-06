@@ -115,6 +115,8 @@ void FlexRayController::handleDynamicBoundary(int channel)
             break;
         }
         case DYNAMIC_CUTOFF:
+            EV_WARN << "Aborting transmission in dynamic slot " << dynamic.id << " in cycle " << cycleCount
+                    << " on channel " << "AB"[channel] << ": dynamic segment cutoff" << endl;
             send(new FlexRayPhyCommand(FlexRayPhyCommand::ABORT), "phyOut", channel);
             emit(dynamicOverrunSignal, static_cast<long>(channel));
             finishDynamicSlot(channel);
@@ -194,6 +196,9 @@ void FlexRayController::handleDynamicEvent(int channel, FlexRayPhyEvent& event)
         case FlexRayPhyEvent::DTS:
             dynamic.dts = true;
             dynamic.nextIndex = index + cycle->dynamicIdlePhase + 1;
+            EV_DEBUG << "Received dynamic trailing sequence in slot " << dynamic.id << ", cycle " << cycleCount
+                     << " on channel " << "AB"[channel] << " at minislot " << index
+                     << ", earliest next slot at minislot " << dynamic.nextIndex << endl;
             if (!resyncPending || dynamic.nextIndex == index + 1)
                 scheduleDynamic(channel, DYNAMIC_ADVANCE, minislotStart(dynamic.nextIndex));
             break;

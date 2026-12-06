@@ -96,6 +96,13 @@ void FlexRayPhy::initialize(int stage)
         collisionTimer->setSchedulingPriority(-9);
         gate("wire$i")->setDeliverImmediately(true);
         setTxUpdateSupport(true);
+
+        WATCH(driverEnabled);
+        WATCH(remoteWakeupLatched);
+        WATCH(active);
+        WATCH(drivenLow);
+        WATCH(transmissionId);
+        WATCH_EXPR("numReceptions", receptions.size());
     }
 }
 
@@ -168,6 +175,7 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
         reportWakeup();
     else if (message == collisionTimer) {
         monitorCollision = false;
+        EV_INFO << "Detected collision during wakeup transmission" << endl;
         notify(FlexRayPhyEvent::WAKEUP_COLLISION, lowStart);
     }
     else if (message->arrivedOn("wire$i"))
@@ -180,6 +188,7 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
         }
         else if (command->command == FlexRayPhyCommand::ENABLE_DRIVER) {
             driverEnabled = true;
+            EV_INFO << "Enabled channel driver" << endl;
             wakeupDetector.reset();
             pulseLow = false;
             cancelEvent(patternTimer);
@@ -220,7 +229,8 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
     auto signal = new FlexRayWireSignal(command.command == FlexRayPhyCommand::FRAME ? "flexRayFrame" : "flexRayLow");
     if (command.command == FlexRayPhyCommand::FRAME) {
         auto packet = check_and_cast<Packet *>(command.decapsulate());
-        if (packet->peekAtFront<FlexRayHeader>(B(5))->getNonNull()) {
+        const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
+        if (header->getNonNull()) {
             sentFrame.reset(packet->dup());
         }
         encodeFrame(*signal, packet->peekAllAsBytes()->getBytes(), command.tssBits, command.dynamic);
@@ -230,7 +240,11 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
         signal->setBitLength(signal->bits.size());
         if (sentFrame != nullptr)
             scheduleAt(afterMicroticks(signal->frameEndBit * MICROTICKS_PER_BIT), frameSentTimer);
-        emit(frameTransmissionStartedSignal, static_cast<long>(packet->peekAtFront<FlexRayHeader>(B(5))->getFrameId()));
+        EV_DETAIL << "Transmitting " << (command.dynamic ? "dynamic" : "static")
+                  << (header->getNonNull() ? " frame " : " null frame ") << header->getFrameId() << " in cycle "
+                  << unsigned(header->getCycleCount()) << ", transmission ID " << signal->getId()
+                  << ", encoded length " << signal->getBitLength() << " bits" << endl;
+        emit(frameTransmissionStartedSignal, static_cast<long>(header->getFrameId()));
     }
     else
         signal->setBitLength(command.lowBits);
@@ -259,6 +273,7 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
 void FlexRayPhy::endTransmission(bool shorten)
 {
     if (shorten && txEndTimer->getArrivalTime() >= simTime()) {
+        EV_DETAIL << "Shortening transmission ID " << transmissionId << endl;
         auto update = new FlexRayWireSignal("flexRayShortening");
         send(update, SendOptions().finishTx(transmissionId), "wire$o");
         cancelEvent(txEndTimer);
@@ -324,6 +339,7 @@ void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
             if (other.end > start && (other.signal->isFrame() || signal->isFrame())) {
                 other.corrupted = true;
                 reception.corrupted = true;
+                EV_DEBUG << "Overlapping transmissions " << otherId << " and " << id << endl;
             }
         }
         receptions.emplace(id, std::move(reception));
@@ -487,6 +503,7 @@ void FlexRayPhy::reportWakeup()
         notify(FlexRayPhyEvent::WAKEUP_PATTERN, simTime());
     else if (!remoteWakeupLatched) {
         remoteWakeupLatched = true;
+        EV_DETAIL << "Detected wakeup pattern while the channel driver was asleep" << endl;
         emit(remoteWakeupSignal, 1L);
         notify(FlexRayPhyEvent::REMOTE_WAKEUP, simTime());
     }
@@ -500,6 +517,8 @@ void FlexRayPhy::completeReception(Reception& reception)
     if (!reception.corrupted && !signal.hasBitError() && decodeBytes(signal, 5, prefix))
         wordCount = prefix[2] >> 1;
     else {
+        EV_DETAIL << "Could not decode header of transmission ID " << signal.getTransmissionId()
+                  << (reception.corrupted ? ": overlapping wire activity" : ": invalid wire coding") << endl;
         notify(FlexRayPhyEvent::ERROR, reception.start, reception.reference, nullptr, "coding");
         return;
     }
@@ -510,11 +529,14 @@ void FlexRayPhy::completeReception(Reception& reception)
     if (static_cast<int>(signal.bits.size()) != encodedBits || reception.end < atBit(reception, encodedBits) ||
         signal.bits[fes] || !signal.bits[fes + 1] || (signal.dynamic && signal.bits[fes + 2]) ||
         !decodeBytes(signal, byteCount, bytes)) {
+        EV_DETAIL << "Could not decode complete frame of transmission ID " << signal.getTransmissionId()
+                  << ": invalid encoded length, delimiter, or byte sequence" << endl;
         notify(FlexRayPhyEvent::ERROR, reception.start, reception.reference, nullptr, "coding");
         return;
     }
     auto packet = new Packet("flexRayDecoded", makeShared<BytesChunk>(bytes));
     packet->addTag<PacketProtocolTag>()->setProtocol(&flexrayProtocol);
+    EV_DETAIL << "Decoded transmission ID " << signal.getTransmissionId() << " to " << byteCount << " frame bytes" << endl;
     emit(packetReceivedFromLowerSignal, packet);
     notify(FlexRayPhyEvent::DECODED, reception.start, reception.reference, packet);
     if (signal.dynamic)

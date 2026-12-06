@@ -162,6 +162,7 @@ class INET_API FlexRayController : public OperationalBase
     void handleDynamicBoundary(int channel);
     void finishDynamicSlot(int channel);
     void handleDynamicEvent(int channel, FlexRayPhyEvent& event);
+    static const char *getStateName(State state);
     void setState(State next);
     void beginCycleMeasurements();
     void measureStaticSlot();
@@ -187,7 +188,7 @@ class INET_API FlexRayController : public OperationalBase
     void handleStartupEvent(int channel, FlexRayPhyEvent& event);
     void receiveStartupFrame(int channel, FlexRayPhyEvent& event);
     void confirmStartupGrid();
-    void abortStartup();
+    void abortStartup(const char *reason);
     bool startupCycleEnd();
 
   public:
