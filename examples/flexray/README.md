@@ -31,3 +31,5 @@ Each star path totals 250 ns. A passive path covers one or two 125 ns trunk segm
 Use the `controllerState` vector to locate normal active operation (value 1). The `cycleStarted` vectors give each ECU's local cycle timestamps. The `frameTransmissionStarted` vectors identify the frame ID on its transmitting PHY. The `receivedOnA` and `receivedOnB` vectors record the frame ID delivered to each application. The wakeup channel vectors use 0 for A and 1 for B.
 
 The [verification record](../../doc/project/evidence/model/flexray/results.md) gives the measured startup, timing and delivery results for run 0 of each example.
+
+The [FlexRay showcases](../../showcases/flexray/index.rst) use the same cluster to compare wakeup timing, late integration, clock alignment and dynamic-slot timing on A and B.

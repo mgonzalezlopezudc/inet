@@ -456,6 +456,21 @@
         linkerFlags = ""
         />
     <feature
+        id = "FlexRayShowcases"
+        name = "FlexRay showcases"
+        description = "FlexRay wakeup, startup, clock synchronization and channel scheduling studies."
+        initiallyEnabled = "true"
+        requires = "FlexRayExamples"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "
+                       inet.showcases.flexray
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "FlexRayTests"
         name = "FlexRay tests"
         description = "FlexRay protocol test networks."
