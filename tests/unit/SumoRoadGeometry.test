@@ -19,6 +19,7 @@ auto geometry = parse(R"(<net>
     <edge id=":a" function="internal"><lane id=":a_0" shape="ignored"/></edge>
     <junction id="a" shape="20,9 24,12 20,15"/>
     <junction id="b" shape=""/>
+    <junction id="deadEnd" type="dead_end" shape="0,0 0,1"/>
 </net>)");
 ASSERT(geometry.lanes.size() == 2);
 ASSERT(geometry.junctions.size() == 1);

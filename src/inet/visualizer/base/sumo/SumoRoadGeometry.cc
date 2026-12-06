@@ -47,8 +47,10 @@ SumoRoadGeometry SumoRoadGeometry::parse(const cXMLElement *network)
             geometry.lanes.push_back(parseShape(lane, 2));
     }
     for (auto junction : network->getChildrenByTagName("junction")) {
-        auto shape = parseShape(junction, 3);
-        if (!shape.points.empty())
+        const char *type = junction->getAttribute("type");
+        bool deadEnd = type != nullptr && strcmp(type, "dead_end") == 0;
+        auto shape = parseShape(junction, deadEnd ? 0 : 3);
+        if (shape.points.size() >= 3)
             geometry.junctions.push_back(std::move(shape));
     }
     return geometry;

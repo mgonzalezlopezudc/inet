@@ -1,0 +1,3 @@
+SUMO road views accept two-point dead ends
+
+The road visualizer can open SUMO networks whose dead-end junctions are represented by a cross section. These junctions have no polygon to draw.
