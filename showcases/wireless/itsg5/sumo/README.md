@@ -13,3 +13,20 @@ netconvert --node-files road.nod.xml --edge-files road.edg.xml \
   --offset.disable-normalization true --offset.x 15 --offset.y -10 \
   --write-metadata false --output-file road.net.xml
 ```
+
+## Signalized intersection
+
+Run `inet -u Cmdenv -f intersection.ini -c Intersection` for legacy 10 MHz OFDM. Use `IntersectionProfile2` or `IntersectionMixed` for the other radio configurations. Select Qtenv with `-u Qtenv`. The 5 s run covers a full fixed-time program and spans a UTC hour boundary.
+
+The roadside station publishes MAPEM once per second and sends SPATEM from each completed SUMO step. The movement from west to east uses lane pair 1 to 3 and signal group 2. The movement from south to east uses lane pair 2 to 3 and signal group 1. Both messages carry geometry revision 9. Vehicles observe their own movement through the radio and use the incoming phase until it is 300 ms old. A timing bound is the earliest possible change based on SUMO's next controller switch. SUMO drives both vehicles.
+
+Open the observer's `movementPhase`, `movementTimingBound` and `movementObservationAge` vectors. The phase values 3, 6 and 8 represent stop, protected movement and protected clearance. The value −1 denotes an unavailable observation. Timing bounds use absolute simulation seconds.
+
+The intersection shares node and edge inputs with the native traffic-light showcase. Generate its two-link program from this directory.
+
+```sh
+netconvert --node-files ../../../mobility/sumo/trafficlights/roads.nod.xml \
+  --edge-files ../../../mobility/sumo/trafficlights/roads.edg.xml \
+  --connection-files intersection.con.xml --tllogic-files intersection.tll.xml \
+  --offset.disable-normalization true --write-metadata false --output-file intersection.net.xml
+```

@@ -1,0 +1,180 @@
+%description:
+Join decoded intersection geometry and signal phases from a live SUMO junction.
+Check revision mismatch, old observations, expiry and recovery with a scripted publisher.
+
+%extraargs: -c IntersectionVerification -r 0..1
+
+%file: SumoItsG5Intersection.cc
+#include "inet/applications/its/MapemService.h"
+#include "inet/applications/its/SpatemService.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+namespace SumoItsG5Intersection {
+
+using namespace inet;
+
+class IntersectionProbe : public cSimpleModule, public cListener
+{
+  private:
+    struct Observation {
+        int phase = -1;
+        simtime_t bound = -1;
+        int updates = 0;
+        int unknownBeforeMap = 0;
+        bool expired = false;
+        bool recovered = false;
+        std::set<int> phases;
+    };
+
+    std::map<std::string, Observation> vehicles;
+    std::map<simtime_t, SumoScenarioManager::TrafficLightState> lightSteps;
+    cMessage *stimulus = nullptr;
+    int step = 0;
+    bool live = true;
+
+    void initialize() override {
+        live = par("live");
+        auto network = getParentModule();
+        network->subscribe("stepCompleted", this);
+        network->subscribe("movementPhase", this);
+        network->subscribe("movementTimingBound", this);
+        network->subscribe("movementObservationAge", this);
+        if (!live) {
+            stimulus = new cMessage("scriptIntersectionMessages");
+            scheduleAt(SimTime(0.30), stimulus);
+        }
+        else {
+            const auto road = par("road").xmlValue();
+            std::set<int> controlledLinks;
+            for (const auto connection : road->getChildrenByTagName("connection")) {
+                const auto light = connection->getAttribute("tl");
+                if (!light || strcmp(light, "crossing"))
+                    continue;
+                const auto in = connection->getAttribute("from");
+                const auto out = connection->getAttribute("to");
+                ASSERT(!strcmp(out, "eastOut"));
+                const int index = std::stoi(connection->getAttribute("linkIndex"));
+                ASSERT((index == 0 && !strcmp(in, "southIn")) || (index == 1 && !strcmp(in, "westIn")));
+                controlledLinks.insert(index);
+            }
+            ASSERT(controlledLinks.size() == 2);
+        }
+    }
+
+    void handleMessage(cMessage *) override {
+        const auto rsu = getParentModule()->getSubmodule("roadside");
+        const auto utcOrigin = getParentModule()->par("utcOriginMilliseconds").intValue();
+        if (step == 1 || step == 2) {
+            its::Mapem map;
+            map.intersection = {23, 42};
+            map.geometryRevision = step == 1 ? 8 : 9;
+            map.lanes = {{1, true, {{-560, 0}, {-3440, 0}}, {{3, 2}}},
+                {2, true, {{0, 560}, {0, 3440}}, {{3, 1}}}, {3, false, {{560, 0}, {3440, 0}}, {}}};
+            ASSERT(check_and_cast<MapemService *>(rsu->getSubmodule("mapem"))->publish(map));
+        }
+        else {
+            its::Spatem state;
+            state.intersection = {23, 42};
+            state.geometryRevision = 9;
+            state.setPublicationTime(utcOrigin + (step == 3 ? 250 : simTime().inUnit(SIMTIME_MS)));
+            state.movements = {{1, its::MovementPhase::StopAndRemain, std::nullopt},
+                {2, its::MovementPhase::ProtectedMovementAllowed, std::nullopt}};
+            ASSERT(check_and_cast<SpatemService *>(rsu->getSubmodule("spatem"))->publish(state));
+        }
+        const simtime_t times[] = {SimTime(0.36), SimTime(0.42), SimTime(0.53), SimTime(0.72)};
+        if (step < 4)
+            scheduleAt(times[step], stimulus);
+        ++step;
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t, intval_t value, cObject *) override {
+        const auto id = check_and_cast<cModule *>(source)->getParentModule()->par("vehicleId").stdstringValue();
+        auto& observation = vehicles[id];
+        observation.phase = value;
+        if (!live && value < 0) {
+            if (simTime() < SimTime(0.42))
+                ++observation.unknownBeforeMap;
+            if (simTime() == SimTime(0.6))
+                observation.expired = true;
+        }
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& value, cObject *) override {
+        if (signal == SumoScenarioManager::stepCompletedSignal) {
+            const auto manager = check_and_cast<SumoScenarioManager *>(source);
+            lightSteps.emplace(value, manager->getSnapshot().trafficLights.at("crossing"));
+            return;
+        }
+        const auto id = check_and_cast<cModule *>(source)->getParentModule()->par("vehicleId").stdstringValue();
+        auto& observation = vehicles[id];
+        if (signal == registerSignal("movementTimingBound")) {
+            observation.bound = value;
+            return;
+        }
+        if (value < SIMTIME_ZERO)
+            return;
+        ++observation.updates;
+        observation.phases.insert(observation.phase);
+        if (live) {
+            const auto& light = lightSteps.at(simTime() - value);
+            const char state = light.state.at(id == "west" ? 1 : 0);
+            ASSERT(observation.phase == (state == 'G' ? 6 : state == 'y' ? 8 : 3));
+            if (light.nextSwitch)
+                ASSERT(observation.bound == *light.nextSwitch);
+            else
+                ASSERT(observation.bound < SIMTIME_ZERO);
+        }
+        else {
+            ASSERT(observation.phase == (id == "west" ? 6 : 3) && observation.bound < SIMTIME_ZERO);
+            ASSERT(simTime() >= SimTime(0.42));
+            if (simTime() >= SimTime(0.72))
+                observation.recovered = true;
+        }
+    }
+
+    void finish() override {
+        for (const auto id : {"west", "south"}) {
+            const auto& observation = vehicles.at(id);
+            if (live)
+                ASSERT(observation.updates >= 12 && observation.phases.size() == 3);
+            else
+                ASSERT(observation.unknownBeforeMap == 2 && observation.expired && observation.recovered);
+        }
+        EV << "SUMO ITS-G5 intersection checks passed" << endl;
+    }
+
+  public:
+    ~IntersectionProbe() override { cancelAndDelete(stimulus); }
+};
+
+Define_Module(IntersectionProbe);
+
+} // namespace SumoItsG5Intersection
+
+%file: SumoItsG5Intersection.ned
+import inet.showcases.wireless.itsg5.sumo.ItsG5Intersection;
+
+simple IntersectionProbe
+{
+    bool live;
+    xml road;
+}
+
+network SumoItsG5IntersectionVerification extends ItsG5Intersection
+{
+    submodules:
+        probe: IntersectionProbe;
+}
+
+%inifile: omnetpp.ini
+include ../../../../../showcases/wireless/itsg5/sumo/intersection.ini
+
+[Config IntersectionVerification]
+extends = Intersection
+network = SumoItsG5IntersectionVerification
+*.intersectionProviderEnabled = ${live=true,false}
+*.probe.live = ${true,false ! live}
+*.probe.road = xmldoc("../../../../../showcases/wireless/itsg5/sumo/intersection.net.xml")
+
+%contains: stdout
+SUMO ITS-G5 intersection checks passed
