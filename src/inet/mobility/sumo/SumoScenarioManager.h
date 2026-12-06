@@ -7,6 +7,7 @@
 
 #include <deque>
 #include <memory>
+#include <set>
 #include <variant>
 
 #include "inet/common/SimpleModule.h"
@@ -48,9 +49,16 @@ class INET_API SumoScenarioManager : public SimpleModule
         std::vector<std::string> edges;
     };
 
+    struct PhaseRequest {
+        std::string lightId;
+        std::string expectedProgram;
+        int expectedPhase;
+        int phaseIndex;
+    };
+
     struct TrafficRequest {
         simtime_t requestedAt;
-        std::variant<SpeedRequest, RouteRequest> command;
+        std::variant<SpeedRequest, RouteRequest, PhaseRequest> command;
     };
 
     std::unique_ptr<SumoSession> session;
@@ -77,6 +85,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     void submitTrafficRequests();
     void submit(const SpeedRequest& request);
     void submit(const RouteRequest& request);
+    void submit(const PhaseRequest& request, std::set<std::string>& changedLights);
 
   public:
     virtual ~SumoScenarioManager() override;
@@ -86,6 +95,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     const SumoVehicleState *findBoundVehicle(const SumoMobility& mobility) const;
     void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
     void requestRoute(const SumoMobility& mobility, const std::vector<std::string>& edges);
+    void requestTrafficLightPhase(const std::string& id, const std::string& expectedProgram, int expectedPhase, int phaseIndex);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     bool isTrafficLightRequested(const std::string& trafficLightId) const;
     const Snapshot& getSnapshot() const { return snapshot; }

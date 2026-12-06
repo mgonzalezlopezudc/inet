@@ -286,6 +286,11 @@ void SumoTraCISession::setRoute(const std::string& id, const std::vector<std::st
     call("set route", [&] { libtraci::Vehicle::setRoute(id, edges); });
 }
 
+void SumoTraCISession::setTrafficLightPhase(const std::string& id, int phaseIndex)
+{
+    call("set traffic light phase", [&] { libtraci::TrafficLight::setPhase(id, phaseIndex); });
+}
+
 void SumoTraCISession::reapChild() noexcept
 {
     if (child < 0)

@@ -55,6 +55,13 @@ for (int run = 0; run < 2; ++run) {
     traci.close();
     verifyNoChild();
 }
+auto crossing = options;
+crossing.configuration = std::string(root) + "/showcases/mobility/sumo/crossing/traffic.sumocfg";
+embedded.open(crossing);
+embedded.advance();
+expectError([&] { embedded.setTrafficLightPhase("crossing", 99); }, "phase index");
+embedded.close();
+verifyNoChild();
 EV << "Embedded SUMO session and restart checks passed" << endl;
 
 %contains: stdout

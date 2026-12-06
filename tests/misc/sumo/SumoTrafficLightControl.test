@@ -1,0 +1,190 @@
+%description:
+Use the crossing's lane-area detector to request the start of an authored
+clearance. Run the same traffic without a phase request. Script conflicting
+and stale requests and check callback timing.
+
+%file: PhaseProbe.cc
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoTrafficLightControl {
+
+enum Case { NO_COMMAND, RESPOND, SCRIPTED };
+
+class PhaseSession : public SumoSession {
+    int step = 0;
+    std::vector<std::pair<std::string, int>>& commands;
+
+  public:
+    explicit PhaseSession(std::vector<std::pair<std::string, int>>& commands) : commands(commands) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    std::string getTrafficLightState(const std::string&) override { return "Gr"; }
+    SumoSignalTiming getTrafficLightTiming(const std::string&) override { return {"current", 0, -1}; }
+    SumoLaneAreaCounts getLaneAreaCounts(const std::string&) override { return {1, 1}; }
+    void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed request"); }
+    void setTrafficLightPhase(const std::string& id, int phase) override {
+        ASSERT(simTime() == 0.2);
+        commands.emplace_back(id, phase);
+    }
+    SumoObservation advance(bool) override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        return observation;
+    }
+};
+
+class PhaseManager : public SumoScenarioManager {
+  public:
+    mutable std::vector<std::pair<std::string, int>> commands;
+
+  protected:
+    std::unique_ptr<SumoSession> createSession() const override {
+        if (par("testCase").intValue() == SCRIPTED)
+            return std::make_unique<PhaseSession>(commands);
+        return SumoScenarioManager::createSession();
+    }
+};
+Define_Module(PhaseManager);
+
+class PhaseProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+    PhaseManager *manager = nullptr;
+    int testCase = -1;
+    bool requested = false;
+    bool checked = false;
+
+    void initialize() override {
+        manager = check_and_cast<PhaseManager *>(getParentModule()->getSubmodule("manager"));
+        testCase = par("testCase");
+        manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
+    }
+
+    void rejectSamePhase() const {
+        try {
+            manager->requestTrafficLightPhase("crossing", "current", 0, 0);
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(std::string(error.what()).find("distinct") != std::string::npos);
+            return;
+        }
+        throw cRuntimeError("A request for the active phase was accepted");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override {
+        const auto& snapshot = manager->getSnapshot();
+        const auto& timing = snapshot.trafficLightTiming.at("crossing");
+        if (testCase == SCRIPTED) {
+            ASSERT(!timing.nextSwitch && timing.phaseIndex == 0 && snapshot.trafficLights.at("crossing") == "Gr");
+            if (time == 0.1) {
+                rejectSamePhase();
+                manager->requestTrafficLightPhase("crossing", "stale", 0, 2);
+                manager->requestTrafficLightPhase("crossing", "current", 0, 1);
+                manager->requestTrafficLightPhase("crossing", "current", 0, 2);
+                manager->requestTrafficLightPhase("other", "current", 0, 3);
+            }
+            if (time <= 0.2)
+                ASSERT(manager->commands.empty());
+            if (time == 0.3) {
+                const std::vector<std::pair<std::string, int>> expected{{"crossing", 1}, {"other", 3}};
+                ASSERT(manager->commands == expected);
+                checked = true;
+            }
+            return;
+        }
+
+        ASSERT(timing.programId == "testControl");
+        if (testCase == RESPOND) {
+            const auto& counts = snapshot.laneAreaCounts.at("west");
+            if (!requested && counts.halting != 0) {
+                ASSERT(time == 4.4 && timing.phaseIndex == 0);
+                manager->requestTrafficLightPhase("crossing", timing.programId, timing.phaseIndex, 1);
+                requested = true;
+            }
+            int expected = time <= 4.5 ? 0 : time <= 6.5 ? 1 : time <= 7.5 ? 2 : 3;
+            ASSERT(timing.phaseIndex == expected);
+            if (time == 10.9) {
+                ASSERT(snapshot.vehicles.at("eastCar").approach->laneId == "eastOut_1");
+                checked = true;
+            }
+        }
+        else {
+            ASSERT(timing.phaseIndex == 0);
+            if (time == 10.9) {
+                ASSERT(snapshot.vehicles.at("eastCar").approach->laneId == "westIn_1");
+                ASSERT(snapshot.laneAreaCounts.at("west").halting == 1);
+                checked = true;
+            }
+        }
+    }
+
+    void finish() override {
+        ASSERT(checked && requested == (testCase == RESPOND));
+        EV << "SUMO traffic light control checks passed" << endl;
+    }
+};
+Define_Module(PhaseProbe);
+
+} // namespace SumoTrafficLightControl
+
+%file: PhaseNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple PhaseManager extends SumoScenarioManager
+{
+    int testCase;
+    @class(PhaseManager);
+}
+
+simple PhaseProbe
+{
+    int testCase;
+}
+
+network PhaseNetwork
+{
+    submodules:
+        manager: PhaseManager;
+        probe: PhaseProbe;
+}
+
+%file: control.add.xml
+<additional>
+    <laneAreaDetector id="west" lane="westIn_1" pos="25" endPos="52.8" period="1" file="detector.xml" timeThreshold="0.5" speedThreshold="0.1"/>
+    <tlLogic id="crossing" type="static" programID="testControl" offset="0">
+        <phase duration="60" state="GrGrrGrG"/>
+        <phase duration="2" state="yryrryry"/>
+        <phase duration="1" state="rrrrrrrr"/>
+        <phase duration="10" state="rGrGGrGr"/>
+        <phase duration="2" state="ryryyryr"/>
+        <phase duration="1" state="rrrrrrrr"/>
+    </tlLogic>
+</additional>
+
+%file: control.sumocfg
+<configuration>
+    <input>
+        <net-file value="../../../../../showcases/mobility/sumo/crossing/crossing.net.xml"/>
+        <route-files value="../../../../../showcases/mobility/sumo/crossing/traffic.rou.xml"/>
+        <additional-files value="control.add.xml"/>
+    </input>
+    <time><step-length value="0.1"/></time>
+</configuration>
+
+%inifile: omnetpp.ini
+[General]
+network = PhaseNetwork
+sim-time-limit = 11s
+**.testCase = ${caseNumber=0,1,2}
+*.manager.backend = ${backend="traci","embedded"}
+*.manager.sumoConfiguration = absFilePath("control.sumocfg")
+*.manager.observeVehicleLanes = true
+*.manager.observeTrafficLightTiming = true
+*.manager.trafficLightIds = ${lights="crossing","crossing","crossing other" ! caseNumber}
+*.manager.laneAreaDetectorIds = "west"
+
+%extraargs: -r 0..5
+
+%contains: stdout
+SUMO traffic light control checks passed

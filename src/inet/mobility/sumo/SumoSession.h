@@ -99,6 +99,7 @@ class INET_API SumoSession : public cObject
     virtual SumoLaneAreaCounts getLaneAreaCounts(const std::string& id);
     virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;
     virtual void setRoute(const std::string& id, const std::vector<std::string>& edges);
+    virtual void setTrafficLightPhase(const std::string& id, int phaseIndex);
     virtual void close() noexcept = 0;
 };
 

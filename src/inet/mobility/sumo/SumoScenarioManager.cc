@@ -324,15 +324,29 @@ void SumoScenarioManager::requestRoute(const SumoMobility& mobility, const std::
     EV_DETAIL << "SUMO requested route " << id << " " << edges.front() << endl;
 }
 
+void SumoScenarioManager::requestTrafficLightPhase(const std::string& id, const std::string& expectedProgram, int expectedPhase, int phaseIndex)
+{
+    Enter_Method_Silent();
+    if (snapshot.trafficLightTiming.count(id) == 0)
+        throw cRuntimeError("SUMO traffic light '%s' needs a live timing sample before requesting a phase", id.c_str());
+    if (expectedProgram.empty() || expectedPhase < 0 || phaseIndex < 0 || expectedPhase == phaseIndex)
+        throw cRuntimeError("SUMO phase request for '%s' needs a program ID and two distinct nonnegative phases", id.c_str());
+    trafficRequests.push_back({simTime(), PhaseRequest{id, expectedProgram, expectedPhase, phaseIndex}});
+    EV_DETAIL << "SUMO requested phase " << id << " " << phaseIndex << endl;
+}
+
 void SumoScenarioManager::submitTrafficRequests()
 {
+    std::set<std::string> changedLights;
     while (!trafficRequests.empty() && trafficRequests.front().requestedAt < snapshot.time) {
         auto request = std::move(trafficRequests.front());
         trafficRequests.pop_front();
         if (auto speed = std::get_if<SpeedRequest>(&request.command))
             submit(*speed);
+        else if (auto route = std::get_if<RouteRequest>(&request.command))
+            submit(*route);
         else
-            submit(std::get<RouteRequest>(request.command));
+            submit(std::get<PhaseRequest>(request.command), changedLights);
     }
 }
 
@@ -370,6 +384,27 @@ void SumoScenarioManager::submit(const RouteRequest& request)
         throw cRuntimeError("Cannot submit SUMO route request for '%s': %s", id.c_str(), error.what());
     }
     EV_DETAIL << "SUMO set route " << id << " " << opp_join(request.edges, " ") << endl;
+}
+
+void SumoScenarioManager::submit(const PhaseRequest& request, std::set<std::string>& changedLights)
+{
+    const auto& id = request.lightId;
+    auto timing = snapshot.trafficLightTiming.find(id);
+    if (timing == snapshot.trafficLightTiming.end() || timing->second.programId != request.expectedProgram || timing->second.phaseIndex != request.expectedPhase) {
+        EV_DETAIL << "SUMO discarded stale phase request for " << id << endl;
+        return;
+    }
+    if (!changedLights.insert(id).second) {
+        EV_DETAIL << "SUMO discarded additional phase request for " << id << endl;
+        return;
+    }
+    try {
+        session->setTrafficLightPhase(id, request.phaseIndex);
+    }
+    catch (const std::exception& error) {
+        throw cRuntimeError("Cannot submit SUMO phase request for '%s': %s", id.c_str(), error.what());
+    }
+    EV_DETAIL << "SUMO set phase " << id << " " << request.phaseIndex << endl;
 }
 
 void SumoScenarioManager::finish()

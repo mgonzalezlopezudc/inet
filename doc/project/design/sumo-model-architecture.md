@@ -2,7 +2,7 @@
 
 > **Kind:** design · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [SUMO anatomy](sumo-anatomy.md), [architecture rules](../rule/architecture.md)
 
-When a packet send and a SUMO update share a simulation timestamp, the traffic event runs before an ordinary priority-zero send. Between traffic events, radios use the poses from the latest snapshot. `SumoScenarioManager` updates those poses, notifies listeners such as the optional node manager, and sends eligible speed requests to SUMO. [Scenario manager](../../../src/inet/mobility/sumo/SumoScenarioManager.cc)
+When a packet send and a SUMO update share a simulation timestamp, the traffic event runs before an ordinary priority-zero send. Between traffic events, radios use the poses from the latest snapshot. `SumoScenarioManager` updates those poses, notifies listeners such as the optional node manager, and sends eligible traffic requests to SUMO. [Scenario manager](../../../src/inet/mobility/sumo/SumoScenarioManager.cc)
 
 ## The pose a packet sees
 
@@ -28,11 +28,11 @@ A position from `SumoMobility` can jump when a snapshot arrives. This matters wh
 | --- | --- |
 | Routes, vehicle motion and signal programs | SUMO calculates how traffic evolves for the lifetime of the session. [Shared sampler](../../../src/inet/mobility/sumo/SumoObservationReader.h) |
 | Connection or in-process simulation | The scenario manager owns the `SumoSession` adapter. Both backends share a guard that allows one active session per OMNeT++ process. [Session guard](../../../src/inet/mobility/sumo/SumoSession.cc) |
-| Latest traffic snapshot, vehicle-to-mobility bindings and queued speed requests | The manager replaces the snapshot each step and allows one mobility binding per SUMO vehicle ID. `getSnapshot()` returns a const reference to the current snapshot. A reader can copy it to keep a historical record. [Manager state](../../../src/inet/mobility/sumo/SumoScenarioManager.h) |
+| Latest traffic snapshot, vehicle-to-mobility bindings and queued traffic requests | The manager replaces the snapshot each step and allows one mobility binding per SUMO vehicle ID. `getSnapshot()` returns a const reference to the current snapshot. A reader can copy it to keep a historical record. [Manager state](../../../src/inet/mobility/sumo/SumoScenarioManager.h) |
 | Pose, velocity and acceleration for one INET host | Its `SumoMobility` stores the values returned to the antenna and other `IMobility` callers. [Mobility queries](../../../src/inet/mobility/sumo/SumoMobility.h) |
 | Dynamically created host modules | `SumoNodeManager` tracks each created host by OMNeT++ module ID, keyed by SUMO vehicle ID. The host also has an index in `vehicle[]`, which comes from the order of creation. [Node manager](../../../src/inet/node/sumo/SumoNodeManager.cc) |
 
-`SumoSession::advance()` returns the backend's `SumoObservation`. Its time is a floating-point value in seconds. The manager validates that value against the scheduled event and stores the event's `simtime_t` in the published `Snapshot`. Both structs hold vehicle samples by ID. The observation includes any vehicles starting to teleport, while the snapshot carries requested traffic-light states. [Session data types](../../../src/inet/mobility/sumo/SumoSession.h) · [Manager data types](../../../src/inet/mobility/sumo/SumoScenarioManager.h) · [Snapshot validation](../../../src/inet/mobility/sumo/SumoScenarioManager.cc)
+`SumoSession::advance()` returns the backend's `SumoObservation`. Its time is a floating-point value in seconds. The manager validates that value against the scheduled event and stores the event's `simtime_t` in the published `Snapshot`. Both structs hold vehicle samples by ID. The observation includes any vehicles starting to teleport and the snapshot adds the configured signal and detector observations. [Session data types](../../../src/inet/mobility/sumo/SumoSession.h) · [Manager data types](../../../src/inet/mobility/sumo/SumoScenarioManager.h) · [Snapshot validation](../../../src/inet/mobility/sumo/SumoScenarioManager.cc)
 
 ```mermaid
 classDiagram
@@ -55,11 +55,12 @@ classDiagram
         +departed
         +arrived
         +trafficLights
+        +trafficLightTiming
+        +laneAreaCounts
     }
-    class SpeedRequest["SumoScenarioManager::SpeedRequest"] {
+    class TrafficRequest["SumoScenarioManager::TrafficRequest"] {
         +requestedAt
-        +vehicleId
-        +speed
+        +command
     }
     class SumoVehicleState {
         +position
@@ -70,7 +71,7 @@ classDiagram
     SumoSession ..> SumoObservation : returns
     SumoScenarioManager ..> SumoObservation : validates
     SumoScenarioManager *-- "1" Snapshot : stores latest
-    SumoScenarioManager *-- "0..*" SpeedRequest : queues
+    SumoScenarioManager *-- "0..*" TrafficRequest : queues
     SumoObservation *-- "0..*" SumoVehicleState : vehicles
     Snapshot *-- "0..*" SumoVehicleState : vehicles
 ```
@@ -88,8 +89,8 @@ sequenceDiagram
     M->>S: Advance one native step and read vehicles
     S-->>M: Timed samples and vehicle events
     M->>M: Validate the observation
-    M->>S: Read configured traffic-light controllers
-    S-->>M: Signal states
+    M->>S: Read configured traffic lights and detectors
+    S-->>M: Signal and detector observations
     M->>M: Check bounds and store snapshot
     M->>P: Update all existing bindings
     Note over P: Changed modules emit mobilityStateChanged
@@ -99,7 +100,7 @@ sequenceDiagram
         N->>M: Read the published snapshot
         N-->>M: Return after removing and creating hosts
     end
-    M->>S: Submit eligible speed requests
+    M->>S: Submit eligible traffic requests
     Note over M: Return to the INET event loop
 ```
 
@@ -111,7 +112,7 @@ For a comparison with standalone SUMO output, match vehicles and steps as well a
 
 ## Host and session lifetimes
 
-A predefined host keeps its configured initial pose until its first sample. When the car arrives, its host remains with the last pose and zero linear velocity and acceleration. A dynamic host initializes from the snapshot that triggered its creation. The node manager removes hosts named in the arrival list, then creates hosts for active sampled IDs it has yet to instantiate. For example, the dynamic-host test reports a departure and an arrival for `unsampled` in the same step. That car has no active sample and gets no host. [Mobility](../../../src/inet/mobility/sumo/SumoMobility.cc) · [Node manager](../../../src/inet/node/sumo/SumoNodeManager.cc) · [Dynamic host check](../../../tests/misc/sumo/SumoDynamicHost.test)
+A predefined host keeps its configured initial pose until its first sample. When the car arrives, its host remains with the last pose and zero linear velocity and acceleration. A dynamic host initializes from the snapshot that triggered its creation. The node manager removes arrived hosts and creates hosts for selected active vehicles. ID and initial type filters determine eligibility. The rate and equipment seed determine which eligible IDs get hosts, independent of order of entry. When type filtering is enabled, the scenario manager reads each type at the first active sample and retains it in the snapshot through the trip. The vehicle remains in the traffic snapshot regardless of selection. [Mobility](../../../src/inet/mobility/sumo/SumoMobility.cc) · [Node manager](../../../src/inet/node/sumo/SumoNodeManager.cc) · [Equipment check](../../../tests/misc/sumo/SumoVehicleEquipment.test) · [Dynamic host check](../../../tests/misc/sumo/SumoDynamicHost.test)
 
 Removing a host unbinds its mobility, calls its finish hooks and deletes its module tree. The radio destructor unregisters the radio from the medium. The dynamic-host test starts reception just before 200 ms and removes one host at the 200 ms step. With the sender removed, the surviving receiver can finish reception with the channel information retained by the transmission. With the receiver removed, that host delivers no packet. [Radio cleanup](../../../src/inet/physicallayer/wireless/common/radio/packetlevel/Radio.cc) · [Transmission channel snapshot](../../../src/inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.cc) · [Dynamic host check](../../../tests/misc/sumo/SumoDynamicHost.test)
 
@@ -130,3 +131,9 @@ flowchart LR
     R1["Request at 135 ms"] --> S1["Submit after the 200 ms snapshot"] --> O1["First slower sample at 300 ms"]
     R2["Request at 200 ms"] --> S2["Submit after the 300 ms snapshot"] --> O2["First slower sample at 400 ms"]
 ```
+
+## Route and phase requests
+
+`SumoMobility::requestRoute()` queues a replacement list of ordinary edges for the bound vehicle. It requires the observed current edge to match the first edge of the route. Submission checks the latest snapshot again and drops requests for vehicles that have since arrived or left that edge. The test queues a detour on an approach to an unsignalized fork, and the next observed branch distinguishes the detour from the original route. [Route check](../../../tests/misc/sumo/SumoRouteControl.test)
+
+`SumoScenarioManager::requestTrafficLightPhase()` queues a target phase for a named controller and the program and phase expected at submission. The first matching request for that controller in a step is submitted. The calling controller chooses the transition, including the entry phase for any clearance intervals defined by the SUMO program. In the detector fixture, a queued vehicle triggers a request for yellow, and SUMO runs yellow and all-red before providing the opposing green. A configured signal's optional timing reports an absolute estimate of its next switch. The old phase can still appear in the snapshot at that timestamp. [Timing check](../../../tests/misc/sumo/SumoTrafficLightTiming.test) · [Phase control check](../../../tests/misc/sumo/SumoTrafficLightControl.test)

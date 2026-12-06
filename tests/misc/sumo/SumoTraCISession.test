@@ -106,6 +106,13 @@ child = session.getChild();
 session.close();
 verifyReaped(child);
 
+auto crossing = options;
+crossing.configuration = std::string(root) + "/showcases/mobility/sumo/crossing/traffic.sumocfg";
+session.open(crossing);
+session.advance();
+child = session.getChild();
+expectError([&] { session.setTrafficLightPhase("crossing", 99); }, "phase index");
+verifyReaped(child);
 EV << "SUMO session and restart checks passed" << endl;
 
 %contains: stdout

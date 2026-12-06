@@ -41,4 +41,9 @@ void SumoSession::setRoute(const std::string& id, const std::vector<std::string>
     throw cRuntimeError("SUMO session does not support rerouting vehicle '%s'", id.c_str());
 }
 
+void SumoSession::setTrafficLightPhase(const std::string& id, int phaseIndex)
+{
+    throw cRuntimeError("SUMO session does not support setting the phase of traffic light '%s'", id.c_str());
+}
+
 } // namespace inet

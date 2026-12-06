@@ -83,6 +83,12 @@ void SumoEmbeddedSession::setRoute(const std::string& id, const std::vector<std:
     libsumo::Vehicle::setRoute(id, edges);
 }
 
+void SumoEmbeddedSession::setTrafficLightPhase(const std::string& id, int phaseIndex)
+{
+    checkOpen("set traffic light phase");
+    libsumo::TrafficLight::setPhase(id, phaseIndex);
+}
+
 void SumoEmbeddedSession::close() noexcept
 {
     if (!ownsSession())
