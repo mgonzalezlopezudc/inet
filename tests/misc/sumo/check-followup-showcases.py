@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify the SUMO traffic overlays, building obstruction, and hazard response."""
+"""Verify SUMO traffic overlays, building obstruction, and wireless traffic feedback."""
 
 import argparse
 from decimal import Decimal
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -13,7 +14,7 @@ EVENT_TIME = re.compile(r"^E # \d+ t (\S+)")
 SUMO_RECORD = re.compile(r"^- (?:\[DETAIL\]|DETAIL:)\s+SUMO (.*)$")
 PACKET_RECORD = re.compile(
     r"^- (?:\[INFO\]|INFO:)\s+(Transmission (?:started|ended)|Reception (?:started|ended)|Received packet):"
-    r".*?\b((?:sumo-broadcast|building-broadcast|hazard-warning)-\d+)\b"
+    r".*?\b((?:sumo-broadcast|building-broadcast|hazard-warning|signal-advisory)-\d+)\b"
 )
 
 
@@ -147,6 +148,122 @@ def check_warning(run):
         print(f"{backend}: warning delivered at {received} s, command at {boundary} s, response at {next_tick} s")
 
 
+def traffic_motion(records):
+    return [record for record in records if record[1] == "traffic" and record[2] in {"departed", "sample", "arrived"}]
+
+
+def copy_sumo_config(base, output, name):
+    config = ET.parse(base)
+    for element in config.getroot().find("input"):
+        element.set("value", str((base.parent / element.attrib["value"]).resolve()))
+    config_path = output / f"{name}.sumocfg"
+    return config, config_path
+
+
+def advisory_trip_config(base, output, name):
+    config, config_path = copy_sumo_config(base, output, name)
+    database = output / f"{name}.tripinfo.xml"
+    ET.SubElement(ET.SubElement(config.getroot(), "output"), "tripinfo-output", value=str(database))
+    config.write(config_path, encoding="UTF-8", xml_declaration=True)
+    return config_path, database
+
+
+def check_signal_advisory(run, root, output):
+    directory = "mobility/sumo/crossing"
+    base = root / "showcases" / directory / "traffic.sumocfg"
+    initial_send, boundary, affected = map(Decimal, ("0.135", "0.2", "0.3"))
+    results = {}
+    for backend in ("traci", "embedded"):
+        for variant in ("", "NoResponse", "NoDelivery"):
+            name = f"advisory-{backend}-{variant or 'response'}"
+            config, tripinfo = advisory_trip_config(base, output, name)
+            trace = run(directory, name, "SignalAdvisory" + variant, backend=backend,
+                        overrides=(f"--*.sumoManager.sumoConfiguration={json.dumps(str(config))}",))
+            sent = [record for record in trace if record[1:4] == ("traffic", "advisory", "sent")]
+            require(sent == [(initial_send, "traffic", "advisory", "sent", "crossing", "0.1")], f"{name}: wrong advisory sample or send time")
+            frame = [time for time, kind, *fields in trace if kind == "Transmission started" and fields == ["signal-advisory-0"]]
+            require(len(frame) == 1 and initial_send <= frame[0] < boundary, f"{name}: missing Wi-Fi transmission before the traffic boundary")
+            received = [record for record in trace if record[1:4] == ("traffic", "advisory", "received")]
+            requests = [record for record in trace if record[1:4] == ("traffic", "advisory", "requested")]
+            speeds = [record for record in trace if record[1:4] == ("traffic", "set", "speed")]
+            releases = [record for record in trace if record[1:4] == ("traffic", "released", "speed")]
+            if variant == "NoDelivery":
+                require(not received, f"{name}: received a broadcast on the wrong channel")
+            else:
+                require(len(received) == 1 and initial_send < received[0][0] < boundary and received[0][4:] == ("crossing", "0.1"),
+                        f"{name}: missing timely delivery of the advertised crossing sample")
+            if variant:
+                require(not requests and not speeds and not releases, f"{name}: feedback affected a control run")
+            else:
+                require(requests == [(received[0][0], "traffic", "advisory", "requested", "speed", "crossing", "0", "8")],
+                        f"{name}: the delivered advisory did not match the car's movement")
+                require(speeds == [(boundary, "traffic", "set", "speed", "northCar", "8")] and
+                        trace.index(speeds[0]) > trace.index((boundary, "traffic", "step", "0.2")), f"{name}: wrong speed command boundary")
+                require(releases == [(Decimal("1.2"), "traffic", "released", "speed", "northCar")] and
+                        trace.index(releases[0]) > trace.index((Decimal("1.2"), "traffic", "step", "1.2")), f"{name}: wrong release boundary")
+            motion = traffic_motion(trace)
+            for time, expected in [(affected, 8.52 if variant else 8.0)] + ([] if variant else [(Decimal("1.3"), 8.26)]):
+                sample = [record for record in motion if record[:4] == (time, "traffic", "sample", "northCar")]
+                require(len(sample) == 1 and abs(float(sample[0][-2]) - expected) < 0.01, f"{name}: wrong speed at {time} s")
+            equipped = [record[4] for record in trace if record[1:4] == ("traffic", "created", "host")]
+            require(equipped == ["northCar"] and any(record[2:4] == ("sample", "eastCar") for record in motion), f"{name}: wrong equipped vehicles")
+            timing = {trip.attrib["id"]: tuple(trip.attrib[key] for key in ("duration", "waitingTime", "waitingCount"))
+                      for trip in ET.parse(tripinfo).getroot().findall("tripinfo")}
+            require(set(timing) == {"northCar", "eastCar"}, f"{name}: missing trip records")
+            comparable = motion, received, frame, timing
+            if variant in results:
+                require(comparable == results[variant], f"{name}: advisory observations differed by backend")
+            else:
+                results[variant] = comparable
+            print(f"{name}: UDP latency {received[0][0] - initial_send if received else 'no delivery'}, "
+                  f"signal age {received[0][0] - Decimal('0.1') if received else 'unavailable'}, "
+                  f"trip duration, waiting time, waits {timing}")
+        require(results[""][1] == results["NoResponse"][1], "The response and no-response runs received the advisory at different times")
+        require(results["NoResponse"][0] == results["NoDelivery"][0], "Road traffic differed between feedback-disabled controls")
+        passive = run(directory, f"advisory-{backend}-passive", backend=backend)
+        require(traffic_motion(passive) == results["NoResponse"][0], f"{backend}: lane and timing observations changed the vehicle trace")
+        for rate, expected in [(0, set()), (1, {"northCar", "eastCar"})]:
+            trace = run(directory, f"equipment-{backend}-{rate}", "SignalAdvisoryNoResponse", backend=backend,
+                        overrides=(f"--*.nodeManager.equipmentRate={rate}",))
+            equipped = {record[4] for record in trace if record[1:4] == ("traffic", "created", "host")}
+            require(equipped == expected and traffic_motion(trace) == results["NoResponse"][0],
+                    f"{backend}: changing equipment rate to {rate} changed the underlying traffic")
+        for type_id, expected in [("car", {"eastCar"}), ("absentType", set())]:
+            trace = run(directory, f"equipment-{backend}-{type_id}", "SignalAdvisoryNoResponse", backend=backend,
+                        overrides=("--*.nodeManager.equipmentRate=1", '--*.nodeManager.vehicleIds="eastCar"',
+                                   f"--*.nodeManager.vehicleTypeIds={json.dumps(type_id)}"))
+            equipped = {record[4] for record in trace if record[1:4] == ("traffic", "created", "host")}
+            require(equipped == expected and traffic_motion(trace) == results["NoResponse"][0],
+                    f"{backend}: incorrect combined vehicle type and ID selection")
+    run(directory, "equipment-invalid-rate", "SignalAdvisoryNoResponse",
+        overrides=("--*.nodeManager.equipmentRate=1.1",), error="equipmentRate must be finite and between 0 and 1")
+    run(directory, "equipment-invalid-seed", "SignalAdvisoryNoResponse",
+        overrides=("--*.nodeManager.equipmentSeed=-1",), error="equipmentSeed must fit in an unsigned 32-bit integer")
+    run(directory, "unknown-detector", "SignalAdvisoryNoResponse",
+        overrides=('--*.sumoManager.laneAreaDetectorIds="missing"',), error="Cannot read SUMO lane-area detector 'missing'")
+
+
+def check_passive_detector(run, root, output):
+    directory = "mobility/sumo/crossing"
+    base = root / "showcases" / directory / "traffic.sumocfg"
+    detectors = ET.Element("additional")
+    ET.SubElement(detectors, "laneAreaDetector", id="west", lane="westIn_1", pos="25", endPos="52.8", period="1",
+                  timeThreshold="0.5", speedThreshold="0.1", file="detector.xml")
+    additional = output / "detector.add.xml"
+    ET.ElementTree(detectors).write(additional)
+    for backend in ("traci", "embedded"):
+        config, config_path = copy_sumo_config(base, output, f"detector-{backend}")
+        ET.SubElement(config.getroot().find("input"), "additional-files", value=str(additional))
+        config.write(config_path)
+        common = (f"--*.sumoManager.sumoConfiguration={json.dumps(str(config_path))}", "--sim-time-limit=16s")
+        disabled = run(directory, f"detector-{backend}-disabled", backend=backend, overrides=common)
+        enabled = run(directory, f"detector-{backend}-enabled", backend=backend,
+                      overrides=(*common, '--*.sumoManager.laneAreaDetectorIds="west"'))
+        require(traffic_motion(enabled) == traffic_motion(disabled) and
+                (Decimal("4.4"), "traffic", "detector", "west", "1", "1") in enabled and
+                not any(record[1:3] == ("traffic", "detector") for record in disabled), f"{backend}: incorrect passive detector sampling")
+
+
 def check_lights(run, root, output):
     directory = "mobility/sumo/trafficlights"
     traci = run(directory, "lights-traci", overrides=("--cmdenv-fake-gui=true",))
@@ -227,6 +344,8 @@ def main():
         check_markers(run)
         check_buildings(run)
         check_warning(run)
+        check_signal_advisory(run, root, output)
+        check_passive_detector(run, root, output)
         check_lights(run, root, output)
         check_pedestrian_lights(run, output)
     except (ValueError, subprocess.TimeoutExpired) as error:

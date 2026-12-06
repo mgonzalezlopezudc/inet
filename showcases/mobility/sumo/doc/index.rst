@@ -91,6 +91,29 @@ The overlay reads the signal states from SUMO, and
 hidden. The network uses SUMO
 `sidewalks, walking areas, and crossings <https://sumo.dlr.de/docs/Simulation/Pedestrians.html>`__.
 
+Signal advisory
+---------------
+
+.. code-block:: sh
+
+   (cd crossing && inet --debug -u Qtenv -c SignalAdvisory)
+   (cd crossing && inet --debug -u Cmdenv -c SignalAdvisoryNoResponse)
+   (cd crossing && inet --debug -u Cmdenv -c SignalAdvisoryNoDelivery)
+
+The roadside unit broadcasts one signal advisory at 135 ms. The equipment
+selection gives ``northCar`` a radio and leaves ``eastCar`` in background
+traffic. ``northCar`` uses its upcoming movement to interpret the received
+signal state. If the advisory is fresh and the movement is green with time
+left to reach the junction, the car requests 8.0 m/s for one second.
+
+In both SUMO backends, the message takes about 82 µs to reach ``northCar``
+in the response and no-response runs at seed set 0, SUMO seed 42, and
+equipment seed 42. The first sample affected is at 300 ms, when the car
+is at 8.0 m/s with the response and 8.52 m/s in both controls. In the
+no-delivery run a different Wi-Fi channel prevents the reception.
+``northCar`` takes 10.10 s with the response and 9.90 s in both controls,
+with no stops in these runs. ``eastCar`` takes 21.90 s in all three.
+
 Regenerating the inputs
 -----------------------
 

@@ -69,3 +69,7 @@ netconvert -n fork.nod.xml -e fork.edg.xml -o fork.net.xml --write-metadata fals
 netconvert -n turn.nod.xml -e turn.edg.xml -x turn.con.xml -i turn.tll.xml \
     -o turn.net.xml --write-metadata false
 ```
+
+The follow-up checker also compares live signal advisory, no-response, and
+no-delivery runs for both backends. It checks packet reception, the first
+changed speed sample and the release, then reads each run's trip records.

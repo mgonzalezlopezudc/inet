@@ -123,7 +123,8 @@ to restrict selection. A car must match both lists when both are set.
 ``equipmentRate`` selects a fraction of the eligible IDs using
 ``equipmentSeed``. The rate is a per-vehicle probability, and an eligible
 car's selection is fixed for its trip. Cars without an INET host remain in
-SUMO traffic.
+SUMO traffic. In the crossing advisory, a rate of 0.5 with equipment seed 42
+gives ``northCar`` a radio while ``eastCar`` remains background traffic.
 
 On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
 edge, lane and next controlled movement. Enable ``observeTrafficLightTiming``
