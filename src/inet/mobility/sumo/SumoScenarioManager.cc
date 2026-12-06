@@ -142,11 +142,23 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
             !std::binary_search(observation.arrived.begin(), observation.arrived.end(), id))
             throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
     }
-    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}, {}, {}};
+    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}, {}, {}, {}};
 }
 
 void SumoScenarioManager::readOptionalObservations(Snapshot& next)
 {
+    if (isPedestrianObservationEnabled()) {
+        next.pedestrians = session->readPedestrianObservation();
+        auto& pedestrians = next.pedestrians;
+        std::sort(pedestrians.departed.begin(), pedestrians.departed.end());
+        std::sort(pedestrians.arrived.begin(), pedestrians.arrived.end());
+        for (const auto& [id, state] : pedestrians.samples) {
+            if (!std::isfinite(state.position.x) || !std::isfinite(state.position.y) || state.position.z != 0 ||
+                !std::isfinite(state.heading) || state.heading < 0 || state.heading >= 360 ||
+                !std::isfinite(state.speed) || state.speed < 0)
+                throw cRuntimeError("Invalid SUMO sample for person '%s'", id.c_str());
+        }
+    }
     if (observeVehicleTypes) {
         for (auto& [id, state] : next.vehicles) {
             auto previous = snapshot.vehicles.find(id);
@@ -221,6 +233,13 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
         EV_DETAIL << "SUMO departed " << id << endl;
     for (const auto& id : snapshot.arrived)
         EV_DETAIL << "SUMO arrived " << id << endl;
+    for (const auto& id : snapshot.pedestrians.departed)
+        EV_DETAIL << "SUMO person departed " << id << endl;
+    for (const auto& id : snapshot.pedestrians.arrived)
+        EV_DETAIL << "SUMO person arrived " << id << endl;
+    for (const auto& [id, state] : snapshot.pedestrians.samples)
+        EV_DETAIL << "SUMO person sample " << id << " " << state.edgeId << " "
+                  << opp_stringf("%.17g %.17g %.17g %.17g", state.position.x, state.position.y, state.heading, state.speed) << endl;
     for (const auto& [id, state] : snapshot.trafficLights)
         EV_DETAIL << "SUMO signal " << id << " " << state << endl;
     for (const auto& [id, timing] : snapshot.trafficLightTiming)

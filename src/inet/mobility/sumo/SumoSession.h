@@ -48,6 +48,21 @@ struct SumoSignalTiming
     double nextSwitch; // absolute SUMO time in seconds
 };
 
+struct SumoPedestrianState
+{
+    Coord position;
+    double heading; // SUMO navigation angle in degrees
+    double speed; // m/s
+    std::string edgeId;
+};
+
+struct SumoPedestrianObservation
+{
+    std::map<std::string, SumoPedestrianState> samples;
+    std::vector<std::string> departed;
+    std::vector<std::string> arrived;
+};
+
 struct SumoLaneAreaCounts
 {
     int vehicles;
@@ -93,6 +108,7 @@ class INET_API SumoSession : public cObject
     virtual ~SumoSession() = default;
     virtual Clock open(const Options& options) = 0;
     virtual SumoObservation advance(bool observeVehicleLanes = false) = 0;
+    virtual SumoPedestrianObservation readPedestrianObservation();
     virtual std::string getVehicleTypeId(const std::string& id);
     virtual std::string getTrafficLightState(const std::string& id) = 0;
     virtual SumoSignalTiming getTrafficLightTiming(const std::string& id);

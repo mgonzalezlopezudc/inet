@@ -256,6 +256,14 @@ std::string SumoTraCISession::getVehicleTypeId(const std::string& id)
     return call("read vehicle type", [&] { return libtraci::Vehicle::getTypeID(id); });
 }
 
+SumoPedestrianObservation SumoTraCISession::readPedestrianObservation()
+{
+    return call("read pedestrians", [] {
+        return readSumoPedestrianObservation<libtraci::Simulation, libtraci::Person>(
+            libsumo::INVALID_DOUBLE_VALUE, libsumo::STAGE_WALKING, libsumo::STAGE_WAITING);
+    });
+}
+
 std::string SumoTraCISession::getTrafficLightState(const std::string& id)
 {
     return call("read traffic lights", [&] { return libtraci::TrafficLight::getRedYellowGreenState(id); });

@@ -53,6 +53,13 @@ std::string SumoEmbeddedSession::getVehicleTypeId(const std::string& id)
     return libsumo::Vehicle::getTypeID(id);
 }
 
+SumoPedestrianObservation SumoEmbeddedSession::readPedestrianObservation()
+{
+    checkOpen("read pedestrians");
+    return readSumoPedestrianObservation<libsumo::Simulation, libsumo::Person>(
+        libsumo::INVALID_DOUBLE_VALUE, libsumo::STAGE_WALKING, libsumo::STAGE_WAITING);
+}
+
 void SumoEmbeddedSession::setSpeed(const std::string& id, std::optional<double> speed)
 {
     checkOpen("set speed");

@@ -1,0 +1,145 @@
+%description:
+Read optional pedestrian samples at the native traffic tick, keep trip events
+independently of usable samples, and reject malformed input before publication.
+
+%file: TestPedestrianObservation.cc
+#include "inet/mobility/sumo/SumoObservationReader.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoPedestrianObservation {
+
+struct FakeSimulation
+{
+    static std::vector<std::string> getDepartedPersonIDList() { return {"walking", "unavailable", "riding"}; }
+    static std::vector<std::string> getArrivedPersonIDList() { return {"arrived"}; }
+};
+
+struct FakePerson
+{
+    struct Stage { int type; };
+    struct Position { double x, y; };
+
+    static std::vector<std::string> getIDList() { return {"walking", "unavailable", "riding"}; }
+    static Stage getStage(const std::string& id) { return {id == "riding" ? 3 : 2}; }
+    static Position getPosition(const std::string& id) {
+        ASSERT(id != "riding");
+        return {10, id == "unavailable" ? -1073741824.0 : 20};
+    }
+    static double getAngle(const std::string& id) { ASSERT(id == "walking"); return 90; }
+    static double getSpeed(const std::string& id) { ASSERT(id == "walking"); return 2; }
+    static std::string getRoadID(const std::string& id) { ASSERT(id == "walking"); return ":walkingArea"; }
+};
+
+class ScriptedSession : public SumoSession
+{
+    int step = 0;
+    int& reads;
+    bool malformed;
+
+  public:
+    ScriptedSession(int& reads, bool malformed) : reads(reads), malformed(malformed) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { ASSERT(false); }
+    std::string getTrafficLightState(const std::string&) override { return step == 1 ? "r" : "G"; }
+    SumoObservation advance(bool) override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        observation.vehicles.emplace("car", SumoVehicleState{{double(step), 0, 0}, 90, 2, 0});
+        return observation;
+    }
+    inet::SumoPedestrianObservation readPedestrianObservation() override {
+        ++reads;
+        ASSERT(reads == step);
+        auto observation = readSumoPedestrianObservation<FakeSimulation, FakePerson>(-1073741824.0, 2, 1);
+        if (malformed && step == 2)
+            observation.samples.at("walking").speed = -1;
+        return observation;
+    }
+};
+
+class ObservationProbe : public SumoScenarioManager, public cListener
+{
+    using cListener::finish;
+    mutable int reads = 0;
+    int publications = 0;
+    bool rejected = false;
+
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<ScriptedSession>(reads, par("malformed").boolValue());
+    }
+    void initialize() override {
+        SumoScenarioManager::initialize();
+        subscribe(stepCompletedSignal, this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override {
+        const auto& snapshot = getSnapshot();
+        ASSERT(time == simTime() && snapshot.time == time);
+        ++publications;
+        ASSERT(snapshot.vehicles.at("car").position.x == publications);
+        ASSERT(snapshot.trafficLights.at("crossing") == (publications == 1 ? "r" : "G"));
+        const auto& observation = snapshot.pedestrians;
+        if (isPedestrianObservationEnabled()) {
+            ASSERT(reads == publications && observation.samples.size() == 1);
+            ASSERT(observation.samples.at("walking").position == Coord(10, 20, 0));
+            ASSERT(observation.samples.at("walking").edgeId == ":walkingArea");
+            ASSERT((observation.departed == std::vector<std::string>{"riding", "unavailable", "walking"}));
+            ASSERT(observation.arrived == std::vector<std::string>{"arrived"});
+        }
+        else
+            ASSERT(reads == 0 && observation.samples.empty() && observation.departed.empty() && observation.arrived.empty());
+    }
+    void handleMessage(cMessage *message) override {
+        try {
+            SumoScenarioManager::handleMessage(message);
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(par("malformed").boolValue() && simTime() == 0.2 && publications == 1 && reads == 2);
+            ASSERT(std::string(error.what()).find("Invalid SUMO sample for person 'walking'") != std::string::npos);
+            ASSERT(getSnapshot().time == 0.1 && getSnapshot().pedestrians.samples.at("walking").speed == 2);
+            ASSERT(getSnapshot().trafficLights.at("crossing") == "r" && getSnapshot().vehicles.at("car").position.x == 1);
+            rejected = true;
+        }
+    }
+    void finish() override {
+        const bool malformed = par("malformed");
+        ASSERT(rejected == malformed && publications == (malformed ? 1 : 2));
+        unsubscribe(stepCompletedSignal, this);
+        SumoScenarioManager::finish();
+        EV << "SUMO pedestrian observation checks passed" << endl;
+    }
+};
+Define_Module(ObservationProbe);
+
+} // namespace SumoPedestrianObservation
+
+%file: PedestrianObservationNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple ObservationProbe extends SumoScenarioManager
+{
+    bool malformed;
+    sumoConfiguration = "";
+    trafficLightIds = "crossing";
+    @class(ObservationProbe);
+}
+
+network PedestrianObservationNetwork
+{
+    submodules:
+        manager: ObservationProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = PedestrianObservationNetwork
+sim-time-limit = 200ms
+*.manager.observePedestrians = ${enabled=false,true,true}
+*.manager.malformed = ${malformed=false,false,true ! enabled}
+
+%extraargs: -r 0..2
+
+%contains: stdout
+SUMO pedestrian observation checks passed

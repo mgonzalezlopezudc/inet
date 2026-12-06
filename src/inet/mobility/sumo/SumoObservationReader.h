@@ -55,6 +55,25 @@ SumoObservation readSumoObservation(double invalidValue, bool observeVehicleLane
     return observation;
 }
 
+template<typename Simulation, typename Person>
+SumoPedestrianObservation readSumoPedestrianObservation(double invalidPosition, int walkingStage, int waitingStage)
+{
+    SumoPedestrianObservation observation;
+    observation.departed = Simulation::getDepartedPersonIDList();
+    observation.arrived = Simulation::getArrivedPersonIDList();
+    for (const auto& id : Person::getIDList()) {
+        int stage = Person::getStage(id).type;
+        if (stage != walkingStage && stage != waitingStage)
+            continue;
+        auto position = Person::getPosition(id);
+        if (position.x == invalidPosition || position.y == invalidPosition)
+            continue;
+        observation.samples.emplace(id, SumoPedestrianState{
+            Coord(position.x, position.y, 0), Person::getAngle(id), Person::getSpeed(id), Person::getRoadID(id)});
+    }
+    return observation;
+}
+
 } // namespace inet
 
 #endif

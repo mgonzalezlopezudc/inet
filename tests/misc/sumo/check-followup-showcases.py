@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify SUMO traffic overlays, building obstruction, and wireless traffic feedback."""
+"""Verify SUMO traffic observations, overlays, building obstruction, and wireless communication."""
 
 import argparse
 from decimal import Decimal
@@ -166,6 +166,103 @@ def advisory_trip_config(base, output, name):
     ET.SubElement(ET.SubElement(config.getroot(), "output"), "tripinfo-output", value=str(database))
     config.write(config_path, encoding="UTF-8", xml_declaration=True)
     return config_path, database
+
+
+def pedestrian_samples(trace):
+    samples = {}
+    for time, kind, *fields in trace:
+        if kind == "traffic" and fields[:2] == ["person", "sample"]:
+            _, _, person, edge, *pose = fields
+            key = time, person
+            require(key not in samples, f"Duplicate pedestrian sample {key}")
+            samples[key] = edge, *map(float, pose)
+    return samples
+
+
+def compare_pedestrian_samples(samples, reference, name):
+    require(samples.keys() == reference.keys(), f"{name}: wrong pedestrian IDs or sample times")
+    for key, (edge, x, y, angle, speed) in samples.items():
+        expected_edge, expected_x, expected_y, expected_angle, expected_speed = reference[key]
+        errors = (x - expected_x, y - expected_y, (angle - expected_angle + 180) % 360 - 180, speed - expected_speed)
+        require(edge == expected_edge and all(abs(error) <= 1e-6 for error in errors),
+                f"{name}: pedestrian sample {key} is {samples[key]}, expected {reference[key]}")
+
+
+def pedestrian_crossing_traffic(trace):
+    return [record for record in trace if record[1] == "traffic" and (
+        record[2] in {"step", "sample", "departed", "arrived", "signal"} or
+        record[2:4] in {("person", "sample"), ("person", "departed"), ("person", "arrived")})]
+
+
+def person_events(trace):
+    return [record for record in trace if record[1:4] in {
+        ("traffic", "person", "departed"), ("traffic", "person", "arrived")}]
+
+
+def check_pedestrian_crossing(run, root, output):
+    directory = "mobility/sumo/crossing"
+    base = root / "showcases" / directory / "traffic.sumocfg"
+    fcd_path = output / "pedestrian-crossing.fcd.xml"
+    subprocess.run(["sumo", "-c", str(base), "--seed", "42", "--end", "45", "--precision", "6",
+                    "--no-step-log", "true", "--fcd-output", str(fcd_path)], check=True, timeout=30)
+    reference = {
+        (Decimal(tick.get("time")) + Decimal("0.1"), person.get("id")):
+        (person.get("edge"), *(float(person.get(key)) for key in ("x", "y", "angle", "speed")))
+        for tick in ET.parse(fcd_path).iterfind("timestep")
+        for person in tick.findall("person")
+    }
+
+    demand = output / "pedestrian-stages.rou.xml"
+    routes = ET.Element("routes")
+    waiter = ET.SubElement(routes, "person", id="waiter", depart="1", departPos="20", speedFactor="1")
+    ET.SubElement(waiter, "stop", lane="southIn_0", endPos="20", duration="1")
+    ET.SubElement(waiter, "walk", {"from": "southIn", "to": "northOut", "arrivalPos": "12"})
+    rider = ET.SubElement(routes, "person", id="rider", depart="1", departPos="20", speedFactor="1")
+    ET.SubElement(rider, "ride", {"from": "southIn", "to": "northOut", "lines": "missingBus"})
+    ET.ElementTree(routes).write(demand, encoding="utf-8", xml_declaration=True)
+    config, config_path = copy_sumo_config(base, output, "pedestrian-stages")
+    config.find("input/route-files").set("value", str(demand))
+    config.write(config_path, encoding="utf-8", xml_declaration=True)
+
+    first, last = Decimal("1.1"), Decimal("44.1")
+    first_samples = None
+    observe = "--*.sumoManager.observePedestrians=true"
+    fake_gui = "--cmdenv-fake-gui=true"
+    for backend in ("traci", "embedded"):
+        on = run(directory, f"pedestrian-data-{backend}", backend=backend,
+                 overrides=("--sim-time-limit=45s", fake_gui, observe))
+        off = run(directory, f"pedestrian-off-{backend}", backend=backend,
+                  overrides=("--sim-time-limit=45s", fake_gui))
+        samples = pedestrian_samples(on)
+        require(len(samples) == 430, f"{backend}: expected 430 crossing samples")
+        compare_pedestrian_samples(samples, reference, backend)
+        if first_samples is not None:
+            compare_pedestrian_samples(samples, first_samples, "embedded against TraCI")
+        first_samples = samples
+        require(person_events(on) == [
+            (first, "traffic", "person", "departed", "walker"), (last, "traffic", "person", "arrived", "walker"),
+        ], f"{backend}: unexpected crossing person trip events")
+        require(not pedestrian_samples(off) and not person_events(off), f"{backend}: observation disabled but person data present")
+        require([record for record in pedestrian_crossing_traffic(on) if record[2] != "person"] ==
+                pedestrian_crossing_traffic(off), f"{backend}: observation changed vehicle or signal records")
+
+        stages = run(directory, f"pedestrian-stages-{backend}", backend=backend, overrides=(
+            "--sim-time-limit=2.3s", observe, f'--*.sumoManager.sumoConfiguration={json.dumps(str(config_path))}',
+        ))
+        stage_samples = pedestrian_samples(stages)
+        require(stage_samples and all(person == "waiter" for _, person in stage_samples),
+                f"{backend}: a person waiting to board supplied a pose")
+        require(all((Decimal(tick) / 10, "waiter") in stage_samples and
+                    stage_samples[Decimal(tick) / 10, "waiter"][-1] == 0 for tick in range(11, 21)),
+                f"{backend}: the on-foot stop did not supply stationary samples")
+        require(stage_samples.get((Decimal("2.2"), "waiter"), ("", 0, 0, 0, 0))[-1] > 0,
+                f"{backend}: missing moving sample after the on-foot stop")
+        require(person_events(stages) == [
+            (first, "traffic", "person", "departed", "rider"), (first, "traffic", "person", "departed", "waiter"),
+        ], f"{backend}: missing stop or waiting-to-board departure")
+
+        print(f"{backend}: 430 pedestrian samples matched SUMO and trip events matched")
+
 
 
 def check_signal_advisory(run, root, output):
@@ -348,7 +445,8 @@ def main():
         check_passive_detector(run, root, output)
         check_lights(run, root, output)
         check_pedestrian_lights(run, output)
-    except (ValueError, subprocess.TimeoutExpired) as error:
+        check_pedestrian_crossing(run, root, output)
+    except (ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
 
 
