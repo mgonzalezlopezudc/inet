@@ -15,8 +15,26 @@ position timestamp against the later local update timestamp.
 
 The farther report expires one second after reception. The position
 entry is still present. The middle station sends another SHB at 1.25 s
-and the first station publishes 178/255 on a subsequent trigger. The
-deterministic arithmetic check covers high and low means, equality,
+and the first station publishes 178/255 on a subsequent trigger.
+
+The sequence for run 0 shows how the last station's report reaches the first station through the middle station's one-hop estimate. The times on the arrows are SHB submission times. [GeoNetworkingDccNet.test](GeoNetworkingDccNet.test)
+
+```mermaid
+sequenceDiagram
+    participant F as First station at 0 m
+    participant M as Middle station at 60 m
+    participant L as Last station at 120 m
+    F->>M: 110 ms SHB, local 153
+    L->>M: 130 ms SHB, local 229
+    Note over M: Select 229 as one-hop estimate
+    M->>F: 240 ms SHB, local 178 and one-hop 229
+    Note over F: Next verified global ratio is 229/255
+    Note over M: At 1.140 s, last report gone and location retained
+    M->>F: 1.250 s SHB after peer reports expire
+    Note over F: Next verified global ratio is 178/255
+```
+
+The deterministic arithmetic check covers high and low means, equality,
 one sample, and an empty set. A second run sends twice with local
 admission before the first valid global result. The 0.90 global result
 defers the next packet. After a decrease in the local input, the global

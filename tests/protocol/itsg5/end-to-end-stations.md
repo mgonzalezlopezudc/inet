@@ -12,6 +12,24 @@ traffic class and TID in the outgoing frames.
 | Vehicle CAM to the final receiver | 2 | AC_BE | 3 |
 | Roadside DENM and both relay hops | 0 | AC_VO | 7 |
 
+The diagram shows the packet route in [ItsG5EndToEnd.test](ItsG5EndToEnd.test). The vehicle and final receiver are inside the destination circle. On each DENM hop the fixture checks priority at the sending queue and on the frame itself.
+
+```mermaid
+sequenceDiagram
+    participant S as Roadside unit at 0 m
+    participant R as Relay at 60 m
+    participant V as Vehicle at 120 m
+    participant D as Receiver at 180 m
+    Note over S: 500 ms, submit DENM
+    S->>R: DENM unicast, TID 7
+    R->>V: DENM unicast, TID 7
+    V-->>D: DENM broadcast, TID 7
+    Note over D: Accept DENM
+    V-->>D: CAM single-hop broadcast, TID 3
+    Note over D: Accept CAM
+    Note over D: 1.500 s, DENM expires
+```
+
 | Test configuration | Profile at originators and relays | Format | Final receiver |
 |---|---:|---|---:|
 | Profile 1 | 1 | Legacy OFDM with LLC/SNAP | 1 |

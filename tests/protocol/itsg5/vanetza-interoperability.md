@@ -27,6 +27,19 @@ does not determine INET's Release 2 relay rules or congestion
 calculation. Those behaviors are exercised by the GeoBroadcast and
 DCC_NET suites. [Codec evaluation and ETSI schema hashes](vanetza/codec-experiment.md)
 
+Both invocations run the same INET fixture. The external driver checks that the Vanetza outputs match the checked-in fixtures, then points the test at the exchange directory so INET also writes its outgoing PDUs there. [INET fixture](VanetzaInteroperability.test), [external driver](vanetza/run_interop.py)
+
+```mermaid
+flowchart TB
+    suite[Regular protocol suite] --> stored[Read checked-in peer fixtures]
+    driver[External driver] --> emit[Generate fresh fixtures with Vanetza]
+    emit --> match[Compare with checked-in fixtures]
+    stored --> inet[INET fixture checks incoming delivery]
+    match -->|Use exchange directory| inet
+    inet -->|External run| output[Write outgoing INET PDUs]
+    output --> peer[Vanetza checks delivery and decoded fields]
+```
+
 The external build used GCC 15.2.0, CMake 4.5.1, Boost 1.90.0, and
 `asn1tools` 0.169.0. Use the INET debug library and a compatible
 `opp_run_protocol_tests` on the path. Set `peer`, `build`, and

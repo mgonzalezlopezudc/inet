@@ -23,3 +23,20 @@ the matching socket identity and unchanged BTP port indication. A packet
 for port 2800 must be dropped without a callback. The socket uses the
 configured port-to-gate binding. Closing the first socket before its queued
 send reaches BTP drops that send. Rebinding it permits a later exchange.
+
+In [the close and rebind case](BtpDemultiplexing.test), the close call takes effect during the same event that queues the 40 ms send. BTP processes the queued packet afterward.
+
+```mermaid
+sequenceDiagram
+    participant S as Socket on port 2001
+    participant B as BTP
+    participant P as Scripted network peer
+    S->>B: 40 ms, queue send requesting BTP-A
+    S->>B: Close binding before BTP handles send
+    Note over B: Drop queued send
+    S->>B: 50 ms, bind port 2001 again
+    S->>B: 60 ms, send BTP-A to port 2001
+    B->>P: Submit BTP-A PDU
+    P-->>B: Echo PDU
+    B-->>S: Deliver with current socket ID
+```

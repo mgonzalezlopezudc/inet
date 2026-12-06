@@ -4,6 +4,14 @@
 
 `asn1tools` 0.169.0 encoded a roadside-unit CAM and a stationary-vehicle DENM directly from the pinned ETSI schemas. The DENM includes one approaching path and uses a nonzero ITS epoch. Vanetza at `12eb84d6fac022d1b5d942bad08707a0c9a1291a` decoded the station and action identifiers and the positions, then reproduced both UPER byte strings. The same peer serialized the CAM in a BTP-B single-hop broadcast with destination port 2001 and destination-port information `0x1234`. Its Basic Header uses GeoNetworking version 1. [Vanetza revision](https://github.com/riebl/vanetza/tree/12eb84d6fac022d1b5d942bad08707a0c9a1291a)
 
+```mermaid
+flowchart TB
+    asn[ETSI ASN.1 schemas and message values] -->|asn1tools| raw[Reference CAM and DENM UPER bytes]
+    raw --> peer[Vanetza decodes both messages]
+    peer --> verify[Check decoded fields and re-encoded bytes]
+    verify -->|Use CAM bytes as BTP-B payload| shb[Serialized GeoNetworking SHB]
+```
+
 | ETSI schema | SHA-256 |
 | --- | --- |
 | CAM V2.3.1 | `4abce4126042b6f702c1f80ff1dfe9f9cc1248950c9f505d68f8b79dac418800` |

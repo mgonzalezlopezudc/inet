@@ -32,6 +32,23 @@ entry that would suppress this active message. Runs 0 and 1 cover cancellation
 after the receiver has learned the action. All runs use seed set 0.
 [ETSI TS 103 831 V2.3.1 §8.4.2](https://www.etsi.org/deliver/etsi_ts/103800_103899/103831/02.03.01_60/ts_103831v020301p.pdf#page=53)
 
+The diagram follows one action ID at the receiving DENM service. An unseen cancellation leaves the entry absent, so the subsequent active message in run 3 can create it. A known cancellation changes the existing entry, which then rejects a replay of the active message. [DenmDissemination.test](DenmDissemination.test)
+
+```mermaid
+stateDiagram-v2
+    direction TB
+    state "No entry" as Absent
+    state "Active action" as Active
+    state "Cancelled action" as Cancelled
+    [*] --> Absent
+    Absent --> Absent: Unseen cancellation ignored
+    Absent --> Active: Accept active message
+    Active --> Cancelled: Accept cancellation
+    Cancelled --> Cancelled: Older active replay ignored
+    Active --> Absent: Active entry expires
+    Cancelled --> Absent: Cancelled entry expires
+```
+
 Run 4 receives an active DENM and then a cancellation carrying the same
 detection and reference timestamps. The receiver accepts the state change
 and ignores an identical cancellation repeat. Run 5 updates an action at
