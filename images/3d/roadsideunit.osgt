@@ -1,0 +1,134 @@
+#Ascii Scene
+#Version 161
+#Generator OpenSceneGraph 3.6.5
+
+osg::Geode {
+  UniqueID 1
+  Name "Roadside unit"
+  Drawables 10 {
+    osg::ShapeDrawable {
+      UniqueID 2
+      Name "Concrete base"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 3
+          Center 0 0 -1.93
+          HalfLengths 0.32 0.32 0.07
+        }
+      }
+      Color 0.54 0.55 0.53 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 4
+      Name "Mast"
+      Shape TRUE {
+        osg::Cylinder {
+          UniqueID 5
+          Center 0 0 -1.12
+          Radius 0.075
+          Height 1.56
+        }
+      }
+      Color 0.67 0.70 0.71 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 6
+      Name "Mast collar"
+      Shape TRUE {
+        osg::Cylinder {
+          UniqueID 7
+          Center 0 0 -1.77
+          Radius 0.11
+          Height 0.18
+        }
+      }
+      Color 0.26 0.28 0.30 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 8
+      Name "Mounting bracket"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 9
+          Center 0 0 -0.45
+          HalfLengths 0.13 0.16 0.11
+        }
+      }
+      Color 0.30 0.32 0.33 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 10
+      Name "Weatherproof radio enclosure"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 11
+          Center 0.07 0 -0.27
+          HalfLengths 0.18 0.30 0.27
+        }
+      }
+      Color 0.80 0.82 0.79 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 12
+      Name "Front panel"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 13
+          Center 0.255 0 -0.27
+          HalfLengths 0.022 0.265 0.216
+        }
+      }
+      Color 0.20 0.25 0.26 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 14
+      Name "Status indicator"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 15
+          Center 0.279 0.13 -0.16
+          HalfLengths 0.006 0.052 0.022
+        }
+      }
+      Color 0.25 0.87 0.62 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 16
+      Name "Antenna mount"
+      Shape TRUE {
+        osg::Box {
+          UniqueID 17
+          Center 0.07 0 0.015
+          HalfLengths 0.11 0.23 0.028
+        }
+      }
+      Color 0.31 0.35 0.36 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 18
+      Name "Left antenna"
+      Shape TRUE {
+        osg::Cylinder {
+          UniqueID 19
+          Center 0.07 0.18 0.23
+          Radius 0.032
+          Height 0.40
+        }
+      }
+      Color 0.17 0.19 0.20 1
+    }
+    osg::ShapeDrawable {
+      UniqueID 20
+      Name "Right antenna"
+      Shape TRUE {
+        osg::Cylinder {
+          UniqueID 21
+          Center 0.07 -0.18 0.23
+          Radius 0.032
+          Height 0.40
+        }
+      }
+      Color 0.17 0.19 0.20 1
+    }
+  }
+}

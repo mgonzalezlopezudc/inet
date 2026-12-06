@@ -1,0 +1,182 @@
+%description:
+Check sampled transforms and lifetime for a car and a pedestrian sharing an ID.
+In the equipped case check the actual OSG network-node models at the same poses.
+
+%file: TrafficProbe.cc
+#include <osg/Geode>
+#include <osg/Group>
+#include <osg/PositionAttitudeTransform>
+#include <omnetpp/osgutil.h>
+
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/visualizer/osg/scene/NetworkNodeOsgVisualizer.h"
+
+using namespace inet;
+using namespace inet::visualizer;
+
+namespace SumoTrafficOsgVisualization {
+
+class TrafficSession : public SumoSession
+{
+    int step = 0;
+
+  public:
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { ASSERT(false); }
+    std::string getTrafficLightState(const std::string&) override { return {}; }
+    SumoObservation advance(bool) override {
+        SumoObservation result{};
+        result.time = ++step / 10.0;
+        if (step < 5)
+            result.vehicles.emplace("shared", SumoVehicleState{{5, 6, 0}, step == 1 ? 90.0 : 0.0, 0, 0});
+        else
+            result.arrived = {"shared"};
+        return result;
+    }
+    SumoPedestrianObservation readPedestrianObservation() override {
+        SumoPedestrianObservation result;
+        if (step == 1 || step == 2 || step == 4)
+            result.samples.emplace("shared", SumoPedestrianState{{10, 11, 0}, 90, 0, "walk"});
+        return result;
+    }
+};
+
+class TrafficSceneManager : public SumoScenarioManager
+{
+    std::unique_ptr<SumoSession> createSession() const override { return std::make_unique<TrafficSession>(); }
+};
+
+Define_Module(TrafficSceneManager);
+
+class TrafficProbe : public cSimpleModule
+{
+  public:
+    TrafficProbe() : cSimpleModule(64 * 1024) {}
+
+  protected:
+    void activity() override {
+        auto parent = getParentModule();
+        bool equipped = parent->par("equipped");
+        auto canvas = parent->getOsgCanvas();
+        ::osg::ref_ptr<::osg::Group> root = check_and_cast<::osg::Group *>(canvas->getScene());
+        auto scene = check_and_cast<::osg::Group *>(root->getChild(0));
+        ::osg::Group *traffic = nullptr;
+        for (unsigned int i = 0; i < scene->getNumChildren(); ++i)
+            if (scene->getChild(i)->getName() == "sumoTraffic")
+                traffic = check_and_cast<::osg::Group *>(scene->getChild(i));
+        ASSERT(traffic && traffic->getNumChildren() == 2);
+        auto vehicles = check_and_cast<::osg::Group *>(traffic->getChild(0));
+        auto people = check_and_cast<::osg::Group *>(traffic->getChild(1));
+        auto nodeVisualizer = dynamic_cast<NetworkNodeOsgVisualizer *>(parent->getSubmodule("networkNodeVisualizer"));
+        ::osg::ref_ptr<::osg::Node> firstPerson;
+        for (int step = 1; step <= 5; ++step) {
+            wait(SimTime(100, SIMTIME_MS));
+            bool carPresent = step < 5;
+            bool personPresent = step == 1 || step == 2 || step == 4;
+            ASSERT(vehicles->getNumChildren() == (!equipped && carPresent ? 1U : 0U));
+            ASSERT(people->getNumChildren() == (!equipped && personPresent ? 1U : 0U));
+            ::osg::PositionAttitudeTransform *car = nullptr;
+            ::osg::PositionAttitudeTransform *person = nullptr;
+            if (equipped) {
+                auto carHost = parent->getSubmodule("vehicle", 0);
+                auto personHost = parent->getSubmodule("pedestrian", step < 4 ? 0 : 1);
+                ASSERT((carHost != nullptr) == carPresent && (personHost != nullptr) == personPresent);
+                ASSERT(scene->getNumChildren() == 1U + carPresent + personPresent);
+                if (carHost)
+                    car = nodeVisualizer->findNetworkNodeVisualization(carHost);
+                if (personHost)
+                    person = nodeVisualizer->findNetworkNodeVisualization(personHost);
+                if (carPresent)
+                    ASSERT(car && dynamic_cast<cObjectOsgNode *>(car->getChild(0)));
+                if (personPresent)
+                    ASSERT(person && dynamic_cast<cObjectOsgNode *>(person->getChild(0)));
+            }
+            else {
+                if (carPresent)
+                    car = check_and_cast<::osg::PositionAttitudeTransform *>(vehicles->getChild(0));
+                if (personPresent)
+                    person = check_and_cast<::osg::PositionAttitudeTransform *>(people->getChild(0));
+            }
+            if (carPresent) {
+                ASSERT(car->getPosition() == ::osg::Vec3d(5, 6, 0));
+                auto forward = car->getAttitude() * ::osg::Vec3d(1, 0, 0);
+                ASSERT((forward - (step == 1 ? ::osg::Vec3d(1, 0, 0) : ::osg::Vec3d(0, 1, 0))).length() < 1e-8);
+                if (!equipped)
+                    ASSERT(car->getChild(0)->asGeode()->getBoundingBox().xMax() <= 0);
+            }
+            if (personPresent) {
+                ASSERT(person->getPosition() == ::osg::Vec3d(10, 11, 0));
+                if (step == 1)
+                    firstPerson = person;
+                else if (step == 2)
+                    ASSERT(person == firstPerson.get());
+                else
+                    ASSERT(person != firstPerson.get());
+            }
+        }
+        canvas->setScene(nullptr);
+        EV << "SUMO 3D traffic checks passed" << endl;
+        endSimulation();
+    }
+};
+
+Define_Module(TrafficProbe);
+
+} // namespace SumoTrafficOsgVisualization
+
+%file: TrafficScene.ned
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.node.sumo.SumoNodeManager;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+import inet.showcases.mobility.sumo.crossing.SumoPedestrianHost;
+import inet.showcases.mobility.sumo.dynamic.SumoAdhocHost;
+import inet.visualizer.osg.scene.NetworkNodeOsgVisualizer;
+import inet.visualizer.osg.sumo.traffic.SumoTrafficOsgVisualizer;
+
+simple TrafficSceneManager extends SumoScenarioManager
+{
+    sumoConfiguration = "";
+    observePedestrians = true;
+    @class(TrafficSceneManager);
+}
+
+simple TrafficProbe
+{
+}
+
+network TrafficScene
+{
+    parameters:
+        bool equipped;
+    submodules:
+        sumoManager: TrafficSceneManager;
+        nodeManager: SumoNodeManager if equipped {
+            hostType = "inet.showcases.mobility.sumo.dynamic.SumoAdhocHost";
+            pedestrianHostType = "inet.showcases.mobility.sumo.crossing.SumoPedestrianHost";
+        }
+        radioMedium: Ieee80211ScalarRadioMedium if equipped;
+        networkNodeVisualizer: NetworkNodeOsgVisualizer if equipped;
+        trafficVisualizer: SumoTrafficOsgVisualizer {
+            displayPedestrianMarkers = true;
+        }
+        probe: TrafficProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TrafficScene
+cmdenv-fake-gui = true
+image-path = ../../../../../images
+*.equipped = ${false,true}
+*.networkNodeVisualizer.displayModuleName = false
+*.vehicle[*].osgModel = "3d/car.ive"
+*.pedestrian[*].osgModel = "3d/wooden_doll.ive"
+
+%file: makefrag
+LIBS += $(OSG_LIBS)
+
+%extraargs: -r 0..1
+
+%contains: stdout
+SUMO 3D traffic checks passed

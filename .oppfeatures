@@ -1632,6 +1632,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "SumoOsgShowcases"
+        name = "3D SUMO visualizers and showcases"
+        description = "Display live SUMO traffic and signals in the Qtenv 3D scene."
+        initiallyEnabled = "false"
+        requires = "SumoShowcases VisualizationOsg"
+        recommended = ""
+        labels = "mobility information"
+        nedPackages = "inet.visualizer.osg.sumo.traffic inet.showcases.mobility.sumo.osg"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "TcpCommon"
         name = "TCP Common"
         description = "The common part of TCP implementations."

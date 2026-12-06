@@ -133,7 +133,7 @@ jobs:
           (cd tests/misc/sumo && timeout 120s opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
             -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility|DynamicPedestrian)\.test')
           (cd tests/misc/sumo && timeout 120s opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-            -f 'SumoRoadOsgVisualization\.test')
+            -f 'Sumo(Road|Traffic)OsgVisualization\.test')
           python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
           cd showcases/mobility/sumo/basic
           sumo -c cars.sumocfg --seed 42 --end 21 --no-step-log true --fcd-output "$RUNNER_TEMP/sumo-fcd.xml"
@@ -144,7 +144,7 @@ jobs:
             '--**.cmdenv-log-level=detail' '--*.sumoManager.backend="embedded"'
           python3 "$INET_ROOT/tests/misc/sumo/check-showcase.py" "$RUNNER_TEMP/sumo-fcd.xml" \
             "$RUNNER_TEMP/sumo.elog" "$RUNNER_TEMP/sumo-embedded.elog"
-          python3 "$INET_ROOT/tests/misc/sumo/check-followup-showcases.py" "$RUNNER_TEMP/sumo-followups"
+          python3 "$INET_ROOT/tests/misc/sumo/check-followup-showcases.py" "$RUNNER_TEMP/sumo-followups" --with-osg
       - uses: actions/cache/save@v5
         if: github.ref == 'refs/heads/master'
         with:

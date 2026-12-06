@@ -452,9 +452,31 @@ def check_pedestrian_lights(run, output):
     print("The selected pedestrian crossing was displayed and its signal index was validated")
 
 
+def check_3d_crossing(run):
+    def host_lifecycle(trace):
+        return [record[:6] for record in trace
+                if record[1:5] in {("traffic", "person", "created", "host"), ("traffic", "person", "removed", "host")}]
+
+    def beacon(trace):
+        return [record for record in trace if record[-1] == "pedestrian-beacon-0"]
+
+    fake_gui = ("--cmdenv-fake-gui=true",)
+    for backend in ("traci", "embedded"):
+        for config in ("PedestrianMarkers", "PedestrianBeacon"):
+            base = run("mobility/sumo/crossing", f"2d-{config}-{backend}", config, backend, fake_gui)
+            osg = run("mobility/sumo/osg/crossing", f"3d-{config}-{backend}", config + "3D", backend, fake_gui)
+            require(pedestrian_crossing_traffic(osg) == pedestrian_crossing_traffic(base),
+                    f"{backend}/{config}: 3D visualization changed the traffic trace")
+            require(host_lifecycle(osg) == host_lifecycle(base),
+                    f"{backend}/{config}: 3D visualization changed the pedestrian host lifetime")
+            require(beacon(osg) == beacon(base), f"{backend}/{config}: 3D visualization changed the beacon trace")
+        print(f"{backend}: the 2D and 3D crossing traces match for traffic, host lifecycle, and the beacon")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--with-osg", action="store_true", help="compare the 2D and 3D crossing configurations")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
     output = args.output.resolve()
@@ -473,6 +495,8 @@ def main():
         check_lights(run, root, output)
         check_pedestrian_lights(run, output)
         check_pedestrian_crossing(run, root, output)
+        if args.with_osg:
+            check_3d_crossing(run)
     except (ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
 

@@ -23,6 +23,13 @@ and none in the channel 6 control. All three configurations preserve the
 same SUMO records. Use Qtenv to inspect the marker and its replacement
 by the host. [Crossing configurations](../../../showcases/mobility/sumo/crossing/omnetpp.ini)
 
+With `--with-osg`, the checker compares `PedestrianMarkers3D` and
+`PedestrianBeacon3D` with their 2D counterparts for each backend. Both members
+of each pair use Cmdenv fake GUI. Compare the ordered traffic records, host
+creation and removal by SUMO ID and time, and the beacon transmit and receive
+records. The focused OSG tests inspect the resulting scene. Qtenv supplies
+the camera, visibility, and picking checks. [3D configuration](../../../showcases/mobility/sumo/osg/crossing/omnetpp.ini)
+
 ## Sampled radio positions
 
 The script moves the first broadcast in the basic showcase to 200 ms, the
