@@ -16,6 +16,7 @@
 namespace inet {
 
 class SumoMobility;
+class SumoPedestrianMobility;
 
 class INET_API SumoScenarioManager : public SimpleModule
 {
@@ -65,6 +66,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     std::unique_ptr<SumoSession> session;
     Snapshot snapshot;
     std::map<std::string, SumoMobility *> mobilityBindings;
+    std::map<std::string, SumoPedestrianMobility *> pedestrianMobilityBindings;
     std::deque<TrafficRequest> trafficRequests;
     std::vector<std::string> trafficLightIds;
     std::vector<std::string> laneAreaDetectorIds;
@@ -92,6 +94,8 @@ class INET_API SumoScenarioManager : public SimpleModule
     virtual ~SumoScenarioManager() override;
     void bindMobility(const std::string& vehicleId, SumoMobility& mobility);
     void unbindMobility(const std::string& vehicleId, const SumoMobility& mobility);
+    void bindPedestrianMobility(const std::string& personId, SumoPedestrianMobility& mobility);
+    void unbindPedestrianMobility(const std::string& personId, const SumoPedestrianMobility& mobility);
     void requestVehicleTypes();
     const SumoVehicleState *findBoundVehicle(const SumoMobility& mobility) const;
     void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
@@ -99,6 +103,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     void requestTrafficLightPhase(const std::string& id, const std::string& expectedProgram, int expectedPhase, int phaseIndex);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     bool isPedestrianObservationEnabled() const { return par("observePedestrians").boolValue(); }
+    bool isPedestrianBound(const std::string& personId) const { return pedestrianMobilityBindings.count(personId) != 0; }
     bool isTrafficLightRequested(const std::string& trafficLightId) const;
     const Snapshot& getSnapshot() const { return snapshot; }
 };

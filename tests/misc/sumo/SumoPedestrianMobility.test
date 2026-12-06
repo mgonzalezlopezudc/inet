@@ -1,0 +1,206 @@
+%description:
+Bind an antenna to a predefined pedestrian. Check Cartesian pose conversion,
+sample-and-hold, independent ID domains, and atomic updates with a vehicle.
+
+%file: TestPedestrianMobility.cc
+#include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoPedestrianMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/physicallayer/wireless/common/antenna/IsotropicAntenna.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+namespace SumoPedestrianMobility {
+
+class ScriptedSession : public SumoSession
+{
+    int step = 0;
+    std::string testCase;
+
+  public:
+    explicit ScriptedSession(std::string testCase) : testCase(std::move(testCase)) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { ASSERT(false); }
+    std::string getTrafficLightState(const std::string&) override { return {}; }
+    SumoObservation advance(bool) override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        observation.vehicles.emplace("shared", SumoVehicleState{{double(step), 0, 0}, 90, 1, 0});
+        return observation;
+    }
+    SumoPedestrianObservation readPedestrianObservation() override {
+        SumoPedestrianObservation observation;
+        if (step == 1)
+            observation.samples.emplace("shared", SumoPedestrianState{{10, 20, 0}, 90, 2, "sidewalk"});
+        if (step == 2) {
+            double x = testCase == "bounds" ? 100 : 11;
+            double speed = testCase == "speed" ? 10 : 1;
+            observation.samples.emplace("shared", SumoPedestrianState{{x, 21, 0}, 0, speed, "sidewalk"});
+        }
+        return observation;
+    }
+};
+
+class MobilityManager : public SumoScenarioManager
+{
+    bool rejected = false;
+
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<ScriptedSession>(par("testCase").stdstringValue());
+    }
+    void handleMessage(cMessage *message) override {
+        try {
+            SumoScenarioManager::handleMessage(message);
+        }
+        catch (const cRuntimeError& error) {
+            auto testCase = par("testCase").stdstringValue();
+            ASSERT(testCase == "bounds" || testCase == "speed");
+            auto expected = testCase == "bounds" ? "position (100, 21, 0) m is outside" : "speed 10 m/s exceeds";
+            ASSERT(std::string(error.what()).find(std::string("SUMO person 'shared' ") + expected) != std::string::npos);
+            ASSERT(simTime() == 0.2 && getSnapshot().time == 0.1);
+            rejected = true;
+        }
+    }
+    void finish() override {
+        ASSERT(rejected == (par("testCase").stdstringValue() != "normal"));
+        SumoScenarioManager::finish();
+    }
+};
+Define_Module(MobilityManager);
+
+class PedestrianMobilityProbe : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    SumoScenarioManager *manager = nullptr;
+    inet::SumoPedestrianMobility *pedestrian = nullptr;
+    SumoMobility *vehicle = nullptr;
+    IsotropicAntenna *antenna = nullptr;
+    int changes = 0;
+
+    void initialize() override {
+        auto parent = getParentModule();
+        manager = check_and_cast<SumoScenarioManager *>(parent->getSubmodule("manager"));
+        pedestrian = check_and_cast<inet::SumoPedestrianMobility *>(parent->getSubmodule("pedestrian"));
+        vehicle = check_and_cast<SumoMobility *>(parent->getSubmodule("vehicle"));
+        antenna = check_and_cast<IsotropicAntenna *>(parent->getSubmodule("antenna"));
+        parent->subscribe(IMobility::mobilityStateChangedSignal, this);
+        for (int time : {0, 100, 200, 300})
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("probe"));
+    }
+    void checkPose(const Coord& position, const Coord& forward, const Coord& velocity) {
+        ASSERT(antenna->getMobility() == pedestrian);
+        ASSERT(pedestrian->getCurrentPosition() == position);
+        ASSERT((pedestrian->getCurrentAngularPosition().rotate(Coord::X_AXIS) - forward).length() < 1e-12);
+        ASSERT((pedestrian->getCurrentVelocity() - velocity).length() < 1e-12);
+        ASSERT(pedestrian->getCurrentAcceleration() == Coord::ZERO && !pedestrian->isPositionContinuous());
+        ASSERT(Quaternion(pedestrian->getCurrentAngularVelocity()) == Quaternion::IDENTITY);
+        ASSERT(Quaternion(pedestrian->getCurrentAngularAcceleration()) == Quaternion::IDENTITY);
+    }
+    void receiveSignal(cComponent *source, simsignal_t, cObject *, cObject *) override {
+        if (simTime() == 0)
+            return;
+        ASSERT(manager->getSnapshot().time == simTime());
+        if (simTime() <= 0.2) {
+            ASSERT(source == (changes % 2 == 0 ? static_cast<cComponent *>(vehicle) : pedestrian));
+            ASSERT(vehicle->getCurrentPosition() == Coord(simTime() == 0.1 ? 1 : 2, 0, 0));
+            bool east = simTime() == 0.1;
+            checkPose(east ? Coord(10, 20, 0) : Coord(11, 21, 0), east ? Coord::X_AXIS : Coord::Y_AXIS,
+                east ? Coord(2, 0, 0) : Coord::Y_AXIS);
+        }
+        ++changes;
+    }
+    void requireRejected(SumoScenarioManager *target, const char *id, const char *expected) {
+        try {
+            target->bindPedestrianMobility(id, *pedestrian);
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(std::string(error.what()).find(expected) != std::string::npos);
+            return;
+        }
+        throw cRuntimeError("Expected binding to be rejected: %s", expected);
+    }
+    void handleMessage(cMessage *message) override {
+        if (simTime() == 0) {
+            checkPose(Coord(3, 5, 1), Coord::Y_AXIS, Coord::ZERO);
+            ASSERT(manager->isVehicleBound("shared") && manager->isPedestrianBound("shared"));
+            requireRejected(manager, "", "personId must not be empty");
+            requireRejected(manager, "shared", "Duplicate SUMO mobility binding for person 'shared'");
+            requireRejected(check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("disabled")),
+                "shared", "requires observePedestrians");
+        }
+        else if (par("testCase").stdstringValue() != "normal" || simTime() == 0.1) {
+            ASSERT(manager->getSnapshot().time == 0.1 && vehicle->getCurrentPosition().x == 1);
+            checkPose(Coord(10, 20, 0), Coord::X_AXIS, Coord(2, 0, 0));
+        }
+        else if (simTime() == 0.3)
+            checkPose(Coord(11, 21, 0), Coord::Y_AXIS, Coord::ZERO);
+        delete message;
+    }
+    void finish() override {
+        ASSERT(changes == (par("testCase").stdstringValue() == "normal" ? 6 : 2));
+        getParentModule()->unsubscribe(IMobility::mobilityStateChangedSignal, this);
+        EV << "SUMO pedestrian mobility checks passed" << endl;
+    }
+};
+Define_Module(PedestrianMobilityProbe);
+
+} // namespace SumoPedestrianMobility
+
+%file: PedestrianMobilityNetwork.ned
+import inet.mobility.sumo.SumoMobility;
+import inet.mobility.sumo.SumoPedestrianMobility;
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.physicallayer.wireless.common.antenna.IsotropicAntenna;
+
+simple MobilityManager extends SumoScenarioManager
+{
+    string testCase;
+    sumoConfiguration = "";
+    @class(MobilityManager);
+}
+
+simple PedestrianMobilityProbe
+{
+    string testCase;
+}
+
+network PedestrianMobilityNetwork
+{
+    submodules:
+        pedestrian: SumoPedestrianMobility;
+        vehicle: SumoMobility;
+        manager: MobilityManager;
+        disabled: MobilityManager {
+            testCase = "normal";
+        }
+        antenna: IsotropicAntenna;
+        probe: PedestrianMobilityProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = PedestrianMobilityNetwork
+sim-time-limit = 300ms
+**.testCase = ${"normal","bounds","speed"}
+*.manager.observePedestrians = true
+*.pedestrian.personId = "shared"
+*.pedestrian.initialX = 3m
+*.pedestrian.initialY = 5m
+*.pedestrian.initialZ = 1m
+*.pedestrian.initialHeading = 90deg
+*.pedestrian.constraintAreaMaxX = 30m
+*.pedestrian.maxSpeed = 3mps
+*.vehicle.vehicleId = "shared"
+*.vehicle.initialX = 0m
+*.vehicle.initialY = 0m
+*.vehicle.maxSpeed = 20mps
+**.subjectModule = ""
+**.sumoManagerModule = "^.manager"
+*.antenna.mobilityModule = "^.pedestrian"
+
+%extraargs: -r 0..2
+
+%contains: stdout
+SUMO pedestrian mobility checks passed

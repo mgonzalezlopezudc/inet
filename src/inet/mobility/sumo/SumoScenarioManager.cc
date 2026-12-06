@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoPedestrianMobility.h"
 #include "inet/mobility/sumo/SumoTraCISession.h"
 
 namespace inet {
@@ -198,16 +199,16 @@ void SumoScenarioManager::readOptionalObservations(Snapshot& next)
     }
 }
 
-static void checkMobilityBounds(const std::string& id, const SumoVehicleState& state, const SumoMobility& mobility)
+static void checkMobilityBounds(const char *kind, const std::string& id, const Coord& position, double speed, const IMobility& mobility)
 {
-    if (state.speed > mobility.getMaxSpeed())
-        throw cRuntimeError("SUMO vehicle '%s' speed %g m/s exceeds its mobility bound of %g m/s",
-            id.c_str(), state.speed, mobility.getMaxSpeed());
+    if (speed > mobility.getMaxSpeed())
+        throw cRuntimeError("SUMO %s '%s' speed %g m/s exceeds its mobility bound of %g m/s",
+            kind, id.c_str(), speed, mobility.getMaxSpeed());
     const auto& minimum = mobility.getConstraintAreaMin();
     const auto& maximum = mobility.getConstraintAreaMax();
-    if (!state.position.isInBoundary(minimum, maximum))
-        throw cRuntimeError("SUMO vehicle '%s' position (%g, %g, %g) m is outside its mobility bounds "
-            "(%g, %g, %g) to (%g, %g, %g) m", id.c_str(), state.position.x, state.position.y, state.position.z,
+    if (!position.isInBoundary(minimum, maximum))
+        throw cRuntimeError("SUMO %s '%s' position (%g, %g, %g) m is outside its mobility bounds "
+            "(%g, %g, %g) to (%g, %g, %g) m", kind, id.c_str(), position.x, position.y, position.z,
             minimum.x, minimum.y, minimum.z, maximum.x, maximum.y, maximum.z);
 }
 
@@ -216,7 +217,12 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
     for (const auto& [id, mobility] : mobilityBindings) {
         auto vehicle = next.vehicles.find(id);
         if (vehicle != next.vehicles.end())
-            checkMobilityBounds(id, vehicle->second, *mobility);
+            checkMobilityBounds("vehicle", id, vehicle->second.position, vehicle->second.speed, *mobility);
+    }
+    for (const auto& [id, mobility] : pedestrianMobilityBindings) {
+        auto pedestrian = next.pedestrians.samples.find(id);
+        if (pedestrian != next.pedestrians.samples.end())
+            checkMobilityBounds("person", id, pedestrian->second.position, pedestrian->second.speed, *mobility);
     }
     snapshot = std::move(next);
     std::vector<SumoMobility *> changed;
@@ -225,7 +231,15 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
         if (mobility->updateFromSnapshot(vehicle == snapshot.vehicles.end() ? nullptr : &vehicle->second))
             changed.push_back(mobility);
     }
+    std::vector<SumoPedestrianMobility *> changedPedestrians;
+    for (const auto& [id, mobility] : pedestrianMobilityBindings) {
+        auto pedestrian = snapshot.pedestrians.samples.find(id);
+        if (mobility->updateFromSnapshot(pedestrian == snapshot.pedestrians.samples.end() ? nullptr : &pedestrian->second))
+            changedPedestrians.push_back(mobility);
+    }
     for (auto mobility : changed)
+        mobility->emitMobilityStateChangedSignal();
+    for (auto mobility : changedPedestrians)
         mobility->emitMobilityStateChangedSignal();
 
     EV_DETAIL << "SUMO step " << snapshot.time << endl;
@@ -276,7 +290,7 @@ void SumoScenarioManager::bindMobility(const std::string& vehicleId, SumoMobilit
         throw cRuntimeError("SUMO mobility vehicleId must not be empty");
     auto sample = snapshot.vehicles.find(vehicleId);
     if (sample != snapshot.vehicles.end())
-        checkMobilityBounds(vehicleId, sample->second, mobility);
+        checkMobilityBounds("vehicle", vehicleId, sample->second.position, sample->second.speed, mobility);
     if (!mobilityBindings.emplace(vehicleId, &mobility).second)
         throw cRuntimeError("Duplicate SUMO mobility binding for vehicle '%s'", vehicleId.c_str());
 }
@@ -286,6 +300,26 @@ void SumoScenarioManager::unbindMobility(const std::string& vehicleId, const Sum
     auto binding = mobilityBindings.find(vehicleId);
     if (binding != mobilityBindings.end() && binding->second == &mobility)
         mobilityBindings.erase(binding);
+}
+
+void SumoScenarioManager::bindPedestrianMobility(const std::string& personId, SumoPedestrianMobility& mobility)
+{
+    if (!isPedestrianObservationEnabled())
+        throw cRuntimeError("SUMO pedestrian mobility requires observePedestrians");
+    if (personId.empty())
+        throw cRuntimeError("SUMO pedestrian mobility personId must not be empty");
+    auto sample = snapshot.pedestrians.samples.find(personId);
+    if (sample != snapshot.pedestrians.samples.end())
+        checkMobilityBounds("person", personId, sample->second.position, sample->second.speed, mobility);
+    if (!pedestrianMobilityBindings.emplace(personId, &mobility).second)
+        throw cRuntimeError("Duplicate SUMO mobility binding for person '%s'", personId.c_str());
+}
+
+void SumoScenarioManager::unbindPedestrianMobility(const std::string& personId, const SumoPedestrianMobility& mobility)
+{
+    auto binding = pedestrianMobilityBindings.find(personId);
+    if (binding != pedestrianMobilityBindings.end() && binding->second == &mobility)
+        pedestrianMobilityBindings.erase(binding);
 }
 
 bool SumoScenarioManager::isTrafficLightRequested(const std::string& trafficLightId) const

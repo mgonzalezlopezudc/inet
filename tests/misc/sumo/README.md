@@ -11,6 +11,7 @@
 | [Mobility](SumoMobility.md) | Antenna pose, motion, and atomic updates across bindings |
 | [Dynamic hosts](SumoDynamicHost.md) | Creation and removal of Wi-Fi hosts during an in-flight packet |
 | [Pedestrian observation](SumoPedestrianObservation.test) | Optional sampling, stage filtering, trip events, and validation before publication |
+| [Pedestrian mobility](SumoPedestrianMobility.test) | Initial and sampled antenna poses, sample gaps, and atomic updates with a vehicle |
 | [Speed control](SumoSpeedControl.md) | Request timing, command ordering, and invalid requests |
 | [Building conversion](test_buildings.md) | Conversion of selected SUMO footprints to INET cuboids |
 | [Basic showcase](check-showcase.md) | Standalone SUMO pose comparison and near/far packet outcomes |
@@ -28,7 +29,7 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
