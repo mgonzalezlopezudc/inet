@@ -77,13 +77,17 @@ Signalized intersection
 
 Two cars approach a four-way junction from perpendicular roads.
 :ned:`SumoTrafficCanvasVisualizer` draws a top-down icon for each car, and
-:ned:`SumoTrafficLightCanvasVisualizer` colors the arrows for the controlled
-road and pedestrian movements. Watch the eastbound car stop around 4.4 s.
+:ned:`SumoTrafficLightCanvasVisualizer` draws three-lamp signals by the road
+approaches and WALK or WAIT indicators by the crosswalks. Watch the
+eastbound car stop around 4.4 s.
 Its light turns green at the 13.1 s INET step, and the car proceeds through
 the intersection.
 
 The SUMO route file also contains a pedestrian named ``walker``.
-``NoSignalOverlay`` hides the signal arrows while the same traffic runs.
+``NoSignalOverlay`` hides the signals while the same traffic runs. Set
+``*.lightVisualizer.displaySignalHeads = false`` to see the individual
+movement arrows. With signal heads enabled, an approach whose turns have
+separate signal indices also uses arrows.
 The network uses SUMO
 `sidewalks, walking areas, and crossings <https://sumo.dlr.de/docs/Simulation/Pedestrians.html>`__.
 

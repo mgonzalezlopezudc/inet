@@ -11,6 +11,7 @@ simple SumoTrafficLightCanvasVisualizer extends VisualizerBase
 {
     parameters:
         bool displaySignals = default(true);
+        bool displaySignalHeads = default(false); // Use compact lights for approaches with a common state
         string sumoManagerModule = default("^.sumoManager");
         xml roadNetwork;
         double zIndex = default(-4);

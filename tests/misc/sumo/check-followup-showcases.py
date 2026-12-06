@@ -387,9 +387,13 @@ def check_passive_detector(run, root, output):
 def check_lights(run, root, output):
     directory = "mobility/sumo/trafficlights"
     traci = run(directory, "lights-traci", overrides=("--cmdenv-fake-gui=true",))
+    arrows = run(directory, "lights-arrows", overrides=(
+        "--cmdenv-fake-gui=true", "--*.lightVisualizer.displaySignalHeads=false",
+    ))
     embedded = run(directory, "lights-embedded", backend="embedded")
     without_signals = run(directory, "lights-off", "NoSignalOverlay")
     require(traci == embedded, "Traffic-light traces differ between SUMO backends")
+    require(traci == arrows, "Switching from signal heads to arrows changed the traffic trace")
     require([record for record in traci if record[2] != "signal"] == without_signals,
             "Traffic-light collection or rendering changed vehicle motion")
     states = [(time, fields[2]) for time, kind, *fields in traci if kind == "traffic" and fields[:2] == ["signal", "crossing"]]

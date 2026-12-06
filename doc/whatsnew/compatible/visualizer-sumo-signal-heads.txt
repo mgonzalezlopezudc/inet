@@ -1,0 +1,3 @@
+SUMO crossings can display compact traffic lights
+
+The displaySignalHeads parameter shows roadside lamps and WALK or WAIT indications. An approach with independently controlled turns uses individual movement arrows. The crossing and traffic-light showcases enable the compact view.
