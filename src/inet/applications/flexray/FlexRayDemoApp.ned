@@ -11,9 +11,9 @@ import inet.linklayer.flexray.contract.IFlexRayHost;
 simple FlexRayDemoApp extends SimpleModule like IFlexRayHost
 {
     parameters:
-        string channels @enum("A", "B", "AB") = default("A");
+        string channels @enum("A", "B", "AB") = default(parent.hasChannelA ? (parent.hasChannelB ? "AB" : "A") : "B");
         string wakeupChannels @enum("", "A", "B", "AB", "BA") = default("");
-        bool initiallyAwake = default(false);
+        bool initiallyAwake = default(parent.initiallyAwake);
         bool coldstarter = default(false);
         double runAt @unit(s);
         int staticSlot = default(0); // Zero disables the periodic static buffer.

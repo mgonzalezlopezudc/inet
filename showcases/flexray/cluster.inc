@@ -9,7 +9,6 @@ seed-set = 0
 *.node[1].clock.oscillator.driftRate = 100ppm
 *.node[0].initiallyAwake = true
 *.node[*].initiallyAwake = false
-*.node[0].host.initiallyAwake = true
 *.node[0].host.wakeupChannels = "A"
 *.node[0].host.coldstarter = true
 *.node[1].host.coldstarter = true
