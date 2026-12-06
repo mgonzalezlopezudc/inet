@@ -60,7 +60,6 @@ class INET_API FlexRayPhy : public OperationalBase
     bool remoteWakeupLatched = false;
     bool monitorCollision = false;
     bool pulseLow = false;
-    bool possibleCas = false;
     int casRxLowMax = 97;
     FlexRayWakeupDetector wakeupDetector;
 

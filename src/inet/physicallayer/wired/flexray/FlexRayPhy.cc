@@ -147,7 +147,6 @@ void FlexRayPhy::clearChannel()
     active = false;
     drivenLow = false;
     pulseLow = false;
-    possibleCas = false;
     monitorCollision = false;
     blindUntil = SIMTIME_ZERO;
 }
@@ -164,10 +163,6 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
         active = false;
         emit(channelIdleSignal, simTime());
         notify(FlexRayPhyEvent::IDLE, simTime());
-        if (possibleCas) {
-            possibleCas = false;
-            notify(FlexRayPhyEvent::CAS, simTime());
-        }
     }
     else if (message == patternTimer)
         reportWakeup();
@@ -253,7 +248,6 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
     wakeupDetector.reset();
     drivenLow = false;
     pulseLow = false;
-    possibleCas = false;
     active = false;
     for (auto& [id, reception] : receptions)
         reception.lost = true;
@@ -457,13 +451,13 @@ void FlexRayPhy::observeWakeup(bool low)
     if (pulseLow == low)
         return;
     pulseLow = low;
-    if (low) {
+    if (low)
         pulseLowClockStart = clock->getClockTime();
-        possibleCas = false;
-    }
     else if (driverEnabled) {
+        // PS10 Figure 3-13 decodes CAS at the end of the low phase, before CHIRP.
         auto duration = clock->getClockTime() - pulseLowClockStart;
-        possibleCas = duration >= ClockTime(2900, SIMTIME_NS) && duration <= ClockTime(100 * casRxLowMax, SIMTIME_NS);
+        if (duration >= ClockTime(2900, SIMTIME_NS) && duration <= ClockTime(100 * casRxLowMax, SIMTIME_NS))
+            notify(FlexRayPhyEvent::CAS, simTime());
     }
     if (patternTimer->isScheduled() && patternTimer->getArrivalTime() == simTime())
         reportWakeup();
