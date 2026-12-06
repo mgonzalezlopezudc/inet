@@ -4,6 +4,9 @@
 
 #include "inet/applications/its/SpatemService.h"
 
+#include "inet/applications/its/ItsInfrastructureProtocol.h"
+#include "inet/common/ProtocolTag_m.h"
+
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/geonetworking/GeoNetworking.h"
@@ -48,6 +51,7 @@ bool SpatemService::publish(its::Spatem message)
     if (encoded.size() + BtpSocket::headerBytes > GeoNetworking::maxSduBytes)
         return false;
     auto packet = new Packet("SPATEM", makeShared<BytesChunk>(encoded));
+    packet->addTag<PacketProtocolTag>()->setProtocol(&its::InfrastructureProtocol::spatem);
     socket.prepareDatagram(packet, its::Spatem::port);
     auto request = packet->addTag<GeoNetworkingReq>();
     request->setLifetime(SimTime(100, SIMTIME_MS));

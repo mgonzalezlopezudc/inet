@@ -9,11 +9,14 @@
 
 namespace inet {
 
+class ProtocolGroup;
+
 class INET_API BtpProtocol
 {
   public:
     static const Protocol btpA;
     static const Protocol btpB;
+    static ProtocolGroup *getBtpBPortProtocolGroup();
 };
 
 } // namespace inet

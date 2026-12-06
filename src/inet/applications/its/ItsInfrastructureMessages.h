@@ -16,6 +16,8 @@ struct INET_API IntersectionReference
     std::optional<uint16_t> region;
     uint16_t id = 0;
 
+    uint16_t getId() const { return id; }
+    int getRegion() const { return region ? *region : -1; }
     bool operator==(const IntersectionReference& other) const { return region == other.region && id == other.id; }
     void encode(UperWriter& writer) const;
     static IntersectionReference decode(UperReader& reader);
@@ -39,6 +41,13 @@ struct IntersectionLane
     bool ingress = false;
     std::vector<LaneNodeOffset> nodes;
     std::vector<LaneConnection> connections;
+
+    uint8_t getId() const { return id; }
+    bool getIngress() const { return ingress; }
+    size_t getNodesArraySize() const { return nodes.size(); }
+    const LaneNodeOffset& getNodes(size_t index) const { return nodes.at(index); }
+    size_t getConnectionsArraySize() const { return connections.size(); }
+    const LaneConnection& getConnections(size_t index) const { return connections.at(index); }
 };
 
 struct INET_API Mapem

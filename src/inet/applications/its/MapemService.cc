@@ -4,6 +4,9 @@
 
 #include "inet/applications/its/MapemService.h"
 
+#include "inet/applications/its/ItsInfrastructureProtocol.h"
+#include "inet/common/ProtocolTag_m.h"
+
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/geonetworking/GeoNetworking.h"
@@ -73,6 +76,7 @@ void MapemService::terminate()
 void MapemService::submitTopology()
 {
     auto packet = new Packet("MAPEM", makeShared<BytesChunk>(topology));
+    packet->addTag<PacketProtocolTag>()->setProtocol(&its::InfrastructureProtocol::mapem);
     socket.prepareDatagram(packet, its::Mapem::port);
     auto request = packet->addTag<GeoNetworkingReq>();
     request->setLifetime(SimTime(1));

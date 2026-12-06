@@ -27,6 +27,10 @@ struct SignalMovement
     uint8_t group = 0;
     MovementPhase phase = MovementPhase::Unavailable;
     std::optional<uint16_t> minEndTime;
+
+    uint8_t getGroup() const { return group; }
+    uint8_t getPhase() const { return static_cast<uint8_t>(phase); }
+    int getMinEndTime() const { return minEndTime ? *minEndTime : -1; }
 };
 
 struct INET_API Spatem

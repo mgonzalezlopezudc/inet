@@ -4,6 +4,8 @@
 
 #include "inet/applications/its/CamPacket_m.h"
 #include "inet/applications/its/DenmPacket_m.h"
+#include "inet/applications/its/MapemPacket_m.h"
+#include "inet/applications/its/SpatemPacket_m.h"
 #include "inet/common/packet/serializer/ChunkSerializerRegistry.h"
 #include "inet/common/packet/serializer/FieldsChunkSerializer.h"
 
@@ -50,8 +52,12 @@ class ItsFacilitiesPacketSerializer : public FieldsChunkSerializer
     {
         if (const auto cam = dynamicPtrCast<const CamPacket>(chunk))
             stream.writeBytes(cam->getCam().encode());
+        else if (const auto denm = dynamicPtrCast<const DenmPacket>(chunk))
+            stream.writeBytes(denm->getDenm().encode());
+        else if (const auto mapem = dynamicPtrCast<const MapemPacket>(chunk))
+            stream.writeBytes(mapem->getMapem().encode());
         else
-            stream.writeBytes(staticPtrCast<const DenmPacket>(chunk)->getDenm().encode());
+            stream.writeBytes(staticPtrCast<const SpatemPacket>(chunk)->getSpatem().encode());
     }
 
     virtual const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info& type) const override
@@ -64,8 +70,18 @@ class ItsFacilitiesPacketSerializer : public FieldsChunkSerializer
             pdu->setCam(Cam::decode(bytes));
             return pdu;
         }
-        auto pdu = makeShared<DenmPacket>();
-        pdu->setDenm(Denm::decode(bytes));
+        if (type == typeid(DenmPacket)) {
+            auto pdu = makeShared<DenmPacket>();
+            pdu->setDenm(Denm::decode(bytes));
+            return pdu;
+        }
+        if (type == typeid(MapemPacket)) {
+            auto pdu = makeShared<MapemPacket>();
+            pdu->setMapem(Mapem::decode(bytes));
+            return pdu;
+        }
+        auto pdu = makeShared<SpatemPacket>();
+        pdu->setSpatem(Spatem::decode(bytes));
         return pdu;
     }
 };
@@ -74,6 +90,8 @@ class ItsFacilitiesPacketSerializer : public FieldsChunkSerializer
 
 Register_Serializer(CamPacket, ItsFacilitiesPacketSerializer);
 Register_Serializer(DenmPacket, ItsFacilitiesPacketSerializer);
+Register_Serializer(MapemPacket, ItsFacilitiesPacketSerializer);
+Register_Serializer(SpatemPacket, ItsFacilitiesPacketSerializer);
 
 void doParsimPacking(cCommBuffer *buffer, const Cam& cam)
 {
@@ -93,6 +111,26 @@ void doParsimPacking(cCommBuffer *buffer, const Denm& denm)
 void doParsimUnpacking(cCommBuffer *buffer, Denm& denm)
 {
     denm = Denm::decode(unpackPayload(buffer));
+}
+
+void doParsimPacking(cCommBuffer *buffer, const Mapem& map)
+{
+    packPayload(buffer, map.encode());
+}
+
+void doParsimUnpacking(cCommBuffer *buffer, Mapem& map)
+{
+    map = Mapem::decode(unpackPayload(buffer));
+}
+
+void doParsimPacking(cCommBuffer *buffer, const Spatem& state)
+{
+    packPayload(buffer, state.encode());
+}
+
+void doParsimUnpacking(cCommBuffer *buffer, Spatem& state)
+{
+    state = Spatem::decode(unpackPayload(buffer));
 }
 
 } // namespace inet::its

@@ -5,9 +5,10 @@
 #include <algorithm>
 #include <map>
 
+#include "inet/common/ProtocolGroup.h"
+#include "inet/common/ProtocolTag_m.h"
 #include "inet/common/SimpleModule.h"
 #include "inet/common/Simsignals.h"
-#include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/common/socket/SocketTag_m.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
@@ -151,8 +152,10 @@ void Btp::deliver(Packet *packet)
         drop(packet, NO_PROTOCOL_FOUND);
         return;
     }
-    // The remaining facilities bytes have no registered protocol identity here.
+    const auto payloadProtocol = interactive ? nullptr : BtpProtocol::getBtpBPortProtocolGroup()->findProtocol(header->getDestinationPort());
     packet->removeTagIfPresent<PacketProtocolTag>();
+    if (payloadProtocol)
+        packet->addTag<PacketProtocolTag>()->setProtocol(payloadProtocol);
     const auto indication = packet->addTagIfAbsent<BtpInd>();
     indication->setInteractive(interactive);
     indication->setDestinationPort(header->getDestinationPort());

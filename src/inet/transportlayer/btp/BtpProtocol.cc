@@ -13,6 +13,12 @@ namespace inet {
 const Protocol BtpProtocol::btpA("btpA", "BTP-A", Protocol::TransportLayer);
 const Protocol BtpProtocol::btpB("btpB", "BTP-B", Protocol::TransportLayer);
 
+ProtocolGroup *BtpProtocol::getBtpBPortProtocolGroup()
+{
+    static int handle = cSimulationOrSharedDataManager::registerSharedVariableName("inet::BtpProtocol::btpBPorts");
+    return &getSimulationOrSharedDataManager()->getSharedVariable<ProtocolGroup>(handle, "btpBPorts", ProtocolGroup::Protocols{});
+}
+
 EXECUTE_PRE_NETWORK_SETUP(
     auto group = GeoNetworking::getNextHeaderProtocolGroup();
     const auto existingA = group->findProtocol(GEO_NETWORKING_BTP_A);

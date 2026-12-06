@@ -15,3 +15,5 @@ sequenceDiagram
 ```
 
 `SpatemDissemination.test` checks independent wire bytes, the resolved end bound and all four receive enablement combinations with MAPEM. It also checks missing timing and truncated UPER. The parent has no route for BTP-B 2004. The fixture uses a scripted publication clock and a bounded direct-delivery profile.
+
+The fixture also filters on `SpatemPacket.minEndTime[0]` when dissecting serialized BTP-B bytes and inspects the decoded movement at the receiving service. The index selects the movement in the same order as the `movements` field. The packet printer exposes the signal group, phase and timing mark. The `36000` timing mark denotes a switch at or beyond the one-hour encoding horizon. Dissection marks a header-only BTP-B packet addressed to port 2004 as incorrect and preserves its bytes.

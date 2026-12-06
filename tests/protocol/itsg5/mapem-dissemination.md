@@ -16,3 +16,5 @@ sequenceDiagram
 ```
 
 `MapemDissemination.test` checks the transmitted payloads against independently encoded bytes and checks the port and SHB indication at the receiver. An oversized application update preserves the previous topology and its repeat. Termination stops submissions. The parent has no route for this message. The fixture covers the model's one-intersection, single-SDU direct broadcast profile.
+
+The fixture also dissects the reference bytes under a BTP-B header and filters on `MapemPacket.geometryRevision`. At the receiving service it filters on the decoded intersection ID. The packet printer reports the revision and lane count. Truncated payloads and the same destination port under BTP-A do not produce a MAPEM match. Dissection marks a header-only BTP-B packet addressed to port 2003 as incorrect and preserves its bytes.
