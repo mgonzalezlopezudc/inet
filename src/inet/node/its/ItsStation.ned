@@ -8,6 +8,7 @@ import inet.applications.its.CamService;
 import inet.applications.its.DenmEventSource;
 import inet.applications.its.DenmService;
 import inet.applications.its.MapemService;
+import inet.applications.its.SpatemService;
 import inet.common.packet.recorder.PcapRecorder;
 import inet.linklayer.ieee80211.ItsG5Interface;
 import inet.mobility.contract.IMobility;
@@ -25,6 +26,7 @@ module ItsStation
         bool globalCongestionEnabled = default(true);
         bool camCongestionFeedbackEnabled = default(false);
         bool mapemEnabled = default(false);
+        bool spatemEnabled = default(false);
         bool legacyGeoNetworking = default(false); // Profile 2 uses NON_NGV_10 for GN.
         bool captureEnabled = default(false);
         string coordinateSystemModule = default("^.^.coordinateSystem");
@@ -54,7 +56,8 @@ module ItsStation
                 (parent.wlan.profile == 1 ? "^.wlan.localBusyRatio" : "^.wlan.radioEnvironmentMeasurement") : "";
         }
         btp: Btp {
-            localPorts = parent.mapemEnabled ? [2001, 2002, 2003] : [2001, 2002];
+            localPorts = parent.mapemEnabled ? (parent.spatemEnabled ? [2001, 2002, 2003, 2004] : [2001, 2002, 2003]) :
+                (parent.spatemEnabled ? [2001, 2002, 2004] : [2001, 2002]);
         }
         cam: CamService {
             stationId = parent.stationId;
@@ -69,6 +72,9 @@ module ItsStation
             positionModule = "^.position";
         }
         mapem: MapemService if mapemEnabled {
+            stationId = parent.stationId;
+        }
+        spatem: SpatemService if spatemEnabled {
             stationId = parent.stationId;
         }
         eventSource: DenmEventSource if roadsideUnit {
@@ -87,6 +93,8 @@ module ItsStation
         denm.lowerLayerIn <-- btp.upperLayerOut++;
         mapem.lowerLayerOut --> btp.upperLayerIn++ if mapemEnabled;
         mapem.lowerLayerIn <-- btp.upperLayerOut++ if mapemEnabled;
+        spatem.lowerLayerOut --> btp.upperLayerIn++ if spatemEnabled;
+        spatem.lowerLayerIn <-- btp.upperLayerOut++ if spatemEnabled;
         btp.lowerLayerOut --> router.upperLayerIn;
         router.upperLayerOut --> btp.lowerLayerIn;
         router.lowerLayerOut --> wlan.upperLayerIn;

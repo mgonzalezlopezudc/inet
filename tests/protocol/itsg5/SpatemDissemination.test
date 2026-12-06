@@ -1,0 +1,119 @@
+%description:
+Observe one SPATEM per trigger, independent MAPEM/SPATEM gates, and timing across a UTC hour boundary.
+
+%extraargs: -r 0..3
+
+%file: SpatemDissemination.cc
+#include "InfrastructureReferenceVectors.h"
+#include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/SpatemService.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+static auto checkSpatem(const char *vector, int64_t time, int64_t endTime)
+{
+    return [=](const MatchContext& c) {
+        const auto packet = c.event.packet;
+        const auto bytes = packet->peekDataAsBytes()->getBytes();
+        const auto state = its::Spatem::decode(bytes);
+        const auto btp = packet->getTag<BtpInd>();
+        const auto geo = packet->getTag<GeoNetworkingInd>();
+        return bytes == bytesFromHex(vector) && btp->getDestinationPort() == 2004 && !btp->getInteractive() &&
+            !geo->getGeoBroadcast() && state.geometryRevision == 9 && state.getPublicationTime() == time &&
+            state.movements.size() == 2 && state.movements.front().group == 1 && state.movements.back().group == 2 &&
+            state.getMinEndTime(state.movements.front()) == endTime;
+    };
+}
+
+Define_ProtocolTest(spatem_dissemination)
+{
+    using namespace infrastructure;
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto received = on("receiver.spatem").signal("spatemReceived");
+    const auto publish = [](double time, const char *vector) {
+        return action().at(time).run<SpatemService>("sender.spatem", [=](SpatemService& service) {
+            ASSERT(service.publish(its::Spatem::decode(bytesFromHex(vector))));
+        });
+    };
+    ProtocolTest test("spatem_dissemination");
+    test.act(action().at(0.01).run<SpatemService>("sender.spatem", [](SpatemService&) {
+        for (const auto vector : {beforeHourSpatem, afterHourSpatem, untimedSpatem}) {
+            const auto bytes = bytesFromHex(vector);
+            ASSERT(its::Spatem::decode(bytes).encode() == bytes);
+        }
+        const auto untimed = its::Spatem::decode(bytesFromHex(untimedSpatem));
+        ASSERT(!untimed.getMinEndTime(untimed.movements.front()));
+        for (const bool wrongMessage : {false, true}) {
+            auto bytes = bytesFromHex(beforeHourSpatem);
+            if (wrongMessage)
+                bytes[1] = 5;
+            else
+                bytes.pop_back();
+            try {
+                its::Spatem::decode(bytes);
+            }
+            catch (const cRuntimeError&) {
+                continue;
+            }
+            throw cRuntimeError("Invalid SPATEM was accepted");
+        }
+    })).act(publish(0.05, beforeHourSpatem));
+    if (run < 2)
+        return test.once(on("receiver.btp").signal("packetDropped").within(0.02))
+            .meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)));
+    return test.once(EventPattern(received).assertEvent(checkSpatem(beforeHourSpatem, 3599900, 3600000)).within(0.02))
+        .act(publish(0.15, afterHourSpatem))
+        .once(EventPattern(received).assertEvent(checkSpatem(afterHourSpatem, 3600000, 3600900)).within(0.02))
+        .meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)));
+}
+
+} // namespace inet::protocoltest
+
+%file: SpatemDissemination.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.node.its.ItsStation;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+
+network SpatemDisseminationNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem { sceneLatitude = 42deg; sceneLongitude = -8deg; }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        sender: ItsStation;
+        receiver: ItsStation;
+}
+
+%inifile: test.ini
+[General]
+network = SpatemDisseminationNetwork
+sim-time-limit = 0.5s
+seed-set = 0
+*.tester.testName = "spatem_dissemination"
+*.sender.stationId = 16523
+*.sender.roadsideUnit = true
+*.sender.spatemEnabled = true
+*.receiver.mapemEnabled = ${map=false,true,false,true}
+*.receiver.spatemEnabled = ${false,false,true,true ! map}
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 35m
+**.globalCongestionEnabled = false
+**.wlan.dccEnabled = false
+**.cam.generationEnabled = false
+**.router.beaconEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+
+%contains: stdout
+PROTOCOLTEST spatem_dissemination: PASS
+
+%not-contains: stdout
+PROTOCOLTEST spatem_dissemination: FAIL
