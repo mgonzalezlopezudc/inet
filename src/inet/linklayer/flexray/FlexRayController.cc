@@ -31,10 +31,7 @@ FlexRayController::~FlexRayController()
             clock->cancelClockEvent(timer);
         cancelAndDelete(timer);
     }
-    if (clock && wakeupTimer != nullptr && wakeupTimer->isScheduled())
-        clock->cancelClockEvent(wakeupTimer);
-    cancelAndDelete(wakeupTimer);
-    for (auto timer : {startupTimer, startupAuxTimer}) {
+    for (auto timer : {wakeupTimer, wakeupNoiseTimer, startupTimer, startupAuxTimer}) {
         if (clock && timer != nullptr && timer->isScheduled())
             clock->cancelClockEvent(timer);
         cancelAndDelete(timer);
@@ -56,6 +53,8 @@ void FlexRayController::initialize(int stage)
         }
         wakeupTimer = new ClockEvent("wakeupTimer");
         wakeupTimer->setSchedulingPriority(10);
+        wakeupNoiseTimer = new ClockEvent("wakeupNoiseTimer");
+        wakeupNoiseTimer->setSchedulingPriority(10);
         startupTimer = new ClockEvent("startupTimer");
         startupTimer->setSchedulingPriority(10);
         startupAuxTimer = new ClockEvent("startupAuxTimer");
@@ -148,8 +147,7 @@ void FlexRayController::clearController()
 {
     cancelSchedule();
     clearStartupTimers();
-    if (wakeupTimer->isScheduled())
-        clock->cancelClockEvent(wakeupTimer);
+    clearWakeupTimers();
     for (auto& [key, buffer] : buffers) {
         buffer.payload = nullptr;
         buffer.valid = false;
@@ -185,6 +183,8 @@ void FlexRayController::handleMessageWhenUp(cMessage *message)
         handleDynamicBoundary(message == dynamicTimers[0] ? 0 : 1);
     else if (message == wakeupTimer)
         handleWakeupTimer();
+    else if (message == wakeupNoiseTimer)
+        handleWakeupNoiseTimer();
     else if (message == startupTimer || message == startupAuxTimer)
         handleStartupTimer(message == startupAuxTimer);
     else if (message->arrivedOn("hostIn")) {
@@ -406,6 +406,8 @@ void FlexRayController::transmitFrame(int channel, bool dynamic, clocktime_t sto
 
 void FlexRayController::handlePhyEvent(int channel, FlexRayPhyEvent& event)
 {
+    if (event.event == FlexRayPhyEvent::START || event.event == FlexRayPhyEvent::IDLE)
+        channelBusy[channel] = event.event == FlexRayPhyEvent::START;
     handleWakeupEvent(channel, event);
     handleStartupEvent(channel, event);
     if (dynamicSegment) {

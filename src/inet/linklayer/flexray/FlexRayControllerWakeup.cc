@@ -37,9 +37,10 @@ void FlexRayController::handleHostCommand(const FlexRayCommandReq& request)
         case FLEXRAY_WAKEUP:
             if (state == READY && driverAwake[wakeupChannel]) {
                 setState(WAKEUP_LISTEN);
-                wakeupNoiseWait = false;
                 wakeupSymbolsSent = 0;
-                clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), wakeupTimer);
+                if (!channelBusy[0] && !channelBusy[1])
+                    clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), wakeupTimer);
+                restartWakeupNoiseTimer();
                 return;
             }
             break;
@@ -90,19 +91,7 @@ void FlexRayController::handleWakeupTimer()
         return;
     }
     if (state == WAKEUP_LISTEN) {
-        // A drive beginning at the timer boundary did not occupy the listen window.
-        bool busyA = channelBusy[0] && channelActivityStart[0] < simTime();
-        bool busyB = channelBusy[1] && channelActivityStart[1] < simTime();
-        if (busyA || busyB) {
-            // PS10 Figure 7-3: wait longer when activity disturbs the quiet interval.
-            if (!wakeupNoiseWait) {
-                wakeupNoiseWait = true;
-                clock->scheduleClockEventAfter(ClockTime(25LL * cycle->listenNoise * node->listenTimeout, SIMTIME_NS), wakeupTimer);
-                return;
-            }
-            if (wakeupChannel == 0 ? busyA : busyB)
-                return;
-        }
+        clearWakeupTimers();
         setState(WAKEUP_SEND);
     }
     if (wakeupSymbolsSent == node->wakeupPattern) {
@@ -118,17 +107,46 @@ void FlexRayController::handleWakeupTimer()
     clock->scheduleClockEventAfter(ClockTime(100 * (cycle->wakeupTxActive + cycle->wakeupTxIdle), SIMTIME_NS), wakeupTimer);
 }
 
+void FlexRayController::handleWakeupNoiseTimer()
+{
+    // PS10 Figure 7-3 permits send after the noise limit if an attached channel is idle.
+    if ((node->channels[0] && !channelBusy[0]) || (node->channels[1] && !channelBusy[1]))
+        handleWakeupTimer();
+}
+
+void FlexRayController::restartWakeupNoiseTimer()
+{
+    if (wakeupNoiseTimer->isScheduled())
+        clock->cancelClockEvent(wakeupNoiseTimer);
+    clock->scheduleClockEventAfter(ClockTime(25LL * cycle->listenNoise * node->listenTimeout, SIMTIME_NS), wakeupNoiseTimer);
+}
+
+void FlexRayController::clearWakeupTimers()
+{
+    for (auto timer : {wakeupTimer, wakeupNoiseTimer})
+        if (timer->isScheduled())
+            clock->cancelClockEvent(timer);
+}
+
 void FlexRayController::handleWakeupEvent(int channel, FlexRayPhyEvent& event)
 {
     switch (event.event) {
         case FlexRayPhyEvent::START:
-            channelBusy[channel] = true;
-            channelActivityStart[channel] = event.start;
+            // Activity starting at the quiet deadline starts in the send interval.
+            if (state == WAKEUP_LISTEN && wakeupTimer->isScheduled() && event.start < wakeupTimer->getArrivalTime())
+                clock->cancelClockEvent(wakeupTimer);
             break;
         case FlexRayPhyEvent::IDLE:
-            channelBusy[channel] = false;
-            if (state == WAKEUP_LISTEN && !wakeupTimer->isScheduled())
-                clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), wakeupTimer);
+            if (state == WAKEUP_LISTEN) {
+                if (!wakeupNoiseTimer->isScheduled())
+                    handleWakeupTimer();
+                else if (!channelBusy[0] && !channelBusy[1] && !wakeupTimer->isScheduled())
+                    clock->scheduleClockEventAfter(ClockTime(25 * node->listenTimeout, SIMTIME_NS), wakeupTimer);
+            }
+            break;
+        case FlexRayPhyEvent::CAS:
+            if (state == WAKEUP_LISTEN)
+                restartWakeupNoiseTimer();
             break;
         case FlexRayPhyEvent::HEADER:
             if (state == WAKEUP_LISTEN)
@@ -162,8 +180,7 @@ void FlexRayController::handleWakeupEvent(int channel, FlexRayPhyEvent& event)
 
 void FlexRayController::finishWakeup(FlexRayWakeupStatus result)
 {
-    if (wakeupTimer->isScheduled())
-        clock->cancelClockEvent(wakeupTimer);
+    clearWakeupTimers();
     send(new FlexRayPhyCommand(FlexRayPhyCommand::STOP_WAKEUP_MONITOR), "phyOut", wakeupChannel);
     setState(READY);
     emit(wakeupResultSignal, static_cast<long>(result));

@@ -93,12 +93,11 @@ class INET_API FlexRayController : public OperationalBase
     int appliedRate = 0;
     int missingDoubleCycles = 0;
     ClockEvent *wakeupTimer = nullptr;
+    ClockEvent *wakeupNoiseTimer = nullptr;
     std::array<bool, 2> driverAwake = {};
     std::array<bool, 2> channelBusy = {};
-    std::array<simtime_t, 2> channelActivityStart;
     int wakeupChannel = 0;
     int wakeupSymbolsSent = 0;
-    bool wakeupNoiseWait = false;
     ClockEvent *startupTimer = nullptr;
     ClockEvent *startupAuxTimer = nullptr;
     std::array<StartupCandidate, 2> startupCandidates;
@@ -171,6 +170,9 @@ class INET_API FlexRayController : public OperationalBase
     void handleHostCommand(const FlexRayCommandReq& request);
     void sendWakeupConfiguration(int channel);
     void handleWakeupTimer();
+    void handleWakeupNoiseTimer();
+    void restartWakeupNoiseTimer();
+    void clearWakeupTimers();
     void handleWakeupEvent(int channel, FlexRayPhyEvent& event);
     void finishWakeup(FlexRayWakeupStatus result);
     void notifyHostStatus(FlexRayHostStatus status, int channel, int result = 0);
