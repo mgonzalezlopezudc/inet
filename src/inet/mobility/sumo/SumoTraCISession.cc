@@ -261,6 +261,13 @@ std::string SumoTraCISession::getTrafficLightState(const std::string& id)
     return call("read traffic lights", [&] { return libtraci::TrafficLight::getRedYellowGreenState(id); });
 }
 
+SumoSignalTiming SumoTraCISession::getTrafficLightTiming(const std::string& id)
+{
+    return call("read traffic light timing", [&] {
+        return SumoSignalTiming{libtraci::TrafficLight::getProgram(id), libtraci::TrafficLight::getPhase(id), libtraci::TrafficLight::getNextSwitch(id)};
+    });
+}
+
 void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> speed)
 {
     // SUMO uses -1 to return the vehicle to its ordinary speed control.

@@ -126,7 +126,8 @@ car's selection is fixed for its trip. Cars without an INET host remain in
 SUMO traffic.
 
 On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
-edge, lane and next controlled movement.
+edge, lane and next controlled movement. Enable ``observeTrafficLightTiming``
+to sample phase timing for the controllers in ``trafficLightIds``.
 
 To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
 with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and

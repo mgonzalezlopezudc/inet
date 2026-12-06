@@ -17,6 +17,7 @@ simple SumoScenarioManager extends SimpleModule
         int traciPort = default(0); // Zero selects an available port
         string trafficLightIds = default(""); // Space-separated controllers to sample at each step
         bool observeVehicleLanes = default(false); // Sample the current edge, lane, and next controlled movement
+        bool observeTrafficLightTiming = default(false); // Sample the program, phase, and next switch for trafficLightIds
         @class(SumoScenarioManager);
         @signal[stepCompleted](type=simtime_t);
         @display("i=block/control");

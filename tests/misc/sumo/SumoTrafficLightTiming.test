@@ -1,0 +1,76 @@
+%description:
+In both SUMO adapters, sample the program, phase, state and expected switch
+time at the fixed-time crossing. An estimate equal to the sample time can
+still accompany the old phase. The disabled case keeps the state-only view.
+
+%file: SignalTimingProbe.cc
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoTrafficLightTiming {
+
+class SignalTimingProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+    SumoScenarioManager *manager = nullptr;
+    int observations = 0;
+
+    void initialize() override {
+        manager = check_and_cast<SumoScenarioManager *>(getParentModule()->getSubmodule("manager"));
+        manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override {
+        if (time != 4.9 && time != 5.0 && time != 5.1)
+            return;
+        const auto& snapshot = manager->getSnapshot();
+        bool switched = time == 5.1;
+        ASSERT(snapshot.trafficLights.at("crossing") == (switched ? "GrGrrrrr" : "GrGrrGrG"));
+        if (par("enabled").boolValue()) {
+            const auto& timing = snapshot.trafficLightTiming.at("crossing");
+            ASSERT(timing.programId == "0" && timing.phaseIndex == (switched ? 1 : 0));
+            ASSERT(timing.nextSwitch == SimTime(switched ? 10 : 5));
+        }
+        else
+            ASSERT(snapshot.trafficLightTiming.empty());
+        observations++;
+    }
+
+    void finish() override {
+        ASSERT(observations == 3);
+        EV << "SUMO traffic light timing checks passed" << endl;
+    }
+};
+Define_Module(SignalTimingProbe);
+
+} // namespace SumoTrafficLightTiming
+
+%file: SignalTimingNetwork.ned
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple SignalTimingProbe
+{
+    bool enabled;
+}
+
+network SignalTimingNetwork
+{
+    submodules:
+        manager: SumoScenarioManager;
+        probe: SignalTimingProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SignalTimingNetwork
+sim-time-limit = 5.1s
+*.manager.backend = ${backend="traci","embedded"}
+*.manager.sumoConfiguration = absFilePath("../../../../../showcases/mobility/sumo/crossing/traffic.sumocfg")
+*.manager.trafficLightIds = "crossing"
+*.manager.observeTrafficLightTiming = ${enabled=true,false}
+*.probe.enabled = ${enabled}
+
+%extraargs: -r 0..3
+
+%contains: stdout
+SUMO traffic light timing checks passed

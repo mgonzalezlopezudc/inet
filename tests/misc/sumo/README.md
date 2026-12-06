@@ -10,7 +10,7 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
@@ -55,3 +55,4 @@ inspection in Qtenv, use `BackgroundTraffic` at 1 s and after arrival,
 | --- | --- |
 | [Vehicle equipping](SumoVehicleEquipment.test) | Selection by vehicle ID, vehicle type, and seeded equipment rate |
 | [Vehicle approach](SumoVehicleApproach.test) | Distinct controlled movements from one lane and the bound vehicle's approach view |
+| [Signal timing](SumoTrafficLightTiming.test) | Phase and switch-time snapshots around a signal change |

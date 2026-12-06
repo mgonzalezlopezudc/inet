@@ -29,6 +29,18 @@ static int64_t toMilliseconds(double seconds, const char *description)
     throw cRuntimeError("Invalid SUMO %s %.17g s: expected whole milliseconds", description, seconds);
 }
 
+static std::optional<simtime_t> toSwitchTime(double seconds)
+{
+    if (!std::isfinite(seconds) || seconds < 0 || seconds > SimTime::getMaxTime().dbl())
+        return std::nullopt;
+    try {
+        return SimTime(toMilliseconds(seconds, "next switch time"), SIMTIME_MS);
+    }
+    catch (const cRuntimeError&) {
+        return std::nullopt;
+    }
+}
+
 static std::vector<std::string> readIds(const cPar& parameter)
 {
     auto ids = cStringTokenizer(parameter.stringValue()).asVector();
@@ -65,6 +77,7 @@ void SumoScenarioManager::initialize()
     SimpleModule::initialize();
     trafficLightIds = readIds(par("trafficLightIds"));
     observeVehicleLanes = par("observeVehicleLanes");
+    observeTrafficLightTiming = par("observeTrafficLightTiming");
     SumoSession::Options options{par("sumoExecutable").stdstringValue(), par("sumoConfiguration").stdstringValue(),
         int(par("sumoSeed")), int(par("traciPort"))};
     session = createSession();
@@ -128,7 +141,7 @@ SumoScenarioManager::Snapshot SumoScenarioManager::validateObservation(SumoObser
             !std::binary_search(observation.arrived.begin(), observation.arrived.end(), id))
             throw cRuntimeError("SUMO vehicle '%s' disappeared without arriving", id.c_str());
     }
-    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}};
+    return {expectedTime, std::move(observation.vehicles), std::move(observation.departed), std::move(observation.arrived), {}, {}};
 }
 
 void SumoScenarioManager::readOptionalObservations(Snapshot& next)
@@ -153,6 +166,10 @@ void SumoScenarioManager::readOptionalObservations(Snapshot& next)
     for (const auto& id : trafficLightIds) {
         try {
             next.trafficLights.emplace(id, session->getTrafficLightState(id));
+            if (observeTrafficLightTiming) {
+                auto timing = session->getTrafficLightTiming(id);
+                next.trafficLightTiming.emplace(id, TrafficLightTiming{std::move(timing.programId), timing.phaseIndex, toSwitchTime(timing.nextSwitch)});
+            }
         }
         catch (const std::exception& error) {
             throw cRuntimeError("Cannot read SUMO traffic light '%s': %s", id.c_str(), error.what());
@@ -197,6 +214,9 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
         EV_DETAIL << "SUMO arrived " << id << endl;
     for (const auto& [id, state] : snapshot.trafficLights)
         EV_DETAIL << "SUMO signal " << id << " " << state << endl;
+    for (const auto& [id, timing] : snapshot.trafficLightTiming)
+        EV_DETAIL << "SUMO timing " << id << " " << timing.programId << " " << timing.phaseIndex << " "
+                  << (timing.nextSwitch ? timing.nextSwitch->str() : "-") << endl;
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;

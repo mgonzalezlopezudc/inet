@@ -41,6 +41,13 @@ struct SumoVehicleState
     std::optional<SumoVehicleApproach> approach = std::nullopt;
 };
 
+struct SumoSignalTiming
+{
+    std::string programId;
+    int phaseIndex;
+    double nextSwitch; // absolute SUMO time in seconds
+};
+
 struct SumoObservation
 {
     double time; // seconds
@@ -82,6 +89,7 @@ class INET_API SumoSession : public cObject
     virtual SumoObservation advance(bool observeVehicleLanes = false) = 0;
     virtual std::string getVehicleTypeId(const std::string& id);
     virtual std::string getTrafficLightState(const std::string& id) = 0;
+    virtual SumoSignalTiming getTrafficLightTiming(const std::string& id);
     virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;
     virtual void close() noexcept = 0;
 };

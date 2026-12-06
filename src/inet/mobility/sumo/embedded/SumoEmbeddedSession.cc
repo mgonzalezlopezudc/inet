@@ -65,6 +65,12 @@ std::string SumoEmbeddedSession::getTrafficLightState(const std::string& id)
     return libsumo::TrafficLight::getRedYellowGreenState(id);
 }
 
+SumoSignalTiming SumoEmbeddedSession::getTrafficLightTiming(const std::string& id)
+{
+    checkOpen("read traffic light timing");
+    return {libsumo::TrafficLight::getProgram(id), libsumo::TrafficLight::getPhase(id), libsumo::TrafficLight::getNextSwitch(id)};
+}
+
 void SumoEmbeddedSession::close() noexcept
 {
     if (!ownsSession())

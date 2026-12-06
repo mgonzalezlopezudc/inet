@@ -26,4 +26,9 @@ std::string SumoSession::getVehicleTypeId(const std::string& id)
     throw cRuntimeError("SUMO session does not provide the type of vehicle '%s'", id.c_str());
 }
 
+SumoSignalTiming SumoSession::getTrafficLightTiming(const std::string& id)
+{
+    throw cRuntimeError("SUMO session does not provide timing for traffic light '%s'", id.c_str());
+}
+
 } // namespace inet
