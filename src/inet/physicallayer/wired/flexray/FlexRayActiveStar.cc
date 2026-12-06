@@ -129,6 +129,8 @@ void FlexRayActiveStar::forwardSignal(Ingress& input)
         if (branch == input.branch || !enabled[branch] || !out->isConnected())
             continue;
         auto outgoing = input.signal->dup();
+        if (outgoing->isFrame())
+            outgoing->encodingOffset += simTime() - forwardingDelay - input.signal->getArrivalTime();
         long id = outgoing->getId();
         input.outgoingIds[branch] = id;
         outgoing->setDuration(duration);

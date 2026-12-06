@@ -276,7 +276,7 @@ void FlexRayPhy::endTransmission(bool shorten)
 simtime_t FlexRayPhy::atBit(const Reception& reception, int bit) const
 {
     const auto& signal = *reception.signal;
-    return reception.start + (signal.encodingDuration * bit) / static_cast<int>(signal.bits.size());
+    return reception.start - signal.encodingOffset + (signal.encodingDuration * bit) / static_cast<int>(signal.bits.size());
 }
 
 simtime_t FlexRayPhy::atReferenceStrobe(const Reception& reception) const
@@ -313,9 +313,13 @@ void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
         auto start = simTime();
         auto end = start + signal->getDuration();
         Reception reception{std::unique_ptr<FlexRayWireSignal>(signal), start, end};
-        if (signal->isFrame() && !signal->bits.empty())
-            reception.referenceTime = atReferenceStrobe(reception);
         reception.lost = !driverEnabled || transmissionId != -1 || start < blindUntil;
+        if (signal->isFrame() && !signal->bits.empty()) {
+            // A relayed suffix needs at least one complete TSS bit to start decoding.
+            reception.lost |= atBit(reception, signal->tssBits - 1) < start;
+            if (!reception.lost)
+                reception.referenceTime = atReferenceStrobe(reception);
+        }
         for (auto& [otherId, other] : receptions) {
             if (other.end > start && (other.signal->isFrame() || signal->isFrame())) {
                 other.corrupted = true;
@@ -434,7 +438,7 @@ bool FlexRayPhy::getFrameLevel(const Reception& reception, simtime_t& next) cons
     const auto& bits = reception.signal->bits;
     if (bits.empty())
         return true;
-    auto elapsed = (simTime() - reception.start).raw();
+    auto elapsed = (simTime() - reception.start + reception.signal->encodingOffset).raw();
     int bit = std::min(static_cast<int>(bits.size()) - 1,
             static_cast<int>(elapsed * bits.size() / reception.signal->encodingDuration.raw()));
     // At an integer-rounded transition choose the new bit.

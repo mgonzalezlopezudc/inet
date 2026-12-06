@@ -10,8 +10,8 @@
 
 namespace inet::flexray {
 
-// An encoded communication element or a driven-low interval. Each copy retains
-// the same encoding when the medium assigns a new transmission identity.
+// An encoded communication element or a driven-low interval. An active star
+// forwarding a frame already in progress advances the offset into its encoding.
 class INET_API FlexRayWireSignal : public cPacket
 {
   public:
@@ -20,6 +20,7 @@ class INET_API FlexRayWireSignal : public cPacket
     int frameEndBit = 0;
     bool dynamic = false;
     simtime_t encodingDuration;
+    simtime_t encodingOffset;
 
     explicit FlexRayWireSignal(const char *name = nullptr) : cPacket(name) { setSchedulingPriority(-20); }
     FlexRayWireSignal *dup() const override { return new FlexRayWireSignal(*this); }
