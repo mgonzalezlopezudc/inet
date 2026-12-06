@@ -1,0 +1,391 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#include "inet/physicallayer/wired/flexray/FlexRayPhy.h"
+
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/flexray/FlexRayFrameSerializer.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+
+namespace inet::flexray {
+
+Define_Module(FlexRayPhy);
+
+// PS10 §3.2 and Appendix A.
+static constexpr int MICROTICKS_PER_BIT = 4;
+static constexpr int CHANNEL_IDLE_BITS = 11;
+static constexpr int FRAME_THRESHOLD_BITS = 17;
+
+static bool decodeBytes(const FlexRayWireSignal& signal, int byteCount, std::vector<uint8_t>& bytes)
+{
+    const auto& bits = signal.bits;
+    int bit = signal.tssBits;
+    if (signal.tssBits <= 0 || static_cast<int>(bits.size()) < bit + 1 + 10 * byteCount)
+        return false;
+    if (std::find(bits.begin(), bits.begin() + bit, true) != bits.begin() + bit || !bits[bit++])
+        return false;
+    for (int i = 0; i < byteCount; i++) {
+        if (!bits[bit++] || bits[bit++])
+            return false;
+        uint8_t byte = 0;
+        for (int j = 0; j < 8; j++)
+            byte = (byte << 1) | bits[bit++];
+        bytes.push_back(byte);
+    }
+    return true;
+}
+
+void FlexRayPhy::encodeFrame(FlexRayWireSignal& signal, const std::vector<uint8_t>& bytes, int tssBits, bool dynamic)
+{
+    // PS10 §§3.2.1.1 and 3.2.2: TSS, FSS, BSS and FES are outside the CRC.
+    signal.tssBits = tssBits;
+    signal.dynamic = dynamic;
+    signal.bits.assign(tssBits, false);
+    signal.bits.push_back(true);
+    for (auto byte : bytes) {
+        signal.bits.push_back(true);
+        signal.bits.push_back(false);
+        for (int bit = 7; bit >= 0; bit--)
+            signal.bits.push_back(byte & (1U << bit));
+    }
+    signal.frameEndBit = signal.bits.size();
+    signal.bits.push_back(false);
+    signal.bits.push_back(true);
+    if (dynamic)
+        signal.bits.push_back(false);
+    signal.setBitLength(signal.bits.size());
+}
+
+FlexRayPhy::~FlexRayPhy()
+{
+    cancelAndDelete(wireTimer);
+    cancelAndDelete(txEndTimer);
+    cancelAndDelete(frameSentTimer);
+    cancelAndDelete(idleTimer);
+}
+
+void FlexRayPhy::initialize(int stage)
+{
+    OperationalBase::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        clock.reference(this, "clockModule", true);
+        wireTransmissionStartedSignal = registerSignal("wireTransmissionStarted");
+        wireTransmissionEndedSignal = registerSignal("wireTransmissionEnded");
+        wireReceptionStartedSignal = registerSignal("wireReceptionStarted");
+        channelIdleSignal = registerSignal("channelIdle");
+        wireTimer = new cMessage("wireTimer");
+        wireTimer->setSchedulingPriority(-10);
+        txEndTimer = new cMessage("txEndTimer");
+        txEndTimer->setSchedulingPriority(-10);
+        frameSentTimer = new cMessage("frameSentTimer");
+        frameSentTimer->setSchedulingPriority(-10);
+        idleTimer = new cMessage("idleTimer");
+        idleTimer->setSchedulingPriority(-9);
+        gate("wire$i")->setDeliverImmediately(true);
+        setTxUpdateSupport(true);
+    }
+}
+
+bool FlexRayPhy::isInitializeStage(int stage) const
+{
+    return stage == INITSTAGE_PHYSICAL_LAYER;
+}
+
+bool FlexRayPhy::isModuleStartStage(int stage) const
+{
+    return stage == ModuleStartOperation::STAGE_PHYSICAL_LAYER;
+}
+
+bool FlexRayPhy::isModuleStopStage(int stage) const
+{
+    return stage == ModuleStopOperation::STAGE_PHYSICAL_LAYER;
+}
+
+void FlexRayPhy::handleStartOperation(LifecycleOperation *operation)
+{
+    auto channel = dynamic_cast<cDatarateChannel *>(gate("wire$o")->findTransmissionChannel());
+    if (channel == nullptr)
+        throw cRuntimeError("FlexRay PHY requires a transmission channel on its wire");
+    channel->setMode(cDatarateChannel::MULTI);
+    driverEnabled = true;
+}
+
+void FlexRayPhy::handleStopOperation(LifecycleOperation *operation)
+{
+    clearChannel();
+}
+
+void FlexRayPhy::handleCrashOperation(LifecycleOperation *operation)
+{
+    clearChannel();
+}
+
+void FlexRayPhy::clearChannel()
+{
+    if (transmissionId != -1)
+        endTransmission(true);
+    cancelEvent(wireTimer);
+    cancelEvent(idleTimer);
+    receptions.clear();
+    active = false;
+    drivenLow = false;
+    blindUntil = SIMTIME_ZERO;
+}
+
+void FlexRayPhy::handleMessageWhenUp(cMessage *message)
+{
+    if (message == wireTimer)
+        examineWire();
+    else if (message == txEndTimer)
+        endTransmission(false);
+    else if (message == frameSentTimer)
+        notify(FlexRayPhyEvent::FRAME_SENT, simTime(), CLOCKTIME_ZERO, sentFrame.release());
+    else if (message == idleTimer) {
+        active = false;
+        emit(channelIdleSignal, simTime());
+        notify(FlexRayPhyEvent::IDLE, simTime());
+    }
+    else if (message->arrivedOn("wire$i"))
+        receiveWire(check_and_cast<FlexRayWireSignal *>(message));
+    else {
+        std::unique_ptr<FlexRayPhyCommand> command(check_and_cast<FlexRayPhyCommand *>(message));
+        if (command->command == FlexRayPhyCommand::ABORT) {
+            if (transmissionId != -1)
+                endTransmission(true);
+        }
+        else if (command->command == FlexRayPhyCommand::ENABLE_DRIVER)
+            driverEnabled = true;
+        else
+            startTransmission(*command);
+    }
+}
+
+void FlexRayPhy::handleMessageWhenDown(cMessage *message)
+{
+    delete message;
+}
+
+simtime_t FlexRayPhy::afterMicroticks(int ticks) const
+{
+    return clock->computeSimTimeFromClockTime(clock->getClockTime() + ClockTime(25 * ticks, SIMTIME_NS));
+}
+
+void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
+{
+    if (transmissionId != -1 || !driverEnabled)
+        throw cRuntimeError("FlexRay transmission requested while the driver is busy or asleep");
+    auto signal = new FlexRayWireSignal(command.command == FlexRayPhyCommand::FRAME ? "flexRayFrame" : "flexRayLow");
+    if (command.command == FlexRayPhyCommand::FRAME) {
+        auto packet = check_and_cast<Packet *>(command.decapsulate());
+        if (packet->peekAtFront<FlexRayHeader>(B(5))->getNonNull()) {
+            sentFrame.reset(packet->dup());
+        }
+        encodeFrame(*signal, packet->peekAllAsBytes()->getBytes(), command.tssBits, command.dynamic);
+        packet->clearTags();
+        signal->encapsulate(packet);
+        // The modeled cPacket length accounts for the complete encoded stream.
+        signal->setBitLength(signal->bits.size());
+        if (sentFrame != nullptr)
+            scheduleAt(afterMicroticks(signal->frameEndBit * MICROTICKS_PER_BIT), frameSentTimer);
+    }
+    else
+        signal->setBitLength(command.lowBits);
+    transmissionId = signal->getId();
+    ignoreAfterTx = command.ignoreAfterTx;
+    auto end = afterMicroticks(signal->getBitLength() * MICROTICKS_PER_BIT);
+    signal->encodingDuration = end - simTime();
+    scheduleAt(end, txEndTimer);
+    cancelEvent(idleTimer);
+    active = false;
+    for (auto& [id, reception] : receptions)
+        reception.lost = true;
+    signal->setDuration(end - simTime());
+    emit(wireTransmissionStartedSignal, signal);
+    send(signal, SendOptions().transmissionId(transmissionId).duration(end - simTime()), "wire$o");
+}
+
+void FlexRayPhy::endTransmission(bool shorten)
+{
+    if (shorten && txEndTimer->getArrivalTime() >= simTime()) {
+        auto update = new FlexRayWireSignal("flexRayShortening");
+        send(update, SendOptions().finishTx(transmissionId), "wire$o");
+        cancelEvent(txEndTimer);
+    }
+    cancelEvent(frameSentTimer);
+    sentFrame.reset();
+    emit(wireTransmissionEndedSignal, transmissionId);
+    transmissionId = -1;
+    // PS10 §3.2.5. The assumed high interval contributes to the delimiter.
+    blindUntil = afterMicroticks(ignoreAfterTx * MICROTICKS_PER_BIT);
+    if (blindUntil > simTime()) {
+        cancelEvent(wireTimer);
+        scheduleAt(blindUntil, wireTimer);
+    }
+    scheduleIdle(simTime());
+}
+
+simtime_t FlexRayPhy::atBit(const Reception& reception, int bit) const
+{
+    const auto& signal = *reception.signal;
+    return reception.start + (signal.encodingDuration * bit) / static_cast<int>(signal.bits.size());
+}
+
+void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
+{
+    auto id = signal->getTransmissionId();
+    if (signal->isUpdate()) {
+        auto it = receptions.find(id);
+        if (it != receptions.end())
+            it->second.end = simTime() + signal->getRemainingDuration();
+        delete signal;
+    }
+    else {
+        emit(wireReceptionStartedSignal, signal);
+        auto start = simTime();
+        auto end = start + signal->getDuration();
+        Reception reception{std::unique_ptr<FlexRayWireSignal>(signal), start, end};
+        reception.lost = !driverEnabled || transmissionId != -1 || start < blindUntil;
+        for (auto& [otherId, other] : receptions) {
+            if (other.end > start && (other.signal->isFrame() || signal->isFrame())) {
+                other.corrupted = true;
+                reception.corrupted = true;
+            }
+        }
+        receptions.emplace(id, std::move(reception));
+    }
+    if (!wireTimer->isScheduled() || wireTimer->getArrivalTime() > simTime()) {
+        cancelEvent(wireTimer);
+        scheduleAt(simTime(), wireTimer);
+    }
+}
+
+void FlexRayPhy::examineWire()
+{
+    const auto now = simTime();
+    const bool observing = transmissionId == -1 && now >= blindUntil;
+    simtime_t next = now < blindUntil ? blindUntil : SimTime::getMaxTime();
+    bool wireActive = false;
+    bool wireLow = false;
+    for (auto it = receptions.begin(); it != receptions.end(); ) {
+        auto& reception = it->second;
+        const auto& signal = *reception.signal;
+        if (observing && !reception.lost && signal.isFrame()) {
+            auto milestone = [&](int bit, bool& reported) {
+                auto time = atBit(reception, bit);
+                if (reported || time > reception.end)
+                    return false;
+                if (time > now) {
+                    next = std::min(next, time);
+                    return false;
+                }
+                reported = true;
+                return true;
+            };
+            const auto firstBss = signal.tssBits + 1;
+            if (milestone(firstBss + 2, reception.referenceReported) && !reception.corrupted &&
+                signal.bits.size() >= static_cast<size_t>(firstBss + 2) && signal.bits[firstBss] && !signal.bits[firstBss + 1]) {
+                reception.reference = clock->getClockTime();
+                notify(FlexRayPhyEvent::REFERENCE, reception.start, reception.reference);
+            }
+            if (milestone(firstBss + 52, reception.headerReported) && !reception.corrupted &&
+                signal.bits.size() >= static_cast<size_t>(firstBss + 52) &&
+                signal.bits[firstBss + 50] && !signal.bits[firstBss + 51]) {
+                std::vector<uint8_t> bytes;
+                if (decodeBytes(signal, 5, bytes)) {
+                    auto packet = new Packet("flexRayHeader", makeShared<BytesChunk>(bytes));
+                    const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
+                    if (header->getHeaderCrc() == computeFlexRayHeaderCrc(*header))
+                        notify(FlexRayPhyEvent::HEADER, reception.start, reception.reference, packet);
+                    else
+                        delete packet;
+                }
+            }
+            if (milestone(FRAME_THRESHOLD_BITS, reception.thresholdReported))
+                notify(FlexRayPhyEvent::THRESHOLD, reception.start);
+            if (signal.dynamic && milestone(signal.frameEndBit + 3, reception.dtsReported) &&
+                !reception.corrupted && signal.bits.size() == static_cast<size_t>(signal.frameEndBit + 3) &&
+                !signal.bits[signal.frameEndBit] && signal.bits[signal.frameEndBit + 1] && !signal.bits[signal.frameEndBit + 2])
+                notify(FlexRayPhyEvent::DTS, now);
+        }
+        if (reception.end <= now) {
+            if (observing && !reception.lost && signal.isFrame())
+                completeReception(reception);
+            it = receptions.erase(it);
+        }
+        else {
+            next = std::min(next, reception.end);
+            wireActive = true;
+            wireLow |= !signal.isFrame();
+            ++it;
+        }
+    }
+    if (observing) {
+        if (wireLow != drivenLow) {
+            if (wireLow)
+                lowStart = now;
+            else
+                notify(FlexRayPhyEvent::LOW_END, lowStart);
+            drivenLow = wireLow;
+        }
+        if (wireActive) {
+            if (!active)
+                notify(FlexRayPhyEvent::START, now);
+            active = true;
+            cancelEvent(idleTimer);
+        }
+        else if (active && !idleTimer->isScheduled())
+            scheduleIdle(now);
+    }
+    if (next != SimTime::getMaxTime())
+        scheduleAt(next, wireTimer);
+}
+
+void FlexRayPhy::completeReception(Reception& reception)
+{
+    const auto& signal = *reception.signal;
+    int wordCount = 0;
+    std::vector<uint8_t> prefix;
+    if (!reception.corrupted && !signal.hasBitError() && decodeBytes(signal, 5, prefix))
+        wordCount = prefix[2] >> 1;
+    else {
+        notify(FlexRayPhyEvent::ERROR, reception.start, reception.reference, nullptr, "coding");
+        return;
+    }
+    const int byteCount = 8 + 2 * wordCount;
+    const int fes = signal.tssBits + 1 + 10 * byteCount;
+    const int encodedBits = fes + 2 + signal.dynamic;
+    std::vector<uint8_t> bytes;
+    if (static_cast<int>(signal.bits.size()) != encodedBits || reception.end < atBit(reception, encodedBits) ||
+        signal.bits[fes] || !signal.bits[fes + 1] || (signal.dynamic && signal.bits[fes + 2]) ||
+        !decodeBytes(signal, byteCount, bytes)) {
+        notify(FlexRayPhyEvent::ERROR, reception.start, reception.reference, nullptr, "coding");
+        return;
+    }
+    auto packet = new Packet("flexRayDecoded", makeShared<BytesChunk>(bytes));
+    packet->addTag<PacketProtocolTag>()->setProtocol(&flexrayProtocol);
+    emit(packetReceivedFromLowerSignal, packet);
+    notify(FlexRayPhyEvent::DECODED, reception.start, reception.reference, packet);
+}
+
+void FlexRayPhy::scheduleIdle(simtime_t start)
+{
+    notify(FlexRayPhyEvent::IDLE_START, start);
+    rescheduleAt(afterMicroticks(CHANNEL_IDLE_BITS * MICROTICKS_PER_BIT), idleTimer);
+}
+
+void FlexRayPhy::notify(FlexRayPhyEvent::Kind kind, simtime_t start, clocktime_t reference, Packet *packet, const char *reason)
+{
+    auto event = new FlexRayPhyEvent(kind);
+    event->start = start;
+    event->reference = reference;
+    event->reason = reason;
+    if (packet != nullptr)
+        event->encapsulate(packet);
+    send(event, "controllerOut");
+}
+
+} // namespace inet::flexray

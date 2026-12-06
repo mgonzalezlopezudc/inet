@@ -425,14 +425,31 @@
     <feature
         id = "FlexRay"
         name = "FlexRay"
-        description = "FlexRay digital frame format and channel CRCs."
+        description = "FlexRay communication controllers and digital wired channels."
         initiallyEnabled = "true"
-        requires = ""
+        requires = "Clock PhysicalLayerWiredCommon"
         recommended = ""
         labels = "wired protocols"
-        nedPackages = "inet.linklayer.flexray"
+        nedPackages = "
+                       inet.linklayer.flexray
+                       inet.node.flexray
+                       inet.physicallayer.wired.flexray
+                      "
         extraSourceFolders = ""
         compileFlags = "-DINET_WITH_FLEXRAY"
+        linkerFlags = ""
+        />
+    <feature
+        id = "FlexRayTests"
+        name = "FlexRay tests"
+        description = "FlexRay protocol test networks."
+        initiallyEnabled = "true"
+        requires = "FlexRay"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "inet.tests.flexray"
+        extraSourceFolders = ""
+        compileFlags = ""
         linkerFlags = ""
         />
     <feature

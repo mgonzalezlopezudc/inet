@@ -1,0 +1,158 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#ifndef __INET_FLEXRAYTESTSUPPORT_H
+#define __INET_FLEXRAYTESTSUPPORT_H
+
+#include "ProtocolTest.h"
+
+#include "inet/common/IProtocolRegistrationListener.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/PacketFilter.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/common/packet/printer/PacketPrinter.h"
+#include "inet/linklayer/flexray/FlexRayController.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+#include "inet/physicallayer/wired/flexray/FlexRayPhy.h"
+
+namespace inet::flexray {
+
+class FlexRayTestHost : public cSimpleModule, public cListener
+{
+  protected:
+    void initialize() override
+    {
+        registerProtocol(flexrayProtocol, gate("flexrayIn"), SP_INDICATION);
+        controller = getParentModule()->getSubmodule("flexray")->getSubmodule("controller");
+        controller->subscribe("frameRejected", this);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        auto packet = check_and_cast<Packet *>(message);
+        emit(packetReceivedFromLowerSignal, packet);
+        delete packet;
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, const char *reason, cObject *details) override
+    {
+        rejections.emplace_back(reason);
+    }
+
+    opp_component_ptr<cModule> controller;
+
+  public:
+    std::vector<std::string> rejections;
+
+    ~FlexRayTestHost()
+    {
+        if (controller != nullptr)
+            controller->unsubscribe("frameRejected", this);
+    }
+
+    void write(int slot, int channel, int repetition, int offset, const std::vector<uint8_t>& bytes, bool invalidate)
+    {
+        auto packet = new Packet("hostWrite");
+        if (!bytes.empty())
+            packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        auto request = packet->addTag<FlexRayReq>();
+        request->setSlotId(slot);
+        request->setChannel(channel);
+        request->setCycleRepetition(repetition);
+        request->setCycleOffset(offset);
+        request->setInvalidate(invalidate);
+        auto dispatch = packet->addTag<DispatchProtocolReq>();
+        dispatch->setProtocol(&flexrayProtocol);
+        dispatch->setServicePrimitive(SP_REQUEST);
+        send(packet, "flexrayOut");
+    }
+};
+
+Define_Module(FlexRayTestHost);
+
+class FlexRayTestSupport
+{
+  public:
+    static protocoltest::Action epoch(const char *controller, int cycle, simtime_t time)
+    {
+        return protocoltest::action().at(0).run<FlexRayController>(controller, [cycle, time](FlexRayController& cc) {
+            cc.startAtEpoch(cycle, cc.clock->computeClockTimeFromSimTime(time));
+        });
+    }
+
+    static protocoltest::Action write(const char *host, simtime_t time, int slot, int channel, std::vector<uint8_t> bytes,
+            int repetition = 1, int offset = 0, bool invalidate = false)
+    {
+        return protocoltest::action().at(time.dbl()).run<FlexRayTestHost>(host, [=](FlexRayTestHost& endpoint) {
+            endpoint.write(slot, channel, repetition, offset, bytes, invalidate);
+        });
+    }
+
+    static bool isPayload(const protocoltest::MatchContext& context, int slot, int channel, int cycle, const std::vector<uint8_t>& prefix, int wordCount = 8)
+    {
+        const auto packet = context.event.packet;
+        const auto& indication = packet->getTag<FlexRayInd>();
+        const auto& bytes = packet->peekDataAsBytes()->getBytes();
+        return indication->getSlotId() == slot && indication->getChannel() == channel && indication->getCycleCount() == cycle &&
+            bytes.size() == static_cast<size_t>(2 * wordCount) && bytes.size() >= prefix.size() &&
+            std::equal(prefix.begin(), prefix.end(), bytes.begin()) &&
+            std::all_of(bytes.begin() + prefix.size(), bytes.end(), [](auto byte) { return byte == 0; });
+    }
+
+    static bool inspectFrame(const Packet *packet, int slot)
+    {
+        PacketFilter filter;
+        filter.setExpression(("flexray.frameId == " + std::to_string(slot)).c_str());
+        PacketPrinter printer;
+        std::unique_ptr<Packet> copy(packet->dup());
+        return filter.matches(packet) && printer.printPacketToString(copy.get()).find("Frame ID " + std::to_string(slot)) != std::string::npos;
+    }
+
+    static void markAssembledFrame(FlexRayController& controller, int channel)
+    {
+        auto& frame = controller.slots.at(channel).outgoing;
+        if (frame == nullptr || !inspectFrame(frame.get(), 2) ||
+            controller.staticSlotStart != SimTime(45, SIMTIME_US))
+            throw cRuntimeError("Expected slot 2 frame assembled at 45 us");
+        frame->addTag<DispatchProtocolReq>()->setProtocol(&flexrayProtocol);
+    }
+
+    static void sendLow(FlexRayPhy& phy, simtime_t duration)
+    {
+        auto signal = new FlexRayWireSignal("scriptedLow");
+        phy.send(signal, SendOptions().transmissionId(signal->getId()).duration(duration), "wire$o");
+    }
+
+    static void sendFrame(FlexRayPhy& phy, int slot, int count, int channel, bool nonNull = true, bool sync = false,
+            bool startup = false, bool preamble = false, bool reserved = false, bool badCrc = false, int encodedBits = -1)
+    {
+        auto header = makeShared<FlexRayHeader>();
+        header->setFrameId(slot);
+        header->setCycleCount(count);
+        header->setPayloadWords(8);
+        header->setNonNull(nonNull);
+        header->setSync(sync);
+        header->setStartup(startup);
+        header->setPayloadPreamble(preamble);
+        header->setReserved(reserved);
+        header->setHeaderCrc(computeFlexRayHeaderCrc(*header));
+        Packet packet("scriptedFrame", header);
+        packet.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(16, 0)));
+        auto trailer = makeShared<FlexRayTrailer>();
+        trailer->setFrameCrc(computeFlexRayFrameCrc(packet.peekAllAsBytes()->getBytes(), static_cast<FlexRayChannel>(channel)) ^ badCrc);
+        packet.insertAtBack(trailer);
+        auto signal = new FlexRayWireSignal("scriptedFrame");
+        FlexRayPhy::encodeFrame(*signal, packet.peekAllAsBytes()->getBytes(), 11, false);
+        int durationBits = encodedBits == -1 ? signal->getBitLength() : encodedBits;
+        auto duration = SimTime(100 * durationBits, SIMTIME_NS);
+        signal->encodingDuration = SimTime(100 * signal->getBitLength(), SIMTIME_NS);
+        phy.send(signal, SendOptions().transmissionId(signal->getId()).duration(duration), "wire$o");
+    }
+};
+
+} // namespace inet::flexray
+
+#endif

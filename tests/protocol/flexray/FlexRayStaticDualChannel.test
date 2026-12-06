@@ -1,0 +1,62 @@
+%description:
+A/B redundant frames arrive independently and use distinct CRCs. During
+the second cycle, a neighboring transmitter disturbs only channel A.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_static_dual_channel")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 2, 1, {3, 4}))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(3, SIMTIME_US), 3, 0, {5, 6}, 2, 0))
+        .act(FlexRayTestSupport::write("node[2].host", SimTime(4, SIMTIME_US), 3, 1, {7, 8}, 2, 0))
+        .meanwhile(exactlyTimes(3, on("node[2].host").signal("packetReceivedFromLower").within(0.00012)))
+        .meanwhile(exactlyTimes(3, on("node[1].host").signal("packetReceivedFromLower").within(0.0051)))
+        .meanwhile(exactlyTimes(1, on("node[0].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 1, 0, {7, 8}); })))
+        .once(on("node[2].flexray.phyA").signal("packetReceivedFromLower").within(0.00008)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() == 0x209f53;
+            }))
+        .once(on("node[2].flexray.phyB").signal("packetReceivedFromLower").within(0.00001)
+            .assertPacket("flexray.frameId == 2 && flexray.cycleCount == 0")
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() == 0x26af25;
+            }))
+        .act(action().at(0.005050).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(2, SIMTIME_US)); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 1, 1, {3, 4}); }))
+        .act(action().at(0.0051).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (host.rejections != std::vector<std::string>{"coding"})
+                throw cRuntimeError("Expected the A copy to fail decoding");
+        }));
+}
+
+%activity:
+EV << "flexray_static_dual_channel compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[1].hasChannelB = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x427' mode='continuous'/><transmit slotId='3' channel='A' cycleRepetition='2' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='A'></node><node name='node[2]' channels='AB'><transmit slotId='3' channel='B' cycleRepetition='2' headerCrc='0x5D2' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_static_dual_channel: PASS
