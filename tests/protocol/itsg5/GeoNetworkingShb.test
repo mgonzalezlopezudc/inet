@@ -2,8 +2,9 @@
 ETSI TS 103 836-4-1 V2.2.1, 9.5–9.8, 10.3.6, 10.3.10 and Annex C.
 Test one-hop delivery, traffic classes, malformed/expired frames, beacon
 rescheduling and neighbor expiry, and freshness through a timestamp wrap.
+Check neighbor discovery across packet types.
 
-%extraargs: -r 0..2
+%extraargs: -r 0..3
 
 %file: GeoNetworkingShb.cc
 #include "GeoNetworkingTestSupport.h"
@@ -20,6 +21,22 @@ static Action submitAt(double at, uint8_t identifier, int trafficClass)
 {
     return action().at(at).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
         endpoint.submit(identifier, trafficClass);
+    });
+}
+
+static Action submitGbcAt(double at, int hopLimit)
+{
+    return action().at(at).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(1, 0, [=](GeoNetworkingReq& request) {
+            GeoNetworkingCircularArea area;
+            area.latitude = 420000000;
+            area.longitude = -79985481; // The last station, 120 m east.
+            area.radius = 15;
+            request.setGeoBroadcast(true);
+            request.setDestination(area);
+            request.setStoreCarryForward(false);
+            request.setHopLimit(hopLimit);
+        });
     });
 }
 
@@ -83,7 +100,7 @@ Define_ProtocolTest(geonetworking_shb)
         })).meanwhile(never(EventPattern(delivered).within(0.25)))
           .act(submitAt(0.02, 1, 0)).act(submitAt(0.04, 2, 0));
     }
-    else {
+    else if (run == 2) {
         const MacAddress first("02-00-00-00-00-01");
         test.intercept(tap("radioMedium").from("first").to("middle").nth(1).duplicate(0.065))
             .once(outgoing(GEO_NETWORKING_BEACON).within(0.003))
@@ -109,6 +126,20 @@ Define_ProtocolTest(geonetworking_shb)
             .act(action().at(0.220).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
                 if (router.hasNeighbor(first) || router.findLocation(first) == nullptr)
                     throw cRuntimeError("Neighbor and location expiration were not independent");
+            }));
+    }
+    else if (run == 3) {
+        const MacAddress first("02-00-00-00-00-01");
+        test.act(submitGbcAt(0.02005, 1))
+            .act(action().at(0.0206).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+                if (!router.findLocation(first) || router.hasNeighbor(first))
+                    throw cRuntimeError("A GBC must establish a location entry without establishing a neighbor");
+            }))
+            .act(submitAt(0.02065, 2, 0))
+            .once(EventPattern(delivered).within(0.01))
+            .act(action().at(0.023).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+                if (!router.hasNeighbor(first))
+                    throw cRuntimeError("A direct SHB with the same position timestamp did not establish the neighbor");
             }));
     }
     return test;
@@ -158,7 +189,7 @@ seed-set = 0
 **.wlan.dccEnabled = false
 **.wlan.radio.transmitter.power = 1.26mW
 **.wlan.radio.receiver.sensitivity = -85dBm
-*.first.router.beaconEnabled = ${false,false,true}
+*.first.router.beaconEnabled = ${false,false,true,false}
 **.router.beaconEnabled = false
 **.router.beaconInterval = 80ms
 **.router.beaconJitter = 0s

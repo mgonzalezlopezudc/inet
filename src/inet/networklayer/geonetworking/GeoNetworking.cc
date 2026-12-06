@@ -362,10 +362,12 @@ void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& com
 bool GeoNetworking::updateNeighbor(const GeoNetworkingLongPositionVector& source)
 {
     auto& entry = locationEntries[source.address];
+    // ETSI TS 103 836-4-1 V2.2.1, 10.3.10.3. A direct announcement
+    // establishes neighbor presence independently of position-vector freshness.
+    entry.neighborExpiry = simTime() + neighborLifetime;
     if (entry.position.address.isUnspecified() || isNewerTimestamp(source.timestamp, entry.position.timestamp)) {
         entry.position = source;
         entry.locationExpiry = simTime() + locationLifetime;
-        entry.neighborExpiry = simTime() + neighborLifetime;
         return true;
     }
     return false;

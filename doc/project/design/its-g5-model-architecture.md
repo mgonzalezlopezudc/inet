@@ -10,7 +10,7 @@ When a car generates a CAM, its facilities service decides what to say and when 
 | --- | --- |
 | Access configuration and PHY state | The `ItsG5Interface` NED composition selects the profile. The mode catalog supplies immutable PHY definitions, and the radio owns its current channel and activity. |
 | Position and ITS time | Mobility supplies scene position and velocity. `ItsPosition` converts these on demand and adds the configured ITS epoch offset to simulation time in milliseconds. |
-| Learned locations and forwarding | `GeoNetworking` owns expiring location and neighbor records, packet-rate estimates and recent GeoBroadcast sequence numbers per originator. It also owns buffered packets until it forwards, expires or evicts them. |
+| Learned locations and forwarding | `GeoNetworking` owns expiring location and neighbor records, packet-rate estimates and recent GeoBroadcast sequence numbers per originator. A direct announcement refreshes neighbor presence, and a newer position vector refreshes the location. The router owns buffered packets until it forwards, expires or evicts them. |
 | Transport endpoints | `Btp` owns the port-to-gate mapping and the active socket IDs. Each facilities service owns its `BtpSocket` and receive callback. |
 | CAM generation | `CamService` owns the generation timer and the record of motion encoded in the last CAM to start transmission. |
 | DENM actions | `DenmService` owns originated and received actions and tracks repetitions, updates, cancellations and expiry. |

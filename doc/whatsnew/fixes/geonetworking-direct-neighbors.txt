@@ -1,0 +1,3 @@
+Direct GeoNetworking announcements establish neighbors
+
+A directly received Beacon or single-hop broadcast refreshes neighbor presence even when its position timestamp matches a location already learned from a GeoBroadcast. The newer position data remains authoritative for forwarding decisions.
