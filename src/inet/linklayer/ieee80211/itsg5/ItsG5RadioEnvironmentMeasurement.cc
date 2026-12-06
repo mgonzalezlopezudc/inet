@@ -35,6 +35,9 @@ void ItsG5RadioEnvironmentMeasurement::initialize(int stage)
         radio->subscribe(IRadio::receptionStateChangedSignal, this);
         radio->subscribe(IRadio::transmissionStateChangedSignal, this);
         updateObservation();
+        WATCH_EXPR("measurementWindowEnd", windowTimer->isScheduled() ? windowTimer->getArrivalTime().str() : "unscheduled");
+        WATCH_EXPR("busyTimeInCurrentWindow", windowTimer->isScheduled() ?
+                (busyTime + (busy ? simTime() - lastUpdate : SIMTIME_ZERO)).str() : "unavailable");
     }
 }
 

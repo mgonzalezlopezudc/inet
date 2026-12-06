@@ -1,0 +1,3 @@
+Inspect ITS-G5 station state in Qtenv
+
+ITS-G5 station modules expose live CAM timing, DENM action counts, GeoNetworking neighbors and buffers, BTP bindings, and radio congestion and admission state in the Qtenv inspector.

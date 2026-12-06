@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
+#include <algorithm>
 #include <map>
 
 #include "inet/common/SimpleModule.h"
@@ -47,6 +48,9 @@ void Btp::initialize()
         if (port <= 0 || port > UINT16_MAX || !bindings.emplace(port, i).second)
             throw cRuntimeError("Invalid or duplicate BTP local port %" PRId64, static_cast<int64_t>(port));
     }
+    WATCH_MAP(bindings);
+    WATCH_EXPR("numBoundSockets", std::count_if(socketIds.begin(), socketIds.end(),
+            [](const auto& entry) { return entry.second != -1; }));
 }
 
 void Btp::handleMessage(cMessage *message)

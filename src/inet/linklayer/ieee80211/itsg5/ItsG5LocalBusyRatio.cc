@@ -47,6 +47,8 @@ void ItsG5LocalBusyRatio::initialize(int stage)
         radio->subscribe(IRadio::radioModeChangedSignal, this);
         medium->subscribe(IRadioMedium::signalArrivalStartedSignal, this);
         updateObservation();
+        WATCH_EXPR("numBusyIntervals", busyIntervals.size());
+        WATCH_EXPR("measurementWindowEnd", windowTimer->isScheduled() ? windowTimer->getArrivalTime().str() : "unscheduled");
     }
 }
 

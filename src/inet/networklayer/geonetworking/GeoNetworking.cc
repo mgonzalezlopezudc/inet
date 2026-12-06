@@ -112,6 +112,14 @@ void GeoNetworking::initialize(int stage)
         beaconTimer = new cMessage("beacon");
         bufferTimer = new cMessage("broadcastForwardingBuffer");
         congestionTimer = new cMessage("globalChannelBusyRatio");
+        WATCH_EXPR("numLocationEntries", locationEntries.size());
+        WATCH_EXPR("numNeighbors", std::count_if(locationEntries.begin(), locationEntries.end(),
+                [this](const auto& entry) { return hasNeighbor(entry.first); }));
+        WATCH_EXPR("numBufferedBroadcasts", forwardingBuffer.size());
+        WATCH_EXPR("bufferedBytes", bufferedLength.get<B>());
+        WATCH_EXPR("nextBeacon", beaconTimer->isScheduled() ? beaconTimer->getArrivalTime().str() : "unscheduled");
+        WATCH_EXPR("localBusyRatio", localBusyRatio);
+        WATCH_EXPR("oneHopBusyRatio", oneHopBusyRatio);
         auto group = ProtocolGroup::getEthertypeProtocolGroup();
         if (const auto existing = group->findProtocol(etherType)) {
             if (existing != &protocol)

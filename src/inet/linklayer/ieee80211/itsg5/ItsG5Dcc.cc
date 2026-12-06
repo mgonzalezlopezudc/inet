@@ -43,6 +43,11 @@ void ItsG5Dcc::initialize(int stage)
             globalBusyRatio = getModuleFromPar<cModule>(par("globalBusyRatioModule"), this);
             globalBusyRatio->subscribe("globalChannelBusyRatio", this);
         }
+        WATCH_EXPR("admissionAvailable", isAvailable());
+        WATCH_EXPR("localBusyRatio", localRatio);
+        WATCH_EXPR("globalBusyRatio", globalRatio);
+        WATCH_EXPR("offTime", isAvailable() ? getOffTime().str() : "unavailable");
+        WATCH_EXPR("occupiedAirtimeInLastSecond", getOccupiedAirtimeSince(simTime() - airtimeWindow));
     }
 }
 

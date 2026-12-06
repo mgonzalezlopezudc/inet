@@ -18,8 +18,10 @@ Define_Module(ItsG5Mac);
 void ItsG5Mac::initialize(int stage)
 {
     Ieee80211Mac::initialize(stage);
-    if (stage == INITSTAGE_LOCAL)
+    if (stage == INITSTAGE_LOCAL) {
         gate("lowerLayerOut")->getNextGate()->getOwnerModule()->subscribe(Ieee80211Radio::radioChannelChangedSignal, this);
+        WATCH_EXPR("numTrackedRepetitions", repetitions.size());
+    }
 }
 
 void ItsG5Mac::receiveSignal(cComponent *source, simsignal_t signalID, intval_t value, cObject *details)

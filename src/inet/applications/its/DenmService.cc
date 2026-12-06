@@ -40,6 +40,9 @@ void DenmService::initialize(int stage)
         trafficClass = tc;
         stationType = par("roadsideUnit").boolValue() ? 15 : 5;
         actionTimer = new cMessage("denmActions");
+        WATCH_EXPR("numOriginatedActions", originated.size());
+        WATCH_EXPR("numReceivedActions", received.size());
+        WATCH_EXPR("nextActionDeadline", actionTimer->isScheduled() ? actionTimer->getArrivalTime().str() : "unscheduled");
     }
     else if (stage == INITSTAGE_LAST) {
         socket.setOutputGate(gate("lowerLayerOut"));

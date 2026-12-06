@@ -52,6 +52,10 @@ void CamService::initialize(int stage)
             throw cRuntimeError("Invalid CAM timing parameters");
         if (par("generationEnabled"))
             checkTimer = new cMessage("checkCamGeneration");
+        WATCH_EXPR("generationInterval", generationInterval);
+        WATCH_EXPR("nextGenerationCheck", checkTimer && checkTimer->isScheduled() ? checkTimer->getArrivalTime().str() : "unscheduled");
+        WATCH_EXPR("lastGeneration", generated ? lastGeneration.str() : "unavailable");
+        WATCH_EXPR("lastTransmittedPosition", lastTransmittedTreeId != -1 ? lastTransmittedPosition.str() : "unavailable");
     }
     else if (stage == INITSTAGE_LAST) {
         socket.setOutputGate(gate("lowerLayerOut"));

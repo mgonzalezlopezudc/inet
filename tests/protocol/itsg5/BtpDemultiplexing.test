@@ -2,6 +2,7 @@
 Check the BTP-A and BTP-B wire forms and port binding over single-hop
 GeoNetworking, followed by rejection of unbound and truncated headers.
 Exercise the socket API and the registered packet dissector, printer and filter.
+Check the bound socket count exposed to the inspector through close and rebind.
 
 %extraargs: -r 0..1
 
@@ -44,6 +45,13 @@ class BtpSocketEndpoint : public cSimpleModule, public BtpSocket::ICallback
   public:
     void close() { socket.close(); }
     void bind() { socket.bind(par("localPort")); }
+
+    void checkBoundSocketCount(int expected)
+    {
+        const auto watch = getParentModule()->getSubmodule("btp")->findObject("numBoundSockets", false);
+        if (!watch || watch->str() != std::to_string(expected))
+            throw cRuntimeError("BTP inspector should show %d bound sockets", expected);
+    }
 
     void submit(bool interactive, uint16_t destination)
     {
@@ -148,12 +156,15 @@ Define_ProtocolTest(btp_demultiplexing)
             .act(submit(0.03, false, 2800))
             .once(EventPattern(btpDrop).within(0.005))
             .act(action().at(0.04).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
+                endpoint.checkBoundSocketCount(2);
                 endpoint.submit(true, 2001);
                 endpoint.close();
+                endpoint.checkBoundSocketCount(1);
             }))
             .once(EventPattern(btpDrop).within(0.005))
             .act(action().at(0.05).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
                 endpoint.bind();
+                endpoint.checkBoundSocketCount(2);
             }))
             .act(submit(0.06, true, 2001))
             .once(socketWireHeader(true).within(0.003))
