@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "inet/common/geometry/common/Wgs84.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingArea.h"
 #include "inet/networklayer/geonetworking/ItsPosition.h"
 
 namespace inet {
@@ -26,28 +28,78 @@ double horizontalDistance(const Coord& a, const Coord& b)
     return std::hypot(a.x - b.x, a.y - b.y);
 }
 
+GeoNetworkingArea readArea(const GeoNetworkingCommonHeader& common, const GeoNetworkingGbcHeader& gbc)
+{
+    GeoNetworkingArea area;
+    area.latitude = gbc.getLatitude();
+    area.longitude = gbc.getLongitude();
+    area.distanceA = gbc.getDistanceA();
+    area.distanceB = gbc.getDistanceB();
+    area.angle = gbc.getAngle();
+    area.shape = static_cast<GeoNetworkingAreaShape>(common.getHeaderSubtype());
+    return area;
+}
+
 } // namespace
 
-bool GeoNetworking::isValidArea(const GeoNetworkingCircularArea& area) const
+bool isInsideGeoNetworkingArea(const GeoNetworkingArea& area, double east, double north)
 {
+    // ETSI TS 103 899 V2.1.1, clauses 4 and 5. The azimuth is measured clockwise from north.
+    if (area.shape == GEO_NETWORKING_CIRCLE)
+        return std::hypot(east, north) <= area.distanceA;
+    const auto angle = area.angle * M_PI / 180;
+    const auto x = (east * std::sin(angle) + north * std::cos(angle)) / area.distanceA;
+    const auto y = (east * std::cos(angle) - north * std::sin(angle)) / area.distanceB;
+    if (area.shape == GEO_NETWORKING_RECTANGLE)
+        return std::abs(x) <= 1 && std::abs(y) <= 1;
+    return x * x + y * y <= 1;
+}
+
+bool isInsideOrientedGeoNetworkingArea(const GeoNetworkingArea& area, const GeoCoord& target)
+{
+    const auto center = geographicPosition(area.latitude, area.longitude);
+    const auto toLocal = wgs84::enuToEcefRotation(center).inverse();
+    const auto targetEcef = wgs84::geodeticToEcef(GeoCoord(target.latitude, target.longitude, m(0)));
+    if (toLocal.rotate(targetEcef).z <= 0)
+        return false;
+    const auto offset = toLocal.rotate(targetEcef - wgs84::geodeticToEcef(center));
+    return isInsideGeoNetworkingArea(area, offset.x, offset.y);
+}
+
+bool GeoNetworking::isValidArea(const GeoNetworkingArea& area) const
+{
+    if (area.distanceA == 0 || std::abs(int64_t(area.latitude)) > 900000000 || std::abs(int64_t(area.longitude)) > 1800000000)
+        return false;
+    const auto bound = maxAreaKm2 * 1e6;
+    if (area.shape == GEO_NETWORKING_CIRCLE)
+        return area.distanceB == 0 && area.angle == 0 && M_PI * area.distanceA * area.distanceA <= bound;
+    if ((area.shape != GEO_NETWORKING_RECTANGLE && area.shape != GEO_NETWORKING_ELLIPSE) ||
+        area.distanceB == 0 || area.distanceB > area.distanceA || area.angle >= 360)
+        return false;
     // ETSI TS 103 836-4-1 V2.2.1, Annex B.3. Apply the same bound at source and relay.
-    return area.radius > 0 && std::abs(int64_t(area.latitude)) <= 900000000 && std::abs(int64_t(area.longitude)) <= 1800000000 &&
-        M_PI * double(area.radius) * area.radius <= maxAreaKm2 * 1e6;
+    const auto factor = area.shape == GEO_NETWORKING_RECTANGLE ? 4.0 : M_PI;
+    return factor * area.distanceA * area.distanceB <= bound;
 }
 
-bool GeoNetworking::isInsideArea(int32_t latitude, int32_t longitude, const GeoNetworkingCircularArea& area) const
+bool GeoNetworking::isInsideArea(int32_t latitude, int32_t longitude, const GeoNetworkingArea& area) const
 {
-    const auto center = position->toScene(geographicPosition(area.latitude, area.longitude));
-    const auto target = position->toScene(geographicPosition(latitude, longitude));
-    return horizontalDistance(center, target) <= area.radius;
+    const auto target = geographicPosition(latitude, longitude);
+    if (area.shape == GEO_NETWORKING_CIRCLE) {
+        const auto center = geographicPosition(area.latitude, area.longitude);
+        return horizontalDistance(position->toScene(center), position->toScene(target)) <= area.distanceA;
+    }
+    return isInsideOrientedGeoNetworkingArea(area, target);
 }
 
-MacAddress GeoNetworking::selectNextHop(const GeoNetworkingCircularArea& area, bool storeCarryForward) const
+MacAddress GeoNetworking::selectNextHop(const GeoNetworkingArea& area, bool storeCarryForward) const
 {
     const auto center = position->toScene(geographicPosition(area.latitude, area.longitude));
-    const auto local = position->sample().scenePosition;
-    auto distance = horizontalDistance(center, local);
-    const bool inside = distance <= area.radius;
+    const auto local = position->sample();
+    auto distance = horizontalDistance(center, local.scenePosition);
+    const bool inside = area.shape == GEO_NETWORKING_CIRCLE ? distance <= area.distanceA :
+        isInsideOrientedGeoNetworkingArea(area, geographicPosition(
+            std::lround(local.geographicPosition.latitude.get<deg>() * 1e7),
+            std::lround(local.geographicPosition.longitude.get<deg>() * 1e7)));
     MacAddress nextHop;
     bool neighborExists = false;
     for (const auto& [neighbor, entry] : locationEntries) {
@@ -93,7 +145,7 @@ bool GeoNetworking::exceedsPacketDataRate(const MacAddress& sender) const
 void GeoNetworking::receiveGeoBroadcast(Packet *packet, const Ptr<const GeoNetworkingBasicHeader>& basic,
         const Ptr<const GeoNetworkingCommonHeader>& common, const MacAddress& sender, B length)
 {
-    if (common->getHeaderSubtype() != 0 || sender.isUnspecified() || sender.isMulticast() ||
+    if (common->getHeaderSubtype() > GEO_NETWORKING_ELLIPSE || sender.isUnspecified() || sender.isMulticast() ||
         packet->getDataLength() < B(44) + B(common->getPayloadLength()))
     {
         dropReceivedPacket(packet, INCORRECTLY_RECEIVED);
@@ -101,7 +153,7 @@ void GeoNetworking::receiveGeoBroadcast(Packet *packet, const Ptr<const GeoNetwo
     }
     const auto gbc = packet->popAtFront<GeoNetworkingGbcHeader>(B(44), Chunk::PF_ALLOW_INCORRECT);
     const auto& source = gbc->getSourcePosition();
-    const auto& area = gbc->getArea();
+    const auto area = readArea(*common, *gbc);
     if (!gbc->isCorrect() || source.address.isUnspecified() || source.address.isMulticast()) {
         dropReceivedPacket(packet, INCORRECTLY_RECEIVED);
         return;
@@ -110,7 +162,7 @@ void GeoNetworking::receiveGeoBroadcast(Packet *packet, const Ptr<const GeoNetwo
         dropReceivedPacket(packet, DUPLICATE_DETECTED);
         return;
     }
-    if (!isValidArea(area) || gbc->getDistanceB() != 0 || gbc->getAngle() != 0) {
+    if (!isValidArea(area)) {
         dropReceivedPacket(packet, FORWARDING_DISABLED);
         return;
     }
@@ -165,7 +217,7 @@ void GeoNetworking::forwardGeoBroadcast(Packet *packet, const MacAddress& sender
         dropReceivedPacket(packet, CONGESTION);
         return;
     }
-    const auto nextHop = selectNextHop(gbc->getArea(), (common->getTrafficClass() & storeCarryForwardFlag) != 0);
+    const auto nextHop = selectNextHop(readArea(*common, *gbc), (common->getTrafficClass() & storeCarryForwardFlag) != 0);
     if (nextHop.isUnspecified()) {
         const auto length = B(packet->getDataLength());
         if (length > maxBufferLength) {
@@ -212,8 +264,9 @@ void GeoNetworking::updateForwardingBuffer()
     for (auto it = forwardingBuffer.begin(); it != forwardingBuffer.end();) {
         auto packet = it->packet;
         const auto remainingLifetime = encodeLifetime(it->expiration - simTime());
+        const auto common = packet->peekAt<GeoNetworkingCommonHeader>(B(4));
         const auto gbc = packet->peekAt<GeoNetworkingGbcHeader>(B(12));
-        if (remainingLifetime != 0 && selectNextHop(gbc->getArea(), true).isUnspecified()) {
+        if (remainingLifetime != 0 && selectNextHop(readArea(*common, *gbc), true).isUnspecified()) {
             earliestExpiration = std::min(earliestExpiration, it->expiration);
             ++it;
             continue;

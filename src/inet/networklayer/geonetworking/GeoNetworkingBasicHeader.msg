@@ -35,11 +35,21 @@ struct GeoNetworkingLongPositionVector
     uint16_t heading;
 }
 
-struct GeoNetworkingCircularArea
+enum GeoNetworkingAreaShape
+{
+    GEO_NETWORKING_CIRCLE = 0;
+    GEO_NETWORKING_RECTANGLE = 1;
+    GEO_NETWORKING_ELLIPSE = 2;
+}
+
+struct GeoNetworkingArea
 {
     int32_t latitude;
     int32_t longitude;
-    uint16_t radius;
+    uint16_t distanceA;
+    uint16_t distanceB = 0;
+    uint16_t angle = 0;
+    GeoNetworkingAreaShape shape = GEO_NETWORKING_CIRCLE;
 }
 
 // ETSI TS 103 836-4-1 V2.2.1, Table 4.
@@ -81,14 +91,16 @@ class GeoNetworkingShbHeader extends FieldsChunk
     uint32_t mediaDependentData = 0;
 }
 
-// ETSI TS 103 836-4-1 V2.2.1, Table 14. Circular destination area.
+// ETSI TS 103 836-4-1 V2.2.1, Table 15. The Common Header subtype defines the shape.
 class GeoNetworkingGbcHeader extends FieldsChunk
 {
     chunkLength = B(44);
     uint16_t sequenceNumber;
     uint16_t reserved = 0;
     GeoNetworkingLongPositionVector sourcePosition;
-    GeoNetworkingCircularArea area;
+    int32_t latitude;
+    int32_t longitude;
+    uint16_t distanceA;
     uint16_t distanceB = 0;
     uint16_t angle = 0;
     uint16_t areaReserved = 0;

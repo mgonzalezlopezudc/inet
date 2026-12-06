@@ -5,7 +5,7 @@ Check that a cancellation received before the active event is discarded.
 Check timestamp freshness and validity after updates and cancellation.
 Check that DENMs with expiry outside the simulation time range are discarded.
 
-%extraargs: -r 0..9
+%extraargs: -r 0..10
 
 %file: DenmDissemination.cc
 #include <omnetpp/cmemcommbuffer.h>
@@ -31,7 +31,7 @@ static DenmService::Event event(int version = 0)
     result.approachingPath = {{-410, 17 + version, 0}};
     result.area.latitude = 420000000;
     result.area.longitude = -79981868;
-    result.area.radius = 37;
+    result.area.distanceA = 37;
     result.repetitionInterval = SimTime(0.06);
     result.repetitionDuration = SimTime(2);
     result.validityDuration = 1;
@@ -135,6 +135,32 @@ Define_ProtocolTest(denm_dissemination)
         .act(enableBeacon(0.007, "relay.router"))
         .act(enableBeacon(0.012, "inside.router"))
         .act(enableBeacon(0.017, "last.router"));
+    if (run == 10) {
+        const auto oriented = [](int version) {
+            auto e = event(version);
+            e.area.shape = GEO_NETWORKING_RECTANGLE;
+            e.area.distanceA = 40;
+            e.area.distanceB = 20;
+            e.area.angle = 90;
+            return e;
+        };
+        const auto destination = [](const MatchContext& c) {
+            const auto& area = c.event.packet->getTag<GeoNetworkingInd>()->getDestination();
+            return area.shape == GEO_NETWORKING_RECTANGLE && area.distanceA == 40 && area.distanceB == 20 && area.angle == 90;
+        };
+        return test.act(action().at(0.060).run<DenmService>("first.denm", [=](DenmService& service) {
+                service.trigger(oriented(0));
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(60, 0, false)).assertEvent(destination).within(0.02))
+            .act(action().at(0.150).run<DenmService>("first.denm", [=](DenmService& service) {
+                service.update(actionId, oriented(1));
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(150, 1, false)).assertEvent(destination).within(0.02))
+            .act(action().at(0.190).run<DenmService>("first.denm", [](DenmService& service) {
+                service.cancel(actionId);
+            }))
+            .once(EventPattern(received).assertEvent(checkMessage(190, 1, true)).assertEvent(destination).within(0.02));
+    }
     if (run == 3)
         return test.act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
             transport.replay(true, 190, 190);
@@ -296,7 +322,7 @@ network DenmDisseminationNetwork
 network = DenmDisseminationNetwork
 sim-time-limit = 2s
 seed-set = 0
-repeat = 10
+repeat = 11
 *.tester.testName = "denm_dissemination"
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m

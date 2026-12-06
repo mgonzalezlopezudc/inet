@@ -4,7 +4,7 @@ GREEDY and SIMPLE next hops, one local delivery in the area, forwarding limits,
 and store-carry-forward with expiry and the non-buffering fallback.
 Check oldest-packet eviction when the forwarding buffer fills.
 
-%extraargs: -r 0..11
+%extraargs: -r 0..13
 
 %file: GeoNetworkingGbc.cc
 #include "GeoNetworkingTestSupport.h"
@@ -37,14 +37,19 @@ static EventPattern deliveredBroadcast(const char *path)
     });
 }
 
-static Action submitBufferedGbcAt(double time, uint8_t identifier)
+static Action submitBufferedGbcAt(double time, uint8_t identifier, bool oriented = false)
 {
     return action().at(time).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
-        endpoint.submit(identifier, 1, [](GeoNetworkingReq& request) {
-            GeoNetworkingCircularArea area;
+        endpoint.submit(identifier, 1, [=](GeoNetworkingReq& request) {
+            GeoNetworkingArea area;
             area.latitude = 420000000;
             area.longitude = -79981868;
-            area.radius = 37;
+            area.distanceA = 37;
+            if (oriented) {
+                area.shape = GEO_NETWORKING_ELLIPSE;
+                area.distanceB = 20;
+                area.angle = 90;
+            }
             request.setGeoBroadcast(true);
             request.setDestination(area);
             request.setStoreCarryForward(true);
@@ -85,7 +90,11 @@ Define_ProtocolTest(geonetworking_gbc)
         .act(enableBeaconAt(0.006, "relay.router"));
     if (run >= 10) {
         test.meanwhile(never(EventPattern(relay).within(0.130)))
-            .act(submitBufferedGbcAt(0.080, 1));
+            .act(submitBufferedGbcAt(0.080, 1, run >= 12));
+        if (run == 13)
+            return test.once(on("relay.router").signal("packetDropped").assertEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(0.58);
+            }).within(0.52));
         if (run == 11)
             test.act(submitBufferedGbcAt(0.105, 2));
         const auto expectedIdentifier = run == 11 ? 2 : 1;
@@ -93,7 +102,9 @@ Define_ProtocolTest(geonetworking_gbc)
                 endpoint.submit(10, 0);
             }))
             .once(deliveredBroadcast("inside.endpoint").assertEvent([=](const MatchContext& c) {
-                return c.event.packet->peekDataAsBytes()->getBytes().at(0) == expectedIdentifier;
+                const auto& area = c.event.packet->getTag<GeoNetworkingInd>()->getDestination();
+                return c.event.packet->peekDataAsBytes()->getBytes().at(0) == expectedIdentifier &&
+                    area.shape == (run == 12 ? GEO_NETWORKING_ELLIPSE : GEO_NETWORKING_CIRCLE);
             }).describe("forward the newest buffered GBC").within(0.02))
             .meanwhile(never(deliveredBroadcast("inside.endpoint").within(0.02)));
     }
@@ -123,10 +134,10 @@ Define_ProtocolTest(geonetworking_gbc)
     if (run >= 8) {
         auto submit = [](GeoNetworkingTestEndpoint& endpoint) {
             endpoint.submit(1, 1, [](GeoNetworkingReq& request) {
-                GeoNetworkingCircularArea area;
+                GeoNetworkingArea area;
                 area.latitude = 420000000;
                 area.longitude = -79981868;
-                area.radius = 37;
+                area.distanceA = 37;
                 request.setGeoBroadcast(true);
                 request.setDestination(area);
                 request.setHopLimit(2);
@@ -149,10 +160,10 @@ Define_ProtocolTest(geonetworking_gbc)
     }
     test.act(action().at(0.080).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
         endpoint.submit(1, 1, [=](GeoNetworkingReq& request) {
-            GeoNetworkingCircularArea area;
+            GeoNetworkingArea area;
             area.latitude = 420000000;
             area.longitude = -79981868; // Around 150 m east of the geographic origin.
-            area.radius = run == 2 ? 2000 : 37;
+            area.distanceA = run == 2 ? 2000 : 37;
             request.setGeoBroadcast(true);
             request.setDestination(area);
             request.setStoreCarryForward(run == 5 || run == 6);
@@ -215,7 +226,7 @@ network GeoNetworkingGbcNetwork
 %inifile: test.ini
 [General]
 network = GeoNetworkingGbcNetwork
-sim-time-limit = 260ms
+sim-time-limit = 650ms
 seed-set = 0
 *.tester.testName = "geonetworking_gbc"
 *.radioMedium.propagation.typename = "ConstantTimePropagation"
@@ -240,9 +251,9 @@ seed-set = 0
 **.router.beaconEnabled = false
 **.router.beaconInterval = 500ms
 **.router.beaconJitter = 0ms
-*.relay.router.maxAreaKm2 = ${area=10,10,10,0.002,10,10,10,10,10,10,10,10}
-*.relay.router.maxPacketDataRate = ${100000Bps,100000Bps,100000Bps,100000Bps,100Bps,100000Bps,100000Bps,100000Bps,1000Bps,1000Bps,100000Bps,100000Bps ! area}
-*.relay.router.maxForwardingBufferBytes = ${1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,59B,59B ! area}
+*.relay.router.maxAreaKm2 = ${area=10,10,10,0.002,10,10,10,10,10,10,10,10,10,10}
+*.relay.router.maxPacketDataRate = ${100000Bps,100000Bps,100000Bps,100000Bps,100Bps,100000Bps,100000Bps,100000Bps,1000Bps,1000Bps,100000Bps,100000Bps,100000Bps,100000Bps ! area}
+*.relay.router.maxForwardingBufferBytes = ${1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,1024kB,59B,59B,1024kB,1024kB ! area}
 
 %contains: stdout
 PROTOCOLTEST geonetworking_gbc: PASS

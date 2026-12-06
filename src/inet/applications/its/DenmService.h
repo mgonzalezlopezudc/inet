@@ -26,7 +26,7 @@ class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
     struct Event
     {
         its::ReferencePosition position;
-        GeoNetworkingCircularArea area;
+        GeoNetworkingArea area;
         std::vector<its::RelativePosition> approachingPath;
         uint32_t validityDuration = its::Denm::defaultValidity;
         bool storeCarryForward = false;
@@ -38,7 +38,7 @@ class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
     struct OriginatedAction
     {
         its::Denm denm;
-        GeoNetworkingCircularArea area;
+        GeoNetworkingArea area;
         bool storeCarryForward = false;
         simtime_t expiration;
         simtime_t repeatUntil;

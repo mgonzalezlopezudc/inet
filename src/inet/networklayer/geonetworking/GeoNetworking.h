@@ -112,14 +112,14 @@ class INET_API GeoNetworking : public SimpleModule, public cListener
     void storeCongestionReport(const Packet& packet, const GeoNetworkingLongPositionVector& source, uint32_t data);
     void removeExpiredLocations();
     void addHeaders(Packet *packet, GeoNetworkingHeaderType type, GeoNetworkingNextHeader nextHeader,
-            uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingCircularArea *area = nullptr, uint8_t hopLimit = 1);
+            uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingArea *area = nullptr, uint8_t hopLimit = 1);
     void transmit(Packet *packet, const MacAddress& destination, uint8_t trafficClass);
     void deliver(Packet *packet, const GeoNetworkingCommonHeader& common, simtime_t lifetime,
-            const GeoNetworkingLongPositionVector& source, const GeoNetworkingCircularArea *area = nullptr, uint8_t hopLimit = 1);
+            const GeoNetworkingLongPositionVector& source, const GeoNetworkingArea *area = nullptr, uint8_t hopLimit = 1);
     void dropReceivedPacket(Packet *packet, inet::PacketDropReason reason);
-    bool isValidArea(const GeoNetworkingCircularArea& area) const;
-    bool isInsideArea(int32_t latitude, int32_t longitude, const GeoNetworkingCircularArea& area) const;
-    MacAddress selectNextHop(const GeoNetworkingCircularArea& area, bool storeCarryForward) const;
+    bool isValidArea(const GeoNetworkingArea& area) const;
+    bool isInsideArea(int32_t latitude, int32_t longitude, const GeoNetworkingArea& area) const;
+    MacAddress selectNextHop(const GeoNetworkingArea& area, bool storeCarryForward) const;
     void recordReceivedData(const MacAddress& sender, B length);
     bool exceedsPacketDataRate(const MacAddress& sender) const;
     void receiveGeoBroadcast(Packet *packet, const Ptr<const GeoNetworkingBasicHeader>& basic,

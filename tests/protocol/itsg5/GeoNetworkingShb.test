@@ -31,10 +31,10 @@ static Action submitGbcAt(double at, int hopLimit)
 {
     return action().at(at).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
         endpoint.submit(1, 0, [=](GeoNetworkingReq& request) {
-            GeoNetworkingCircularArea area;
+            GeoNetworkingArea area;
             area.latitude = 420000000;
             area.longitude = -79985481; // The last station, 120 m east.
-            area.radius = 15;
+            area.distanceA = 15;
             request.setGeoBroadcast(true);
             request.setDestination(area);
             request.setStoreCarryForward(false);

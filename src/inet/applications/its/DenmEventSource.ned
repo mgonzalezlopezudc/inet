@@ -15,6 +15,10 @@ simple DenmEventSource extends SimpleModule
         double latitude @unit(deg) = default(0deg);
         double longitude @unit(deg) = default(0deg);
         int radius @unit(m) = default(35m);
+        string destinationShape = default("circle"); // circle, rectangle or ellipse
+        int distanceA @unit(m) = default(40m); // Long half-axis for an oriented area
+        int distanceB @unit(m) = default(20m); // Short half-axis for an oriented area
+        int azimuth @unit(deg) = default(0deg); // Clockwise from geographic north
         int validity @unit(s) = default(2s);
         double repetitionInterval @unit(s) = default(250ms);
         double repetitionDuration @unit(s) = default(1s);

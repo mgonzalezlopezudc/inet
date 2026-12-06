@@ -47,7 +47,7 @@ void GeoNetworkingProtocolDissector::dissect(Packet *packet, const Protocol *pro
         extendedLength = B(24);
     else if (common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST && common->getHeaderSubtype() == 0)
         extendedLength = B(28);
-    else if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST && common->getHeaderSubtype() == 0)
+    else if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST && common->getHeaderSubtype() <= GEO_NETWORKING_ELLIPSE)
         extendedLength = B(44);
 
     if (extendedLength == B(0) || packet->getDataLength() < extendedLength) {

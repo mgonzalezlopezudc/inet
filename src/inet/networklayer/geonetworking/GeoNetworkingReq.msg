@@ -13,7 +13,7 @@ class GeoNetworkingReq extends TagBase
     uint8_t trafficClass = 0;
     simtime_t lifetime = 60;
     bool geoBroadcast = false;
-    GeoNetworkingCircularArea destination;
+    GeoNetworkingArea destination;
     bool storeCarryForward = false;
     uint8_t hopLimit = 10;
 }
@@ -25,6 +25,6 @@ class GeoNetworkingInd extends TagBase
     simtime_t remainingLifetime;
     GeoNetworkingLongPositionVector sourcePosition;
     bool geoBroadcast = false;
-    GeoNetworkingCircularArea destination;
+    GeoNetworkingArea destination;
     uint8_t remainingHopLimit = 1;
 }

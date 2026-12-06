@@ -17,11 +17,16 @@ void GeoNetworkingProtocolPrinter::print(const Ptr<const Chunk>& chunk, const Pr
     if (const auto basic = dynamicPtrCast<const GeoNetworkingBasicHeader>(chunk))
         context.infoColumn << "GeoNetworking version:" << (int)basic->getVersion()
                            << " remaining hops:" << (int)basic->getRemainingHopLimit();
-    else if (const auto common = dynamicPtrCast<const GeoNetworkingCommonHeader>(chunk))
+    else if (const auto common = dynamicPtrCast<const GeoNetworkingCommonHeader>(chunk)) {
         context.infoColumn << "GeoNetworking type:" << (int)common->getHeaderType()
                            << " subtype:" << (int)common->getHeaderSubtype()
                            << " next header:" << (int)common->getNextHeader()
                            << " payload:" << common->getPayloadLength() << " B";
+        if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST && common->getHeaderSubtype() <= GEO_NETWORKING_ELLIPSE) {
+            const char *shapes[] = {"circle", "rectangle", "ellipse"};
+            context.infoColumn << " area:" << shapes[common->getHeaderSubtype()];
+        }
+    }
     else if (const auto beacon = dynamicPtrCast<const GeoNetworkingBeaconHeader>(chunk)) {
         context.sourceColumn << beacon->getSourcePosition().address;
         context.infoColumn << "GeoNetworking Beacon";
@@ -33,7 +38,8 @@ void GeoNetworkingProtocolPrinter::print(const Ptr<const Chunk>& chunk, const Pr
     else if (const auto gbc = dynamicPtrCast<const GeoNetworkingGbcHeader>(chunk)) {
         context.sourceColumn << gbc->getSourcePosition().address;
         context.infoColumn << "GeoNetworking GeoBroadcast sequence:" << gbc->getSequenceNumber()
-                           << " radius:" << gbc->getArea().radius << " m";
+                           << " a:" << gbc->getDistanceA() << " m b:" << gbc->getDistanceB()
+                           << " m angle:" << gbc->getAngle() << " deg";
     }
     else
         context.infoColumn << "(GeoNetworking) " << chunk;

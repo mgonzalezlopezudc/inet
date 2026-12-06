@@ -134,7 +134,7 @@ Define_ProtocolTest(vanetza_interoperability)
             const auto denm = its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes());
             const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
             return c.event.packet->getTag<BtpInd>()->getDestinationPortInfo() == 0x4567 &&
-                gn->getGeoBroadcast() && gn->getDestination().radius == 100 &&
+                gn->getGeoBroadcast() && gn->getDestination().distanceA == 100 &&
                 denm.actionId.stationId == 0x01020304 && denm.actionId.sequenceNumber == 17 &&
                 denm.eventPosition.latitude == 413900000 && denm.eventPosition.longitude == 21700000;
         }).within(0.01))

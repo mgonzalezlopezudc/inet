@@ -246,7 +246,7 @@ void GeoNetworking::processRequest(Packet *packet)
 }
 
 void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, GeoNetworkingNextHeader nextHeader,
-        uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingCircularArea *area, uint8_t hopLimit)
+        uint8_t trafficClass, uint8_t encodedLifetime, const GeoNetworkingArea *area, uint8_t hopLimit)
 {
     auto payloadLength = packet->getDataLength().get<B>();
     if (type == GEO_NETWORKING_BEACON) {
@@ -258,7 +258,11 @@ void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, Geo
         auto gbc = makeShared<GeoNetworkingGbcHeader>();
         gbc->setSequenceNumber(nextSequenceNumber++);
         gbc->setSourcePosition(getLocalPosition());
-        gbc->setArea(*area);
+        gbc->setLatitude(area->latitude);
+        gbc->setLongitude(area->longitude);
+        gbc->setDistanceA(area->distanceA);
+        gbc->setDistanceB(area->distanceB);
+        gbc->setAngle(area->angle);
         packet->insertAtFront(gbc);
     }
     else {
@@ -271,6 +275,8 @@ void GeoNetworking::addHeaders(Packet *packet, GeoNetworkingHeaderType type, Geo
     auto common = makeShared<GeoNetworkingCommonHeader>();
     common->setNextHeader(nextHeader);
     common->setHeaderType(type);
+    if (area)
+        common->setHeaderSubtype(area->shape);
     common->setTrafficClass(trafficClass);
     common->setFlags(mobile ? mobileFlag : 0);
     common->setPayloadLength(payloadLength);
@@ -357,7 +363,7 @@ void GeoNetworking::processReceivedPacket(Packet *packet)
 }
 
 void GeoNetworking::deliver(Packet *packet, const GeoNetworkingCommonHeader& common, simtime_t lifetime,
-        const GeoNetworkingLongPositionVector& source, const GeoNetworkingCircularArea *area, uint8_t hopLimit)
+        const GeoNetworkingLongPositionVector& source, const GeoNetworkingArea *area, uint8_t hopLimit)
 {
     packet->setBackOffset(packet->getFrontOffset() + B(common.getPayloadLength()));
     auto indication = packet->addTagIfAbsent<GeoNetworkingInd>();

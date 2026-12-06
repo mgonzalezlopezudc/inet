@@ -1,0 +1,198 @@
+%description:
+Check oriented GeoBroadcast forwarding and facilities delivery for both shapes.
+
+%extraargs: -r 0..9
+
+%file: GeoNetworkingOrientedGbc.cc
+#include "GeoNetworkingTestSupport.h"
+#include "inet/common/Simsignals_m.h"
+#include "inet/linklayer/ieee8022/Ieee8022SnapHeader_m.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
+
+namespace inet::protocoltest {
+
+class OrientedGbcDropProbe : public cSimpleModule, public cListener
+{
+  private:
+    using cListener::finish;
+
+    int drops = 0;
+    int run = 0;
+
+    void initialize() override {
+        run = getEnvir()->getConfigEx()->getActiveRunNumber();
+        if (run >= 5)
+            getParentModule()->getSubmodule("relay")->getSubmodule("router")->subscribe("packetDropped", this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *details) override {
+        if (!strcmp(object->getName(), "invalidOrientedGbc")) {
+            const auto reason = check_and_cast<PacketDropDetails *>(details)->getReason();
+            ASSERT(reason == (run == 5 ? INCORRECTLY_RECEIVED : FORWARDING_DISABLED));
+            ++drops;
+        }
+    }
+
+    void finish() override {
+        ASSERT(drops == (run >= 5 ? 1 : 0));
+    }
+};
+
+Define_Module(OrientedGbcDropProbe);
+
+Define_ProtocolTest(geonetworking_oriented_gbc)
+{
+    const int run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto shape = run == 1 || run == 3 ? GEO_NETWORKING_ELLIPSE : GEO_NETWORKING_RECTANGLE;
+    const auto delivered = [=](const char *module) {
+        return on(module).signal("packetReceivedFromLower").filterEvent([](const MatchContext& c) {
+            return c.event.packet->getTag<GeoNetworkingInd>()->getGeoBroadcast();
+        }).assertEvent([=](const MatchContext& c) {
+            const auto& area = c.event.packet->getTag<GeoNetworkingInd>()->getDestination();
+            return area.shape == shape && area.angle == 45 && area.distanceA == 40 && area.distanceB == 20;
+        });
+    };
+    const auto sent = [=](const char *module, const MacAddress& receiver) {
+        return on(module).signal("packetSentToLower").filterEvent([](const MatchContext& c) {
+            const auto mac = dynamicPtrCast<const ieee80211::Ieee80211DataHeader>(c.event.packet->peekAtFront<Chunk>());
+            return mac && c.event.packet->peekAt<GeoNetworkingCommonHeader>(mac->getChunkLength() + B(12))->getHeaderType() == GEO_NETWORKING_GEOBROADCAST;
+        }).assertEvent([=](const MatchContext& c) {
+            const auto mac = c.event.packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+            return mac->getReceiverAddress() == receiver &&
+                c.event.packet->peekAt<GeoNetworkingCommonHeader>(mac->getChunkLength() + B(12))->getHeaderSubtype() == shape;
+        });
+    };
+    ProtocolTest test("geonetworking_oriented_gbc");
+    test.act(action().at(0.01).run<GeoNetworkingTestEndpoint>("relay.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(9, 0);
+    })).act(action().at(0.02).run<GeoNetworkingTestEndpoint>("axis.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(10, 0);
+    }));
+    const auto submit = action().at(0.05).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(12, 1, [=](GeoNetworkingReq& request) {
+            request.setGeoBroadcast(true);
+            GeoNetworkingArea area;
+            area.latitude = 420000000;
+            area.longitude = -80000000;
+            area.distanceA = 40;
+            area.distanceB = 20;
+            area.angle = 45;
+            area.shape = shape;
+            request.setDestination(area);
+            request.setStoreCarryForward(true);
+            request.setHopLimit(3);
+        });
+    });
+    test.act(submit);
+    if (run >= 5) {
+        return test.intercept(tap("radioMedium").from("first").to("relay")
+                .filterPacket("ieee80211mac.type == 40").mutate([=](Packet *packet) {
+                    const auto phy = physicallayer::Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+                    const auto prefix = packet->popAtFront<Chunk>(phy->getChunkLength());
+                    const auto mac = packet->popAtFront<ieee80211::Ieee80211DataHeader>();
+                    const auto llc = packet->popAtFront<Ieee8022LlcSnapHeader>();
+                    const auto basic = packet->popAtFront<GeoNetworkingBasicHeader>();
+                    auto common = packet->removeAtFront<GeoNetworkingCommonHeader>();
+                    auto gbc = packet->removeAtFront<GeoNetworkingGbcHeader>();
+                    if (run == 5)
+                        common->setHeaderSubtype(3);
+                    else if (run == 6)
+                        gbc->setDistanceB(0);
+                    else if (run == 7)
+                        gbc->setLatitude(900000001);
+                    else if (run == 8)
+                        gbc->setAngle(360);
+                    else {
+                        gbc->setDistanceA(65535);
+                        gbc->setDistanceB(65535);
+                    }
+                    packet->insertAtFront(gbc);
+                    packet->insertAtFront(common);
+                    packet->insertAtFront(basic);
+                    packet->insertAtFront(llc);
+                    packet->insertAtFront(mac);
+                    packet->insertAtFront(prefix);
+                    packet->setName("invalidOrientedGbc");
+                }))
+            .once(on("relay.router").signal("packetDropped").within(0.01))
+            .meanwhile(never(delivered("relay.endpoint").within(0.12)))
+            .meanwhile(never(delivered("axis.endpoint").within(0.12)))
+            .meanwhile(never(sent("relay.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)));
+    }
+    if (run == 2)
+        return test.once(on("first.router").signal("packetDropped").within(0.01))
+            .meanwhile(never(delivered("axis.endpoint").within(0.1)));
+    test.meanwhile(exactlyTimes(1, delivered("axis.endpoint").within(0.12)))
+        .meanwhile(never(delivered("outside.endpoint").within(0.12)))
+        .meanwhile(never(sent("outside.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)))
+        .once(sent("first.wlan.mac", MacAddress("02-00-00-00-00-02")).within(0.02))
+        .once(sent("relay.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.02));
+    if (shape == GEO_NETWORKING_RECTANGLE)
+        return test.meanwhile(exactlyTimes(1, delivered("corner.endpoint").within(0.1)));
+    return test.meanwhile(never(delivered("corner.endpoint").within(0.1)));
+}
+
+} // namespace inet::protocoltest
+
+%file: GeoNetworkingOrientedGbc.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.GeoNetworkingTestStation;
+
+simple OrientedGbcDropProbe
+{
+}
+
+network GeoNetworkingOrientedGbcNetwork
+{
+    submodules:
+        coordinateSystem: Wgs84AnchoredGeographicCoordinateSystem { sceneLatitude = 42deg; sceneLongitude = -8deg; }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        dropProbe: OrientedGbcDropProbe;
+        first: GeoNetworkingTestStation;
+        relay: GeoNetworkingTestStation;
+        axis: GeoNetworkingTestStation;
+        corner: GeoNetworkingTestStation;
+        outside: GeoNetworkingTestStation;
+}
+
+%inifile: test.ini
+[General]
+network = GeoNetworkingOrientedGbcNetwork
+sim-time-limit = 300ms
+seed-set = 0
+*.tester.testName = "geonetworking_oriented_gbc"
+**.mobility.initFromDisplayString = false
+**.mobility.initialZ = 0m
+*.coordinateSystem.sceneHeading = ${area=0..9} == 4 ? 0deg : 90deg
+*.first.mobility.initialX = ${area} == 4 ? 0m : -60m
+*.first.mobility.initialY = ${area} == 4 ? -60m : 0m
+*.relay.mobility.initialX = 0m
+*.relay.mobility.initialY = 0m
+*.axis.mobility.initialX = 14.14m
+*.axis.mobility.initialY = ${area} == 4 ? 14.14m : -14.14m
+*.corner.mobility.initialX = ${area} == 4 ? 12.02m : 37.48m
+*.corner.mobility.initialY = ${area} == 4 ? 37.48m : -12.02m
+*.outside.mobility.initialX = ${area} == 4 ? -17.68m : 17.68m
+*.outside.mobility.initialY = 17.68m
+*.first.wlan.address = "02-00-00-00-00-01"
+*.relay.wlan.address = "02-00-00-00-00-02"
+*.axis.wlan.address = "02-00-00-00-00-03"
+*.corner.wlan.address = "02-00-00-00-00-04"
+*.outside.wlan.address = "02-00-00-00-00-05"
+**.wlan.dccEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+**.router.beaconEnabled = false
+*.first.router.maxAreaKm2 = ${area} == 2 || ${area} == 3 ? 0.0028 : 10
+
+%contains: stdout
+PROTOCOLTEST geonetworking_oriented_gbc: PASS
+
+%not-contains: stdout
+PROTOCOLTEST geonetworking_oriented_gbc: FAIL

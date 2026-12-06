@@ -112,6 +112,32 @@ header->setPayloadLength(3);
 printer->print(header, &GeoNetworking::protocol, nullptr, context);
 if (context.infoColumn.str().find("payload:3 B") == std::string::npos)
     throw cRuntimeError("GeoNetworking printer omitted the payload length");
+
+for (const uint8_t subtype : {1, 2}) {
+    std::vector<uint8_t> bytes(56);
+    bytes[0] = 0x11;
+    bytes[2] = 4;
+    bytes[3] = 2;
+    bytes[5] = 0x40 | subtype;
+    bytes[10] = 2;
+    bytes[13] = 7;
+    bytes[49] = 40;
+    bytes[51] = 20;
+    bytes[53] = 45;
+    Packet packet("rawGbc", makeShared<BytesChunk>(bytes));
+    packet.addTag<PacketProtocolTag>()->setProtocol(&GeoNetworking::protocol);
+    checkPacket(packet, {"GeoNetworkingBasicHeader", "GeoNetworkingCommonHeader", "GeoNetworkingGbcHeader"}, {4, 8, 44}, false);
+    const auto common = packet.peekAt<GeoNetworkingCommonHeader>(B(4));
+    const auto gbc = packet.peekAt<GeoNetworkingGbcHeader>(B(12));
+    ASSERT(common->getHeaderSubtype() == subtype && gbc->getSequenceNumber() == 7);
+    ASSERT(gbc->getDistanceA() == 40 && gbc->getDistanceB() == 20 && gbc->getAngle() == 45);
+    ProtocolPrinter::Context gbcContext;
+    printer->print(common, &GeoNetworking::protocol, nullptr, gbcContext);
+    printer->print(gbc, &GeoNetworking::protocol, nullptr, gbcContext);
+    const auto info = gbcContext.infoColumn.str();
+    ASSERT(info.find(subtype == 1 ? "area:rectangle" : "area:ellipse") != std::string::npos);
+    ASSERT(info.find("a:40 m b:20 m angle:45 deg") != std::string::npos);
+}
 std::cout << "GeoNetworking introspection passed" << std::endl;
 
 %contains: stdout

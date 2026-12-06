@@ -27,16 +27,28 @@ class DenmEventSource : public SimpleModule
     virtual void handleMessage(cMessage *message) override
     {
         ASSERT(message == trigger);
-        const auto radius = par("radius").intValue();
+        const auto shape = par("destinationShape").stdstringValue();
+        const auto distanceA = par(shape == "circle" ? "radius" : "distanceA").intValue();
+        const auto distanceB = shape == "circle" ? 0 : par("distanceB").intValue();
+        const auto angle = shape == "circle" ? 0 : par("azimuth").intValue();
         const auto validity = par("validity").intValue();
-        if (radius <= 0 || radius > UINT16_MAX || validity <= 0 || validity > 86400)
-            throw cRuntimeError("Invalid DENM event radius or validity");
+        if (distanceA <= 0 || distanceA > UINT16_MAX || distanceB < 0 || distanceB > distanceA ||
+            (shape != "circle" && distanceB == 0) || angle < 0 || angle >= 360 || validity <= 0 || validity > 86400)
+            throw cRuntimeError("Invalid DENM destination dimensions, azimuth or validity");
         DenmService::Event event;
+        if (shape == "rectangle")
+            event.area.shape = GEO_NETWORKING_RECTANGLE;
+        else if (shape == "ellipse")
+            event.area.shape = GEO_NETWORKING_ELLIPSE;
+        else if (shape != "circle")
+            throw cRuntimeError("Unknown DENM destination shape: %s", shape.c_str());
         event.position.latitude = std::lround(1e7 * par("latitude").doubleValue());
         event.position.longitude = std::lround(1e7 * par("longitude").doubleValue());
         event.area.latitude = event.position.latitude;
         event.area.longitude = event.position.longitude;
-        event.area.radius = radius;
+        event.area.distanceA = distanceA;
+        event.area.distanceB = distanceB;
+        event.area.angle = angle;
         event.validityDuration = validity;
         event.approachingPath = {{0, -400, 0}};
         event.repetitionInterval = par("repetitionInterval");

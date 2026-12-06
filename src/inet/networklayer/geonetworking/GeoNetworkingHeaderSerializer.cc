@@ -63,10 +63,9 @@ void GeoNetworkingHeaderSerializer::serializeFields(MemoryOutputStream& stream, 
         stream.writeUint16Be(gbc->getSequenceNumber());
         stream.writeUint16Be(gbc->getReserved());
         writePosition(stream, gbc->getSourcePosition());
-        const auto& area = gbc->getArea();
-        stream.writeUint32Be(static_cast<uint32_t>(area.latitude));
-        stream.writeUint32Be(static_cast<uint32_t>(area.longitude));
-        stream.writeUint16Be(area.radius);
+        stream.writeUint32Be(static_cast<uint32_t>(gbc->getLatitude()));
+        stream.writeUint32Be(static_cast<uint32_t>(gbc->getLongitude()));
+        stream.writeUint16Be(gbc->getDistanceA());
         stream.writeUint16Be(gbc->getDistanceB());
         stream.writeUint16Be(gbc->getAngle());
         stream.writeUint16Be(gbc->getAreaReserved());
@@ -115,11 +114,9 @@ const Ptr<Chunk> GeoNetworkingHeaderSerializer::deserializeFields(MemoryInputStr
         header->setSequenceNumber(stream.readUint16Be());
         header->setReserved(stream.readUint16Be());
         header->setSourcePosition(readPosition(stream));
-        GeoNetworkingCircularArea area;
-        area.latitude = static_cast<int32_t>(stream.readUint32Be());
-        area.longitude = static_cast<int32_t>(stream.readUint32Be());
-        area.radius = stream.readUint16Be();
-        header->setArea(area);
+        header->setLatitude(static_cast<int32_t>(stream.readUint32Be()));
+        header->setLongitude(static_cast<int32_t>(stream.readUint32Be()));
+        header->setDistanceA(stream.readUint16Be());
         header->setDistanceB(stream.readUint16Be());
         header->setAngle(stream.readUint16Be());
         header->setAreaReserved(stream.readUint16Be());
