@@ -3,17 +3,32 @@ ETSI EN 303 797 V2.1.1, 4.3–4.5. Send one QoS frame at each mandatory
 profile 1 rate. Observe the actual PPDU, serialized LLC header and decoded
 payload. A generic p-mode run controls for its EPD default. A separate
 receiver uses a custom implementation of the packet-independent LLC API.
+The fixture also compiles a transmitter that implements the single-PPDU contract.
 
 %extraargs: -r 0..4
 
 %file: ItsG5Profile1.cc
+#include <type_traits>
+
 #include "OcbTestSupport.h"
 #include "inet/linklayer/ieee80211/llc/IIeee80211Llc.h"
+#include "inet/linklayer/ieee80211/mac/contract/ITx.h"
 #include "inet/linklayer/ieee8022/Ieee8022Llc.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 
 namespace inet::protocoltest {
+
+class SinglePpduTx : public ieee80211::ITx
+{
+  public:
+    void transmitFrame(Packet *, const Ptr<const Ieee80211MacHeader>&, bool, ICallback *) override {}
+    void transmitFrame(Packet *, const Ptr<const Ieee80211MacHeader>&, simtime_t, bool, ICallback *) override {}
+    bool hasTransmission() const override { return false; }
+    void radioTransmissionFinished() override {}
+};
+
+static_assert(!std::is_abstract_v<SinglePpduTx>);
 
 class CustomOcbLlc : public Ieee8022Llc, public ieee80211::IIeee80211Llc
 {

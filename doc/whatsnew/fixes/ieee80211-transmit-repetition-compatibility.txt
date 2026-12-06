@@ -1,0 +1,3 @@
+Single-PPDU IEEE 802.11 transmitters keep their existing contract
+
+Custom transmitters can continue to implement ITx directly. Transmitters that send DATA repetitions provide the optional IDataTransmissionRepetition capability so HCF can include all copies in its airtime estimate.

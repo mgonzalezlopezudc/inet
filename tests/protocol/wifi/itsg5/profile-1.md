@@ -18,4 +18,6 @@ sequenceDiagram
 
 Run 4 receives the 6 Mb/s LLC/SNAP frame with a custom LLC that implements the original `IIeee80211Llc::getProtocol()` virtual. The earlier packet-argument replacement made this module abstract and prevented the fixture from compiling. The MAC now calls the original virtual for fixed-format LLCs and uses the optional packet-aware interface for profile 2. Run 4 checks that the original override compiles and receives the IPv4 payload through the configured MAC and LLC.
 
+The fixture also compiles a minimal implementation of the original `ITx` contract. Transmitters that send DATA repetitions implement the optional `IDataTransmissionRepetition` capability so HCF can include every PPDU in its admission proposal. The profile 2 congestion fixture checks this behavior with on-air repetitions. [Profile 2 congestion checks](profile-2-congestion.md)
+
 The original four runs and the existing [rate catalog unit test](../../../unit/Ieee80211SupportedRates_1.test) passed in debug mode. The V2X example at run 0 and 1 s matched its stored `tplx`, `~tND` and `~tNl` fingerprints. The fixture establishes packet-level frequency, width, timing and demultiplexing. It uses a scalar medium with a common 10 MHz listening bandwidth. The test does not measure receiver sensitivity or a spectral mask.

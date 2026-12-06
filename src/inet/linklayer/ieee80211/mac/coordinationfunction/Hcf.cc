@@ -15,6 +15,7 @@
 #include "inet/linklayer/ieee80211/mac/Ieee80211DataSequenceTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211InterframeInd_m.h"
 #include "inet/linklayer/ieee80211/mac/contract/FrameTransmissionDetails_m.h"
+#include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionRepetition.h"
 #include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckAgreementHandler.h"
 #include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckProcedure.h"
 #include "inet/linklayer/ieee80211/mac/blockack/RecipientBlockAckAgreementHandler.h"
@@ -2104,7 +2105,8 @@ DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext 
 
     DataTransmissionExchange exchange;
     const auto dataPpduAirtime = prepared->dataMode->getDuration(frame->getDataLength());
-    const auto dataPpduCount = 1 + tx->getDataRepetitionCount(frame);
+    const auto repetition = dynamic_cast<const IDataTransmissionRepetition *>(tx);
+    const auto dataPpduCount = 1 + (repetition ? repetition->getDataRepetitionCount(frame) : 0);
     exchange.dataAirtime = dataPpduCount * dataPpduAirtime;
     simtime_t dataOffset;
     if (!header->getReceiverAddress().isMulticast() && rtsPolicy->isRtsNeeded(frame, header)) {
