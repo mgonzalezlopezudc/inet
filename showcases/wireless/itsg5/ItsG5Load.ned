@@ -13,6 +13,8 @@ import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMed
 module ItsG5LoadStation
 {
     parameters:
+        string osgModel = default("");
+        string osgModelColor = default("");
         @networkNode;
         @display("i=misc/car2;is=s");
     submodules:

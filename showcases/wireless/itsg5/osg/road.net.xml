@@ -1,0 +1,7 @@
+<net>
+    <edge id="eastbound">
+        <lane id="eastbound_right" width="3.6" shape="8,96.4 190,96.4"/>
+        <lane id="eastbound_left" width="3.6" shape="8,100 190,100"/>
+    </edge>
+    <junction id="roadsidePullout" shape="-5,96 8,96 8,103 -5,103"/>
+</net>

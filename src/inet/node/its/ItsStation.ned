@@ -30,6 +30,8 @@ module ItsStation
         bool legacyGeoNetworking = default(false); // Profile 2 uses NON_NGV_10 for GN.
         bool captureEnabled = default(false);
         string coordinateSystemModule = default("^.^.coordinateSystem");
+        string osgModel = default("");
+        string osgModelColor = default("");
         @networkNode;
         @display("i=device/car");
     submodules:
