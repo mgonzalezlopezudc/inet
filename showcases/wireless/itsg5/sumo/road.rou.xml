@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="approaching" maxSpeed="8" speedFactor="1" sigma="0"/>
+    <vType id="passing" maxSpeed="2" speedFactor="1" sigma="0"/>
+    <vType id="departing" maxSpeed="15" speedFactor="1" sigma="0"/>
+    <route id="road" edges="eastbound"/>
+    <vehicle id="inside" type="approaching" route="road" depart="0" departPos="90" departSpeed="8"/>
+    <vehicle id="outside" type="passing" route="road" depart="0" departPos="145" departSpeed="2"/>
+    <vehicle id="leaving" type="departing" route="road" depart="0.3" departPos="175" departSpeed="15" arrivalPos="180"/>
+</routes>

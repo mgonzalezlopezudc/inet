@@ -788,6 +788,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "ItsG5SumoShowcases"
+        name = "ITS-G5 SUMO showcases"
+        description = "Run ITS-G5 stations on a live SUMO road."
+        initiallyEnabled = "false"
+        requires = "ItsG5Showcases SumoShowcases"
+        recommended = ""
+        labels = "wireless mobility"
+        nedPackages = "inet.showcases.wireless.itsg5.sumo"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "LMac"
         name = "L-MAC"
         description = "L-MAC, a lightweight MAC protocol for wireless sensor networks."

@@ -1,0 +1,19 @@
+# ITS-G5 station lifecycle on a native SUMO road
+
+`SumoItsG5.test` uses the real TraCI process and the showcase road with three vehicles. The observer sees CAM generation from a newly created station, matches the position and heading to the committed SUMO snapshot, and checks delivery of BTP-B 2001 over SHB. It triggers and cancels one BTP-B 2002 DENM and checks that only the vehicle inside the GeoBroadcast circle receives either message.
+
+```mermaid
+sequenceDiagram
+    participant S as SUMO
+    participant N as INET node manager
+    participant V as Vehicle station
+    participant R as Roadside station
+    S->>N: Completed departure step
+    N->>V: Create and initialize ITS-G5 station
+    V->>R: CAM over SHB and BTP-B
+    R->>V: Circular DENM followed by cancellation
+    S->>N: Third vehicle arrives
+    Note over N: Delete its station, including the pending CAM timer
+```
+
+The probe checks a CAM exchange between surviving stations after the third station disappears. The native `SumoDynamicHost.test` exercises in-flight radio lifetime independently. The parent supports live SUMO stations with UDP but lacks this ITS-G5 composition.
