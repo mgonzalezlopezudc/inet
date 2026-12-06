@@ -12,6 +12,7 @@ simple FlexRayPhy extends SimpleModule
     parameters:
         string channelName @enum("A", "B");
         string clockModule;
+        bool initiallyAwake;
         @class(::inet::flexray::FlexRayPhy);
         @signal[wireTransmissionStarted](type=cPacket);
         @signal[wireTransmissionEnded](type=long);
@@ -19,6 +20,7 @@ simple FlexRayPhy extends SimpleModule
         @signal[wireReceptionUpdated](type=cPacket);
         @signal[packetReceivedFromLower](type=inet::Packet);
         @signal[channelIdle](type=simtime_t);
+        @signal[remoteWakeup](type=long);
     gates:
         input controllerIn;
         output controllerOut;

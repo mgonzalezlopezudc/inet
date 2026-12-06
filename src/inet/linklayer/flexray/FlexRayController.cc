@@ -8,6 +8,7 @@
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Message.h"
 #include "inet/common/packet/chunk/ByteCountChunk.h"
 #include "inet/linklayer/flexray/FlexRayProtocol.h"
 #include "inet/linklayer/flexray/FlexRayReq_m.h"
@@ -26,6 +27,9 @@ FlexRayController::~FlexRayController()
             clock->cancelClockEvent(timer);
         cancelAndDelete(timer);
     }
+    if (clock && wakeupTimer != nullptr && wakeupTimer->isScheduled())
+        clock->cancelClockEvent(wakeupTimer);
+    cancelAndDelete(wakeupTimer);
 }
 
 void FlexRayController::initialize(int stage)
@@ -41,6 +45,8 @@ void FlexRayController::initialize(int stage)
             timer = new ClockEvent("dynamicTimer");
             timer->setSchedulingPriority(9);
         }
+        wakeupTimer = new ClockEvent("wakeupTimer");
+        wakeupTimer->setSchedulingPriority(10);
         cycleStartedSignal = registerSignal("cycleStarted");
         staticSlotStartedSignal = registerSignal("staticSlotStarted");
         frameAssembledSignal = registerSignal("frameAssembled");
@@ -58,6 +64,8 @@ void FlexRayController::initialize(int stage)
         offsetStatusSignal = registerSignal("offsetCorrectionStatus");
         rateCorrectionSignal = registerSignal("rateCorrection");
         rateStatusSignal = registerSignal("rateCorrectionStatus");
+        wakeupResultSignal = registerSignal("wakeupResult");
+        hostCommandRejectedSignal = registerSignal("hostCommandRejected");
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         registerService(flexrayProtocol, gate("hostIn"), SP_REQUEST);
@@ -86,7 +94,11 @@ void FlexRayController::handleStartOperation(LifecycleOperation *operation)
         if (gate("phyOut", channel)->isConnected() != node->channels[channel])
             throw cRuntimeError("FlexRay node '%s' channel %c configuration does not match the PHY ports",
                     par("nodeName").stringValue(), 'A' + channel);
+        driverAwake[channel] = node->channels[channel] && par("initiallyAwake").boolValue();
+        if (driverAwake[channel])
+            sendWakeupConfiguration(channel);
     }
+    wakeupChannel = node->channels[0] ? 0 : 1;
     for (const auto& entry : node->transmit)
         buffers.try_emplace(entry.key, TransmitBuffer{&entry, nullptr});
 }
@@ -108,6 +120,8 @@ void FlexRayController::clearController()
     for (auto timer : dynamicTimers)
         if (timer->isScheduled())
             clock->cancelClockEvent(timer);
+    if (wakeupTimer->isScheduled())
+        clock->cancelClockEvent(wakeupTimer);
     slots = {};
     for (auto& [key, buffer] : buffers) {
         buffer.payload = nullptr;
@@ -120,7 +134,8 @@ void FlexRayController::clearController()
     missingDoubleCycles = 0;
     offsetTerm = {};
     rateTerm = {};
-    setState(READY);
+    channelBusy = {};
+    setState(CONFIG);
     staticSlot = 0;
 }
 
@@ -130,9 +145,21 @@ void FlexRayController::handleMessageWhenUp(cMessage *message)
         handleBoundary();
     else if (message == dynamicTimers[0] || message == dynamicTimers[1])
         handleDynamicBoundary(message == dynamicTimers[0] ? 0 : 1);
+    else if (message == wakeupTimer)
+        handleWakeupTimer();
     else if (message->arrivedOn("hostIn")) {
-        std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
-        updateBuffer(*packet);
+        std::unique_ptr<cMessage> owner(message);
+        if (auto packet = dynamic_cast<Packet *>(message))
+            updateBuffer(*packet);
+        else if (auto tagged = dynamic_cast<Message *>(message)) {
+            const auto& request = tagged->findTag<FlexRayCommandReq>();
+            if (request != nullptr)
+                handleHostCommand(*request);
+            else
+                emit(hostCommandRejectedSignal, "missing FlexRayCommandReq");
+        }
+        else
+            emit(hostCommandRejectedSignal, "expected a tagged FlexRay command");
     }
     else {
         std::unique_ptr<FlexRayPhyEvent> event(check_and_cast<FlexRayPhyEvent *>(message));
@@ -337,6 +364,7 @@ void FlexRayController::transmitFrame(int channel, bool dynamic, clocktime_t sto
 
 void FlexRayController::handlePhyEvent(int channel, FlexRayPhyEvent& event)
 {
+    handleWakeupEvent(channel, event);
     if (dynamicSegment) {
         handleDynamicEvent(channel, event);
         return;

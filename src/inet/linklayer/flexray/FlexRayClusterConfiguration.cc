@@ -104,6 +104,12 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
     cycle.maxWithoutClockCorrectionPassive = readInteger(cluster, "gMaxWithoutClockCorrectionPassive", 1, 15, 2);
     cycle.maxWithoutClockCorrectionFatal = readInteger(cluster, "gMaxWithoutClockCorrectionFatal",
             cycle.maxWithoutClockCorrectionPassive, 15, std::max(2, cycle.maxWithoutClockCorrectionPassive));
+    cycle.listenNoise = readInteger(cluster, "gListenNoise", 2, 16, 2);
+    cycle.wakeupTxActive = readInteger(cluster, "gdWakeupTxActive", 15, 60, 60);
+    cycle.wakeupTxIdle = readInteger(cluster, "gdWakeupTxIdle", 45, 180, 180);
+    cycle.wakeupRxLow = readInteger(cluster, "gdWakeupRxLow", 10, 59, 40);
+    cycle.wakeupRxIdle = readInteger(cluster, "gdWakeupRxIdle", 10, 59, 40);
+    cycle.wakeupRxWindow = readInteger(cluster, "gdWakeupRxWindow", 76, 485, 480);
 
     for (auto element = cluster.getFirstChild(); element != nullptr; element = element->getNextSibling()) {
         if (strcmp(element->getTagName(), "node") != 0)
@@ -134,6 +140,8 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
                 std::max(0, std::min(153, 38 * (cycle.macroPerCycle - node.offsetCorrectionStart))));
         node.rateCorrectionOut = readInteger(*element, "pRateCorrectionOut", 0, 3846, 121);
         node.allowHaltDueToClock = readBoolean(*element, "pAllowHaltDueToClock", true);
+        node.listenTimeout = readInteger(*element, "pdListenTimeout", 1, 2000000, 400242);
+        node.wakeupPattern = readInteger(*element, "pWakeupPattern", 2, 63, 14);
         requireMode(*element, "pKeySlotOnlyEnabled", "false");
         requireMode(*element, "pAllowPassiveToActive", "0");
 

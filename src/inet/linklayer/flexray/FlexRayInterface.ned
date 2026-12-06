@@ -16,6 +16,7 @@ module FlexRayInterface extends Module
         string clockModule;
         bool hasChannelA;
         bool hasChannelB;
+        bool initiallyAwake;
     gates:
         input hostIn;
         output hostOut;
@@ -26,14 +27,17 @@ module FlexRayInterface extends Module
             configurationModule = parent.configurationModule;
             nodeName = parent.nodeName;
             clockModule = parent.clockModule;
+            initiallyAwake = parent.initiallyAwake;
         }
         phyA: FlexRayPhy if hasChannelA {
             channelName = "A";
             clockModule = parent.clockModule;
+            initiallyAwake = parent.initiallyAwake;
         }
         phyB: FlexRayPhy if hasChannelB {
             channelName = "B";
             clockModule = parent.clockModule;
+            initiallyAwake = parent.initiallyAwake;
         }
     connections allowunconnected:
         hostIn --> controller.hostIn;

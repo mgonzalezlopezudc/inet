@@ -21,6 +21,7 @@ module FlexRayNode extends NodeBase
         string nodeName = default(fullName());
         bool hasChannelA = default(true);
         bool hasChannelB = default(false);
+        bool initiallyAwake = default(true);
         string localClockPath = absPath(".clock");
         clock.typename = default("OscillatorBasedClock");
         clock.oscillator.typename = default("ConstantDriftOscillator");
@@ -40,6 +41,7 @@ module FlexRayNode extends NodeBase
             clockModule = parent.localClockPath;
             hasChannelA = parent.hasChannelA;
             hasChannelB = parent.hasChannelB;
+            initiallyAwake = parent.initiallyAwake;
         }
     connections allowunconnected:
         host.flexrayOut --> dispatcher.in++ if exists(host);

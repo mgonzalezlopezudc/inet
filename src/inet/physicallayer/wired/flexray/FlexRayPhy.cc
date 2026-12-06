@@ -66,6 +66,8 @@ FlexRayPhy::~FlexRayPhy()
     cancelAndDelete(txEndTimer);
     cancelAndDelete(frameSentTimer);
     cancelAndDelete(idleTimer);
+    cancelAndDelete(patternTimer);
+    cancelAndDelete(collisionTimer);
 }
 
 void FlexRayPhy::initialize(int stage)
@@ -78,6 +80,7 @@ void FlexRayPhy::initialize(int stage)
         wireReceptionStartedSignal = registerSignal("wireReceptionStarted");
         wireReceptionUpdatedSignal = registerSignal("wireReceptionUpdated");
         channelIdleSignal = registerSignal("channelIdle");
+        remoteWakeupSignal = registerSignal("remoteWakeup");
         wireTimer = new cMessage("wireTimer");
         wireTimer->setSchedulingPriority(-10);
         txEndTimer = new cMessage("txEndTimer");
@@ -86,6 +89,10 @@ void FlexRayPhy::initialize(int stage)
         frameSentTimer->setSchedulingPriority(-10);
         idleTimer = new cMessage("idleTimer");
         idleTimer->setSchedulingPriority(-9);
+        patternTimer = new cMessage("patternTimer");
+        patternTimer->setSchedulingPriority(-9);
+        collisionTimer = new cMessage("collisionTimer");
+        collisionTimer->setSchedulingPriority(-9);
         gate("wire$i")->setDeliverImmediately(true);
         setTxUpdateSupport(true);
     }
@@ -112,7 +119,9 @@ void FlexRayPhy::handleStartOperation(LifecycleOperation *operation)
     if (channel == nullptr)
         throw cRuntimeError("FlexRay PHY requires a transmission channel on its wire");
     channel->setMode(cDatarateChannel::MULTI);
-    driverEnabled = true;
+    driverEnabled = par("initiallyAwake");
+    remoteWakeupLatched = false;
+    wakeupDetector.configure(SimTime(4, SIMTIME_US), SimTime(4, SIMTIME_US), SimTime(48, SIMTIME_US));
 }
 
 void FlexRayPhy::handleStopOperation(LifecycleOperation *operation)
@@ -131,9 +140,13 @@ void FlexRayPhy::clearChannel()
         endTransmission(true);
     cancelEvent(wireTimer);
     cancelEvent(idleTimer);
+    cancelEvent(patternTimer);
+    cancelEvent(collisionTimer);
     receptions.clear();
     active = false;
     drivenLow = false;
+    pulseLow = false;
+    monitorCollision = false;
     blindUntil = SIMTIME_ZERO;
 }
 
@@ -150,6 +163,12 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
         emit(channelIdleSignal, simTime());
         notify(FlexRayPhyEvent::IDLE, simTime());
     }
+    else if (message == patternTimer)
+        reportWakeup();
+    else if (message == collisionTimer) {
+        monitorCollision = false;
+        notify(FlexRayPhyEvent::WAKEUP_COLLISION, lowStart);
+    }
     else if (message->arrivedOn("wire$i"))
         receiveWire(check_and_cast<FlexRayWireSignal *>(message));
     else {
@@ -158,8 +177,25 @@ void FlexRayPhy::handleMessageWhenUp(cMessage *message)
             if (transmissionId != -1)
                 endTransmission(true);
         }
-        else if (command->command == FlexRayPhyCommand::ENABLE_DRIVER)
+        else if (command->command == FlexRayPhyCommand::ENABLE_DRIVER) {
             driverEnabled = true;
+            wakeupDetector.reset();
+            pulseLow = false;
+            cancelEvent(patternTimer);
+        }
+        else if (command->command == FlexRayPhyCommand::CONFIGURE_WAKEUP) {
+            if (driverEnabled) {
+                wakeupDetector.configure(afterMicroticks(4 * command->wakeupRxLow) - simTime(),
+                        afterMicroticks(4 * command->wakeupRxIdle) - simTime(),
+                        afterMicroticks(4 * command->wakeupRxWindow) - simTime());
+                pulseLow = false;
+                cancelEvent(patternTimer);
+            }
+        }
+        else if (command->command == FlexRayPhyCommand::STOP_WAKEUP_MONITOR) {
+            monitorCollision = false;
+            cancelEvent(collisionTimer);
+        }
         else
             startTransmission(*command);
     }
@@ -197,12 +233,18 @@ void FlexRayPhy::startTransmission(FlexRayPhyCommand& command)
         signal->setBitLength(command.lowBits);
     transmissionId = signal->getId();
     ignoreAfterTx = command.ignoreAfterTx;
+    monitorCollision = command.monitorCollision;
     auto end = afterMicroticks(signal->getBitLength() * MICROTICKS_PER_BIT);
     signal->encodingDuration = end - simTime();
     if (command.dynamic)
         end = std::max(end, clock->computeSimTimeFromClockTime(command.stopTime));
     scheduleAt(end, txEndTimer);
     cancelEvent(idleTimer);
+    cancelEvent(patternTimer);
+    cancelEvent(collisionTimer);
+    wakeupDetector.reset();
+    drivenLow = false;
+    pulseLow = false;
     active = false;
     for (auto& [id, reception] : receptions)
         reception.lost = true;
@@ -224,10 +266,7 @@ void FlexRayPhy::endTransmission(bool shorten)
     transmissionId = -1;
     // PS10 §3.2.5. The assumed high interval contributes to the delimiter.
     blindUntil = afterMicroticks(ignoreAfterTx * MICROTICKS_PER_BIT);
-    if (blindUntil > simTime()) {
-        cancelEvent(wireTimer);
-        scheduleAt(blindUntil, wireTimer);
-    }
+    rescheduleAt(blindUntil, wireTimer);
     scheduleIdle(simTime());
 }
 
@@ -295,6 +334,7 @@ void FlexRayPhy::examineWire()
     simtime_t next = now < blindUntil ? blindUntil : SimTime::getMaxTime();
     bool wireActive = false;
     bool wireLow = false;
+    bool lowPulse = false;
     for (auto it = receptions.begin(); it != receptions.end(); ) {
         auto& reception = it->second;
         const auto& signal = *reception.signal;
@@ -337,16 +377,25 @@ void FlexRayPhy::examineWire()
         else {
             next = std::min(next, reception.end);
             wireActive = true;
-            wireLow |= !signal.isFrame();
+            lowPulse |= !signal.isFrame();
+            if (observing && monitorCollision && signal.isFrame())
+                wireLow |= !getFrameLevel(reception, next);
             ++it;
         }
     }
     if (observing) {
+        observeWakeup(lowPulse);
+        wireLow |= lowPulse;
         if (wireLow != drivenLow) {
-            if (wireLow)
+            if (wireLow) {
                 lowStart = now;
-            else
+                if (monitorCollision)
+                    scheduleAt(afterMicroticks(5 * MICROTICKS_PER_BIT), collisionTimer);
+            }
+            else {
+                cancelEvent(collisionTimer);
                 notify(FlexRayPhyEvent::LOW_END, lowStart);
+            }
             drivenLow = wireLow;
         }
         if (wireActive) {
@@ -371,6 +420,51 @@ void FlexRayPhy::examineWire()
     }
     if (next != SimTime::getMaxTime())
         scheduleAt(next, wireTimer);
+}
+
+bool FlexRayPhy::getFrameLevel(const Reception& reception, simtime_t& next) const
+{
+    const auto& bits = reception.signal->bits;
+    if (bits.empty())
+        return true;
+    auto elapsed = (simTime() - reception.start).raw();
+    int bit = std::min(static_cast<int>(bits.size()) - 1,
+            static_cast<int>(elapsed * bits.size() / reception.signal->encodingDuration.raw()));
+    // At an integer-rounded transition choose the new bit.
+    while (bit + 1 < static_cast<int>(bits.size()) && atBit(reception, bit + 1) <= simTime())
+        bit++;
+    bool level = bits[bit];
+    for (int i = bit + 1; i < static_cast<int>(bits.size()); i++) {
+        if (bits[i] != level) {
+            next = std::min(next, atBit(reception, i));
+            break;
+        }
+    }
+    return level;
+}
+
+void FlexRayPhy::observeWakeup(bool low)
+{
+    if (pulseLow == low)
+        return;
+    pulseLow = low;
+    if (patternTimer->isScheduled() && patternTimer->getArrivalTime() == simTime())
+        reportWakeup();
+    cancelEvent(patternTimer);
+    auto time = wakeupDetector.transition(low, simTime());
+    if (time != SimTime::getMaxTime())
+        scheduleAt(time, patternTimer);
+}
+
+void FlexRayPhy::reportWakeup()
+{
+    if (driverEnabled)
+        notify(FlexRayPhyEvent::WAKEUP_PATTERN, simTime());
+    else if (!remoteWakeupLatched) {
+        remoteWakeupLatched = true;
+        emit(remoteWakeupSignal, 1L);
+        notify(FlexRayPhyEvent::REMOTE_WAKEUP, simTime());
+    }
 }
 
 void FlexRayPhy::completeReception(Reception& reception)

@@ -11,6 +11,7 @@
 #include "inet/clock/contract/IClock.h"
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/common/lifecycle/OperationalBase.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWakeupDetector.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 
 namespace inet::flexray {
@@ -36,10 +37,13 @@ class INET_API FlexRayPhy : public OperationalBase
     simsignal_t wireReceptionStartedSignal;
     simsignal_t wireReceptionUpdatedSignal;
     simsignal_t channelIdleSignal;
+    simsignal_t remoteWakeupSignal;
     cMessage *wireTimer = nullptr;
     cMessage *txEndTimer = nullptr;
     cMessage *frameSentTimer = nullptr;
     cMessage *idleTimer = nullptr;
+    cMessage *patternTimer = nullptr;
+    cMessage *collisionTimer = nullptr;
     std::map<long, Reception> receptions;
     std::unique_ptr<Packet> sentFrame;
     long transmissionId = -1;
@@ -51,6 +55,10 @@ class INET_API FlexRayPhy : public OperationalBase
     bool thresholdReported = false;
     bool drivenLow = false;
     bool driverEnabled = true;
+    bool remoteWakeupLatched = false;
+    bool monitorCollision = false;
+    bool pulseLow = false;
+    FlexRayWakeupDetector wakeupDetector;
 
     void initialize(int stage) override;
     bool isInitializeStage(int stage) const override;
@@ -73,6 +81,9 @@ class INET_API FlexRayPhy : public OperationalBase
     simtime_t afterMicroticks(int ticks) const;
     simtime_t atBit(const Reception& reception, int bit) const;
     simtime_t atReferenceStrobe(const Reception& reception) const;
+    bool getFrameLevel(const Reception& reception, simtime_t& next) const;
+    void observeWakeup(bool low);
+    void reportWakeup();
 
   public:
     ~FlexRayPhy();

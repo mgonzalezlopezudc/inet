@@ -13,6 +13,7 @@ simple FlexRayController extends SimpleModule
         string configurationModule;
         string nodeName;
         string clockModule;
+        bool initiallyAwake;
         @class(flexray::FlexRayController);
         @signal[cycleStarted](type=long);
         @signal[staticSlotStarted](type=long);
@@ -32,6 +33,8 @@ simple FlexRayController extends SimpleModule
         @signal[offsetCorrectionStatus](type=long);
         @signal[rateCorrection](type=long);
         @signal[rateCorrectionStatus](type=long);
+        @signal[wakeupResult](type=long);
+        @signal[hostCommandRejected](type=string);
     gates:
         input hostIn;
         output hostOut;

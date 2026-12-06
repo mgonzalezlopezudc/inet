@@ -10,6 +10,7 @@
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/Simsignals.h"
+#include "inet/common/packet/Message.h"
 #include "inet/common/packet/PacketFilter.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/common/packet/printer/PacketPrinter.h"
@@ -42,9 +43,16 @@ class FlexRayTestHost : public cSimpleModule, public cListener
 
     void handleMessage(cMessage *message) override
     {
-        auto packet = check_and_cast<Packet *>(message);
-        emit(packetReceivedFromLowerSignal, packet);
-        delete packet;
+        if (auto packet = dynamic_cast<Packet *>(message))
+            emit(packetReceivedFromLowerSignal, packet);
+        else {
+            const auto& status = check_and_cast<Message *>(message)->getTag<FlexRayStatusInd>();
+            if (status->getStatus() == FLEXRAY_REMOTE_WAKEUP)
+                remoteWakeups.at(status->getChannel()).push_back(simTime());
+            else
+                wakeupResults.emplace_back(status->getChannel(), status->getResult());
+        }
+        delete message;
     }
 
     void receiveSignal(cComponent *source, simsignal_t signal, const char *reason, cObject *details) override
@@ -78,6 +86,8 @@ class FlexRayTestHost : public cSimpleModule, public cListener
                 starts[channel].push_back(simTime());
                 durations[channel].push_back(wire->getDuration());
             }
+            else
+                lowStarts[channel].push_back(simTime());
         }
     }
 
@@ -85,6 +95,8 @@ class FlexRayTestHost : public cSimpleModule, public cListener
     std::vector<std::string> rejections;
     std::array<std::vector<simtime_t>, 2> starts, updates;
     std::array<std::vector<simtime_t>, 2> durations;
+    std::array<std::vector<simtime_t>, 2> lowStarts, remoteWakeups;
+    std::vector<std::pair<int, int>> wakeupResults;
     std::vector<std::pair<int, simtime_t>> cycleStarts;
     std::vector<int> sentIds;
 
@@ -119,6 +131,18 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         dispatch->setServicePrimitive(SP_REQUEST);
         send(packet, "flexrayOut");
     }
+
+    void command(FlexRayHostCommand command, int channel)
+    {
+        auto message = new Message("testHostCommand");
+        auto request = message->addTag<FlexRayCommandReq>();
+        request->setCommand(command);
+        request->setChannel(channel);
+        auto dispatch = message->addTag<DispatchProtocolReq>();
+        dispatch->setProtocol(&flexrayProtocol);
+        dispatch->setServicePrimitive(SP_REQUEST);
+        send(message, "flexrayOut");
+    }
 };
 
 Define_Module(FlexRayTestHost);
@@ -134,6 +158,14 @@ class FlexRayTestSupport
     }
 
     static int macrotick(const FlexRayController& controller) { return controller.getMacrotick(); }
+    static int state(const FlexRayController& controller) { return controller.state; }
+
+    static protocoltest::Action command(const char *host, simtime_t time, FlexRayHostCommand command, int channel = 0)
+    {
+        return protocoltest::action().at(time.dbl()).run<FlexRayTestHost>(host, [=](FlexRayTestHost& endpoint) {
+            endpoint.command(command, channel);
+        });
+    }
 
     static protocoltest::Action write(const char *host, simtime_t time, int slot, int channel, std::vector<uint8_t> bytes,
             int repetition = 1, int offset = 0, bool invalidate = false)
@@ -180,7 +212,7 @@ class FlexRayTestSupport
 
     static void sendFrame(FlexRayPhy& phy, int slot, int count, int channel, bool nonNull = true, bool sync = false,
             bool startup = false, bool preamble = false, bool reserved = false, bool badCrc = false, int encodedBits = -1,
-            bool dynamic = false, int payloadWords = 8, int wireMicroseconds = 0)
+            bool dynamic = false, int payloadWords = 8, int wireMicroseconds = 0, bool badHeaderCrc = false, bool badFollowingBss = false)
     {
         auto header = makeShared<FlexRayHeader>();
         header->setFrameId(slot);
@@ -191,7 +223,7 @@ class FlexRayTestSupport
         header->setStartup(startup);
         header->setPayloadPreamble(preamble);
         header->setReserved(reserved);
-        header->setHeaderCrc(computeFlexRayHeaderCrc(*header));
+        header->setHeaderCrc(computeFlexRayHeaderCrc(*header) ^ badHeaderCrc);
         Packet packet("scriptedFrame", header);
         if (payloadWords != 0)
             packet.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(2 * payloadWords, 0)));
@@ -200,6 +232,8 @@ class FlexRayTestSupport
         packet.insertAtBack(trailer);
         auto signal = new FlexRayWireSignal("scriptedFrame");
         FlexRayPhy::encodeFrame(*signal, packet.peekAllAsBytes()->getBytes(), 11, dynamic);
+        if (badFollowingBss)
+            signal->bits[signal->tssBits + 51] = false;
         int durationBits = encodedBits == -1 ? signal->getBitLength() : encodedBits;
         auto duration = wireMicroseconds ? SimTime(wireMicroseconds, SIMTIME_US) : SimTime(100 * durationBits, SIMTIME_NS);
         signal->encodingDuration = SimTime(100 * signal->getBitLength(), SIMTIME_NS);

@@ -12,6 +12,7 @@
 #include "inet/common/lifecycle/OperationalBase.h"
 #include "inet/linklayer/flexray/FlexRayClockCorrection.h"
 #include "inet/linklayer/flexray/FlexRayClusterConfiguration.h"
+#include "inet/linklayer/flexray/FlexRayCommandReq_m.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 
 namespace inet::flexray {
@@ -59,7 +60,8 @@ class INET_API FlexRayController : public OperationalBase
 
     enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END, DYNAMIC_START, SYMBOL_WINDOW_START, NETWORK_IDLE_START, CYCLE_END };
     enum DynamicBoundary { DYNAMIC_ACTION, DYNAMIC_ADVANCE, DYNAMIC_CUTOFF };
-    enum State { READY = 0, NORMAL_ACTIVE = 1, NORMAL_PASSIVE = 2, HALT = 3 };
+    enum State { READY = 0, NORMAL_ACTIVE = 1, NORMAL_PASSIVE = 2, HALT = 3, CONFIG = 4,
+        WAKEUP_LISTEN = 5, WAKEUP_SEND = 6, WAKEUP_DETECT = 7 };
     ModuleRefByPar<IClock> clock;
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     const FlexRayCycleConfiguration *cycle = nullptr;
@@ -76,11 +78,17 @@ class INET_API FlexRayController : public OperationalBase
     bool running = false;
     bool dynamicSegment = false;
     bool synchronize = false;
-    State state = READY;
+    State state = CONFIG;
     FlexRayClockCorrection correction;
     FlexRayClockCorrection::Term offsetTerm, rateTerm;
     int appliedRate = 0;
     int missingDoubleCycles = 0;
+    ClockEvent *wakeupTimer = nullptr;
+    std::array<bool, 2> driverAwake = {};
+    std::array<bool, 2> channelBusy = {};
+    int wakeupChannel = 0;
+    int wakeupSymbolsSent = 0;
+    bool wakeupNoiseWait = false;
 
     simsignal_t cycleStartedSignal;
     simsignal_t staticSlotStartedSignal;
@@ -94,6 +102,7 @@ class INET_API FlexRayController : public OperationalBase
     simsignal_t networkIdleStartedSignal;
     simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal;
     simsignal_t offsetCorrectionSignal, offsetStatusSignal, rateCorrectionSignal, rateStatusSignal;
+    simsignal_t wakeupResultSignal, hostCommandRejectedSignal;
 
     void initialize(int stage) override;
     bool isInitializeStage(int stage) const override;
@@ -134,6 +143,12 @@ class INET_API FlexRayController : public OperationalBase
     void calculateClockCorrection();
     void advanceCycle();
     int getMacrotick() const;
+    void handleHostCommand(const FlexRayCommandReq& request);
+    void sendWakeupConfiguration(int channel);
+    void handleWakeupTimer();
+    void handleWakeupEvent(int channel, FlexRayPhyEvent& event);
+    void finishWakeup(FlexRayWakeupStatus result);
+    void notifyHostStatus(FlexRayHostStatus status, int channel, int result = 0);
 
   public:
     ~FlexRayController();

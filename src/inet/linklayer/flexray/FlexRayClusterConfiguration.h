@@ -54,6 +54,8 @@ struct FlexRayNodeConfiguration
     int offsetCorrectionOut;
     int rateCorrectionOut;
     bool allowHaltDueToClock;
+    int listenTimeout;
+    int wakeupPattern;
     std::vector<FlexRayTransmitConfiguration> transmit;
 };
 
@@ -75,6 +77,12 @@ struct FlexRayCycleConfiguration
     int syncFrameIdCountMax;
     int maxWithoutClockCorrectionPassive;
     int maxWithoutClockCorrectionFatal;
+    int listenNoise;
+    int wakeupTxActive;
+    int wakeupTxIdle;
+    int wakeupRxLow;
+    int wakeupRxIdle;
+    int wakeupRxWindow;
 
     int getStaticEnd() const { return staticSlots * staticSlot; }
     int getDynamicStart() const { return getStaticEnd() + (minislots ? std::max(0, actionPoint - minislotActionPoint) : 0); }

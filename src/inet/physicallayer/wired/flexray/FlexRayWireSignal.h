@@ -29,13 +29,17 @@ class INET_API FlexRayWireSignal : public cPacket
 class FlexRayPhyCommand : public cPacket
 {
   public:
-    enum Kind { FRAME, LOW, ABORT, ENABLE_DRIVER };
+    enum Kind { FRAME, LOW, ABORT, ENABLE_DRIVER, CONFIGURE_WAKEUP, STOP_WAKEUP_MONITOR };
     Kind command;
     int tssBits = 0;
     int ignoreAfterTx = 0;
     bool dynamic = false;
     int lowBits = 0;
     clocktime_t stopTime;
+    bool monitorCollision = false;
+    int wakeupRxLow = 40;
+    int wakeupRxIdle = 40;
+    int wakeupRxWindow = 480;
 
     explicit FlexRayPhyCommand(Kind command) : cPacket("flexRayPhyCommand"), command(command) {}
     FlexRayPhyCommand *dup() const override { return new FlexRayPhyCommand(*this); }
@@ -44,7 +48,7 @@ class FlexRayPhyCommand : public cPacket
 class FlexRayPhyEvent : public cPacket
 {
   public:
-    enum Kind { START, REFERENCE, HEADER, DECODED, ERROR, FRAME_SENT, IDLE_START, IDLE, THRESHOLD, DTS, LOW_END, REMOTE_WAKEUP };
+    enum Kind { START, REFERENCE, HEADER, DECODED, ERROR, FRAME_SENT, IDLE_START, IDLE, THRESHOLD, DTS, LOW_END, REMOTE_WAKEUP, WAKEUP_PATTERN, WAKEUP_COLLISION };
     Kind event;
     simtime_t start;
     clocktime_t reference;
