@@ -171,19 +171,25 @@ void DenmService::socketDataArrived(BtpSocket *, Packet *packet, const BtpInd& b
     if (btp.getInteractive() || btp.getDestinationPort() != its::Denm::port || !geo || !geo->getGeoBroadcast())
         return;
     its::Denm denm;
+    simtime_t expiration;
     try {
         denm = its::Denm::decode(packet->peekDataAsBytes()->getBytes());
+        // ETSI TS 103 831 V2.3.1, 8.4.2. Compare in ITS milliseconds to
+        // discard old messages even when their expiry predates the SimTime range.
+        const auto expiresAt = denm.detectionTime + 1000LL * denm.validityDuration;
+        if (expiresAt <= position->getTimestamp())
+            return;
+        expiration = position->toSimulationTime(expiresAt);
     }
     catch (const cRuntimeError& error) {
         EV_WARN << "Dropping DENM: " << error.what() << endl;
         return;
     }
-    const auto expiration = position->toSimulationTime(denm.detectionTime + 1000LL * denm.validityDuration);
     const auto current = received.find(denm.actionId);
     // ETSI TS 103 831 V2.3.1, 8.4.2: termination requires a receiver entry.
     if (denm.cancellation && current == received.end())
         return;
-    if (expiration <= simTime() || denm.referenceTime < denm.detectionTime || denm.actionId.stationId == stationId ||
+    if (denm.referenceTime < denm.detectionTime || denm.actionId.stationId == stationId ||
         (current != received.end() && (denm.referenceTime < current->second.denm.referenceTime ||
             denm.detectionTime < current->second.denm.detectionTime ||
             (denm.referenceTime == current->second.denm.referenceTime &&

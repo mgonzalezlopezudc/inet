@@ -70,3 +70,10 @@ threw for the cancellation because it applied the update rule to both
 requests. ETSI TS 103 831 V2.3.1 §6.1.2.2 requires an advancing reference
 time for updates, while §8.2.2 sets a cancellation's reference time to
 the current time.
+
+Run 9 replays two validly encoded DENMs with expiry outside the
+simulation clock range, one in the past and one in the future. Both
+reach the last station's MAC without producing a facilities notification.
+A subsequent in-range DENM with the same action ID is accepted. The
+receiver checks elapsed validity in ITS milliseconds and discards a DENM
+whose future deadline cannot be scheduled on the simulation clock.

@@ -1,0 +1,3 @@
+Out-of-range DENM expiry no longer interrupts simulations
+
+The receiving ITS station discards expired DENMs and DENMs whose expiry cannot be scheduled on the simulation clock. This matters when replayed messages use an ITS epoch that differs from the simulation's epoch.
