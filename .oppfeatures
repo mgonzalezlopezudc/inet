@@ -1619,6 +1619,7 @@
         nedPackages = "
                        inet.applications.sumo
                        inet.showcases.mobility.sumo.basic
+                       inet.showcases.mobility.sumo.crossing
                        inet.showcases.mobility.sumo.dynamic
                        inet.showcases.mobility.sumo.hazardwarning
                        inet.showcases.mobility.sumo.roadside

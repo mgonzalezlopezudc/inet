@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <vType id="car" maxSpeed="10" speedFactor="1" sigma="0"/>
+    <route id="eastbound" edges="westIn eastOut"/>
+    <route id="northbound" edges="southIn northOut"/>
+    <vehicle id="eastCar" type="car" route="eastbound" depart="0" departLane="1" departPos="22" departSpeed="8"/>
+    <vehicle id="northCar" type="car" route="northbound" depart="0" departLane="1" departPos="22" departSpeed="8"/>
+    <person id="walker" depart="1" departPos="42" speedFactor="1">
+        <walk from="southIn" to="northOut" arrivalPos="12"/>
+    </person>
+</routes>

@@ -1,0 +1,124 @@
+Road Traffic and Wireless Communication with SUMO
+=================================================
+
+These showcases use Eclipse SUMO to advance road traffic while INET simulates
+Wi-Fi communication and displays the traffic on the OMNeT++ canvas. Start
+with the roadside receiver, then add a building or move to a signalized
+intersection.
+
+Running the showcases
+---------------------
+
+Enable the ``SumoShowcases`` feature in a Linux INET build with SUMO and
+``libtracicpp`` installed. The reference runs used SUMO 1.25.0, OMNeT++
+seed set 0, and SUMO seed 42. The ``Embedded`` configuration additionally
+requires the ``SumoEmbedded`` feature and ``libsumocpp``. Build and installation
+details are in :ref:`ug:sec:mobility:sumo`.
+
+From the INET root, build the debug configuration after enabling the features.
+
+.. code-block:: sh
+
+   opp_featuretool enable SumoShowcases
+   make MODE=debug -j4
+
+Run the commands below from ``showcases/mobility/sumo`` with the debug
+library available. Use ``-u Qtenv`` to watch the simulation or
+``-u Cmdenv`` to record the results without opening a window.
+
+Roadside telemetry
+------------------
+
+.. code-block:: sh
+
+   (cd roadside && inet --debug -u Qtenv -c General)
+   (cd roadside && inet --debug -u Cmdenv -c Embedded)
+
+:ned:`SumoNodeManager` creates a Wi-Fi host for each car as it enters and removes
+the host when the car arrives. Its antenna follows the pose read by
+:ned:`SumoMobility`. Each host broadcasts UDP telemetry every 500 ms, and a
+fixed roadside unit listens on the telemetry port. The blue arrows show
+recent successful link-layer receptions as the cars pass the receiver.
+Pause around 6.5 s to see both links.
+
+The two vehicles send 40 broadcasts in 14 s. The roadside application
+receives 22, with 11 from each vehicle. Delivery starts at a vehicle position
+of 45 m and ends at 95 m in these runs. Compare ``General`` with ``Embedded``
+to get the same vehicle entries, exits, transmission times, and deliveries
+with either backend.
+The receive count is recorded in ``roadsideUnit.app[0]`` under
+``packetReceived:count``.
+
+Building shadow
+---------------
+
+.. code-block:: sh
+
+   (cd shadowing && inet --debug -u Qtenv -c General)
+   (cd shadowing && inet --debug -u Qtenv -c BuildingShadow)
+
+The two configurations use the same routes, hosts, and packet schedule as
+the roadside showcase. ``BuildingShadow`` loads the warehouse footprint as
+an 8 m cuboid. :ned:`IdealObstacleLoss` blocks the radio path when the line
+between a vehicle and the roadside antenna intersects the cuboid.
+
+With a clear path, the roadside application receives 22 of 40 packets. With
+the warehouse, it receives 12 of the same 40 packets. For each vehicle, the five
+packets sent at positions 60, 65, 70, 75, and 80 m are lost in the shadow.
+The receiver resumes delivery after each vehicle passes the building.
+
+Signalized intersection
+-----------------------
+
+.. code-block:: sh
+
+   (cd crossing && inet --debug -u Qtenv -c General)
+   (cd crossing && inet --debug -u Qtenv -c NoSignalOverlay)
+
+Two cars approach a four-way junction from perpendicular roads.
+:ned:`SumoTrafficCanvasVisualizer` draws a marker for each car, and
+:ned:`SumoTrafficLightCanvasVisualizer` colors the arrows for the controlled
+road and pedestrian movements. Watch the eastbound car stop around 4.4 s.
+Its light turns green at the 13.1 s INET step, and the car proceeds through
+the intersection.
+
+The SUMO route file also contains a pedestrian. INET displays the pedestrian
+signal permissions and the vehicle positions. To see the pedestrian's
+position, open ``traffic.sumocfg`` in SUMO-GUI. At 26 s in the standalone
+SUMO run, the pedestrian enters a signal-controlled crossing.
+The overlay reads the signal states from SUMO, and
+``NoSignalOverlay`` gives the same traffic and signal records with the arrows
+hidden. The network uses SUMO
+`sidewalks, walking areas, and crossings <https://sumo.dlr.de/docs/Simulation/Pedestrians.html>`__.
+
+Regenerating the inputs
+-----------------------
+
+The runnable directories include the generated road networks and building
+environment. To regenerate them with SUMO 1.25.0, run the following from
+``showcases/mobility/sumo``.
+
+.. code-block:: sh
+
+   (cd roadside && netconvert --node-files road.nod.xml --edge-files road.edg.xml \
+      --offset.disable-normalization true --write-metadata false --output-file road.net.xml)
+   (cd crossing && netconvert --node-files crossing.nod.xml --edge-files crossing.edg.xml \
+      --connection-files crossing.con.xml --offset.disable-normalization true \
+      --sidewalks.guess true --crossings.guess true --no-turnarounds true \
+      --tls.green.time 10 --tls.yellow.time 3 --write-metadata false --output-file crossing.net.xml)
+   (cd shadowing && python3 ../../../wireless/sumobuildings/convert-buildings.py \
+      building.poly.xml building.xml --id warehouse --height 8 --material concrete)
+
+Edit the node, edge, and connection inputs to modify the SUMO network.
+The generated files contain the lane geometry and signal link indices
+used by the INET visualizers.
+
+Related configurations
+----------------------
+
+- ``roads`` opens a SUMO road map in Qtenv without starting SUMO.
+- ``basic`` binds two predefined Wi-Fi hosts to SUMO vehicles. Its
+  ``BackgroundTraffic`` configuration also displays a vehicle without Wi-Fi.
+- ``dynamic`` has SUMO create a transmitting host and a receiving host as
+  vehicles enter.
+- ``hazardwarning`` shows an INET UDP warning triggering a SUMO speed change.

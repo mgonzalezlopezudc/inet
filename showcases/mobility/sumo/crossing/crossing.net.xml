@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-06T01:30:09.382365+01:00 by Eclipse SUMO netconvert 1.25.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="crossing.nod.xml"/>
+        <edge-files value="crossing.edg.xml"/>
+        <connection-files value="crossing.con.xml"/>
+    </input>
+
+    <output>
+        <write-metadata value="false"/>
+        <output-file value="crossing.net.xml"/>
+    </output>
+
+    <processing>
+        <offset.disable-normalization value="true"/>
+    </processing>
+
+    <tls_building>
+        <tls.green.time value="10"/>
+        <tls.yellow.time value="3"/>
+    </tls_building>
+
+    <junctions>
+        <no-turnarounds value="true"/>
+    </junctions>
+
+    <pedestrian>
+        <sidewalks.guess value="true"/>
+        <crossings.guess value="true"/>
+    </pedestrian>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" walkingareas="true" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="0.00,0.00" convBoundary="0.00,0.00,120.00,120.00" origBoundary="0.00,0.00,120.00,120.00" projParameter="!"/>
+
+    <edge id=":crossing_0" function="internal">
+        <lane id=":crossing_0_0" index="0" disallow="pedestrian" speed="10.00" length="14.40" shape="58.40,67.20 58.40,52.80"/>
+    </edge>
+    <edge id=":crossing_1" function="internal">
+        <lane id=":crossing_1_0" index="0" disallow="pedestrian" speed="10.00" length="14.40" shape="67.20,61.60 52.80,61.60"/>
+    </edge>
+    <edge id=":crossing_2" function="internal">
+        <lane id=":crossing_2_0" index="0" disallow="pedestrian" speed="10.00" length="14.40" shape="61.60,52.80 61.60,67.20"/>
+    </edge>
+    <edge id=":crossing_3" function="internal">
+        <lane id=":crossing_3_0" index="0" disallow="pedestrian" speed="10.00" length="14.40" shape="52.80,58.40 67.20,58.40"/>
+    </edge>
+    <edge id=":crossing_c0" function="crossing" crossingEdges="southOut southIn">
+        <lane id=":crossing_c0_0" index="0" allow="pedestrian" speed="2.78" length="6.40" width="4.00" shape="63.20,65.20 56.80,65.20" outlineShape="63.20,67.20 56.80,67.20 52.80,63.20 52.80,65.20 54.80,67.20 56.80,67.20 52.80,63.20 67.20,63.20 65.98,63.31 64.98,63.64 64.20,64.20 63.64,64.98 63.31,65.98"/>
+    </edge>
+    <edge id=":crossing_c1" function="crossing" crossingEdges="eastOut eastIn">
+        <lane id=":crossing_c1_0" index="0" allow="pedestrian" speed="2.78" length="6.40" width="4.00" shape="65.20,56.80 65.20,63.20" outlineShape="67.20,56.80 67.20,63.20 63.20,67.20 65.20,67.20 67.20,65.20 67.20,63.20 63.20,67.20 63.20,52.80 63.31,54.02 63.64,55.02 64.20,55.80 64.98,56.36 65.98,56.69"/>
+    </edge>
+    <edge id=":crossing_c2" function="crossing" crossingEdges="northOut northIn">
+        <lane id=":crossing_c2_0" index="0" allow="pedestrian" speed="2.78" length="6.40" width="4.00" shape="56.80,54.80 63.20,54.80" outlineShape="56.80,52.80 63.20,52.80 67.20,56.80 67.20,54.80 65.20,52.80 63.20,52.80 67.20,56.80 52.80,56.80 54.02,56.69 55.02,56.36 55.80,55.80 56.36,55.02 56.69,54.02"/>
+    </edge>
+    <edge id=":crossing_c3" function="crossing" crossingEdges="westOut westIn">
+        <lane id=":crossing_c3_0" index="0" allow="pedestrian" speed="2.78" length="6.40" width="4.00" shape="54.80,63.20 54.80,56.80" outlineShape="52.80,63.20 52.80,56.80 56.80,52.80 54.80,52.80 52.80,54.80 52.80,56.80 56.80,52.80 56.80,67.20 56.69,65.98 56.36,64.98 55.80,64.20 55.02,63.64 54.02,63.31"/>
+    </edge>
+    <edge id=":crossing_w0" function="walkingarea">
+        <lane id=":crossing_w0_0" index="0" allow="pedestrian" speed="2.78" length="3.30" width="4.00" shape="52.80,63.20 52.80,65.20 54.80,67.20 56.80,67.20 56.69,65.98 56.36,64.98 55.80,64.20 55.02,63.64 54.02,63.31"/>
+    </edge>
+    <edge id=":crossing_w1" function="walkingarea">
+        <lane id=":crossing_w1_0" index="0" allow="pedestrian" speed="2.78" length="3.30" width="4.00" shape="63.20,67.20 65.20,67.20 67.20,65.20 67.20,63.20 65.98,63.31 64.98,63.64 64.20,64.20 63.64,64.98 63.31,65.98"/>
+    </edge>
+    <edge id=":crossing_w2" function="walkingarea">
+        <lane id=":crossing_w2_0" index="0" allow="pedestrian" speed="2.78" length="3.30" width="4.00" shape="67.20,56.80 67.20,54.80 65.20,52.80 63.20,52.80 63.31,54.02 63.64,55.02 64.20,55.80 64.98,56.36 65.98,56.69"/>
+    </edge>
+    <edge id=":crossing_w3" function="walkingarea">
+        <lane id=":crossing_w3_0" index="0" allow="pedestrian" speed="2.78" length="3.30" width="4.00" shape="56.80,52.80 54.80,52.80 52.80,54.80 52.80,56.80 54.02,56.69 55.02,56.36 55.80,55.80 56.36,55.02 56.69,54.02"/>
+    </edge>
+    <edge id=":east_w0" function="walkingarea">
+        <lane id=":east_w0_0" index="0" allow="pedestrian" speed="2.78" length="8.40" width="2.00" shape="120.00,63.20 120.00,65.20 120.00,54.80 120.00,56.80"/>
+    </edge>
+    <edge id=":north_w0" function="walkingarea">
+        <lane id=":north_w0_0" index="0" allow="pedestrian" speed="2.78" length="8.40" width="2.00" shape="63.20,0.00 65.20,0.00 54.80,0.00 56.80,0.00"/>
+    </edge>
+    <edge id=":south_w0" function="walkingarea">
+        <lane id=":south_w0_0" index="0" allow="pedestrian" speed="2.78" length="8.40" width="2.00" shape="56.80,120.00 54.80,120.00 65.20,120.00 63.20,120.00"/>
+    </edge>
+    <edge id=":west_w0" function="walkingarea">
+        <lane id=":west_w0_0" index="0" allow="pedestrian" speed="2.78" length="8.40" width="2.00" shape="0.00,56.80 0.00,54.80 0.00,65.20 0.00,63.20"/>
+    </edge>
+
+    <edge id="eastIn" from="east" to="crossing" priority="-1">
+        <lane id="eastIn_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="120.00,64.20 67.20,64.20"/>
+        <lane id="eastIn_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="120.00,61.60 67.20,61.60"/>
+    </edge>
+    <edge id="eastOut" from="crossing" to="east" priority="-1">
+        <lane id="eastOut_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="67.20,55.80 120.00,55.80"/>
+        <lane id="eastOut_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="67.20,58.40 120.00,58.40"/>
+    </edge>
+    <edge id="northIn" from="north" to="crossing" priority="-1">
+        <lane id="northIn_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="64.20,0.00 64.20,52.80"/>
+        <lane id="northIn_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="61.60,0.00 61.60,52.80"/>
+    </edge>
+    <edge id="northOut" from="crossing" to="north" priority="-1">
+        <lane id="northOut_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="55.80,52.80 55.80,0.00"/>
+        <lane id="northOut_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="58.40,52.80 58.40,0.00"/>
+    </edge>
+    <edge id="southIn" from="south" to="crossing" priority="-1">
+        <lane id="southIn_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="55.80,120.00 55.80,67.20"/>
+        <lane id="southIn_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="58.40,120.00 58.40,67.20"/>
+    </edge>
+    <edge id="southOut" from="crossing" to="south" priority="-1">
+        <lane id="southOut_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="64.20,67.20 64.20,120.00"/>
+        <lane id="southOut_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="61.60,67.20 61.60,120.00"/>
+    </edge>
+    <edge id="westIn" from="west" to="crossing" priority="-1">
+        <lane id="westIn_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="0.00,55.80 52.80,55.80"/>
+        <lane id="westIn_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="0.00,58.40 52.80,58.40"/>
+    </edge>
+    <edge id="westOut" from="crossing" to="west" priority="-1">
+        <lane id="westOut_0" index="0" allow="pedestrian" speed="10.00" length="52.80" width="2.00" shape="52.80,64.20 0.00,64.20"/>
+        <lane id="westOut_1" index="1" disallow="pedestrian" speed="10.00" length="52.80" shape="52.80,61.60 0.00,61.60"/>
+    </edge>
+
+    <tlLogic id="crossing" type="static" programID="0" offset="0">
+        <phase duration="5"  state="GrGrrGrG"/>
+        <phase duration="5"  state="GrGrrrrr"/>
+        <phase duration="3"  state="yryrrrrr"/>
+        <phase duration="5"  state="rGrGGrGr"/>
+        <phase duration="5"  state="rGrGrrrr"/>
+        <phase duration="3"  state="ryryrrrr"/>
+    </tlLogic>
+
+    <junction id="crossing" type="traffic_light" x="60.00" y="60.00" incLanes="southIn_0 southIn_1 eastIn_0 eastIn_1 northIn_0 northIn_1 westIn_0 westIn_1 :crossing_w1_0 :crossing_w2_0 :crossing_w3_0 :crossing_w0_0" intLanes=":crossing_0_0 :crossing_1_0 :crossing_2_0 :crossing_3_0 :crossing_c0_0 :crossing_c1_0 :crossing_c2_0 :crossing_c3_0" shape="54.80,67.20 65.20,67.20 65.42,66.09 65.70,65.70 66.09,65.42 66.59,65.26 67.20,65.20 67.20,54.80 66.09,54.58 65.70,54.30 65.42,53.91 65.26,53.41 65.20,52.80 54.80,52.80 54.58,53.91 54.30,54.30 53.91,54.58 53.41,54.74 52.80,54.80 52.80,65.20 53.91,65.42 54.30,65.70 54.58,66.09 54.74,66.59">
+        <request index="0" response="01010000" foes="01011010" cont="0"/>
+        <request index="1" response="10100101" foes="10100101" cont="0"/>
+        <request index="2" response="01010000" foes="01011010" cont="0"/>
+        <request index="3" response="10100101" foes="10100101" cont="0"/>
+        <request index="4" response="00000000" foes="00000101" cont="0"/>
+        <request index="5" response="00000000" foes="00001010" cont="0"/>
+        <request index="6" response="00000000" foes="00000101" cont="0"/>
+        <request index="7" response="00000000" foes="00001010" cont="0"/>
+    </junction>
+    <junction id="east" type="dead_end" x="120.00" y="60.00" incLanes="eastOut_0 eastOut_1" intLanes="" shape="120.00,60.00 120.00,54.80 120.00,60.00"/>
+    <junction id="north" type="dead_end" x="60.00" y="0.00" incLanes="northOut_0 northOut_1" intLanes="" shape="60.00,0.00 54.80,0.00 60.00,0.00"/>
+    <junction id="south" type="dead_end" x="60.00" y="120.00" incLanes="southOut_0 southOut_1" intLanes="" shape="60.00,120.00 65.20,120.00 60.00,120.00"/>
+    <junction id="west" type="dead_end" x="0.00" y="60.00" incLanes="westOut_0 westOut_1" intLanes="" shape="0.00,60.00 0.00,65.20 0.00,60.00"/>
+
+    <connection from="eastIn" to="westOut" fromLane="1" toLane="1" via=":crossing_1_0" tl="crossing" linkIndex="1" dir="s" state="o"/>
+    <connection from="northIn" to="southOut" fromLane="1" toLane="1" via=":crossing_2_0" tl="crossing" linkIndex="2" dir="s" state="o"/>
+    <connection from="southIn" to="northOut" fromLane="1" toLane="1" via=":crossing_0_0" tl="crossing" linkIndex="0" dir="s" state="o"/>
+    <connection from="westIn" to="eastOut" fromLane="1" toLane="1" via=":crossing_3_0" tl="crossing" linkIndex="3" dir="s" state="o"/>
+
+    <connection from=":crossing_0" to="northOut" fromLane="0" toLane="1" dir="s" state="M"/>
+    <connection from=":crossing_1" to="westOut" fromLane="0" toLane="1" dir="s" state="M"/>
+    <connection from=":crossing_2" to="southOut" fromLane="0" toLane="1" dir="s" state="M"/>
+    <connection from=":crossing_3" to="eastOut" fromLane="0" toLane="1" dir="s" state="M"/>
+
+    <connection from=":crossing_c0" to=":crossing_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_c1" to=":crossing_w1" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_c2" to=":crossing_w2" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_c3" to=":crossing_w3" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_w0" to=":crossing_c3" fromLane="0" toLane="0" tl="crossing" linkIndex="7" dir="s" state="M"/>
+    <connection from=":crossing_w0" to="westOut" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="southIn" to=":crossing_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_w1" to=":crossing_c0" fromLane="0" toLane="0" tl="crossing" linkIndex="4" dir="s" state="M"/>
+    <connection from=":crossing_w1" to="southOut" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="eastIn" to=":crossing_w1" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_w2" to=":crossing_c1" fromLane="0" toLane="0" tl="crossing" linkIndex="5" dir="s" state="M"/>
+    <connection from=":crossing_w2" to="eastOut" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="northIn" to=":crossing_w2" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":crossing_w3" to=":crossing_c2" fromLane="0" toLane="0" tl="crossing" linkIndex="6" dir="s" state="M"/>
+    <connection from=":crossing_w3" to="northOut" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="westIn" to=":crossing_w3" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":east_w0" to="eastIn" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="eastOut" to=":east_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":north_w0" to="northIn" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="northOut" to=":north_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":south_w0" to="southIn" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="southOut" to=":south_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":west_w0" to="westIn" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from="westOut" to=":west_w0" fromLane="0" toLane="0" dir="s" state="M"/>
+</net>

@@ -77,6 +77,8 @@ the following policies:
 
 -  stopping the simulation with an error
 
+.. _ug:sec:mobility:sumo:
+
 SUMO traffic
 ------------
 
@@ -120,6 +122,9 @@ with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
 rebuild INET. The same package supplies the shared ``libsumocpp`` library.
 Select it with ``*.sumoManager.backend = "embedded"`` in the live showcase.
 An OMNeT++ process can have one active session across the two backends.
+
+The :docs:`SUMO showcases <showcases/mobility/sumo/doc/index.html>` demonstrate
+roadside telemetry, radio obstruction by a building, and signalized crossings.
 
 SUMO is installed separately and linked dynamically. SUMO's source is
 available under EPL-2.0 or, under its secondary-license terms,
