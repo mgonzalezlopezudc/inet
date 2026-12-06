@@ -1,0 +1,45 @@
+%description:
+The local sync entry alone does not supply a correction term. A node
+becomes passive after the first missing pair, receives ordinary frames
+while silent, and halts after the next missing pair.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_sync_loss")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); }))
+        .once(on("node[0].host").signal("packetReceivedFromLower").within(0.0001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 2, {1, 2}); }))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(3).within(0.01)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); }))
+        .act(action().at(0.0201).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.starts[0].size() != 2)
+                throw cRuntimeError("The passive ECU must not transmit in scheduled slots");
+        }));
+}
+
+%activity:
+EV << "flexray_sync_loss compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 45ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A' pKeySlotID='1' pAllowHaltDueToClock='true'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A' ><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_sync_loss: PASS

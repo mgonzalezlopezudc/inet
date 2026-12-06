@@ -25,6 +25,13 @@ simple FlexRayController extends SimpleModule
         @signal[dynamicOverrun](type=long);
         @signal[symbolWindowStarted](type=long);
         @signal[networkIdleStarted](type=long);
+        @signal[controllerState](type=long);
+        @signal[syncMeasured](type=long);
+        @signal[syncOverflow](type=long);
+        @signal[offsetCorrection](type=long);
+        @signal[offsetCorrectionStatus](type=long);
+        @signal[rateCorrection](type=long);
+        @signal[rateCorrectionStatus](type=long);
     gates:
         input hostIn;
         output hostOut;

@@ -1,0 +1,50 @@
+%description:
+A valid sync frame on A shares a slot with an incorrect B cycle count.
+The receiver delivers A data while excluding that ID from clock correction.
+In the next cycle, repeat on A with B silent and preserve a second source.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_sync_cross_channel_content_error")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012)))
+        .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true); }))
+        .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 1, 0, 0, {}); }))
+        .act(action().at(49e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {}); }))
+        .act(action().at(5014e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))
+        .act(action().at(5049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, true, true); }));
+}
+
+%activity:
+EV << "flexray_sync_cross_channel_content_error compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 6ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' ></node><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_sync_cross_channel_content_error: PASS

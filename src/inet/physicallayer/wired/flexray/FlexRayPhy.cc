@@ -237,6 +237,24 @@ simtime_t FlexRayPhy::atBit(const Reception& reception, int bit) const
     return reception.start + (signal.encodingDuration * bit) / static_cast<int>(signal.bits.size());
 }
 
+simtime_t FlexRayPhy::atReferenceStrobe(const Reception& reception) const
+{
+    // PS10 §§3.2.4, 3.2.6: sample the second BSS bit on the receiving
+    // oscillator. Two sample ticks per microtick give eight per nominal bit.
+    auto edge = atBit(reception, reception.signal->tssBits + 2);
+    ClockTime microtick(25, SIMTIME_NS);
+    auto following = clock->computeClockTimeFromSimTime(edge) + microtick;
+    auto nextMicrotick = clock->computeSimTimeFromClockTime(following);
+    auto period = clock->computeSimTimeFromClockTime(following + microtick) - nextMicrotick;
+    auto sample = nextMicrotick - period;
+    if (sample < edge)
+        sample = nextMicrotick - period / 2;
+    if (sample < edge)
+        sample = nextMicrotick;
+    // The vote takes two samples and the strobe follows four samples later.
+    return sample + 3 * period;
+}
+
 void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
 {
     auto id = signal->getTransmissionId();
@@ -253,6 +271,8 @@ void FlexRayPhy::receiveWire(FlexRayWireSignal *signal)
         auto start = simTime();
         auto end = start + signal->getDuration();
         Reception reception{std::unique_ptr<FlexRayWireSignal>(signal), start, end};
+        if (signal->isFrame() && !signal->bits.empty())
+            reception.referenceTime = atReferenceStrobe(reception);
         reception.lost = !driverEnabled || transmissionId != -1 || start < blindUntil;
         for (auto& [otherId, other] : receptions) {
             if (other.end > start && (other.signal->isFrame() || signal->isFrame())) {
@@ -279,8 +299,7 @@ void FlexRayPhy::examineWire()
         auto& reception = it->second;
         const auto& signal = *reception.signal;
         if (observing && !reception.lost && signal.isFrame()) {
-            auto milestone = [&](int bit, bool& reported) {
-                auto time = atBit(reception, bit);
+            auto milestone = [&](simtime_t time, bool& reported) {
                 if (reported || time > reception.end)
                     return false;
                 if (time > now) {
@@ -291,12 +310,12 @@ void FlexRayPhy::examineWire()
                 return true;
             };
             const auto firstBss = signal.tssBits + 1;
-            if (milestone(firstBss + 2, reception.referenceReported) && !reception.corrupted &&
+            if (milestone(reception.referenceTime, reception.referenceReported) && !reception.corrupted &&
                 signal.bits.size() >= static_cast<size_t>(firstBss + 2) && signal.bits[firstBss] && !signal.bits[firstBss + 1]) {
                 reception.reference = clock->getClockTime();
                 notify(FlexRayPhyEvent::REFERENCE, reception.start, reception.reference);
             }
-            if (milestone(firstBss + 52, reception.headerReported) && !reception.corrupted &&
+            if (milestone(atBit(reception, firstBss + 52), reception.headerReported) && !reception.corrupted &&
                 signal.bits.size() >= static_cast<size_t>(firstBss + 52) &&
                 signal.bits[firstBss + 50] && !signal.bits[firstBss + 51]) {
                 std::vector<uint8_t> bytes;

@@ -48,6 +48,16 @@ static void requireMode(const cXMLElement& element, const char *name, const char
         throw cRuntimeError("FlexRay %s must be %s in this profile (%s)", name, supported, element.getSourceLocation());
 }
 
+static bool readBoolean(const cXMLElement& element, const char *name, bool defaultValue)
+{
+    std::string value = readText(element, name, defaultValue ? "true" : "false");
+    if (value == "true")
+        return true;
+    if (value == "false")
+        return false;
+    throw cRuntimeError("FlexRay %s must be true or false in %s", name, element.getSourceLocation());
+}
+
 static FlexRayChannel readChannel(const cXMLElement& element)
 {
     std::string channel = readText(element, "channel");
@@ -90,6 +100,10 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
     cycle.macroPerCycle = readInteger(cluster, "gMacroPerCycle", 8, 16000, 5000);
     cycle.cycleCountMax = readInteger(cluster, "gCycleCountMax", 7, 63, 63);
     cycle.tssBits = readInteger(cluster, "gdTSSTransmitter", 1, 15, 11);
+    cycle.syncFrameIdCountMax = readInteger(cluster, "gSyncFrameIDCountMax", 2, 15, 15);
+    cycle.maxWithoutClockCorrectionPassive = readInteger(cluster, "gMaxWithoutClockCorrectionPassive", 1, 15, 2);
+    cycle.maxWithoutClockCorrectionFatal = readInteger(cluster, "gMaxWithoutClockCorrectionFatal",
+            cycle.maxWithoutClockCorrectionPassive, 15, std::max(2, cycle.maxWithoutClockCorrectionPassive));
 
     for (auto element = cluster.getFirstChild(); element != nullptr; element = element->getNextSibling()) {
         if (strcmp(element->getTagName(), "node") != 0)
@@ -106,6 +120,20 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
         node.keySlotId = readInteger(*element, "pKeySlotID", 0, cycle.staticSlots, 0);
         node.ignoreAfterTx = readInteger(*element, "gdIgnoreAfterTx", 0, 15, 7);
         node.latestTx = readInteger(*element, "pLatestTx", 0, 7988, std::min(cycle.minislots, 188));
+        node.delayCompensation = {
+            readInteger(*element, "pDelayCompensationA", 0, 200, 0),
+            readInteger(*element, "pDelayCompensationB", 0, 200, 0)
+        };
+        // Full TSS propagation and ideal edge timing in the discrete-event PHY.
+        node.decodingCorrection = readInteger(*element, "pDecodingCorrection", 0, 200, (cycle.tssBits + 2) * 4 + 3);
+        node.acceptedStartupRange = readInteger(*element, "pdAcceptedStartupRange", 0, 1875, 281);
+        node.driftDamping = readInteger(*element, "pClusterDriftDamping", 0, 20, 2);
+        node.offsetCorrectionStart = readInteger(*element, "pOffsetCorrectionStart", 0, cycle.macroPerCycle - 1,
+                std::max(cycle.getNetworkIdleStart(), cycle.macroPerCycle - 10));
+        node.offsetCorrectionOut = readInteger(*element, "pOffsetCorrectionOut", 0, 16082,
+                std::max(0, std::min(153, 38 * (cycle.macroPerCycle - node.offsetCorrectionStart))));
+        node.rateCorrectionOut = readInteger(*element, "pRateCorrectionOut", 0, 3846, 121);
+        node.allowHaltDueToClock = readBoolean(*element, "pAllowHaltDueToClock", true);
         requireMode(*element, "pKeySlotOnlyEnabled", "false");
         requireMode(*element, "pAllowPassiveToActive", "0");
 
@@ -145,6 +173,10 @@ void FlexRayClusterConfiguration::validateSchedule() const
 
     std::map<int, std::string> keySlotOwners;
     for (const auto& [name, node] : nodes) {
+        int remaining = cycle.macroPerCycle - node.offsetCorrectionStart;
+        if (node.offsetCorrectionStart < cycle.getNetworkIdleStart() ||
+            node.offsetCorrectionOut + remaining >= remaining * (40 - (node.rateCorrectionOut + cycle.macroPerCycle - 1) / cycle.macroPerCycle))
+            throw cRuntimeError("FlexRay pOffsetCorrectionStart or pOffsetCorrectionOut leaves insufficient network idle time for node '%s'", name.c_str());
         if (node.keySlotId != 0) {
             auto [it, inserted] = keySlotOwners.emplace(node.keySlotId, name);
             if (!inserted)

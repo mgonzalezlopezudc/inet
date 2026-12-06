@@ -10,6 +10,7 @@
 #include "inet/clock/contract/IClock.h"
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/common/lifecycle/OperationalBase.h"
+#include "inet/linklayer/flexray/FlexRayClockCorrection.h"
 #include "inet/linklayer/flexray/FlexRayClusterConfiguration.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 
@@ -56,8 +57,9 @@ class INET_API FlexRayController : public OperationalBase
         bool blockNext = false;
     };
 
-    enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END, DYNAMIC_START, SYMBOL_WINDOW_START, NETWORK_IDLE_START };
+    enum Boundary { CYCLE_START, STATIC_ACTION, STATIC_END, DYNAMIC_START, SYMBOL_WINDOW_START, NETWORK_IDLE_START, CYCLE_END };
     enum DynamicBoundary { DYNAMIC_ACTION, DYNAMIC_ADVANCE, DYNAMIC_CUTOFF };
+    enum State { READY = 0, NORMAL_ACTIVE = 1, NORMAL_PASSIVE = 2, HALT = 3 };
     ModuleRefByPar<IClock> clock;
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     const FlexRayCycleConfiguration *cycle = nullptr;
@@ -73,6 +75,12 @@ class INET_API FlexRayController : public OperationalBase
     int staticSlot = 0;
     bool running = false;
     bool dynamicSegment = false;
+    bool synchronize = false;
+    State state = READY;
+    FlexRayClockCorrection correction;
+    FlexRayClockCorrection::Term offsetTerm, rateTerm;
+    int appliedRate = 0;
+    int missingDoubleCycles = 0;
 
     simsignal_t cycleStartedSignal;
     simsignal_t staticSlotStartedSignal;
@@ -84,6 +92,8 @@ class INET_API FlexRayController : public OperationalBase
     simsignal_t dynamicOverrunSignal;
     simsignal_t symbolWindowStartedSignal;
     simsignal_t networkIdleStartedSignal;
+    simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal;
+    simsignal_t offsetCorrectionSignal, offsetStatusSignal, rateCorrectionSignal, rateStatusSignal;
 
     void initialize(int stage) override;
     bool isInitializeStage(int stage) const override;
@@ -97,7 +107,7 @@ class INET_API FlexRayController : public OperationalBase
 
     void clearController();
     void updateBuffer(Packet& packet);
-    void startAtEpoch(int count, clocktime_t epoch);
+    void startAtEpoch(int count, clocktime_t epoch, bool synchronize = false);
     void scheduleBoundary(Boundary boundary, int macrotick);
     clocktime_t timeAtMacrotick(int macrotick) const;
     void handleBoundary();
@@ -118,6 +128,12 @@ class INET_API FlexRayController : public OperationalBase
     void handleDynamicBoundary(int channel);
     void finishDynamicSlot(int channel);
     void handleDynamicEvent(int channel, FlexRayPhyEvent& event);
+    void setState(State next);
+    void beginCycleMeasurements();
+    void measureStaticSlot();
+    void calculateClockCorrection();
+    void advanceCycle();
+    int getMacrotick() const;
 
   public:
     ~FlexRayController();

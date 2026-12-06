@@ -22,6 +22,7 @@ class INET_API FlexRayPhy : public OperationalBase
         std::unique_ptr<FlexRayWireSignal> signal;
         simtime_t start;
         simtime_t end;
+        simtime_t referenceTime;
         clocktime_t reference;
         bool corrupted = false;
         bool lost = false;
@@ -71,6 +72,7 @@ class INET_API FlexRayPhy : public OperationalBase
     void notify(FlexRayPhyEvent::Kind kind, simtime_t start, clocktime_t reference = CLOCKTIME_ZERO, Packet *packet = nullptr, const char *reason = nullptr);
     simtime_t afterMicroticks(int ticks) const;
     simtime_t atBit(const Reception& reception, int bit) const;
+    simtime_t atReferenceStrobe(const Reception& reception) const;
 
   public:
     ~FlexRayPhy();

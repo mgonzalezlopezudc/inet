@@ -46,6 +46,14 @@ struct FlexRayNodeConfiguration
     int keySlotId;
     int ignoreAfterTx;
     int latestTx;
+    std::array<int, 2> delayCompensation;
+    int decodingCorrection;
+    int acceptedStartupRange;
+    int driftDamping;
+    int offsetCorrectionStart;
+    int offsetCorrectionOut;
+    int rateCorrectionOut;
+    bool allowHaltDueToClock;
     std::vector<FlexRayTransmitConfiguration> transmit;
 };
 
@@ -64,6 +72,9 @@ struct FlexRayCycleConfiguration
     int macroPerCycle;
     int cycleCountMax;
     int tssBits;
+    int syncFrameIdCountMax;
+    int maxWithoutClockCorrectionPassive;
+    int maxWithoutClockCorrectionFatal;
 
     int getStaticEnd() const { return staticSlots * staticSlot; }
     int getDynamicStart() const { return getStaticEnd() + (minislots ? std::max(0, actionPoint - minislotActionPoint) : 0); }

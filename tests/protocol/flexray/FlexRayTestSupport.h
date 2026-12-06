@@ -29,6 +29,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         controller = getParentModule()->getSubmodule("flexray")->getSubmodule("controller");
         controller->subscribe("frameRejected", this);
         controller->subscribe("frameSent", this);
+        controller->subscribe("cycleStarted", this);
         auto interface = getParentModule()->getSubmodule("flexray");
         for (auto channel : {0, 1}) {
             phys[channel] = interface->getSubmodule(channel == 0 ? "phyA" : "phyB");
@@ -51,6 +52,11 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         rejections.emplace_back(reason);
     }
 
+    void receiveSignal(cComponent *source, simsignal_t signal, intval_t cycle, cObject *details) override
+    {
+        cycleStarts.emplace_back(cycle, simTime());
+    }
+
     opp_component_ptr<cModule> controller;
     std::array<opp_component_ptr<cModule>, 2> phys;
 
@@ -70,6 +76,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
                 if (frame->findTag<PacketProtocolTag>() != nullptr || frame->findTag<DispatchProtocolReq>() != nullptr)
                     throw cRuntimeError("A local tag escaped onto the FlexRay wire");
                 starts[channel].push_back(simTime());
+                durations[channel].push_back(wire->getDuration());
             }
         }
     }
@@ -77,6 +84,8 @@ class FlexRayTestHost : public cSimpleModule, public cListener
   public:
     std::vector<std::string> rejections;
     std::array<std::vector<simtime_t>, 2> starts, updates;
+    std::array<std::vector<simtime_t>, 2> durations;
+    std::vector<std::pair<int, simtime_t>> cycleStarts;
     std::vector<int> sentIds;
 
     ~FlexRayTestHost()
@@ -84,6 +93,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         if (controller != nullptr) {
             controller->unsubscribe("frameRejected", this);
             controller->unsubscribe("frameSent", this);
+            controller->unsubscribe("cycleStarted", this);
         }
         for (auto& phy : phys) {
             if (phy != nullptr) {
@@ -116,12 +126,14 @@ Define_Module(FlexRayTestHost);
 class FlexRayTestSupport
 {
   public:
-    static protocoltest::Action epoch(const char *controller, int cycle, simtime_t time)
+    static protocoltest::Action epoch(const char *controller, int cycle, simtime_t time, bool synchronize = false)
     {
-        return protocoltest::action().at(0).run<FlexRayController>(controller, [cycle, time](FlexRayController& cc) {
-            cc.startAtEpoch(cycle, cc.clock->computeClockTimeFromSimTime(time));
+        return protocoltest::action().at(0).run<FlexRayController>(controller, [cycle, time, synchronize](FlexRayController& cc) {
+            cc.startAtEpoch(cycle, cc.clock->computeClockTimeFromSimTime(time), synchronize);
         });
     }
+
+    static int macrotick(const FlexRayController& controller) { return controller.getMacrotick(); }
 
     static protocoltest::Action write(const char *host, simtime_t time, int slot, int channel, std::vector<uint8_t> bytes,
             int repetition = 1, int offset = 0, bool invalidate = false)

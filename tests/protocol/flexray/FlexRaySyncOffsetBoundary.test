@@ -1,0 +1,49 @@
+%description:
+Apply a 40-microtick odd-cycle offset from a single sync source.
+Probe macrotick 4995 at its corrected deadline and one femtosecond before it.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_sync_offset_boundary")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(action().at(15e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true); }))
+        .act(action().at(5015e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true); }))
+        .once(on("node[1].flexray.controller").signal("offsetCorrection").within(0.005).assertValue(40))
+        .act(action().at(0.010005499999999).run<FlexRayController>("node[1].flexray.controller",
+            [](FlexRayController& cc) {
+                if (FlexRayTestSupport::macrotick(cc) != 4994)
+                    throw cRuntimeError("Macrotick 4995 advanced too early");
+            }))
+        .act(action().at(0.0100055).run<FlexRayController>("node[1].flexray.controller",
+            [](FlexRayController& cc) {
+                if (FlexRayTestSupport::macrotick(cc) != 4995)
+                    throw cRuntimeError("Macrotick 4995 did not advance at the distribution boundary");
+            }))
+        .once(on("node[1].flexray.controller").signal("cycleStarted").within(0.00001)
+            .assertValue(2).assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10011, SIMTIME_US); }));
+}
+
+%activity:
+EV << "flexray_sync_offset_boundary compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 11ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_sync_offset_boundary: PASS

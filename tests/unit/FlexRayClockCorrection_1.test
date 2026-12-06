@@ -1,0 +1,45 @@
+%description:
+Check PS10 Figure 8-16 midpoint trimming and signed rounding, channel-local
+even/odd pairs, missing-term retention, damping, and Figure 8-25 distribution.
+
+%includes:
+#include "inet/linklayer/flexray/FlexRayClockCorrection.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+%activity:
+using Correction = FlexRayClockCorrection;
+if (Correction::midpoint({-9, 0}) != -4 || Correction::midpoint({100, -500, 7}) != 7 ||
+    Correction::midpoint({-93, -20, -8, -3, 0, 3, 14, 53}) != -2)
+    throw cRuntimeError("Fault-tolerant midpoint differs from PS10 Figure 8-16");
+
+Correction correction;
+correction.beginPair(2, 1);
+if (correction.getOffset(0, 153).status != Correction::MISSING_TERM)
+    throw cRuntimeError("Local sync identifier alone must give a missing term");
+correction.measure(2, 0, 0, -6);
+correction.measure(2, 1, 1, 0);
+if (correction.measure(3, 1, 1, 7))
+    throw cRuntimeError("The first two sync identifiers must retain their entries");
+if (correction.getRate(8, 2, 121).value != 8 || correction.getRate(8, 2, 121).status != Correction::MISSING_TERM)
+    throw cRuntimeError("Rate samples must pair on the same channel");
+
+correction.beginPair(2, 0);
+correction.measure(2, 0, 0, -6);
+correction.measure(2, 0, 1, 0);
+if (correction.getRate(0, 2, 121).value != 4 || correction.getRate(4, 2, 121).value != 8)
+    throw cRuntimeError("Rate correction must accumulate then damp");
+correction.measure(3, 1, 1, 500);
+auto offset = correction.getOffset(1, 153);
+if (offset.value != 153 || offset.status != Correction::EXCEEDS_BOUNDS)
+    throw cRuntimeError("Unexpected correction bound");
+
+if (Correction::elapsedMicroticks(5, 10, 440) != 220 ||
+    Correction::elapsedMicroticks(1, 10, 399) != 40 ||
+    Correction::elapsedMicroticks(10, 10, 399) != 399)
+    throw cRuntimeError("Unexpected macrotick distribution");
+EV << "Verified FlexRay correction arithmetic\n";
+
+%contains: stdout
+Verified FlexRay correction arithmetic

@@ -51,6 +51,13 @@ void FlexRayController::initialize(int stage)
         dynamicOverrunSignal = registerSignal("dynamicOverrun");
         symbolWindowStartedSignal = registerSignal("symbolWindowStarted");
         networkIdleStartedSignal = registerSignal("networkIdleStarted");
+        stateSignal = registerSignal("controllerState");
+        syncMeasuredSignal = registerSignal("syncMeasured");
+        syncOverflowSignal = registerSignal("syncOverflow");
+        offsetCorrectionSignal = registerSignal("offsetCorrection");
+        offsetStatusSignal = registerSignal("offsetCorrectionStatus");
+        rateCorrectionSignal = registerSignal("rateCorrection");
+        rateStatusSignal = registerSignal("rateCorrectionStatus");
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         registerService(flexrayProtocol, gate("hostIn"), SP_REQUEST);
@@ -108,6 +115,12 @@ void FlexRayController::clearController()
     }
     running = false;
     dynamicSegment = false;
+    synchronize = false;
+    appliedRate = 0;
+    missingDoubleCycles = 0;
+    offsetTerm = {};
+    rateTerm = {};
+    setState(READY);
     staticSlot = 0;
 }
 
@@ -157,11 +170,13 @@ void FlexRayController::updateBuffer(Packet& packet)
     buffer.version++;
 }
 
-void FlexRayController::startAtEpoch(int count, clocktime_t epoch)
+void FlexRayController::startAtEpoch(int count, clocktime_t epoch, bool synchronize)
 {
     Enter_Method("startAtEpoch");
     ASSERT(!running && 0 <= count && count <= cycle->cycleCountMax);
     running = true;
+    this->synchronize = synchronize;
+    setState(NORMAL_ACTIVE);
     cycleCount = count;
     cycleStart = epoch;
     scheduleBoundary(CYCLE_START, 0);
@@ -169,7 +184,18 @@ void FlexRayController::startAtEpoch(int count, clocktime_t epoch)
 
 clocktime_t FlexRayController::timeAtMacrotick(int macrotick) const
 {
-    return cycleStart + ClockTime(macrotick, SIMTIME_US);
+    int macroPerCycle = cycle->macroPerCycle;
+    int microPerCycle = 40 * macroPerCycle + appliedRate;
+    int offsetStart = node->offsetCorrectionStart;
+    int ticks;
+    if ((cycleCount % 2 == 0) || macrotick <= offsetStart)
+        ticks = FlexRayClockCorrection::elapsedMicroticks(macrotick, macroPerCycle, microPerCycle);
+    else {
+        int elapsed = FlexRayClockCorrection::elapsedMicroticks(offsetStart, macroPerCycle, microPerCycle);
+        ticks = elapsed + FlexRayClockCorrection::elapsedMicroticks(macrotick - offsetStart, macroPerCycle - offsetStart,
+                microPerCycle - elapsed + offsetTerm.value);
+    }
+    return cycleStart + ClockTime(25 * ticks, SIMTIME_NS);
 }
 
 void FlexRayController::scheduleBoundary(Boundary boundary, int macrotick)
@@ -182,6 +208,7 @@ void FlexRayController::handleBoundary()
 {
     switch (boundaryTimer->getKind()) {
         case CYCLE_START:
+            beginCycleMeasurements();
             emit(cycleStartedSignal, static_cast<long>(cycleCount));
             staticSlot = 1;
             beginStaticSlot();
@@ -216,9 +243,11 @@ void FlexRayController::handleBoundary()
             break;
         case NETWORK_IDLE_START:
             emit(networkIdleStartedSignal, static_cast<long>(cycleCount));
-            cycleStart = timeAtMacrotick(cycle->macroPerCycle);
-            cycleCount = (cycleCount + 1) % (cycle->cycleCountMax + 1);
-            scheduleBoundary(CYCLE_START, 0);
+            calculateClockCorrection();
+            scheduleBoundary(CYCLE_END, cycle->macroPerCycle);
+            break;
+        case CYCLE_END:
+            advanceCycle();
             break;
         default:
             throw cRuntimeError("Unknown FlexRay controller boundary");
@@ -236,6 +265,7 @@ void FlexRayController::beginStaticSlot()
 
 void FlexRayController::endStaticSlot()
 {
+    measureStaticSlot();
     for (int channel = 0; channel < 2; channel++) {
         auto& slot = slots[channel];
         if (slot.elementOpen) {
@@ -251,6 +281,8 @@ void FlexRayController::endStaticSlot()
 
 void FlexRayController::assembleFrame(int channel, int slotId)
 {
+    if (state != NORMAL_ACTIVE)
+        return;
     const auto channelId = static_cast<FlexRayChannel>(channel);
     auto it = buffers.lower_bound(FlexRayBufferKey{slotId, channelId, 0, 0});
     for (; it != buffers.end() && it->first.slotId == slotId && it->first.channel == channelId; ++it) {
