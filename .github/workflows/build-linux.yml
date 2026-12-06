@@ -131,7 +131,7 @@ jobs:
           source "$RUNNER_TEMP/sumo-tests/bin/activate"
           python3 -m pip install "opp_repl @ git+https://github.com/omnetpp/opp_repl.git@6f4ea05fb94e89024957cde7ff9fb77c03843243"
           (cd tests/misc/sumo && timeout 120s opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-            -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility)\.test')
+            -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility|DynamicPedestrian)\.test')
           python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
           cd showcases/mobility/sumo/basic
           sumo -c cars.sumocfg --seed 42 --end 21 --no-step-log true --fcd-output "$RUNNER_TEMP/sumo-fcd.xml"

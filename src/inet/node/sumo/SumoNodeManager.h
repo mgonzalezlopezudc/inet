@@ -21,7 +21,10 @@ class INET_API SumoNodeManager : public SimpleModule, public cListener
   protected:
     ModuleRefByPar<SumoScenarioManager> manager;
     cModuleType *hostType = nullptr;
+    cModuleType *pedestrianHostType = nullptr;
     std::map<std::string, int> hostModuleIds;
+    std::map<std::string, int> pedestrianHostModuleIds;
+    std::set<std::string> pedestrianIds;
     std::set<std::string> vehicleIds;
     std::set<std::string> vehicleTypeIds;
     std::set<std::string> unequippedVehicleIds;
@@ -31,8 +34,8 @@ class INET_API SumoNodeManager : public SimpleModule, public cListener
     virtual void initialize() override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& time, cObject *details) override;
 
-    void createHost(const std::string& vehicleId);
-    void removeHost(const std::string& vehicleId);
+    int createHost(cModuleType& type, const char *vectorName, const char *idParameter, const std::string& id);
+    void removeHost(std::map<std::string, int>& hosts, std::map<std::string, int>::iterator entry, bool pedestrian);
     bool selectVehicle(const std::string& vehicleId, const std::string& typeId);
 
   public:

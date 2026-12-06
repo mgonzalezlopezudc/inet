@@ -1,0 +1,226 @@
+%description:
+Equip a selected pedestrian through a stop, a gap in usable poses, and arrival.
+Check the antenna and address on creation and removal from the radio medium.
+
+%file: TestDynamicPedestrian.cc
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/networklayer/ipv4/Ipv4InterfaceData.h"
+#include "inet/node/sumo/SumoNodeManager.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IAntenna.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+namespace SumoDynamicPedestrian {
+
+class ScriptedSession : public SumoSession
+{
+    int step = 0;
+    bool mixed;
+
+  public:
+    explicit ScriptedSession(bool mixed) : mixed(mixed) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    void setSpeed(const std::string&, std::optional<double>) override { ASSERT(false); }
+    std::string getTrafficLightState(const std::string&) override { return {}; }
+    SumoObservation advance(bool) override {
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        if (mixed)
+            observation.vehicles.emplace("shared", SumoVehicleState{{1, 2, 0}, 90, 0, 0});
+        return observation;
+    }
+    SumoPedestrianObservation readPedestrianObservation() override {
+        SumoPedestrianObservation observation;
+        if (step == 1) {
+            observation.departed = {"shared", "other", "unsampled"};
+            observation.arrived = {"unsampled"};
+        }
+        if (step == 1 || step == 2 || step == 4)
+            observation.samples.emplace("shared", SumoPedestrianState{{step == 4 ? 14.0 : 11.0, 20, 0}, 90, step == 2 ? 0.0 : 1.0, "walk"});
+        if (step == 5)
+            observation.arrived = {"shared"};
+        observation.samples.emplace("other", SumoPedestrianState{{30, 40, 0}, 0, 0, "walk"});
+        return observation;
+    }
+};
+
+class ScriptedManager : public SumoScenarioManager
+{
+    std::unique_ptr<SumoSession> createSession() const override {
+        return std::make_unique<ScriptedSession>(par("mode").stdstringValue() == "mixed");
+    }
+};
+Define_Module(ScriptedManager);
+
+class CheckedNodeManager : public SumoNodeManager
+{
+  public:
+    bool rejected = false;
+
+    void initialize() override {
+        try {
+            SumoNodeManager::initialize();
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(par("mode").stdstringValue() == "disabled");
+            ASSERT(std::string(error.what()).find("pedestrian host creation requires observePedestrians") != std::string::npos);
+            rejected = true;
+        }
+    }
+};
+Define_Module(CheckedNodeManager);
+
+class DynamicPedestrianProbe : public cSimpleModule
+{
+    int firstModuleId = -1;
+    int currentRadioId = -1;
+    int vehicleModuleId = -1;
+
+    void initialize() override {
+        for (int time : {100, 200, 300, 400, 500})
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("probe"));
+    }
+    void handleMessage(cMessage *message) override {
+        auto parent = getParentModule();
+        auto manager = check_and_cast<SumoScenarioManager *>(parent->getSubmodule("sumoManager"));
+        auto nodes = check_and_cast<CheckedNodeManager *>(parent->getSubmodule("nodeManager"));
+        auto medium = check_and_cast<IRadioMedium *>(parent->getSubmodule("radioMedium"));
+        auto mode = par("mode").stdstringValue();
+        if (mode == "disabled") {
+            ASSERT(nodes->rejected && !parent->hasSubmoduleVector("pedestrian"));
+            delete message;
+            return;
+        }
+
+        if (mode == "mixed") {
+            int liveVehicle = nodes->getHostModuleId("shared");
+            if (simTime() == 0.1)
+                vehicleModuleId = liveVehicle;
+            ASSERT(liveVehicle > 0 && liveVehicle == vehicleModuleId && manager->isVehicleBound("shared"));
+            ASSERT(!manager->isPedestrianBound("other"));
+        }
+        else {
+            ASSERT(!parent->hasSubmoduleVector("vehicle") && manager->isPedestrianBound("other"));
+            ASSERT(parent->getSubmodule("predefined") != nullptr);
+        }
+        ASSERT(manager->getSnapshot().pedestrians.samples.count("other") == 1);
+        ASSERT(!manager->isPedestrianBound("unsampled"));
+        bool present = simTime() == 0.1 || simTime() == 0.2 || simTime() == 0.4;
+        auto first = parent->getSubmodule("pedestrian", 0);
+        auto replacement = parent->getSubmodule("pedestrian", 1);
+        auto host = simTime() <= 0.3 ? first : replacement;
+        ASSERT((host != nullptr) == present && manager->isPedestrianBound("shared") == present);
+        ASSERT(parent->getSubmoduleVectorSize("pedestrian") == (simTime() < 0.4 ? 1 : 2));
+        if (present) {
+            auto interfaces = check_and_cast<IInterfaceTable *>(host->getSubmodule("interfaceTable"));
+            auto wlan = interfaces->findInterfaceByName("wlan0");
+            auto radio = check_and_cast<IRadio *>(wlan->getSubmodule("radio"));
+            auto mobility = radio->getAntenna()->getMobility();
+            ASSERT(mobility->getCurrentPosition() == Coord(simTime() == 0.4 ? 14 : 11, 20, 0));
+            const auto *ipv4 = wlan->getProtocolData<Ipv4InterfaceData>();
+            const char *address = mode == "mixed" ? (replacement ? "10.0.0.3" : "10.0.0.2") :
+                (replacement ? "10.0.0.2" : "10.0.0.1");
+            ASSERT(ipv4->getIPAddress() == Ipv4Address(address));
+            if (simTime() == 0.1)
+                firstModuleId = host->getId();
+            if (simTime() == 0.2)
+                ASSERT(host->getId() == firstModuleId && radio->getId() == currentRadioId && mobility->getCurrentVelocity() == Coord::ZERO);
+            if (simTime() == 0.4)
+                ASSERT(first == nullptr && host->getId() != firstModuleId);
+            currentRadioId = radio->getId();
+            ASSERT(medium->getRadio(currentRadioId) == radio);
+        }
+        else
+            ASSERT(first == nullptr && replacement == nullptr && medium->getRadio(currentRadioId) == nullptr);
+        delete message;
+    }
+    void finish() override {
+        EV << "SUMO dynamic pedestrian checks passed" << endl;
+    }
+};
+Define_Module(DynamicPedestrianProbe);
+
+} // namespace SumoDynamicPedestrian
+
+%file: DynamicPedestrianNetwork.ned
+import inet.mobility.sumo.SumoPedestrianMobility;
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.node.inet.AdhocHost;
+import inet.node.sumo.SumoNodeManager;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+
+module TestPedestrianHost extends AdhocHost
+{
+    string personId;
+    string sumoManagerModule;
+    mobility.typename = "SumoPedestrianMobility";
+    mobility.personId = this.personId;
+    mobility.sumoManagerModule = this.sumoManagerModule;
+    mobility.maxSpeed = 3mps;
+    ipv4.configurator.typename = "HostAutoConfigurator";
+    ipv4.configurator.interfaces = "wlan0";
+    ipv4.configurator.netmask = "255.255.0.0";
+}
+
+simple ScriptedManager extends SumoScenarioManager
+{
+    string mode;
+    sumoConfiguration = "";
+    @class(ScriptedManager);
+}
+
+simple CheckedNodeManager extends SumoNodeManager
+{
+    string mode;
+    @class(CheckedNodeManager);
+}
+
+simple DynamicPedestrianProbe
+{
+    string mode;
+}
+
+network DynamicPedestrianNetwork
+{
+    parameters:
+        string mode;
+    submodules:
+        predefined: SumoPedestrianMobility if mode == "all" {
+            personId = "other";
+            sumoManagerModule = "^.sumoManager";
+            maxSpeed = 3mps;
+            subjectModule = "";
+        }
+        nodeManager: CheckedNodeManager {
+            mode = parent.mode;
+            pedestrianHostType = "TestPedestrianHost";
+            pedestrianIds = parent.mode == "mixed" ? "shared unsampled" : "";
+            hostType = parent.mode == "mixed" ? "inet.showcases.mobility.sumo.dynamic.SumoAdhocHost" : "";
+        }
+        sumoManager: ScriptedManager {
+            mode = parent.mode;
+            observePedestrians = parent.mode != "disabled";
+        }
+        radioMedium: Ieee80211ScalarRadioMedium;
+        probe: DynamicPedestrianProbe {
+            mode = parent.mode;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = DynamicPedestrianNetwork
+sim-time-limit = 500ms
+*.mode = ${"mixed","all","disabled"}
+
+%extraargs: -r 0..2
+
+%contains: stdout
+SUMO dynamic pedestrian checks passed
