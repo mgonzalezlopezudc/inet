@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="in" from="start" to="fork" speed="10"/>
+    <edge id="main" from="fork" to="join" speed="10" shape="50,0 75,8 100,0"/>
+    <edge id="detour" from="fork" to="join" speed="10" shape="50,0 75,-8 100,0"/>
+    <edge id="out" from="join" to="end" speed="10"/>
+</edges>

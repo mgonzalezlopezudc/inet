@@ -1,0 +1,178 @@
+%description:
+At an unsignalized fork, request a detour from a live host and verify the
+branch with both SUMO adapters. Script stale, arrived, and mixed-batch cases.
+
+%file: RouteProbe.cc
+#include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+
+using namespace inet;
+
+namespace SumoRouteControl {
+
+enum Case { NO_COMMAND, DETOUR, STALE, ARRIVAL, MIXED };
+
+class RouteSession : public SumoSession {
+    int step = 0;
+    int testCase;
+    std::vector<std::string>& commands;
+
+  public:
+    RouteSession(int testCase, std::vector<std::string>& commands) : testCase(testCase), commands(commands) {}
+    Clock open(const Options&) override { return {0, 0.1}; }
+    void close() noexcept override {}
+    std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected signal query"); }
+    void setSpeed(const std::string& id, std::optional<double> speed) override {
+        ASSERT(id == "car" && simTime() == 0.2);
+        commands.push_back(speed ? "speed" : "release");
+    }
+    void setRoute(const std::string& id, const std::vector<std::string>& edges) override {
+        ASSERT(id == "car" && simTime() == 0.2 && edges.front() == "in" && edges.at(1) == "detour");
+        commands.push_back("route");
+    }
+    SumoObservation advance(bool lanes) override {
+        ASSERT(lanes);
+        SumoObservation observation{};
+        observation.time = ++step / 10.0;
+        if (testCase == ARRIVAL && step >= 2) {
+            if (step == 2)
+                observation.arrived = {"car"};
+        }
+        else {
+            SumoVehicleState sample{{10, 10, 0}, 90, 8, 0};
+            sample.approach = SumoVehicleApproach{testCase == STALE && step >= 2 ? "main" : "in", "lane", 10, std::nullopt};
+            observation.vehicles.emplace("car", std::move(sample));
+        }
+        return observation;
+    }
+};
+
+class RouteManager : public SumoScenarioManager {
+  public:
+    mutable std::vector<std::string> commands;
+
+  protected:
+    std::unique_ptr<SumoSession> createSession() const override {
+        int testCase = par("testCase");
+        if (testCase <= DETOUR)
+            return SumoScenarioManager::createSession();
+        return std::make_unique<RouteSession>(testCase, commands);
+    }
+};
+Define_Module(RouteManager);
+
+class RouteProbe : public cSimpleModule, public cListener {
+    using cListener::finish;
+    RouteManager *manager = nullptr;
+    SumoMobility *mobility = nullptr;
+    int testCase = -1;
+    cMessage *request = nullptr;
+    bool tookBranch = false;
+    bool reachedOut = false;
+
+    void initialize() override {
+        manager = check_and_cast<RouteManager *>(getParentModule()->getSubmodule("manager"));
+        mobility = check_and_cast<SumoMobility *>(getParentModule()->getSubmodule("mobility"));
+        manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
+        testCase = par("testCase");
+        if (testCase != NO_COMMAND)
+            scheduleAt(SimTime(135, SIMTIME_MS), request = new cMessage("detour"));
+    }
+    ~RouteProbe() override { cancelAndDelete(request); }
+
+    void checkInvalidRoute(const std::vector<std::string>& edges, const char *reason) {
+        try {
+            mobility->requestRoute(edges);
+        }
+        catch (const cRuntimeError& error) {
+            ASSERT(std::string(error.what()).find(reason) != std::string::npos);
+            return;
+        }
+        throw cRuntimeError("Invalid route was queued");
+    }
+
+    void handleMessage(cMessage *) override {
+        ASSERT(mobility->getApproach()->edgeId == "in" && !mobility->getApproach()->signal);
+        if (testCase == MIXED) {
+            checkInvalidRoute({}, "ordinary edge IDs");
+            checkInvalidRoute({"main", "out"}, "current edge");
+            mobility->requestSpeed(7.5);
+        }
+        mobility->requestRoute({"in", "detour", "out"});
+        if (testCase == MIXED)
+            mobility->releaseSpeedControl();
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, const SimTime&, cObject *) override {
+        if (testCase > DETOUR)
+            return;
+        auto approach = mobility->getApproach();
+        if (approach) {
+            const auto& edge = approach->edgeId;
+            if (edge == "detour" || edge == "main") {
+                ASSERT(edge == (testCase == DETOUR ? "detour" : "main"));
+                tookBranch = true;
+            }
+            if (edge == "out")
+                reachedOut = true;
+        }
+    }
+
+    void finish() override {
+        if (testCase <= DETOUR)
+            ASSERT(tookBranch && reachedOut);
+        else if (testCase == MIXED) {
+            const std::vector<std::string> expected{"speed", "route", "release"};
+            ASSERT(manager->commands == expected);
+        }
+        else
+            ASSERT(manager->commands.empty());
+        EV << "SUMO route control checks passed" << endl;
+    }
+};
+Define_Module(RouteProbe);
+
+} // namespace SumoRouteControl
+
+%file: RouteNetwork.ned
+import inet.mobility.sumo.SumoMobility;
+import inet.mobility.sumo.SumoScenarioManager;
+
+simple RouteManager extends SumoScenarioManager
+{
+    int testCase;
+    @class(RouteManager);
+}
+
+simple RouteProbe
+{
+    int testCase;
+}
+
+network RouteNetwork
+{
+    submodules:
+        manager: RouteManager;
+        mobility: SumoMobility;
+        probe: RouteProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RouteNetwork
+sim-time-limit = 11s
+**.testCase = ${caseNumber=0..4}
+*.manager.backend = ${backend="traci","embedded"}
+*.manager.sumoConfiguration = absFilePath("../../fixtures/fork.sumocfg")
+*.manager.observeVehicleLanes = true
+*.mobility.vehicleId = "car"
+*.mobility.sumoManagerModule = "^.manager"
+*.mobility.initialX = 0m
+*.mobility.initialY = 0m
+*.mobility.maxSpeed = 20mps
+*.mobility.subjectModule = ""
+
+%extraargs: -r 0..9
+
+%contains: stdout
+SUMO route control checks passed

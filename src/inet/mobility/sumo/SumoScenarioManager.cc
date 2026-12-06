@@ -298,12 +298,30 @@ void SumoScenarioManager::requestSpeed(const SumoMobility& mobility, std::option
     trafficRequests.push_back({simTime(), SpeedRequest{id, speed}});
 }
 
+void SumoScenarioManager::requestRoute(const SumoMobility& mobility, const std::vector<std::string>& edges)
+{
+    Enter_Method_Silent();
+    const auto& id = mobility.vehicleId;
+    const auto *vehicle = findBoundVehicle(mobility);
+    if (!vehicle || !vehicle->approach || vehicle->approach->edgeId.empty())
+        throw cRuntimeError("SUMO vehicle '%s' needs a live road edge before requesting a route", id.c_str());
+    if (edges.empty() || std::any_of(edges.begin(), edges.end(), [](const auto& edge) { return edge.empty() || edge.front() == ':'; }))
+        throw cRuntimeError("SUMO route for '%s' must contain ordinary edge IDs", id.c_str());
+    if (edges.front() != vehicle->approach->edgeId)
+        throw cRuntimeError("SUMO route for '%s' must start on its current edge '%s'", id.c_str(), vehicle->approach->edgeId.c_str());
+    trafficRequests.push_back({simTime(), RouteRequest{id, edges}});
+    EV_DETAIL << "SUMO requested route " << id << " " << edges.front() << endl;
+}
+
 void SumoScenarioManager::submitTrafficRequests()
 {
     while (!trafficRequests.empty() && trafficRequests.front().requestedAt < snapshot.time) {
         auto request = std::move(trafficRequests.front());
         trafficRequests.pop_front();
-        submit(request.command);
+        if (auto speed = std::get_if<SpeedRequest>(&request.command))
+            submit(*speed);
+        else
+            submit(std::get<RouteRequest>(request.command));
     }
 }
 
@@ -324,6 +342,23 @@ void SumoScenarioManager::submit(const SpeedRequest& request)
         EV_DETAIL << "SUMO set speed " << id << " " << *request.speed << endl;
     else
         EV_DETAIL << "SUMO released speed " << id << endl;
+}
+
+void SumoScenarioManager::submit(const RouteRequest& request)
+{
+    const auto& id = request.vehicleId;
+    const auto *vehicle = findActiveVehicle(id);
+    if (!vehicle || !vehicle->approach || vehicle->approach->edgeId != request.edges.front()) {
+        EV_DETAIL << "SUMO discarded route request for " << id << " because the vehicle is no longer on " << request.edges.front() << endl;
+        return;
+    }
+    try {
+        session->setRoute(id, request.edges);
+    }
+    catch (const std::exception& error) {
+        throw cRuntimeError("Cannot submit SUMO route request for '%s': %s", id.c_str(), error.what());
+    }
+    EV_DETAIL << "SUMO set route " << id << " " << opp_join(request.edges, " ") << endl;
 }
 
 void SumoScenarioManager::finish()

@@ -91,6 +91,7 @@ class INET_API SumoSession : public cObject
     virtual std::string getTrafficLightState(const std::string& id) = 0;
     virtual SumoSignalTiming getTrafficLightTiming(const std::string& id);
     virtual void setSpeed(const std::string& id, std::optional<double> speed) = 0;
+    virtual void setRoute(const std::string& id, const std::vector<std::string>& edges);
     virtual void close() noexcept = 0;
 };
 

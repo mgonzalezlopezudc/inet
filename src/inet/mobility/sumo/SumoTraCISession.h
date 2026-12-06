@@ -33,6 +33,7 @@ class INET_API SumoTraCISession : public SumoSession
     virtual std::string getTrafficLightState(const std::string& id) override;
     virtual SumoSignalTiming getTrafficLightTiming(const std::string& id) override;
     virtual void setSpeed(const std::string& id, std::optional<double> speed) override;
+    virtual void setRoute(const std::string& id, const std::vector<std::string>& edges) override;
     virtual void close() noexcept override;
 };
 

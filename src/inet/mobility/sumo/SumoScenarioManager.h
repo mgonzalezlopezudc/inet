@@ -7,6 +7,7 @@
 
 #include <deque>
 #include <memory>
+#include <variant>
 
 #include "inet/common/SimpleModule.h"
 #include "inet/mobility/sumo/SumoSession.h"
@@ -41,9 +42,14 @@ class INET_API SumoScenarioManager : public SimpleModule
         std::optional<double> speed;
     };
 
+    struct RouteRequest {
+        std::string vehicleId;
+        std::vector<std::string> edges;
+    };
+
     struct TrafficRequest {
         simtime_t requestedAt;
-        SpeedRequest command;
+        std::variant<SpeedRequest, RouteRequest> command;
     };
 
     std::unique_ptr<SumoSession> session;
@@ -68,6 +74,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     const SumoVehicleState *findActiveVehicle(const std::string& id) const;
     void submitTrafficRequests();
     void submit(const SpeedRequest& request);
+    void submit(const RouteRequest& request);
 
   public:
     virtual ~SumoScenarioManager() override;
@@ -76,6 +83,7 @@ class INET_API SumoScenarioManager : public SimpleModule
     void requestVehicleTypes();
     const SumoVehicleState *findBoundVehicle(const SumoMobility& mobility) const;
     void requestSpeed(const SumoMobility& mobility, std::optional<double> speed);
+    void requestRoute(const SumoMobility& mobility, const std::vector<std::string>& edges);
     bool isVehicleBound(const std::string& vehicleId) const { return mobilityBindings.count(vehicleId) != 0; }
     bool isTrafficLightRequested(const std::string& trafficLightId) const;
     const Snapshot& getSnapshot() const { return snapshot; }

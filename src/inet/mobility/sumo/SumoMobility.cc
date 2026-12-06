@@ -68,6 +68,12 @@ std::optional<SumoVehicleApproach> SumoMobility::getApproach() const
     return vehicle ? vehicle->approach : std::nullopt;
 }
 
+void SumoMobility::requestRoute(const std::vector<std::string>& edges)
+{
+    Enter_Method_Silent();
+    manager->requestRoute(*this, edges);
+}
+
 bool SumoMobility::updateFromSnapshot(const SumoVehicleState *state)
 {
     Coord position = lastPosition;

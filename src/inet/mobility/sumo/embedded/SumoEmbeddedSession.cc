@@ -71,6 +71,12 @@ SumoSignalTiming SumoEmbeddedSession::getTrafficLightTiming(const std::string& i
     return {libsumo::TrafficLight::getProgram(id), libsumo::TrafficLight::getPhase(id), libsumo::TrafficLight::getNextSwitch(id)};
 }
 
+void SumoEmbeddedSession::setRoute(const std::string& id, const std::vector<std::string>& edges)
+{
+    checkOpen("set route");
+    libsumo::Vehicle::setRoute(id, edges);
+}
+
 void SumoEmbeddedSession::close() noexcept
 {
     if (!ownsSession())

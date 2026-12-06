@@ -99,8 +99,13 @@ catch (const std::exception&) {
 verifyReaped(child);
 verifyStep();
 child = session.getChild();
+expectError([&] { session.setRoute("lead", {"missing"}); }, "missing");
+verifyReaped(child);
+verifyStep();
+child = session.getChild();
 session.close();
 verifyReaped(child);
+
 EV << "SUMO session and restart checks passed" << endl;
 
 %contains: stdout

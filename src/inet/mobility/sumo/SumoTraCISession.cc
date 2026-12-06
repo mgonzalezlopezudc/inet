@@ -274,6 +274,11 @@ void SumoTraCISession::setSpeed(const std::string& id, std::optional<double> spe
     call("set speed", [&] { libtraci::Vehicle::setSpeed(id, speed.value_or(-1)); });
 }
 
+void SumoTraCISession::setRoute(const std::string& id, const std::vector<std::string>& edges)
+{
+    call("set route", [&] { libtraci::Vehicle::setRoute(id, edges); });
+}
+
 void SumoTraCISession::reapChild() noexcept
 {
     if (child < 0)
