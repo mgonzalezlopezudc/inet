@@ -763,6 +763,7 @@
         labels = "wireless"
         nedPackages = "
                        inet.networklayer.geonetworking
+                       inet.applications.its
                        inet.transportlayer.btp
                        inet.transportlayer.contract.btp
                       "

@@ -127,9 +127,8 @@ void ProtocolTester::subscribeStateSignals()
 {
     std::set<std::string> names;
 
-    // Non-packet (scalar) signals named by the program's signal() steps. The packet signals
-    // are already subscribed above (signalKinds); scalar signals (FSM state, counters, IDs)
-    // are subscribed here and delivered to the intval_t receiveSignal overload.
+    // Subscribe named signals beyond the standard packet signals. Facilities modules
+    // can use these for packet observations as well as scalar state observations.
     static const std::set<std::string> packetSignals = {
         "packetSentToLower", "packetReceivedFromLower", "packetSentToUpper",
         "packetReceivedFromUpper", "packetSentToPeer", "packetReceivedFromPeer", "packetDropped",
@@ -309,12 +308,12 @@ void ProtocolTester::finish()
 void ProtocolTester::receiveSignal(cComponent *source, simsignal_t signalID, cObject *obj, cObject *details)
 {
     auto it = signalKinds.find(signalID);
-    if (it == signalKinds.end())
+    if (it == signalKinds.end() && stateSignalNames.count(signalID) == 0)
         return;
     auto packet = dynamic_cast<const Packet *>(obj);
     if (packet == nullptr)
         return;
-    PacketEvent event = normalize(source, it->second, packet);
+    PacketEvent event = normalize(source, it == signalKinds.end() ? EventKind::Other : it->second, packet);
     event.signalName = cComponent::getSignalName(signalID);
     numObserved++;
     if (logEvents)

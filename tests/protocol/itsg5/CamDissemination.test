@@ -1,0 +1,186 @@
+%description:
+Check CAM generation and decoded delivery over BTP-B and SHB using the
+ETSI Release 2 constraints and the independent roadside CAM vector.
+
+%extraargs: -r 0..6
+
+%file: CamDissemination.cc
+#include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/CamTransmissionTag_m.h"
+#include "inet/applications/its/ItsFacilitiesCodec.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+static auto camFields(bool roadside, bool low, bool veryLow)
+{
+    return [=](const MatchContext& c) {
+        const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+        return cam.stationId == 0x01020304 && cam.isRoadsideUnit() == roadside &&
+            cam.lowFrequency == low && cam.veryLowFrequency == veryLow;
+    };
+}
+
+static Action moveAfter(double delay, double x)
+{
+    return action().after(delay).run<ItsFacilitiesTestMobility>("sender.mobility", [=](ItsFacilitiesTestMobility& mobility) {
+        mobility.setX(x);
+    });
+}
+
+static Action setBusyRatio(double delay, double ratio)
+{
+    return action().after(delay).run<cModule>("sender.cam", [=](cModule& cam) {
+        cam.emit(cComponent::registerSignal("globalChannelBusyRatio"), ratio);
+    });
+}
+
+Define_ProtocolTest(cam_dissemination)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto generated = on("sender.cam").signal("camGenerated");
+    const auto transmitted = on("sender.cam").signal("camTransmitted");
+    const auto received = on("receiver.cam").signal("camReceived");
+    ProtocolTest test("cam_dissemination");
+    test.act(action().at(0).run<cModule>("sender.cam", [](cModule&) {
+        const auto bytes = bytesFromHex("02020102030440d200f9ca10bc0d929df400c8064708320c8c80");
+        const auto cam = its::Cam::decode(bytes);
+        if (!cam.isRoadsideUnit() || cam.generationDeltaTime != 16594 || cam.stationId != 0x01020304 ||
+            cam.position.latitude != 413900000 || cam.position.longitude != 21700000 || cam.encode() != bytes)
+            throw cRuntimeError("INET CAM disagrees with the ETSI schema vector");
+        const auto vehicleBytes = bytesFromHex("0202ffffffffffff40500000001ad274801ffffffc2200001e00000fdfff7e3fe1ed0737feebfff6000000");
+        const auto vehicle = its::Cam::decode(vehicleBytes);
+        if (vehicle.isRoadsideUnit() || !vehicle.lowFrequency || vehicle.stationId != UINT32_MAX ||
+            vehicle.generationDeltaTime != UINT16_MAX || vehicle.position.latitude != -900000000 ||
+            vehicle.speed != 16382 || vehicle.encode() != vehicleBytes)
+            throw cRuntimeError("INET CAM disagrees with the ETSI vehicle boundary vector");
+    }));
+    test.once(EventPattern(generated).assertEvent(camFields(run == 3, run != 3, false))
+        .capture("initial", [](const PacketEvent& e) { return e.time.dbl(); }).within(1.11))
+        .once(EventPattern(transmitted).within(0.01))
+        .once(EventPattern(received).assertEvent([](const MatchContext& c) {
+            const auto btp = c.event.packet->getTag<BtpInd>();
+            const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
+            const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            const auto time = SimTime(c.get("initial").doubleValue()).inUnit(SIMTIME_MS);
+            return btp->getDestinationPort() == 2001 && !btp->getInteractive() && !gn->getGeoBroadcast() &&
+                gn->getTrafficClass() == 2 && cam.generationDeltaTime == static_cast<uint16_t>(64500 + time);
+        }).within(0.02));
+    if (run >= 5) {
+        test.once(EventPattern(generated).assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(1);
+                }).capture("previous", [](const PacketEvent& e) { return e.time.dbl(); }).within(1.02));
+        if (run == 6)
+            return test.act(moveAfter(0.110, 5))
+                .once(EventPattern(generated).assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("previous").doubleValue()) == SimTime(0.120);
+                }).describe("motion on the original 70 ms check schedule").within(0.05));
+        return test.once(EventPattern(generated).assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("previous").doubleValue()) == SimTime(1);
+                }).within(1.02));
+    }
+    if (run == 3)
+        return test.once(EventPattern(generated).assertEvent(camFields(true, false, false))
+                .assertEvent([](const MatchContext& c) {
+                    const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+                    return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.5) &&
+                        cam.generationDeltaTime == static_cast<uint16_t>(64500 + c.event.time.inUnit(SIMTIME_MS)) &&
+                        cam.generationDeltaTime < 100;
+                }).within(0.52));
+    if (run == 4) {
+        test.once(EventPattern(generated).assertEvent(camFields(false, true, true)).within(1.02));
+        for (int i = 0; i < 10; ++i)
+            test.once(EventPattern(generated).assertEvent(camFields(false, true, false)).within(1.01));
+        return test.act(moveAfter(0.12, 5))
+            .once(EventPattern(generated).assertEvent(camFields(false, false, true)).within(0.10));
+    }
+    if (run == 2) {
+        test.act(setBusyRatio(0.10, 0.99)).act(moveAfter(0.03, 5))
+            .once(EventPattern(generated).assertEvent(camFields(false, false, true))
+                .assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.2);
+                }).within(0.09))
+            .act(moveAfter(0.02, 6))
+            .meanwhile(never(EventPattern(transmitted).within(0.08)))
+            .once(EventPattern(generated).assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.3);
+                }).within(0.09))
+            .act(setBusyRatio(0.01, 0.0))
+            .once(EventPattern(transmitted).assertEvent([](const MatchContext& c) {
+                    const auto motion = c.event.packet->getTag<CamTransmissionTag>();
+                    return std::abs(motion->getPosition().x - 5) < 0.02 &&
+                        c.event.time - SimTime(c.get("initial").doubleValue()) >= SimTime(0.31);
+                }).within(0.022));
+        return test;
+    }
+    const double interval = run == 0 ? 0.1 : 0.3;
+    test.act(moveAfter(0.02, 5))
+        .once(EventPattern(generated).assertEvent(camFields(false, false, true))
+            .assertEvent([=](const MatchContext& c) {
+                return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(interval);
+            }).capture("previous", [](const PacketEvent& e) { return e.time.dbl(); }).within(interval + 0.02))
+        .once(EventPattern(received).within(0.02));
+    for (int i = 0; i < 3; ++i)
+        test.once(EventPattern(generated).assertEvent([=](const MatchContext& c) {
+            const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            return c.event.time - SimTime(c.get("previous").doubleValue()) == SimTime(interval) &&
+                cam.lowFrequency == (run == 1 && (i == 0 || i == 2)) && !cam.veryLowFrequency;
+        }).capture("previous", [](const PacketEvent& e) { return e.time.dbl(); }).within(interval + 0.02));
+    return test.once(EventPattern(generated).assertEvent(camFields(false, true, false))
+            .assertEvent([](const MatchContext& c) {
+                return c.event.time - SimTime(c.get("previous").doubleValue()) == SimTime(1);
+            }).within(1.02));
+}
+
+} // namespace inet::protocoltest
+
+%file: CamDissemination.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.ItsFacilitiesTestStation;
+
+network CamDisseminationNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        sender: ItsFacilitiesTestStation { stationId = 16909060; }
+        receiver: ItsFacilitiesTestStation { stationId = 2; }
+}
+
+%inifile: test.ini
+[General]
+network = CamDisseminationNetwork
+sim-time-limit = ${4s,4s,4s,4s,15s,4s,4s ! rsu}
+seed-set = 0
+*.tester.testName = "cam_dissemination"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 60m
+**.position.epochMilliseconds = 64500
+*.receiver.cam.generationEnabled = false
+*.sender.cam.roadsideUnit = ${rsu=false,false,false,true,false,false,false}
+*.sender.cam.dccMinimumInterval = ${100ms,300ms,100ms,100ms,100ms,100ms,100ms ! rsu}
+*.sender.cam.checkInterval = ${100ms,100ms,100ms,100ms,100ms,70ms,70ms ! rsu}
+*.sender.wlan.dccEnabled = ${false,false,true,false,false,false,false ! rsu}
+*.sender.wlan.dcc.globalBusyRatioModule = "^.^.cam"
+*.receiver.wlan.dccEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+**.router.beaconEnabled = false
+
+%contains: stdout
+PROTOCOLTEST cam_dissemination: PASS
+
+%not-contains: stdout
+PROTOCOLTEST cam_dissemination: FAIL

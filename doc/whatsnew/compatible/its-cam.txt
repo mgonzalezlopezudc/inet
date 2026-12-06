@@ -1,0 +1,3 @@
+Cooperative awareness messages over BTP-B
+
+The ITS CAM service generates and receives Release 2 cooperative awareness messages for passenger cars and roadside units over BTP-B.

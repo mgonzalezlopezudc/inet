@@ -75,15 +75,53 @@ messages = {
         },
     },
 }
+messages["CAM-vehicle"] = {
+    "header": {"protocolVersion": 2, "messageId": 2, "stationId": 0xffffffff},
+    "cam": {
+        "generationDeltaTime": 65535,
+        "camParameters": {
+            "basicContainer": {
+                "stationType": 5,
+                "referencePosition": {
+                    "latitude": -900000000,
+                    "longitude": 1800000000,
+                    "altitude": {"altitudeValue": -100000, "altitudeConfidence": "unavailable"},
+                    "positionConfidenceEllipse": {
+                        "semiMajorAxisLength": 4095,
+                        "semiMinorAxisLength": 4095,
+                        "semiMajorAxisOrientation": 3601,
+                    },
+                },
+            },
+            "highFrequencyContainer": ("basicVehicleContainerHighFrequency", {
+                "heading": {"headingValue": 0, "headingConfidence": 127},
+                "speed": {"speedValue": 16382, "speedConfidence": 127},
+                "driveDirection": "forward",
+                "vehicleLength": {"vehicleLengthValue": 1023, "vehicleLengthConfidenceIndication": "noTrailerPresent"},
+                "vehicleWidth": 62,
+                "longitudinalAcceleration": {"value": 161, "confidence": 102},
+                "curvature": {"curvatureValue": 1023, "curvatureConfidence": "unavailable"},
+                "curvatureCalculationMode": "unavailable",
+                "yawRate": {"yawRateValue": 32767, "yawRateConfidence": "unavailable"},
+            }),
+            "lowFrequencyContainer": ("basicVehicleContainerLowFrequency", {
+                "vehicleRole": "default",
+                "exteriorLights": (b"\x00", 8),
+                "pathHistory": [],
+            }),
+        },
+    },
+}
 result = {
     "encoder": f"asn1tools {asn1tools.__version__}",
     "schemaSha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in schemas},
     "messages": {},
 }
 for name, fields in messages.items():
-    encoded = codec.encode(name, fields, check_constraints=True)
-    if codec.decode(name, encoded, check_constraints=True) != fields:
+    pdu_type = name.split("-")[0]
+    encoded = codec.encode(pdu_type, fields, check_constraints=True)
+    if codec.decode(pdu_type, encoded, check_constraints=True) != fields:
         raise ValueError(f"{name} did not round-trip")
     (destination / f"{name.lower()}.uper").write_bytes(encoded)
     result["messages"][name] = {"fields": fields, "uper": encoded.hex()}
-print(json.dumps(result, indent=2))
+print(json.dumps(result, indent=2, default=lambda value: value.hex()))
