@@ -15,15 +15,24 @@ namespace visualizer {
 
 struct INET_API SumoRoadGeometry
 {
+    enum class EdgeSelection { NORMAL, SURFACES, ALL };
+    enum class LaneKind { ROAD, SIDEWALK, CROSSING, WALKING_AREA };
+
     struct Shape {
         std::string id;
         std::vector<Coord> points;
     };
 
-    std::vector<Shape> lanes;
+    struct Lane : Shape {
+        LaneKind kind;
+        double width; // In meters, used by the surface view for lanes and crossings
+        bool hasRightLaneDivider;
+    };
+
+    std::vector<Lane> lanes;
     std::vector<Shape> junctions;
 
-    static SumoRoadGeometry parse(const cXMLElement *network, bool includeSpecialEdges = false);
+    static SumoRoadGeometry parse(const cXMLElement *network, EdgeSelection selection = EdgeSelection::NORMAL);
 };
 
 } // namespace visualizer

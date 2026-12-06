@@ -1,14 +1,17 @@
 %description:
 Read two- and three-dimensional lane and junction shapes with a network offset.
-Project them to signed XY coordinates and skip internal edges in the road overlay.
+Project them to signed XY coordinates and select the lane geometry for each canvas view.
 
 %includes:
 #include "inet/visualizer/canvas/sumo/SumoRoadGeometry.h"
 
 %activity:
 using namespace inet;
-auto parse = [](const char *xml, bool includeSpecialEdges = false) {
-    return inet::visualizer::SumoRoadGeometry::parse(getEnvir()->getParsedXMLString(xml), includeSpecialEdges);
+using Geometry = inet::visualizer::SumoRoadGeometry;
+using EdgeSelection = Geometry::EdgeSelection;
+using LaneKind = Geometry::LaneKind;
+auto parse = [](const char *xml, EdgeSelection selection = EdgeSelection::NORMAL) {
+    return Geometry::parse(getEnvir()->getParsedXMLString(xml), selection);
 };
 auto geometry = parse(R"(<net>
     <location netOffset="100,-50"/>
@@ -35,13 +38,38 @@ checkPoints(geometry.lanes[0].points, {{-5.125, 10, 0}, {20, 10, 0}});
 checkPoints(geometry.lanes[1].points, {{-5, 13.2, 0}, {12.25, 14.25, 0}, {21, 20, 0}});
 checkPoints(geometry.junctions[0].points, {{20, 9, 0}, {24, 12, 0}, {20, 15, 0}});
 
-auto crossing = parse(R"(<net><edge function="crossing"><lane id="crossing_0" shape="0,0 1,2,3"/></edge></net>)", true);
+auto crossing = parse(R"(<net><edge function="crossing"><lane id="crossing_0" shape="0,0 1,2,3"/></edge></net>)", EdgeSelection::ALL);
 ASSERT(crossing.lanes.size() == 1 && crossing.lanes[0].id == "crossing_0");
 checkPoints(crossing.lanes[0].points, {{0, 0, 0}, {1, 2, 0}});
 
-auto checkRejected = [&](const char *xml, const char *diagnostic) {
+const char *street = R"(<net>
+    <edge id="east">
+        <lane id="east_0" index="0" allow=" pedestrian " width="1.8" shape="0,0 10,0"/>
+        <lane id="east_1" index="1" allow="pedestrian passenger" shape="0,2.5 10,2.5"/>
+        <lane id="east_2" index="2" width="3.6" shape="0,5.9 10,5.9"/>
+    </edge>
+    <edge id="west" function="normal"><lane id="west_0" shape="10,9.3 0,9.3"/></edge>
+    <edge id=":a" function="internal"><lane id=":a_0" shape="10,2.5 11,2.5"/></edge>
+    <edge id=":a_c0" function="crossing"><lane id=":a_c0_0" shape="10,0 10,9.3"/></edge>
+    <edge id=":a_w0" function="walkingarea"><lane id=":a_w0_0" shape="10,0 11,0 11,1"/></edge>
+</net>)";
+auto surfaces = parse(street, EdgeSelection::SURFACES);
+ASSERT(surfaces.lanes.size() == 6);
+ASSERT(surfaces.lanes[0].kind == LaneKind::SIDEWALK && surfaces.lanes[0].width == 1.8);
+ASSERT(surfaces.lanes[1].kind == LaneKind::ROAD && surfaces.lanes[1].width == 3.2);
+ASSERT(surfaces.lanes[2].kind == LaneKind::ROAD && surfaces.lanes[2].width == 3.6);
+ASSERT(surfaces.lanes[3].id == "west_0");
+ASSERT(!surfaces.lanes[1].hasRightLaneDivider && surfaces.lanes[2].hasRightLaneDivider);
+ASSERT(!surfaces.lanes[3].hasRightLaneDivider);
+ASSERT(surfaces.lanes[4].kind == LaneKind::CROSSING && surfaces.lanes[4].width == 4.0);
+ASSERT(surfaces.lanes[5].kind == LaneKind::WALKING_AREA);
+checkPoints(surfaces.lanes[5].points, {{10, 0, 0}, {11, 0, 0}, {11, 1, 0}});
+ASSERT(parse(street).lanes.size() == 4);
+ASSERT(parse(street, EdgeSelection::ALL).lanes.size() == 7);
+
+auto checkRejected = [&](const char *xml, const char *diagnostic, EdgeSelection selection = EdgeSelection::NORMAL) {
     try {
-        parse(xml);
+        parse(xml, selection);
     }
     catch (const cRuntimeError& error) {
         ASSERT(std::string(error.what()).find(diagnostic) != std::string::npos);
@@ -54,6 +82,8 @@ checkRejected(R"(<net><edge><lane id="nonfiniteZ" shape="0,0 1,2,1e999"/></edge>
 checkRejected(R"(<net><edge><lane id="shortLane" shape="0,0"/></edge></net>)", "lane 'shortLane'");
 checkRejected(R"(<net><edge><lane id="nonfinite" shape="0,0 1,1e999"/></edge></net>)", "lane 'nonfinite'");
 checkRejected(R"(<net><junction id="badJunction" shape="0,0 1,2,"/></net>)", "junction 'badJunction'");
+checkRejected(R"(<net><edge><lane id="zeroWidth" width="0" shape="0,0 1,1"/></edge></net>)",
+    "lane 'zeroWidth'", EdgeSelection::SURFACES);
 EV << "SUMO road geometry checks passed" << endl;
 
 %contains: stdout

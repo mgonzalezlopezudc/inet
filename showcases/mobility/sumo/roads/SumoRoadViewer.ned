@@ -9,7 +9,7 @@ import inet.visualizer.canvas.sumo.SumoRoadNetworkCanvasVisualizer;
 network SumoRoadViewer
 {
     parameters:
-        @display("bgb=470,315");
+        @display("bgb=470,315,#edf2eb,#aab6ab");
     submodules:
         roadVisualizer: SumoRoadNetworkCanvasVisualizer {
             @display("p=35,30");

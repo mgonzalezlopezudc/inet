@@ -43,7 +43,7 @@ void SumoTrafficLightCanvasVisualizer::initialize(int stage)
 
     manager.reference(this, "sumoManagerModule", true);
     auto network = par("roadNetwork").xmlValue();
-    auto geometry = SumoRoadGeometry::parse(network, true);
+    auto geometry = SumoRoadGeometry::parse(network, SumoRoadGeometry::EdgeSelection::ALL);
     std::map<std::string, const SumoRoadGeometry::Shape *> lanes;
     for (const auto& lane : geometry.lanes)
         lanes.emplace(lane.id, &lane);

@@ -6,9 +6,19 @@
 
 #include <locale>
 #include <sstream>
+#include <string_view>
+
+#include "inet/common/XMLUtils.h"
 
 namespace inet {
 namespace visualizer {
+
+static bool isPedestrianOnly(const cXMLElement *lane)
+{
+    cStringTokenizer tokens(opp_nulltoempty(lane->getAttribute("allow")));
+    const char *allowedClass = tokens.nextToken();
+    return allowedClass != nullptr && strcmp(allowedClass, "pedestrian") == 0 && !tokens.hasMoreTokens();
+}
 
 static SumoRoadGeometry::Shape parseShape(const cXMLElement *element, size_t minimumPoints)
 {
@@ -37,17 +47,38 @@ static SumoRoadGeometry::Shape parseShape(const cXMLElement *element, size_t min
     return result;
 }
 
-SumoRoadGeometry SumoRoadGeometry::parse(const cXMLElement *network, bool includeSpecialEdges)
+SumoRoadGeometry SumoRoadGeometry::parse(const cXMLElement *network, EdgeSelection selection)
 {
     if (network == nullptr || strcmp(network->getTagName(), "net") != 0)
         throw cRuntimeError("Expected a SUMO <net> document");
     SumoRoadGeometry geometry;
     for (auto edge : network->getChildrenByTagName("edge")) {
-        const char *function = edge->getAttribute("function");
-        if (!includeSpecialEdges && function != nullptr && strcmp(function, "normal") != 0)
+        const char *functionAttribute = edge->getAttribute("function");
+        std::string_view function = opp_nulltoempty(functionAttribute);
+        bool normal = functionAttribute == nullptr || function == "normal";
+        bool crossing = function == "crossing";
+        bool walkingArea = function == "walkingarea";
+        bool pedestrianSurface = selection == EdgeSelection::SURFACES && (crossing || walkingArea);
+        if (!normal && !pedestrianSurface && selection != EdgeSelection::ALL)
             continue;
-        for (auto lane : edge->getChildrenByTagName("lane"))
-            geometry.lanes.push_back(parseShape(lane, 2));
+        bool previousWasRoad = false;
+        for (auto lane : edge->getChildrenByTagName("lane")) {
+            auto kind = crossing ? LaneKind::CROSSING :
+                walkingArea ? LaneKind::WALKING_AREA :
+                isPedestrianOnly(lane) ? LaneKind::SIDEWALK : LaneKind::ROAD;
+            auto shape = parseShape(lane, 2);
+            double width = 0;
+            if (selection == EdgeSelection::SURFACES && !walkingArea) {
+                double defaultWidth = crossing ? 4.0 : kind == LaneKind::SIDEWALK ? 2.0 : 3.2;
+                width = xmlutils::getAttributeDoubleValue(lane, "width", defaultWidth);
+                if (!std::isfinite(width) || width <= 0)
+                    throw cRuntimeError("Invalid width for SUMO lane '%s' at %s", shape.id.c_str(), lane->getSourceLocation());
+            }
+            // SUMO writes lanes in index order, starting at the rightmost lane of each edge.
+            bool isRoad = kind == LaneKind::ROAD;
+            geometry.lanes.push_back({std::move(shape), kind, width, previousWasRoad && isRoad});
+            previousWasRoad = isRoad;
+        }
     }
     for (auto junction : network->getChildrenByTagName("junction")) {
         auto shape = parseShape(junction, 0);

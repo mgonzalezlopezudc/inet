@@ -1,0 +1,3 @@
+SUMO road overlays can draw lanes, sidewalks, and crossings
+
+The displayRoadSurfaces parameter draws the widths of traffic lanes and sidewalks, fills junctions, and marks pedestrian crossings from the SUMO road network. The road viewer and pedestrian crossing showcase demonstrate the new view.

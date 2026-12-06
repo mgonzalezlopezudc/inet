@@ -99,6 +99,9 @@ Pedestrian markers and beacons
 In ``PedestrianMarkers``, an orange marker appears for ``walker`` at 1.1 s.
 At 20 s the marker is stopped in the waiting area. At 26.1 s it enters the
 controlled crossing, and at 44.1 s it disappears when ``walker`` arrives.
+The canvas uses SUMO lane widths and junction shapes to draw the road
+surface, with lighter sidewalks and striped crossings. Set
+``*.roadVisualizer.displayRoadSurfaces = false`` to inspect lane centerlines.
 
 In ``PedestrianBeacon``, an ad hoc Wi-Fi host follows ``walker`` in place of
 the marker. The host broadcasts one UDP beacon at 1.135 s from the 1.1 s
