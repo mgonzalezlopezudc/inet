@@ -29,5 +29,6 @@ In the simultaneous fixture, both ECUs send CAS before the other symbol arrives.
 | [Provisional channel](FlexRayTtdStartupChannelSelection.test) | The earlier B prefix selects the grid. A valid A copy cannot rescue it when B truncates before the header. A later complete B copy confirms integration. |
 | [Late integration](FlexRayTtdLateIntegration.test) | A/B copies yield one identity. An otherwise valid second identity 282 microticks late misses the 281-microtick startup qualification window. Two subsequent qualifying double cycles establish operation. |
 | [Lifecycle](FlexRayTtdLifecycle.test) | The integrator discards a start and shortening while down. Its host configures it on restart and waits for a new startup exchange before receiving payload. |
+| [Partially awake ECU](FlexRayTtdPartialWakeup.test) | The third ECU enables A, joins the running cluster and receives slot 3 on A in cycle 8. Its B driver stays silent through a static and dynamic opportunity. After the host enables B, both pending single-shot payloads arrive on B in cycle 9. The original controller attempted the static transmission with B asleep. |
 
 The debug protocol suite used seed 0 and `-w '^tests/protocol/flexray$' -f 'FlexRayTtd.*\.test$'`.

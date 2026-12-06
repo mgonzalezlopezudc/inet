@@ -70,6 +70,8 @@ The dynamic scheduler uses reported channel activity to decide when the next slo
 
 Wakeup prepares drivers, and startup establishes a usable cycle schedule. On a sleeping receiver, the PHY reports a recognized pattern as remote wakeup for that channel. The host can then issue `ENABLE_DRIVER`. The initiating controller listens first. It can finish wakeup on recognized traffic, or send a wakeup pattern on the selected channel when the listen conditions permit it. The controller returns to `READY` with the wakeup result. The demo host coordinates wakeup and then issues `RUN`. [Wakeup controller](../../../src/inet/linklayer/flexray/FlexRayControllerWakeup.cc) · [Demo host](../../../src/inet/applications/flexray/FlexRayDemoApp.cc)
 
+An ECU can integrate and exchange frames on one enabled channel while its other driver sleeps. Assembly skips the sleeping channel and preserves its pending payloads. An enabled driver can transmit from its buffers when the next eligible slots open. [Frame assembly](../../../src/inet/linklayer/flexray/FlexRayController.cc)
+
 The diagram follows successful startup paths after `RUN`. An eligible coldstarter may still integrate from startup traffic it hears while listening.
 
 ```mermaid

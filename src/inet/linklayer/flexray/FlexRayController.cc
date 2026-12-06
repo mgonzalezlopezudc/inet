@@ -348,6 +348,8 @@ void FlexRayController::endStaticSlot()
 
 void FlexRayController::assembleFrame(int channel, int slotId)
 {
+    if (!driverAwake[channel])
+        return;
     if (state != NORMAL_ACTIVE && !(sendingStartupFrames() && slotId == node->keySlotId))
         return;
     const auto channelId = static_cast<FlexRayChannel>(channel);
