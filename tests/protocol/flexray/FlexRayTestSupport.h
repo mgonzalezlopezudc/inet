@@ -36,6 +36,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
             phys[channel] = interface->getSubmodule(channel == 0 ? "phyA" : "phyB");
             if (phys[channel] != nullptr) {
                 phys[channel]->subscribe("wireTransmissionStarted", this);
+                phys[channel]->subscribe("wireReceptionStarted", this);
                 phys[channel]->subscribe("wireReceptionUpdated", this);
             }
         }
@@ -79,6 +80,8 @@ class FlexRayTestHost : public cSimpleModule, public cListener
             auto wire = check_and_cast<FlexRayWireSignal *>(object);
             if (name == "wireReceptionUpdated")
                 updates[channel].push_back(simTime() + wire->getRemainingDuration());
+            else if (name == "wireReceptionStarted")
+                receivedStarts[channel].push_back(simTime());
             else if (wire->isFrame()) {
                 auto frame = check_and_cast<const Packet *>(wire->getEncapsulatedPacket());
                 if (frame->findTag<PacketProtocolTag>() != nullptr || frame->findTag<DispatchProtocolReq>() != nullptr)
@@ -94,6 +97,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
   public:
     std::vector<std::string> rejections;
     std::array<std::vector<simtime_t>, 2> starts, updates;
+    std::array<std::vector<simtime_t>, 2> receivedStarts;
     std::array<std::vector<simtime_t>, 2> durations;
     std::array<std::vector<simtime_t>, 2> lowStarts, remoteWakeups;
     std::vector<std::pair<int, int>> wakeupResults;
@@ -110,6 +114,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         for (auto& phy : phys) {
             if (phy != nullptr) {
                 phy->unsubscribe("wireTransmissionStarted", this);
+                phy->unsubscribe("wireReceptionStarted", this);
                 phy->unsubscribe("wireReceptionUpdated", this);
             }
         }

@@ -1,0 +1,51 @@
+%description:
+One symbol leaves the star and the downstream driver asleep. A full
+pattern enables forwarding 70 us after detection and supplies at least
+two complete downstream symbol pairs.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_active_star_wakeup")
+        .act(action().at(20e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
+        .act(action().at(90e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (!host.receivedStarts[0].empty() || !host.remoteWakeups[0].empty())
+                throw cRuntimeError("A single symbol must not wake the star");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(99, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(100, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .once(on("star").signal("starWakeupDetected").within(0.00015).assertValue(0)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(234075, SIMTIME_NS); }))
+        .once(on("star").signal("starState").within(0.00008).assertValue(1)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(304075, SIMTIME_NS); }))
+        .act(action().at(537e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.remoteWakeups[0] != std::vector<simtime_t>{SimTime(354250, SIMTIME_NS)} ||
+                host.receivedStarts[0].size() < 4 || host.receivedStarts[0].front() != SimTime(320250, SIMTIME_NS))
+                throw cRuntimeError("The downstream driver did not receive complete wakeup patterns");
+        }));
+}
+
+%activity:
+EV << "flexray_active_star_wakeup compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 1ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.star.initiallyAsleep = true
+*.node[1].initiallyAwake = false
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' pdListenTimeout='4000'></node><node name='node[1]' channels='A' ></node><node name='node[2]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_wakeup: PASS
