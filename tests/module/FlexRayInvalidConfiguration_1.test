@@ -32,6 +32,8 @@ for (const auto& [attributes, parameter] : std::vector<std::pair<std::string, co
 })
     checkSchedule("<cluster " + attributes + ">" + a + end, parameter);
 checkSchedule("<cluster gCycleCountMax='63'>" + a + end);
+checkSchedule("<cluster gPayloadLengthStatic='16'>" + a + end, "static frame duration 41400 ns exceeds the 31000 ns available");
+checkSchedule("<cluster gPayloadLengthStatic='11' gdTSSTransmitter='7'>" + a + end);
 checkSchedule("<cluster><node name='a' channels='A' pKeySlotOnlyEnabled='true'>" + end, "pKeySlotOnlyEnabled");
 checkSchedule("<cluster synchronization='TT-L'>" + a + end, "synchronization");
 checkSchedule("<cluster microtickNs='50'>" + a + end, "microtickNs");

@@ -220,6 +220,13 @@ void FlexRayClusterConfiguration::validateSchedule() const
         throw cRuntimeError("FlexRay gMacroPerCycle does not match the configured segment extents");
     if (2 * cycle.actionPoint >= cycle.staticSlot || (cycle.minislots && 2 * cycle.minislotActionPoint >= cycle.minislot))
         throw cRuntimeError("FlexRay action point offset must be less than half its slot duration");
+    // PS10 B.4.12, equation [21]. Require enough room for the nominal encoded frame.
+    int staticFrameBits = cycle.tssBits + 1 + 10 * (8 + 2 * cycle.staticPayloadWords) + 2;
+    int staticFrameDurationNs = 100 * staticFrameBits;
+    int staticSlotRemainingNs = 1000 * (cycle.staticSlot - cycle.actionPoint);
+    if (staticFrameDurationNs > staticSlotRemainingNs)
+        throw cRuntimeError("FlexRay static frame duration %d ns exceeds the %d ns available after the static action point",
+                staticFrameDurationNs, staticSlotRemainingNs);
     if (cycle.cycleCountMax % 2 == 0)
         throw cRuntimeError("FlexRay gCycleCountMax must be odd");
     if (nodes.empty())
