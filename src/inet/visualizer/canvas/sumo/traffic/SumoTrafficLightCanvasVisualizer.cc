@@ -99,10 +99,10 @@ void SumoTrafficLightCanvasVisualizer::refreshDisplay() const
         char state = '\0';
         if (controller != states.end()) {
             int index = movement.signalIndex;
-            if (index < 0 || size_t(index) >= controller->second.size())
+            if (index < 0 || size_t(index) >= controller->second.state.size())
                 throw cRuntimeError("SUMO traffic light '%s' linkIndex %d is out of range for movement '%s' to '%s'",
                     movement.controller.c_str(), index, movement.incomingLane.c_str(), movement.outgoingLane.c_str());
-            state = controller->second[index];
+            state = controller->second.state[index];
         }
         movement.figure->setLineColor(getSignalColor(state));
     }

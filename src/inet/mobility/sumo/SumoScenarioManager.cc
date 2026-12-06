@@ -89,8 +89,17 @@ void SumoScenarioManager::handleMessage(cMessage *message)
         throw cRuntimeError("Unexpected message '%s'", message->getName());
     try {
         auto next = validateObservation(session->advance(), simTime());
-        for (const auto& id : trafficLightIds)
-            next.trafficLights.emplace(id, session->getTrafficLightState(id));
+        for (const auto& id : trafficLightIds) {
+            TrafficLightState light;
+            light.state = session->getTrafficLightState(id);
+            const auto time = session->getTrafficLightNextSwitch(id);
+            if (time && std::isfinite(*time) && *time >= 0) {
+                const auto milliseconds = toMilliseconds(*time, "traffic light next switch");
+                if (milliseconds >= next.time.inUnit(SIMTIME_MS))
+                    light.nextSwitch = SimTime(milliseconds, SIMTIME_MS);
+            }
+            next.trafficLights.emplace(id, std::move(light));
+        }
         commitSnapshot(std::move(next));
         emit(stepCompletedSignal, snapshot.time);
         submitSpeedRequests();
@@ -154,8 +163,8 @@ void SumoScenarioManager::commitSnapshot(Snapshot&& next)
         EV_DETAIL << "SUMO departed " << id << endl;
     for (const auto& id : snapshot.arrived)
         EV_DETAIL << "SUMO arrived " << id << endl;
-    for (const auto& [id, state] : snapshot.trafficLights)
-        EV_DETAIL << "SUMO signal " << id << " " << state << endl;
+    for (const auto& [id, light] : snapshot.trafficLights)
+        EV_DETAIL << "SUMO signal " << id << " " << light.state << endl;
     for (const auto& [id, state] : snapshot.vehicles) {
         EV_DETAIL << "SUMO sample " << id << " " << state.position.x << " " << state.position.y << " "
                   << state.heading << " " << state.speed << " " << state.acceleration << endl;

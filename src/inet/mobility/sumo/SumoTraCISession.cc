@@ -274,6 +274,21 @@ std::string SumoTraCISession::getTrafficLightState(const std::string& id)
     }
 }
 
+std::optional<double> SumoTraCISession::getTrafficLightNextSwitch(const std::string& id)
+{
+    if (!connected)
+        throw cRuntimeError("Cannot read traffic lights through a closed SUMO TraCI session");
+    try {
+        BlockSigpipe blockSigpipe;
+        return libtraci::TrafficLight::getNextSwitch(id);
+    }
+    catch (...) {
+        connected = false;
+        close();
+        throw;
+    }
+}
+
 void SumoTraCISession::reapChild() noexcept
 {
     if (child < 0)

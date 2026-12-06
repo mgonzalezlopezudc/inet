@@ -56,6 +56,13 @@ std::string SumoEmbeddedSession::getTrafficLightState(const std::string& id)
     return libsumo::TrafficLight::getRedYellowGreenState(id);
 }
 
+std::optional<double> SumoEmbeddedSession::getTrafficLightNextSwitch(const std::string& id)
+{
+    if (!ownsSession())
+        throw cRuntimeError("Cannot read traffic lights through a closed libsumo session");
+    return libsumo::TrafficLight::getNextSwitch(id);
+}
+
 void SumoEmbeddedSession::close() noexcept
 {
     if (!ownsSession())

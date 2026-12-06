@@ -20,12 +20,17 @@ class INET_API SumoScenarioManager : public SimpleModule
   public:
     static const simsignal_t stepCompletedSignal;
 
+    struct TrafficLightState {
+        std::string state;
+        std::optional<simtime_t> nextSwitch;
+    };
+
     struct Snapshot {
         simtime_t time;
         std::map<std::string, SumoVehicleState> vehicles;
         std::vector<std::string> departed;
         std::vector<std::string> arrived;
-        std::map<std::string, std::string> trafficLights;
+        std::map<std::string, TrafficLightState> trafficLights;
     };
 
   protected:
