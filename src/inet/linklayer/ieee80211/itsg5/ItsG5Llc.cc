@@ -18,7 +18,14 @@ Define_Module(ItsG5Llc);
 
 void ItsG5Llc::encapsulate(Packet *packet)
 {
-    auto request = packet->addTagIfAbsent<ItsG5TransmissionReq>();
+    const auto protocol = packet->getTag<PacketProtocolTag>()->getProtocol();
+    const auto etherType = ProtocolGroup::getEthertypeProtocolGroup()->getProtocolNumber(protocol);
+    auto request = packet->findTagForUpdate<ItsG5TransmissionReq>();
+    if (!request) {
+        request = packet->addTag<ItsG5TransmissionReq>();
+        if (etherType == par("legacyEtherType").intValue())
+            request->setFormat(ITS_G5_NON_NGV_10);
+    }
     if (request->getRepetitions() < 0 || request->getRepetitions() > 3)
         throw cRuntimeError("ITS-G5 repetition count must be between 0 and 3");
     if (request->getMidamblePeriodicity() != 4 && request->getMidamblePeriodicity() != 8 && request->getMidamblePeriodicity() != 16)
@@ -30,8 +37,6 @@ void ItsG5Llc::encapsulate(Packet *packet)
     if (request->getFormat() == ITS_G5_NON_NGV_10)
         Ieee80211LlcLpd::encapsulate(packet);
     else {
-        const auto protocol = packet->getTag<PacketProtocolTag>()->getProtocol();
-        const auto etherType = ProtocolGroup::getEthertypeProtocolGroup()->getProtocolNumber(protocol);
         auto header = makeShared<Ieee802EpdHeader>();
         header->setEtherType(etherType);
         packet->insertAtFront(header);

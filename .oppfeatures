@@ -762,10 +762,26 @@
         recommended = ""
         labels = "wireless"
         nedPackages = "
-                       inet.networklayer.geonetworking
                        inet.applications.its
+                       inet.networklayer.geonetworking
+                       inet.node.its
                        inet.transportlayer.btp
                        inet.transportlayer.contract.btp
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "ItsG5Showcases"
+        name = "ITS-G5 showcases"
+        description = "Demonstrates ITS-G5 station communication and congestion control."
+        initiallyEnabled = "true"
+        requires = "ItsG5 WirelessShowcases"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "
+                       inet.showcases.wireless.itsg5
                       "
         extraSourceFolders = ""
         compileFlags = ""

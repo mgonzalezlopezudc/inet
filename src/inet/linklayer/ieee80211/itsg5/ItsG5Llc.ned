@@ -9,5 +9,7 @@ import inet.linklayer.ieee80211.llc.Ieee80211LlcLpd;
 // Profile 2 uses EPD for NGV and LLC/SNAP for NON_NGV_10.
 simple ItsG5Llc extends Ieee80211LlcLpd
 {
-    @class(ItsG5Llc);
+    parameters:
+        int legacyEtherType = default(-1); // Default to NON_NGV_10 for this EtherType.
+        @class(ItsG5Llc);
 }
