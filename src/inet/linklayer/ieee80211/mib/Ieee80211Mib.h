@@ -111,6 +111,10 @@ class INET_API Ieee80211Mib : public SimpleModule
     bool updatePeerHtCapabilities(const MacAddress& address, const Ieee80211HtCapabilities& capabilities,
             const Ieee80211HtOperation& operation);
     std::map<MacAddress, PeerVhtState> peerVhtStates;
+    int appliedChannel = -1;
+    Hz appliedOperatingWidth = Hz(0);
+    int associatedChannel = -1;
+    Hz associatedOperatingWidth = Hz(0);
 
   protected:
     virtual void initialize(int stage) override;
@@ -131,7 +135,14 @@ class INET_API Ieee80211Mib : public SimpleModule
     bool hasPrimaryChannel() const { return primaryChannelAvailable; }
     int requirePrimaryChannel() const;
     void setPrimaryChannel(int primaryChannel);
-    void setPrimaryChannel(int primaryChannel, const physicallayer::IIeee80211Band *band);
+    void setPrimaryChannel(int primaryChannel, const physicallayer::IIeee80211Band *band, Hz operatingWidth = Hz(0));
+    void setAppliedOperatingChannel(int channel, Hz width);
+    void setAssociatedOperatingChannel(int channel, Hz width);
+    bool isBondedTuningApplied() const { return appliedOperatingWidth != Hz(0); }
+    bool isAssociatedOperatingChannelApplied() const {
+        return associatedOperatingWidth == Hz(0) ||
+                (associatedChannel == appliedChannel && associatedOperatingWidth == appliedOperatingWidth);
+    }
     const Ieee80211HtOperation& getHtOperation() const;
     const PeerHtState *findPeerHtState(const MacAddress& address) const;
     void setPeerHtCapabilities(const MacAddress& address, const Ieee80211HtCapabilities& capabilities, const Ieee80211HtOperation& operation);

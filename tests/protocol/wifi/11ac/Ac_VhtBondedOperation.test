@@ -1,0 +1,84 @@
+%description:
+Associate on primary 20 MHz and deliver a forwarded UDP datagram in two VHT80 single MPDUs.
+
+%file: Ac_VhtBondedOperation.cc
+#include "WifiTestSupport.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
+
+namespace inet {
+namespace protocoltest {
+
+namespace {
+
+bool receivesSingleMpdu(const PacketEvent& event)
+{
+    auto packet = event.packet;
+    auto mode = packet ? packet->findTag<physicallayer::Ieee80211ModeInd>() : nullptr;
+    auto ampdu = packet ? packet->findTag<physicallayer::Ieee80211AmpduInd>() : nullptr;
+    if (!mode || mode->getMode()->getVhtMcsIndex() < 0 || !ampdu ||
+            !ampdu->getHeaderSuccessful() || !ampdu->getContentComplete() || packet->hasBitError())
+        return false;
+    auto delimiter = packet->peekAtFront<ieee80211::Ieee80211MpduSubframeHeader>(B(4));
+    return delimiter->getEofTag() && delimiter->getLength() != 0;
+}
+
+bool usesWideLongGiMode(const PacketEvent& event)
+{
+    auto mode = event.packet->getTag<physicallayer::Ieee80211ModeInd>()->getMode();
+    return mode->getVhtMcsIndex() == 7 && !mode->isVhtShortGuardInterval() &&
+            mode->getDataMode()->getBandwidth() == MHz(80) &&
+            mode->getDataMode()->getNumberOfSpatialStreams() == 1;
+}
+
+} // namespace
+
+Define_ProtocolTest(wifi_vht_bonded_operation)
+{
+    using namespace ieee80211;
+    return ProtocolTest("wifi_vht_bonded_operation")
+        .once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 1")
+                  .assertEvent([](const MatchContext& c) {
+                      auto body = managementBody<Ieee80211AssociationResponseFrame>(c.event);
+                      auto mode = c.event.packet->getTag<physicallayer::Ieee80211ModeInd>()->getMode();
+                      return body && body->getStatusCode() == SC_SUCCESSFUL && body->getVhtOperationPresent() &&
+                              body->getVhtOperation().channelWidth == 1 && body->getVhtOperation().centerFrequencySegment0 == 42 &&
+                              mode->getModulationClass() == physicallayer::IIeee80211Mode::ModulationClass::OFDM &&
+                              mode->getDataMode()->getBandwidth() == MHz(20);
+                  }).describe("a primary-channel Association Response advertising segment 42").within(0.9))
+        .once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event); })
+                  .assertEvent([](const MatchContext& c) { return usesWideLongGiMode(c.event); })
+                  .describe("the uplink VHT80 single MPDU").within(1.5))
+        .once(on("sta2.wlan[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event); })
+                  .assertEvent([](const MatchContext& c) { return usesWideLongGiMode(c.event); })
+                  .describe("the forwarded VHT80 single MPDU").within(0.2))
+        .once(on("sta2.udp").signal("packetSentToUpper")
+                  .describe("UDP delivery at the second station").within(0.2));
+}
+
+} // namespace protocoltest
+} // namespace inet
+
+%inifile: test.ini
+[General]
+*.tester.testName = "wifi_vht_bonded_operation"
+*.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
+**.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
+**.wlan[*].radio.bondedChannel = true
+**.wlan[*].radio.receiver.bandwidth = 80MHz
+*.ap.wlan[*].radio.channelWidth = "80MHz"
+**.wlan[*].mac.modeSet = "ac-negotiated"
+**.wlan[*].mib.vhtSupported = true
+**.wlan[*].radio.antenna.numAntennas = 1
+*.sta*.wlan[*].agent.channelsToScan = "0"
+**.mac.hcf.vhtSingleMpdu = true
+**.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
+**.mac.hcf.rateSelection.dataFrameBitrate = 292.5Mbps
+**.mac.hcf.rateSelection.dataFrameBandwidth = 80MHz
+**.mac.hcf.rateSelection.dataFrameNumSpatialStreams = 1
+include ../../ini/_ac.ini
+include ../../ini/_base.ini
+
+%contains: stdout
+PROTOCOLTEST wifi_vht_bonded_operation: PASS
