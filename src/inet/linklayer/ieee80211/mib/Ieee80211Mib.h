@@ -14,6 +14,7 @@
 #include "inet/linklayer/common/MacAddress.h"
 #include "inet/linklayer/ieee80211/mib/Ieee80211HtCapabilities.h"
 #include "inet/linklayer/ieee80211/mib/Ieee80211RateSet.h"
+#include "inet/linklayer/ieee80211/mib/Ieee80211VhtCapabilities.h"
 
 namespace inet {
 
@@ -74,6 +75,11 @@ class INET_API Ieee80211Mib : public SimpleModule
         uint64_t generation = 0;
     };
 
+    struct PeerVhtState {
+        Ieee80211VhtCapabilities advertisedCapabilities;
+        Ieee80211VhtOperation operation;
+    };
+
   public:
     MacAddress address;
     Mode mode = static_cast<Mode>(-1);
@@ -86,6 +92,10 @@ class INET_API Ieee80211Mib : public SimpleModule
     // This is a deliberately model-backed subset, not a full Annex C HT MIB implementation.
     bool localHtCapabilitiesValid = false;
     Ieee80211HtCapabilities localHtCapabilities;
+    uint64_t vhtCapabilityGeneration = 0;
+    bool localVhtCapabilitiesValid = false;
+    Ieee80211VhtCapabilities localVhtCapabilities;
+    Ieee80211VhtOperation localVhtOperation;
 
   private:
     Ieee80211HtOperation htOperation;
@@ -100,6 +110,7 @@ class INET_API Ieee80211Mib : public SimpleModule
             const MacAddress& peerAddress, const Ieee80211RateSetState& peerRateSet);
     bool updatePeerHtCapabilities(const MacAddress& address, const Ieee80211HtCapabilities& capabilities,
             const Ieee80211HtOperation& operation);
+    std::map<MacAddress, PeerVhtState> peerVhtStates;
 
   protected:
     virtual void initialize(int stage) override;
@@ -138,7 +149,8 @@ class INET_API Ieee80211Mib : public SimpleModule
     // Commit HT and rate state before notification. Null capabilities remove peer HT state.
     void installBssAndPeerState(const Ieee80211RateSetState& bssRateSet,
             const MacAddress& peerAddress, const Ieee80211RateSetState& peerRateSet,
-            const Ieee80211HtCapabilities *capabilities, const Ieee80211HtOperation& operation);
+            const Ieee80211HtCapabilities *capabilities, const Ieee80211HtOperation& operation,
+            const Ieee80211VhtCapabilities *vhtCapabilities = nullptr, const Ieee80211VhtOperation *vhtOperation = nullptr);
     // Clear BSS rates and the selected peer's HT and rate state before notification.
     void clearBssAndPeerState(const MacAddress& peerAddress);
     // Clear BSS rates and all peer HT and rate state before notification.
@@ -148,6 +160,16 @@ class INET_API Ieee80211Mib : public SimpleModule
     void clearBssRateSet();
     void removePeerRateSet(const MacAddress& address);
     void clearPeerRateSets();
+    void installLocalVhtCapabilities(const Ieee80211VhtCapabilities& capabilities, bool supported);
+    const Ieee80211VhtCapabilities& getLocalVhtCapabilities() const { return localVhtCapabilities; }
+    const Ieee80211VhtOperation& getLocalVhtOperation() const { return localVhtOperation; }
+    uint64_t getVhtCapabilityGeneration() const { return vhtCapabilityGeneration; }
+    bool isVhtOperationSupported() const { return localVhtCapabilitiesValid; }
+    const PeerVhtState *findPeerVhtState(const MacAddress& address) const;
+    void setPeerVhtCapabilities(const MacAddress& address, const Ieee80211VhtCapabilities& capabilities, const Ieee80211VhtOperation& operation);
+    void removePeerVhtCapabilities(const MacAddress& address);
+    void removePeerCapabilities(const MacAddress& address);
+    void clearPeerCapabilities();
 };
 
 } // namespace ieee80211

@@ -70,7 +70,7 @@ void Ieee80211Mib::setPrimaryChannel(int primaryChannel, const physicallayer::II
 
     if (band != nullptr) {
         try {
-            band->getStandardChannelNumber(primaryChannel);
+            localVhtOperation.centerFrequencySegment0 = band->getStandardChannelNumber(primaryChannel);
         }
         catch (const cRuntimeError&) {
             throw cRuntimeError("Invalid primary channel %d for band '%s'", primaryChannel, band->getName());
@@ -283,13 +283,24 @@ bool Ieee80211Mib::updateBssAndPeerRateSets(const Ieee80211RateSetState& newBssR
 
 void Ieee80211Mib::installBssAndPeerState(const Ieee80211RateSetState& newBssRateSet,
         const MacAddress& peerAddress, const Ieee80211RateSetState& newPeerRateSet,
-        const Ieee80211HtCapabilities *capabilities, const Ieee80211HtOperation& operation)
+        const Ieee80211HtCapabilities *capabilities, const Ieee80211HtOperation& operation,
+        const Ieee80211VhtCapabilities *vhtCapabilities, const Ieee80211VhtOperation *vhtOperation)
 {
     Enter_Method("installBssAndPeerState");
     validateIeee80211RateSetState(newBssRateSet, "BSS rate state");
     validateIeee80211RateSetState(newPeerRateSet, "peer rate state");
     bool changed = capabilities != nullptr ? updatePeerHtCapabilities(peerAddress, *capabilities, operation) :
             peerHtStates.erase(peerAddress) != 0;
+    auto peerVht = peerVhtStates.find(peerAddress);
+    if (vhtCapabilities && vhtOperation) {
+        if (peerVht == peerVhtStates.end() || !(peerVht->second.advertisedCapabilities == *vhtCapabilities) ||
+                !(peerVht->second.operation == *vhtOperation)) {
+            peerVhtStates[peerAddress] = {*vhtCapabilities, *vhtOperation};
+            changed = true;
+        }
+    }
+    else
+        changed |= peerVhtStates.erase(peerAddress) != 0;
     changed |= updateBssAndPeerRateSets(newBssRateSet, peerAddress, newPeerRateSet);
     if (changed)
         emit(rateStateChangedSignal, true);
@@ -300,6 +311,7 @@ void Ieee80211Mib::clearBssAndPeerState(const MacAddress& peerAddress)
     Enter_Method("clearBssAndPeerState");
     bool changed = bssRateSet != Ieee80211RateSetState();
     changed |= peerHtStates.erase(peerAddress) != 0;
+    changed |= peerVhtStates.erase(peerAddress) != 0;
     changed |= peerRateSets.erase(peerAddress) != 0;
     bssRateSet = Ieee80211RateSetState();
     if (changed)
@@ -309,9 +321,10 @@ void Ieee80211Mib::clearBssAndPeerState(const MacAddress& peerAddress)
 void Ieee80211Mib::clearBssAndAllPeerStates()
 {
     Enter_Method("clearBssAndAllPeerStates");
-    bool changed = bssRateSet != Ieee80211RateSetState() || !peerHtStates.empty() || !peerRateSets.empty();
+    bool changed = bssRateSet != Ieee80211RateSetState() || !peerHtStates.empty() || !peerVhtStates.empty() || !peerRateSets.empty();
     bssRateSet = Ieee80211RateSetState();
     peerHtStates.clear();
+    peerVhtStates.clear();
     peerRateSets.clear();
     if (changed)
         emit(rateStateChangedSignal, true);
@@ -395,6 +408,67 @@ void Ieee80211Mib::clearPeerHtCapabilities()
         peerHtStates.clear();
         emit(rateStateChangedSignal, true);
     }
+}
+
+void Ieee80211Mib::installLocalVhtCapabilities(const Ieee80211VhtCapabilities& capabilities, bool supported)
+{
+    Enter_Method("installLocalVhtCapabilities");
+    if (localVhtCapabilitiesValid == supported && localVhtCapabilities == capabilities)
+        return;
+    localVhtCapabilities = capabilities;
+    localVhtCapabilitiesValid = supported;
+    ++vhtCapabilityGeneration;
+    // Pending response snapshots are invalidated by the generation change.
+    // A newly configured local VHT profile requires fresh peer negotiation.
+    peerVhtStates.clear();
+    emit(rateStateChangedSignal, true);
+}
+
+const Ieee80211Mib::PeerVhtState *Ieee80211Mib::findPeerVhtState(const MacAddress& address) const
+{
+    auto it = peerVhtStates.find(address);
+    return it == peerVhtStates.end() ? nullptr : &it->second;
+}
+
+void Ieee80211Mib::setPeerVhtCapabilities(const MacAddress& address, const Ieee80211VhtCapabilities& capabilities, const Ieee80211VhtOperation& operation)
+{
+    Enter_Method("setPeerVhtCapabilities");
+    if (!localVhtCapabilitiesValid || !isValidVhtMcsMap(capabilities.rxMaxMcs) || !isValidVhtMcsMap(capabilities.txMaxMcs) ||
+            !supportsBasicVhtMcsSet(localVhtCapabilities, operation) || !supportsBasicVhtMcsSet(capabilities, operation)) {
+        removePeerVhtCapabilities(address);
+        return;
+    }
+    auto it = peerVhtStates.find(address);
+    if (it != peerVhtStates.end() && it->second.advertisedCapabilities == capabilities && it->second.operation == operation)
+        return;
+    peerVhtStates[address] = {capabilities, operation};
+    emit(rateStateChangedSignal, true);
+}
+
+void Ieee80211Mib::removePeerVhtCapabilities(const MacAddress& address)
+{
+    Enter_Method("removePeerVhtCapabilities");
+    if (peerVhtStates.erase(address) != 0)
+        emit(rateStateChangedSignal, true);
+}
+
+void Ieee80211Mib::removePeerCapabilities(const MacAddress& address)
+{
+    Enter_Method("removePeerCapabilities");
+    bool changed = peerHtStates.erase(address) != 0;
+    changed |= peerVhtStates.erase(address) != 0;
+    if (changed)
+        emit(rateStateChangedSignal, true);
+}
+
+void Ieee80211Mib::clearPeerCapabilities()
+{
+    Enter_Method("clearPeerCapabilities");
+    bool changed = !peerHtStates.empty() || !peerVhtStates.empty();
+    peerHtStates.clear();
+    peerVhtStates.clear();
+    if (changed)
+        emit(rateStateChangedSignal, true);
 }
 
 std::string Ieee80211Mib::getSsidStr() const
@@ -485,6 +559,7 @@ void Ieee80211Mib::releaseAssociationId(const MacAddress& address)
     associationIdReservations.erase(address);
     bssAccessPointData.associationIds.erase(address);
     bool changed = peerHtStates.erase(address) != 0;
+    changed |= peerVhtStates.erase(address) != 0;
     changed |= peerRateSets.erase(address) != 0;
     if (changed)
         emit(rateStateChangedSignal, true);
@@ -496,7 +571,8 @@ void Ieee80211Mib::clearAssociationIds()
     bssAccessPointData.stations.clear();
     associationIdReservations.clear();
     bssAccessPointData.associationIds.clear();
-    bool changed = !peerHtStates.empty() || !peerRateSets.empty();
+    bool changed = !peerHtStates.empty() || !peerVhtStates.empty() || !peerRateSets.empty();
+    peerVhtStates.clear();
     peerHtStates.clear();
     peerRateSets.clear();
     if (changed)

@@ -66,6 +66,7 @@ class INET_API Ieee80211Mac : public MacProtocolBase, public IIeee80211Mac
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int) override;
     virtual void initializeRadioMode();
+    void updateLocalVhtCapabilities();
 
     virtual void receiveSignal(cComponent *source, simsignal_t signalID, intval_t value, cObject *details) override;
     using MacProtocolBase::receiveSignal;
