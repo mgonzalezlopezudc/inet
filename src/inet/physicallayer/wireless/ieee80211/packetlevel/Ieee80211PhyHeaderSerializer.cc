@@ -270,6 +270,7 @@ const Ptr<Chunk> Ieee80211VhtPhyHeaderSerializer::deserializeFields(MemoryInputS
     for (int octet = 0; octet < 6; octet++)
         bits |= uint64_t(stream.readByte()) << (8 * octet);
     auto header = makeShared<Ieee80211VhtPhyHeader>();
+    header->setLengthField(B(0));
     header->setChannelWidth(bits & 3);
     header->setGroupId((bits >> 4) & 63);
     header->setNumSpaceTimeStreams(((bits >> 10) & 7) + 1);
