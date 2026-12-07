@@ -46,7 +46,7 @@ scene meters to latitude and longitude.
 | `AisMac` and `AisSlotMap` | The MAC owns scheduling, synchronization, shore commands, and channel selection. Each station keeps a local slot map keyed by frequency and slot, so ships that cannot hear one another can choose overlapping slots. |
 | `AisMessageSerializer` and frame codec | The serializer converts typed `AisMessage` chunks to payload bits. The codec adds training bits, flags, a 16-bit frame check sequence, bit stuffing, and NRZI encoding, then reverses those steps on reception. |
 | `AisRadioPort` | Holds one transmit chain and two independently tunable receive chains. Both can receive in parallel while the station is listening. The MAC puts both receivers to sleep during the station's own burst. |
-| `AisRadioMedium` | Uses INET's scalar radio model for propagation, received power, and interference. The default receive channels are 161.975 and 162.025 MHz, each with a 25 kHz band. The model accounts for RF burst timing and abstracts the GMSK waveform, adjacent-channel leakage, and antenna desensitization. |
+| `AisRadioMedium` | Uses INET's scalar radio model for propagation, received power, noise, and interference. The default receive channels are 161.975 and 162.025 MHz, each 25 kHz wide. The [AIS physical layer](#ais-physical-layer) offers threshold and calibrated packet-level GMSK reception. |
 
 [Station definitions](src/inet/node/ais/) ·
 [Reporting source](src/inet/applications/ais/) ·
@@ -164,6 +164,126 @@ channel settings for an area. For an addressed command, the shore MAC uses the
 target's last-heard channel when known. A broadcast uses its configured
 channel. [Shore command configuration](examples/ais/omnetpp.ini)
 
+### AIS physical layer
+
+The AIS transmitter models 9,600 bit/s VHF bursts, including the RF ramp
+and the encoded frame duration. Each station has one transmitter and two
+independently tunable receive chains. They can receive simultaneously on
+different channels while the station is listening. Both receivers sleep
+during local transmission.
+
+| Reception mode | How the receiver decides |
+| --- | --- |
+| `threshold` (default) | A burst must reach the configured sensitivity (−107 dBm by default). At burst end, its minimum signal-to-noise-and-interference ratio (SNIR) must exceed 6 dB by default. |
+| `gmsk` | Eligible AIS bursts can be attempted below the threshold mode's sensitivity. The receiver uses calibrated Gaussian minimum shift keying (GMSK) tables to estimate acquisition from the minimum SNIR across the 24 training bits. For the remaining encoded bits, it accumulates error exposure using the SNIR and duration of each interval. It samples once at burst end when the resulting packet-error probability is between 0 and 1. |
+
+Set `*.node.radio.receptionModel = "gmsk"` in `omnetpp.ini`, replacing
+`node` with the station's submodule name or pattern. The model uses scalar
+power and timing at runtime. The two nominal AIS channels are treated as
+independent. Class B CS still bases its slot decision on sensed energy, so a
+burst can make a slot busy even when decoding fails.
+[PHY configuration](src/inet/physicallayer/wireless/ais/AisRadioPort.ned) ·
+[Calibration and protocol checks](tests/protocol/ais/phy-gmsk-reception.md)
+
+#### PHY class diagram
+
+The NED compound modules configure the transmit and receive chains and the
+shared scalar medium. The other boxes show the C++ classes used in the PHY.
+
+```mermaid
+classDiagram
+    direction TB
+    class AisRadioPort {
+        <<NED>>
+        receptionModel
+    }
+    class AisRadioMedium {
+        <<NED>>
+    }
+    class AisTunableRadio {
+        +tune(Hz)
+    }
+    AisRadioPort *-- "1" Radio : transmit chain
+    AisRadioPort *-- "2" AisTunableRadio : receive chains
+    Radio <|-- AisTunableRadio
+    Radio *-- AisTransmitter : on transmit chain
+    AisTunableRadio *-- AisReceiver : on each receive chain
+    GenericReceiver <|-- AisReceiver
+    Radio ..> RadioMedium : sends bursts and requests results
+    AisRadioMedium ..> RadioMedium : configures
+    AisReceiver ..> ScalarNoise : reads in-band noise and interference
+```
+
+#### PHY reception interaction
+
+An interferer can arrive after reception has started. The receiver
+accounts for the overlap when the complete burst is evaluated. A successful
+PHY result still goes through the MAC's frame and checksum checks.
+
+```mermaid
+sequenceDiagram
+    participant T as Transmitting radio
+    participant M as Scalar radio medium
+    participant R as AisTunableRadio
+    participant P as AisReceiver
+    participant A as Receiving AisMac
+    T->>M: Send timed AIS burst
+    M-->>R: Burst arrives on the tuned channel
+    R->>M: Request reception attempt
+    M->>P: Check eligibility
+    Note over M,R: A second burst arrives on the same channel.
+    R->>M: Request reception result at burst end
+    M->>P: Evaluate burst with the full interference history
+    P-->>M: PHY success or error
+    M-->>R: Return result from cached decision
+    R->>A: Pass frame with arrival timing and bit-error flag
+    Note over A: Deliver a report only if PHY and frame checks pass.
+```
+
+#### PHY reception performance
+
+In the PHY showcase, the GMSK receiver decoded 35 of 43 weak-link reports at
+about −114 dBm. The threshold receiver decoded zero. On the same channel, the
+early and late overlap cases had the same minimum SNIR of about 1.83 dB. The
+wanted burst's GMSK packet-error probability fell from 45.6% with interference
+during training to 11.7% with interference near the end. On separate channels,
+the monitor decoded both overlapping reports in either mode.
+[PHY showcase and run commands](showcases/ais/phy/doc/index.rst)
+
+![Share of reports decoded in the weak-link, training-overlap, late-overlap, and separate-channel showcase scenarios](doc/src/users-guide/ais-implementation/phy-showcase-reception.png)
+
+The bars divide the shore monitor's decoded-report count by the sum of the
+sending MACs' transmitted-report counts. There is one run per case and mode
+with seed set 1. The weak-link run covers 300 s, each same-channel run covers
+60 ms, and the separate-channel run records from 9.99 to 10.06 s. These
+fractions describe the selected runs.
+
+![Isolated-burst packet-error rate versus input SNR for AIS Messages 1, 5, and 18, comparing scalar predictions with held-out waveform trials](doc/src/users-guide/ais-implementation/phy-gmsk-calibration.png)
+
+The calibration figure compares the scalar model with independent, isolated
+waveform trials for three held-out AIS frames. Points show the fraction of
+2,500 trials at each signal-to-noise ratio (SNR) that failed to produce the
+exact encoded bitstream, with 95% Wilson intervals. At comparable SNR near
+the transition, the longer two-slot Message 5 burst has more opportunity for
+bit errors. The isolated 10%, 20%, 50%, and 90% packet-error crossings agree
+within 0.21 dB for these frames.
+[Calibration manifest and overlap checks](tests/protocol/ais/phy-gmsk-reception.md#reference-and-fit)
+
+With the INET and OMNeT++ environments loaded, run these commands from the
+repository root. The showcase plot uses OMNeT++ result analysis and
+Matplotlib. The calibration plot uses the saved trial counts and also needs
+NumPy and SciPy.
+
+```sh
+result_root=$(mktemp -d)
+for config in WeakLink TrainingOverlap LateOverlap SeparateChannels; do
+  (cd showcases/ais/phy &&
+    inet -u Cmdenv -c "$config" -r 0..1 --result-dir="$result_root") || exit 1
+done
+python3 showcases/ais/phy/plot.py "$result_root" "$result_root/phy-showcase-reception.png"
+python3 tests/protocol/ais/plot_gmsk_calibration.py "$result_root/phy-gmsk-calibration.png"
+```
+
 ### Runnable examples and showcases
 
 With the OMNeT++ and INET environments loaded, run the launcher from the
@@ -175,6 +295,7 @@ packages. Both features depend on `Ais` and `VisualizationCanvas`.
 | `examples/ais` | `MixedFleet` | One Class A, one Class B SO, and one Class B CS vessel. Watch the shore messages during the listening minute, then compare the position reports from the three profiles. |
 | `examples/ais` | `ShoreControl` | Watch Messages 16 and 22 in the packet log. Follow the addressed vessel's assigned reports and the regional channel change. |
 | `examples/ais` | `CongestedHarbor` | Runs `-r 0` and `-r 1` select 2 and 12 Class A ships. Ships sit on both sides of shore. Their receive sensitivity makes the opposite side hard to hear, while both sides can reach shore. |
+| `showcases/ais/phy` | `WeakLink`, `TrainingOverlap`, `LateOverlap`, `SeparateChannels` | Run `-r 0` for threshold reception and `-r 1` for calibrated GMSK. Compare decoded reports under matched propagation and traffic. |
 | `showcases/ais/vesselmobility` | `OpposingTraffic` | A Class A vessel travels east at 7 m/s and a Class B SO vessel travels west at 5 m/s. They pass on parallel lanes roughly 142 s into the run. |
 | `showcases/ais/vesselmobility` | `HarborManeuver` | One Class A vessel follows a BonnMotion trace. It turns north at 100 s, stops from 200 to 260 s, then resumes eastbound travel. Reports during the stop carry zero speed and unavailable course. |
 
