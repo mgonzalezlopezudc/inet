@@ -39,7 +39,8 @@ Rx::~Rx()
 {
     if (networkInterface) {
         for (auto signal : {receptionStartedSignal, receptionEndedSignal, transmissionStartedSignal,
-                transmissionEndedSignal, FlatRadioBase::listeningChangedSignal, IRadio::radioModeChangedSignal})
+                transmissionEndedSignal, FlatRadioBase::listeningChangedSignal, IRadio::radioModeChangedSignal,
+                Ieee80211Radio::channelCcaChangedSignal})
             networkInterface->unsubscribe(signal, this);
     }
     cancelAndDelete(endNavTimer);
@@ -54,7 +55,8 @@ void Rx::initialize(int stage)
         recipientAckPolicy.reference(this, "recipientAckPolicyModule", *par("recipientAckPolicyModule").stringValue() != '\0');
         networkInterface = getContainingNicModule(this);
         for (auto signal : {receptionStartedSignal, receptionEndedSignal, transmissionStartedSignal,
-                transmissionEndedSignal, FlatRadioBase::listeningChangedSignal, IRadio::radioModeChangedSignal})
+                transmissionEndedSignal, FlatRadioBase::listeningChangedSignal, IRadio::radioModeChangedSignal,
+                Ieee80211Radio::channelCcaChangedSignal})
             networkInterface->subscribe(signal, this);
         endNavTimer = new cMessage("NAV");
         endTxnavTimer = new cMessage("endTxnavTimer");
@@ -266,13 +268,29 @@ void Rx::recomputeMediumFree()
 {
     bool oldContentionFree = contentionFree;
     // note: the duration of mode switching (rx-to-tx or tx-to-rx) should also count as busy
-    mediumFree = receptionState == IRadio::RECEPTION_STATE_IDLE && transmissionState == IRadio::TRANSMISSION_STATE_UNDEFINED && !endNavTimer->isScheduled();
+    auto radio = dynamic_cast<Ieee80211Radio *>(networkInterface->getSubmodule("radio"));
+    bool physicalIdle = radio && radio->hasGroupedCca() ? !radio->isPrimaryCcaBusy() : receptionState == IRadio::RECEPTION_STATE_IDLE;
+    mediumFree = physicalIdle && transmissionState == IRadio::TRANSMISSION_STATE_UNDEFINED && !endNavTimer->isScheduled();
     // IEEE Std 802.11-2024, 10.23.2.2: active TXNAV excludes local contention.
     contentionFree = mediumFree && getTxnavRemaining() == 0 && !contentionBlocked;
     if (contentionFree != oldContentionFree) {
         for (auto contention : contentions)
             contention->mediumStateChanged(contentionFree);
     }
+}
+
+bool Rx::requiresSecondaryChannelCheck() const
+{
+    auto radio = dynamic_cast<Ieee80211Radio *>(networkInterface->getSubmodule("radio"));
+    return radio && radio->hasBondedChannel();
+}
+
+bool Rx::secondaryChannelsIdle(Hz width, simtime_t interval) const
+{
+    if (width <= MHz(20))
+        return true;
+    auto radio = dynamic_cast<Ieee80211Radio *>(networkInterface->getSubmodule("radio"));
+    return !radio || !radio->hasBondedChannel() || radio->hasSecondaryChannelsBeenIdle(width, interval);
 }
 
 void Rx::receptionStateChanged(IRadio::ReceptionState state)
@@ -558,7 +576,9 @@ void Rx::receiveSignal(cComponent *source, simsignal_t signalID, intval_t value,
     discardExpiredReception();
     if (source->getParentModule() != networkInterface || !dynamic_cast<IRadio *>(source))
         return;
-    if (signalID == FlatRadioBase::listeningChangedSignal)
+    if (signalID == Ieee80211Radio::channelCcaChangedSignal)
+        recomputeMediumFree();
+    else if (signalID == FlatRadioBase::listeningChangedSignal)
         invalidateFutureInterframeHistory();
     else if (signalID == IRadio::radioModeChangedSignal) {
         if (value == IRadio::RADIO_MODE_OFF)
