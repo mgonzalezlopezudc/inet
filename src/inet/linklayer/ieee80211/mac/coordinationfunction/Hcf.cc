@@ -1559,10 +1559,13 @@ void Hcf::frameSequenceFinished()
         if (lastStep && lastStep->getCompletion() == IFrameSequenceStep::Completion::ACCEPTED) {
             auto receiveStep = dynamic_cast<IReceiveStep *>(lastStep);
             auto transmitStep = check_and_cast<ITransmitStep *>(receiveStep ? context->getStepBeforeLast() : lastStep);
-            auto transmitted = transmitStep->getFrameToTransmit()->peekAtFront<Ieee80211MacHeader>();
-            bool rtsCompleted = transmitted->getType() == ST_RTS && receiveStep &&
+            bool aggregateCompleted = dynamic_cast<AmpduTransmitStep *>(transmitStep) != nullptr;
+            Ptr<const Ieee80211MacHeader> transmitted;
+            if (!aggregateCompleted)
+                transmitted = transmitStep->getFrameToTransmit()->peekAtFront<Ieee80211MacHeader>();
+            bool rtsCompleted = transmitted && transmitted->getType() == ST_RTS && receiveStep &&
                 receiveStep->getReceivedFrame()->peekAtFront<Ieee80211MacHeader>()->getType() == ST_CTS;
-            if (dynamicPtrCast<const Ieee80211DataOrMgmtHeader>(transmitted) || dynamicPtrCast<const Ieee80211BlockAckReq>(transmitted) || rtsCompleted)
+            if (aggregateCompleted || dynamicPtrCast<const Ieee80211DataOrMgmtHeader>(transmitted) || dynamicPtrCast<const Ieee80211BlockAckReq>(transmitted) || rtsCompleted)
                 // IEEE Std 802.11-2024, 10.23.2.2(b): the final successful PPDU may be RTS when DATA is refused.
                 // Select the next backoff at CWmin. RX keeps the countdown frozen until TXNAV expires.
                 edcaf->getRecoveryProcedure()->txopCompleted();
@@ -2550,7 +2553,7 @@ simtime_t Hcf::forecastZeroLimitFragments(const Packet *packet, simtime_t comple
 }
 
 bool Hcf::canAdmitPreparedData(const FrameSequenceContext *context, const PreparedDataTransmission& prepared,
-        simtime_t ifs, bool protect, bool completingOpeningRts) const
+        simtime_t ifs, bool protect, bool completingOpeningRts, simtime_t elapsedIfs) const
 {
     auto txop = context->getQoSContext()->txopProcedure;
     auto cost = computePreparedDataTiming(prepared, txop, protect).completeDuration;
@@ -2584,7 +2587,7 @@ bool Hcf::canAdmitPreparedData(const FrameSequenceContext *context, const Prepar
     // IEEE Std 802.11-2024, 10.23.2.8 checks TXNAV before starting an additional exchange.
     // The DATA after the opening CTS completes the exchange already admitted under multiple protection.
     if (later && ((txop->getLimit() > 0 && !completingOpeningRts) || txop->getProtectionMechanism() == TxopProcedure::SINGLE_PROTECTION) &&
-        cost >= rx->getTxnavRemaining())
+        cost >= rx->getTxnavRemaining() + (txop->getProtectionMechanism() == TxopProcedure::SINGLE_PROTECTION ? elapsedIfs : SIMTIME_ZERO))
         return false;
     if (later && protect && txop->getLimit() > 0 && txop->getProtectionMechanism() == TxopProcedure::MULTIPLE_PROTECTION &&
         !txop->canEncodeRtsReservation(simTime() + ifs))
@@ -2831,8 +2834,11 @@ Packet *Hcf::prepareAggregateTransmission()
     Enter_Method("prepareAggregateTransmission");
     auto context = frameSequenceHandler->getContext();
     auto prepared = context->getQoSContext()->preparedData.get();
+    bool completingOpeningRts = context->getNumSteps() == 3 &&
+        dynamic_cast<RtsTransmitStep *>(context->getStep(0)) != nullptr &&
+        context->getStep(1)->getCompletion() == IFrameSequenceStep::Completion::ACCEPTED;
     if (!prepared || !prepared->batch || !validatePreparedData(*prepared, simTime()) ||
-        !canAdmitPreparedData(context, *prepared, SIMTIME_ZERO, false,
+        !canAdmitPreparedData(context, *prepared, SIMTIME_ZERO, false, completingOpeningRts,
             check_and_cast<AmpduTransmitStep *>(context->getLastStep())->getIfs()))
         return nullptr;
     auto owner = edca->getChannelOwner();
@@ -2894,7 +2900,6 @@ void Hcf::processAggregateOutcome(const Ptr<const Ieee80211CompressedBlockAck>& 
     auto frames = owner->getInProgressFrames();
     std::set<std::pair<MacAddress, std::pair<Tid, SequenceControlField>>> acked;
     if (response) {
-        owner->getRecoveryProcedure()->txopCompleted();
         acked = owner->getAckHandler()->processReceivedCompressedBlockAck(response, agreement);
         originatorBlockAckAgreementHandler->processReceivedBlockAck(response, this);
         auto step = check_and_cast<AmpduTransmitStep *>(context->getStepBeforeLast());
@@ -2935,6 +2940,8 @@ void Hcf::processAggregateOutcome(const Ptr<const Ieee80211CompressedBlockAck>& 
 void Hcf::frameTransmissionStarted(Packet *packet)
 {
     Enter_Method("frameTransmissionStarted");
+    if (dynamicPtrCast<const Ieee80211MpduSubframeHeader>(packet->peekAtFront<Chunk>()))
+        return;
     auto bar = dynamicPtrCast<const Ieee80211CompressedBlockAckReq>(packet->peekAtFront<Ieee80211MacHeader>());
     if (bar && originatorBlockAckAgreementHandler) {
         auto agreement = originatorBlockAckAgreementHandler->getAgreement(bar->getReceiverAddress(), bar->getTidInfo());

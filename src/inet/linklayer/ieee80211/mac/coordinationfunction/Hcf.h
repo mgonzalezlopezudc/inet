@@ -184,7 +184,7 @@ class INET_API Hcf : public ICoordinationFunction, public IFrameSequenceHandler:
     bool validatePreparedData(const PreparedDataTransmission& prepared, simtime_t start) const;
     ExchangeTiming computePreparedDataTiming(const PreparedDataTransmission& prepared, const TxopProcedure *txop, bool protect) const;
     bool canAdmitPreparedData(const FrameSequenceContext *context, const PreparedDataTransmission& prepared,
-            simtime_t ifs, bool protect, bool completingOpeningRts = false) const;
+            simtime_t ifs, bool protect, bool completingOpeningRts = false, simtime_t elapsedIfs = SIMTIME_ZERO) const;
     bool isInitialDataException(const FrameSequenceContext *context, const PreparedDataTransmission& prepared) const;
     simtime_t forecastSingleProtectionSuccessor(Packet *packet, const Ptr<const Ieee80211DataOrMgmtHeader>& header,
             TxopProcedure *txop, InProgressFrames *frames, simtime_t completionTime);
