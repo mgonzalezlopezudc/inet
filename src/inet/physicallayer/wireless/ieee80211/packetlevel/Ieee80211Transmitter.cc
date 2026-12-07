@@ -76,8 +76,14 @@ void Ieee80211Transmitter::setModeSet(const Ieee80211ModeSet *modeSet)
 {
     if (this->modeSet != modeSet) {
         this->modeSet = modeSet;
-        if (mode != nullptr)
-            mode = modeSet != nullptr ? modeSet->getMode(mode->getDataMode()->getNetBitrate()) : nullptr;
+        if (mode != nullptr) {
+            if (modeSet != nullptr && bondedWidthSupport) {
+                auto compatible = modeSet->findMode(mode->getDataMode()->getNetBitrate());
+                mode = compatible ? compatible : modeSet->getSlowestMandatoryMode();
+            }
+            else
+                mode = modeSet != nullptr ? modeSet->getMode(mode->getDataMode()->getNetBitrate()) : nullptr;
+        }
     }
 }
 
