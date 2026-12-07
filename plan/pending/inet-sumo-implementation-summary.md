@@ -121,3 +121,50 @@ The live showcases use the `SumoShowcases` feature on Linux. For in-process SUMO
 | [3D crossing](../../showcases/mobility/sumo/osg/crossing/omnetpp.ini) | Open `PedestrianMarkers3D` or `PedestrianBeacon3D` in Qtenv and switch between the canvas and 3D scene while paused. Both views use the same poses and signal states. |
 
 The showcase guide records the run settings and comparisons. The test notes explain how to reproduce the standalone SUMO trace checks and the INET integration checks for timing, host lifetimes, traffic commands, and wireless delivery. [Showcase observations](../../showcases/mobility/sumo/doc/index.rst) · [SUMO integration checks](../../tests/misc/sumo/README.md)
+
+## Measured showcase performance
+
+The roadside receiver delivered 22 of 40 UDP broadcasts over 14 s with a clear path under either backend. Adding the warehouse reduced delivery to 12 of 40 with the same send schedule. The counts come from the two vehicle applications' `packetSent:count` scalars and the roadside application's `packetReceived:count` scalar. [Building-shadow setup](../../showcases/mobility/sumo/shadowing/omnetpp.ini) · [Roadside backend setup](../../showcases/mobility/sumo/roadside/omnetpp.ini)
+
+![Bar chart showing 22 of 40 broadcasts delivered on the clear path with either backend and 12 of 40 with the warehouse](inet-sumo-figures/roadside-delivery.svg)
+
+The advisory chart follows `northCar` from 0.1 to 1.6 s using the speeds in the manager's event-log samples. The response first appears in the 0.3 s sample. After the release at 1.2 s, the 1.3 s sample shows the car accelerating again. The two controls overlap throughout the plotted window. The lines hold each sampled value until the next SUMO step. [Signal advisory setup](../../showcases/mobility/sumo/crossing/omnetpp.ini)
+
+![Step chart showing the advisory car at 8 metres per second from the 0.3 second sample until release takes effect, with both control traces overlapping above it](inet-sumo-figures/signal-advisory-speed.svg)
+
+Each condition uses one Cmdenv debug run with run number and OMNeT++ seed set 0, SUMO seed 42, and equipment seed 42 where configured for the advisory. The figures describe these fixed runs. One run per condition gives no estimate of across-seed variability.
+
+<details>
+<summary>Reproduce the charts</summary>
+
+Enable the live and embedded SUMO features, build the debug library, and use an OMNeT++ Python environment with Matplotlib and the native result-analysis API. Run from the INET root. The chart script reads the scalars and event logs from the named runs and writes the two SVGs. [Plot script](inet-sumo-figures/plot-showcase-results.py)
+
+```sh
+run_dir="$(mktemp -d)"
+run_case() (
+  cd "showcases/mobility/sumo/$1" &&
+    inet --debug -u Cmdenv -c "$2" -r 0 --result-dir="$run_dir/$3" \
+      --record-eventlog=true --eventlog-file="$run_dir/$3.elog" \
+      --cmdenv-express-mode=false '--**.cmdenv-log-level=detail'
+)
+run_case shadowing General clear
+run_case shadowing BuildingShadow shadow
+run_case roadside Embedded embedded
+run_case crossing SignalAdvisory response
+run_case crossing SignalAdvisoryNoResponse no-response
+run_case crossing SignalAdvisoryNoDelivery no-delivery
+python3 plan/pending/inet-sumo-figures/plot-showcase-results.py \
+  "$run_dir" plan/pending/inet-sumo-figures
+```
+
+</details>
+
+## The crossing in Qtenv
+
+Both captures show `PedestrianBeacon3D`, run 0, paused after the 5.0 s traffic step under TraCI in OMNeT++ Qtenv 6.4.0aipre2. The 2D canvas labels the pedestrian host and roadside unit and shows the vehicle lights and WALK/WAIT indications. The 3D view shows the same traffic snapshot from a different angle, with vehicle models, signal poles and the pedestrian on the sidewalk. The captures are cropped to the scene panes. [3D crossing configuration](../../showcases/mobility/sumo/osg/crossing/omnetpp.ini)
+
+![Qtenv 2D crossing with two vehicle markers, the labelled pedestrian host and roadside unit, and WALK and WAIT signals](inet-sumo-figures/qtenv-crossing-2d.png)
+
+![Qtenv 3D crossing at the same simulation time with two red cars, pedestrian and vehicle signal poles, and the pedestrian on the sidewalk](inet-sumo-figures/qtenv-crossing-3d.png)
+
+With `SumoOsgShowcases` enabled, run `inet -u Qtenv -c PedestrianBeacon3D -r 0` from `showcases/mobility/sumo/osg/crossing`. Use **Run Until** with a stop time of 5.01 s to leave the 5.0 s snapshot on screen. Switch views using **Module** and **3D scene** in the network inspector toolbar. [Qtenv 3D walkthrough](../../showcases/mobility/sumo/doc/index.rst#viewing-the-crossing-in-3d)
