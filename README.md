@@ -1,121 +1,271 @@
-The builds and the scheduled tests: the last completed run of each workflow. The tests of each change: the run of the merge queue that landed the master head.
+# INET Framework for OMNEST/OMNeT++
 
-[![Build: Linux](https://github.com/inet-framework/inet/actions/workflows/build-linux.yml/badge.svg)](https://github.com/inet-framework/inet/actions/workflows/build-linux.yml)
-[![Build: Mac OS](https://github.com/inet-framework/inet/actions/workflows/build-macos.yml/badge.svg)](https://github.com/inet-framework/inet/actions/workflows/build-macos.yml)
-[![Build: Windows](https://github.com/inet-framework/inet/actions/workflows/build-windows.yml/badge.svg)](https://github.com/inet-framework/inet/actions/workflows/build-windows.yml)
+INET is an open-source network simulation framework for OMNEST/OMNeT++.
+It provides wired and wireless protocol models, application models, and detailed
+physical-layer models. Validate the models and results for your own scenarios.
+[INET website](https://inet.omnetpp.org) · [OMNeT++ website](https://omnetpp.org)
 
-[![Test: chart](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Chart%20tests&label=Test%3A%20chart&logo=github)](https://github.com/inet-framework/inet/actions/workflows/chart-tests.yml?query=event%3Amerge_group)
-[![Test: coverage](https://github.com/inet-framework/inet/actions/workflows/coverage-tests.yml/badge.svg)](https://github.com/inet-framework/inet/actions/workflows/coverage-tests.yml)
-[![Test: feature](https://github.com/inet-framework/inet/actions/workflows/feature-tests.yml/badge.svg)](https://github.com/inet-framework/inet/actions/workflows/feature-tests.yml)
-[![Test: fingerprint](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Fingerprint%20tests&label=Test%3A%20fingerprint&logo=github)](https://github.com/inet-framework/inet/actions/workflows/fingerprint-tests.yml?query=event%3Amerge_group)
-[![Test: module](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Module%20tests&label=Test%3A%20module&logo=github)](https://github.com/inet-framework/inet/actions/workflows/module-tests.yml?query=event%3Amerge_group)
-[![Test: packet](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Packet%20tests&label=Test%3A%20packet&logo=github)](https://github.com/inet-framework/inet/actions/workflows/packet-tests.yml?query=event%3Amerge_group)
-[![Test: protocol](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Protocol%20tests&label=Test%3A%20protocol&logo=github)](https://github.com/inet-framework/inet/actions/workflows/protocol-tests.yml?query=event%3Amerge_group)
-[![Test: queueing](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Queueing%20tests&label=Test%3A%20queueing&logo=github)](https://github.com/inet-framework/inet/actions/workflows/queueing-tests.yml?query=event%3Amerge_group)
-[![Test: speed](https://img.shields.io/badge/Test%3A%20speed-disabled-lightgrey?logo=github)](https://github.com/inet-framework/inet/blob/master/.github/workflows/speed-tests.yml.disabled)
-[![Test: statistical](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Statistical%20tests&label=Test%3A%20statistical&logo=github)](https://github.com/inet-framework/inet/actions/workflows/statistical-tests.yml?query=event%3Amerge_group)
-[![Test: unit](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Unit%20tests&label=Test%3A%20unit&logo=github)](https://github.com/inet-framework/inet/actions/workflows/unit-tests.yml?query=event%3Amerge_group)
-[![Test: validation](https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Validation%20tests&label=Test%3A%20validation&logo=github)](https://github.com/inet-framework/inet/actions/workflows/validation-tests.yml?query=event%3Amerge_group)
+## Getting started
 
-<!-- No test runs after a push to master: the merge queue lands only a group whose full run passed, and it pushes the commit of the group (TR-CI-FULL-RUN). So a test badge above shows the aggregate check of its workflow on the master head, which is the check of the group that landed the head; after a landing outside the queue, it shows "no check runs" until the next landing. A build badge and the badges of the scheduled tests show the result of the last completed run of their workflow. The collapsed table shows the state of each job on the current master head: queued, pending, passing or failing. All small badges are blue, because shields.io can change the color only for all states together, and its default grey for queued and pending looks inactive. The label of a small badge is the matrix part of the job name. A small badge finds its job by the exact name, so a change of a job name or of a matrix needs the same change here: a group runs the unit, module, queueing, protocol and packet tests in coverage mode, and the statistical and chart tests in 3 splits. The fingerprint badge shows the aggregate job `Fingerprint tests`, because the splits of its matrix change from run to run. The three build workflows all have the jobs main (debug) and main (release), so on a head with a weekly build, the small build badges also show the macOS and Windows jobs; a push to master that changes src also builds main (coverage). The weekly workflows do not run on each head, so they have no row. The speed test needs CPU performance counters, which GitHub runners do not have. -->
+1. Install INET and OMNeT++. The installation guide recommends `opp_env`.
+   [Installation guide](INSTALL.md)
+2. Run an example or follow a tutorial to get familiar with the models.
+   [Examples](examples/) · [Showcases](showcases/) · [Tutorials](tutorials/)
+3. Define your topology in NED and configure each run in `omnetpp.ini`.
+   You can build simulations entirely from existing modules. If you add source
+   files under `src/inet`, run `make makefiles`. For external interfaces,
+   enable the Emulation feature and regenerate the makefiles.
 
-<details>
-<summary>State of each job on the master head</summary>
+[Build and test workflows](https://github.com/inet-framework/inet/actions) ·
+[Release history](WHATSNEW) · [Changes in development](doc/whatsnew/) ·
+[Contributor guide](doc/project/guide/contribute-a-change.md) · [Credits](CREDITS.md)
 
-| Workflow | Jobs |
+## Maritime AIS in INET
+
+[Standalone AIS implementation guide](doc/src/users-guide/ais-implementation.md)
+
+The Automatic Identification System (AIS) lets ships broadcast their identity,
+position, and motion over VHF. INET models what each vessel can hear, how it
+chooses when to transmit, and which reports a shore station decodes. Shore can
+also announce reserved slots and change reporting or channel settings. The
+model implements a terrestrial subset of ITU-R M.1371-6. The [coverage
+map](doc/project/evidence/model/ais/coverage.md) links individual behaviors to
+their protocol tests.
+
+### Architecture
+
+A simulation places one or more `AisVessel` nodes and, optionally, an
+`AisBaseStation` on a shared `AisRadioMedium`. Each node has a unique MMSI,
+mobility, a reporting module, a MAC, and a radio port. In the shipped scenarios,
+a WGS84 coordinate system anchored at 52° N, 4.5° E converts positions from
+scene meters to latitude and longitude.
+
+| Component | Responsibility |
 | --- | --- |
-| [Build: Linux][build-linux-runs] | [![Build: Linux: job main (debug) on the master head][build-linux-head-debug]][build-linux-runs][![Build: Linux: job main (release) on the master head][build-linux-head-release]][build-linux-runs][![Build: Linux: job main (coverage) on the master head][build-linux-head-coverage]][build-linux-runs] |
-| [Test: chart][chart-tests-runs] | [![Test: chart: job chart-tests (release, 0) on the master head][chart-tests-head-release-0]][chart-tests-runs][![Test: chart: job chart-tests (release, 1) on the master head][chart-tests-head-release-1]][chart-tests-runs][![Test: chart: job chart-tests (release, 2) on the master head][chart-tests-head-release-2]][chart-tests-runs] |
-| [Test: fingerprint][fingerprint-tests-runs] | [![Test: fingerprint: job Fingerprint tests on the master head][fingerprint-tests-head]][fingerprint-tests-runs] |
-| [Test: module][module-tests-runs] | [![Test: module: job module-tests (coverage, 0) on the master head][module-tests-head-coverage-0]][module-tests-runs][![Test: module: job module-tests (coverage, 1) on the master head][module-tests-head-coverage-1]][module-tests-runs] |
-| [Test: packet][packet-tests-runs] | [![Test: packet: job packet-tests (coverage) on the master head][packet-tests-head-coverage]][packet-tests-runs] |
-| [Test: protocol][protocol-tests-runs] | [![Test: protocol: job protocol-tests (coverage, 0) on the master head][protocol-tests-head-coverage-0]][protocol-tests-runs][![Test: protocol: job protocol-tests (coverage, 1) on the master head][protocol-tests-head-coverage-1]][protocol-tests-runs][![Test: protocol: job protocol-tests (coverage, 2) on the master head][protocol-tests-head-coverage-2]][protocol-tests-runs][![Test: protocol: job protocol-tests (coverage, 3) on the master head][protocol-tests-head-coverage-3]][protocol-tests-runs] |
-| [Test: queueing][queueing-tests-runs] | [![Test: queueing: job queueing-tests (coverage) on the master head][queueing-tests-head-coverage]][queueing-tests-runs] |
-| [Test: statistical][statistical-tests-runs] | [![Test: statistical: job statistical-tests (release, 0) on the master head][statistical-tests-head-release-0]][statistical-tests-runs][![Test: statistical: job statistical-tests (release, 1) on the master head][statistical-tests-head-release-1]][statistical-tests-runs][![Test: statistical: job statistical-tests (release, 2) on the master head][statistical-tests-head-release-2]][statistical-tests-runs] |
-| [Test: unit][unit-tests-runs] | [![Test: unit: job unit-tests (coverage) on the master head][unit-tests-head-coverage]][unit-tests-runs] |
-| [Test: validation][validation-tests-runs] | [![Test: validation: job validation-tests (release) on the master head][validation-tests-head-release]][validation-tests-runs] |
+| `AisReporting` | Reads position, velocity, and orientation through `IMobility`. Builds typed reports using those values and the configured static data. Emits `reportReceived` when the MAC delivers a decoded report. |
+| `AisMac` and `AisSlotMap` | The MAC owns scheduling, synchronization, shore commands, and channel selection. Each station keeps a local slot map keyed by frequency and slot, so ships that cannot hear one another can choose overlapping slots. |
+| `AisMessageSerializer` and frame codec | The serializer converts typed `AisMessage` chunks to payload bits. The codec adds training bits, flags, a 16-bit frame check sequence, bit stuffing, and NRZI encoding, then reverses those steps on reception. |
+| `AisRadioPort` | Holds one transmit chain and two independently tunable receive chains. Both can receive in parallel while the station is listening. The MAC puts both receivers to sleep during the station's own burst. |
+| `AisRadioMedium` | Uses INET's scalar radio model for propagation, received power, and interference. The default receive channels are 161.975 and 162.025 MHz, each with a 25 kHz band. The model accounts for RF burst timing and abstracts the GMSK waveform, adjacent-channel leakage, and antenna desensitization. |
 
-</details>
+[Station definitions](src/inet/node/ais/) ·
+[Reporting source](src/inet/applications/ais/) ·
+[MAC and framing source](src/inet/linklayer/ais/) ·
+[Radio source](src/inet/physicallayer/wireless/ais/)
 
-[build-linux-runs]: https://github.com/inet-framework/inet/actions/workflows/build-linux.yml?query=branch%3Amaster
-[build-linux-head-debug]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=main%20%28debug%29&label=debug&color=0969da
-[build-linux-head-release]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=main%20%28release%29&label=release&color=0969da
-[build-linux-head-coverage]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=main%20%28coverage%29&label=coverage&color=0969da
-[chart-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/chart-tests.yml?query=event%3Amerge_group
-[chart-tests-head-release-0]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=chart-tests%20%28release%2C%200%29&label=release%200&color=0969da
-[chart-tests-head-release-1]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=chart-tests%20%28release%2C%201%29&label=release%201&color=0969da
-[chart-tests-head-release-2]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=chart-tests%20%28release%2C%202%29&label=release%202&color=0969da
-[fingerprint-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/fingerprint-tests.yml?query=event%3Amerge_group
-[fingerprint-tests-head]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=Fingerprint%20tests&label=all%20splits&color=0969da
-[module-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/module-tests.yml?query=event%3Amerge_group
-[module-tests-head-coverage-0]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=module-tests%20%28coverage%2C%200%29&label=coverage%200&color=0969da
-[module-tests-head-coverage-1]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=module-tests%20%28coverage%2C%201%29&label=coverage%201&color=0969da
-[packet-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/packet-tests.yml?query=event%3Amerge_group
-[packet-tests-head-coverage]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=packet-tests%20%28coverage%29&label=coverage&color=0969da
-[protocol-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/protocol-tests.yml?query=event%3Amerge_group
-[protocol-tests-head-coverage-0]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=protocol-tests%20%28coverage%2C%200%29&label=coverage%200&color=0969da
-[protocol-tests-head-coverage-1]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=protocol-tests%20%28coverage%2C%201%29&label=coverage%201&color=0969da
-[protocol-tests-head-coverage-2]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=protocol-tests%20%28coverage%2C%202%29&label=coverage%202&color=0969da
-[protocol-tests-head-coverage-3]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=protocol-tests%20%28coverage%2C%203%29&label=coverage%203&color=0969da
-[queueing-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/queueing-tests.yml?query=event%3Amerge_group
-[queueing-tests-head-coverage]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=queueing-tests%20%28coverage%29&label=coverage&color=0969da
-[statistical-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/statistical-tests.yml?query=event%3Amerge_group
-[statistical-tests-head-release-0]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=statistical-tests%20%28release%2C%200%29&label=release%200&color=0969da
-[statistical-tests-head-release-1]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=statistical-tests%20%28release%2C%201%29&label=release%201&color=0969da
-[statistical-tests-head-release-2]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=statistical-tests%20%28release%2C%202%29&label=release%202&color=0969da
-[unit-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/unit-tests.yml?query=event%3Amerge_group
-[unit-tests-head-coverage]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=unit-tests%20%28coverage%29&label=coverage&color=0969da
-[validation-tests-runs]: https://github.com/inet-framework/inet/actions/workflows/validation-tests.yml?query=event%3Amerge_group
-[validation-tests-head-release]: https://img.shields.io/github/check-runs/inet-framework/inet/master?nameFilter=validation-tests%20%28release%29&label=release&color=0969da
+#### Class diagram
 
-INET Framework for OMNEST/OMNeT++
-=================================
+The boxes marked NED are compound modules. The other boxes show selected C++
+classes and interfaces. Composition inside a NED module follows its submodule
+definitions.
 
-The [INET framework](https://inet.omnetpp.org) is an open-source communication networks
-simulation package, written for the [OMNEST/OMNeT++](https://omnetpp.org) simulation system.
-The INET framework contains models for numerous wired and wireless protocols, a detailed
-physical layer model, application models and more. See the CREDITS file for the
-names of people who have contributed to the INET Framework.
+```mermaid
+classDiagram
+    direction TB
+    class AisVessel {
+        <<NED>>
+    }
+    class AisBaseStation {
+        <<NED>>
+    }
+    class AisRadioPort {
+        <<NED>>
+    }
+    class AisReporting {
+        +getMotion()
+        +makeReport()
+    }
+    class AisMac
+    class AisSlotMap
+    class IMobility {
+        <<interface>>
+    }
+    class IGeographicCoordinateSystem {
+        <<interface>>
+    }
+    class AisMessage
+    class AisClassAPositionReport
+    class AisClassBPositionReport
+    class AisVhfFrame
+    class BitsChunk
+    class Radio
+    class AisTunableRadio
+    class AisReceiver
+    class AisTransmitter
 
-IMPORTANT: The INET Framework is continuously being improved: new parts
-are added, bugs are corrected, and so on. We cannot assert that any protocol
-implemented here will work fully according to the specifications. YOU ARE
-RESPONSIBLE YOURSELF FOR MAKING SURE THAT THE MODELS YOU USE IN YOUR SIMULATIONS
-WORK CORRECTLY, AND YOU'RE GETTING VALID RESULTS.
+    AisVessel *-- AisReporting
+    AisVessel *-- AisMac
+    AisVessel *-- AisRadioPort
+    AisBaseStation *-- AisReporting
+    AisBaseStation *-- AisMac
+    AisBaseStation *-- AisRadioPort
+    AisMac --> AisReporting : requests and delivers reports
+    AisMac *-- AisSlotMap
+    AisMac ..> AisRadioPort : exchanges frames
+    AisReporting ..> IMobility : reads motion
+    AisReporting ..> IGeographicCoordinateSystem : converts coordinates
+    AisReporting ..> AisMessage : creates payload
+    AisMessage <|-- AisClassAPositionReport
+    AisMessage <|-- AisClassBPositionReport
+    BitsChunk <|-- AisVhfFrame
+    AisVhfFrame ..> AisMessage : exposes decoded view
+    AisRadioPort *-- Radio : transmit chain
+    AisRadioPort *-- "2" AisTunableRadio : receive chains
+    Radio <|-- AisTunableRadio
+    Radio *-- AisTransmitter : on transmit chain
+    AisTunableRadio *-- AisReceiver
+```
 
-Contributions are highly welcome. You can make a difference!
+#### Station profiles
 
-See the WHATSNEW file for recent changes, and the doc/whatsnew folder for the
-changes of the version in development.
+Each frequency has 2,250 slots per minute, or about 26.67 ms per slot at
+9,600 bit/s. Vessels spend their first 60 seconds listening. What happens after
+that depends on the station profile.
 
+| Profile | Channel access and reports |
+| --- | --- |
+| `classA` | Enters with Message 3. Regular autonomous position reports use Message 1 and self-organizing TDMA (SOTDMA). Assigned position reports use Message 2. Static and voyage data use Message 5, which takes two consecutive slots on one channel. |
+| `classBSo` | Self-organizes slots for Message 18 position reports and Message 24 static data. Sustained congestion can slow position reporting. |
+| `classBCs` | Sends Messages 18 and 24. It measures energy in a short window within a candidate slot and tries another candidate when the first is busy. It skips the report if all candidates are exhausted. |
+| `shore` | Sends Message 4 for time and position and Message 20 for reserved slots. Configured commands can carry individual assignments (16), channel management (22), and group assignments (23). |
 
-GETTING STARTED
----------------
-You may start by downloading and installing the INET framework. Read the INSTALL
-file for further information.
+[Profile and framing checks](doc/project/evidence/protocol/ais/checks.md)
 
-Then you can gather initial experience by starting some examples or following a
-tutorial or showcase (see the /examples, /showcases or /tutorials folder).
-After that, you can learn the NED language from the OMNeT++ manual & sample
-simulations.
+### From a moving ship to a decoded shore report
 
-After that, you may write your own topologies using the NED language. You may
-assign some of the submodule parameters in NED files. You may leave some of
-them unassigned.
+When a Class A report is due, the vessel MAC chooses a channel and a slot using
+its local observations and the reporting interval it has calculated. At
+transmit time, reporting samples the vessel's current motion. The example
+below follows a regular Message 1 from an eastbound vessel.
 
-Then, you may assign unassigned module parameters in omnetpp.ini of your
-simulation. (You can refer to sample simulations & manual for the content of
-omnetpp.ini)
+```mermaid
+sequenceDiagram
+    participant M as Vessel MAC
+    participant A as Vessel reporting
+    participant R as Vessel transmit chain
+    participant V as Shared VHF medium
+    participant S as Shore radio and MAC
+    participant B as Shore reporting
+    Note over M: Select channel and slot from local state
+    M->>A: Request Message 1 at transmit time
+    A-->>M: Typed report with MMSI, position, speed, and course
+    M->>R: Encoded burst with frequency and power
+    R->>V: Timed scalar transmission
+    V-->>S: Propagated signal for the listening band
+    Note over S: Check reception and frame, then update slot and peer state
+    S->>B: Decoded report with channel and arrival timing
+    Note over B: Emit reportReceived
+```
 
-Finally, you will be ready to run your simulation. As you see, you may use
-the INET framework without writing any C++ code, as long as you use the
-available modules.
+Shore commands take the reverse path. In `ShoreControl`, shore schedules
+Message 16 at 86 s and a regional Message 22 at 130 s. Message 16 addresses a
+specific vessel and changes its reporting schedule. Message 22 provides
+channel settings for an area. For an addressed command, the shore MAC uses the
+target's last-heard channel when known. A broadcast uses its configured
+channel. [Shore command configuration](examples/ais/omnetpp.ini)
 
-To implement new protocols or modify existing ones, you'll need to add your
-code somewhere under the src directory. If you add new files under the 'src/inet'
-directory you will need to regenerate the makefiles (using the 'make makefiles'
-command).
+### Runnable examples and showcases
 
-If you want to use external interfaces in INET, enable the "Emulation" feature
-either in the IDE or using the inet_featuretool then regenerate the INET makefile
-using 'make makefiles'.
+With the OMNeT++ and INET environments loaded, run the launcher from the
+scenario directory. Enable `AisExamples` and `AisShowcases` for their NED
+packages. Both features depend on `Ais` and `VisualizationCanvas`.
+
+| Directory | Configuration | What to watch |
+| --- | --- | --- |
+| `examples/ais` | `MixedFleet` | One Class A, one Class B SO, and one Class B CS vessel. Watch the shore messages during the listening minute, then compare the position reports from the three profiles. |
+| `examples/ais` | `ShoreControl` | Watch Messages 16 and 22 in the packet log. Follow the addressed vessel's assigned reports and the regional channel change. |
+| `examples/ais` | `CongestedHarbor` | Runs `-r 0` and `-r 1` select 2 and 12 Class A ships. Ships sit on both sides of shore. Their receive sensitivity makes the opposite side hard to hear, while both sides can reach shore. |
+| `showcases/ais/vesselmobility` | `OpposingTraffic` | A Class A vessel travels east at 7 m/s and a Class B SO vessel travels west at 5 m/s. They pass on parallel lanes roughly 142 s into the run. |
+| `showcases/ais/vesselmobility` | `HarborManeuver` | One Class A vessel follows a BonnMotion trace. It turns north at 100 s, stops from 200 to 260 s, then resumes eastbound travel. Reports during the stop carry zero speed and unavailable course. |
+
+For example, launch `inet -u Qtenv -c ShoreControl` in `examples/ais`, or
+`inet -u Qtenv -c HarborManeuver` in `showcases/ais/vesselmobility`. Use
+`-u Cmdenv` for batch runs.
+
+[Harbor examples](examples/ais/README.md) ·
+[Mobility showcase](showcases/ais/vesselmobility/doc/index.rst)
+
+### Qtenv captures
+
+**Passing vessels.** `OpposingTraffic` at 144.212 s, just after the vessels
+pass. The trails show their routes and the white arrows show opposite
+velocities. The packet log includes Message 20 from shore and Message 1 from
+the Class A ship.
+
+![Qtenv OpposingTraffic just after the two ships pass](doc/src/users-guide/ais-implementation/qtenv-opposing-traffic.png)
+
+**Inside a VHF burst.** Double-click the ship-to-shore Message 1 at 144.133 s
+in the packet log and expand **encapsulatedPacket → dissected data → decoded
+AIS message**. This report has MMSI 244001001, speed over ground 136 in tenths
+of a knot (13.6 kn), and course over ground 900 in tenths of a degree (90.0°).
+The inspector keeps the 224 encoded frame bits and shows the decoded
+168-bit payload in the same tree.
+
+![Qtenv inspector with encoded AIS bits and the decoded Class A position report](doc/src/users-guide/ais-implementation/qtenv-decoded-report.png)
+
+**Reporting while stopped.** `HarborManeuver` at 229.947 s. The trail shows
+the east-to-north turn and ends at the stopped ship. The packet log shows
+the ship still sending Message 1 to shore, including the burst at 225.893 s.
+
+![Qtenv HarborManeuver with the stopped ship at the end of its trail](doc/src/users-guide/ais-implementation/qtenv-harbor-maneuver.png)
+
+### Measured performance
+
+#### Shore delivery as the fleet grows
+
+The 12-vessel run delivered a smaller share of reports than the 2-vessel run
+in all ten matched seeds. The mean fell by 5.61 percentage points, while the
+absolute number of reports reaching shore increased. The example uses its
+shipped geometry and receiver settings.
+
+| Class A vessels | Runs | Mean delivery | Observed range | Reports decoded at shore per run |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 10 | 99.76% | 97.62–100.00% | 82–84 |
+| 12 | 10 | 94.15% | 91.20–96.41% | 456–483 |
+
+![Paired shore delivery per seed for 2 and 12 vessels](doc/src/users-guide/ais-implementation/harbor-delivery.png)
+
+Each line joins the two fleet sizes for one seed. Each point divides the shore
+`reportsReceived:count` by the sum of vessel MACs'
+`reportsTransmitted:count`. The counters include position and static reports
+over the full 480 s run, with zero vessel transmissions during the first
+60 s. Each run contributes equally to its fleet-size mean. The ranges show
+the observed spread across seeds. [Per-run counts](doc/src/users-guide/ais-implementation/harbor-runs.csv)
+
+#### Reports from moving and stopped vessels
+
+The shore station decoded 24 reports over 240 s in `OpposingTraffic` and 45
+over 360 s in `HarborManeuver`. In `HarborManeuver`, six reports arrived
+while the vessel was stopped. Both traces are seed 1. Each step represents a
+decoded report delivered to `shore.reporting`. The configurations differ in
+fleet composition, movement, and duration.
+
+![Cumulative shore report counts with listen-only and stopped intervals shaded](doc/src/users-guide/ais-implementation/mobility-reports.png)
+
+#### Reproduce the figures
+
+These runs used INET commit `22b73245bb` and OMNeT++ 6.5 release libraries.
+From the INET root, with the OMNeT++ environment loaded and Python able to
+import `matplotlib`, `numpy`, and `pandas`:
+
+```sh
+result_root=$(mktemp -d)
+for run in 0 1; do
+  for seed in 1 2 3 4 5 6 7 8 9 10; do
+    (cd examples/ais &&
+      inet -u Cmdenv -c CongestedHarbor -r "$run" --seed-set="$seed" \
+        --result-dir="$result_root/CongestedHarbor/$seed") || exit 1
+  done
+done
+for config in OpposingTraffic HarborManeuver; do
+  (cd showcases/ais/vesselmobility &&
+    inet -u Cmdenv -c "$config" -r 0 --result-dir="$result_root/$config" \
+      '--**.shore.reporting.reportsReceived.result-recording-modes=+vector(count)') || exit 1
+done
+python3 doc/src/users-guide/ais-implementation/plot-results.py \
+  "$result_root" "$result_root/figures"
+```
+
+The script reads the `.sca` and `.vec` files through `omnetpp.scave.results`.
+It checks the matched seed and fleet selections, and checks each showcase
+vector against its corresponding scalar. [Plot script](doc/src/users-guide/ais-implementation/plot-results.py)
