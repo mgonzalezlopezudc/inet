@@ -340,14 +340,16 @@ static void decodeVhtMcsMap(uint16_t encoded, short *map)
 
 static void writeVhtCapabilitiesElement(MemoryOutputStream& stream, const Ieee80211VhtCapabilitiesElement& capabilities)
 {
-    if (capabilities.supportedChannelWidthSet < 0 || capabilities.supportedChannelWidthSet > 2 ||
+    if (capabilities.maxMpduLengthCode < 0 || capabilities.maxMpduLengthCode > 2 ||
+            capabilities.maxAmpduLengthExponent < 0 || capabilities.maxAmpduLengthExponent > 7 ||
+            capabilities.supportedChannelWidthSet < 0 || capabilities.supportedChannelWidthSet > 2 ||
             capabilities.rxHighestLongGiRateMbps < 0 || capabilities.rxHighestLongGiRateMbps > 8191 ||
             capabilities.txHighestLongGiRateMbps < 0 || capabilities.txHighestLongGiRateMbps > 8191)
         throw cRuntimeError("Invalid VHT Capabilities fields");
     stream.writeByte(VHT_CAPABILITIES_ELEMENT_ID);
     stream.writeByte(12);
-    stream.writeUint32Le((capabilities.supportedChannelWidthSet << 2) |
-            (capabilities.shortGi80 << 5) | (capabilities.shortGi160 << 6));
+    stream.writeUint32Le(capabilities.maxMpduLengthCode | (capabilities.supportedChannelWidthSet << 2) |
+            (capabilities.shortGi80 << 5) | (capabilities.shortGi160 << 6) | (capabilities.maxAmpduLengthExponent << 23));
     stream.writeUint16Le(encodeVhtMcsMap(capabilities.rxMaxMcs));
     stream.writeUint16Le(capabilities.rxHighestLongGiRateMbps);
     stream.writeUint16Le(encodeVhtMcsMap(capabilities.txMaxMcs));
@@ -377,6 +379,8 @@ static void readVhtCapabilitiesElement(MemoryInputStream& stream, int length, co
     }
     Ieee80211VhtCapabilitiesElement capabilities;
     auto information = stream.readUint32Le();
+    capabilities.maxMpduLengthCode = information & 3;
+    capabilities.maxAmpduLengthExponent = (information >> 23) & 7;
     capabilities.supportedChannelWidthSet = (information >> 2) & 3;
     capabilities.shortGi80 = information & (1 << 5);
     capabilities.shortGi160 = information & (1 << 6);
@@ -384,7 +388,7 @@ static void readVhtCapabilitiesElement(MemoryInputStream& stream, int length, co
     capabilities.rxHighestLongGiRateMbps = stream.readUint16Le() & 8191;
     decodeVhtMcsMap(stream.readUint16Le(), capabilities.txMaxMcs);
     capabilities.txHighestLongGiRateMbps = stream.readUint16Le() & 8191;
-    if (capabilities.supportedChannelWidthSet == 3)
+    if (capabilities.supportedChannelWidthSet == 3 || capabilities.maxMpduLengthCode == 3)
         frame->markIncorrect();
     frame->setVhtCapabilities(capabilities);
     frame->setVhtCapabilitiesPresent(true);

@@ -132,6 +132,17 @@ auto fresh = response();
 fresh->setVhtCapabilities(decoded->getVhtCapabilities());
 fresh->setVhtOperation(decoded->getVhtOperation());
 ASSERT(bytes(fresh) == data);
+auto aggregateLimits = data;
+aggregateLimits[11] |= 2;
+aggregateLimits[13] |= 0x80;
+aggregateLimits[14] |= 2;
+auto decodedLimits = decode(aggregateLimits);
+ASSERT(decodeVhtCapabilities(decodedLimits, cap));
+ASSERT(cap.maxMpduLengthCode == 2 && cap.maxAmpduLengthExponent == 5);
+setVhtCapabilities(fresh, cap);
+ASSERT(bytes(fresh) == aggregateLimits);
+aggregateLimits[11] |= 1;
+ASSERT(decode(aggregateLimits)->isIncorrect());
 for (int idOffset : {9, 23}) {
     auto duplicate = data;
     duplicate.insert(duplicate.end(), data.begin() + idOffset, data.begin() + idOffset + data[idOffset + 1] + 2);

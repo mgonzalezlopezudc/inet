@@ -23,11 +23,14 @@ struct INET_API Ieee80211VhtCapabilities
     bool shortGi160 = false;
     int rxHighestLongGiRateMbps = 0;
     int txHighestLongGiRateMbps = 0;
+    int maxMpduLengthCode = 0;
+    int maxAmpduLengthExponent = 0;
     bool operator==(const Ieee80211VhtCapabilities& other) const {
         return rxMaxMcs == other.rxMaxMcs && txMaxMcs == other.txMaxMcs && supported160Mhz == other.supported160Mhz &&
                 shortGi20 == other.shortGi20 && shortGi40 == other.shortGi40 && shortGi80 == other.shortGi80 &&
                 shortGi160 == other.shortGi160 && rxHighestLongGiRateMbps == other.rxHighestLongGiRateMbps &&
-                txHighestLongGiRateMbps == other.txHighestLongGiRateMbps;
+                txHighestLongGiRateMbps == other.txHighestLongGiRateMbps && maxMpduLengthCode == other.maxMpduLengthCode &&
+                maxAmpduLengthExponent == other.maxAmpduLengthExponent;
     }
 };
 

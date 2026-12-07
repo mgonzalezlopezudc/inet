@@ -15,8 +15,12 @@ inline bool decodeVhtCapabilities(const Ptr<const Ieee80211MgmtFrame>& frame, Ie
         return false;
     const auto& element = frame->getVhtCapabilities();
     // 80+80 support is not modeled. Value 2 also supports contiguous 160 MHz.
-    if (element.supportedChannelWidthSet < 0 || element.supportedChannelWidthSet > 2)
+    if (element.supportedChannelWidthSet < 0 || element.supportedChannelWidthSet > 2 ||
+            element.maxMpduLengthCode < 0 || element.maxMpduLengthCode > 2 ||
+            element.maxAmpduLengthExponent < 0 || element.maxAmpduLengthExponent > 7)
         return false;
+    capabilities.maxMpduLengthCode = element.maxMpduLengthCode;
+    capabilities.maxAmpduLengthExponent = element.maxAmpduLengthExponent;
     capabilities.supported160Mhz = element.supportedChannelWidthSet != 0;
     capabilities.shortGi80 = element.shortGi80;
     capabilities.shortGi160 = element.shortGi160;
@@ -71,6 +75,8 @@ inline bool decodeVhtOperation(const Ptr<const Ieee80211MgmtFrame>& frame, Ieee8
 inline void setVhtCapabilities(const Ptr<Ieee80211MgmtFrame>& frame, const Ieee80211VhtCapabilities& capabilities)
 {
     Ieee80211VhtCapabilitiesElement element;
+    element.maxMpduLengthCode = capabilities.maxMpduLengthCode;
+    element.maxAmpduLengthExponent = capabilities.maxAmpduLengthExponent;
     element.supportedChannelWidthSet = capabilities.supported160Mhz ? 1 : 0;
     element.shortGi80 = capabilities.shortGi80;
     element.shortGi160 = capabilities.shortGi160;

@@ -185,6 +185,8 @@ struct Ieee80211HtOperationElement
 // IEEE Std 802.11-2024, 9.4.2.156: modeled VHT Capabilities fields.
 struct Ieee80211VhtCapabilitiesElement
 {
+    short maxMpduLengthCode = 0;
+    short maxAmpduLengthExponent = 0;
     short supportedChannelWidthSet;
     bool shortGi80;
     bool shortGi160;
