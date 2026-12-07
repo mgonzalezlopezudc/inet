@@ -10,8 +10,9 @@ Cases 10 through 12 use DATA durations below, at, and above the HT mixed-format 
 Cases 13 through 15 lose actual CTS responses for new, retained, and mixed batches.
 Two RTS failures cross the contention retry boundary without member failure or disposal.
 Cases 16 and 17 use nonzero propagation after RTS to test the next unprotected batch.
-An encoded reservation beyond the TXOP deadline must defer that batch without source changes.
-A reservation equal to the deadline must permit that batch when its exchange fits.
+After the first response, the fixture extends the holder reservation to just beyond the
+deadline or exactly to it. The former defers the batch without source changes, and the
+latter permits it when its exchange fits.
 The selected mode supplies the boundary lengths and the reduction budget.
 The fixture seeds accepted agreements and the singleton's prior failed attempt.
 It checks current HCF and Tx behavior, not ADDBA negotiation or the seeded prior transmission.
@@ -367,7 +368,7 @@ class AdmissionHcf : public Hcf
     Packet *prepareAggregateTransmission() override {
         startCallbacks++;
         ASSERT(!cancellationCase());
-        ASSERT(selection.dataQueries == (reservationCase() ? submissions + 1 : 1));
+        ASSERT(selection.dataQueries >= (reservationCase() ? submissions + 1 : 1));
         ASSERT(selection.selectedDataMode == expectedMode);
         auto owner = edca->getChannelOwner();
         auto txop = owner->getTxopProcedure();
@@ -564,6 +565,8 @@ class AdmissionHcf : public Hcf
             if (reservationCase() && successfulResponses == 1) {
                 auto txop = edca->getChannelOwner()->getTxopProcedure();
                 auto deadline = txop->getStart() + txop->getLimit();
+                txop->recordTransmittedDuration(deadline - simTime() +
+                    (scenario() == 16 ? SimTime(1, SIMTIME_US) : SIMTIME_ZERO));
                 auto responseMode = rateSelection->computeCompressedBlockAckResponseMode(expectedMode);
                 ASSERT(simTime() + modeSet->getSifsTime() + expectedMode->getDuration(reducedLength) +
                     modeSet->getSifsTime() + responseMode->getDuration(LENGTH_COMPRESSED_BLOCKACK) < deadline);

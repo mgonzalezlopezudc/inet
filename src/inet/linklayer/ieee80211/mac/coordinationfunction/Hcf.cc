@@ -2850,6 +2850,8 @@ Packet *Hcf::prepareAggregateTransmission()
         owner->getInProgressFrames()->adoptPreparedFrame(packet);
     auto txop = owner->getTxopProcedure();
     auto response = modeSet->getSifsTime() + prepared->ackMode->getDuration(LENGTH_COMPRESSED_BLOCKACK);
+    if (txop->getLimit() > 0 && txop->getProtectionMechanism() == TxopProcedure::MULTIPLE_PROTECTION)
+        response += getMultipleProtectionResponseRoundTripTimeBound();
     if (txop->getProtectionMechanism() == TxopProcedure::SINGLE_PROTECTION)
         prepared->duration = encodeDuration(response, true);
     else {
@@ -2860,7 +2862,7 @@ Packet *Hcf::prepareAggregateTransmission()
             isInitialDataException(context, *prepared);
         prepared->duration = overrun ? computeMultipleProtectionDuration(0, 0, 0, ppduDuration, ppduDuration + response, false) :
             computeMultipleProtectionDuration(txop->getLimit(), remaining, reservation, ppduDuration,
-                txop->getLimit() == 0 ? ppduDuration + response : SIMTIME_ZERO, txop->getReservationEnd() != 0);
+                ppduDuration + response, txop->getReservationEnd() != 0);
     }
     for (auto packet : prepared->batch->members) {
         auto data = packet->removeAtFront<Ieee80211DataHeader>();
