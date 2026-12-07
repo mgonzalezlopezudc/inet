@@ -139,8 +139,9 @@ aggregateLimits[14] |= 2;
 auto decodedLimits = decode(aggregateLimits);
 ASSERT(decodeVhtCapabilities(decodedLimits, cap));
 ASSERT(cap.maxMpduLengthCode == 2 && cap.maxAmpduLengthExponent == 5);
-setVhtCapabilities(fresh, cap);
-ASSERT(bytes(fresh) == aggregateLimits);
+auto withLimits = response();
+setVhtCapabilities(withLimits, cap);
+ASSERT(bytes(withLimits) == aggregateLimits);
 aggregateLimits[11] |= 1;
 ASSERT(decode(aggregateLimits)->isIncorrect());
 for (int idOffset : {9, 23}) {

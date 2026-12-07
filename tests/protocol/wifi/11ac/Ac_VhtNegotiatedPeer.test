@@ -1,0 +1,60 @@
+%description:
+Check the VHT elements received in an infrastructure discovery and association exchange.
+
+%file: Ac_VhtNegotiatedPeer.cc
+#include "WifiTestSupport.h"
+
+namespace inet {
+namespace protocoltest {
+
+namespace {
+
+template<typename Body>
+bool hasVhtElements(const PacketEvent& event, bool operation)
+{
+    auto body = managementBody<Body>(event);
+    if (!body || !body->getVhtCapabilitiesPresent() || body->getVhtOperationPresent() != operation)
+        return false;
+    Packet typed("management-body", body);
+    Packet wire("serialized-management-body", typed.peekAllAsBytes());
+    auto decoded = wire.popAtFront<Body>(body->getChunkLength());
+    return decoded && decoded->getVhtCapabilitiesPresent() && decoded->getVhtOperationPresent() == operation &&
+            decoded->getChunkLength() == body->getChunkLength();
+}
+
+} // namespace
+
+Define_ProtocolTest(wifi_11ac_vht_negotiated_peer)
+{
+    using namespace ieee80211;
+    return ProtocolTest("wifi_11ac_vht_negotiated_peer")
+        .once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
+                  .filterPacket("ieee80211mac.type == 4")
+                  .assertEvent([](const MatchContext& c) { return hasVhtElements<Ieee80211ProbeRequestFrame>(c.event, false); })
+                  .describe("received VHT Probe Request").within(2.5))
+        .once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower")
+                  .filterPacket("ieee80211mac.type == 5")
+                  .assertEvent([](const MatchContext& c) { return hasVhtElements<Ieee80211ProbeResponseFrame>(c.event, true); })
+                  .describe("received VHT Probe Response").within(2.5))
+        .once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower")
+                  .filterPacket("ieee80211mac.type == 1")
+                  .assertEvent([](const MatchContext& c) { return hasVhtElements<Ieee80211AssociationResponseFrame>(c.event, true); })
+                  .describe("received VHT Association Response").within(2.5));
+}
+
+} // namespace protocoltest
+} // namespace inet
+
+%inifile: test.ini
+[General]
+*.tester.testName = "wifi_11ac_vht_negotiated_peer"
+**.wlan[*].mib.vhtSupported = true
+**.wlan[*].radio.antenna.numAntennas = 1
+*.sta1.wlan[*].agent.activeScan = true
+*.sta1.wlan[*].agent.channelsToScan = "0"
+**.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
+include ../../ini/_ac.ini
+include ../../ini/_base.ini
+
+%contains: stdout
+PROTOCOLTEST wifi_11ac_vht_negotiated_peer: PASS
