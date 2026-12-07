@@ -155,6 +155,8 @@ module ImplicitProtocolErrorModel extends Ieee80211NistErrorModel {
 **.wlan[*].radio.receiver.energyDetection = -105dBm
 **.wlan[*].radio.receiver.sensitivity = -105dBm
 **.wlan[*].radio.receiver.snirThreshold = 0dB
+cmdenv-express-mode = false
+*.sta2.app[0].cmdenv-log-level = info
 include ../../ini/_n.ini
 include ../../ini/_base.ini
 
