@@ -21,6 +21,7 @@ import inet.common.SimpleModule;
 simple QosRateSelection extends SimpleModule
 {
     parameters:
+        bool vhtSingleMpdu = default(false);
         @class(QosRateSelection);
         string rateControlModule;
         string mibModule = default("^.^.^.mib");
