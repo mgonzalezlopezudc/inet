@@ -18,7 +18,7 @@ class VhtFixtureModes : public Ieee80211ModeSet
     VhtFixtureModes(const IIeee80211Mode *legacy, const IIeee80211Mode *ht,
             const IIeee80211Mode *vht20, const IIeee80211Mode *vht80Mcs7, const IIeee80211Mode *vht80Mcs8) :
         Ieee80211ModeSet("VHT-selector-test", {{true, legacy, true}, {true, ht},
-            {false, vht20}, {true, vht80Mcs7}, {false, vht80Mcs8}}, legacy, PhyType::VHT, true)
+            {false, vht20}, {true, vht80Mcs7}, {false, vht80Mcs8}}, legacy, PhyType::VHT)
     {
     }
 };

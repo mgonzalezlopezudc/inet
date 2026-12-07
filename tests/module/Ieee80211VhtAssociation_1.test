@@ -187,7 +187,7 @@ class VhtAssociationTest : public cSimpleModule
             ASSERT((second->findPeerVhtState(ap->address) == nullptr) == missing);
             if (!missing) {
                 ASSERT(ap->findPeerVhtState(second->address)->advertisedCapabilities.rxMaxMcs[0] == 8);
-                ASSERT(ap->findPeerVhtState(second->address)->advertisedCapabilities.rxMaxMcs[1] == 8);
+                ASSERT(ap->findPeerVhtState(second->address)->advertisedCapabilities.rxMaxMcs[1] == -1);
             }
             sendData("ap", "sta[0]");
             sendData("ap", "sta[1]");
@@ -284,10 +284,11 @@ record-scalar-results = false
 *.sta[1].wlan[*].opMode = ${missing} ? "a" : "ac"
 **.wlan[*].opMode = "ac"
 *.sta[1].wlan[*].mac.hcf.rateSelection.dataFrameBitrate = ${missing} ? 24Mbps : -1bps
+**.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
 **.wlan[*].bitrate = -1bps
 **.wlan[*].radio.bandName = "5 GHz (mapped 20 MHz)"
 **.wlan[*].radio.channelNumber = 0
-**.wlan[*].radio.antenna.numAntennas = 2
+**.wlan[*].radio.antenna.numAntennas = 1
 **.wlan[*].radio.transmitter.power = 100mW
 **.wlan[*].mac.typename = "VhtProbeMac"
 **.mac.qosStation = true
