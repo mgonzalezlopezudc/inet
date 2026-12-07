@@ -53,9 +53,22 @@ void Ieee80211Radio::initialize(int stage)
         fcsMode = parseFcsMode(fcsModeString, true);
     }
     if (stage == INITSTAGE_PHYSICAL_LAYER) {
+        bool bondedChannel = par("bondedChannel");
+        if (bondedChannel) {
+            const_cast<Ieee80211Transmitter *>(check_and_cast<const Ieee80211Transmitter *>(transmitter))->setBondedWidthSupport(true);
+            const_cast<Ieee80211Receiver *>(check_and_cast<const Ieee80211Receiver *>(receiver))->setBondedWidthSupport(true);
+        }
         int channelNumber = par("channelNumber");
-        if (channelNumber != -1)
-            setChannelNumber(channelNumber);
+        if (channelNumber != -1) {
+            if (bondedChannel) {
+                const auto *band = Ieee80211CompliantBands::getBand(par("bandName"));
+                const char *widthString = par("channelWidth");
+                Hz width = !strcmp(widthString, "80MHz") ? MHz(80) : !strcmp(widthString, "40MHz") ? MHz(40) : MHz(20);
+                setChannel(new Ieee80211Channel(band, channelNumber, width));
+            }
+            else
+                setChannelNumber(channelNumber);
+        }
         else {
             // Publish a channel configured directly on the transmitter as well.
             const auto *channel = check_and_cast<const Ieee80211Transmitter *>(transmitter)->getChannel();
@@ -138,7 +151,7 @@ void Ieee80211Radio::setChannel(const Ieee80211Channel *channel)
     Ieee80211Transmitter *ieee80211Transmitter = const_cast<Ieee80211Transmitter *>(check_and_cast<const Ieee80211Transmitter *>(transmitter));
     Ieee80211Receiver *ieee80211Receiver = const_cast<Ieee80211Receiver *>(check_and_cast<const Ieee80211Receiver *>(receiver));
     ieee80211Transmitter->setChannel(channel);
-    ieee80211Receiver->setChannel(new Ieee80211Channel(channel->getBand(), channel->getChannelNumber()));
+    ieee80211Receiver->setChannel(new Ieee80211Channel(channel->getBand(), channel->getChannelNumber(), channel->getOperatingWidth()));
     EV << "Changing radio channel to " << channel->getChannelNumber() << endl;
     abandonAttemptedReceptions();
     Ieee80211RadioChannelChangedDetails details(channel->getBand());
@@ -149,6 +162,12 @@ void Ieee80211Radio::setChannel(const Ieee80211Channel *channel)
 void Ieee80211Radio::setChannelNumber(int newChannelNumber)
 {
     Ieee80211Transmitter *ieee80211Transmitter = const_cast<Ieee80211Transmitter *>(check_and_cast<const Ieee80211Transmitter *>(transmitter));
+    if (par("bondedChannel").boolValue()) {
+        const auto *current = ieee80211Transmitter->getChannel();
+        const auto *band = current ? current->getBand() : Ieee80211CompliantBands::getBand(par("bandName"));
+        setChannel(new Ieee80211Channel(band, newChannelNumber, MHz(20)));
+        return;
+    }
     Ieee80211Receiver *ieee80211Receiver = const_cast<Ieee80211Receiver *>(check_and_cast<const Ieee80211Receiver *>(receiver));
     ieee80211Transmitter->setChannelNumber(newChannelNumber);
     ieee80211Receiver->setChannelNumber(newChannelNumber);
