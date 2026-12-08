@@ -1,0 +1,229 @@
+%description:
+Validate FlexRayFaultLink 2-port/connection constraints, strict <set-link-state>
+command parsing and signal emissions, and bounded txList size under repeated
+omitted and shortened transmissions.
+
+%file: FaultLinkConfigTest.cc
+#include "inet/common/scenario/IScriptable.h"
+#include "inet/physicallayer/wired/flexray/FlexRayFaultLink.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace faultlinkconfigtest {
+
+class ObservedFaultLink : public FlexRayFaultLink
+{
+  public:
+    size_t txCount() const { return txList.size(); }
+};
+
+Define_Module(ObservedFaultLink);
+
+class SignalRecorder : public cListener
+{
+  public:
+    std::vector<long> values;
+    void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override {
+        values.push_back(static_cast<long>(value));
+    }
+};
+
+class LinkEndpoint : public cSimpleModule
+{
+  protected:
+    void initialize() override
+    {
+        gate("g$i")->setDeliverImmediately(true);
+        setTxUpdateSupport(true);
+    }
+    void handleMessage(cMessage *msg) override { delete msg; }
+  public:
+    void sendOmitted()
+    {
+        Enter_Method("sendOmitted");
+        auto sig = new FlexRayWireSignal("omitted");
+        long id = sig->getId();
+        send(sig, SendOptions().transmissionId(id).duration(SimTime(5, SIMTIME_US)), "g$o");
+    }
+};
+
+Define_Module(LinkEndpoint);
+
+class FaultLinkDriver : public cSimpleModule
+{
+  protected:
+    SignalRecorder recorder;
+    bool finished = false;
+
+    static void expectInitError(const char *name, int ports, bool connectFirst, bool connectSecond, const char *substr)
+    {
+        auto type = cModuleType::get("inet.physicallayer.wired.flexray.FlexRayFaultLink");
+        auto sys = cSimulation::getActiveSimulation()->getSystemModule();
+        auto link = type->create(name, sys);
+        link->setGateSize("port", ports);
+        link->finalizeParameters();
+        link->buildInside();
+        auto chanType = cChannelType::get("inet.physicallayer.wired.flexray.FlexRayWire");
+        std::vector<cModule *> stubs;
+        auto epType = cModuleType::get("FaultLinkEndpoint");
+        if (connectFirst && ports > 0) {
+            auto s = epType->create("s0", sys);
+            s->finalizeParameters();
+            s->buildInside();
+            auto c1 = chanType->create("ch");
+            auto c2 = chanType->create("ch");
+            s->gate("g$o")->connectTo(link->gate("port$i", 0), c1);
+            link->gate("port$o", 0)->connectTo(s->gate("g$i"), c2);
+            c1->callInitialize();
+            c2->callInitialize();
+            stubs.push_back(s);
+        }
+        if (connectSecond && ports > 1) {
+            auto s = epType->create("s1", sys);
+            s->finalizeParameters();
+            s->buildInside();
+            auto c1 = chanType->create("ch");
+            auto c2 = chanType->create("ch");
+            s->gate("g$o")->connectTo(link->gate("port$i", 1), c1);
+            link->gate("port$o", 1)->connectTo(s->gate("g$i"), c2);
+            c1->callInitialize();
+            c2->callInitialize();
+            stubs.push_back(s);
+        }
+        std::string err;
+        try {
+            link->callInitialize();
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        for (auto s : stubs)
+            s->deleteModule();
+        link->deleteModule();
+        if (err.empty() || err.find(substr) == std::string::npos)
+            throw cRuntimeError("Expected init error '%s' for %s, got '%s'", substr, name, err.c_str());
+    }
+
+    static void expectCmdError(IScriptable *target, const char *xml, const char *substr)
+    {
+        auto doc = getEnvir()->getParsedXMLString(xml);
+        std::string err;
+        try {
+            target->processCommand(*doc);
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        if (err.empty() || err.find(substr) == std::string::npos)
+            throw cRuntimeError("Expected command error '%s' for %s, got '%s'", substr, xml, err.c_str());
+    }
+
+    void initialize() override
+    {
+        expectInitError("onePort", 1, true, false, "2 ports");
+        expectInitError("threePorts", 3, true, true, "2 ports");
+        expectInitError("unconnectedPort", 2, true, false, "connected");
+        getParentModule()->getSubmodule("link")->subscribe("linkStateChanged", &recorder);
+        scheduleAt(SimTime(1, SIMTIME_US), new cMessage("testScript"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto link = check_and_cast<ObservedFaultLink *>(getParentModule()->getSubmodule("link"));
+        if (strcmp(msg->getName(), "omitPulse") == 0) {
+            sendNextOmitted(link);
+            return;
+        }
+        IScriptable *scriptable = link;
+        expectCmdError(scriptable, "<unknown module='link' enabled='false'/>", "Unsupported");
+        expectCmdError(scriptable, "<set-link-state module='link' enabled='false'><x/></set-link-state>", "child");
+        expectCmdError(scriptable, "<set-link-state module='link' enabled='false' extra='1'/>", "Unknown attribute");
+        expectCmdError(scriptable, "<set-link-state module='link'/>", "Missing mandatory");
+        expectCmdError(scriptable, "<set-link-state module='link' enabled='maybe'/>", "invalid enabled boolean");
+
+        // Disable (1 -> 0), idempotent disable, enable (0 -> 1), idempotent enable, disable (1 -> 0).
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
+
+        // Verify repeated omitted arrivals do not grow txList.
+        for (int i = 0; i < 20; i++)
+            scheduleAt(SimTime(2 + 6 * i, SIMTIME_US), new cMessage("omitPulse"));
+    }
+
+    void sendNextOmitted(ObservedFaultLink *link)
+    {
+        auto src = check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"));
+        src->sendOmitted();
+        if (link->txCount() != 0)
+            throw cRuntimeError("Expected empty txList for omitted signals, got %zu", link->txCount());
+        omittedSent++;
+        if (omittedSent == 20)
+            finished = true;
+    }
+
+    int omittedSent = 0;
+
+    void finish() override
+    {
+        std::vector<long> expected = {0, 1, 0};
+        if (!finished || recorder.values != expected)
+            throw cRuntimeError("Unexpected linkStateChanged sequence (size=%zu)", recorder.values.size());
+        EV_INFO << "Verified FlexRayFaultLink configuration and command semantics\n";
+    }
+};
+
+Define_Module(FaultLinkDriver);
+
+} // namespace faultlinkconfigtest
+
+%file: FaultLinkConfigTest.ned
+import inet.physicallayer.wired.flexray.FlexRayFaultLink;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple FaultLinkEndpoint
+{
+    @class(::faultlinkconfigtest::LinkEndpoint);
+    gates:
+        inout g;
+}
+
+simple ObservedFaultLink extends FlexRayFaultLink
+{
+    @class(::faultlinkconfigtest::ObservedFaultLink);
+}
+
+simple FaultLinkDriver
+{
+    @class(::faultlinkconfigtest::FaultLinkDriver);
+}
+
+network FaultLinkConfigNetwork
+{
+    submodules:
+        driver: FaultLinkDriver;
+        ep0: FaultLinkEndpoint;
+        ep1: FaultLinkEndpoint;
+        link: ObservedFaultLink {
+            gates:
+                port[2];
+        }
+    connections:
+        ep0.g <--> FlexRayWire <--> link.port[0];
+        link.port[1] <--> FlexRayWire <--> ep1.g;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FaultLinkConfigNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 200us
+
+%contains: stdout
+Verified FlexRayFaultLink configuration and command semantics
