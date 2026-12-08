@@ -157,10 +157,13 @@ void Ieee80211Radio::setChannel(const Ieee80211Channel *channel)
 {
     ASSERT(channel != nullptr);
     ASSERT(channel->getBand() != nullptr);
+    std::unique_ptr<const Ieee80211Channel> ownedChannel(channel);
+    channel->getCenterFrequencyForBandwidth(channel->getOperatingWidth(), channel->getOperatingWidth());
+    auto receiverChannel = std::make_unique<Ieee80211Channel>(channel->getBand(), channel->getChannelNumber(), channel->getOperatingWidth());
     Ieee80211Transmitter *ieee80211Transmitter = const_cast<Ieee80211Transmitter *>(check_and_cast<const Ieee80211Transmitter *>(transmitter));
     Ieee80211Receiver *ieee80211Receiver = const_cast<Ieee80211Receiver *>(check_and_cast<const Ieee80211Receiver *>(receiver));
-    ieee80211Transmitter->setChannel(channel);
-    ieee80211Receiver->setChannel(new Ieee80211Channel(channel->getBand(), channel->getChannelNumber(), channel->getOperatingWidth()));
+    ieee80211Transmitter->setChannel(ownedChannel.release());
+    ieee80211Receiver->setChannel(receiverChannel.release());
     EV << "Changing radio channel to " << channel->getChannelNumber() << endl;
     abandonAttemptedReceptions();
     Ieee80211RadioChannelChangedDetails details(channel->getBand(),
