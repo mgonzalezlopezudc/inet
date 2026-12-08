@@ -506,8 +506,6 @@ void Ieee80211Radio::encapsulate(Packet *packet) const
             vhtHeader->setShortGiDisambiguation(vhtHeader->getShortGi() &&
                     dataMode->getNumberOfDataSymbols(packet->getDataLength()) % 10 == 9);
         }
-        else
-            vhtHeader->setChunkLength(b(50)); // Preserve the unframed ac model's simulated header length.
     }
     if (auto ofdmHeader = dynamicPtrCast<Ieee80211OfdmPhyHeader>(phyHeader)) {
         auto ofdmMode = check_and_cast<const Ieee80211OfdmMode *>(mode);
