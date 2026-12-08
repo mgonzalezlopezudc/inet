@@ -8,10 +8,12 @@ Transmit HT40 and VHT20/40/80 to a radio tuned to a primary-aligned 80 MHz block
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "inet/common/Simsignals.h"
+#include "inet/common/math/Functions.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211ModeSet.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
@@ -23,6 +25,8 @@ using namespace inet::protocoltest;
 class BondedReceptionDriver : public cSimpleModule, public cListener
 {
   protected:
+    static constexpr double duplicatePowerWatts = 0.1;
+
     const IIeee80211Mode *selected = nullptr;
     bool sent = false;
     virtual void initialize() override {
@@ -58,8 +62,10 @@ class BondedReceptionDriver : public cSimpleModule, public cListener
             ASSERT(selected);
             auto packet = new Packet("bonded", makeShared<BytesChunk>(std::vector<uint8_t>(100, 0)));
             packet->addTag<Ieee80211ModeReq>()->setMode(selected);
-            if (scenario == 7 || scenario == 8)
+            if (scenario == 7 || scenario == 8) {
                 packet->addTag<SignalBandReq>()->setBandwidth(scenario == 7 ? MHz(40) : MHz(80));
+                packet->addTag<SignalPowerReq>()->setPower(W(duplicatePowerWatts));
+            }
             packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
             send(packet, "out");
         }
@@ -81,6 +87,26 @@ class BondedReceptionDriver : public cSimpleModule, public cListener
         ASSERT(analog->getCenterFrequency() == expected);
         Hz expectedWidth = scenario == 7 ? Hz(MHz(40)) : scenario == 8 ? Hz(MHz(80)) : selected->getDataMode()->getBandwidth();
         ASSERT(analog->getBandwidth() == expectedWidth);
+        if (scenario == 7 || scenario == 8) {
+            using namespace inet::math;
+            auto spectrum = check_and_cast<const DimensionalSignalAnalogModel *>(analog)->getPower();
+            int copies = scenario == 7 ? 2 : 4;
+            auto low = (scenario == 7 ? MHz(5190) : MHz(5210)) - expectedWidth / 2;
+            W totalPower(0);
+            for (int copy = 0; copy < copies; copy++) {
+                Hz bandLow = low + MHz(20 * copy);
+                Hz bandHigh = bandLow + MHz(20);
+                Interval<simsec, Hz> region({simsec(transmission->getStartTime()), bandLow},
+                        {simsec(transmission->getEndTime()), bandHigh}, 0b11, 0b10, 0b00);
+                W power = spectrum->getMean(region) * (bandHigh - bandLow);
+                if (std::abs(power.get() - duplicatePowerWatts / copies) > 1e-10)
+                    throw cRuntimeError("Duplicate copy %d/%d has %.12g W instead of %.12g W", copy + 1, copies,
+                            power.get(), duplicatePowerWatts / copies);
+                totalPower += power;
+            }
+            if (std::abs(totalPower.get() - duplicatePowerWatts) > 1e-10)
+                throw cRuntimeError("Duplicate copies have %.12g W total instead of %.12g W", totalPower.get(), duplicatePowerWatts);
+        }
         sent = true;
     }
 };
