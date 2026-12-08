@@ -1,8 +1,9 @@
 %description:
 Exercise production contention and wide-DATA admission during interference on each
-secondary group and on the primary channel. Check delivery after the pulse clears.
+secondary group and on the primary channel. Check delivery after the pulse clears,
+including an ongoing primary reception below the fixed preamble-detection threshold.
 
-%extraargs: -r 0..6
+%extraargs: -r 0..7
 %postrun-command: python3 check-runs.py
 
 %file: WifiBondedChannelAccess.cc
@@ -22,7 +23,7 @@ class AccessPulse : public cSimpleModule
 {
   public:
     static int scenario() { return cSimulation::getActiveSimulation()->getSystemModule()->par("scenario"); }
-    static bool boundary() { return scenario() >= 5; }
+    static bool boundary() { return scenario() == 5 || scenario() == 6; }
     static int length() { return boundary() ? 100 : 2700; }
     static simtime_t start() {
         return boundary() ? SimTime(999848996664, SIMTIME_PS) + (scenario() == 6 ? SimTime::fromRaw(1) : SIMTIME_ZERO) :
@@ -39,8 +40,9 @@ class AccessPulse : public cSimpleModule
         delete timer;
         auto header = makeShared<Ieee80211DataHeader>();
         header->setType(ST_DATA);
+        header->setDurationField(SIMTIME_ZERO);
         auto trailer = makeShared<Ieee80211MacTrailer>();
-        trailer->setFcsMode(FCS_DECLARED_INCORRECT);
+        trailer->setFcsMode(scenario() == 7 ? FCS_DECLARED_CORRECT : FCS_DECLARED_INCORRECT);
         auto payload = makeShared<ByteCountChunk>(B(length()) - header->getChunkLength() - trailer->getChunkLength(), 0);
         auto packet = new Packet("interference", payload);
         packet->insertAtFront(header);
@@ -105,9 +107,15 @@ Define_ProtocolTest(wifi_bonded_channel_access)
     auto root = cSimulation::getActiveSimulation()->getSystemModule();
     auto hcf = check_and_cast<ObservedAccessHcf *>(root->getModuleByPath("sta1.wlan[0].mac.hcf"));
     int scenario = root->par("scenario");
-    bool primary = scenario == 3;
+    bool primary = scenario == 3 || scenario == 7;
     Hz width = scenario == 4 ? MHz(40) : MHz(80);
-    return ProtocolTest("wifi_bonded_channel_access")
+    auto test = ProtocolTest("wifi_bonded_channel_access");
+    if (scenario == 7)
+        test.once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower")
+                .filterEvent([](const MatchContext& c) {
+                    return c.event.packet->isName("interference") && c.event.time == AccessPulse::senderEnd();
+                }).describe("successful reception of the weak primary frame").within(1.1));
+    return test
         .meanwhile(never(on("sta1.wlan[0].mac").signal("packetSentToLower")
                 .filterEvent([](const MatchContext& c) {
                     return c.event.time >= AccessPulse::start() && c.event.time < AccessPulse::end() &&
@@ -172,7 +180,7 @@ network VhtChannelAccessNetwork extends WifiInfraNetwork
 %inifile: test.ini
 [General]
 network = VhtChannelAccessNetwork
-*.scenario = ${scenario=0..6}
+*.scenario = ${scenario=0..7}
 *.tester.testName = "wifi_bonded_channel_access"
 *.interferer.mobility.initFromDisplayString = false
 *.interferer.mobility.initialX = 201m
@@ -182,9 +190,9 @@ network = VhtChannelAccessNetwork
 *.interferer.radio.initialRadioMode = "transmitter"
 *.interferer.radio.opMode = "a"
 *.interferer.radio.bandName = "5 GHz (mapped 20 MHz)"
-*.interferer.radio.channelNumber = ${scenario} == 3 ? 0 : ${scenario} == 0 || ${scenario} >= 4 ? 1 : ${scenario}
+*.interferer.radio.channelNumber = ${scenario} == 3 || ${scenario} == 7 ? 0 : ${scenario} == 0 || ${scenario} >= 4 ? 1 : ${scenario}
 *.interferer.radio.transmitter.bitrate = -1bps
-*.interferer.radio.transmitter.power = 1mW
+*.interferer.radio.transmitter.power = ${scenario} == 7 ? 0.2uW : 1mW
 *.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
 *.radioMedium.backgroundNoise.powerSpectralDensity = -130dBmWpMHz
 *.radioMedium.backgroundNoise.power = nan dBm
@@ -209,10 +217,10 @@ network = VhtChannelAccessNetwork
 **.mac.hcf.rateSelection.dataFrameNumSpatialStreams = 1
 *.sta1.wlan[*].mac.hcf.typename = "ObservedAccessHcf"
 *.sta1.wlan[*].mac.hcf.measuredWidth = ${scenario} == 4 ? 40 : 80
-*.sta1.wlan[*].mac.hcf.primaryInterference = ${scenario} == 3
+*.sta1.wlan[*].mac.hcf.primaryInterference = ${scenario} == 3 || ${scenario} == 7
 *.sta1.wlan[*].mac.hcf.edca.edcaf[*].cwMin = 0
 *.sta1.wlan[*].mac.hcf.edca.edcaf[*].cwMax = 0
-*.sta1.wlan[*].mac.hcf.edca.edcaf[*].contention.backoffOptimization = ${scenario} < 5
+*.sta1.wlan[*].mac.hcf.edca.edcaf[*].contention.backoffOptimization = ${scenario} != 5 && ${scenario} != 6
 **.wlan[*].mac.hcf.rtsPolicy.rtsThreshold = 10000B
 *.sta1.app[0].stopTime = 1.001s
 include ../../ini/_ac.ini
@@ -225,4 +233,4 @@ PROTOCOLTEST wifi_bonded_channel_access: PASS
 from pathlib import Path
 
 text = Path("test.out").read_text()
-assert text.count("PROTOCOLTEST wifi_bonded_channel_access: PASS") == 7, text
+assert text.count("PROTOCOLTEST wifi_bonded_channel_access: PASS") == 8, text

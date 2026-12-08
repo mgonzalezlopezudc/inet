@@ -10,6 +10,8 @@
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211RadioChannelChangedDetails.h"
 
+#include <algorithm>
+
 #include "inet/common/packet/chunk/BitCountChunk.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
@@ -112,6 +114,7 @@ void Ieee80211Radio::updateGroupedCca(bool reset)
         Hz widths[] = {MHz(20), MHz(20), MHz(40)};
         double energy[] = {0, 0, 0};
         bool recognized[] = {false, false, false};
+        bool receivingOnPrimary = false;
         if (medium && antenna && medium->getBackgroundNoise()) {
             auto position = antenna->getMobility()->getCurrentPosition();
             std::unique_ptr<const IListening> listening(receiver->createListening(this, simTime(),
@@ -162,6 +165,10 @@ void Ieee80211Radio::updateGroupedCca(bool reset)
                 auto high = std::min(centers[group] + widths[group] / 2, analog->getCenterFrequency() + analog->getBandwidth() / 2);
                 if (low >= high)
                     continue;
+                // A receiver can acquire a primary signal below the CCA recognition threshold.
+                if (group == 0 && timer->isScheduled() &&
+                    std::find(attemptedReceptionTimers.begin(), attemptedReceptionTimers.end(), timer) != attemptedReceptionTimers.end())
+                    receivingOnPrimary = true;
                 using namespace inet::math;
                 Interval<simsec, Hz> region({simsec(simTime()), low}, {simsec(simTime()), high}, 0b11, 0b10, 0b10);
                 W power = analog->getPower()->getMean(region) * (high - low);
@@ -182,7 +189,7 @@ void Ieee80211Radio::updateGroupedCca(bool reset)
                     recognized[group] = true; // primary -82 dBm, secondary -72 dBm
             }
         }
-        primaryBusy = energy[0] >= 6.30957344480193e-10 || recognized[0]; // -62 dBm
+        primaryBusy = receivingOnPrimary || energy[0] >= 6.30957344480193e-10 || recognized[0]; // -62 dBm
         secondary20Busy = channel->getOperatingWidth() < MHz(40) || energy[1] >= 6.30957344480193e-10 || recognized[1];
         secondary40Busy = channel->getOperatingWidth() < MHz(80) || energy[2] >= 1.25892541179417e-9 || recognized[2]; // -59 dBm
     }

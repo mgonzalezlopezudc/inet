@@ -8,4 +8,6 @@ Two more runs use a short pulse to put the end of secondary activity exactly one
 
 The paired module fixture `Ieee80211BondedTxopWidth_1.test` checks positive-limit continuations with two queued frames. It records the granted TXOP and reservation for a same-width SIFS continuation and a primary-20 DATA exchange followed by a wider candidate that waits for a new grant. `Ieee80211BondedCca_1.test` separately covers grouped signal and energy detection thresholds and idle-history transitions.
 
-The secondary access rule follows IEEE Std 802.11-2024, 10.23.2.5. The fixture uses one deterministic seed and its post-run check requires all seven protocol verdicts to pass.
+The weak-primary run sends a 6 Mb/s OFDM frame received at approximately −83.72 dBm. The signal is above receiver sensitivity and below the fixed primary preamble-detection threshold. Before the fix, the station started a local transmission and aborted that reception. The run now requires the station MAC to receive the frame before it submits the queued VHT80 DATA.
+
+The secondary access rule follows IEEE Std 802.11-2024, 10.23.2.5. The fixture uses one deterministic seed and its post-run check requires all eight protocol verdicts to pass.
