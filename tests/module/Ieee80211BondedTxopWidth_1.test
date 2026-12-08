@@ -1,10 +1,12 @@
 %description:
 Queued same-width DATA can continue in a TXOP; a wider next DATA waits for a new grant.
 
-%extraargs: -r 0..1
+%extraargs: -r 0..2
 
 %file: BondedTxopWidth.cc
 #include "inet/common/packet/chunk/ByteCountChunk.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/common/ProtocolTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Mac.h"
 #include "inet/linklayer/ieee80211/mac/coordinationfunction/Hcf.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
@@ -48,6 +50,8 @@ class WidthHcf : public Hcf {
     std::vector<simtime_t> grants;
     std::vector<simtime_t> reservations;
     std::vector<Hz> widths;
+    std::vector<simtime_t> refusals;
+    int delivered = 0;
     void configure(const MacAddress& peer, bool wide) { Enter_Method("configure"); selector = std::make_unique<WidthSelector>(rateSelection, peer, wide); rateSelection = selector.get(); }
     void enqueue(const MacAddress& peer) {
         Enter_Method("enqueue");
@@ -69,8 +73,26 @@ class WidthHcf : public Hcf {
         }
         return result;
     }
+    void channelGranted(IChannelAccess *access) override {
+        auto edcaf = check_and_cast<Edcaf *>(access);
+        auto frames = edcaf->getInProgressFrames();
+        auto candidate = frames->peekFrameToTransmit();
+        bool blocked = candidate && rx->requiresSecondaryChannelCheck() &&
+                !rx->secondaryChannelsIdle(MHz(80), modeSet->getSifsTime() + modeSet->getSlotTime());
+        auto before = candidate ? dynamicPtrCast<const Ieee80211DataHeader>(candidate->peekAtFront<Ieee80211MacHeader>()) : nullptr;
+        bool unnumbered = before && !before->getSequenceNumber().isSpecified();
+        int cw = edcaf->getCw();
+        Hcf::channelGranted(access);
+        if (blocked) {
+            ASSERT(frames->peekFrameToTransmit() == candidate && unnumbered);
+            auto after = candidate->peekAtFront<Ieee80211DataHeader>();
+            ASSERT(!after->getSequenceNumber().isSpecified() && !after->getRetry() && edcaf->getCw() == cw);
+            refusals.push_back(simTime());
+        }
+    }
   protected:
     void sendUp(const std::vector<Packet *>& frames) override {
+        delivered += frames.size();
         for (auto frame : frames) { take(frame); delete frame; }
     }
 };
@@ -80,17 +102,46 @@ class WidthTest : public cSimpleModule {
   public: WidthTest() : cSimpleModule(65536) {}
   protected:
     void activity() override {
-        wait(SimTime(1, SIMTIME_MS));
+        wait(SimTime(900, SIMTIME_US));
+        int scenario = par("scenario");
         for (auto path : {"^.sender.wlan[0].radio", "^.receiver.wlan[0].radio", "^.other.wlan[0].radio"})
             check_and_cast<Ieee80211Radio *>(getModuleByPath(path))->setModeSet(Ieee80211ModeSet::getNegotiatedVhtModeSet());
+        if (scenario == 2) {
+            auto modes = Ieee80211ModeSet::getNegotiatedVhtModeSet();
+            auto radio = check_and_cast<Ieee80211Radio *>(getModuleByPath("^.interferer.radio"));
+            radio->setModeSet(modes);
+            const IIeee80211Mode *mode = nullptr;
+            for (int i = 0; i < modes->getNumModes(); i++) {
+                auto m = modes->getMode(i);
+                if (m->getVhtMcsIndex() == 0 && !m->isVhtShortGuardInterval() &&
+                        m->getDataMode()->getBandwidth() == MHz(20) && m->getDataMode()->getNumberOfSpatialStreams() == 1) { mode = m; break; }
+            }
+            ASSERT(mode);
+            auto packet = new Packet("interference", makeShared<BytesChunk>(std::vector<uint8_t>(1000, 0)));
+            packet->addTag<Ieee80211ModeReq>()->setMode(mode);
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
+            send(packet, "out");
+        }
+        wait(SimTime(100, SIMTIME_US));
         auto sender = check_and_cast<WidthHcf *>(getModuleByPath("^.sender.wlan[0].mac.hcf"));
-        sender->configure(MacAddress("02:00:00:00:00:03"), par("wide"));
+        sender->configure(MacAddress(scenario == 2 ? "02:00:00:00:00:02" : "02:00:00:00:00:03"), scenario != 0);
         sender->enqueue(MacAddress("02:00:00:00:00:02"));
-        sender->enqueue(MacAddress("02:00:00:00:00:03"));
+        if (scenario != 2)
+            sender->enqueue(MacAddress("02:00:00:00:00:03"));
         wait(SimTime(5, SIMTIME_MS));
-        ASSERT(sender->grants.size() >= 2);
+        ASSERT(sender->grants.size() >= (scenario == 2 ? 1 : 2));
+        if (scenario == 2) {
+            auto receiver = check_and_cast<WidthHcf *>(getModuleByPath("^.receiver.wlan[0].mac.hcf"));
+            ASSERT(sender->widths[0] == MHz(80) && sender->refusals.size() >= 2);
+            for (size_t i = 1; i < sender->refusals.size(); i++)
+                ASSERT(sender->refusals[i] > sender->refusals[i - 1]);
+            ASSERT(sender->grants[0] > sender->refusals.back());
+            ASSERT(receiver->delivered == 1);
+            std::cout << "bonded secondary deferral passed\n";
+            return;
+        }
         ASSERT(sender->widths[0] == MHz(20));
-        if (par("wide").boolValue()) {
+        if (scenario == 1) {
             ASSERT(sender->widths[1] == MHz(80));
             ASSERT(sender->grants[1] > sender->grants[0]);
             // Only the first DATA/ACK is reserved; the wider successor waits for a new TXOP.
@@ -101,7 +152,7 @@ class WidthTest : public cSimpleModule {
             ASSERT(sender->grants[1] == sender->grants[0]);
             ASSERT(sender->reservations[0] == SimTime(344, SIMTIME_US));
         }
-        std::cout << "bonded TXOP width " << par("wide").boolValue() << " passed\n";
+        std::cout << "bonded TXOP width " << scenario << " passed\n";
     }
 };
 Define_Module(WidthTest);
@@ -111,10 +162,19 @@ Define_Module(WidthTest);
 import inet.linklayer.ieee80211.mac.coordinationfunction.Hcf;
 import inet.node.inet.WirelessHost;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadioMedium;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadio;
+import inet.mobility.static.StationaryMobility;
 module WidthHcf extends Hcf { @class(::inet::ieee80211::WidthHcf); }
-simple WidthTest { parameters: @class(::inet::ieee80211::WidthTest); bool wide; }
+simple WidthTest { parameters: @class(::inet::ieee80211::WidthTest); int scenario; gates: output out; }
+module Interferer {
+    parameters: @networkNode;
+    gates: input in; input radioIn @directIn;
+    submodules: mobility: StationaryMobility; radio: Ieee80211DimensionalRadio;
+    connections allowunconnected: in --> radio.upperLayerIn; radioIn --> radio.radioIn;
+}
 network Test {
-    submodules: radioMedium: Ieee80211DimensionalRadioMedium; sender: WirelessHost; receiver: WirelessHost; other: WirelessHost; test: WidthTest;
+    submodules: radioMedium: Ieee80211DimensionalRadioMedium; sender: WirelessHost; receiver: WirelessHost; other: WirelessHost; interferer: Interferer; test: WidthTest;
+    connections allowunconnected: test.out --> interferer.in;
 }
 
 %inifile: omnetpp.ini
@@ -122,7 +182,7 @@ network Test {
 network = Test
 sim-time-limit = 10ms
 cmdenv-express-mode = true
-*.test.wide = ${wide=false,true}
+*.test.scenario = ${scenario=0..2}
 **.wlan[*].agent.typename = ""
 **.wlan[*].mgmt.typename = "Ieee80211MgmtAdhoc"
 **.wlan[*].opMode = "ac"
@@ -157,6 +217,17 @@ cmdenv-express-mode = true
 *.sender.mobility.initialX = 0m
 *.receiver.mobility.initialX = 1m
 *.other.mobility.initialX = 2m
+*.interferer.mobility.initialX = 1m
+*.interferer.radio.initialRadioMode = "transmitter"
+*.interferer.radio.channelNumber = 1
+*.interferer.radio.channelWidth = "20MHz"
+*.interferer.radio.bondedChannel = true
+*.interferer.radio.opMode = "ac"
+*.interferer.radio.bandName = "5 GHz (mapped 20 MHz)"
+*.interferer.radio.bandwidth = 80MHz
+*.interferer.radio.receiver.bandwidth = 80MHz
+*.interferer.radio.transmitter.bitrate = -1bps
+*.interferer.radio.antenna.mobilityModule = "^.^.mobility"
 *.radioMedium.backgroundNoise.power = -110dBm
 
 %contains: stdout
@@ -164,3 +235,6 @@ bonded TXOP width 0 passed
 
 %contains: stdout
 bonded TXOP width 1 passed
+
+%contains: stdout
+bonded secondary deferral passed
