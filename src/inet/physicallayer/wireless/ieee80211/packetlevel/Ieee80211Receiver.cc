@@ -9,6 +9,7 @@
 #include "inet/common/math/Functions.h"
 
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211HtMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211VhtMode.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211HtSignalField.h"
@@ -265,11 +266,16 @@ const IReceptionResult *Ieee80211Receiver::computeReceptionResult(const IListeni
     }
     packet->addTagIfAbsent<Ieee80211ModeInd>()->setMode(transmission->getMode());
     packet->addTagIfAbsent<Ieee80211ChannelInd>()->setChannel(transmission->getChannel());
+    auto signal = dynamic_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
+    if (bondedWidthSupport && signal) {
+        auto band = packet->addTagIfAbsent<SignalBandInd>();
+        band->setCenterFrequency(signal->getCenterFrequency());
+        band->setBandwidth(signal->getBandwidth());
+    }
     if (transmission->usesStaticBandwidthSignaling()) {
         const auto *radio = dynamic_cast<const Ieee80211Radio *>(reception->getReceiverRadio());
-        auto signal = check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
         auto bandwidth = packet->addTagIfAbsent<Ieee80211BandwidthSignalingInd>();
-        bandwidth->setBandwidth(signal->getBandwidth());
+        bandwidth->setBandwidth(check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel())->getBandwidth());
         bandwidth->setSecondaryIdleBeforeReception(radio && radio->wasSecondaryIdleBeforeReception(transmission));
     }
     return receptionResult;
