@@ -30,11 +30,12 @@ class INET_API FlexRayClockCorrection
     std::map<int, std::array<CycleSamples, 2>> measurements;
     int capacity = 0;
     int localId = 0;
+    bool localIncluded = false;
 
     static Term bounded(int value, int limit);
 
   public:
-    void beginPair(int capacity, int localId);
+    void beginCycle(int capacity, int configuredLocalId, int cycleCount, bool includeLocal, std::array<bool, 2> channels);
     bool measure(int id, int channel, int cycle, int deviation);
     Term getOffset(int cycle, int limit) const;
     Term getRate(int previousRate, int damping, int limit) const;

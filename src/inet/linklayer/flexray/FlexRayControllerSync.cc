@@ -43,10 +43,11 @@ void FlexRayController::setState(State next)
 
 void FlexRayController::beginCycleMeasurements()
 {
-    if (synchronize && cycleCount % 2 == 0) {
-        int localSyncId = sendingStartupFrames() || state == NORMAL_ACTIVE || state == NORMAL_PASSIVE ? node->keySlotId : 0;
-        correction.beginPair(cycle->syncFrameIdCountMax, localSyncId);
-        startupIdentities.clear();
+    if (synchronize) {
+        bool includeLocal = node->keySlotId != 0 && (sendingStartupFrames() || state == NORMAL_ACTIVE);
+        correction.beginCycle(cycle->syncFrameIdCountMax, node->keySlotId, cycleCount, includeLocal, node->channels);
+        if (cycleCount % 2 == 0)
+            startupIdentities.clear();
     }
 }
 

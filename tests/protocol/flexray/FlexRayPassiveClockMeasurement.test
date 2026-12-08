@@ -1,0 +1,114 @@
+%description:
+Verify PS10 Figure 8-13/8-17/8-18 per-cycle local sync measurement initialization across
+passive midpoint, active control, missing remote, and active-even/passive-odd transitions.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_passive_clock_measurement")
+        // Start synchronized epochs on all four target controllers at 10 us, cycle 0.
+        .act(FlexRayTestSupport::epoch("passivePair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("activePair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("missingPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("evenOddPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+
+        // Arm concurrent observers from t=0 before chronological injections.
+        .meanwhile(exactlyTimes(1, on("activePair.node[1].flexray.controller").signal("syncMeasured").within(0.001)
+            .assertValue(4)))
+        .meanwhile(exactlyTimes(1, on("activePair.node[1].flexray.controller").signal("offsetCorrection").within(0.006)
+            .assertValue(2)))
+        .meanwhile(exactlyTimes(1, on("passivePair.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("passivePair.node[1].flexray.controller").signal("syncMeasured").within(0.011)
+            .assertValue(4)))
+        .meanwhile(exactlyTimes(1, on("missingPair.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(3, on("missingPair.node[1].flexray.controller").signal("offsetCorrectionStatus").filterValue(1).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("evenOddPair.node[1].flexray.controller").signal("offsetCorrectionStatus").filterValue(2).within(0.006)))
+        .meanwhile(exactlyTimes(1, on("evenOddPair.node[1].flexray.controller").signal("offsetCorrection").filterValue(3).within(0.006)))
+        .meanwhile(exactlyTimes(1, on("evenOddPair.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.006)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("evenOddPair.node[1].flexray.controller").signal("offsetCorrection").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(9, SIMTIME_MS); })))
+        .meanwhile(exactlyTimes(1, on("evenOddPair.node[1].flexray.controller").signal("rateCorrection").within(0.011)
+            .assertValue(-4)))
+
+        // Chronological scripted injections:
+        // 1. Active control: send in cycle 0 at 49.100 us -> deviation +4, offset +2.
+        .act(action().at(49.100e-6).run<FlexRayPhy>("activePair.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true);
+        }))
+        // 4a. Active-even / passive-odd: even +8 -> clipped +3 (EXCEEDS_BOUNDS), passive at 5.010 ms.
+        .act(action().at(49.200e-6).run<FlexRayPhy>("evenOddPair.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true);
+        }))
+        // 4b. Active-even / passive-odd: odd +2 at 5049.050 us -> odd offset +2, rate -4 (remote diff -6, damping 2).
+        .act(action().at(5049.050e-6).run<FlexRayPhy>("evenOddPair.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, true, true);
+        }))
+        // 2. Passive midpoint: send cycle 2 at 10049.100 us -> +4 residual, +4 offset at end of cycle 2.
+        .act(action().at(10049.100e-6).run<FlexRayPhy>("passivePair.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 2, 0, true, true, true);
+        }))
+        .once(on("passivePair.node[1].flexray.controller").signal("offsetCorrection").filterValue(4).within(0.006)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(14, SIMTIME_MS); }))
+        .act(action().at(0.016).run<FlexRayController>("missingPair.node[1].flexray.controller", [](FlexRayController&) {}));
+}
+
+%activity:
+EV << "flexray_passive_clock_measurement compiled\n";
+
+%file: test.ned
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+module PassiveClockPair
+{
+    parameters:
+        double delayA @unit(s) = default(125ns);
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = false;
+        }
+        tapA[2]: WireJunction;
+    connections allowunconnected:
+        for i = 0..1 {
+            node[i].channelA <--> FlexRayWire <--> tapA[i].port++;
+        }
+        tapA[0].port++ <--> FlexRayWire { delay = parent.delayA; } <--> tapA[1].port++;
+}
+
+network FlexRayPassiveClockMeasurementNetwork
+{
+    submodules:
+        passivePair: PassiveClockPair;
+        activePair: PassiveClockPair;
+        missingPair: PassiveClockPair;
+        evenOddPair: PassiveClockPair;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FlexRayPassiveClockMeasurementNetwork
+simtime-resolution = fs
+sim-time-limit = 20ms
+seed-set = 0
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.passivePair.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='1' pDelayCompensationA='5' pAllowHaltDueToClock='false'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node></cluster>")
+*.activePair.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='1' pDelayCompensationA='5' pAllowHaltDueToClock='false'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node></cluster>")
+*.missingPair.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='1' pDelayCompensationA='5' pAllowHaltDueToClock='false'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node></cluster>")
+*.evenOddPair.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='1' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_passive_clock_measurement: PASS
