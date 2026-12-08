@@ -491,21 +491,23 @@ void Ieee80211Radio::encapsulate(Packet *packet) const
         htHeader->setCrc(computeIeee80211HtSignalCrc(*htHeader));
     }
     if (auto vhtHeader = dynamicPtrCast<Ieee80211VhtPhyHeader>(phyHeader)) {
-        auto vhtMode = check_and_cast<const Ieee80211VhtMode *>(mode);
-        auto dataMode = vhtMode->getDataMode();
-        auto width = dataMode->getBandwidth();
-        if (width != MHz(20) && width != MHz(40) && width != MHz(80) && width != MHz(160))
-            throw cRuntimeError("Unsupported VHT SIG-A bandwidth");
-        vhtHeader->setChannelWidth(width == MHz(20) ? 0 : width == MHz(40) ? 1 : width == MHz(80) ? 2 : 3);
-        vhtHeader->setNumSpaceTimeStreams(dataMode->getNumberOfSpatialStreams());
-        vhtHeader->setMcs(vhtMode->getVhtMcsIndex());
         if (auto psdu = packet->findTag<Ieee80211VhtPsduReq>()) {
+            auto vhtMode = check_and_cast<const Ieee80211VhtMode *>(mode);
+            auto dataMode = vhtMode->getDataMode();
+            auto width = dataMode->getBandwidth();
+            if (width != MHz(20) && width != MHz(40) && width != MHz(80) && width != MHz(160))
+                throw cRuntimeError("Unsupported VHT SIG-A bandwidth");
+            vhtHeader->setChannelWidth(width == MHz(20) ? 0 : width == MHz(40) ? 1 : width == MHz(80) ? 2 : 3);
+            vhtHeader->setNumSpaceTimeStreams(dataMode->getNumberOfSpatialStreams());
+            vhtHeader->setMcs(vhtMode->getVhtMcsIndex());
             vhtHeader->setGroupId(psdu->getGroupId());
             vhtHeader->setPartialAid(psdu->getPartialAid());
+            vhtHeader->setShortGi(vhtMode->isVhtShortGuardInterval());
+            vhtHeader->setShortGiDisambiguation(vhtHeader->getShortGi() &&
+                    dataMode->getNumberOfDataSymbols(packet->getDataLength()) % 10 == 9);
         }
-        vhtHeader->setShortGi(vhtMode->isVhtShortGuardInterval());
-        vhtHeader->setShortGiDisambiguation(vhtHeader->getShortGi() &&
-                dataMode->getNumberOfDataSymbols(packet->getDataLength()) % 10 == 9);
+        else
+            vhtHeader->setChunkLength(b(50)); // Preserve the unframed ac model's simulated header length.
     }
     if (auto ofdmHeader = dynamicPtrCast<Ieee80211OfdmPhyHeader>(phyHeader)) {
         auto ofdmMode = check_and_cast<const Ieee80211OfdmMode *>(mode);

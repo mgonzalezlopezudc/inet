@@ -151,7 +151,8 @@ static std::optional<simtime_t> getMixedSignalOffset(const IReception *reception
             return preamble->getNonHTShortTrainingSequenceDuration() + preamble->getNonHTLongTrainingFieldDuration() +
                     ht->getLegacySignalMode()->getDuration();
     }
-    if (auto vht = dynamic_cast<const Ieee80211VhtMode *>(transmission->getMode())) {
+    auto vht = dynamic_cast<const Ieee80211VhtMode *>(transmission->getMode());
+    if (vht && transmission->getVhtPsduLength() > B(0)) {
         auto preamble = vht->getPreambleMode();
         return preamble->getNonHTShortTrainingSequenceDuration() + preamble->getNonHTLongTrainingFieldDuration() + preamble->getLSIGDuration();
     }
