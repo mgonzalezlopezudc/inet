@@ -13,5 +13,7 @@ simple FlexRayFaultLink extends WireJunction
         bool initiallyEnabled = default(true);
         @class(::inet::flexray::FlexRayFaultLink);
         @signal[linkStateChanged](type=long);
+        @signal[frameCorrupted](type=long);
         @statistic[linkStateChanged](record=vector?);
+        @statistic[frameCorrupted](record=vector?);
 }

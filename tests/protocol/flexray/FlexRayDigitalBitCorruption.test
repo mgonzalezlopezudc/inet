@@ -1,0 +1,124 @@
+%description:
+Verify FlexRayFaultLink deterministic one-shot encoded-bit corruption: bit 12
+(first BSS) causes PHY coding rejection, bit 64 (first payload bit) decodes cleanly
+and causes controller frame CRC rejection, unarmed controls deliver cleanly, A-only
+corruption leaves B unaffected, and disabling retains the armed corruption across
+omitted cycle 0 until cycle 1 consumes it once.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_digital_bit_corruption")
+        // Start epochs on all 5 test pairs at t=0.
+        .act(FlexRayTestSupport::epoch("bssPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("bssPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("crcPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("crcPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("controlPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("controlPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("abPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("abPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("omitArmPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("omitArmPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+
+        .act(FlexRayTestSupport::write("bssPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("crcPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("controlPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("abPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {3, 4}))
+        .act(FlexRayTestSupport::write("abPair.node[0].host", SimTime(1, SIMTIME_US), 2, 1, {3, 4}))
+        .act(FlexRayTestSupport::write("omitArmPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {5, 6}))
+
+        // Monitor frameCorrupted emissions and rejection/delivery outcomes.
+        .meanwhile(exactlyTimes(1, on("bssPair.faultLinkA").signal("frameCorrupted").filterValue(12).within(0.001)))
+        .meanwhile(never(on("bssPair.node[1].host").signal("packetReceivedFromLower").within(0.001)))
+        .meanwhile(exactlyTimes(1, on("crcPair.faultLinkA").signal("frameCorrupted").filterValue(64).within(0.001)))
+        .meanwhile(never(on("crcPair.node[1].host").signal("packetReceivedFromLower").within(0.001)))
+        .meanwhile(exactlyTimes(1, on("controlPair.node[1].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}); })))
+        .meanwhile(exactlyTimes(1, on("abPair.faultLinkA").signal("frameCorrupted").filterValue(64).within(0.001)))
+        .meanwhile(exactlyTimes(1, on("abPair.node[1].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 1, 0, {3, 4}); })))
+        .meanwhile(never(on("omitArmPair.node[1].host").signal("packetReceivedFromLower").within(0.006)))
+        .meanwhile(exactlyTimes(1, on("omitArmPair.faultLinkA").signal("frameCorrupted").filterValue(64).within(0.006)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS); })))
+
+        // Check PHY/controller rejection reasons after cycle 0 and cycle 1!
+        .act(action().at(1e-3).run<FlexRayTestHost>("bssPair.node[1].host", [](FlexRayTestHost& h) {
+            if (h.rejections.empty() || h.rejections[0] != "coding")
+                throw cRuntimeError("Expected PHY coding rejection for bit 12 corruption");
+        }))
+        .act(action().at(1.1e-3).run<FlexRayTestHost>("crcPair.node[1].host", [](FlexRayTestHost& h) {
+            if (h.rejections.empty() || h.rejections[0] != "frame CRC")
+                throw cRuntimeError("Expected controller frame CRC rejection for bit 64 corruption");
+        }))
+        .act(action().at(1.2e-3).run<FlexRayTestHost>("abPair.node[1].host", [](FlexRayTestHost& h) {
+            if (h.rejections.empty() || h.rejections[0] != "frame CRC")
+                throw cRuntimeError("Expected A channel frame CRC rejection while B delivered cleanly");
+        }))
+        // Wait past cycle 1 (5.049 ms) then check omitArmPair consumed fault once in cycle 1 and delivers cleanly in cycle 2.
+        .once(on("omitArmPair.node[1].host").signal("packetReceivedFromLower").within(0.012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 2, {5, 6}); }))
+        .act(action().at(11e-3).run<FlexRayTestHost>("omitArmPair.node[1].host", [](FlexRayTestHost& h) {
+            if (h.rejections != std::vector<std::string>{"frame CRC"})
+                throw cRuntimeError("Expected single cycle-1 frame CRC rejection after cycle-0 omission");
+        }));
+}
+
+%activity:
+EV << "flexray_digital_bit_corruption compiled\n";
+
+%file: test.ned
+import inet.common.scenario.ScenarioManager;
+import inet.tests.flexray.FlexRayFaultLinkPair;
+
+network FlexRayDigitalBitCorruptionNetwork
+{
+    submodules:
+        scenarioManager: ScenarioManager;
+        bssPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        crcPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        controlPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        abPair: FlexRayFaultLinkPair {
+            dualChannel = true;
+            useFaultLinkA = true;
+            useFaultLinkB = true;
+        }
+        omitArmPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FlexRayDigitalBitCorruptionNetwork
+simtime-resolution = fs
+sim-time-limit = 15ms
+seed-set = 0
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.*.faultLink*.frameCorrupted.result-recording-modes = +vector
+*.scenarioManager.script = xml("<scenario><at t='40us'><corrupt-next-frame module='bssPair.faultLinkA' ingressPort='0' bitIndex='12'/><corrupt-next-frame module='crcPair.faultLinkA' ingressPort='0' bitIndex='64'/><corrupt-next-frame module='abPair.faultLinkA' ingressPort='0' bitIndex='64'/><set-link-state module='omitArmPair.faultLinkA' enabled='false'/></at><at t='41us'><corrupt-next-frame module='omitArmPair.faultLinkA' ingressPort='0' bitIndex='64'/></at><at t='2ms'><set-link-state module='omitArmPair.faultLinkA' enabled='true'/></at></scenario>")
+*.bssPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.crcPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.controlPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.abPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='AB'/></cluster>")
+*.omitArmPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_digital_bit_corruption: PASS

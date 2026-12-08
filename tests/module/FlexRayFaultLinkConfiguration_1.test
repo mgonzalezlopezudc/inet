@@ -6,6 +6,7 @@ omitted and shortened transmissions.
 %file: FaultLinkConfigTest.cc
 #include "inet/common/scenario/IScriptable.h"
 #include "inet/physicallayer/wired/flexray/FlexRayFaultLink.h"
+#include "inet/physicallayer/wired/flexray/FlexRayPhy.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 
 using namespace inet;
@@ -17,6 +18,10 @@ class ObservedFaultLink : public FlexRayFaultLink
 {
   public:
     size_t txCount() const { return txList.size(); }
+    void injectForTest(cMessage *msg) {
+        Enter_Method("injectForTest");
+        handleMessage(msg);
+    }
 };
 
 Define_Module(ObservedFaultLink);
@@ -46,6 +51,24 @@ class LinkEndpoint : public cSimpleModule
         auto sig = new FlexRayWireSignal("omitted");
         long id = sig->getId();
         send(sig, SendOptions().transmissionId(id).duration(SimTime(5, SIMTIME_US)), "g$o");
+    }
+
+    void sendLowSymbol()
+    {
+        Enter_Method("sendLowSymbol");
+        auto sig = new FlexRayWireSignal("lowSymbol");
+        sig->bits.assign(20, false);
+        long id = sig->getId();
+        send(sig, SendOptions().transmissionId(id).duration(SimTime(2, SIMTIME_US)), "g$o");
+    }
+
+    void sendShortFrame()
+    {
+        Enter_Method("sendShortFrame");
+        auto sig = new FlexRayWireSignal("shortFrame");
+        FlexRayPhy::encodeFrame(*sig, std::vector<uint8_t>(10, 0), 11, false);
+        long id = sig->getId();
+        send(sig, SendOptions().transmissionId(id).duration(SimTime(100 * sig->getBitLength(), SIMTIME_NS)), "g$o");
     }
 };
 
@@ -137,6 +160,10 @@ class FaultLinkDriver : public cSimpleModule
             sendNextOmitted(link);
             return;
         }
+        if (strcmp(msg->getName(), "checkOutOfRange") == 0) {
+            handleMessageForRangeCheck(link);
+            return;
+        }
         IScriptable *scriptable = link;
         expectCmdError(scriptable, "<unknown module='link' enabled='false'/>", "Unsupported");
         expectCmdError(scriptable, "<set-link-state module='link' enabled='false'><x/></set-link-state>", "child");
@@ -144,17 +171,57 @@ class FaultLinkDriver : public cSimpleModule
         expectCmdError(scriptable, "<set-link-state module='link'/>", "Missing mandatory");
         expectCmdError(scriptable, "<set-link-state module='link' enabled='maybe'/>", "invalid enabled boolean");
 
+        // Corrupt-next-frame parse-time validation & re-arm replacement.
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0' bitIndex='1'><x/></corrupt-next-frame>", "child");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0' bitIndex='1' extra='1'/>", "Unknown attribute");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0'/>", "Missing mandatory");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='-1' bitIndex='1'/>", "invalid ingressPort");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='2' bitIndex='1'/>", "invalid ingressPort");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0a' bitIndex='1'/>", "invalid ingressPort");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0' bitIndex='-1'/>", "negative bitIndex");
+        expectCmdError(scriptable, "<corrupt-next-frame module='link' ingressPort='0' bitIndex='abc'/>", "invalid bitIndex");
+
         // Disable (1 -> 0), idempotent disable, enable (0 -> 1), idempotent enable, disable (1 -> 0).
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
+        // Verify non-frame low symbol does not consume armed fault, then disable again and check out-of-range after re-enable.
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='9999'/>"));
+        auto src = check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"));
+        src->sendLowSymbol();
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
 
         // Verify repeated omitted arrivals do not grow txList.
         for (int i = 0; i < 20; i++)
-            scheduleAt(SimTime(2 + 6 * i, SIMTIME_US), new cMessage("omitPulse"));
+            scheduleAt(SimTime(10 + 6 * i, SIMTIME_US), new cMessage("omitPulse"));
+        scheduleAt(SimTime(140, SIMTIME_US), new cMessage("checkOutOfRange"));
     }
+
+    void handleMessageForRangeCheck(ObservedFaultLink *link)
+    {
+        IScriptable *scriptable = link;
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
+        // Verify non-frame low symbol left prior arming intact, and new command replaces old armed bitIndex.
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='50'/>"));
+        scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='9999'/>"));
+        auto sig = new FlexRayWireSignal("shortFrame");
+        FlexRayPhy::encodeFrame(*sig, std::vector<uint8_t>(10, 0), 11, false);
+        sig->setArrival(link->getId(), link->gate("port$i", 0)->getId(), simTime());
+        std::string err;
+        try {
+            link->injectForTest(sig);
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        delete sig;
+        if (err.empty() || err.find("out of range") == std::string::npos)
+            throw cRuntimeError("Expected out-of-range bitIndex error, got '%s'", err.c_str());
+        finished = true;
+    }
+
+    int omittedSent = 0;
 
     void sendNextOmitted(ObservedFaultLink *link)
     {
@@ -163,17 +230,14 @@ class FaultLinkDriver : public cSimpleModule
         if (link->txCount() != 0)
             throw cRuntimeError("Expected empty txList for omitted signals, got %zu", link->txCount());
         omittedSent++;
-        if (omittedSent == 20)
-            finished = true;
     }
-
-    int omittedSent = 0;
 
     void finish() override
     {
-        std::vector<long> expected = {0, 1, 0};
-        if (!finished || recorder.values != expected)
-            throw cRuntimeError("Unexpected linkStateChanged sequence (size=%zu)", recorder.values.size());
+        std::vector<long> expected = {0, 1, 0, 1};
+        if (!finished || omittedSent != 20 || recorder.values != expected)
+            throw cRuntimeError("Unexpected linkStateChanged sequence (size=%zu, omitted=%d)",
+                    recorder.values.size(), omittedSent);
         EV_INFO << "Verified FlexRayFaultLink configuration and command semantics\n";
     }
 };
