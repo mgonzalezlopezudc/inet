@@ -51,6 +51,7 @@ class WidthHcf : public Hcf {
     std::vector<simtime_t> grants;
     std::vector<simtime_t> reservations;
     std::vector<Hz> widths;
+    std::vector<simtime_t> interframeSpaces;
     std::vector<simtime_t> refusals;
     std::vector<simtime_t> channelGrants;
     int delivered = 0;
@@ -72,6 +73,7 @@ class WidthHcf : public Hcf {
             grants.push_back(grant);
             reservations.push_back(p->peekAtFront<Ieee80211DataHeader>()->getDurationField());
             widths.push_back(p->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getBandwidth());
+            interframeSpaces.push_back(ifs);
         }
         return result;
     }
@@ -172,6 +174,7 @@ class WidthTest : public cSimpleModule {
         else {
             ASSERT(sender->widths[1] == MHz(20));
             ASSERT(sender->grants[1] == sender->grants[0]);
+            ASSERT(sender->interframeSpaces[1] == SimTime(16, SIMTIME_US));
             ASSERT(sender->reservations[0] == SimTime(344, SIMTIME_US));
         }
         std::cout << "bonded TXOP width " << scenario << " passed\n";
