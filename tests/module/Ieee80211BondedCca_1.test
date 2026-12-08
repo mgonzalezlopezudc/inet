@@ -1,7 +1,7 @@
 %description:
 Observe secondary-only energy during and after a 20 MHz transmission in an 80 MHz operating channel.
 
-%extraargs: -r 0..5
+%extraargs: -r 0..17
 
 %file: test.cc
 #include "inet/common/ProtocolTag_m.h"
@@ -61,8 +61,15 @@ class BondedCcaDriver : public cSimpleModule, public cListener
         else if (action == "busy") {
             ASSERT(receiver->hasGroupedCca());
             ASSERT(!receiver->isPrimaryCcaBusy());
-            ASSERT(!receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SIMTIME_ZERO));
-            std::cout << "secondary busy, primary idle\n";
+            if (par("weak").boolValue()) {
+                ASSERT(receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SimTime(25, SIMTIME_US)));
+                checkedExact = true;
+                std::cout << "below secondary detection threshold\n";
+            }
+            else {
+                ASSERT(!receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SIMTIME_ZERO));
+                std::cout << "secondary busy, primary idle\n";
+            }
         }
         else if (action == "short") {
             ASSERT(!receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SimTime(25, SIMTIME_US)));
@@ -109,7 +116,7 @@ Define_Module(BondedCcaDriver);
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadio;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadioMedium;
-simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; bool pulse; gates: output out; }
+simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; bool pulse; bool weak; gates: output out; }
 module BondedCcaNode {
     parameters: @networkNode;
     gates: input upperIn; input radioIn @directIn;
@@ -131,6 +138,8 @@ network = Test
 sim-time-limit = 3ms
 *.sender.radio.channelNumber = ${channel=1,2,3}
 *.driver.pulse = ${pulse=false,true}
+*.driver.weak = ${level=0,1,2} == 2
+*.sender.radio.transmitter.power = ${level} == 0 ? 20mW : ${level} == 1 ? 3.1uW : 2.9uW
 *.driver.probeWidth = ${channel} == 1 ? 40 : 80
 *.receiver.radio.channelNumber = 0
 *.sender.radio.channelWidth = "20MHz"
@@ -162,6 +171,9 @@ exactly PIFS
 
 %contains: stdout
 pulse interrupted PIFS
+
+%contains: stdout
+below secondary detection threshold
 
 %contains: stdout
 secondary idle for PIFS
