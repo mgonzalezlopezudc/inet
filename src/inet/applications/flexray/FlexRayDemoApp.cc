@@ -4,7 +4,11 @@
 
 #include "inet/applications/flexray/FlexRayDemoApp.h"
 
+#include <charconv>
+#include <cstring>
 #include <memory>
+#include <set>
+#include <tuple>
 
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/ProtocolTag_m.h"
@@ -18,12 +22,47 @@ namespace inet::flexray {
 
 Define_Module(FlexRayDemoApp);
 
+namespace {
+
+int parseIntAttr(const cXMLElement& el, const char *name, const int *defaultValue = nullptr)
+{
+    const char *raw = el.getAttribute(name);
+    if (raw == nullptr) {
+        if (defaultValue != nullptr)
+            return *defaultValue;
+        throw cRuntimeError("Missing mandatory attribute '%s' on <%s> in %s", name, el.getTagName(), el.getSourceLocation());
+    }
+    int val = 0;
+    auto end = raw + strlen(raw);
+    auto res = std::from_chars(raw, end, val, 10);
+    if (res.ec != std::errc() || res.ptr != end || *raw == '\0')
+        throw cRuntimeError("Invalid integer attribute '%s'='%s' in %s", name, raw, el.getSourceLocation());
+    return val;
+}
+
+uint32_t parsePositiveUint32Attr(const cXMLElement& el, const char *name)
+{
+    const char *raw = el.getAttribute(name);
+    if (raw == nullptr || *raw == '\0')
+        throw cRuntimeError("Missing mandatory attribute '%s' on <%s> in %s", name, el.getTagName(), el.getSourceLocation());
+    uint64_t val = 0;
+    auto end = raw + strlen(raw);
+    auto res = std::from_chars(raw, end, val, 10);
+    if (res.ec != std::errc() || res.ptr != end || val == 0 || val > UINT32_MAX)
+        throw cRuntimeError("Invalid positive uint32 attribute '%s'='%s' in %s", name, raw, el.getSourceLocation());
+    return static_cast<uint32_t>(val);
+}
+
+} // namespace
+
 FlexRayDemoApp::~FlexRayDemoApp()
 {
     cancelAndDelete(bootTimer);
     cancelAndDelete(runTimer);
     cancelAndDelete(staticWriteTimer);
     cancelAndDelete(dynamicWriteTimer);
+    for (auto& stream : streams)
+        cancelAndDelete(stream.timer);
 }
 
 void FlexRayDemoApp::initialize(int stage)
@@ -47,7 +86,112 @@ void FlexRayDemoApp::initialize(int stage)
                 throw cRuntimeError("Demo wakeup channel %c is not attached", channel);
         if (par("staticWriteInterval").doubleValue() <= 0 || par("dynamicWriteInterval").doubleValue() <= 0)
             throw cRuntimeError("FlexRay demo write intervals must be positive");
+        parseTrafficConfiguration();
+        if (!streams.empty()) {
+            if (par("staticSlot").intValue() != 0 || par("dynamicSlot").intValue() != 0)
+                throw cRuntimeError("Cannot combine configured <traffic> streams with staticSlot or dynamicSlot");
+            configuration.reference(this, "configurationModule", true);
+        }
         registerProtocol(flexrayProtocol, gate("flexrayIn"), SP_INDICATION);
+    }
+}
+
+void FlexRayDemoApp::parseTrafficConfiguration()
+{
+    auto *root = par("traffic").xmlValue();
+    if (root == nullptr || strcmp(root->getTagName(), "traffic") != 0)
+        throw cRuntimeError("FlexRayDemoApp traffic root element must be <traffic>");
+    if (root->getFirstChild() == nullptr)
+        return;
+    std::set<uint32_t> seenIds;
+    for (auto *child = root->getFirstChild(); child != nullptr; child = child->getNextSibling()) {
+        if (strcmp(child->getTagName(), "stream") != 0)
+            throw cRuntimeError("Unexpected element <%s> inside <traffic> in %s",
+                    child->getTagName(), child->getSourceLocation());
+        if (child->getFirstChild() != nullptr)
+            throw cRuntimeError("Unexpected child element inside <stream> in %s", child->getSourceLocation());
+        for (const auto& [attr, val] : child->getAttributes()) {
+            if (attr != "id" && attr != "slotId" && attr != "channels" && attr != "payloadBytes" &&
+                    attr != "period" && attr != "cycleRepetition" && attr != "cycleOffset" && attr != "phase")
+                throw cRuntimeError("Unknown attribute '%s' in <stream> in %s", attr.c_str(), child->getSourceLocation());
+        }
+        ConfiguredStream stream;
+        stream.id = parsePositiveUint32Attr(*child, "id");
+        if (!seenIds.insert(stream.id).second)
+            throw cRuntimeError("Duplicate FlexRay stream id %u in %s", stream.id, child->getSourceLocation());
+        stream.slotId = parseIntAttr(*child, "slotId");
+        if (stream.slotId < 1 || stream.slotId > 2047)
+            throw cRuntimeError("Invalid FlexRay stream %u slotId %d in %s", stream.id, stream.slotId, child->getSourceLocation());
+        const char *chAttr = child->getAttribute("channels");
+        if (chAttr == nullptr || (strcmp(chAttr, "A") != 0 && strcmp(chAttr, "B") != 0 && strcmp(chAttr, "AB") != 0))
+            throw cRuntimeError("FlexRay stream %u channels must be A, B, or AB in %s", stream.id, child->getSourceLocation());
+        stream.channels = chAttr;
+        stream.payloadBytes = parseIntAttr(*child, "payloadBytes");
+        if (stream.payloadBytes < 2 || stream.payloadBytes % 2 != 0)
+            throw cRuntimeError("FlexRay stream %u payloadBytes must be even and >= 2 in %s",
+                    stream.id, child->getSourceLocation());
+        int defRep = 1;
+        int defOff = 0;
+        stream.cycleRepetition = parseIntAttr(*child, "cycleRepetition", &defRep);
+        stream.cycleOffset = parseIntAttr(*child, "cycleOffset", &defOff);
+        if (stream.cycleRepetition < 1 || stream.cycleOffset < 0)
+            throw cRuntimeError("Invalid cycleRepetition/cycleOffset on FlexRay stream %u in %s",
+                    stream.id, child->getSourceLocation());
+        const char *periodAttr = child->getAttribute("period");
+        if (periodAttr == nullptr || *periodAttr == '\0')
+            throw cRuntimeError("Missing period on FlexRay stream %u in %s", stream.id, child->getSourceLocation());
+        stream.period = SimTime::parse(periodAttr);
+        if (stream.period <= SIMTIME_ZERO)
+            throw cRuntimeError("FlexRay stream %u period must be positive in %s", stream.id, child->getSourceLocation());
+        const char *phaseAttr = child->getAttribute("phase");
+        stream.phase = phaseAttr != nullptr ? SimTime::parse(phaseAttr) : SIMTIME_ZERO;
+        if (stream.phase < SIMTIME_ZERO)
+            throw cRuntimeError("FlexRay stream %u phase must be non-negative in %s", stream.id, child->getSourceLocation());
+        streams.push_back(std::move(stream));
+        streams.back().timer = new cMessage("streamTimer");
+        streams.back().timer->setContextPointer(&streams.back());
+    }
+}
+
+void FlexRayDemoApp::validateTrafficConfiguration()
+{
+    if (streams.empty())
+        return;
+    const auto& cycle = configuration->getCycle();
+    const auto& node = configuration->getNode(par("nodeName").stringValue());
+    std::set<std::tuple<int, int, int, int>> usedBuffers;
+    for (auto& stream : streams) {
+        stream.counter = 0;
+        for (char c : stream.channels) {
+            int ch = c - 'A';
+            if (!node.channels[ch])
+                throw cRuntimeError("FlexRay stream %u references unattached channel %c on node '%s'",
+                        stream.id, c, par("nodeName").stringValue());
+            if (!usedBuffers.emplace(stream.slotId, ch, stream.cycleRepetition, stream.cycleOffset).second)
+                throw cRuntimeError("Multiple FlexRay streams share buffer (slot=%d, channel=%c, rep=%d, offset=%d)",
+                        stream.slotId, c, stream.cycleRepetition, stream.cycleOffset);
+            const FlexRayTransmitConfiguration *matched = nullptr;
+            for (const auto& entry : node.transmit) {
+                if (entry.key.slotId == stream.slotId && static_cast<int>(entry.key.channel) == ch &&
+                        entry.key.cycleRepetition == stream.cycleRepetition &&
+                        entry.key.cycleOffset == stream.cycleOffset) {
+                    matched = &entry;
+                    break;
+                }
+            }
+            if (matched == nullptr)
+                throw cRuntimeError("No matching transmit buffer for FlexRay stream %u (slot=%d, channel=%c, rep=%d, offset=%d)",
+                        stream.id, stream.slotId, c, stream.cycleRepetition, stream.cycleOffset);
+            if (stream.slotId <= cycle.staticSlots) {
+                if (stream.payloadBytes > 2 * cycle.staticPayloadWords)
+                    throw cRuntimeError("Static FlexRay stream %u payloadBytes %d exceeds slot capacity %d",
+                            stream.id, stream.payloadBytes, 2 * cycle.staticPayloadWords);
+            }
+            else if (stream.payloadBytes != 2 * matched->payloadWords) {
+                throw cRuntimeError("Dynamic FlexRay stream %u payloadBytes %d must equal buffer capacity %d",
+                        stream.id, stream.payloadBytes, 2 * matched->payloadWords);
+            }
+        }
     }
 }
 
@@ -57,6 +201,7 @@ void FlexRayDemoApp::handleStartOperation(LifecycleOperation *operation)
     started = false;
     sequence = 0;
     wakeupIndex = 0;
+    validateTrafficConfiguration();
     awakeDrivers = par("initiallyAwake") ? attachedDrivers : 0;
     scheduleAt(simTime(), bootTimer);
     scheduleAt(std::max(simTime(), simtime_t(par("runAt"))), runTimer);
@@ -78,21 +223,30 @@ void FlexRayDemoApp::clearTimers()
     cancelEvent(runTimer);
     cancelEvent(staticWriteTimer);
     cancelEvent(dynamicWriteTimer);
+    for (auto& stream : streams)
+        cancelEvent(stream.timer);
 }
 
 void FlexRayDemoApp::handleMessageWhenUp(cMessage *message)
 {
-    if (message == bootTimer)
-        wakeNextChannel();
-    else if (message == runTimer)
-        maybeRun();
-    else if (message == staticWriteTimer) {
-        writeBuffers(par("staticChannels"), par("staticSlot"), 1);
-        scheduleAfter(par("staticWriteInterval"), staticWriteTimer);
-    }
-    else if (message == dynamicWriteTimer) {
-        writeBuffers(par("dynamicChannels"), par("dynamicSlot"), par("dynamicCycleRepetition"));
-        scheduleAfter(par("dynamicWriteInterval"), dynamicWriteTimer);
+    if (message->isSelfMessage()) {
+        if (message == bootTimer)
+            wakeNextChannel();
+        else if (message == runTimer)
+            maybeRun();
+        else if (message == staticWriteTimer) {
+            writeBuffers(par("staticChannels"), par("staticSlot"), 1);
+            scheduleAfter(par("staticWriteInterval"), staticWriteTimer);
+        }
+        else if (message == dynamicWriteTimer) {
+            writeBuffers(par("dynamicChannels"), par("dynamicSlot"), par("dynamicCycleRepetition"));
+            scheduleAfter(par("dynamicWriteInterval"), dynamicWriteTimer);
+        }
+        else {
+            auto *stream = static_cast<ConfiguredStream *>(message->getContextPointer());
+            writeStream(*stream);
+            scheduleAfter(stream->period, message);
+        }
     }
     else {
         std::unique_ptr<cMessage> owner(message);
@@ -155,10 +309,37 @@ void FlexRayDemoApp::maybeRun()
         issueCommand(FLEXRAY_ALLOW_COLDSTART);
     issueCommand(FLEXRAY_RUN);
     emit(runIssuedSignal, 1L);
-    if (par("staticSlot").intValue() != 0)
-        scheduleAt(simTime(), staticWriteTimer);
-    if (par("dynamicSlot").intValue() != 0)
-        scheduleAt(simTime(), dynamicWriteTimer);
+    if (!streams.empty()) {
+        for (auto& stream : streams)
+            scheduleAt(simTime() + stream.phase, stream.timer);
+    }
+    else {
+        if (par("staticSlot").intValue() != 0)
+            scheduleAt(simTime(), staticWriteTimer);
+        if (par("dynamicSlot").intValue() != 0)
+            scheduleAt(simTime(), dynamicWriteTimer);
+    }
+}
+
+void FlexRayDemoApp::writeStream(ConfiguredStream& stream)
+{
+    std::vector<uint8_t> bytes(stream.payloadBytes, 0);
+    bytes[0] = static_cast<uint8_t>((stream.counter >> 8) & 0xff);
+    bytes[1] = static_cast<uint8_t>(stream.counter & 0xff);
+    stream.counter = static_cast<uint16_t>((stream.counter + 1) & 0xffff);
+    auto payload = makeShared<BytesChunk>(bytes);
+    for (char c : stream.channels) {
+        auto packet = new Packet("flexRayHostWrite", payload);
+        auto request = packet->addTag<FlexRayReq>();
+        request->setSlotId(stream.slotId);
+        request->setChannel(c - 'A');
+        request->setCycleRepetition(stream.cycleRepetition);
+        request->setCycleOffset(stream.cycleOffset);
+        auto dispatch = packet->addTag<DispatchProtocolReq>();
+        dispatch->setProtocol(&flexrayProtocol);
+        dispatch->setServicePrimitive(SP_REQUEST);
+        send(packet, "flexrayOut");
+    }
 }
 
 void FlexRayDemoApp::issueCommand(FlexRayHostCommand command, int channel)

@@ -11,6 +11,9 @@ import inet.linklayer.flexray.contract.IFlexRayHost;
 simple FlexRayDemoApp extends SimpleModule like IFlexRayHost
 {
     parameters:
+        string configurationModule = default(parent.configurationPath);
+        string nodeName = default(parent.nodeName);
+        xml traffic = default(xml("<traffic/>"));
         string channels @enum("A", "B", "AB") = default(parent.hasChannelA ? (parent.hasChannelB ? "AB" : "A") : "B");
         string wakeupChannels @enum("", "A", "B", "AB", "BA") = default("");
         bool initiallyAwake = default(parent.initiallyAwake);

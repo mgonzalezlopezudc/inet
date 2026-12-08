@@ -6,8 +6,13 @@
 #define __INET_FLEXRAYDEMOAPP_H
 
 #include <array>
+#include <cstdint>
+#include <deque>
+#include <string>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/common/ModuleRefByPar.h"
+#include "inet/linklayer/flexray/FlexRayClusterConfiguration.h"
 #include "inet/linklayer/flexray/FlexRayCommandReq_m.h"
 
 namespace inet::flexray {
@@ -15,6 +20,21 @@ namespace inet::flexray {
 class INET_API FlexRayDemoApp : public ApplicationBase
 {
   protected:
+    struct ConfiguredStream {
+        uint32_t id = 0;
+        int slotId = 0;
+        std::string channels;
+        int payloadBytes = 0;
+        int cycleRepetition = 1;
+        int cycleOffset = 0;
+        simtime_t period = SIMTIME_ZERO;
+        simtime_t phase = SIMTIME_ZERO;
+        uint16_t counter = 0;
+        cMessage *timer = nullptr;
+    };
+
+    ModuleRefByPar<FlexRayClusterConfiguration> configuration;
+    std::deque<ConfiguredStream> streams;
     cMessage *bootTimer = nullptr;
     cMessage *runTimer = nullptr;
     cMessage *staticWriteTimer = nullptr;
@@ -39,6 +59,9 @@ class INET_API FlexRayDemoApp : public ApplicationBase
     void handleMessageWhenUp(cMessage *message) override;
     void handleMessageWhenDown(cMessage *message) override;
     void clearTimers();
+    void parseTrafficConfiguration();
+    void validateTrafficConfiguration();
+    void writeStream(ConfiguredStream& stream);
     void wakeNextChannel();
     void maybeRun();
     void handleStatus(const FlexRayStatusInd& status);
