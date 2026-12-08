@@ -1,7 +1,7 @@
 %description:
 Observe secondary-only energy during and after a 20 MHz transmission in an 80 MHz operating channel.
 
-%extraargs: -r 0..2
+%extraargs: -r 0..5
 
 %file: test.cc
 #include "inet/common/ProtocolTag_m.h"
@@ -20,6 +20,14 @@ class BondedCcaDriver : public cSimpleModule, public cListener
     bool sawBusy = false;
     bool sent = false;
     bool checkedExact = false;
+    int idleTransitions = 0;
+    const IIeee80211Mode *selected = nullptr;
+    void sendSignal() {
+        auto packet = new Packet("secondary", makeShared<BytesChunk>(std::vector<uint8_t>(100, 0)));
+        packet->addTag<Ieee80211ModeReq>()->setMode(selected);
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
+        send(packet, "out");
+    }
     virtual void initialize() override {
         getModuleByPath("^.receiver.radio")->subscribe(Ieee80211Radio::channelCcaChangedSignal, this);
         scheduleAt(SimTime(1, SIMTIME_MS), new cMessage("send"));
@@ -35,7 +43,6 @@ class BondedCcaDriver : public cSimpleModule, public cListener
             auto sender = check_and_cast<Ieee80211Radio *>(getModuleByPath("^.sender.radio"));
             sender->setModeSet(modes);
             receiver->setModeSet(modes);
-            const IIeee80211Mode *selected = nullptr;
             for (int i = 0; i < modes->getNumModes(); i++) {
                 auto mode = modes->getMode(i);
                 if (mode->getVhtMcsIndex() == 0 && !mode->isVhtShortGuardInterval() &&
@@ -45,11 +52,11 @@ class BondedCcaDriver : public cSimpleModule, public cListener
                 }
             }
             ASSERT(selected);
-            auto packet = new Packet("secondary", makeShared<BytesChunk>(std::vector<uint8_t>(100, 0)));
-            packet->addTag<Ieee80211ModeReq>()->setMode(selected);
-            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
             sent = true;
-            send(packet, "out");
+            sendSignal();
+        }
+        else if (action == "pulse") {
+            sendSignal();
         }
         else if (action == "busy") {
             ASSERT(receiver->hasGroupedCca());
@@ -62,9 +69,16 @@ class BondedCcaDriver : public cSimpleModule, public cListener
             std::cout << "one tick short of PIFS\n";
         }
         else if (action == "exact") {
-            ASSERT(receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SimTime(25, SIMTIME_US)));
-            checkedExact = true;
-            std::cout << "exactly PIFS\n";
+            bool idle = receiver->hasSecondaryChannelsBeenIdle(MHz(par("probeWidth").intValue()), SimTime(25, SIMTIME_US));
+            if (par("pulse").boolValue() && idleTransitions == 1) {
+                ASSERT(!idle);
+                std::cout << "pulse interrupted PIFS\n";
+            }
+            else {
+                ASSERT(idle);
+                checkedExact = true;
+                std::cout << "exactly PIFS\n";
+            }
         }
         else {
             ASSERT(checkedExact);
@@ -81,6 +95,9 @@ class BondedCcaDriver : public cSimpleModule, public cListener
             sawBusy = true;
         else if (sawBusy) {
             sawBusy = false;
+            idleTransitions++;
+            if (par("pulse").boolValue() && idleTransitions == 1)
+                scheduleAt(simTime() + SimTime(10, SIMTIME_US), new cMessage("pulse"));
             scheduleAt(simTime() + SimTime(25, SIMTIME_US) - SimTime::fromRaw(1), new cMessage("short"));
             scheduleAt(simTime() + SimTime(25, SIMTIME_US), new cMessage("exact"));
         }
@@ -92,7 +109,7 @@ Define_Module(BondedCcaDriver);
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadio;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadioMedium;
-simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; gates: output out; }
+simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; bool pulse; gates: output out; }
 module BondedCcaNode {
     parameters: @networkNode;
     gates: input upperIn; input radioIn @directIn;
@@ -113,6 +130,7 @@ network Test {
 network = Test
 sim-time-limit = 3ms
 *.sender.radio.channelNumber = ${channel=1,2,3}
+*.driver.pulse = ${pulse=false,true}
 *.driver.probeWidth = ${channel} == 1 ? 40 : 80
 *.receiver.radio.channelNumber = 0
 *.sender.radio.channelWidth = "20MHz"
@@ -141,6 +159,9 @@ one tick short of PIFS
 
 %contains: stdout
 exactly PIFS
+
+%contains: stdout
+pulse interrupted PIFS
 
 %contains: stdout
 secondary idle for PIFS
