@@ -17,6 +17,7 @@
 #include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalNoise.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IBackgroundNoise.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/common/radio/packetlevel/BandListening.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211DsssMode.h"
@@ -71,10 +72,11 @@ void Ieee80211Radio::startReception(cMessage *timer, IRadioSignal::SignalPart pa
 {
     if (hasBondedChannel() && ccaModeSet) {
         auto signal = check_and_cast<const WirelessSignal *>(timer->getControlInfo());
-        auto request = signal->getTransmission()->getPacket()->findTag<Ieee80211BandwidthSignalingReq>();
-        if (request) {
+        auto transmission = dynamic_cast<const Ieee80211Transmission *>(signal->getTransmission());
+        if (transmission && transmission->usesStaticBandwidthSignaling()) {
+            auto analog = check_and_cast<const INarrowbandSignalAnalogModel *>(transmission->getAnalogModel());
             auto pifs = ccaModeSet->getSifsTime() + ccaModeSet->getSlotTime();
-            timer->addPar("secondaryIdleBeforeReception") = hasSecondaryChannelsBeenIdle(request->getBandwidth(), pifs);
+            timer->addPar("secondaryIdleBeforeReception") = hasSecondaryChannelsBeenIdle(analog->getBandwidth(), pifs);
         }
     }
     FlatRadioBase::startReception(timer, part);
@@ -213,6 +215,14 @@ void Ieee80211Radio::initialize(int stage)
     }
     if (stage == INITSTAGE_PHYSICAL_LAYER) {
         bool bondedChannel = par("bondedChannel");
+        if (par("negotiatedVht").boolValue()) {
+            auto ieeeReceiver = dynamic_cast<const Ieee80211Receiver *>(getReceiver());
+            if (!bondedChannel || strcmp(par("opMode").stringValue(), "ac") ||
+                    strcmp(par("signalAnalogRepresentation").stringValue(), "dimensional") ||
+                    !ieeeReceiver || !(ieeeReceiver->getMaximumBandwidth() >= MHz(80)) ||
+                    !dynamic_cast<const Ieee80211Transmitter *>(getTransmitter()))
+                throw cRuntimeError("negotiatedVht requires a dimensional IEEE 802.11 radio supporting HT40 and VHT80");
+        }
         if (bondedChannel) {
             auto mediumModule = dynamic_cast<const cModule *>(medium.get());
             if (!mediumModule || (mediumModule->hasPar("listeningFilter") && mediumModule->par("listeningFilter").boolValue()) ||
@@ -284,6 +294,8 @@ void Ieee80211Radio::handleUpperCommand(cMessage *message)
 
 void Ieee80211Radio::setModeSet(const Ieee80211ModeSet *modeSet)
 {
+    if (ccaModeSet == modeSet && hasBondedChannel())
+        return;
     ccaModeSet = modeSet;
     Ieee80211Transmitter *ieee80211Transmitter = const_cast<Ieee80211Transmitter *>(check_and_cast<const Ieee80211Transmitter *>(transmitter));
     Ieee80211Receiver *ieee80211Receiver = const_cast<Ieee80211Receiver *>(check_and_cast<const Ieee80211Receiver *>(receiver));
@@ -487,6 +499,10 @@ void Ieee80211Radio::encapsulate(Packet *packet) const
         vhtHeader->setChannelWidth(width == MHz(20) ? 0 : width == MHz(40) ? 1 : width == MHz(80) ? 2 : 3);
         vhtHeader->setNumSpaceTimeStreams(dataMode->getNumberOfSpatialStreams());
         vhtHeader->setMcs(vhtMode->getVhtMcsIndex());
+        if (auto psdu = packet->findTag<Ieee80211VhtPsduReq>()) {
+            vhtHeader->setGroupId(psdu->getGroupId());
+            vhtHeader->setPartialAid(psdu->getPartialAid());
+        }
         vhtHeader->setShortGi(vhtMode->isVhtShortGuardInterval());
         vhtHeader->setShortGiDisambiguation(vhtHeader->getShortGi() &&
                 dataMode->getNumberOfDataSymbols(packet->getDataLength()) % 10 == 9);

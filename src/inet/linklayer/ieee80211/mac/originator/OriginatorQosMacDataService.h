@@ -82,6 +82,7 @@ class INET_API OriginatorQosMacDataService : public IOriginatorQosMacDataService
     virtual std::unique_ptr<Packet> previewBasicFirstMpdu(Packet *packet) override;
     virtual std::unique_ptr<std::vector<Packet *>> commitBasicFrames(PreparedQosData& preparation) override;
     virtual bool hasAMpduAggregation() const override { return aMpduAggregationPolicy && aMpduAggregationPolicy->isEnabled(); }
+    virtual bool supportsVhtAggregation() const override { return hasAMpduAggregation() && aMpduAggregationPolicy->supportsVht(); }
     virtual std::unique_ptr<PreparedQosBatch> prepareBatch(queueing::IPacketQueue *queue,
             const std::vector<Packet *>& retained, const MpduAggregationLimits& limits) override;
     virtual bool isBatchValid(const PreparedQosBatch& batch, simtime_t start) const override;

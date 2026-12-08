@@ -60,6 +60,7 @@ bool QosCtsPolicy::isCtsNeeded(const Packet *rtsPacket, const Ptr<const Ieee8021
     if (!indication)
         return false;
     holder.setAddressByte(0, holder.getAddressByte(0) & 0xFE);
+    // IEEE Std 802.11-2024, 10.3.2.9: static CTS uses the pre-RTS PIFS and the holder's NAV.
     return indication->getSecondaryIdleBeforeReception() && rx->permitsCtsFor(holder);
 }
 

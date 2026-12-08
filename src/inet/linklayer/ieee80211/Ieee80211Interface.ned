@@ -76,6 +76,7 @@ module Ieee80211Interface extends NetworkInterface like IWirelessInterface
         mac.negotiatedVht = default(this.negotiatedVht);
         mac.hcf.vhtSingleMpdu = default(this.negotiatedVht);
         mib.vhtSupported = default(this.negotiatedVht);
+        radio.negotiatedVht = default(this.negotiatedVht);
         radio.bondedChannel = default(this.negotiatedVht || this.opMode == "n(mixed-5Ghz)");
         mac.*.rateSelection.dataFrameBitrate = default(this.bitrate);
         *.macModule = default(absPath(".mac"));

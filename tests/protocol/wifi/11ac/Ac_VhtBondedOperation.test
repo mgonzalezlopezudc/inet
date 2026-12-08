@@ -8,6 +8,7 @@ Associate on primary 20 MHz and deliver a forwarded UDP datagram. Sweep VHT MCS 
 %file: Ac_VhtBondedOperation.cc
 #include "WifiTestSupport.h"
 #include "inet/linklayer/ieee80211/mac/ratecontrol/AarfRateControl.h"
+#include "inet/linklayer/ieee80211/mib/Ieee80211Mib.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
 
 namespace inet {
@@ -35,7 +36,7 @@ Define_Module(BondedOperationRateControl);
 
 namespace {
 
-bool receivesSingleMpdu(const PacketEvent& event)
+bool receivesSingleMpdu(const PacketEvent& event, bool uplink)
 {
     auto packet = event.packet;
     auto mode = packet ? packet->findTag<physicallayer::Ieee80211ModeInd>() : nullptr;
@@ -44,15 +45,31 @@ bool receivesSingleMpdu(const PacketEvent& event)
             !ampdu->getHeaderSuccessful() || !ampdu->getContentComplete() || packet->hasBitError())
         return false;
     auto delimiter = packet->peekAtFront<ieee80211::Ieee80211MpduSubframeHeader>(B(4));
-    return delimiter->getEofTag() && delimiter->getLength() != 0;
+    if (!delimiter->getEofTag() || delimiter->getLength() == 0)
+        return false;
+    auto header = packet->peekDataAt<ieee80211::Ieee80211DataHeader>(B(4));
+    return uplink ? header->getToDS() : header->getFromDS();
 }
 
-bool usesVhtLongGiMode(const PacketEvent& event, Hz width, int mcs)
+bool usesVhtLongGiMode(const PacketEvent& event, Hz width, int mcs, bool uplink)
 {
     auto mode = event.packet->getTag<physicallayer::Ieee80211ModeInd>()->getMode();
+    auto signal = event.packet->getTag<physicallayer::Ieee80211VhtSignalInd>();
+    int partialAid = 164; // BSSID 00:21:6a:ac:53:52, Table 10-13.
+    if (!uplink) {
+        auto root = cSimulation::getActiveSimulation()->getSystemModule();
+        auto ap = check_and_cast<const ieee80211::Ieee80211Mib *>(root->getModuleByPath("ap.wlan[0].mib"));
+        auto sta = check_and_cast<const ieee80211::Ieee80211Mib *>(root->getModuleByPath("sta2.wlan[0].mib"));
+        const auto& aids = ap->bssAccessPointData.associationIds;
+        auto aid = aids.find(sta->address);
+        if (aid == aids.end())
+            return false;
+        partialAid = 224 + aid->second; // XOR of the BSSID's last two nibbles is 7.
+    }
     return mode->getVhtMcsIndex() == mcs && !mode->isVhtShortGuardInterval() &&
             mode->getDataMode()->getBandwidth() == width &&
-            mode->getDataMode()->getNumberOfSpatialStreams() == 1;
+            mode->getDataMode()->getNumberOfSpatialStreams() == 1 &&
+            signal->getGroupId() == (uplink ? 0 : 63) && signal->getPartialAid() == partialAid;
 }
 
 } // namespace
@@ -76,8 +93,8 @@ Define_ProtocolTest(wifi_vht_bonded_operation)
                               mode->getDataMode()->getBandwidth() == MHz(20);
                   }).describe("a primary-channel Association Response advertising the BSS width and center").within(0.9))
         .once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
-                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event); })
-                  .assertEvent([width, mcs](const MatchContext& c) { return usesVhtLongGiMode(c.event, width, mcs); })
+                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event, true); })
+                  .assertEvent([width, mcs](const MatchContext& c) { return usesVhtLongGiMode(c.event, width, mcs, true); })
                   .describe("the uplink VHT single MPDU").within(1.5));
     if (htOnly)
         sequence.once(on("sta2.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 40")
@@ -88,8 +105,8 @@ Define_ProtocolTest(wifi_vht_bonded_operation)
                 }).describe("the forwarded HT MPDU").within(0.2));
     else
         sequence.once(on("sta2.wlan[0].mac").signal("packetReceivedFromLower")
-                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event); })
-                  .assertEvent([width, mcs](const MatchContext& c) { return usesVhtLongGiMode(c.event, width, mcs); })
+                  .filterEvent([](const MatchContext& c) { return receivesSingleMpdu(c.event, false); })
+                  .assertEvent([width, mcs](const MatchContext& c) { return usesVhtLongGiMode(c.event, width, mcs, false); })
                   .describe("the forwarded VHT single MPDU").within(0.2));
     return sequence.once(on("sta2.udp").signal("packetSentToUpper")
             .describe("UDP delivery at the second station").within(0.2));
@@ -122,6 +139,7 @@ network VhtBondedOperationNetwork extends WifiInfraNetwork
 network = VhtBondedOperationNetwork
 *.scenario = ${scenario=0..25}
 *.tester.testName = "wifi_vht_bonded_operation"
+*.ap.wlan[*].address = "00:21:6a:ac:53:52"
 *.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
 *.radioMedium.backgroundNoise.powerSpectralDensity = -130dBmWpMHz
 *.radioMedium.backgroundNoise.power = nan dBm

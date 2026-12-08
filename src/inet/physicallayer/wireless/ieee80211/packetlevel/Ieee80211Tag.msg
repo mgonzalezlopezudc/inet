@@ -28,6 +28,14 @@ class Ieee80211AmpduInd extends TagBase
 class Ieee80211VhtPsduReq extends TagBase
 {
     B psduLength;
+    uint8_t groupId = 63;
+    uint16_t partialAid = 0;
+}
+
+class Ieee80211VhtSignalInd extends TagBase
+{
+    uint8_t groupId;
+    uint16_t partialAid;
 }
 
 // Requests static non-HT bandwidth signaling on a control PPDU.

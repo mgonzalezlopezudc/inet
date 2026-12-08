@@ -111,7 +111,8 @@ void Hcf::initialize(int stage)
         basicBlockAckReqRetryLimit = par("basicBlockAckReqRetryLimit").intValue();
         if (basicBlockAckReqRetryLimit < 0)
             throw cRuntimeError("basicBlockAckReqRetryLimit must be nonnegative");
-        if (check_and_cast<IOriginatorQosMacDataService *>(originatorDataService)->hasAMpduAggregation() && dataAndMgmtRateControl)
+        if (check_and_cast<IOriginatorQosMacDataService *>(originatorDataService)->hasAMpduAggregation() &&
+                dataAndMgmtRateControl && !rx->requiresSecondaryChannelCheck())
             throw cRuntimeError("HT A-MPDU transmission requires fixed DATA rates without a rate-control submodule");
         if (par("isBlockAckSupported").boolValue()) {
             EV_INFO << "Block Ack profile: " << (blockAckVariant == BlockAckVariant::BASIC ? "basic" : "compressed") << endl;
