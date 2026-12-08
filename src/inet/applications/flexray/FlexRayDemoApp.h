@@ -27,7 +27,10 @@ class INET_API FlexRayDemoApp : public ApplicationBase
         int payloadBytes = 0;
         int cycleRepetition = 1;
         int cycleOffset = 0;
+        bool sporadic = false;
         simtime_t period = SIMTIME_ZERO;
+        simtime_t minimumInterarrival = SIMTIME_ZERO;
+        simtime_t maximumAdditionalDelay = SIMTIME_ZERO;
         simtime_t phase = SIMTIME_ZERO;
         uint16_t counter = 0;
         cMessage *timer = nullptr;

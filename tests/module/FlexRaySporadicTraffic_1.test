@@ -1,0 +1,324 @@
+%description:
+Verify FlexRayDemoApp sporadic traffic streams (mode="sporadic"): bounded uniform
+interarrivals in [minimumInterarrival, minimumInterarrival + maximumAdditionalDelay],
+zero-delay deterministic cadence with no RNG draw, coexistence with periodic streams,
+lifecycle stop/restart cancellation and counter reset, and invalid attribute rejection.
+
+%file: SporadicTrafficTest.cc
+#include "inet/applications/flexray/FlexRayDemoApp.h"
+#include "inet/common/IProtocolRegistrationListener.h"
+#include "inet/common/MessageDispatcher.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace sporadictraffictest {
+
+struct RecordedWrite {
+    simtime_t time;
+    int slotId;
+    uint16_t counter;
+};
+
+class RecordingDispatcher : public MessageDispatcher
+{
+  public:
+    std::vector<RecordedWrite> writes;
+
+  protected:
+    void arrived(cMessage *message, cGate *gate, const SendOptions& options, simtime_t time) override
+    {
+        if (auto packet = dynamic_cast<Packet *>(message); packet != nullptr && packet->findTag<FlexRayReq>() != nullptr) {
+            const auto& req = packet->getTag<FlexRayReq>();
+            const auto& bytes = packet->peekDataAsBytes()->getBytes();
+            uint16_t cnt = static_cast<uint16_t>((static_cast<uint16_t>(bytes.at(0)) << 8) | bytes.at(1));
+            writes.push_back({time, req->getSlotId(), cnt});
+        }
+        MessageDispatcher::arrived(message, gate, options, time);
+    }
+};
+
+Define_Module(RecordingDispatcher);
+
+class DummyLower : public cSimpleModule, public DefaultProtocolRegistrationListener
+{
+  protected:
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL)
+            registerProtocol(flexrayProtocol, gate("out"), SP_INDICATION);
+    }
+    void handleMessage(cMessage *msg) override { delete msg; }
+};
+
+Define_Module(DummyLower);
+
+class SporadicDriver : public cSimpleModule, public LifecycleController
+{
+  protected:
+    static void expectTrafficError(const char *trafficXml, const char *substr)
+    {
+        auto sys = cSimulation::getActiveSimulation()->getSystemModule();
+        auto appType = cModuleType::get("inet.applications.flexray.FlexRayDemoApp");
+        auto lowType = cModuleType::get("DummyLower");
+        auto low = lowType->create("tmpLower", sys);
+        auto app = appType->create("tmpApp", sys);
+        app->par("configurationModule") = "^.configuration";
+        app->par("nodeName") = "node[0]";
+        app->par("channels") = "A";
+        app->par("initiallyAwake") = true;
+        app->par("runAt").setDoubleValue(0.001);
+        app->par("traffic").setXMLValue(getEnvir()->getParsedXMLString(trafficXml));
+        low->finalizeParameters();
+        app->finalizeParameters();
+        low->buildInside();
+        app->buildInside();
+        app->gate("flexrayOut")->connectTo(low->gate("in"));
+        low->gate("out")->connectTo(app->gate("flexrayIn"));
+        std::string err;
+        try {
+            low->callInitialize();
+            app->callInitialize();
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        app->deleteModule();
+        low->deleteModule();
+        if (err.empty() || err.find(substr) == std::string::npos)
+            throw cRuntimeError("Expected sporadic error '%s' for %s, got '%s'", substr, trafficXml, err.c_str());
+    }
+
+    void initialize() override
+    {
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='burst' period='5ms'/></traffic>",
+                "periodic or sporadic");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' period='5ms' minimumInterarrival='2ms' maximumAdditionalDelay='3ms'/></traffic>",
+                "cannot specify period");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms'/></traffic>",
+                "requires minimumInterarrival and maximumAdditionalDelay");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='0ms' maximumAdditionalDelay='3ms'/></traffic>",
+                "Invalid sporadic interarrival");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms' maximumAdditionalDelay='-1ms'/></traffic>",
+                "Invalid sporadic interarrival");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='periodic' period='5ms' minimumInterarrival='2ms'/></traffic>",
+                "cannot specify sporadic");
+
+        scheduleAt(SimTime(25, SIMTIME_MS), new cMessage("stopNode"));
+        scheduleAt(SimTime(27, SIMTIME_MS), new cMessage("startNode"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto node = getParentModule()->getSubmodule("nodeA");
+        LifecycleOperation::StringMap params;
+        if (strcmp(msg->getName(), "stopNode") == 0) {
+            auto op = new ModuleStopOperation();
+            op->initialize(node, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "startNode") == 0) {
+            auto op = new ModuleStartOperation();
+            op->initialize(node, params);
+            initiateOperation(op);
+        }
+    }
+
+    void finish() override
+    {
+        auto dispA = check_and_cast<RecordingDispatcher *>(
+                getParentModule()->getSubmodule("nodeA")->getSubmodule("dispatcher"));
+        auto dispB = check_and_cast<RecordingDispatcher *>(
+                getParentModule()->getSubmodule("nodeB")->getSubmodule("dispatcher"));
+        auto appC = getParentModule()->getSubmodule("nodeC")->getSubmodule("host");
+        auto dispC = check_and_cast<RecordingDispatcher *>(
+                getParentModule()->getSubmodule("nodeC")->getSubmodule("dispatcher"));
+
+        // Collect pre-stop intervals for nodeA slot 3 (sporadic min=2ms, max=3ms) and slot 4 (periodic 5ms).
+        std::vector<RecordedWrite> aPre3, aPost3, aPre4, bPre3, cZero3;
+        for (const auto& w : dispA->writes) {
+            if (w.slotId == 3 && w.time < SimTime(25, SIMTIME_MS)) aPre3.push_back(w);
+            else if (w.slotId == 3 && w.time >= SimTime(27, SIMTIME_MS)) aPost3.push_back(w);
+            else if (w.slotId == 4 && w.time < SimTime(25, SIMTIME_MS)) aPre4.push_back(w);
+        }
+        for (const auto& w : dispB->writes) {
+            if (w.slotId == 3 && w.time < SimTime(25, SIMTIME_MS)) bPre3.push_back(w);
+        }
+        for (const auto& w : dispC->writes) {
+            if (w.slotId == 3) cZero3.push_back(w);
+        }
+
+        if (aPre3.size() < 5 || aPre3[0].time != SimTime(1, SIMTIME_MS) || aPre3[0].counter != 0)
+            throw cRuntimeError("Expected initial sporadic write at 1ms");
+        bool sawSpread = false;
+        for (size_t i = 1; i < aPre3.size(); i++) {
+            simtime_t dt = aPre3[i].time - aPre3[i - 1].time;
+            if (dt < SimTime(2, SIMTIME_MS) || dt > SimTime(5, SIMTIME_MS))
+                throw cRuntimeError("Sporadic interval %s outside [2ms, 5ms]", dt.str().c_str());
+            if (dt != aPre3[1].time - aPre3[0].time)
+                sawSpread = true;
+            if (aPre3[i].counter != i)
+                throw cRuntimeError("Expected sporadic counter %zu, got %u", i, aPre3[i].counter);
+        }
+        if (!sawSpread)
+            throw cRuntimeError("Expected random spread across sporadic intervals");
+        // Verify repeatability between nodeA and nodeB sharing the same RNG seed/sequence before stop.
+        if (aPre3.size() != bPre3.size())
+            throw cRuntimeError("Expected identical pre-stop sequence on nodeB");
+        for (size_t i = 0; i < aPre3.size(); i++)
+            if (aPre3[i].time != bPre3[i].time)
+                throw cRuntimeError("Expected repeatable sporadic timestamp on nodeB");
+
+        // Verify periodic slot 4 coexistence (1ms, 6ms, 11ms, 16ms, 21ms).
+        if (aPre4.size() != 5)
+            throw cRuntimeError("Expected 5 pre-stop periodic slot 4 writes, got %zu", aPre4.size());
+
+        // Verify stop cancelled timers (no writes in [25ms, 27ms]) and restart reset counter & released at 27ms + phase.
+        for (const auto& w : dispA->writes)
+            if (w.time >= SimTime(25, SIMTIME_MS) && w.time < SimTime(27, SIMTIME_MS))
+                throw cRuntimeError("No writes expected while nodeA is stopped");
+        if (aPost3.empty() || aPost3[0].time != SimTime(27, SIMTIME_MS) || aPost3[0].counter != 0)
+            throw cRuntimeError("Expected sporadic stream reset and first post-restart release at 27ms");
+
+        // Verify zero-maxDelay stream nodeC fires at exact 2 ms steps and consumes ZERO draws from rng 0.
+        if (cZero3.size() < 10)
+            throw cRuntimeError("Expected >=10 zero-jitter writes on nodeC");
+        for (size_t i = 1; i < cZero3.size(); i++)
+            if (cZero3[i].time - cZero3[i - 1].time != SimTime(2, SIMTIME_MS))
+                throw cRuntimeError("Expected exact 2ms step when maximumAdditionalDelay=0");
+        uint64_t drawsAfterZero = appC->getRNG(0)->getNumbersDrawn();
+        if (drawsAfterZero != 0)
+            throw cRuntimeError("Expected zero RNG draws when maximumAdditionalDelay=0, got %llu",
+                    static_cast<unsigned long long>(drawsAfterZero));
+
+        EV_INFO << "Verified FlexRay sporadic traffic streams\n";
+    }
+};
+
+Define_Module(SporadicDriver);
+
+} // namespace sporadictraffictest
+
+%file: SporadicTrafficTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.clock.model.OscillatorBasedClock;
+import inet.clock.oscillator.ConstantDriftOscillator;
+import inet.common.MessageDispatcher;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.linklayer.flexray.FlexRayInterface;
+import inet.networklayer.common.InterfaceTable;
+import inet.node.base.NodeBase;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple RecordingDispatcher extends MessageDispatcher
+{
+    @class(::sporadictraffictest::RecordingDispatcher);
+}
+
+simple DummyLower
+{
+    @class(::sporadictraffictest::DummyLower);
+    gates:
+        input in;
+        output out;
+}
+
+simple SporadicDriver
+{
+    @class(::sporadictraffictest::SporadicDriver);
+}
+
+module SporadicNode extends NodeBase
+{
+    parameters:
+        string configurationModule;
+        string configurationPath = absPath(configurationModule);
+        string nodeName = default(fullName());
+        bool hasChannelA = default(true);
+        bool hasChannelB = default(false);
+        bool initiallyAwake = default(true);
+        string localClockPath = absPath(".clock");
+        clock.typename = default("OscillatorBasedClock");
+        clock.oscillator.typename = default("ConstantDriftOscillator");
+        clock.oscillator.nominalTickLength = default(25ns);
+    gates:
+        inout channelA;
+        inout channelB;
+    submodules:
+        host: FlexRayDemoApp;
+        interfaceTable: InterfaceTable;
+        dispatcher: RecordingDispatcher {
+            interfaceTableModule = "^.interfaceTable";
+        }
+        flexray: FlexRayInterface {
+            configurationModule = parent.configurationPath;
+            nodeName = parent.nodeName;
+            clockModule = parent.localClockPath;
+            hasChannelA = parent.hasChannelA;
+            hasChannelB = parent.hasChannelB;
+            initiallyAwake = parent.initiallyAwake;
+        }
+    connections allowunconnected:
+        host.flexrayOut --> dispatcher.in++;
+        dispatcher.out++ --> host.flexrayIn;
+        dispatcher.out++ --> flexray.hostIn;
+        flexray.hostOut --> dispatcher.in++;
+        channelA <--> flexray.channelA if hasChannelA;
+        channelB <--> flexray.channelB if hasChannelB;
+}
+
+network SporadicTrafficNetwork
+{
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        driver: SporadicDriver;
+        nodeA: SporadicNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[0]";
+        }
+        nodeB: SporadicNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[0]";
+        }
+        nodeC: SporadicNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[0]";
+        }
+        tapA: WireJunction;
+        tapB: WireJunction;
+        tapC: WireJunction;
+    connections allowunconnected:
+        nodeA.channelA <--> FlexRayWire <--> tapA.port++;
+        nodeB.channelA <--> FlexRayWire <--> tapB.port++;
+        nodeC.channelA <--> FlexRayWire <--> tapC.port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SporadicTrafficNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 40ms
+seed-set = 0
+num-rngs = 3
+*.node*.host.coldstarter = true
+*.node*.host.runAt = 1ms
+*.nodeA.host.rng-0 = 1
+*.nodeB.host.rng-0 = 2
+*.nodeC.host.rng-0 = 0
+seed-1-mt = 1234
+seed-2-mt = 1234
+*.nodeA.host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms' maximumAdditionalDelay='3ms'/><stream id='2' slotId='4' channels='A' payloadBytes='4' mode='periodic' period='5ms'/></traffic>")
+*.nodeB.host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms' maximumAdditionalDelay='3ms'/></traffic>")
+*.nodeC.host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms' maximumAdditionalDelay='0ms'/></traffic>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/><transmit slotId='4' channel='A' headerCrc='0x019' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+Verified FlexRay sporadic traffic streams

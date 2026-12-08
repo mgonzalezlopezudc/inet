@@ -112,7 +112,9 @@ void FlexRayDemoApp::parseTrafficConfiguration()
             throw cRuntimeError("Unexpected child element inside <stream> in %s", child->getSourceLocation());
         for (const auto& [attr, val] : child->getAttributes()) {
             if (attr != "id" && attr != "slotId" && attr != "channels" && attr != "payloadBytes" &&
-                    attr != "period" && attr != "cycleRepetition" && attr != "cycleOffset" && attr != "phase")
+                    attr != "mode" && attr != "period" && attr != "minimumInterarrival" &&
+                    attr != "maximumAdditionalDelay" && attr != "cycleRepetition" &&
+                    attr != "cycleOffset" && attr != "phase")
                 throw cRuntimeError("Unknown attribute '%s' in <stream> in %s", attr.c_str(), child->getSourceLocation());
         }
         ConfiguredStream stream;
@@ -137,12 +139,40 @@ void FlexRayDemoApp::parseTrafficConfiguration()
         if (stream.cycleRepetition < 1 || stream.cycleOffset < 0)
             throw cRuntimeError("Invalid cycleRepetition/cycleOffset on FlexRay stream %u in %s",
                     stream.id, child->getSourceLocation());
-        const char *periodAttr = child->getAttribute("period");
-        if (periodAttr == nullptr || *periodAttr == '\0')
-            throw cRuntimeError("Missing period on FlexRay stream %u in %s", stream.id, child->getSourceLocation());
-        stream.period = SimTime::parse(periodAttr);
-        if (stream.period <= SIMTIME_ZERO)
-            throw cRuntimeError("FlexRay stream %u period must be positive in %s", stream.id, child->getSourceLocation());
+        const char *modeAttr = child->getAttribute("mode");
+        if (modeAttr == nullptr || strcmp(modeAttr, "periodic") == 0) {
+            stream.sporadic = false;
+            if (child->getAttribute("minimumInterarrival") != nullptr ||
+                    child->getAttribute("maximumAdditionalDelay") != nullptr)
+                throw cRuntimeError("Periodic FlexRay stream %u cannot specify sporadic interarrival attributes in %s",
+                        stream.id, child->getSourceLocation());
+            const char *periodAttr = child->getAttribute("period");
+            if (periodAttr == nullptr || *periodAttr == '\0')
+                throw cRuntimeError("Missing period on FlexRay stream %u in %s", stream.id, child->getSourceLocation());
+            stream.period = SimTime::parse(periodAttr);
+            if (stream.period <= SIMTIME_ZERO)
+                throw cRuntimeError("FlexRay stream %u period must be positive in %s", stream.id, child->getSourceLocation());
+        }
+        else if (strcmp(modeAttr, "sporadic") == 0) {
+            stream.sporadic = true;
+            if (child->getAttribute("period") != nullptr)
+                throw cRuntimeError("Sporadic FlexRay stream %u cannot specify period in %s",
+                        stream.id, child->getSourceLocation());
+            const char *minAttr = child->getAttribute("minimumInterarrival");
+            const char *maxAttr = child->getAttribute("maximumAdditionalDelay");
+            if (minAttr == nullptr || *minAttr == '\0' || maxAttr == nullptr || *maxAttr == '\0')
+                throw cRuntimeError("Sporadic FlexRay stream %u requires minimumInterarrival and maximumAdditionalDelay in %s",
+                        stream.id, child->getSourceLocation());
+            stream.minimumInterarrival = SimTime::parse(minAttr);
+            stream.maximumAdditionalDelay = SimTime::parse(maxAttr);
+            if (stream.minimumInterarrival <= SIMTIME_ZERO || stream.maximumAdditionalDelay < SIMTIME_ZERO)
+                throw cRuntimeError("Invalid sporadic interarrival bounds on FlexRay stream %u in %s",
+                        stream.id, child->getSourceLocation());
+        }
+        else {
+            throw cRuntimeError("FlexRay stream %u mode must be periodic or sporadic in %s",
+                    stream.id, child->getSourceLocation());
+        }
         const char *phaseAttr = child->getAttribute("phase");
         stream.phase = phaseAttr != nullptr ? SimTime::parse(phaseAttr) : SIMTIME_ZERO;
         if (stream.phase < SIMTIME_ZERO)
@@ -245,7 +275,16 @@ void FlexRayDemoApp::handleMessageWhenUp(cMessage *message)
         else {
             auto *stream = static_cast<ConfiguredStream *>(message->getContextPointer());
             writeStream(*stream);
-            scheduleAfter(stream->period, message);
+            simtime_t delay = stream->period;
+            if (stream->sporadic) {
+                delay = stream->minimumInterarrival;
+                if (stream->maximumAdditionalDelay > SIMTIME_ZERO) {
+                    simtime_t sample = delay + SimTime(uniform(0.0, stream->maximumAdditionalDelay.dbl()));
+                    if (sample > delay)
+                        delay = sample;
+                }
+            }
+            scheduleAfter(delay, message);
         }
     }
     else {
