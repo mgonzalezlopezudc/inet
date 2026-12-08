@@ -14,6 +14,7 @@ simple FlexRayDemoApp extends SimpleModule like IFlexRayHost
         string configurationModule = default(parent.configurationPath);
         string nodeName = default(parent.nodeName);
         xml traffic = default(xml("<traffic/>"));
+        xml reception = default(xml("<reception/>"));
         string channels @enum("A", "B", "AB") = default(parent.hasChannelA ? (parent.hasChannelB ? "AB" : "A") : "B");
         string wakeupChannels @enum("", "A", "B", "AB", "BA") = default("");
         bool initiallyAwake = default(parent.initiallyAwake);

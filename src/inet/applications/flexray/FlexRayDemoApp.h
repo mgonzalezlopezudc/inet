@@ -8,23 +8,36 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <map>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/flexray/FlexRayApplicationIdentity.h"
 #include "inet/common/ModuleRefByPar.h"
+#include "inet/common/packet/Packet.h"
 #include "inet/linklayer/flexray/FlexRayClusterConfiguration.h"
 #include "inet/linklayer/flexray/FlexRayCommandReq_m.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
 
 namespace inet::flexray {
 
 class INET_API FlexRayDemoApp : public ApplicationBase
 {
   protected:
+    enum class PayloadFormat {
+        COUNTER,
+        IDENTIFIED
+    };
+
     struct ConfiguredStream {
         uint32_t id = 0;
         int slotId = 0;
         std::string channels;
         int payloadBytes = 0;
+        PayloadFormat payloadFormat = PayloadFormat::COUNTER;
         int cycleRepetition = 1;
         int cycleOffset = 0;
         bool sporadic = false;
@@ -33,11 +46,28 @@ class INET_API FlexRayDemoApp : public ApplicationBase
         simtime_t maximumAdditionalDelay = SIMTIME_ZERO;
         simtime_t phase = SIMTIME_ZERO;
         uint16_t counter = 0;
+        uint64_t nextSequence = 0;
         cMessage *timer = nullptr;
+    };
+
+    struct ReceptionConfig {
+        uint32_t id = 0;
+        int slotId = 0;
+        std::string channels;
+        PayloadFormat payloadFormat = PayloadFormat::IDENTIFIED;
+        int payloadBytes = 0;
+    };
+
+    struct ReceptionMapping {
+        uint32_t streamId = 0;
+        int payloadBytes = 0;
     };
 
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     std::deque<ConfiguredStream> streams;
+    std::vector<ReceptionConfig> receptionConfigs;
+    std::map<std::pair<int, int>, ReceptionMapping> receptionMap;
+    int staticSlots = 0;
     cMessage *bootTimer = nullptr;
     cMessage *runTimer = nullptr;
     cMessage *staticWriteTimer = nullptr;
@@ -63,7 +93,13 @@ class INET_API FlexRayDemoApp : public ApplicationBase
     void handleMessageWhenDown(cMessage *message) override;
     void clearTimers();
     void parseTrafficConfiguration();
+    void parseReceptionConfiguration();
     void validateTrafficConfiguration();
+    void validateReceptionConfiguration();
+    void handleReceivedPayload(Packet& packet, const FlexRayInd& indication);
+    virtual void onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, int channel, int usefulBytes);
+    virtual void onIdentifiedRejected(const char *reason, std::optional<uint32_t> streamId,
+            std::optional<uint32_t> sequence, int channel);
     void writeStream(ConfiguredStream& stream);
     void wakeNextChannel();
     void maybeRun();

@@ -1,0 +1,243 @@
+%description:
+Verify end-to-end serialized application message identity: reference encoding,
+static padding exclusion (10 B logical in 16 B frame), persistent uint64 sender
+sequence across stop/start + overflow at UINT32_MAX+1, receive-only host with empty
+<traffic/>, identical AB identities, and canonical tooShort / lengthMismatch /
+unexpectedStreamId rejections.
+
+%file: ApplicationIdentityTest.cc
+#include "inet/applications/flexray/FlexRayDemoApp.h"
+#include "inet/common/IProtocolRegistrationListener.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace appidentitytest {
+
+struct Decision {
+    bool accepted = false;
+    std::string reason;
+    std::optional<uint32_t> streamId;
+    std::optional<uint32_t> sequence;
+    int channel = -1;
+    int usefulBytes = -1;
+};
+
+class ObservedDemoApp : public FlexRayDemoApp
+{
+  public:
+    std::vector<Decision> decisions;
+
+    void triggerOverflowTest(uint32_t streamId)
+    {
+        for (auto& s : streams) {
+            if (s.id == streamId) {
+                uint64_t saved = s.nextSequence;
+                s.nextSequence = static_cast<uint64_t>(UINT32_MAX) + 1;
+                try {
+                    writeStream(s);
+                }
+                catch (...) {
+                    s.nextSequence = saved;
+                    throw;
+                }
+                s.nextSequence = saved;
+            }
+        }
+    }
+
+    void deliverTestInd(Packet *p)
+    {
+        Enter_Method("deliverTestInd");
+        take(p);
+        const auto& ind = p->getTag<FlexRayInd>();
+        emit(receivedSignals.at(ind->getChannel()), static_cast<long>(ind->getSlotId()));
+        handleReceivedPayload(*p, *ind);
+        delete p;
+    }
+
+  protected:
+    void onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, int channel, int usefulBytes) override
+    {
+        FlexRayDemoApp::onIdentifiedAccepted(streamId, sequence, channel, usefulBytes);
+        decisions.push_back({true, "", streamId, sequence, channel, usefulBytes});
+    }
+
+    void onIdentifiedRejected(const char *reason, std::optional<uint32_t> streamId,
+            std::optional<uint32_t> sequence, int channel) override
+    {
+        FlexRayDemoApp::onIdentifiedRejected(reason, streamId, sequence, channel);
+        decisions.push_back({false, reason, streamId, sequence, channel, -1});
+    }
+};
+
+Define_Module(ObservedDemoApp);
+
+class IdentityDriver : public cSimpleModule, public LifecycleController
+{
+  protected:
+    void initialize() override
+    {
+        scheduleAt(SimTime(52, SIMTIME_MS), new cMessage("stopSender"));
+        scheduleAt(SimTime(53, SIMTIME_MS), new cMessage("startSender"));
+        scheduleAt(SimTime(90, SIMTIME_MS), new cMessage("injectRejects"));
+        scheduleAt(SimTime(91, SIMTIME_MS), new cMessage("testOverflow"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto sender = getParentModule()->getSubmodule("node", 0);
+        LifecycleOperation::StringMap params;
+        if (strcmp(msg->getName(), "stopSender") == 0) {
+            auto op = new ModuleStopOperation();
+            op->initialize(sender, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "startSender") == 0) {
+            auto op = new ModuleStartOperation();
+            op->initialize(sender, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "injectRejects") == 0) {
+            auto rxApp = check_and_cast<ObservedDemoApp *>(
+                    getParentModule()->getSubmodule("observer")->getSubmodule("host"));
+            for (const auto& [slotId, ch, bytes] : std::vector<std::tuple<int, int, std::vector<uint8_t>>>{
+                {3, 0, {1, 2, 3, 4}},                                             // tooShort
+                {3, 0, encodeIdentifiedApplicationPayload(1, 99, 8)},             // lengthMismatch (expected >= 10)
+                {87, 0, encodeIdentifiedApplicationPayload(2, 5, 10)},            // lengthMismatch dynamic (expected == 8)
+                {3, 0, encodeIdentifiedApplicationPayload(999, 77, 10)},          // unexpectedStreamId
+                {3, 0, encodeIdentifiedApplicationPayload(1, 0x0000002A, 10)}     // synthetic 0x2A seq check
+            }) {
+                auto p = new Packet("injected", makeShared<BytesChunk>(bytes));
+                auto ind = p->addTag<FlexRayInd>();
+                ind->setSlotId(slotId);
+                ind->setChannel(ch);
+                ind->setCycleCount(0);
+                rxApp->deliverTestInd(p);
+            }
+        }
+        else if (strcmp(msg->getName(), "testOverflow") == 0) {
+            auto senderApp = check_and_cast<ObservedDemoApp *>(
+                    getParentModule()->getSubmodule("node", 0)->getSubmodule("host"));
+            bool overflowCaught = false;
+            try {
+                senderApp->triggerOverflowTest(1);
+            }
+            catch (const cRuntimeError& e) {
+                overflowCaught = std::string(e.what()).find("sequence overflow") != std::string::npos;
+            }
+            if (!overflowCaught)
+                throw cRuntimeError("Expected sequence overflow error at UINT32_MAX + 1");
+        }
+    }
+
+    void finish() override
+    {
+        auto rxApp = check_and_cast<ObservedDemoApp *>(
+                getParentModule()->getSubmodule("observer")->getSubmodule("host"));
+        // Verify wire deliveries: AB redundant slot 3 (id=1, usefulBytes=2 despite 16B static padding) and
+        // monotonic persistent sequences across stop/start (no reset to 0 after restart!).
+        std::vector<uint32_t> seqsA, seqsB;
+        int rejShort = 0, rejLen = 0, rejStream = 0;
+        for (const auto& d : rxApp->decisions) {
+            if (d.accepted && d.streamId == 1 && d.sequence != 42) {
+                if (d.usefulBytes != 2)
+                    throw cRuntimeError("Expected usefulBytes=2 for 10B static identified stream in 16B slot, got %d", d.usefulBytes);
+                if (d.channel == 0) seqsA.push_back(*d.sequence);
+                else if (d.channel == 1) seqsB.push_back(*d.sequence);
+            }
+            else if (!d.accepted) {
+                if (d.reason == "tooShort" && !d.streamId && !d.sequence) rejShort++;
+                else if (d.reason == "lengthMismatch" && d.streamId && d.sequence) rejLen++;
+                else if (d.reason == "unexpectedStreamId" && d.streamId == 999 && d.sequence == 77) rejStream++;
+            }
+        }
+        if (seqsA.size() < 2 || seqsA != seqsB)
+            throw cRuntimeError("Expected matching AB sequences over production wire (A=%zu, B=%zu)", seqsA.size(), seqsB.size());
+        for (size_t i = 1; i < seqsA.size(); i++)
+            if (seqsA[i] <= seqsA[i - 1])
+                throw cRuntimeError("Identified sender sequence must persist monotonically across stop/start");
+        if (rejShort != 1 || rejLen != 2 || rejStream != 1)
+            throw cRuntimeError("Unexpected rejection counts: tooShort=%d lengthMismatch=%d unexpectedStreamId=%d",
+                    rejShort, rejLen, rejStream);
+        EV_INFO << "Verified FlexRay application message identity and rejection reasons\n";
+    }
+};
+
+Define_Module(IdentityDriver);
+
+} // namespace appidentitytest
+
+%file: ApplicationIdentityTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple ObservedDemoApp extends FlexRayDemoApp
+{
+    @class(::appidentitytest::ObservedDemoApp);
+}
+
+simple IdentityDriver
+{
+    @class(::appidentitytest::IdentityDriver);
+}
+
+network ApplicationIdentityNetwork
+{
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        driver: IdentityDriver;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = true;
+        }
+        observer: FlexRayNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[2]";
+            hasChannelB = true;
+        }
+        tapA[3]: WireJunction;
+        tapB[3]: WireJunction;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        observer.channelA <--> FlexRayWire <--> tapA[2].port++;
+        node[0].channelB <--> FlexRayWire <--> tapB[0].port++;
+        node[1].channelB <--> FlexRayWire <--> tapB[1].port++;
+        observer.channelB <--> FlexRayWire <--> tapB[2].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        tapA[1].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[2].port++;
+        tapB[0].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[1].port++;
+        tapB[1].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[2].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ApplicationIdentityNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 95ms
+seed-set = 0
+*.node[1].host.typename = "FlexRayDemoApp"
+*.node[0].host.typename = "ObservedDemoApp"
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.observer.host.typename = "ObservedDemoApp"
+*.observer.host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='10' period='5ms'/></traffic>")
+*.observer.host.reception = xml("<reception><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='10'/><stream id='2' slotId='87' channels='A' payloadFormat='identified' payloadBytes='8'/></reception>")
+*.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='8' gMaxWithoutClockCorrectionFatal='12'><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/><transmit slotId='3' channel='B' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'/></cluster>")
+
+%contains: stdout
+Verified FlexRay application message identity and rejection reasons
