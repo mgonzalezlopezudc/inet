@@ -1,5 +1,5 @@
-# VHT80 infrastructure delivery
+# Bonded infrastructure delivery
 
-The AP uses the 80 MHz block centered on channel 42. The stations scan and associate on primary channel 36 and apply the advertised block after association. A UDP datagram crosses the AP on its way from one station to the other.
+The stations scan and associate on primary channel 36 and apply the advertised block after association. A UDP datagram crosses the AP on its way from one station to the other. The 24 VHT runs span MCS 0–7 at 20, 40 and 80 MHz. An exact-mode rate controller requests each tuple through production peer rate selection. Two further runs keep the AP on its 80 MHz block and use a 20 or 40 MHz HT-only destination.
 
-The fixture checks the primary-20 Association Response, then checks the PHY format, 80 MHz width, one spatial stream, long guard interval and MCS 7 on the received uplink and downlink. The first delimiter identifies each PSDU as a VHT single MPDU. The UDP delivery completes the test.
+The fixture checks the primary-20 Association Response and its center segment, then checks the PHY format, width, one spatial stream, long guard interval and MCS of received VHT DATA. The first delimiter identifies each PSDU as a VHT single MPDU. The mixed-peer runs check that the AP selects HT and the receiving STA decodes DATA at its usable width. Each run ends after UDP delivery.
