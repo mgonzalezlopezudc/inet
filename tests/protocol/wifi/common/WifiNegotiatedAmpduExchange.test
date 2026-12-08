@@ -2,7 +2,7 @@
 Check negotiated VHT20/VHT80 aggregates and fallback HT20/HT40 aggregates.
 Repeat with damage to the second MPDU and with failure of the first aggregate's SIG field.
 
-%extraargs: -r 0..18
+%extraargs: -r 0..20
 %postrun-command: python3 check-runs.py
 
 %file: WifiNegotiatedAmpduExchange.cc
@@ -15,6 +15,7 @@ Repeat with damage to the second MPDU and with failure of the first aggregate's 
 #include "inet/common/packet/chunk/ByteCountChunk.h"
 #include "inet/linklayer/ieee8022/Ieee8022SnapHeader_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Mac.h"
+#include "inet/linklayer/ieee80211/mac/channelaccess/Edcaf.h"
 #include "inet/linklayer/ieee80211/mac/aggregation/MpduDeaggregation.h"
 #include "inet/linklayer/ieee80211/mib/Ieee80211Mib.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
@@ -195,6 +196,8 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
     bool outOfChannel = interference == 5;
     bool mixedPeerProbe = interference == 6;
     bool recoveryOnPrimary = interference == 7;
+    bool isolated = errorModel->par("isolated");
+    int payloadCount = isolated ? 4 : 60;
     bool groupProbe = root->getModuleByPath("sta1")->par("numApps").intValue() == 2 && !mixedPeerProbe;
     auto pulseStart = SecondaryChannelPulse::getStart(interference);
     auto pulseEnd = SecondaryChannelPulse::getEnd(interference);
@@ -241,10 +244,10 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
         return true;
     };
     auto sequence = ProtocolTest("wifi_negotiated_ampdu_exchange")
-        .meanwhile(exactlyTimes(60, on("sta2.udp").signal("packetSentToUpper").within(1.5)))
-        .meanwhile(exactlyTimes(60, on("sta2.udp").signal("packetSentToUpper").filterEvent([delivered](const MatchContext& c) {
+        .meanwhile(exactlyTimes(payloadCount, on("sta2.udp").signal("packetSentToUpper").within(1.5)))
+        .meanwhile(exactlyTimes(payloadCount, on("sta2.udp").signal("packetSentToUpper").filterEvent([delivered, payloadCount](const MatchContext& c) {
             auto payload = c.event.packet->peekAtFront<ApplicationPacket>();
-            return payload->getSequenceNumber() < 60 && delivered->insert(payload->getSequenceNumber()).second;
+            return payload->getSequenceNumber() < uint32_t(payloadCount) && delivered->insert(payload->getSequenceNumber()).second;
         }).describe("delivery of each offered MSDU identity exactly once").within(1.5)))
         .meanwhile(atLeastTimes(1, on("ap.wlan[0].mac").signal("packetReceivedFromLower")
                 .filterEvent([ap, station, agreedTid](const MatchContext& c) {
@@ -285,18 +288,19 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
                   .filterEvent([readMacAggregate](const MatchContext& c) {
                       return readMacAggregate(c.event).size() >= 2;
                   })
-                  .assertEvent([observed, readMacAggregate, htOnly, expectedWidth, outOfChannel, recoveryOnPrimary, pulseStart, agreedTid](const MatchContext& c) {
+                  .assertEvent([observed, readMacAggregate, htOnly, expectedWidth, outOfChannel, recoveryOnPrimary, pulseStart, agreedTid, isolated, delivered](const MatchContext& c) {
                       *observed = readMacAggregate(c.event);
                       if (observed->size() != 3)
                           return false;
                       const auto& first = observed->front();
-                      if (first.tid != *agreedTid)
+                      if (first.tid != *agreedTid || (isolated && (first.tid != 6 || !delivered->count(0))))
                           return false;
                       for (size_t i = 0; i < observed->size(); i++) {
                           const auto& member = (*observed)[i];
                           if (member.retry || member.duration != first.duration || member.tid != first.tid ||
                                   member.receiver != first.receiver || member.transmitter != first.transmitter ||
-                                  member.sequence.get() != (first.sequence.get() + i) % 4096)
+                                  member.sequence.get() != (first.sequence.get() + i) % 4096 ||
+                                  (isolated && member.payloadIdentity != i + 1))
                               return false;
                       }
                       auto mode = c.event.packet->getTag<Ieee80211ModeReq>()->getMode();
@@ -311,11 +315,23 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
     }
     if (fault == 2)
         sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower").filterPacket("ieee80211mac.type == 24")
-                .assertEvent([recoveryOnPrimary, pulseStart, pulseEnd, observed, recoveryRequestDuration](const MatchContext& c) {
+                .assertEvent([root, isolated, recoveryOnPrimary, pulseStart, pulseEnd, observed, recoveryRequestDuration](const MatchContext& c) {
                     auto mode = c.event.packet->getTag<Ieee80211ModeReq>()->getMode();
                     auto request = c.event.packet->peekAtFront<Ieee80211CompressedBlockAckReq>();
                     const auto& first = observed->front();
                     *recoveryRequestDuration = request->getDurationField();
+                    if (isolated) {
+                        auto edcaf = check_and_cast<const Edcaf *>(root->getModuleByPath("ap.wlan[0].mac.hcf.edca.edcaf[3]"));
+                        auto inProgress = edcaf->getInProgressFrames();
+                        if (edcaf->getPendingQueue()->getNumPackets() != 0 || inProgress->getLength() != int(observed->size()))
+                            throw cRuntimeError("HT40 recovery BAR must have only the measured members in progress and an empty pending queue");
+                        for (int i = 0; i < inProgress->getLength(); i++) {
+                            auto header = inProgress->getFrames(i)->peekAtFront<Ieee80211DataHeader>();
+                            if (header->getSequenceNumber() != (*observed)[i].sequence || header->getTid() != first.tid ||
+                                    header->getReceiverAddress() != first.receiver)
+                                return false;
+                        }
+                    }
                     return dynamic_cast<const Ieee80211OfdmMode *>(mode) && mode->getDataMode()->getBandwidth() == MHz(20) &&
                             request->getReceiverAddress() == first.receiver && request->getTransmitterAddress() == first.transmitter &&
                             request->getTidInfo() == first.tid &&
@@ -337,8 +353,10 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
                 .filterEvent([readMacAggregate](const MatchContext& c) {
                     return !readMacAggregate(c.event).empty();
                 })
-                .assertEvent([observed, fault, readMacAggregate](const MatchContext& c) {
+                .assertEvent([observed, fault, readMacAggregate, isolated](const MatchContext& c) {
                     const auto members = readMacAggregate(c.event);
+                    if (isolated && members.size() != (fault == 1 ? 1 : 3))
+                        return false;
                     for (size_t i = 0; i < observed->size(); i++) {
                         bool retried = std::any_of(members.begin(), members.end(), [&](const Member& member) {
                             return member.retry && member.sequence == (*observed)[i].sequence;
@@ -425,6 +443,7 @@ module NegotiatedAmpduErrorModel extends Ieee80211NistErrorModel
 {
     parameters:
         int fault;
+        bool isolated;
         @class(::NegotiatedAmpduErrorModel);
 }
 
@@ -470,8 +489,8 @@ network VhtAggregateNetwork extends WifiInfraNetwork
 %inifile: test.ini
 [General]
 network = VhtAggregateNetwork
-constraint = ($probeApp == "UdpSink") == ($jam == 6) && ($jam == 0 || ($jam == 6 && $fault == 1 && $link >= 2) || ($fault == 0 && ((($jam == 1 || $jam == 2 || $jam == 4) && $link == 1) || ($jam == 3 && $link == 3) || ($jam == 5 && $link == 0))))
-*.pulse.scenario = ${jam=0..6} == 0 && ${link} == 1 && ${fault} == 2 ? 7 : ${jam}
+constraint = ($probeApp == "UdpSink") == ($jam == 6) && ($jam == 0 || ($jam == 6 && $fault == 1 && $link >= 2) || ($jam == 7 && $fault == 1 && $link == 1) || ($jam == 8 && $fault == 2 && $link == 3) || ($fault == 0 && ((($jam == 1 || $jam == 2 || $jam == 4) && $link == 1) || ($jam == 3 && $link == 3) || ($jam == 5 && $link == 0))))
+*.pulse.scenario = ${jam=0..8} >= 7 ? 0 : ${jam} == 0 && ${link} == 1 && ${fault} == 2 ? 7 : ${jam}
 *.tester.testName = "wifi_negotiated_ampdu_exchange"
 *.ap.wlan[*].mac.typename = "RecoveryProbeMac"
 *.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
@@ -518,10 +537,11 @@ constraint = ($probeApp == "UdpSink") == ($jam == 6) && ($jam == 0 || ($jam == 6
 **.rtsPolicy.rtsThreshold = 10000B
 *.sta2.wlan[*].radio.receiver.errorModel.typename = "NegotiatedAmpduErrorModel"
 *.sta2.wlan[*].radio.receiver.errorModel.fault = ${fault=0,1,2}
+*.sta2.wlan[*].radio.receiver.errorModel.isolated = ${jam} >= 7
 **.wlan[*].radio.receiver.errorModel.corruptionMode = "chunk"
 *.sta1.app[0].messageLength = 2100B
 *.sta1.app[0].sendInterval = 20us
-*.sta1.app[0].stopTime = 1.00119s
+*.sta1.app[0].stopTime = ${jam} >= 7 ? 1.00007s : 1.00119s
 *.sta2.numApps = ${jam} == 6 ? 2 : 1
 *.sta2.app[1].typename = "UdpBasicApp"
 *.sta2.app[1].packetName = "HtUplinkProbe"
@@ -553,4 +573,4 @@ PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS
 from pathlib import Path
 
 text = Path("test.out").read_text()
-assert text.count("PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS") == 19, text
+assert text.count("PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS") == 21, text

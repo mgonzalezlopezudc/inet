@@ -16,4 +16,6 @@ Five runs vary where a pulse lands relative to the operating channel. With the V
 
 After the clean VHT80 unicast exchange, the first station sends a broadcast. The AP forwards the broadcast as group DATA and the second station receives it in legacy OFDM on primary 20 MHz.
 
-Two further runs repeat the damaged-member case with an HT-only STA at 20 or 40 MHz. After recovery, the STA sends a Normal Ack HT probe on TID 5. The AP receives it at the corresponding width, and the UDP sink on the other station receives the probe. A post-run check requires a passing protocol verdict from all nineteen runs.
+Two further runs repeat the damaged-member case with an HT-only STA at 20 or 40 MHz. After recovery, the STA sends a Normal Ack HT probe on TID 5. The AP receives it at the corresponding width, and the UDP sink on the other station receives the probe.
+
+Two isolated runs offer exactly four datagrams. The destination receives the first datagram before the AP transmits the other three together. In the VHT80 damaged-member run, the retry is a one-member A-MPDU containing only the missing sequence, with Retry set and EOF/Tag clear. In the HT40 failed-header run, the AP sends a primary-20 BAR with an empty pending queue and only the three measured MPDUs retained in progress. The retry contains all three. Both runs verify the bitmap and delivery of each of the four datagrams exactly once. A post-run check requires a passing protocol verdict from all 21 runs.
