@@ -35,4 +35,3 @@ struct INET_API ErrorRegion
 } // namespace inet
 
 #endif
-
