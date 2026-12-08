@@ -2,7 +2,7 @@
 Check negotiated VHT20/VHT80 aggregates and fallback HT20/HT40 aggregates.
 Repeat with damage to the second MPDU and with failure of the first aggregate's SIG field.
 
-%extraargs: -r 0..12
+%extraargs: -r 0..18
 %postrun-command: python3 check-runs.py
 
 %file: WifiNegotiatedAmpduExchange.cc
@@ -17,6 +17,7 @@ Repeat with damage to the second MPDU and with failure of the first aggregate's 
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211ModeSet.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211OfdmMode.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211PhyHeader_m.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/errormodel/Ieee80211NistErrorModel.h"
@@ -29,21 +30,31 @@ using namespace inet::protocoltest;
 class SecondaryChannelPulse : public cSimpleModule
 {
   public:
-    static constexpr int startUs = 999900;
-    static constexpr int length = 2700;
-
     static const IIeee80211Mode *getMode() { return Ieee80211ModeSet::getModeSet("a")->getMode(Mbps(6)); }
-    static simtime_t getEnd() { return SimTime(startUs, SIMTIME_US) + getMode()->getDuration(B(length)); }
+    static int getLength(int scenario) { return scenario == 5 ? 4090 : 2700; }
+    static simtime_t getStart(int scenario) {
+        // The recovery pulse starts after the measured VHT80 PPDU and before its BAR.
+        return SimTime(scenario == 5 ? 1003600 : scenario == 7 ? 1003500 : 999900, SIMTIME_US);
+    }
+    static simtime_t getEnd(int scenario) { return getStart(scenario) + getMode()->getDuration(B(getLength(scenario))); }
 
   protected:
     void initialize() override {
-        if (par("enabled"))
-            scheduleAt(SimTime(startUs, SIMTIME_US), new cMessage("secondary channel pulse"));
+        int scenario = par("scenario");
+        if ((scenario >= 1 && scenario <= 5) || scenario == 7)
+            scheduleAt(getStart(scenario), new cMessage("interference pulse"));
     }
 
     void handleMessage(cMessage *timer) override {
         delete timer;
-        auto packet = new Packet("secondary channel pulse", makeShared<ByteCountChunk>(B(length), 0));
+        auto header = makeShared<Ieee80211DataHeader>();
+        header->setType(ST_DATA);
+        auto trailer = makeShared<Ieee80211MacTrailer>();
+        trailer->setFcsMode(FCS_DECLARED_INCORRECT);
+        auto payload = makeShared<ByteCountChunk>(B(getLength(par("scenario"))) - header->getChunkLength() - trailer->getChunkLength(), 0);
+        auto packet = new Packet("interference pulse", payload);
+        packet->insertAtFront(header);
+        packet->insertAtBack(trailer);
         packet->addTag<Ieee80211ModeReq>()->setMode(getMode());
         packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
         send(packet, "out");
@@ -59,6 +70,9 @@ struct Member
     SequenceNumberCyclic sequence;
     bool retry;
     MacAddress receiver;
+    MacAddress transmitter;
+    int tid;
+    simtime_t duration;
 };
 
 static std::vector<Member> readAggregate(const Packet *packet, B offset, B length, bool vht)
@@ -78,7 +92,8 @@ static std::vector<Member> readAggregate(const Packet *packet, B offset, B lengt
                 auto bytes = member.peekDataAsBytes()->getBytes();
                 ASSERT(trailer->getFcsMode() == FCS_COMPUTED && ethernetFcs(bytes.data(), bytes.size()) == trailer->getFcs());
                 members.push_back({position, B(mpdu->getChunkLength()), header->getSequenceNumber(),
-                        header->getRetry(), header->getReceiverAddress()});
+                        header->getRetry(), header->getReceiverAddress(), header->getTransmitterAddress(),
+                        header->getTid(), header->getDurationField()});
             }, vht))
         throw cRuntimeError("Malformed transmitted VHT aggregate");
     return members;
@@ -141,7 +156,14 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
     auto root = cSimulation::getActiveSimulation()->getSystemModule();
     auto errorModel = root->getModuleByPath("sta2.wlan[0].radio.receiver.errorModel");
     int fault = errorModel->par("fault");
-    bool interference = root->getModuleByPath("pulse")->par("enabled");
+    int interference = root->getModuleByPath("pulse")->par("scenario");
+    bool secondaryBusy = interference >= 1 && interference <= 3;
+    bool primaryBusy = interference == 4;
+    bool outOfChannel = interference == 5;
+    bool mixedPeerProbe = interference == 6;
+    bool recoveryOnPrimary = interference == 7;
+    auto pulseStart = SecondaryChannelPulse::getStart(interference);
+    auto pulseEnd = SecondaryChannelPulse::getEnd(interference);
     bool htOnly = !root->getModuleByPath("sta2.wlan[0]")->par("negotiatedVht").boolValue();
     Hz expectedWidth = strcmp(root->getModuleByPath("ap.wlan[0].radio")->par("channelWidth").stringValue(), "20MHz") == 0 ?
             MHz(20) : MHz(80);
@@ -158,6 +180,10 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
     };
     auto verifiesBitmap = [observed, fault](const MatchContext& c) {
         auto ack = c.event.packet->peekAtFront<Ieee80211CompressedBlockAck>();
+        const auto& first = observed->front();
+        if (ack->getReceiverAddress() != first.transmitter || ack->getTransmitterAddress() != first.receiver ||
+                ack->getTidInfo() != first.tid)
+            return false;
         auto offset = ack->getStartingSequenceNumber().get();
         for (size_t i = 0; i < observed->size(); i++) {
             int bit = ((*observed)[i].sequence.get() - offset + 4096) % 4096;
@@ -168,39 +194,57 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
     };
     auto sequence = ProtocolTest("wifi_negotiated_ampdu_exchange")
         .meanwhile(exactlyTimes(60, on("sta2.udp").signal("packetSentToUpper").within(1.5)));
-    if (interference) {
+    if (primaryBusy || secondaryBusy || recoveryOnPrimary) {
         sequence.meanwhile(never(on("ap.wlan[0].mac").signal("packetSentToLower")
-                .filterEvent([](const MatchContext& c) {
-                    if (c.event.time < SimTime(SecondaryChannelPulse::startUs, SIMTIME_US) || c.event.time >= SecondaryChannelPulse::getEnd())
+                .filterEvent([primaryBusy, pulseStart, pulseEnd](const MatchContext& c) {
+                    if (c.event.time < pulseStart || c.event.time >= pulseEnd)
                         return false;
                     auto mode = c.event.packet->findTag<Ieee80211ModeReq>();
-                    return mode && mode->getMode()->getDataMode()->getBandwidth() > MHz(20);
-                }).describe("wide AP DATA during secondary interference").within(1.1)));
+                    return mode && (primaryBusy || mode->getMode()->getDataMode()->getBandwidth() > MHz(20));
+                }).describe("AP transmission on the occupied channel").within(1.1)));
+    }
+    if (secondaryBusy) {
         sequence.once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
-                .filterEvent([readMacAggregate](const MatchContext& c) {
-                    return readMacAggregate(c.event).size() >= 2 && c.event.time < SecondaryChannelPulse::getEnd();
+                .filterEvent([readMacAggregate, pulseEnd](const MatchContext& c) {
+                    return readMacAggregate(c.event).size() >= 2 && c.event.time < pulseEnd;
                 }).describe("uplink aggregate received on primary 20 MHz during the pulse").within(1.1));
     }
     sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower")
                   .filterEvent([readMacAggregate](const MatchContext& c) {
                       return readMacAggregate(c.event).size() >= 2;
                   })
-                  .assertEvent([observed, readMacAggregate, htOnly, expectedWidth](const MatchContext& c) {
+                  .assertEvent([observed, readMacAggregate, htOnly, expectedWidth, outOfChannel, recoveryOnPrimary, pulseStart](const MatchContext& c) {
                       *observed = readMacAggregate(c.event);
+                      const auto& first = observed->front();
+                      for (size_t i = 0; i < observed->size(); i++) {
+                          const auto& member = (*observed)[i];
+                          if (member.retry || member.duration != first.duration || member.tid != first.tid ||
+                                  member.receiver != first.receiver || member.transmitter != first.transmitter ||
+                                  member.sequence.get() != (first.sequence.get() + i) % 4096)
+                              return false;
+                      }
                       auto mode = c.event.packet->getTag<Ieee80211ModeReq>()->getMode();
                       return mode->getDataMode()->getBandwidth() == expectedWidth &&
                               (htOnly ? mode->getHtMcsIndex() >= 0 : mode->getVhtMcsIndex() == 7) &&
-                              std::none_of(observed->begin(), observed->end(), [](const Member& member) { return member.retry; });
+                              (!outOfChannel || c.event.time >= pulseStart) &&
+                              (!recoveryOnPrimary || c.event.time + mode->getDuration(B(c.event.packet->getDataLength())) < pulseStart);
                   }).describe("first multi-member PPDU from the AP").within(1.2));
     if (fault == 2)
         sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower").filterPacket("ieee80211mac.type == 24")
+                .assertEvent([recoveryOnPrimary, pulseStart, pulseEnd](const MatchContext& c) {
+                    auto mode = c.event.packet->getTag<Ieee80211ModeReq>()->getMode();
+                    return dynamic_cast<const Ieee80211OfdmMode *>(mode) && mode->getDataMode()->getBandwidth() == MHz(20) &&
+                            (!recoveryOnPrimary || (c.event.time >= pulseStart && c.event.time < pulseEnd));
+                })
                 .describe("Compressed BAR after the failed aggregate").within(0.1));
     sequence.once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
             .filterEvent([fault](const MatchContext& c) {
                 auto packet = c.event.packet;
                 return packet && dynamicPtrCast<const Ieee80211CompressedBlockAck>(packet->peekAtFront<Chunk>()) &&
                         packet->isName("ImplicitBlockAck") == (fault != 2);
-            }).assertEvent(verifiesBitmap).describe("Compressed Block Ack for the measured sequences").within(0.1));
+            }).assertEvent([verifiesBitmap, outOfChannel, recoveryOnPrimary, pulseEnd](const MatchContext& c) {
+                return verifiesBitmap(c) && (!(outOfChannel || recoveryOnPrimary) || c.event.time < pulseEnd);
+            }).describe("Compressed Block Ack for the measured sequences").within(0.1));
     if (fault != 0)
         sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower")
                 .filterEvent([readMacAggregate](const MatchContext& c) {
@@ -217,6 +261,24 @@ Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
                     }
                     return true;
                 }).describe("aggregate retry of the missing sequences").within(0.1));
+    if (mixedPeerProbe) {
+        auto stationMib = check_and_cast<const Ieee80211Mib *>(root->getModuleByPath("sta2.wlan[0].mib"));
+        sequence.once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
+                .filterPacket("ieee80211mac.type == 40")
+                .filterEvent([stationMib](const MatchContext& c) {
+                    auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+                    return header->getToDS() && header->getTransmitterAddress() == stationMib->address;
+                }).assertEvent([stationMib, expectedWidth](const MatchContext& c) {
+                    auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+                    auto mode = c.event.packet->getTag<Ieee80211ModeInd>()->getMode();
+                    return header->getAckPolicy() == NORMAL_ACK && header->getTid() == 5 &&
+                            stationMib->isAssociatedOperatingChannelApplied() && mode->getHtMcsIndex() >= 0 &&
+                            mode->getDataMode()->getBandwidth() == expectedWidth;
+                }).describe("Normal Ack HT uplink probe from the associated STA").within(0.5));
+        sequence.once(on("sta1.udp").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                    return c.event.packet && c.event.packet->isName("HtUplinkProbe-0");
+                }).describe("uplink probe delivered to its UDP sink").within(0.05));
+    }
     return sequence;
 }
 
@@ -235,7 +297,7 @@ module NegotiatedAmpduErrorModel extends Ieee80211NistErrorModel
 simple SecondaryChannelPulse
 {
     parameters:
-        bool enabled;
+        int scenario;
         @class(::SecondaryChannelPulse);
     gates:
         output out;
@@ -268,8 +330,8 @@ network VhtAggregateNetwork extends WifiInfraNetwork
 %inifile: test.ini
 [General]
 network = VhtAggregateNetwork
-constraint = !$jam || ($link == 1 && $fault == 0)
-*.pulse.enabled = ${jam=false,true}
+constraint = $jam == 0 || ($jam == 6 && $fault == 1 && $link >= 2) || ($fault == 0 && ((($jam == 1 || $jam == 2 || $jam == 4) && $link == 1) || ($jam == 3 && $link == 3) || ($jam == 5 && $link == 0)))
+*.pulse.scenario = ${jam=0..6} == 0 && ${link} == 1 && ${fault} == 2 ? 7 : ${jam}
 *.tester.testName = "wifi_negotiated_ampdu_exchange"
 *.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
 *.radioMedium.sameTransmissionStartTimeCheck = "ignore"
@@ -281,9 +343,9 @@ constraint = !$jam || ($link == 1 && $fault == 0)
 *.interferer.radio.initialRadioMode = "transmitter"
 *.interferer.radio.opMode = "a"
 *.interferer.radio.bandName = "5 GHz (mapped 20 MHz)"
-*.interferer.radio.channelNumber = 1
+*.interferer.radio.channelNumber = ${jam} == 2 ? 2 : ${jam} == 4 ? 0 : ${jam} == 5 ? 3 : 1
 *.interferer.radio.transmitter.bitrate = -1bps
-*.interferer.radio.transmitter.power = 1mW
+*.interferer.radio.transmitter.power = ${jam} == 4 ? 1W : 1mW
 *.radioMedium.backgroundNoise.powerSpectralDensity = -130dBmWpMHz
 *.radioMedium.backgroundNoise.power = nan dBm
 *.sta2.wlan[*].opMode = ${link=0..3} < 2 ? "ac" : "n(mixed-5Ghz)"
@@ -297,10 +359,10 @@ constraint = !$jam || ($link == 1 && $fault == 0)
 **.wlan[*].radio.antenna.numAntennas = 1
 *.sta*.wlan[*].agent.channelsToScan = "0"
 **.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
-*.sta2.wlan[*].mac.hcf.rateSelection.dataFrameBitrate = ${link} == 0 ? 65Mbps : ${link} == 1 ? 292.5Mbps : 6Mbps
-*.sta2.wlan[*].mac.hcf.rateSelection.dataFrameBandwidth = ${link} == 1 ? 80MHz : 20MHz
-*.sta1.wlan[*].mac.hcf.rateSelection.dataFrameBitrate = ${link} == 0 || ${jam} ? 65Mbps : 292.5Mbps
-*.sta1.wlan[*].mac.hcf.rateSelection.dataFrameBandwidth = ${link} == 0 || ${jam} ? 20MHz : 80MHz
+*.sta2.wlan[*].mac.hcf.rateSelection.dataFrameBitrate = ${link} == 0 ? 65Mbps : ${link} == 1 ? 292.5Mbps : ${link} == 2 ? 6.5Mbps : 13.5Mbps
+*.sta2.wlan[*].mac.hcf.rateSelection.dataFrameBandwidth = ${link} == 1 ? 80MHz : ${link} == 3 ? 40MHz : 20MHz
+*.sta1.wlan[*].mac.hcf.rateSelection.dataFrameBitrate = ${link} == 0 || ${jam} != 0 ? 65Mbps : 292.5Mbps
+*.sta1.wlan[*].mac.hcf.rateSelection.dataFrameBandwidth = ${link} == 0 || ${jam} != 0 ? 20MHz : 80MHz
 **.mac.hcf.rateSelection.dataFrameBitrate = ${link} == 0 ? 65Mbps : 292.5Mbps
 **.mac.hcf.rateSelection.dataFrameBandwidth = ${link} == 0 ? 20MHz : 80MHz
 **.mac.hcf.rateSelection.dataFrameNumSpatialStreams = 1
@@ -319,6 +381,19 @@ constraint = !$jam || ($link == 1 && $fault == 0)
 *.sta1.app[0].messageLength = 1200B
 *.sta1.app[0].sendInterval = 20us
 *.sta1.app[0].stopTime = 1.00119s
+*.sta2.numApps = ${jam} == 6 ? 2 : 1
+*.sta2.app[1].typename = "UdpBasicApp"
+*.sta2.app[1].packetName = "HtUplinkProbe"
+*.sta2.app[1].destAddresses = "sta1"
+*.sta2.app[1].destPort = 5001
+*.sta2.app[1].messageLength = 100B
+*.sta2.wlan[*].classifier.udpPortUpMap = "5001 VI"
+*.sta2.app[1].startTime = 1.25s
+*.sta2.app[1].stopTime = 1.26s
+*.sta2.app[1].sendInterval = 1s
+*.sta1.numApps = ${jam} == 6 ? 2 : 1
+*.sta1.app[1].typename = "UdpSink"
+*.sta1.app[1].localPort = 5001
 include ../../ini/_ac.ini
 include ../../ini/_base.ini
 
@@ -329,4 +404,4 @@ PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS
 from pathlib import Path
 
 text = Path("test.out").read_text()
-assert text.count("PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS") == 13, text
+assert text.count("PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS") == 19, text
