@@ -1,0 +1,86 @@
+%description:
+Isolate and restore an awake FlexRay active star branch at quiescent runtime via
+ScenarioManager. Verify forward and reverse branch isolation, idempotent no-op commands
+during busy forwarding, and branchStateChanged signal emissions.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_active_star_runtime_isolation")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 3, 0, {3, 4}))
+
+        // Monitor branchStateChanged emissions: idempotent at 60us emits nothing; disable branch 1 (2) at 2ms, restore (3) at 12ms.
+        .meanwhile(exactlyTimes(2, on("star").signal("branchStateChanged").within(0.016)))
+        .meanwhile(exactlyTimes(1, on("star").signal("branchStateChanged").filterValue(2).within(0.0021)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(2, SIMTIME_MS); })))
+        .meanwhile(exactlyTimes(1, on("star").signal("branchStateChanged").filterValue(3).within(0.0121)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(12, SIMTIME_MS); })))
+
+        // Cycle 0: branch 1 enabled -> node[1] & node[2] receive slot 2 (80 us); node[0] & node[2] receive node[1]'s slot 3 (115 us).
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 0, {3, 4}); }))
+
+        // Cycles 1 and 2 (while branch 1 disabled 2 ms .. 12 ms): node[1] receives nothing and node[0] receives no reverse slot 3 from node[1].
+        .meanwhile(never(on("node[1].host").signal("packetReceivedFromLower").within(0.014)))
+        .meanwhile(never(on("node[0].host").signal("packetReceivedFromLower").within(0.014)))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.006)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {1, 2}); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.006)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 2, {1, 2}); }))
+
+        // Cycle 3 (after 12 ms restore): both directions resume!
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.006)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 3, {1, 2}); }))
+        .once(on("node[0].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 3, {3, 4}); }))
+
+        // Final delivery count verification across nodes.
+        .act(action().at(0.016).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& h) {
+            if (h.receivedStarts[0].size() != 2)
+                throw cRuntimeError("Expected node[1] to receive cycles 0 and 3 only (got %zu)", h.receivedStarts[0].size());
+        }))
+        .act(action().at(0.0161).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& h) {
+            // node[2] receives node[0] slot 2 in all 4 cycles plus node[1] slot 3 in cycles 0 and 3 (6 total).
+            if (h.receivedStarts[0].size() != 6)
+                throw cRuntimeError("Expected node[2] to receive 4 slot-2 + 2 slot-3 frames (got %zu)", h.receivedStarts[0].size());
+        }))
+        .act(action().at(0.0162).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& h) {
+            // node[0] receives node[1] slot 3 in cycles 0 and 3 only (2 total).
+            if (h.receivedStarts[0].size() != 2)
+                throw cRuntimeError("Expected node[0] to receive cycle 0 and cycle 3 slot-3 frames (got %zu)", h.receivedStarts[0].size());
+        }));
+}
+
+%activity:
+EV << "flexray_active_star_runtime_isolation compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 20ms
+seed-set = 0
+*.numNodes = 3
+*.hasScenarioManager = true
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.star.branchStateChanged.result-recording-modes = +vector
+*.scenarioManager.script = xml("<scenario><at t='60us'><set-branch-state module='star' branch='1' enabled='true'/></at><at t='2ms'><set-branch-state module='star' branch='1' enabled='false'/></at><at t='12ms'><set-branch-state module='star' branch='1' enabled='true'/></at></scenario>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_runtime_isolation: PASS

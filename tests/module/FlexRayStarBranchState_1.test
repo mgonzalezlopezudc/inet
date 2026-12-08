@@ -1,0 +1,146 @@
+%description:
+Validate FlexRayActiveStar runtime branch state control commands, signal emission,
+idempotency during active/sleeping states, disconnected-branch handling, and strict
+XML / busy / sleeping error diagnostics.
+
+%file: StarBranchStateTest.cc
+#include "inet/common/scenario/IScriptable.h"
+#include "inet/physicallayer/wired/flexray/FlexRayActiveStar.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace starbranchstatetest {
+
+class SignalRecorder : public cListener
+{
+  public:
+    std::vector<long> values;
+    void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override {
+        values.push_back(static_cast<long>(value));
+    }
+};
+
+class StarScriptDriver : public cSimpleModule
+{
+  protected:
+    SignalRecorder recorder;
+    bool finished = false;
+
+    static void expectError(IScriptable *target, const char *xml, const char *substring)
+    {
+        auto doc = getEnvir()->getParsedXMLString(xml);
+        std::string error;
+        try {
+            target->processCommand(*doc);
+        }
+        catch (const cRuntimeError& e) {
+            error = e.what();
+        }
+        if (error.empty() || (substring != nullptr && error.find(substring) == std::string::npos))
+            throw cRuntimeError("Expected error containing '%s' for %s, got '%s'",
+                    substring != nullptr ? substring : "", xml, error.c_str());
+    }
+
+    static void expectOk(IScriptable *target, const char *xml)
+    {
+        auto doc = getEnvir()->getParsedXMLString(xml);
+        target->processCommand(*doc);
+    }
+
+    void initialize() override
+    {
+        getParentModule()->getSubmodule("star")->subscribe("branchStateChanged", &recorder);
+        scheduleAt(SimTime(1, SIMTIME_US), new cMessage("sendPulse"));
+        scheduleAt(SimTime(2, SIMTIME_US), new cMessage("checkAsleep"));
+        scheduleAt(SimTime(10, SIMTIME_US), new cMessage("checkBusyAndErrors"));
+        scheduleAt(SimTime(60, SIMTIME_US), new cMessage("checkQuiescent"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto star = check_and_cast<IScriptable *>(getParentModule()->getSubmodule("star"));
+        auto sleepyStar = check_and_cast<IScriptable *>(getParentModule()->getSubmodule("sleepyStar"));
+        if (strcmp(msg->getName(), "sendPulse") == 0) {
+            auto sig = new FlexRayWireSignal("busyPulse");
+            long id = sig->getId();
+            send(sig, SendOptions().transmissionId(id).duration(SimTime(40, SIMTIME_US)), "out");
+        }
+        else if (strcmp(msg->getName(), "checkAsleep") == 0) {
+            expectOk(sleepyStar, "<set-branch-state module='sleepyStar' branch='0' enabled='true'/>");
+            expectError(sleepyStar, "<set-branch-state module='sleepyStar' branch='0' enabled='false'/>", "star is asleep");
+        }
+        else if (strcmp(msg->getName(), "checkBusyAndErrors") == 0) {
+            expectOk(star, "<set-branch-state module='star' branch='1' enabled='true'/>");
+            expectError(star, "<set-branch-state module='star' branch='1' enabled='false'/>", "star is busy");
+            expectError(star, "<other module='star' branch='1' enabled='false'/>", "Unsupported");
+            expectError(star, "<set-branch-state module='star' branch='1' enabled='false'><child/></set-branch-state>", "child");
+            expectError(star, "<set-branch-state module='star' branch='1' enabled='false' extra='1'/>", "Unknown attribute");
+            expectError(star, "<set-branch-state module='star' branch='1'/>", "Missing mandatory");
+            expectError(star, "<set-branch-state module='star' branch='3' enabled='false'/>", "invalid branch index");
+            expectError(star, "<set-branch-state module='star' branch='-1' enabled='false'/>", "invalid branch index");
+            expectError(star, "<set-branch-state module='star' branch='1a' enabled='false'/>", "invalid branch index");
+            expectError(star, "<set-branch-state module='star' branch='1' enabled='maybe'/>", "invalid enabled boolean");
+        }
+        else if (strcmp(msg->getName(), "checkQuiescent") == 0) {
+            expectOk(star, "<set-branch-state module='star' branch='1' enabled='false'/>");
+            expectOk(star, "<set-branch-state module='star' branch='1' enabled='false'/>");
+            expectOk(star, "<set-branch-state module='star' branch='2' enabled='false'/>");
+            expectOk(star, "<set-branch-state module='star' branch='1' enabled='true'/>");
+            expectOk(star, "<set-branch-state module='star' branch='2' enabled='true'/>");
+            finished = true;
+        }
+    }
+
+    void finish() override
+    {
+        std::vector<long> expected = {2, 4, 3, 5};
+        if (!finished || recorder.values != expected)
+            throw cRuntimeError("Unexpected branchStateChanged emissions (count=%zu)", recorder.values.size());
+        EV_INFO << "Verified runtime star branch state control\n";
+    }
+};
+
+Define_Module(StarScriptDriver);
+
+} // namespace starbranchstatetest
+
+%file: StarBranchStateTest.ned
+import inet.physicallayer.wired.flexray.FlexRayActiveStar;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple StarScriptDriver
+{
+    @class(::starbranchstatetest::StarScriptDriver);
+    gates:
+        output out;
+}
+
+network StarBranchStateNetwork
+{
+    submodules:
+        driver: StarScriptDriver;
+        star: FlexRayActiveStar {
+            gates:
+                branch[3];
+        }
+        sleepyStar: FlexRayActiveStar {
+            initiallyAsleep = true;
+            gates:
+                branch[2];
+        }
+    connections allowunconnected:
+        driver.out --> FlexRayWire --> star.branch$i[0];
+}
+
+%inifile: omnetpp.ini
+[General]
+network = StarBranchStateNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 100us
+
+%contains: stdout
+Verified runtime star branch state control

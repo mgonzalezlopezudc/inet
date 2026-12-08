@@ -5,6 +5,8 @@
 #include "inet/physicallayer/wired/flexray/FlexRayActiveStar.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cstring>
 
 namespace inet::flexray {
 
@@ -60,6 +62,7 @@ void FlexRayActiveStar::initialize(int stage)
     starStateSignal = registerSignal("starState");
     branchForwardedSignal = registerSignal("branchForwarded");
     branchShortenedSignal = registerSignal("branchShortened");
+    branchStateChangedSignal = registerSignal("branchStateChanged");
 
     WATCH(asleep);
     WATCH(selectedAt);
@@ -79,6 +82,48 @@ void FlexRayActiveStar::handleMessage(cMessage *message)
             if (message == wakeupBranches[branch].timer)
                 startWakeupReaction(branch);
     }
+}
+
+void FlexRayActiveStar::processCommand(const cXMLElement& node)
+{
+    Enter_Method("processCommand");
+    if (strcmp(node.getTagName(), "set-branch-state") != 0)
+        throw cRuntimeError("Unsupported FlexRay star command '<%s>' in %s", node.getTagName(), node.getSourceLocation());
+    if (node.getFirstChild() != nullptr)
+        throw cRuntimeError("Unexpected child element in FlexRay star command <%s> in %s", node.getTagName(), node.getSourceLocation());
+    for (const auto& [attr, val] : node.getAttributes()) {
+        if (attr != "module" && attr != "branch" && attr != "enabled")
+            throw cRuntimeError("Unknown attribute '%s' in FlexRay star command <%s> in %s",
+                    attr.c_str(), node.getTagName(), node.getSourceLocation());
+    }
+    const char *moduleAttr = node.getAttribute("module");
+    const char *branchAttr = node.getAttribute("branch");
+    const char *enabledAttr = node.getAttribute("enabled");
+    if (moduleAttr == nullptr || branchAttr == nullptr || enabledAttr == nullptr)
+        throw cRuntimeError("Missing mandatory attribute in FlexRay star command <%s> in %s",
+                node.getTagName(), node.getSourceLocation());
+    int branch = -1;
+    auto branchEnd = branchAttr + strlen(branchAttr);
+    auto parsed = std::from_chars(branchAttr, branchEnd, branch, 10);
+    if (parsed.ec != std::errc() || parsed.ptr != branchEnd || branch < 0 || branch >= static_cast<int>(enabled.size()))
+        throw cRuntimeError("Invalid FlexRay star command: invalid branch index '%s' in %s",
+                branchAttr, node.getSourceLocation());
+    bool newState = false;
+    if (strcmp(enabledAttr, "true") == 0)
+        newState = true;
+    else if (strcmp(enabledAttr, "false") == 0)
+        newState = false;
+    else
+        throw cRuntimeError("Invalid FlexRay star command: invalid enabled boolean '%s' in %s",
+                enabledAttr, node.getSourceLocation());
+    if (enabled[branch] == newState)
+        return;
+    if (asleep)
+        throw cRuntimeError("Cannot change branch %d state while star is asleep in %s", branch, node.getSourceLocation());
+    if (!ingress.empty())
+        throw cRuntimeError("Cannot change branch %d state while star is busy in %s", branch, node.getSourceLocation());
+    enabled[branch] = newState;
+    emit(branchStateChangedSignal, static_cast<long>(2 * branch + (newState ? 1 : 0)));
 }
 
 void FlexRayActiveStar::acceptSignal(FlexRayWireSignal *signal)

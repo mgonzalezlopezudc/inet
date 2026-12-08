@@ -4,6 +4,7 @@
 
 package inet.tests.flexray;
 
+import inet.common.scenario.ScenarioManager;
 import inet.linklayer.flexray.FlexRayClusterConfiguration;
 import inet.node.flexray.FlexRayNode;
 import inet.physicallayer.wired.common.WireJunction;
@@ -15,8 +16,10 @@ network FlexRayStarTestNetwork
     parameters:
         int numNodes = default(3);
         bool mixed = default(false);
+        bool hasScenarioManager = default(false);
     submodules:
         configuration: FlexRayClusterConfiguration;
+        scenarioManager: ScenarioManager if hasScenarioManager;
         node[numNodes]: FlexRayNode {
             configurationModule = "^.configuration";
             hasChannelB = parent.mixed;
