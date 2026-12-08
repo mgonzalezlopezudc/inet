@@ -1,0 +1,208 @@
+%description:
+Check a negotiated VHT aggregate and its immediate Compressed Block Ack at 20 and 80 MHz.
+Repeat with damage to the second MPDU and with failure of the first aggregate's SIG-A.
+
+%extraargs: -r 0..5
+%postrun-command: python3 check-runs.py
+
+%file: WifiNegotiatedAmpduExchange.cc
+#include "WifiTestSupport.h"
+#include "inet/linklayer/ieee80211/mac/aggregation/MpduDeaggregation.h"
+#include "inet/linklayer/ieee80211/mib/Ieee80211Mib.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ISnir.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/errormodel/Ieee80211NistErrorModel.h"
+
+using namespace inet;
+using namespace inet::ieee80211;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+struct Member
+{
+    B offset;
+    B length;
+    SequenceNumberCyclic sequence;
+    bool retry;
+    MacAddress receiver;
+};
+
+static std::vector<Member> readAggregate(const Packet *packet, B offset, B length)
+{
+    std::vector<Member> members;
+    if (length < B(4))
+        return members;
+    auto delimiter = dynamicPtrCast<const Ieee80211MpduSubframeHeader>(packet->peekDataAt(offset));
+    if (!delimiter || delimiter->getEofTag())
+        return members;
+    if (!MpduDeaggregation::visitSubframes(packet, offset, length, [](const auto&, B, bool valid) { ASSERT(valid); },
+            [&](const auto& mpdu, B position) {
+                Packet member("member", mpdu);
+                auto header = member.peekAtFront<Ieee80211DataHeader>();
+                ASSERT(header->getAckPolicy() == NORMAL_ACK && header->getType() == ST_DATA_WITH_QOS);
+                members.push_back({position, B(mpdu->getChunkLength()), header->getSequenceNumber(),
+                        header->getRetry(), header->getReceiverAddress()});
+            }, true))
+        throw cRuntimeError("Malformed transmitted VHT aggregate");
+    return members;
+}
+
+class NegotiatedAmpduErrorModel : public Ieee80211NistErrorModel
+{
+    mutable int target = -1;
+    mutable simtime_t memberStart;
+    mutable simtime_t memberEnd;
+
+  public:
+    double computePacketErrorRate(const ISnir *, IRadioSignal::SignalPart) const override { return 0; }
+
+    double computePacketErrorRate(const ISnir *snir, IRadioSignal::SignalPart part, b, simtime_t start, simtime_t end) const override {
+        int fault = par("fault");
+        if (fault == 0)
+            return 0;
+        const auto *reception = snir->getReception();
+        const auto *transmission = reception->getTransmission();
+        const auto *packet = transmission->getPacket();
+        if (target == -1) {
+            auto psdu = packet->findTag<Ieee80211VhtPsduReq>();
+            if (!psdu)
+                return 0;
+            auto phyHeader = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+            auto members = readAggregate(packet, B(phyHeader->getChunkLength()), psdu->getPsduLength());
+            auto iface = getParentModule()->getParentModule()->getParentModule();
+            auto mib = check_and_cast<const Ieee80211Mib *>(iface->getSubmodule("mib"));
+            if (members.size() < 2 || members.front().receiver != mib->address)
+                return 0;
+            target = transmission->getId();
+            auto dataStart = reception->getStartTime(IRadioSignal::SIGNAL_PART_DATA);
+            auto dataDuration = reception->getEndTime(IRadioSignal::SIGNAL_PART_DATA) - dataStart;
+            const auto& member = members[1];
+            double length = psdu->getPsduLength().get<B>();
+            memberStart = dataStart + dataDuration * (member.offset.get<B>() / length);
+            memberEnd = dataStart + dataDuration * ((member.offset + member.length).get<B>() / length);
+        }
+        if (target != transmission->getId())
+            return 0;
+        if (fault == 2 && part == IRadioSignal::SIGNAL_PART_HEADER) {
+            ASSERT(start - reception->getStartTime() == SimTime(20, SIMTIME_US));
+            ASSERT(end - reception->getStartTime() == SimTime(28, SIMTIME_US));
+            return 1;
+        }
+        return fault == 1 && part == IRadioSignal::SIGNAL_PART_DATA && start < memberEnd && end > memberStart;
+    }
+};
+
+Define_Module(NegotiatedAmpduErrorModel);
+
+Define_ProtocolTest(wifi_negotiated_ampdu_exchange)
+{
+    auto errorModel = cSimulation::getActiveSimulation()->getSystemModule()->getModuleByPath("sta2.wlan[0].radio.receiver.errorModel");
+    int fault = errorModel->par("fault");
+    auto observed = std::make_shared<std::vector<Member>>();
+    auto verifiesBitmap = [observed, fault](const MatchContext& c) {
+        auto ack = c.event.packet->peekAtFront<Ieee80211CompressedBlockAck>();
+        auto offset = ack->getStartingSequenceNumber().get();
+        for (size_t i = 0; i < observed->size(); i++) {
+            int bit = ((*observed)[i].sequence.get() - offset + 4096) % 4096;
+            if (bit >= 64 || ack->getBlockAckBitmap().getBit(bit) != (fault != 2 && (fault != 1 || i != 1)))
+                return false;
+        }
+        return true;
+    };
+    auto sequence = ProtocolTest("wifi_negotiated_ampdu_exchange")
+        .meanwhile(exactlyTimes(60, on("sta2.udp").signal("packetSentToUpper").within(1.5)))
+        .once(on("ap.wlan[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto packet = c.event.packet;
+                      return packet && packet->findTag<Ieee80211VhtPsduReq>() &&
+                              readAggregate(packet, B(0), B(packet->getDataLength())).size() >= 2;
+                  })
+                  .assertEvent([observed](const MatchContext& c) {
+                      *observed = readAggregate(c.event.packet, B(0), B(c.event.packet->getDataLength()));
+                      return std::none_of(observed->begin(), observed->end(), [](const Member& member) { return member.retry; });
+                  }).describe("first multi-member VHT PPDU from the AP").within(1.2));
+    if (fault == 2)
+        sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower").filterPacket("ieee80211mac.type == 24")
+                .describe("Compressed BAR after the failed aggregate").within(0.1));
+    sequence.once(on("ap.wlan[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([fault](const MatchContext& c) {
+                auto packet = c.event.packet;
+                return packet && dynamicPtrCast<const Ieee80211CompressedBlockAck>(packet->peekAtFront<Chunk>()) &&
+                        packet->isName("ImplicitBlockAck") == (fault != 2);
+            }).assertEvent(verifiesBitmap).describe("Compressed Block Ack for the measured sequences").within(0.1));
+    if (fault != 0)
+        sequence.once(on("ap.wlan[0].mac").signal("packetSentToLower")
+                .filterEvent([](const MatchContext& c) {
+                    return c.event.packet && c.event.packet->findTag<Ieee80211VhtPsduReq>() &&
+                            !readAggregate(c.event.packet, B(0), B(c.event.packet->getDataLength())).empty();
+                })
+                .assertEvent([observed, fault](const MatchContext& c) {
+                    const auto members = readAggregate(c.event.packet, B(0), B(c.event.packet->getDataLength()));
+                    for (size_t i = 0; i < observed->size(); i++) {
+                        bool retried = std::any_of(members.begin(), members.end(), [&](const Member& member) {
+                            return member.retry && member.sequence == (*observed)[i].sequence;
+                        });
+                        if (retried != (fault == 2 || i == 1))
+                            return false;
+                    }
+                    return true;
+                }).describe("aggregate retry of the missing sequences").within(0.1));
+    return sequence;
+}
+
+%file: test.ned
+import inet.physicallayer.wireless.ieee80211.packetlevel.errormodel.Ieee80211NistErrorModel;
+module NegotiatedAmpduErrorModel extends Ieee80211NistErrorModel
+{
+    parameters:
+        int fault;
+        @class(::NegotiatedAmpduErrorModel);
+}
+
+%inifile: test.ini
+[General]
+*.tester.testName = "wifi_negotiated_ampdu_exchange"
+*.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
+*.radioMedium.sameTransmissionStartTimeCheck = "ignore"
+**.wlan[*].opMode = "ac"
+**.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
+**.wlan[*].radio.bondedChannel = true
+**.wlan[*].radio.receiver.bandwidth = 80MHz
+*.ap.wlan[*].radio.channelWidth = ${width="20MHz","80MHz"}
+**.wlan[*].mac.modeSet = "ac-negotiated"
+**.wlan[*].mib.vhtSupported = true
+**.wlan[*].radio.antenna.numAntennas = 1
+*.sta*.wlan[*].agent.channelsToScan = "0"
+**.mac.hcf.vhtSingleMpdu = true
+**.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
+**.mac.hcf.rateSelection.dataFrameBitrate = ${rate=65Mbps,292.5Mbps ! width}
+**.mac.hcf.rateSelection.dataFrameBandwidth = ${dataWidth=20MHz,80MHz ! width}
+**.mac.hcf.rateSelection.dataFrameNumSpatialStreams = 1
+**.wlan[*].mac.hcf.isBlockAckSupported = true
+**.wlan[*].mac.hcf.blockAckVariant = "compressed"
+**.originatorMacDataService.mpduAggregationPolicy.typename = "HtMpduAggregationPolicy"
+**.originatorMacDataService.msduAggregationPolicy.typename = ""
+**.originatorAckPolicy.maxBlockAckPolicyFrameLength = 10000B
+**.wlan[*].mac.fcsMode = "computed"
+**.checksumMode = "computed"
+**.txopProcedure.txopLimit = 0s
+**.rtsPolicy.rtsThreshold = 10000B
+*.sta2.wlan[*].radio.receiver.errorModel.typename = "NegotiatedAmpduErrorModel"
+*.sta2.wlan[*].radio.receiver.errorModel.fault = ${fault=0,1,2}
+**.wlan[*].radio.receiver.errorModel.corruptionMode = "chunk"
+*.sta1.app[0].messageLength = 1200B
+*.sta1.app[0].sendInterval = 20us
+*.sta1.app[0].stopTime = 1.00119s
+include ../../ini/_ac.ini
+include ../../ini/_base.ini
+
+%contains: stdout
+PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS
+
+%file: check-runs.py
+from pathlib import Path
+
+text = Path("test.out").read_text()
+assert text.count("PROTOCOLTEST wifi_negotiated_ampdu_exchange: PASS") == 6, text
