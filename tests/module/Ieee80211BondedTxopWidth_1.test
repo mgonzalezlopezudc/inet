@@ -1,7 +1,7 @@
 %description:
 Queued same-width DATA can continue in a TXOP; a wider next DATA waits for a new grant.
 
-%extraargs: -r 0..2
+%extraargs: -r 0..3
 
 %file: BondedTxopWidth.cc
 #include "inet/common/packet/chunk/ByteCountChunk.h"
@@ -51,6 +51,7 @@ class WidthHcf : public Hcf {
     std::vector<simtime_t> reservations;
     std::vector<Hz> widths;
     std::vector<simtime_t> refusals;
+    std::vector<simtime_t> channelGrants;
     int delivered = 0;
     void configure(const MacAddress& peer, bool wide) { Enter_Method("configure"); selector = std::make_unique<WidthSelector>(rateSelection, peer, wide); rateSelection = selector.get(); }
     void enqueue(const MacAddress& peer) {
@@ -74,6 +75,7 @@ class WidthHcf : public Hcf {
         return result;
     }
     void channelGranted(IChannelAccess *access) override {
+        channelGrants.push_back(simTime());
         auto edcaf = check_and_cast<Edcaf *>(access);
         auto frames = edcaf->getInProgressFrames();
         auto candidate = frames->peekFrameToTransmit();
@@ -106,7 +108,7 @@ class WidthTest : public cSimpleModule {
         int scenario = par("scenario");
         for (auto path : {"^.sender.wlan[0].radio", "^.receiver.wlan[0].radio", "^.other.wlan[0].radio"})
             check_and_cast<Ieee80211Radio *>(getModuleByPath(path))->setModeSet(Ieee80211ModeSet::getNegotiatedVhtModeSet());
-        if (scenario == 2) {
+        if (scenario >= 2) {
             auto modes = Ieee80211ModeSet::getNegotiatedVhtModeSet();
             auto radio = check_and_cast<Ieee80211Radio *>(getModuleByPath("^.interferer.radio"));
             radio->setModeSet(modes);
@@ -124,20 +126,31 @@ class WidthTest : public cSimpleModule {
         }
         wait(SimTime(100, SIMTIME_US));
         auto sender = check_and_cast<WidthHcf *>(getModuleByPath("^.sender.wlan[0].mac.hcf"));
-        sender->configure(MacAddress(scenario == 2 ? "02:00:00:00:00:02" : "02:00:00:00:00:03"), scenario != 0);
+        sender->configure(MacAddress(scenario >= 2 ? "02:00:00:00:00:02" : "02:00:00:00:00:03"), scenario != 0);
         sender->enqueue(MacAddress("02:00:00:00:00:02"));
-        if (scenario != 2)
+        if (scenario < 2)
             sender->enqueue(MacAddress("02:00:00:00:00:03"));
-        wait(SimTime(5, SIMTIME_MS));
-        ASSERT(sender->grants.size() >= (scenario == 2 ? 1 : 2));
-        if (scenario == 2) {
+        if (scenario == 3) {
+            wait(SimTime(500, SIMTIME_US));
+            ASSERT(sender->channelGrants.empty());
+            wait(SimTime(4500, SIMTIME_US));
+        }
+        else
+            wait(SimTime(5, SIMTIME_MS));
+        ASSERT(sender->grants.size() >= (scenario >= 2 ? 1 : 2));
+        if (scenario >= 2) {
             auto receiver = check_and_cast<WidthHcf *>(getModuleByPath("^.receiver.wlan[0].mac.hcf"));
-            ASSERT(sender->widths[0] == MHz(80) && sender->refusals.size() >= 2);
-            for (size_t i = 1; i < sender->refusals.size(); i++)
-                ASSERT(sender->refusals[i] > sender->refusals[i - 1]);
-            ASSERT(sender->grants[0] > sender->refusals.back());
+            ASSERT(sender->widths[0] == MHz(80));
+            if (scenario == 2) {
+                ASSERT(sender->refusals.size() >= 2);
+                for (size_t i = 1; i < sender->refusals.size(); i++)
+                    ASSERT(sender->refusals[i] > sender->refusals[i - 1]);
+                ASSERT(sender->grants[0] > sender->refusals.back());
+            }
+            else
+                ASSERT(sender->refusals.empty());
             ASSERT(receiver->delivered == 1);
-            std::cout << "bonded secondary deferral passed\n";
+            std::cout << (scenario == 2 ? "bonded secondary deferral passed\n" : "bonded primary deferral passed\n");
             return;
         }
         ASSERT(sender->widths[0] == MHz(20));
@@ -182,7 +195,7 @@ network Test {
 network = Test
 sim-time-limit = 10ms
 cmdenv-express-mode = true
-*.test.scenario = ${scenario=0..2}
+*.test.scenario = ${scenario=0..3}
 **.wlan[*].agent.typename = ""
 **.wlan[*].mgmt.typename = "Ieee80211MgmtAdhoc"
 **.wlan[*].opMode = "ac"
@@ -219,7 +232,7 @@ cmdenv-express-mode = true
 *.other.mobility.initialX = 2m
 *.interferer.mobility.initialX = 1m
 *.interferer.radio.initialRadioMode = "transmitter"
-*.interferer.radio.channelNumber = 1
+*.interferer.radio.channelNumber = ${scenario} == 3 ? 0 : 1
 *.interferer.radio.channelWidth = "20MHz"
 *.interferer.radio.bondedChannel = true
 *.interferer.radio.opMode = "ac"
@@ -238,3 +251,6 @@ bonded TXOP width 1 passed
 
 %contains: stdout
 bonded secondary deferral passed
+
+%contains: stdout
+bonded primary deferral passed
