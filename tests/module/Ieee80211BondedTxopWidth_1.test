@@ -1,7 +1,7 @@
 %description:
 Queued same-width DATA can continue in a TXOP; a wider next DATA waits for a new grant.
 
-%extraargs: -r 0..3
+%extraargs: -r 0..5
 
 %file: BondedTxopWidth.cc
 #include "inet/common/packet/chunk/ByteCountChunk.h"
@@ -104,8 +104,8 @@ class WidthTest : public cSimpleModule {
   public: WidthTest() : cSimpleModule(65536) {}
   protected:
     void activity() override {
-        wait(SimTime(900, SIMTIME_US));
         int scenario = par("scenario");
+        wait(scenario >= 4 ? SimTime(840996664, SIMTIME_PS) + (scenario == 5 ? SimTime::fromRaw(1) : SIMTIME_ZERO) : SimTime(900, SIMTIME_US));
         for (auto path : {"^.sender.wlan[0].radio", "^.receiver.wlan[0].radio", "^.other.wlan[0].radio"})
             check_and_cast<Ieee80211Radio *>(getModuleByPath(path))->setModeSet(Ieee80211ModeSet::getNegotiatedVhtModeSet());
         if (scenario >= 2) {
@@ -119,12 +119,12 @@ class WidthTest : public cSimpleModule {
                         m->getDataMode()->getBandwidth() == MHz(20) && m->getDataMode()->getNumberOfSpatialStreams() == 1) { mode = m; break; }
             }
             ASSERT(mode);
-            auto packet = new Packet("interference", makeShared<BytesChunk>(std::vector<uint8_t>(1000, 0)));
+            auto packet = new Packet("interference", makeShared<BytesChunk>(std::vector<uint8_t>(scenario >= 4 ? 100 : 1000, 0)));
             packet->addTag<Ieee80211ModeReq>()->setMode(mode);
             packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
             send(packet, "out");
         }
-        wait(SimTime(100, SIMTIME_US));
+        wait(SimTime(1, SIMTIME_MS) - simTime());
         auto sender = check_and_cast<WidthHcf *>(getModuleByPath("^.sender.wlan[0].mac.hcf"));
         sender->configure(MacAddress(scenario >= 2 ? "02:00:00:00:00:02" : "02:00:00:00:00:03"), scenario != 0);
         sender->enqueue(MacAddress("02:00:00:00:00:02"));
@@ -147,10 +147,17 @@ class WidthTest : public cSimpleModule {
                     ASSERT(sender->refusals[i] > sender->refusals[i - 1]);
                 ASSERT(sender->grants[0] > sender->refusals.back());
             }
-            else
+            else if (scenario == 3)
                 ASSERT(sender->refusals.empty());
+            else {
+                ASSERT(!sender->channelGrants.empty() && sender->channelGrants[0] == SimTime(1034, SIMTIME_US));
+                if (scenario == 4)
+                    ASSERT(sender->refusals.empty() && sender->grants[0] == sender->channelGrants[0]);
+                else
+                    ASSERT(sender->refusals.size() == 1 && sender->refusals[0] == sender->channelGrants[0] && sender->grants[0] > sender->refusals[0]);
+            }
             ASSERT(receiver->delivered == 1);
-            std::cout << (scenario == 2 ? "bonded secondary deferral passed\n" : "bonded primary deferral passed\n");
+            std::cout << "bonded access scenario " << scenario << " passed\n";
             return;
         }
         ASSERT(sender->widths[0] == MHz(20));
@@ -195,7 +202,7 @@ network Test {
 network = Test
 sim-time-limit = 10ms
 cmdenv-express-mode = true
-*.test.scenario = ${scenario=0..3}
+*.test.scenario = ${scenario=0..5}
 **.wlan[*].agent.typename = ""
 **.wlan[*].mgmt.typename = "Ieee80211MgmtAdhoc"
 **.wlan[*].opMode = "ac"
@@ -212,6 +219,7 @@ cmdenv-express-mode = true
 **.wlan[*].mac.hcf.rtsPolicy.rtsThreshold = 1000B
 **.wlan[*].mac.hcf.edca.edcaf[*].cwMin = 0
 **.wlan[*].mac.hcf.edca.edcaf[*].cwMax = 0
+**.wlan[*].mac.hcf.edca.edcaf[*].contention.backoffOptimization = ${scenario} < 4
 *.sender.wlan[0].mac.hcf.edca.edcaf[*].txopProcedure.txopLimit = 5ms
 *.sender.wlan[0].mac.hcf.edca.edcaf[*].txopProcedure.protectionMechanism = "multiple"
 *.sender.wlan[0].address = "02:00:00:00:00:01"
@@ -251,7 +259,13 @@ bonded TXOP width 0 passed
 bonded TXOP width 1 passed
 
 %contains: stdout
-bonded secondary deferral passed
+bonded access scenario 2 passed
 
 %contains: stdout
-bonded primary deferral passed
+bonded access scenario 3 passed
+
+%contains: stdout
+bonded access scenario 4 passed
+
+%contains: stdout
+bonded access scenario 5 passed
