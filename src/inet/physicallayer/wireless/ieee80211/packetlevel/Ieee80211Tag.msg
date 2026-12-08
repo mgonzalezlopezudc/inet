@@ -30,6 +30,18 @@ class Ieee80211VhtPsduReq extends TagBase
     B psduLength;
 }
 
+// Requests static non-HT bandwidth signaling on a control PPDU.
+class Ieee80211BandwidthSignalingReq extends TagBase
+{
+    Hz bandwidth;
+}
+
+class Ieee80211BandwidthSignalingInd extends TagBase
+{
+    Hz bandwidth;
+    bool secondaryIdleBeforeReception = false;
+}
+
 //
 // This is an abstract base class that should not be directly added as a tag.
 //

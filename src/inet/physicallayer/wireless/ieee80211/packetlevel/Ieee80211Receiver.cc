@@ -257,6 +257,13 @@ const IReceptionResult *Ieee80211Receiver::computeReceptionResult(const IListeni
     }
     packet->addTagIfAbsent<Ieee80211ModeInd>()->setMode(transmission->getMode());
     packet->addTagIfAbsent<Ieee80211ChannelInd>()->setChannel(transmission->getChannel());
+    if (transmission->getPacket()->findTag<Ieee80211BandwidthSignalingReq>()) {
+        const auto *radio = dynamic_cast<const Ieee80211Radio *>(reception->getReceiverRadio());
+        auto signal = check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
+        auto bandwidth = packet->addTagIfAbsent<Ieee80211BandwidthSignalingInd>();
+        bandwidth->setBandwidth(signal->getBandwidth());
+        bandwidth->setSecondaryIdleBeforeReception(radio && radio->wasSecondaryIdleBeforeReception(transmission));
+    }
     return receptionResult;
 }
 

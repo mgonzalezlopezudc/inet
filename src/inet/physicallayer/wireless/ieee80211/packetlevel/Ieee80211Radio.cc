@@ -67,6 +67,29 @@ void Ieee80211Radio::updateTransceiverState()
     FlatRadioBase::updateTransceiverState();
 }
 
+void Ieee80211Radio::startReception(cMessage *timer, IRadioSignal::SignalPart part)
+{
+    if (hasBondedChannel() && ccaModeSet) {
+        auto signal = check_and_cast<const WirelessSignal *>(timer->getControlInfo());
+        auto request = signal->getTransmission()->getPacket()->findTag<Ieee80211BandwidthSignalingReq>();
+        if (request) {
+            auto pifs = ccaModeSet->getSifsTime() + ccaModeSet->getSlotTime();
+            timer->addPar("secondaryIdleBeforeReception") = hasSecondaryChannelsBeenIdle(request->getBandwidth(), pifs);
+        }
+    }
+    FlatRadioBase::startReception(timer, part);
+}
+
+bool Ieee80211Radio::wasSecondaryIdleBeforeReception(const ITransmission *transmission) const
+{
+    for (auto timer : allReceptionTimers) {
+        auto signal = check_and_cast<const WirelessSignal *>(timer->getControlInfo());
+        if (signal->getTransmission() == transmission && timer->hasPar("secondaryIdleBeforeReception"))
+            return timer->par("secondaryIdleBeforeReception").boolValue();
+    }
+    return false;
+}
+
 void Ieee80211Radio::updateGroupedCca(bool reset)
 {
     if (!hasPar("bondedChannel") || !par("bondedChannel").boolValue() || transmitter == nullptr)

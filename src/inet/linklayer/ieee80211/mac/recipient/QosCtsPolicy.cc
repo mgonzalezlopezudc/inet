@@ -8,6 +8,7 @@
 #include "inet/linklayer/ieee80211/mac/recipient/QosCtsPolicy.h"
 
 #include "inet/common/ModuleAccess.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
 
 namespace inet {
 namespace ieee80211 {
@@ -48,6 +49,18 @@ simtime_t QosCtsPolicy::computeCtsDurationField(Packet *rtsPacket, const Ptr<con
 bool QosCtsPolicy::isCtsNeeded(const Ptr<const Ieee80211RtsFrame>& rtsFrame) const
 {
     return rx->isMediumFree();
+}
+
+bool QosCtsPolicy::isCtsNeeded(const Packet *rtsPacket, const Ptr<const Ieee80211RtsFrame>& rtsFrame) const
+{
+    auto indication = rtsPacket->findTag<physicallayer::Ieee80211BandwidthSignalingInd>();
+    auto holder = rtsFrame->getTransmitterAddress();
+    if (!holder.isMulticast())
+        return isCtsNeeded(rtsFrame);
+    if (!indication)
+        return false;
+    holder.setAddressByte(0, holder.getAddressByte(0) & 0xFE);
+    return indication->getSecondaryIdleBeforeReception() && rx->permitsCtsFor(holder);
 }
 
 } /* namespace ieee80211 */

@@ -1,0 +1,152 @@
+%description:
+Check static-bandwidth RTS/CTS on a negotiated VHT80 link and reject a reply at the wrong width.
+
+%extraargs: -r 0..1
+%postrun-command: python3 check-runs.py
+
+%file: WifiBondedRtsCts.cc
+#include "WifiTestSupport.h"
+#include "inet/common/checksum/Checksum.h"
+#include "inet/linklayer/common/MacAddressTag_m.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Mac.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::ieee80211;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+class CtsWidthProbeMac : public Ieee80211Mac
+{
+    bool altered = false;
+
+  public:
+    void sendDownFrame(Packet *packet) override {
+        auto header = dynamicPtrCast<const Ieee80211CtsFrame>(packet->peekAtFront<Chunk>());
+        auto bandwidth = packet->findTagForUpdate<Ieee80211BandwidthSignalingReq>();
+        if (header && bandwidth && par("alterFirstCts").boolValue() && !altered) {
+            altered = true;
+            bandwidth->setBandwidth(MHz(20));
+            packet->getTagForUpdate<SignalBandReq>()->setBandwidth(MHz(20));
+        }
+        Ieee80211Mac::sendDownFrame(packet);
+    }
+};
+
+Define_Module(CtsWidthProbeMac);
+
+struct RtsObservation
+{
+    MacAddress originator;
+    simtime_t end;
+    simtime_t reservation;
+};
+
+static bool hasComputedFcs(const Packet *packet)
+{
+    auto trailer = packet->peekAtBack<Ieee80211MacTrailer>(B(4));
+    Packet mpdu("MPDU without trailer", packet->peekDataAt(B(0), packet->getDataLength() - B(4)));
+    auto bytes = mpdu.peekAllAsBytes()->getBytes();
+    return trailer->getFcsMode() == FCS_COMPUTED && ethernetFcs(bytes.data(), bytes.size()) == trailer->getFcs();
+}
+
+Define_ProtocolTest(wifi_bonded_rts_cts)
+{
+    auto root = cSimulation::getActiveSimulation()->getSystemModule();
+    bool wrongWidth = root->getModuleByPath("ap.wlan[0].mac")->par("alterFirstCts");
+    auto rts = std::make_shared<RtsObservation>();
+    auto inspectRts = [rts](const MatchContext& c) {
+        auto packet = c.event.packet;
+        auto header = packet->peekAtFront<Ieee80211RtsFrame>();
+        auto bandwidth = packet->getTag<Ieee80211BandwidthSignalingInd>();
+        rts->originator = header->getTransmitterAddress();
+        if (!rts->originator.isMulticast())
+            return false;
+        rts->originator.setAddressByte(0, rts->originator.getAddressByte(0) & 0xFE);
+        rts->end = packet->getTag<SignalTimeInd>()->getEndTime();
+        rts->reservation = header->getDurationField();
+        return hasComputedFcs(packet) && bandwidth->getBandwidth() == MHz(80) &&
+                bandwidth->getSecondaryIdleBeforeReception();
+    };
+    auto inspectCts = [rts](const MatchContext& c, Hz width) {
+        auto packet = c.event.packet;
+        auto cts = packet->peekAtFront<Ieee80211CtsFrame>();
+        auto timing = packet->getTag<SignalTimeInd>();
+        auto bandwidth = packet->getTag<Ieee80211BandwidthSignalingInd>();
+        auto mode = packet->getTag<Ieee80211ModeInd>()->getMode();
+        return cts->getReceiverAddress() == rts->originator && hasComputedFcs(packet) &&
+                bandwidth->getBandwidth() == width && mode->getDataMode()->getNetBitrate() == Mbps(24) &&
+                timing->getStartTime() - rts->end == SimTime(16, SIMTIME_US) &&
+                timing->getEndTime() - timing->getStartTime() == SimTime(28, SIMTIME_US) &&
+                rts->reservation - cts->getDurationField() == SimTime(44, SIMTIME_US);
+    };
+    auto sequence = ProtocolTest("wifi_bonded_rts_cts")
+        .once(on("ap.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 27")
+                  .assertEvent(inspectRts).describe("a finalized bandwidth-signaling RTS").within(1.2));
+    if (wrongWidth) {
+        sequence.once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 28")
+                .assertEvent([inspectCts](const MatchContext& c) { return inspectCts(c, MHz(20)); })
+                .describe("the deliberately narrow CTS with the correct RA and timing").within(0.01));
+        sequence.once(on("sta1.wlan[0].mac").signal("packetSentToLower").filterEvent([](const MatchContext& c) {
+                    auto packet = c.event.packet;
+                    return packet && (packet->findTag<Ieee80211VhtPsduReq>() ||
+                            dynamicPtrCast<const Ieee80211RtsFrame>(packet->peekAtFront<Chunk>()));
+                }).assertEvent([](const MatchContext& c) {
+                    return dynamicPtrCast<const Ieee80211RtsFrame>(c.event.packet->peekAtFront<Chunk>()) != nullptr;
+                }).describe("a new RTS before any protected DATA").within(0.01));
+        sequence.once(on("ap.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 27")
+                .assertEvent(inspectRts).describe("the received retry RTS").within(0.01));
+    }
+    return sequence.once(on("sta1.wlan[0].mac").signal("packetReceivedFromLower").filterPacket("ieee80211mac.type == 28")
+            .assertEvent([inspectCts](const MatchContext& c) { return inspectCts(c, MHz(80)); })
+            .describe("the 80 MHz CTS after SIFS").within(0.01))
+        .once(on("sta2.udp").signal("packetSentToUpper").describe("delivery after the accepted CTS").within(0.1));
+}
+
+%file: test.ned
+import inet.linklayer.ieee80211.mac.Ieee80211Mac;
+
+module CtsWidthProbeMac extends Ieee80211Mac
+{
+    parameters:
+        bool alterFirstCts;
+        @class(::CtsWidthProbeMac);
+}
+
+%inifile: test.ini
+[General]
+*.tester.testName = "wifi_bonded_rts_cts"
+*.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
+*.radioMedium.propagation.typename = "ConstantTimePropagation"
+*.radioMedium.propagation.propagationTime = 0s
+*.radioMedium.sameTransmissionStartTimeCheck = "ignore"
+**.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
+**.wlan[*].negotiatedVht = true
+**.wlan[*].radio.receiver.bandwidth = 80MHz
+*.ap.wlan[*].radio.channelWidth = "80MHz"
+**.wlan[*].radio.antenna.numAntennas = 1
+*.sta*.wlan[*].agent.channelsToScan = "0"
+**.mac.hcf.isBlockAckSupported = true
+**.mac.hcf.blockAckVariant = "compressed"
+**.mac.hcf.originatorMacDataService.mpduAggregationPolicy.typename = "HtMpduAggregationPolicy"
+**.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
+**.mac.hcf.rateSelection.controlFrameBitrate = 24Mbps
+**.mac.hcf.rateSelection.dataFrameBitrate = 292.5Mbps
+**.mac.hcf.rateSelection.dataFrameBandwidth = 80MHz
+**.mac.hcf.rateSelection.dataFrameNumSpatialStreams = 1
+*.sta1.wlan[*].mac.hcf.rtsPolicy.rtsThreshold = 500B
+*.ap.wlan[*].mac.typename = "CtsWidthProbeMac"
+*.ap.wlan[*].mac.alterFirstCts = ${wrongWidth=false,true}
+**.wlan[*].mac.fcsMode = "computed"
+**.checksumMode = "computed"
+include ../../ini/_ac.ini
+include ../../ini/_base.ini
+
+%contains: stdout
+PROTOCOLTEST wifi_bonded_rts_cts: PASS
+
+%file: check-runs.py
+from pathlib import Path
+
+text = Path("test.out").read_text()
+assert text.count("PROTOCOLTEST wifi_bonded_rts_cts: PASS") == 2, text

@@ -36,6 +36,7 @@ class INET_API IRx
 
     // from Contention
     virtual bool isMediumFree() const = 0;
+    virtual bool permitsCtsFor(const MacAddress& holder) const { return isMediumFree(); }
     virtual bool requiresSecondaryChannelCheck() const { return false; }
     virtual bool secondaryChannelsIdle(Hz width, simtime_t interval) const { return true; }
     virtual void frameTransmitted(simtime_t durationField) = 0;

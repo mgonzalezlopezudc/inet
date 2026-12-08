@@ -28,6 +28,9 @@
 #include "inet/linklayer/ieee80211/mac/contract/IContention.h"
 #include "inet/linklayer/ieee80211/mac/contract/IRx.h"
 #include "inet/linklayer/ieee80211/mac/contract/ITx.h"
+#include "inet/linklayer/ieee80211/mac/aggregation/HtMpduAggregationPolicy.h"
+#include "inet/linklayer/ieee80211/mgmt/Ieee80211MgmtAp.h"
+#include "inet/linklayer/ieee80211/mgmt/Ieee80211MgmtSta.h"
 #include "inet/networklayer/contract/IInterfaceTable.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211ControlInfo_m.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
@@ -114,6 +117,29 @@ void Ieee80211Mac::initialize(int stage)
 
 void Ieee80211Mac::updateLocalVhtCapabilities()
 {
+    if (par("negotiatedVht").boolValue()) {
+        auto interfaceModule = getParentModule();
+        auto management = interfaceModule->getSubmodule("mgmt");
+        auto radioModule = interfaceModule->getSubmodule("radio");
+        auto ieeeRadio = dynamic_cast<const Ieee80211Radio *>(radio.get());
+        auto receiver = dynamic_cast<const Ieee80211Receiver *>(radio->getReceiver());
+        auto transmitter = dynamic_cast<const Ieee80211Transmitter *>(radio->getTransmitter());
+        auto qosMac = getSubmodule("hcf");
+        auto dataService = qosMac ? qosMac->getSubmodule("originatorMacDataService") : nullptr;
+        if (!dynamic_cast<const Ieee80211MgmtSta *>(management) && !dynamic_cast<const Ieee80211MgmtAp *>(management))
+            throw cRuntimeError("negotiatedVht requires full infrastructure AP or STA management");
+        if (modeSet != Ieee80211ModeSet::getNegotiatedVhtModeSet() || !mib->par("vhtSupported").boolValue() ||
+                !radioModule || strcmp(radioModule->par("opMode").stringValue(), "ac"))
+            throw cRuntimeError("negotiatedVht requires opMode=ac and the negotiated VHT mode set");
+        if (!ieeeRadio || !ieeeRadio->hasBondedChannel() || strcmp(radioModule->par("signalAnalogRepresentation").stringValue(), "dimensional") ||
+                !receiver || !(receiver->getMaximumBandwidth() >= MHz(80)) || !transmitter ||
+                !transmitter->isHtChannelWidthSupported(MHz(40)) || !receiver->isHtChannelWidthSupported(MHz(40)))
+            throw cRuntimeError("negotiatedVht requires a dimensional IEEE 802.11 radio supporting HT40 and VHT80");
+        if (!mib->qos || !qosMac || !qosMac->par("vhtSingleMpdu").boolValue() || !qosMac->par("isBlockAckSupported").boolValue() ||
+                strcmp(qosMac->par("blockAckVariant").stringValue(), "compressed") || !dataService ||
+                !dynamic_cast<const HtMpduAggregationPolicy *>(dataService->getSubmodule("mpduAggregationPolicy")))
+            throw cRuntimeError("negotiatedVht requires QoS, Compressed Block Ack and HtMpduAggregationPolicy");
+    }
     Ieee80211VhtCapabilities localVhtCapabilities;
     bool supported = modeSet != nullptr && modeSet->getPhyType() == Ieee80211ModeSet::PhyType::VHT && mib->par("vhtSupported");
     if (!supported) {
@@ -152,10 +178,7 @@ void Ieee80211Mac::updateLocalVhtCapabilities()
     };
     readMap("vhtRxMcsMap", localVhtCapabilities.rxMaxMcs);
     readMap("vhtTxMcsMap", localVhtCapabilities.txMaxMcs);
-    // Intentional limitation of the current packet-level primary-channel PHY:
-    // management operates the existing VHT-only profile at 20 MHz. Its catalog
-    // is broader, but does not establish primary/secondary channel support.
-    // No HT SGI negotiation is claimed by that profile, so 20 MHz uses long GI.
+    // The negotiated VHT catalog uses long GI at every supported width.
     mib->installLocalVhtCapabilities(localVhtCapabilities, true);
 }
 

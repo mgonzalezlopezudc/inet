@@ -20,6 +20,9 @@ class INET_API ICtsPolicy
     virtual ~ICtsPolicy() {}
 
     virtual bool isCtsNeeded(const Ptr<const Ieee80211RtsFrame>& rtsFrame) const = 0;
+    virtual bool isCtsNeeded(const Packet *rtsPacket, const Ptr<const Ieee80211RtsFrame>& rtsFrame) const {
+        return isCtsNeeded(rtsFrame);
+    }
     virtual simtime_t computeCtsDurationField(Packet *packet, const Ptr<const Ieee80211RtsFrame>& rtsFrame) const = 0;
 };
 

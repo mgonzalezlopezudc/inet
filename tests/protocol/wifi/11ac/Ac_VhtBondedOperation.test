@@ -126,18 +126,17 @@ network = VhtBondedOperationNetwork
 *.radioMedium.backgroundNoise.powerSpectralDensity = -130dBmWpMHz
 *.radioMedium.backgroundNoise.power = nan dBm
 **.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
-**.wlan[*].radio.bondedChannel = true
+*.sta2.wlan[*].negotiatedVht = ${scenario} < 24
+**.wlan[*].negotiatedVht = true
 *.sta2.wlan[*].radio.receiver.bandwidth = ${scenario} == 24 ? 20MHz : ${scenario} == 25 ? 40MHz : 80MHz
 **.wlan[*].radio.receiver.bandwidth = 80MHz
 *.ap.wlan[*].radio.channelWidth = ${scenario} < 8 ? "20MHz" : ${scenario} < 16 ? "40MHz" : "80MHz"
 *.sta2.wlan[*].opMode = ${scenario} < 24 ? "ac" : "n(mixed-5Ghz)"
-*.sta2.wlan[*].mac.modeSet = ${scenario} < 24 ? "ac-negotiated" : "n(mixed-5Ghz)"
-**.wlan[*].mac.modeSet = "ac-negotiated"
-*.sta2.wlan[*].mib.vhtSupported = ${scenario} < 24
-**.wlan[*].mib.vhtSupported = true
 **.wlan[*].radio.antenna.numAntennas = 1
 *.sta*.wlan[*].agent.channelsToScan = "0"
-**.mac.hcf.vhtSingleMpdu = true
+**.mac.hcf.isBlockAckSupported = true
+**.mac.hcf.blockAckVariant = "compressed"
+**.mac.hcf.originatorMacDataService.mpduAggregationPolicy.typename = "HtMpduAggregationPolicy"
 **.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
 **.mac.hcf.rateControl.typename = "BondedOperationRateControl"
 *.sta2.wlan[*].mac.hcf.rateControl.ht = ${scenario} >= 24

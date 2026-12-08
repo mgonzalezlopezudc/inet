@@ -167,15 +167,12 @@ module NegotiatedAmpduErrorModel extends Ieee80211NistErrorModel
 *.radioMedium.typename = "Ieee80211DimensionalRadioMedium"
 *.radioMedium.sameTransmissionStartTimeCheck = "ignore"
 **.wlan[*].opMode = "ac"
+**.wlan[*].negotiatedVht = true
 **.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
-**.wlan[*].radio.bondedChannel = true
 **.wlan[*].radio.receiver.bandwidth = 80MHz
 *.ap.wlan[*].radio.channelWidth = ${width="20MHz","80MHz"}
-**.wlan[*].mac.modeSet = "ac-negotiated"
-**.wlan[*].mib.vhtSupported = true
 **.wlan[*].radio.antenna.numAntennas = 1
 *.sta*.wlan[*].agent.channelsToScan = "0"
-**.mac.hcf.vhtSingleMpdu = true
 **.mac.hcf.rateSelection.mgmtFrameBitrate = 6Mbps
 **.mac.hcf.rateSelection.dataFrameBitrate = ${rate=65Mbps,292.5Mbps ! width}
 **.mac.hcf.rateSelection.dataFrameBandwidth = ${dataWidth=20MHz,80MHz ! width}

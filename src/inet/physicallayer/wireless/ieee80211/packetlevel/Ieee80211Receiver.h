@@ -54,6 +54,7 @@ class INET_API Ieee80211Receiver : public FlatReceiverBase
     virtual void setChannelNumber(int channelNumber);
     void setBondedWidthSupport(bool enabled) { bondedWidthSupport = enabled; }
     virtual bool isHtChannelWidthSupported(Hz channelWidth) const;
+    Hz getMaximumBandwidth() const { return maximumBandwidth; }
 };
 
 } // namespace physicallayer

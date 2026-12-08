@@ -145,6 +145,7 @@ cmdenv-express-mode = true
 *.other.wlan[0].address = "02:00:00:00:00:03"
 **.wlan[*].radio.typename = "Ieee80211DimensionalRadio"
 **.wlan[*].radio.bondedChannel = true
+**.wlan[*].mac.modeSet = "ac-negotiated"
 **.wlan[*].radio.channelNumber = 0
 **.wlan[*].radio.channelWidth = "80MHz"
 **.wlan[*].radio.bandName = "5 GHz (mapped 20 MHz)"

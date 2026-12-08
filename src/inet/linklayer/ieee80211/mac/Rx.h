@@ -40,6 +40,7 @@ class INET_API Rx : public ModeSetListener, public IRx
     std::vector<IContention *> contentions;
 
     MacAddress address;
+    MacAddress navHolder;
     cMessage *endNavTimer = nullptr;
     cMessage *endTxnavTimer = nullptr;
     physicallayer::IRadio::ReceptionState receptionState = physicallayer::IRadio::RECEPTION_STATE_UNDEFINED;
@@ -83,6 +84,7 @@ class INET_API Rx : public ModeSetListener, public IRx
     virtual void initialize(int stage) override;
     virtual void handleMessage(cMessage *msg) override;
     virtual void setOrExtendNav(simtime_t navInterval);
+    void setOrExtendNav(simtime_t navInterval, const MacAddress& holder);
     virtual bool isFcsOk(Packet *packet) const;
     virtual void recomputeMediumFree();
     std::string getRxStatusTxt() const;
@@ -104,6 +106,7 @@ class INET_API Rx : public ModeSetListener, public IRx
 
     virtual bool isReceptionInProgress() const override;
     virtual bool isMediumFree() const override { return mediumFree; }
+    virtual bool permitsCtsFor(const MacAddress& holder) const override;
     virtual bool requiresSecondaryChannelCheck() const override;
     virtual bool secondaryChannelsIdle(Hz width, simtime_t interval) const override;
     virtual void receptionStateChanged(physicallayer::IRadio::ReceptionState newReceptionState) override;
