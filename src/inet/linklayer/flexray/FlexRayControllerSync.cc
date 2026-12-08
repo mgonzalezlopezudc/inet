@@ -106,25 +106,57 @@ void FlexRayController::advanceCycle()
         return;
     if (synchronize && !wasStarting) {
         bool odd = cycleCount % 2 != 0;
-        bool outOfBounds = offsetTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS ||
-            (odd && rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS);
-        if (odd) {
-            bool missing = offsetTerm.status == FlexRayClockCorrection::MISSING_TERM ||
-                rateTerm.status == FlexRayClockCorrection::MISSING_TERM;
-            missingDoubleCycles = missing ? missingDoubleCycles + 1 : 0;
+        auto result = offsetTerm.status;
+        if (odd && (rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS ||
+                (result == FlexRayClockCorrection::VALID && rateTerm.status == FlexRayClockCorrection::MISSING_TERM)))
+            result = rateTerm.status;
+        if (odd)
             appliedRate = rateTerm.value;
-        }
-        bool fatal = outOfBounds || missingDoubleCycles >= cycle->maxWithoutClockCorrectionFatal;
-        if (state == NORMAL_ACTIVE && (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive))
-            EV_WARN << "Clock correction lost in cycle " << cycleCount << ", correction out of bounds="
-                    << outOfBounds << ", consecutive double cycles with missing terms=" << missingDoubleCycles << endl;
-        if (fatal && node->allowHaltDueToClock) {
-            setState(HALT);
-            running = false;
-            return;
-        }
-        if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
+        if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
+            if (state == NORMAL_ACTIVE)
+                EV_WARN << "Clock correction lost in cycle " << cycleCount
+                        << ", correction out of bounds=1, consecutive double cycles with missing terms="
+                        << missingDoubleCycles << endl;
+            if (node->allowHaltDueToClock) {
+                setState(HALT);
+                running = false;
+                return;
+            }
             setState(NORMAL_PASSIVE);
+        }
+        else if (odd && result == FlexRayClockCorrection::VALID) {
+            missingDoubleCycles = 0;
+        }
+        else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
+            if (state == NORMAL_ACTIVE) {
+                missingDoubleCycles++;
+                if (missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
+                    EV_WARN << "Clock correction lost in cycle " << cycleCount
+                            << ", correction out of bounds=0, consecutive double cycles with missing terms="
+                            << missingDoubleCycles << endl;
+                bool fatal = missingDoubleCycles >= cycle->maxWithoutClockCorrectionFatal;
+                if (fatal && node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
+                    setState(NORMAL_PASSIVE);
+            }
+            else if (state == NORMAL_PASSIVE) {
+                if (missingDoubleCycles < cycle->maxWithoutClockCorrectionFatal - 1) {
+                    missingDoubleCycles++;
+                }
+                else if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                else {
+                    missingDoubleCycles = std::max(0, cycle->maxWithoutClockCorrectionFatal - 1);
+                }
+            }
+        }
     }
     else if (synchronize && cycleCount % 2 != 0)
         appliedRate = rateTerm.value;

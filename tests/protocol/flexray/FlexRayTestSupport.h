@@ -164,6 +164,7 @@ class FlexRayTestSupport
 
     static int macrotick(const FlexRayController& controller) { return controller.getMacrotick(); }
     static int state(const FlexRayController& controller) { return controller.state; }
+    static int missingDoubleCycles(const FlexRayController& controller) { return controller.missingDoubleCycles; }
 
     static protocoltest::Action command(const char *host, simtime_t time, FlexRayHostCommand command, int channel = 0)
     {

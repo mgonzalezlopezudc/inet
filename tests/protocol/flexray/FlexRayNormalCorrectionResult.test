@@ -1,0 +1,145 @@
+%description:
+Verify PS10 Figure 8-18 / Figure 2-17 / Figure 2-18 clock correction result
+precedence (EXCEEDS_BOUNDS > MISSING_TERM > VALID), counter preservation on
+bounds errors, and missingDoubleCycles saturation and reset in NORMAL_PASSIVE.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_normal_correction_result")
+        // Synchronized non-key-slot targets on all five pairs at 10 us, cycle 0.
+        .act(FlexRayTestSupport::epoch("mixedHaltFalse.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("controlMissing.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("mixedHaltTrue.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("evenBounds.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("passiveSat.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+
+        // Arm concurrent state observers at t=0.
+        .meanwhile(exactlyTimes(1, on("mixedHaltFalse.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010075, SIMTIME_NS); })))
+        .meanwhile(exactlyTimes(1, on("controlMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("controlMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.021)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("mixedHaltTrue.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010075, SIMTIME_NS); })))
+        .meanwhile(exactlyTimes(1, on("evenBounds.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.006)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("passiveSat.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+
+        // 4. Even-only bounds error (halting=false): cycle 0 at 14.200 us (+8 clipped to +3).
+        .act(action().at(14.200e-6).run<FlexRayPhy>("evenBounds.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true);
+        }))
+        // 1 & 3. Mixed odd error (cycle 0 omitted; cycle 1 at 5014.200 us -> EXCEEDS_BOUNDS + rate MISSING_TERM).
+        .act(action().at(5014.200e-6).run<FlexRayPhy>("mixedHaltFalse.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true);
+        }))
+        .act(action().at(5014.200e-6).run<FlexRayPhy>("mixedHaltTrue.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true);
+        }))
+        // Verify evenBounds missingDoubleCycles == 0 after even EXCEEDS_BOUNDS.
+        .act(action().at(5.020e-3).run<FlexRayController>("evenBounds.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 0)
+                throw cRuntimeError("Even EXCEEDS_BOUNDS must leave missingDoubleCycles at 0");
+        }))
+        // Verify mixed odd errors leave missingDoubleCycles == 0 while controlMissing reaches 1.
+        .act(action().at(10.020e-3).run<FlexRayController>("mixedHaltFalse.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 0)
+                throw cRuntimeError("Mixed odd EXCEEDS_BOUNDS + MISSING_TERM (halting=false) must preserve missingDoubleCycles == 0");
+        }))
+        .act(action().at(10.020e-3).run<FlexRayController>("mixedHaltTrue.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 0)
+                throw cRuntimeError("Mixed odd EXCEEDS_BOUNDS + MISSING_TERM (halting=true) must preserve missingDoubleCycles == 0");
+        }))
+        .act(action().at(10.020e-3).run<FlexRayController>("controlMissing.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 1)
+                throw cRuntimeError("Control must have missingDoubleCycles == 1 after cycles 0/1 omitted");
+        }))
+        // After omitting cycles 2/3, mixedHaltFalse becomes missingDoubleCycles == 1; passiveSat saturates at 1.
+        .act(action().at(20.020e-3).run<FlexRayController>("mixedHaltFalse.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 1)
+                throw cRuntimeError("Omitted cycles 2/3 must increment missingDoubleCycles to 1");
+        }))
+        .act(action().at(20.020e-3).run<FlexRayController>("passiveSat.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 1)
+                throw cRuntimeError("Passive saturation at fatal=2 must keep missingDoubleCycles == 1");
+        }))
+        // Omit cycles 4/5 on passiveSat -> still saturated at 1 before cycle 6 sync injection.
+        .act(action().at(30.011e-3).run<FlexRayController>("passiveSat.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 1 || FlexRayTestSupport::state(cc) != 2)
+                throw cRuntimeError("Passive saturation must hold missingDoubleCycles == 1 and stay NORMAL_PASSIVE");
+        }))
+        // 5. Send nominal sync pair in cycles 6/7 -> resets missingDoubleCycles to 0.
+        .act(action().at(30014.000e-6).run<FlexRayPhy>("passiveSat.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 6, 0, true, true, true);
+        }))
+        .act(action().at(35014.000e-6).run<FlexRayPhy>("passiveSat.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 7, 0, true, true, true);
+        }))
+        .act(action().at(40.020e-3).run<FlexRayController>("passiveSat.node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::missingDoubleCycles(cc) != 0)
+                throw cRuntimeError("Valid odd cycle in NORMAL_PASSIVE must reset missingDoubleCycles to 0");
+        }));
+}
+
+%activity:
+EV << "flexray_normal_correction_result compiled\n";
+
+%file: test.ned
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+module NormalCorrectionPair
+{
+    parameters:
+        double delayA @unit(s) = default(125ns);
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = false;
+        }
+        tapA[2]: WireJunction;
+    connections allowunconnected:
+        for i = 0..1 {
+            node[i].channelA <--> FlexRayWire <--> tapA[i].port++;
+        }
+        tapA[0].port++ <--> FlexRayWire { delay = parent.delayA; } <--> tapA[1].port++;
+}
+
+network FlexRayNormalCorrectionResultNetwork
+{
+    submodules:
+        mixedHaltFalse: NormalCorrectionPair;
+        controlMissing: NormalCorrectionPair;
+        mixedHaltTrue: NormalCorrectionPair;
+        evenBounds: NormalCorrectionPair;
+        passiveSat: NormalCorrectionPair;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FlexRayNormalCorrectionResultNetwork
+simtime-resolution = fs
+sim-time-limit = 45ms
+seed-set = 0
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.mixedHaltFalse.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
+*.controlMissing.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='true'/></cluster>")
+*.mixedHaltTrue.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='true'/></cluster>")
+*.evenBounds.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
+*.passiveSat.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='false'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_normal_correction_result: PASS
