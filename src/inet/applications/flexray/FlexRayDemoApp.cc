@@ -77,6 +77,7 @@ void FlexRayDemoApp::initialize(int stage)
         remoteWakeupChannelSignal = registerSignal("remoteWakeupChannel");
         wakeupCompletedChannelSignal = registerSignal("wakeupCompletedChannel");
         receivedSignals = {registerSignal("receivedOnA"), registerSignal("receivedOnB")};
+        applicationEventSignal = registerSignal("applicationEvent");
         attachedChannels = par("channels").stdstringValue();
         wakeupChannels = par("wakeupChannels").stdstringValue();
         for (auto channel : attachedChannels)
@@ -412,11 +413,26 @@ void FlexRayDemoApp::handleReceivedPayload(Packet& packet, const FlexRayInd& ind
         onIdentifiedRejected("unexpectedStreamId", header->streamId, header->sequence, channel);
         return;
     }
-    onIdentifiedAccepted(header->streamId, header->sequence, channel, it->second.payloadBytes - 8);
+    int usefulBytes = it->second.payloadBytes - 8;
+    FlexRayApplicationEvent receivedEvent;
+    receivedEvent.kind = FlexRayApplicationEvent::Kind::RECEIVED;
+    receivedEvent.streamId = header->streamId;
+    receivedEvent.sequence = header->sequence;
+    receivedEvent.channel = channel;
+    receivedEvent.usefulBytes = usefulBytes;
+    emit(applicationEventSignal, &receivedEvent);
+    onIdentifiedAccepted(header->streamId, header->sequence, channel, usefulBytes);
 }
 
 void FlexRayDemoApp::onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, int channel, int usefulBytes)
 {
+    FlexRayApplicationEvent event;
+    event.kind = FlexRayApplicationEvent::Kind::ACCEPTED;
+    event.streamId = streamId;
+    event.sequence = sequence;
+    event.channel = channel;
+    event.usefulBytes = usefulBytes;
+    emit(applicationEventSignal, &event);
     EV_INFO << "Accepted identified FlexRay payload stream=" << streamId << " seq=" << sequence
             << " channel=" << "AB"[channel] << " usefulBytes=" << usefulBytes << endl;
 }
@@ -424,6 +440,13 @@ void FlexRayDemoApp::onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, 
 void FlexRayDemoApp::onIdentifiedRejected(const char *reason, std::optional<uint32_t> streamId,
         std::optional<uint32_t> sequence, int channel)
 {
+    FlexRayApplicationEvent event;
+    event.kind = FlexRayApplicationEvent::Kind::REJECTED;
+    event.streamId = streamId;
+    event.sequence = sequence;
+    event.channel = channel;
+    event.rejectionReason = reason != nullptr ? reason : "";
+    emit(applicationEventSignal, &event);
     EV_WARN << "Rejected identified FlexRay payload reason=" << reason << " channel=" << "AB"[channel]
             << " stream=" << (streamId ? std::to_string(*streamId) : "-")
             << " seq=" << (sequence ? std::to_string(*sequence) : "-") << endl;
@@ -497,7 +520,15 @@ void FlexRayDemoApp::writeStream(ConfiguredStream& stream)
     if (stream.payloadFormat == PayloadFormat::IDENTIFIED) {
         if (stream.nextSequence > UINT32_MAX)
             throw cRuntimeError("FlexRay identified stream %u sequence overflow", stream.id);
-        bytes = encodeIdentifiedApplicationPayload(stream.id, static_cast<uint32_t>(stream.nextSequence++), stream.payloadBytes);
+        uint32_t seq = static_cast<uint32_t>(stream.nextSequence++);
+        bytes = encodeIdentifiedApplicationPayload(stream.id, seq, stream.payloadBytes);
+        FlexRayApplicationEvent generatedEvent;
+        generatedEvent.kind = FlexRayApplicationEvent::Kind::GENERATED;
+        generatedEvent.streamId = stream.id;
+        generatedEvent.sequence = seq;
+        generatedEvent.channel = -1;
+        generatedEvent.usefulBytes = stream.payloadBytes - 8;
+        emit(applicationEventSignal, &generatedEvent);
     }
     else {
         bytes.assign(stream.payloadBytes, 0);

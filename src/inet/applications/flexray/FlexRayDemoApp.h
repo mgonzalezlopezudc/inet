@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/flexray/FlexRayApplicationEvent.h"
 #include "inet/applications/flexray/FlexRayApplicationIdentity.h"
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/common/packet/Packet.h"
@@ -76,6 +77,7 @@ class INET_API FlexRayDemoApp : public ApplicationBase
     simsignal_t remoteWakeupChannelSignal;
     simsignal_t wakeupCompletedChannelSignal;
     std::array<simsignal_t, 2> receivedSignals;
+    simsignal_t applicationEventSignal = -1;
     std::string attachedChannels;
     std::string wakeupChannels;
     size_t wakeupIndex = 0;

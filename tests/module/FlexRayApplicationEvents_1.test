@@ -1,0 +1,301 @@
+%description:
+Verify FlexRayDemoApp applicationEvent emissions and FlexRayEventRecorder TSV / JSON
+manifest output: generated/received/accepted counts on redundant AB stream, rejected
+malformed frames, recorder disabled neutrality, and overwrite/parameter checks.
+
+%file: ApplicationEventsTest.cc
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "inet/applications/flexray/FlexRayApplicationIdentity.h"
+#include "inet/applications/flexray/FlexRayDemoApp.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace appeventstest {
+
+class TestRxApp : public FlexRayDemoApp
+{
+  public:
+    std::vector<std::tuple<uint32_t, uint32_t, int>> acceptedList;
+
+    void injectTestInd(int slotId, int ch, const std::vector<uint8_t>& bytes)
+    {
+        Enter_Method("injectTestInd");
+        auto *p = new Packet("injected", makeShared<BytesChunk>(bytes));
+        auto ind = p->addTag<FlexRayInd>();
+        ind->setSlotId(slotId);
+        ind->setChannel(ch);
+        ind->setCycleCount(0);
+        take(p);
+        emit(receivedSignals.at(ch), static_cast<long>(slotId));
+        handleReceivedPayload(*p, *ind);
+        delete p;
+    }
+
+  protected:
+    void onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, int channel, int usefulBytes) override
+    {
+        FlexRayDemoApp::onIdentifiedAccepted(streamId, sequence, channel, usefulBytes);
+        acceptedList.emplace_back(streamId, sequence, channel);
+    }
+};
+
+Define_Module(TestRxApp);
+
+class PreClean : public cSimpleModule
+{
+  protected:
+    void initialize() override
+    {
+        std::filesystem::remove_all("results/appevents_test");
+    }
+};
+
+Define_Module(PreClean);
+
+class EventsDriver : public cSimpleModule
+{
+  protected:
+    static std::string readTextFile(const std::filesystem::path& path)
+    {
+        std::ifstream in(path);
+        if (!in.is_open())
+            throw cRuntimeError("Expected output file '%s' to exist", path.string().c_str());
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+    }
+
+    static void expectRecorderError(const char *name, bool enabled, const char *prefix,
+            const char *appSources, const char *dir, const char *substr)
+    {
+        auto type = cModuleType::get("inet.applications.flexray.measurement.FlexRayEventRecorder");
+        auto sys = cSimulation::getActiveSimulation()->getSystemModule();
+        auto mod = type->create(name, sys);
+        mod->par("enabled") = enabled;
+        mod->par("outputPrefix") = prefix;
+        mod->par("outputDir") = dir;
+        mod->par("applicationSources") = appSources;
+        mod->finalizeParameters();
+        mod->buildInside();
+        std::string err;
+        try {
+            mod->callInitialize();
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        mod->deleteModule();
+        if (err.empty() || err.find(substr) == std::string::npos)
+            throw cRuntimeError("Expected recorder error '%s' for %s, got '%s'", substr, name, err.c_str());
+    }
+
+    void initialize() override
+    {
+        expectRecorderError("missingPrefix", true, "", "node[0].host", "results/appevents_test", "outputPrefix");
+        expectRecorderError("missingSources", true, "bad", "", "results/appevents_test", "source list");
+        expectRecorderError("missingModule", true, "bad", "nonexistent.mod", "results/appevents_test", "could not find");
+        scheduleAt(SimTime(49, SIMTIME_MS), new cMessage("injectBad"));
+        scheduleAt(SimTime(49.5, SIMTIME_MS), new cMessage("verifyNeutralAndOutputs"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        if (strcmp(msg->getName(), "injectBad") == 0) {
+            for (const char *obsName : {"observer", "disabledObserver"}) {
+                auto app = check_and_cast<TestRxApp *>(
+                        getParentModule()->getSubmodule(obsName)->getSubmodule("host"));
+                app->injectTestInd(3, 0, {1, 2, 3});
+                app->injectTestInd(3, 1, encodeIdentifiedApplicationPayload(99, 12, 16));
+            }
+        }
+        else if (strcmp(msg->getName(), "verifyNeutralAndOutputs") == 0) {
+            expectRecorderError("overwriteCheck", true, "enabled", "node[0].host", "results/appevents_test", "overwrite");
+            overwriteChecked = true;
+        }
+    }
+
+    bool overwriteChecked = false;
+
+    void finish() override
+    {
+        // Trigger finish order independence? Recorder is destroyed/finished in network finish(); wait:
+        // network submodules finish in declaration order, so place driver AFTER recorder in NED!
+        auto disabledDir = std::filesystem::path("results/appevents_test/disabled");
+        if (std::filesystem::exists(disabledDir))
+            throw cRuntimeError("Disabled recorder must not create output files");
+
+        auto tsvPath = std::filesystem::path("results/appevents_test/enabled-application-events.tsv");
+        auto manPath = std::filesystem::path("results/appevents_test/enabled-manifest.json");
+        std::string tsv = readTextFile(tsvPath);
+        std::string manifest = readTextFile(manPath);
+
+        if (tsv.rfind("time\tsource\tevent\tstreamId\tsequence\tchannel\tusefulBytes\trejectionReason\n", 0) != 0)
+            throw cRuntimeError("Unexpected TSV header");
+        std::map<std::string, int> genSeqs, rcvSeqs, accSeqs;
+        int rejShort = 0, rejId = 0;
+        std::istringstream iss(tsv);
+        std::string line;
+        std::getline(iss, line); // skip header
+        while (std::getline(iss, line)) {
+            std::vector<std::string> cols;
+            std::istringstream ls(line);
+            std::string col;
+            while (std::getline(ls, col, '\t'))
+                cols.push_back(col);
+            if (!line.empty() && line.back() == '\t')
+                cols.push_back("");
+            if (cols.size() != 8)
+                throw cRuntimeError("Expected 8 TSV columns, got %zu in '%s'", cols.size(), line.c_str());
+            const auto& ev = cols[2];
+            const auto& sid = cols[3];
+            const auto& seq = cols[4];
+            const auto& ch = cols[5];
+            const auto& ub = cols[6];
+            const auto& rr = cols[7];
+            if (ev == "generated" && sid == "1" && ch.empty() && ub == "8" && rr.empty())
+                genSeqs[seq]++;
+            else if (ev == "received" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
+                rcvSeqs[seq]++;
+            else if (ev == "accepted" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
+                accSeqs[seq]++;
+            else if (ev == "rejected" && sid.empty() && seq.empty() && ch == "A" && ub.empty() && rr == "tooShort")
+                rejShort++;
+            else if (ev == "rejected" && sid == "99" && seq == "12" && ch == "B" && ub.empty() && rr == "unexpectedStreamId")
+                rejId++;
+            else
+                throw cRuntimeError("Unexpected application TSV row: %s", line.c_str());
+        }
+        if (genSeqs.empty() || accSeqs.empty() || rcvSeqs != accSeqs)
+            throw cRuntimeError("Expected non-empty generated/accepted events matching received pairs (gen=%zu rcv=%zu acc=%zu)",
+                    genSeqs.size(), rcvSeqs.size(), accSeqs.size());
+        for (const auto& [seq, cnt] : accSeqs) {
+            if (cnt != 2 || genSeqs.count(seq) == 0)
+                throw cRuntimeError("Expected 1 generated -> 2 received -> 2 accepted for delivered seq %s (cnt=%d)",
+                        seq.c_str(), cnt);
+        }
+        if (rejShort != 1 || rejId != 1)
+            throw cRuntimeError("Expected 1 tooShort and 1 unexpectedStreamId rejection in TSV");
+
+        auto obs = check_and_cast<TestRxApp *>(getParentModule()->getSubmodule("observer")->getSubmodule("host"));
+        auto dis = check_and_cast<TestRxApp *>(getParentModule()->getSubmodule("disabledObserver")->getSubmodule("host"));
+        if (obs->acceptedList != dis->acceptedList)
+            throw cRuntimeError("Recorder enablement must not alter observed host admission behavior");
+
+        if (manifest.find("\"completed\": true") == std::string::npos ||
+            manifest.find("\"frameRejections\":") == std::string::npos)
+            throw cRuntimeError("Manifest JSON missing completed/frameRejections fields");
+
+        if (!overwriteChecked)
+            throw cRuntimeError("Expected overwriteCheck to have run before finish");
+
+        EV_INFO << "Verified FlexRay application events and recorder output\n";
+    }
+};
+
+Define_Module(EventsDriver);
+
+} // namespace appeventstest
+
+%file: ApplicationEventsTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.applications.flexray.measurement.FlexRayEventRecorder;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple TestRxApp extends FlexRayDemoApp
+{
+    @class(::appeventstest::TestRxApp);
+}
+
+simple PreClean
+{
+    @class(::appeventstest::PreClean);
+}
+
+simple EventsDriver
+{
+    @class(::appeventstest::EventsDriver);
+}
+
+network ApplicationEventsNetwork
+{
+    submodules:
+        preClean: PreClean;
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = true;
+        }
+        observer: FlexRayNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[2]";
+            hasChannelB = true;
+        }
+        disabledObserver: FlexRayNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[2]";
+            hasChannelB = true;
+        }
+        tapA[4]: WireJunction;
+        tapB[4]: WireJunction;
+        recorder: FlexRayEventRecorder;
+        disabledRecorder: FlexRayEventRecorder;
+        driver: EventsDriver;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        observer.channelA <--> FlexRayWire <--> tapA[2].port++;
+        disabledObserver.channelA <--> FlexRayWire <--> tapA[3].port++;
+        node[0].channelB <--> FlexRayWire <--> tapB[0].port++;
+        node[1].channelB <--> FlexRayWire <--> tapB[1].port++;
+        observer.channelB <--> FlexRayWire <--> tapB[2].port++;
+        disabledObserver.channelB <--> FlexRayWire <--> tapB[3].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        tapA[1].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[2].port++;
+        tapA[2].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[3].port++;
+        tapB[0].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[1].port++;
+        tapB[1].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[2].port++;
+        tapB[2].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[3].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ApplicationEventsNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 50ms
+seed-set = 0
+*.node[*].host.typename = "FlexRayDemoApp"
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.observer.host.typename = "TestRxApp"
+*.observer.host.runAt = 1ms
+*.disabledObserver.host.typename = "TestRxApp"
+*.disabledObserver.host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='16' period='5ms'/></traffic>")
+*.observer.host.reception = xml("<reception><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='16'/></reception>")
+*.disabledObserver.host.reception = xml("<reception><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='16'/></reception>")
+*.recorder.enabled = true
+*.recorder.outputDir = "results/appevents_test"
+*.recorder.outputPrefix = "enabled"
+*.recorder.applicationSources = "node[0].host observer.host"
+*.recorder.rejectionSources = "observer.flexray.controller"
+*.disabledRecorder.enabled = false
+*.disabledRecorder.outputDir = "results/appevents_test/disabled"
+*.disabledRecorder.outputPrefix = "disabled"
+*.disabledRecorder.applicationSources = "disabledObserver.host"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/><transmit slotId='3' channel='B' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'/></cluster>")
+
+%contains: stdout
+Verified FlexRay application events and recorder output
