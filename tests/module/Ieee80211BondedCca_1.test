@@ -1,7 +1,7 @@
 %description:
 Observe secondary-only energy during and after a 20 MHz transmission in an 80 MHz operating channel.
 
-%extraargs: -r 0..17
+%extraargs: -r 0..35
 
 %file: test.cc
 #include "inet/common/ProtocolTag_m.h"
@@ -24,9 +24,15 @@ class BondedCcaDriver : public cSimpleModule, public cListener
     const IIeee80211Mode *selected = nullptr;
     void sendSignal() {
         auto packet = new Packet("secondary", makeShared<BytesChunk>(std::vector<uint8_t>(100, 0)));
-        packet->addTag<Ieee80211ModeReq>()->setMode(selected);
-        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
-        send(packet, "out");
+        if (par("unclassified").boolValue()) {
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::apskPhy);
+            send(packet, "energyOut");
+        }
+        else {
+            packet->addTag<Ieee80211ModeReq>()->setMode(selected);
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
+            send(packet, "out");
+        }
     }
     virtual void initialize() override {
         getModuleByPath("^.receiver.radio")->subscribe(Ieee80211Radio::channelCcaChangedSignal, this);
@@ -116,11 +122,18 @@ Define_Module(BondedCcaDriver);
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadio;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211DimensionalRadioMedium;
-simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; bool pulse; bool weak; gates: output out; }
+import inet.physicallayer.wireless.apsk.packetlevel.ApskDimensionalRadio;
+simple BondedCcaDriver { parameters: @class(::BondedCcaDriver); int probeWidth; bool pulse; bool weak; bool unclassified; gates: output out; output energyOut; }
 module BondedCcaNode {
     parameters: @networkNode;
     gates: input upperIn; input radioIn @directIn;
     submodules: mobility: StationaryMobility; radio: Ieee80211DimensionalRadio;
+    connections allowunconnected: upperIn --> radio.upperLayerIn; radioIn --> radio.radioIn;
+}
+module EnergyNode {
+    parameters: @networkNode;
+    gates: input upperIn; input radioIn @directIn;
+    submodules: mobility: StationaryMobility; radio: ApskDimensionalRadio;
     connections allowunconnected: upperIn --> radio.upperLayerIn; radioIn --> radio.radioIn;
 }
 network Test {
@@ -129,7 +142,8 @@ network Test {
         driver: BondedCcaDriver;
         sender: BondedCcaNode;
         receiver: BondedCcaNode;
-    connections allowunconnected: driver.out --> sender.upperIn;
+        energy: EnergyNode;
+    connections allowunconnected: driver.out --> sender.upperIn; driver.energyOut --> energy.upperIn;
 }
 
 %inifile: omnetpp.ini
@@ -138,6 +152,7 @@ network = Test
 sim-time-limit = 3ms
 *.sender.radio.channelNumber = ${channel=1,2,3}
 *.driver.pulse = ${pulse=false,true}
+*.driver.unclassified = ${unclassified=false,true}
 *.driver.weak = ${level=0,1,2} == 2
 *.sender.radio.transmitter.power = ${level} == 0 ? 20mW : ${level} == 1 ? 3.1uW : 2.9uW
 *.driver.probeWidth = ${channel} == 1 ? 40 : 80
@@ -146,6 +161,8 @@ sim-time-limit = 3ms
 *.receiver.radio.channelWidth = "80MHz"
 *.sender.radio.initialRadioMode = "transmitter"
 *.receiver.radio.initialRadioMode = "receiver"
+*.energy.radio.bandwidth = 20MHz
+*.energy.radio.transmitter.bitrate = 2Mbps
 **.radio.bondedChannel = true
 **.radio.opMode = "ac"
 **.radio.bandName = "5 GHz (mapped 20 MHz)"
@@ -154,6 +171,15 @@ sim-time-limit = 3ms
 **.radio.transmitter.bitrate = -1bps
 **.radio.antenna.mobilityModule = "^.^.mobility"
 *.receiver.mobility.initialX = 11m
+*.energy.mobility.initialX = 10m
+*.energy.radio.initialRadioMode = "transmitter"
+*.energy.radio.centerFrequency = (5180 + 20 * ${channel}) * 1MHz
+*.energy.radio.transmitter.preambleDuration = 10us
+*.energy.radio.transmitter.headerLength = 96b
+*.energy.radio.receiver.energyDetection = -90dBm
+*.energy.radio.receiver.sensitivity = -80dBm
+*.energy.radio.receiver.snirThreshold = 10dB
+*.energy.radio.transmitter.power = ${level} == 0 ? 20mW : ${channel} == 1 ? (${level} == 1 ? 31uW : 29uW) : (${level} == 1 ? 62uW : 58uW)
 **.mobility.initFromDisplayString = false
 **.mobility.initialX = 10m
 **.mobility.initialY = 10m
