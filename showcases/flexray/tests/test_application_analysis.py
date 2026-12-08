@@ -148,6 +148,71 @@ class ApplicationAnalysisTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 analyze_application_run(manifest_path, events_path, cfg_missing)
 
+    def test_aoi_reference_and_boundaries(self):
+        # Reference: accept gen=0 at 3ms, gen=5 at 8ms, delayed gen=0 at 10ms (ignored), T1=13ms
+        # -> mean (27.5 + 27.5)/10 = 5.5 ms, max 8 ms.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = [
+                ("0", "Net.node[0].host", "generated", 1, 0, "", 8, ""),
+                ("0.003", "Net.node[2].host", "accepted", 1, 0, "A", 8, ""),
+                ("0.005", "Net.node[0].host", "generated", 1, 1, "", 8, ""),
+                ("0.008", "Net.node[2].host", "accepted", 1, 1, "A", 8, ""),
+                ("0.010", "Net.node[2].host", "accepted", 1, 0, "B", 8, ""),
+            ]
+            manifest_path, events_path = _write_fixture(root, rows=rows)
+            cfg = {
+                "configName": "Reference",
+                "runNumber": 0,
+                "seedSet": 0,
+                "T0": "0",
+                "T1": "0.013",
+                "streams": [{"streamId": 1, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]}],
+            }
+            aoi = analyze_application_run(manifest_path, events_path, cfg)["streams"]["1:Net.node[2].host"]["aoi"]
+            self.assertEqual(Decimal(aoi["meanAoI"]), Decimal("0.0055"))
+            self.assertEqual(Decimal(aoi["maxObservedAge"]), Decimal("0.008"))
+            self.assertEqual(Decimal(aoi["effectiveDuration"]), Decimal("0.010"))
+
+        # Pre-T0 warmup, pre-T0 generation accepted inside (T0, T1), exact T0 & T1 boundaries, and empty delivery.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = [
+                # Stream 1: warmup at exact T0=5ms with gen=2ms (age(5+)=3ms -> age(15-)=13ms, mean=8ms)
+                ("0.002", "Net.node[0].host", "generated", 1, 0, "", 8, ""),
+                # Stream 2: generated at 2ms (<T0), accepted at 7ms (in (T0, T1)) -> t_start=7ms, eff=8ms, age 5..13ms -> mean 9ms
+                ("0.002", "Net.node[0].host", "generated", 2, 0, "", 8, ""),
+                ("0.005", "Net.node[2].host", "accepted", 1, 0, "A", 8, ""),
+                ("0.007", "Net.node[2].host", "accepted", 2, 0, "A", 8, ""),
+                # Stream 3: only accepted at exact T1=15ms -> eff=0, None
+                ("0.010", "Net.node[0].host", "generated", 3, 0, "", 8, ""),
+                ("0.015", "Net.node[2].host", "accepted", 3, 0, "A", 8, ""),
+            ]
+            manifest_path, events_path = _write_fixture(root, rows=rows)
+            cfg = {
+                "configName": "Reference",
+                "runNumber": 0,
+                "seedSet": 0,
+                "T0": "0.005",
+                "T1": "0.015",
+                "streams": [
+                    {"streamId": 1, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]},
+                    {"streamId": 2, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]},
+                    {"streamId": 3, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]},
+                    {"streamId": 4, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]},
+                ],
+            }
+            streams = analyze_application_run(manifest_path, events_path, cfg)["streams"]
+            self.assertEqual(Decimal(streams["1:Net.node[2].host"]["aoi"]["effectiveDuration"]), Decimal("0.010"))
+            self.assertEqual(Decimal(streams["1:Net.node[2].host"]["aoi"]["meanAoI"]), Decimal("0.008"))
+            self.assertEqual(Decimal(streams["1:Net.node[2].host"]["aoi"]["maxObservedAge"]), Decimal("0.013"))
+            self.assertEqual(Decimal(streams["2:Net.node[2].host"]["aoi"]["effectiveDuration"]), Decimal("0.008"))
+            self.assertEqual(Decimal(streams["2:Net.node[2].host"]["aoi"]["meanAoI"]), Decimal("0.009"))
+            self.assertEqual(Decimal(streams["2:Net.node[2].host"]["aoi"]["maxObservedAge"]), Decimal("0.013"))
+            self.assertIsNone(streams["3:Net.node[2].host"]["aoi"]["meanAoI"])
+            self.assertEqual(Decimal(streams["3:Net.node[2].host"]["aoi"]["effectiveDuration"]), Decimal("0"))
+            self.assertIsNone(streams["4:Net.node[2].host"]["aoi"]["meanAoI"])
+
 
 if __name__ == "__main__":
     unittest.main()

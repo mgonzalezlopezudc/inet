@@ -149,6 +149,77 @@ def _latency_summary(samples):
     }
 
 
+def _compute_aoi(accepted_events, stream_msgs, T0, T1):
+    # accepted_events: list of (acc_time, seq) in file order with acc_time <= T1
+    pre_t0 = [(t, stream_msgs[seq][0]) for t, seq in accepted_events if t <= T0]
+    if pre_t0:
+        t_start = T0
+        freshest_gen = max(gen_t for _, gen_t in pre_t0)
+        start_idx = 0
+        while start_idx < len(accepted_events) and accepted_events[start_idx][0] <= T0:
+            start_idx += 1
+        in_window = accepted_events[start_idx:]
+    else:
+        in_window = [(t, seq) for t, seq in accepted_events if T0 < t < T1]
+        if not in_window:
+            return {
+                "meanAoI": None,
+                "maxObservedAge": None,
+                "effectiveDuration": "0",
+                "trajectory": [],
+            }
+        first_acc_t, first_seq = in_window[0]
+        t_start = first_acc_t
+        freshest_gen = stream_msgs[first_seq][0]
+        in_window = in_window[1:]
+
+    t_prev = t_start
+    area = Decimal(0)
+    init_age = t_start - freshest_gen
+    max_age = init_age
+    trajectory = [{"time": _dec_str(t_start), "ageBefore": None, "ageAfter": _dec_str(init_age)}]
+
+    for acc_t, seq in in_window:
+        if not (t_start < acc_t < T1):
+            continue
+        gen_t = stream_msgs[seq][0]
+        if gen_t <= freshest_gen:
+            continue
+        dt = acc_t - t_prev
+        a0 = t_prev - freshest_gen
+        a1 = acc_t - freshest_gen
+        area += dt * (a0 + a1) / Decimal(2)
+        if a1 > max_age:
+            max_age = a1
+        freshest_gen = gen_t
+        t_prev = acc_t
+        after_age = acc_t - freshest_gen
+        trajectory.append({"time": _dec_str(acc_t), "ageBefore": _dec_str(a1), "ageAfter": _dec_str(after_age)})
+
+    dt_end = T1 - t_prev
+    a0_end = t_prev - freshest_gen
+    a1_end = T1 - freshest_gen
+    area += dt_end * (a0_end + a1_end) / Decimal(2)
+    if a1_end > max_age:
+        max_age = a1_end
+    trajectory.append({"time": _dec_str(T1), "ageBefore": _dec_str(a1_end), "ageAfter": None})
+
+    eff_dur = T1 - t_start
+    if eff_dur <= Decimal(0):
+        return {
+            "meanAoI": None,
+            "maxObservedAge": None,
+            "effectiveDuration": "0",
+            "trajectory": [],
+        }
+    return {
+        "meanAoI": _dec_str(area / eff_dur),
+        "maxObservedAge": _dec_str(max_age),
+        "effectiveDuration": _dec_str(eff_dur),
+        "trajectory": trajectory,
+    }
+
+
 def analyze_application_run(manifest_path, events_path, experiment_config):
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     T0, Tg, T1 = _validate_manifest(manifest, experiment_config)
@@ -271,6 +342,7 @@ def analyze_application_run(manifest_path, events_path, experiment_config):
                 "deadline": deadline_metrics,
                 "goodputBps": goodput_bps,
                 "warmupAcceptedBeforeT0": warmup_before_t0,
+                "aoi": _compute_aoi(acc_events_in_trace, stream_msgs, T0, T1),
             }
 
     return {
