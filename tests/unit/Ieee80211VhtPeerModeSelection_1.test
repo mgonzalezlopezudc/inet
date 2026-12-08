@@ -16,9 +16,10 @@ class VhtFixtureModes : public Ieee80211ModeSet
 {
   public:
     VhtFixtureModes(const IIeee80211Mode *legacy, const IIeee80211Mode *ht,
-            const IIeee80211Mode *vht20, const IIeee80211Mode *vht80Mcs7, const IIeee80211Mode *vht80Mcs8) :
+            const IIeee80211Mode *vht20Mcs7, const IIeee80211Mode *vht20Mcs8,
+            const IIeee80211Mode *vht80Mcs7, const IIeee80211Mode *vht80Mcs8) :
         Ieee80211ModeSet("VHT-selector-test", {{true, legacy, true}, {true, ht},
-            {false, vht20}, {true, vht80Mcs7}, {false, vht80Mcs8}}, legacy, PhyType::VHT)
+            {true, vht20Mcs7}, {false, vht20Mcs8}, {true, vht80Mcs7}, {false, vht80Mcs8}}, legacy, PhyType::VHT)
     {
     }
 };
@@ -40,9 +41,10 @@ auto getVht = [](const auto *mcs) {
             Ieee80211VhtModeBase::HT_GUARD_INTERVAL_LONG);
 };
 auto vht20 = getVht(&Ieee80211VhtmcsTable::vhtMcs8BW20MHzNss1);
+auto vht20Mcs7 = getVht(&Ieee80211VhtmcsTable::vhtMcs7BW20MHzNss1);
 auto vht80Mcs7 = getVht(&Ieee80211VhtmcsTable::vhtMcs7BW80MHzNss1);
 auto vht80Mcs8 = getVht(&Ieee80211VhtmcsTable::vhtMcs8BW80MHzNss1);
-VhtFixtureModes modes(legacy, ht, vht20, vht80Mcs7, vht80Mcs8);
+VhtFixtureModes modes(legacy, ht, vht20Mcs7, vht20, vht80Mcs7, vht80Mcs8);
 Ieee80211VhtCapabilities local;
 local.txMaxMcs[0] = 8;
 local.rxMaxMcs[0] = 8;
@@ -51,6 +53,13 @@ operation.channelWidth = MHz(80);
 Ieee80211Mib::PeerVhtState peer{local, operation};
 peer.advertisedCapabilities.rxHighestLongGiRateMbps = 292;
 ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht80Mcs8) == vht80Mcs7);
+ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht20) == vht20);
+local.txMaxMcs[0] = 7;
+ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht20) == vht20Mcs7);
+local.txMaxMcs[0] = 8;
+peer.advertisedCapabilities.rxMaxMcs[0] = 7;
+ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht20) == vht20Mcs7);
+peer.advertisedCapabilities.rxMaxMcs[0] = 8;
 ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht20) == vht20);
 peer.advertisedCapabilities.rxHighestLongGiRateMbps = 0;
 ASSERT(selectPeerCompatibleVhtMode(&modes, local, operation, &peer, vht80Mcs8) == vht80Mcs8);
