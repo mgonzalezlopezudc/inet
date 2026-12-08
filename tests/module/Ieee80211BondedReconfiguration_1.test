@@ -4,6 +4,7 @@ Apply width-only channel changes and reject an invalid channel without partial m
 %file: BondedReconfiguration.cc
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Receiver.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmitter.h"
 
 using namespace inet;
@@ -29,6 +30,9 @@ class BondedReconfigurationDriver : public cSimpleModule, public cListener
         const auto *band = Ieee80211CompliantBands::getBand("5 GHz (mapped 20 MHz)");
         ASSERT(transmitter->getChannel()->getOperatingWidth() == MHz(80));
         ASSERT(receiver->getCenterFrequency() == MHz(5210) && receiver->getBandwidth() == MHz(80));
+        auto channelTag = makeShared<Ieee80211ChannelInd>();
+        channelTag->setChannel(transmitter->getChannel());
+        std::unique_ptr<Ieee80211ChannelInd> retained(channelTag->dup());
         int before = notifications;
         radio->setChannel(new Ieee80211Channel(band, 0, MHz(40)));
         ASSERT(notifications == before + 1);
@@ -45,6 +49,7 @@ class BondedReconfigurationDriver : public cSimpleModule, public cListener
         ASSERT(transmitter->getChannel()->getOperatingWidth() == MHz(20));
         ASSERT(receiver->getCenterFrequency() == MHz(5180) && receiver->getBandwidth() == MHz(20));
         ASSERT(receiver->isHtChannelWidthSupported(MHz(40)));
+        ASSERT(retained->getChannel()->getChannelNumber() == 0 && retained->getChannel()->getOperatingWidth() == MHz(80));
         std::cout << "bonded reconfiguration passed\n";
         endSimulation();
     }
