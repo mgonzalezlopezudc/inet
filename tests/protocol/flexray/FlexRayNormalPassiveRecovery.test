@@ -1,0 +1,316 @@
+%description:
+Verify automatic NORMAL_PASSIVE -> NORMAL_ACTIVE recovery under PS10 Figures
+2-15, 2-16, and 2-18: pAllowPassiveToActive counter saturation, remote startup
+pair qualification thresholds, error resets (even/odd bounds, missing terms,
+lifecycle restart), wrap-around, startup range/flag filtering, and TX gating.
+
+%includes:
+#include "FlexRayTestSupport.h"
+#include "ProtocolTester.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include <algorithm>
+#include <vector>
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+namespace {
+
+struct TimedAction {
+    double t;
+    Action action;
+};
+
+simtime_t slotAp(int cycle, int slot)
+{
+    return SimTime(10 + 5000 * cycle + 35 * (slot - 1) + 4, SIMTIME_US);
+}
+
+void pushSend(std::vector<TimedAction>& actions, std::string phy, double timeSec, int slot, int cycle, int channel,
+        bool sync = true, bool startup = true)
+{
+    actions.push_back({timeSec, action().at(timeSec).run<FlexRayPhy>(phy.c_str(), [=](FlexRayPhy& p) {
+        FlexRayTestSupport::sendFrame(p, slot, cycle, channel, sync, sync, startup);
+    })});
+}
+
+void pushBothIds(std::vector<TimedAction>& actions, const std::string& prefix, int cycle, int channel = 0,
+        simtime_t delta = SIMTIME_ZERO, bool startup = true)
+{
+    pushSend(actions, prefix + ".node[0].flexray.phy" + (channel == 0 ? "A" : "B"),
+            (slotAp(cycle, 1) + delta).dbl(), 1, cycle, channel, true, startup);
+    pushSend(actions, prefix + ".node[2].flexray.phy" + (channel == 0 ? "A" : "B"),
+            (slotAp(cycle, 2) + delta).dbl(), 2, cycle, channel, true, startup);
+}
+
+void pushStateCheck(std::vector<TimedAction>& actions, const std::string& prefix, double timeSec, int expectedState,
+        const char *message)
+{
+    std::string path = prefix + ".node[1].flexray.controller";
+    actions.push_back({timeSec, action().at(timeSec).run<FlexRayController>(path.c_str(), [=](FlexRayController& cc) {
+        if (FlexRayTestSupport::state(cc) != expectedState)
+            throw cRuntimeError("%s: expected state %d, got %d", message, expectedState, FlexRayTestSupport::state(cc));
+    })});
+}
+
+} // namespace
+
+Define_ProtocolTestProgram()
+{
+    ProtocolTest program("flexray_normal_passive_recovery");
+
+    // Epoch starts at t=0
+    for (const char *name : {"disabled", "ord1", "ord2", "insuff", "coldstart", "redundant", "mismatch",
+            "missReset", "evenBoundsReset", "fatalMissing", "startupRangeOk", "startupRangeBad", "syncOnly", "lifecycle"})
+        program.act(FlexRayTestSupport::epoch((std::string(name) + ".node[1].flexray.controller").c_str(), 0, SimTime(10, SIMTIME_US), true));
+    program.act(FlexRayTestSupport::epoch("wrap.node[1].flexray.controller", 60, SimTime(10, SIMTIME_US), true));
+
+    // Concurrent state and TX observers armed at t=0
+    program
+        .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("ord2.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("coldstart.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("missReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.051)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(50010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.041)))
+        .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.041)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(40010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("wrap.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("startupRangeOk.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010100, SIMTIME_NS); })));
+
+    std::vector<TimedAction> actions;
+
+    // Initial host writes before 1 us (cycles 0/1 TX occurs while active, suspended while passive)
+    actions.push_back({1e-6, FlexRayTestSupport::write("ord1.node[1].host", SimTime(1, SIMTIME_US), 3, 0, {1, 2})});
+    actions.push_back({1e-6, FlexRayTestSupport::write("ord2.node[1].host", SimTime(1, SIMTIME_US), 3, 0, {5, 6})});
+    actions.push_back({1e-6, FlexRayTestSupport::write("fatalMissing.node[1].host", SimTime(1, SIMTIME_US), 3, 0, {7, 8})});
+
+    // Disabled (0): both IDs in cycles 2..5 -> stays NORMAL_PASSIVE after 30.010 ms
+    for (int c = 2; c <= 5; c++)
+        pushBothIds(actions, "disabled", c);
+    pushStateCheck(actions, "disabled", 0.0305, 2, "pAllowPassiveToActive=0 must never recover");
+
+    // Ordinary threshold 1: both IDs in 2/3 -> recovers at 20.010 ms, verifies no TX in 2/3 and slot 3 TX in cycle 4 (20.084 ms)
+    for (int c = 2; c <= 3; c++)
+        pushBothIds(actions, "ord1", c);
+    actions.push_back({0.021, action().at(0.021).run<FlexRayTestHost>("ord1.node[1].host", [](FlexRayTestHost& h) {
+        if (h.starts[0].size() != 3 || h.starts[0].back() != SimTime(20084, SIMTIME_US))
+            throw cRuntimeError("ord1 expected active TX in cycles 0, 1, and recovered cycle 4 at 20.084 ms");
+    })});
+
+    // Ordinary threshold 2: both IDs in 2..5 -> recovers at 30.010 ms, slot 3 TX in cycle 6 (30.084 ms)
+    for (int c = 2; c <= 5; c++)
+        pushBothIds(actions, "ord2", c);
+    actions.push_back({0.031, action().at(0.031).run<FlexRayTestHost>("ord2.node[1].host", [](FlexRayTestHost& h) {
+        if (h.starts[0].size() != 3 || h.starts[0].back() != SimTime(30084, SIMTIME_US))
+            throw cRuntimeError("ord2 expected active TX in cycles 0, 1, and recovered cycle 6 at 30.084 ms");
+    })});
+
+    // Insufficient then sufficient: ID 1 only in 2/3, both IDs in 4/5 -> stays passive at 25 ms, recovers at 30.010 ms
+    for (int c = 2; c <= 3; c++)
+        pushSend(actions, "insuff.node[0].flexray.phyA", slotAp(c, 1).dbl(), 1, c, 0);
+    pushStateCheck(actions, "insuff", 0.025, 2, "One remote startup pair must not recover ordinary ECU");
+    for (int c = 4; c <= 5; c++)
+        pushBothIds(actions, "insuff", c);
+
+    // Coldstart (keySlotId=4): one remote ID (ID 1) in 2/3 -> recovers at 20.010 ms
+    for (int c = 2; c <= 3; c++)
+        pushSend(actions, "coldstart.node[0].flexray.phyA", slotAp(c, 1).dbl(), 1, c, 0);
+
+    // Redundant identity: ID 1 on both A and B in 2/3 -> still 1 distinct identity, ordinary target stays passive
+    for (int c = 2; c <= 3; c++) {
+        pushSend(actions, "redundant.node[0].flexray.phyA", slotAp(c, 1).dbl(), 1, c, 0);
+        pushSend(actions, "redundant.node[0].flexray.phyB", slotAp(c, 1).dbl(), 1, c, 1);
+    }
+    pushStateCheck(actions, "redundant", 0.025, 2, "Same ID on A and B must count as one startup identity");
+
+    // Channel mismatch: ID 1 on A even (2) / B odd (3), plus ID 2 on A even/odd (so clock term valid, only 1 pair) -> stays passive
+    pushSend(actions, "mismatch.node[0].flexray.phyA", slotAp(2, 1).dbl(), 1, 2, 0);
+    pushSend(actions, "mismatch.node[0].flexray.phyB", slotAp(3, 1).dbl(), 1, 3, 1);
+    pushSend(actions, "mismatch.node[2].flexray.phyA", slotAp(2, 2).dbl(), 2, 2, 0);
+    pushSend(actions, "mismatch.node[2].flexray.phyA", slotAp(3, 2).dbl(), 2, 3, 0);
+    pushStateCheck(actions, "mismatch", 0.025, 2, "Cross-channel even/odd ID 1 must not form a startup pair");
+
+    // Interrupted by missing (threshold 2): both IDs 2/3, omit 4/5, both IDs 6..9 -> stays passive 40.010 ms, active 50.010 ms
+    for (int c = 2; c <= 3; c++)
+        pushBothIds(actions, "missReset", c);
+    for (int c = 6; c <= 9; c++)
+        pushBothIds(actions, "missReset", c);
+    pushStateCheck(actions, "missReset", 0.045, 2, "Omitted cycles 4/5 must reset passiveRecoveryPairs");
+
+    // Interrupted by even bounds (halting=false, limit 3, threshold 2): both IDs 2/3 (counter->1),
+    // cycle 4 even offset +8 (EXCEEDS_BOUNDS resets counter->0 per Fig 2-18), cycle 5 nominal 0 (VALID increments 0->1),
+    // stays passive at 30.5 ms (proving cycle 4 even reset!), then cycle 6/7 (accounting for appliedRate=-6 in cycle 7) -> recovers.
+    for (int c = 2; c <= 3; c++)
+        pushBothIds(actions, "evenBoundsReset", c);
+    pushBothIds(actions, "evenBoundsReset", 4, 0, SimTime(200, SIMTIME_NS));
+    pushBothIds(actions, "evenBoundsReset", 5, 0, SIMTIME_ZERO);
+    pushStateCheck(actions, "evenBoundsReset", 0.0305, 2, "Even EXCEEDS_BOUNDS in cycle 4 must reset passiveRecoveryPairs to 0");
+    pushBothIds(actions, "evenBoundsReset", 6, 0, SIMTIME_ZERO);
+    pushBothIds(actions, "evenBoundsReset", 7, 0, SimTime(-150, SIMTIME_NS));
+    pushStateCheck(actions, "evenBoundsReset", 0.041, 1, "evenBoundsReset must recover after full second pair in cycle 6/7");
+
+    // Fatal missing: omit 0..7 -> HALT at 40.010 ms, verify no TX after passive entry
+    actions.push_back({0.041, action().at(0.041).run<FlexRayTestHost>("fatalMissing.node[1].host", [](FlexRayTestHost& h) {
+        if (h.starts[0].size() != 2)
+            throw cRuntimeError("fatalMissing must not transmit after entering NORMAL_PASSIVE/HALT");
+    })});
+
+    // Counter wrap: epoch at 60, omit 60/61, both IDs 62/63 (wall cycles 2/3) and 0/1 (wall cycles 4/5) -> active 30.010 ms into cycle 2
+    for (int wallCycle = 2; wallCycle <= 5; wallCycle++) {
+        int fc = (60 + wallCycle) % 64;
+        pushSend(actions, "wrap.node[0].flexray.phyA", slotAp(wallCycle, 1).dbl(), 1, fc, 0);
+        pushSend(actions, "wrap.node[2].flexray.phyA", slotAp(wallCycle, 2).dbl(), 2, fc, 0);
+    }
+    actions.push_back({0.0305, action().at(0.0305).run<FlexRayController>("wrap.node[1].flexray.controller", [](FlexRayController& cc) {
+        if (FlexRayTestSupport::state(cc) != 1)
+            throw cRuntimeError("Counter wrap recovery failed");
+    })});
+
+    // Startup-range qualification (pdAcceptedStartupRange=4): +100 ns (+4 ticks) qualifies, +125 ns (+5 ticks) rejected
+    for (int c = 2; c <= 3; c++) {
+        pushBothIds(actions, "startupRangeOk", c, 0, SimTime(100, SIMTIME_NS));
+        pushBothIds(actions, "startupRangeBad", c, 0, SimTime(125, SIMTIME_NS));
+    }
+    pushStateCheck(actions, "startupRangeBad", 0.025, 2, "Deviations above pdAcceptedStartupRange must not qualify for recovery");
+
+    // Sync-only frames (startup=false): both IDs in 2/3 -> stays passive
+    for (int c = 2; c <= 3; c++)
+        pushBothIds(actions, "syncOnly", c, 0, SIMTIME_ZERO, false);
+    pushStateCheck(actions, "syncOnly", 0.025, 2, "Sync-only frames (startup=false) must not satisfy startup pair recovery");
+
+    // Lifecycle reset (threshold 2): omit 0/1, both IDs 2/3 (passiveRecoveryPairs=1), stop at 21ms, restart at 22ms,
+    // epochAt at 22.1ms setting new cycle 0 at 25.010ms, write slot 3 at 22.2ms, omit new 0/1, both IDs new 2/3 (still passive), new 4/5 (active at 55.010ms)
+    for (int c = 2; c <= 3; c++)
+        pushBothIds(actions, "lifecycle", c);
+    actions.push_back({0.021, action().at(0.021).stopNode("lifecycle.node[1]")});
+    actions.push_back({0.022, action().at(0.022).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
+        LifecycleOperation::StringMap parameters;
+        auto operation = new ModuleStartOperation();
+        operation->initialize(tester.getParentModule()->getModuleByPath("lifecycle.node[1]"), parameters);
+        tester.initiateOperation(operation);
+    })});
+    actions.push_back({0.0221, FlexRayTestSupport::epochAt("lifecycle.node[1].flexray.controller", SimTime(22100, SIMTIME_US), 0, SimTime(25010, SIMTIME_US), true)});
+    actions.push_back({0.0222, FlexRayTestSupport::write("lifecycle.node[1].host", SimTime(22200, SIMTIME_US), 3, 0, {3, 4})});
+    // New cycles 2/3 correspond to shifted wall times 35.010 ms + slot offset (offset=+7 wall cycles from 10 us: 5000*k + 25010 + ...)
+    auto lcAp = [](int newCycle, int slot) {
+        return SimTime(25010 + 5000 * newCycle + 35 * (slot - 1) + 4, SIMTIME_US);
+    };
+    for (int nc = 2; nc <= 5; nc++) {
+        pushSend(actions, "lifecycle.node[0].flexray.phyA", lcAp(nc, 1).dbl(), 1, nc, 0);
+        pushSend(actions, "lifecycle.node[2].flexray.phyA", lcAp(nc, 2).dbl(), 2, nc, 0);
+    }
+    pushStateCheck(actions, "lifecycle", 0.0455, 2, "Lifecycle restart must reset passiveRecoveryPairs so new 2/3 stays passive");
+    pushStateCheck(actions, "lifecycle", 0.055005, 2, "Lifecycle node must stay passive right before 55.010 ms cycle end");
+    pushStateCheck(actions, "lifecycle", 0.055015, 1, "Lifecycle node must recover on new 4/5 at 55.010 ms");
+    actions.push_back({0.056, action().at(0.056).run<FlexRayTestHost>("lifecycle.node[1].host", [](FlexRayTestHost& h) {
+        if (h.starts[0].empty() || h.starts[0].back() != SimTime(55084, SIMTIME_US))
+            throw cRuntimeError("lifecycle expected recovered slot 3 TX at 55.084 ms");
+        for (int c = 2; c <= 5; c++) {
+            auto passiveSlot3 = SimTime(25010 + 5000 * c + 74, SIMTIME_US);
+            if (std::find(h.starts[0].begin(), h.starts[0].end(), passiveSlot3) != h.starts[0].end())
+                throw cRuntimeError("lifecycle must not transmit slot 3 while NORMAL_PASSIVE");
+        }
+    })});
+
+    std::stable_sort(actions.begin(), actions.end(), [](const TimedAction& a, const TimedAction& b) {
+        return a.t < b.t;
+    });
+    for (auto& item : actions)
+        program.act(std::move(item.action));
+
+    return program;
+}
+
+%activity:
+EV << "flexray_normal_passive_recovery compiled\n";
+
+%file: test.ned
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+module PassiveRecoveryTriple
+{
+    parameters:
+        bool dualChannel = default(false);
+        double delayA @unit(s) = default(125ns);
+        double delayB @unit(s) = default(250ns);
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        node[3]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = parent.dualChannel;
+        }
+        tapA[3]: WireJunction;
+        tapB[3]: WireJunction if dualChannel;
+    connections allowunconnected:
+        for i = 0..2 {
+            node[i].channelA <--> FlexRayWire <--> tapA[i].port++;
+            node[i].channelB <--> FlexRayWire <--> tapB[i].port++ if dualChannel;
+        }
+        for i = 0..1 {
+            tapA[i].port++ <--> FlexRayWire { delay = parent.delayA; } <--> tapA[i+1].port++;
+            tapB[i].port++ <--> FlexRayWire { delay = parent.delayB; } <--> tapB[i+1].port++ if dualChannel;
+        }
+}
+
+network FlexRayNormalPassiveRecoveryNetwork
+{
+    submodules:
+        disabled: PassiveRecoveryTriple;
+        ord1: PassiveRecoveryTriple;
+        ord2: PassiveRecoveryTriple;
+        insuff: PassiveRecoveryTriple;
+        coldstart: PassiveRecoveryTriple;
+        redundant: PassiveRecoveryTriple { dualChannel = true; }
+        mismatch: PassiveRecoveryTriple { dualChannel = true; }
+        missReset: PassiveRecoveryTriple;
+        evenBoundsReset: PassiveRecoveryTriple;
+        fatalMissing: PassiveRecoveryTriple;
+        wrap: PassiveRecoveryTriple;
+        startupRangeOk: PassiveRecoveryTriple;
+        startupRangeBad: PassiveRecoveryTriple;
+        syncOnly: PassiveRecoveryTriple;
+        lifecycle: PassiveRecoveryTriple;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FlexRayNormalPassiveRecoveryNetwork
+simtime-resolution = fs
+sim-time-limit = 60ms
+seed-set = 0
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.disabled.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='0'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.ord1.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.ord2.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.insuff.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.coldstart.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='4' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='4' channel='A' headerCrc='0x73a' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.redundant.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='AB'/><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
+*.mismatch.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='AB'/><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
+*.missReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.evenBoundsReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.fatalMissing.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='true' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.wrap.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.startupRangeOk.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='4' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.startupRangeBad.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='4' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.syncOnly.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.lifecycle.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_normal_passive_recovery: PASS

@@ -54,6 +54,7 @@ struct FlexRayNodeConfiguration
     int offsetCorrectionOut;
     int rateCorrectionOut;
     bool allowHaltDueToClock;
+    int allowPassiveToActive;
     int listenTimeout;
     int wakeupPattern;
     std::array<int, 2> macroInitialOffset;

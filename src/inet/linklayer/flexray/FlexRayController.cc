@@ -197,6 +197,7 @@ void FlexRayController::cancelSchedule()
     synchronize = false;
     appliedRate = 0;
     missingDoubleCycles = 0;
+    passiveRecoveryPairs = 0;
     offsetTerm = {};
     rateTerm = {};
     staticSlot = 0;

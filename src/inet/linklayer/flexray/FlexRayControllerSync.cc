@@ -98,6 +98,16 @@ void FlexRayController::calculateClockCorrection()
     }
 }
 
+int FlexRayController::countStartupPairs() const
+{
+    int pairs = 0;
+    for (const auto& [id, channels] : startupIdentities) {
+        if (id != node->keySlotId && (channels[0] & channels[1]) != 0)
+            pairs++;
+    }
+    return pairs;
+}
+
 void FlexRayController::advanceCycle()
 {
     auto nextStart = timeAtMacrotick(cycle->macroPerCycle);
@@ -112,23 +122,23 @@ void FlexRayController::advanceCycle()
             result = rateTerm.status;
         if (odd)
             appliedRate = rateTerm.value;
-        if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
-            if (state == NORMAL_ACTIVE)
+        if (state == NORMAL_ACTIVE) {
+            if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
                 EV_WARN << "Clock correction lost in cycle " << cycleCount
                         << ", correction out of bounds=1, consecutive double cycles with missing terms="
                         << missingDoubleCycles << endl;
-            if (node->allowHaltDueToClock) {
-                setState(HALT);
-                running = false;
-                return;
+                if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                passiveRecoveryPairs = 0;
+                setState(NORMAL_PASSIVE);
             }
-            setState(NORMAL_PASSIVE);
-        }
-        else if (odd && result == FlexRayClockCorrection::VALID) {
-            missingDoubleCycles = 0;
-        }
-        else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
-            if (state == NORMAL_ACTIVE) {
+            else if (odd && result == FlexRayClockCorrection::VALID) {
+                missingDoubleCycles = 0;
+            }
+            else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
                 missingDoubleCycles++;
                 if (missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
                     EV_WARN << "Clock correction lost in cycle " << cycleCount
@@ -140,10 +150,23 @@ void FlexRayController::advanceCycle()
                     running = false;
                     return;
                 }
-                if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
+                if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive) {
+                    passiveRecoveryPairs = 0;
                     setState(NORMAL_PASSIVE);
+                }
             }
-            else if (state == NORMAL_PASSIVE) {
+        }
+        else if (state == NORMAL_PASSIVE) {
+            if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
+                if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                passiveRecoveryPairs = 0;
+            }
+            else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
+                passiveRecoveryPairs = 0;
                 if (missingDoubleCycles < cycle->maxWithoutClockCorrectionFatal - 1) {
                     missingDoubleCycles++;
                 }
@@ -154,6 +177,19 @@ void FlexRayController::advanceCycle()
                 }
                 else {
                     missingDoubleCycles = std::max(0, cycle->maxWithoutClockCorrectionFatal - 1);
+                }
+            }
+            else if (odd && result == FlexRayClockCorrection::VALID) {
+                missingDoubleCycles = 0;
+                if (node->allowPassiveToActive > 0) {
+                    if (passiveRecoveryPairs < node->allowPassiveToActive - 1) {
+                        passiveRecoveryPairs++;
+                    }
+                    else {
+                        int required = node->keySlotId != 0 ? 1 : 2;
+                        if (countStartupPairs() >= required)
+                            setState(NORMAL_ACTIVE);
+                    }
                 }
             }
         }

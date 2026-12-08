@@ -92,6 +92,7 @@ class INET_API FlexRayController : public OperationalBase
     FlexRayClockCorrection::Term offsetTerm, rateTerm;
     int appliedRate = 0;
     int missingDoubleCycles = 0;
+    int passiveRecoveryPairs = 0;
     ClockEvent *wakeupTimer = nullptr;
     ClockEvent *wakeupNoiseTimer = nullptr;
     std::array<bool, 2> driverAwake = {};
@@ -167,6 +168,7 @@ class INET_API FlexRayController : public OperationalBase
     void beginCycleMeasurements();
     void measureStaticSlot();
     void calculateClockCorrection();
+    int countStartupPairs() const;
     void advanceCycle();
     int getMacrotick() const;
     void handleHostCommand(const FlexRayCommandReq& request);

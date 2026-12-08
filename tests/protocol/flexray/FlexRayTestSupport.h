@@ -162,6 +162,13 @@ class FlexRayTestSupport
         });
     }
 
+    static protocoltest::Action epochAt(const char *controller, simtime_t invokeTime, int cycle, simtime_t time, bool synchronize = false)
+    {
+        return protocoltest::action().at(invokeTime.dbl()).run<FlexRayController>(controller, [cycle, time, synchronize](FlexRayController& cc) {
+            cc.startAtEpoch(cycle, cc.clock->computeClockTimeFromSimTime(time), synchronize);
+        });
+    }
+
     static int macrotick(const FlexRayController& controller) { return controller.getMacrotick(); }
     static int state(const FlexRayController& controller) { return controller.state; }
     static int missingDoubleCycles(const FlexRayController& controller) { return controller.missingDoubleCycles; }
