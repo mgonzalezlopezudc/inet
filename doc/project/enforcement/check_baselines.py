@@ -32,6 +32,10 @@ the merge base of the pin and the master branch of the baseline repository. Whet
 branch can land on that master branch with no common file is the status "Baseline merge" of
 baseline_masters.py check, because it changes when another pull request lands.
 
+For a stacked review, --stack-root extends pin and provenance checks over STACK_ROOT..BASE before
+auditing BASE..HEAD. The stack root, base and head must follow first-parent history. Fingerprint
+and pull request description checks still cover only BASE..HEAD.
+
 A result is a .sca file of the statistics repository, or an image of the media repository that a
 chart of an analysis file of the INET tree exports. A commit of a baseline repository that changes
 no result, such as documentation media, needs no record, and a pin can move over it.
@@ -45,6 +49,7 @@ Usage, from the INET repository root:
   check-baselines.sh BASE..HEAD --baseline-repository statistical=statistics --baseline-repository chart=media
   check-baselines.sh BASE..HEAD --description-file FILE    also check the description of the pull request
   check-baselines.sh BASE..HEAD --pr NUMBER                the same, with the description from GitHub
+  check-baselines.sh BASE..HEAD --stack-root STACK_ROOT    validate the inherited pin steps too
 
 Without --baseline-repository, the gate gets the baseline commits from the repository that inet.opp
 names at BASE. With it, the gate reads a local clone; that run does not prove that a commit is in
@@ -596,11 +601,26 @@ def check_attribution(report, base, commit, parent, kind, new, form, reduction_t
         report.flag(f"{short(commit)} claims '{fields[1]}' and moves the pin of the {kind} baseline over a result (CR-OBL-INERT)")
 
 
+def inherited_commits(stack_root, base, head, commits):
+    root = git("rev-parse", "--verify", "--end-of-options", f"{stack_root}^{{commit}}", check=False)
+    if root.returncode != 0:
+        raise ValueError(f"stack root '{stack_root}' is not a commit")
+    root = root.stdout.strip()
+    prefix = git("log", "--format=%H", "--reverse", "--first-parent", f"{root}..{base}").stdout.split()
+    if root != base and (not prefix or git("rev-parse", f"{prefix[0]}^1").stdout.strip() != root):
+        raise ValueError("the stack root must be on the first-parent history of the series base")
+    if base != head and (not commits or git("rev-parse", f"{commits[0]}^1").stdout.strip() != base):
+        raise ValueError("the series base must be on the first-parent history of the series head")
+    return root, prefix
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("range", metavar="BASE..HEAD")
     parser.add_argument("--baseline-repository", action="append", default=[], metavar="KIND=PATH",
                         help="read the baseline commits of a test kind from a local clone, or from another URL")
+    parser.add_argument("--stack-root", metavar="COMMIT",
+                        help="also audit inherited baseline pins between this first-parent ancestor and BASE")
     description = parser.add_mutually_exclusive_group()
     description.add_argument("--description-file", help="a file that holds the description of the pull request")
     description.add_argument("--pr", type=int, help="a pull request number, to read its description")
@@ -616,17 +636,30 @@ def main(argv=None):
             return 2
         sources[kind] = source
 
-    base = git("rev-parse", args.range.split("..")[0] or "HEAD").stdout.strip()
+    base_ref, head_ref = args.range.split("..", 1)
+    base = git("rev-parse", "--verify", "--end-of-options", f"{base_ref or 'HEAD'}^{{commit}}").stdout.strip()
     commits = git("log", "--format=%H", "--reverse", "--first-parent", args.range).stdout.split()
+    root, inherited = base, []
+    if args.stack_root is not None:
+        head = git("rev-parse", "--verify", "--end-of-options", f"{head_ref or 'HEAD'}^{{commit}}").stdout.strip()
+        try:
+            root, inherited = inherited_commits(args.stack_root, base, head, commits)
+        except ValueError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+    in_series = set(commits)
     report = Report()
     print(f"== the series: {args.range} ==")
     print(f"  {len(commits)} commit(s)")
+    if args.stack_root is not None:
+        print(f"  also auditing inherited pins in {short(root)}..{short(base)} ({len(inherited)} commit(s))")
     try:
-        baselines = read_baselines(base)
+        baselines = read_baselines(root)
     except PinError as error:
-        print(f"error: the base of the series: {error}", file=sys.stderr)
+        scope = "the stack root" if args.stack_root is not None else "the base of the series"
+        print(f"error: {scope}: {error}", file=sys.stderr)
         return 2
-    moves = check_pins(report, commits, base, baselines)
+    moves = check_pins(report, inherited + commits, root, baselines)
 
     with tempfile.TemporaryDirectory() as cache_folder:
         repositories = {}
@@ -693,7 +726,8 @@ def main(argv=None):
 
             report.section("TR-BASELINE-ATTRIBUTION: a small change that causes the move")
             for commit, parent, kind, new, form, reduction_text, reduction_blob, cause in records:
-                check_attribution(report, base, commit, parent, kind, new, form, reduction_text, cause)
+                attribution_base = base if commit in in_series else root
+                check_attribution(report, attribution_base, commit, parent, kind, new, form, reduction_text, cause)
             by_commit = {}
             for commit, _, kind, new, form, _, reduction_blob, _ in records:
                 by_commit.setdefault(commit, []).append((kind, form, reduction_blob))
@@ -702,8 +736,9 @@ def main(argv=None):
                     report.flag(f"{short(commit)} moves {len(entries)} pins, and their baseline commits do not have the same attribution; one cause has one attribution, with the same reduction file")
             report.end_section()
 
-            fingerprint_steps = check_fingerprints(report, commits, records)
-            steps = [commit for commit in commits if commit in fingerprint_steps or any(record[0] == commit for record in records)]
+            series_records = [record for record in records if record[0] in in_series]
+            fingerprint_steps = check_fingerprints(report, commits, series_records)
+            steps = [commit for commit in commits if commit in fingerprint_steps or any(record[0] == commit for record in series_records)]
             check_description(report, read_description(args), steps)
 
             if fingerprint_steps:

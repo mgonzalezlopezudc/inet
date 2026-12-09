@@ -342,6 +342,45 @@ class TrailerTest(GateTestCase):
         result = self.assert_passes()
         self.assertIn("2 pin move(s)", result.stdout)
 
+    def test_stack_root_validates_inherited_pins_without_requiring_them_in_the_description(self):
+        inherited = "src: change: inherited value"
+        self.trailer_move(stat={SCA_A: sca(sent="11")}, subject=inherited)
+        self.git(self.inet, "tag", "-am", "base of the stacked series", "stack-base")
+        self.trailer_move(stat={SCA_B: sca(rcvd="8")})
+        series = "stack-base..topic"
+        self.assert_fails("over 2 baseline commits that change results", self.gate(series=series))
+
+        self.write(self.inet, "body.md", f"## Baseline changes\n\n- {SUBJECT}: {REASON}.\n")
+        result = self.assert_passes(self.gate("--stack-root", "master", "--description-file", "body.md", series=series))
+        self.assertIn("2 pin move(s)", result.stdout)
+
+    def test_stack_root_still_checks_the_record_of_an_inherited_pin(self):
+        self.trailer_move(stat={SCA_A: sca(sent="11")}, subject="src: change: inherited value",
+                          stat_record={"attribution": None})
+        base = self.head(self.inet)
+        self.trailer_move(stat={SCA_B: sca(rcvd="8")})
+        self.assert_fails("needs one Attribution trailer", self.gate("--stack-root", "master", series=f"{base}..topic"))
+
+    def test_stack_root_still_checks_the_attribution_of_an_inherited_pin(self):
+        self.trailer_move(stat={SCA_A: sca(sent="11")}, subject="src: change: inherited value", source=0)
+        base = self.head(self.inet)
+        self.trailer_move(stat={SCA_B: sca(rcvd="8")})
+        self.assert_fails("changes no source", self.gate("--stack-root", "master", series=f"{base}..topic"))
+
+    def test_stack_root_requires_first_parent_boundaries(self):
+        self.git(self.inet, "checkout", "-qb", "side", "master")
+        self.inet_commit("src: change: side", opp=trailer_opp_text(), files={"side.txt": "side\n"})
+        self.git(self.inet, "checkout", "-q", "topic")
+        self.inet_commit("src: change: base", opp=trailer_opp_text(), files={"base.txt": "base\n"})
+        self.git(self.inet, "merge", "--no-ff", "-qm", "merge side", "side")
+        base = self.head(self.inet)
+        self.trailer_move(stat={SCA_A: sca(sent="11")})
+        for root, boundary, subject in (("side", base, "the stack root"), ("master", "side", "the series base")):
+            with self.subTest(root=root, base=boundary):
+                result = self.gate("--stack-root", root, series=f"{boundary}..topic")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(f"{subject} must be on the first-parent", result.stderr)
+
     def test_a_first_step_over_two_commits_with_results_fails(self):
         self.record(self.stat, {SCA_B: sca(rcvd="8")})
         self.trailer_move(stat={SCA_A: sca(sent="11")})

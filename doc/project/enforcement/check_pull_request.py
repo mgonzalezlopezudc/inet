@@ -40,12 +40,17 @@ def commit_of(ref):
     return out.stdout.strip()
 
 
-def gates(commit_range, description, required_contexts_file=None, base=None):
+def gates(commit_range, description, required_contexts_file=None, base=None, stack_root=None):
     """(gate, rules, arguments) for each gate, in the order of the review guide.
 
     check-required-contexts.sh gets base..head instead of the series: it compares master with the
     head merged into master, because the workflows after the landing come from both."""
     landing_range = f"{base}..{commit_range.split('..', 1)[1]}" if base else commit_range
+    baseline_args = [commit_range]
+    if description:
+        baseline_args.extend(["--description-file" if description[0] == "--file" else "--pr", description[1]])
+    if stack_root is not None:
+        baseline_args.extend(["--stack-root", stack_root])
     found = [
         ("check-commits.sh", "PR-SPLIT-*, PR-SERIES-*, PR-MSG-*", [commit_range]),
         ("check-classification.sh", "CR-*", [commit_range]),
@@ -54,7 +59,7 @@ def gates(commit_range, description, required_contexts_file=None, base=None):
         ("check-whatsnew.sh", "RR-WHATSNEW-FILE, RR-MIGRATE-FILE", [commit_range]),
         ("check-source-lines.sh", "TR-EXPECT-NO-LINE", [commit_range]),
         ("check-baselines.sh", "TR-BASELINE-PIN, TR-BASELINE-PROVENANCE, TR-BASELINE-ATTRIBUTION, PR-REQ-BASELINES",
-         [commit_range] + (["--description-file" if description[0] == "--file" else "--pr", description[1]] if description else [])),
+         baseline_args),
         ("check-required-contexts.sh", "TR-REQ-REPORTS, TR-REQ-GREEN",
          [landing_range] + (["--required-file", required_contexts_file] if required_contexts_file else [])),
     ]
@@ -133,13 +138,19 @@ def main():
     source.add_argument("--pr", type=int, help="a pull request number, to read its description")
     parser.add_argument("--markdown", help="also write the report as Markdown to this file")
     parser.add_argument("--required-contexts-file", help="the required contexts of master, one on each line")
+    parser.add_argument("--stack-root", metavar="COMMIT",
+                        help="also audit baseline pins inherited from this first-parent ancestor of the series base")
     args = parser.parse_args()
     try:
         base, head = commit_of(args.base), commit_of(args.head)
         merge_base = git("merge-base", base, head)
         if merge_base.returncode != 0:
             raise ValueError(f"'{args.base}' and '{args.head}' have no merge base")
-        commit_range = f"{merge_base.stdout.strip()}..{head}"
+        series_base = merge_base.stdout.strip()
+        if args.stack_root is not None and series_base != base:
+            raise ValueError("a stacked audit requires the pull request head to descend from its base; "
+                             "rebase the series onto the target")
+        commit_range = f"{series_base}..{head}"
         commits = int(git("rev-list", "--count", commit_range).stdout)
         gate_commit = git("rev-parse", "HEAD", cwd=HERE).stdout.strip() or "unknown"
     except ValueError as error:
@@ -152,7 +163,7 @@ def main():
     print(f"== the pull-request audit: {commit_range} ==")
     print(f"  {commits} commit(s); the gates are from {gate_commit[:10]}")
     results = []
-    for gate, rules, arguments in gates(commit_range, description, args.required_contexts_file, base):
+    for gate, rules, arguments in gates(commit_range, description, args.required_contexts_file, base, args.stack_root):
         print()
         print(f"######## {gate} ({rules})")
         status, output = run(gate, arguments)

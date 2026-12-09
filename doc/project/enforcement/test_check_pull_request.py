@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from check_pull_request import gates
+
 
 CHECKER = Path(__file__).with_name("check-pull-request.sh").resolve()
 
@@ -76,7 +78,8 @@ class CheckPullRequestTest(unittest.TestCase):
         self.assertIn('adds the entry "A repair" to WHATSNEW; write it as doc/whatsnew/fixes/src-repair.txt',
                       result.stdout)
 
-    def test_the_series_starts_at_the_merge_base(self):
+    def test_the_series_starts_at_the_merge_base_by_default(self):
+        stack_root = self.git("rev-parse", "HEAD").stdout.strip()
         self.commit("src: change: one value")
         self.git("checkout", "-q", "master")
         self.write("src/inet/b/B.cc", "int b = 0;\n")
@@ -89,11 +92,28 @@ class CheckPullRequestTest(unittest.TestCase):
         # check-required-contexts.sh compares master with the head merged into master
         self.assertIn("the gate compares the base with the head merged into it", result.stdout)
 
+        stacked = self.check("--stack-root", stack_root)
+        self.assertEqual(stacked.returncode, 2, stacked.stdout + stacked.stderr)
+        self.assertIn("a stacked audit requires the pull request head to descend from its base", stacked.stderr)
+
     def test_an_invalid_base_is_an_error(self):
         result = subprocess.run(["bash", str(CHECKER), "--base", "nothing"], cwd=self.root,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("'nothing' is not a commit", result.stderr)
+
+    def test_stack_root_is_only_forwarded_to_the_baseline_gate(self):
+        ordinary = {name: args for name, _, args in gates("base..head", [])}
+        stacked = {name: args for name, _, args in gates("base..head", [], stack_root="root")}
+        ordinary["check-baselines.sh"] += ["--stack-root", "root"]
+        self.assertEqual(stacked, ordinary)
+
+    def test_stack_root_option_reaches_the_baseline_gate(self):
+        self.commit("src: change: one value")
+        result = self.check("--stack-root", "missing-stack-root")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"check-baselines.sh +ERROR")
+        self.assertIn("missing-stack-root", result.stdout)
 
     def test_an_empty_description_gives_a_note(self):
         self.commit("src: change: one value")

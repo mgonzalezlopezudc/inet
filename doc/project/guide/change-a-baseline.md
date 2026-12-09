@@ -199,6 +199,24 @@ doc/project/enforcement/check-baselines.sh origin/master..HEAD \
     --baseline-repository statistical=statistics --baseline-repository chart=media
 ```
 
+For a stacked pull request whose base contains baseline pins from an unlanded
+prerequisite, give the commit before the prerequisite series as `--stack-root`.
+The gate checks that prefix's pin steps and provenance before using its last pin
+as the starting point for the dependent series. The stack root, series base and
+head must follow first-parent history. The PR description covers the dependent
+series.
+
+```bash
+doc/project/enforcement/check-baselines.sh prerequisite..HEAD \
+    --stack-root "$(git merge-base origin/master prerequisite)" \
+    --baseline-repository statistical=statistics --baseline-repository chart=media
+```
+
+The same `--stack-root` option is available on `check-pull-request.sh`. If the
+target has advanced, rebase the dependent series onto it first so the audit
+includes the current inherited pins. Pass the full `STACK_ROOT..HEAD` range
+to `check-baseline-attribution.sh plan` or `run` for attribution comparisons.
+
 The gate does not run a test. Prove the attribution with a run ([TR-BASELINE-ATTRIBUTION](../rule/testing.md#tr-baseline-attribution)):
 
 ```bash
