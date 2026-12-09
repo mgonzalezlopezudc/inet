@@ -4,7 +4,9 @@
 """Read the seed-0 showcase vectors, print the measured values, and plot them."""
 
 import argparse
+from decimal import Decimal
 from pathlib import Path
+import re
 
 import matplotlib
 import numpy as np
@@ -20,11 +22,17 @@ CONFIGURATIONS = {
     "wakeup": ("PassiveWakeup", "StarWakeup", "SequentialWakeup"),
     "startup": ("ClusterStartup", "LateIntegration", "SingleColdstarter"),
     "synchronization": ("OscillatorDrift", "NominalClocks"),
+    "synchronization-steps": ("NominalReference", "FrequencyStep", "TemporaryFrequencyStep"),
     "scheduling": ("EarlierSlotEmpty", "EarlierSlotOccupied"),
+}
+STUDY_DIRECTORIES = {
+    "synchronization-steps": "synchronization",
 }
 SIGNALS = (
     "controllerState", "cycleStarted", "frameTransmissionStarted", "receivedOnA",
     "receivedOnB", "remoteWakeupChannel", "runIssued", "wakeupCompletedChannel",
+    "offsetCorrection", "offsetCorrectionStatus", "rateCorrection", "rateCorrectionStatus",
+    "driftRateChanged",
 )
 GREEN, BLUE, ORANGE = "#007f75", "#2263a4", "#b44b20"
 CHANNEL_COLORS = {"A": BLUE, "B": GREEN}
@@ -137,6 +145,84 @@ def plot_startup(runs):
     return figure
 
 
+def verify_elog_quiescence(elog_path, step_times):
+    """Verify no FlexRayWireSignal transmission in elog overlaps any scripted drift-step timestamp."""
+    steps = [Decimal(str(t)) for t in step_times]
+    spans = []
+    for line in Path(elog_path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("ES ") and "FlexRayWireSignal" in line:
+            st_m = re.search(r"\bst\s+([0-9.eE+-]+)", line)
+            len_m = re.search(r"\bl\s+(\d+)", line)
+            if st_m and len_m:
+                start = Decimal(st_m.group(1))
+                dur = Decimal(int(len_m.group(1))) / Decimal("10000000")
+                spans.append((start, start + dur))
+    for step in steps:
+        for s, e in spans:
+            if s <= step <= e:
+                raise ValueError(f"Wire activity [{s}, {e}] spans scripted drift step t={step}")
+    return len(spans)
+
+
+def plot_synchronization_steps(runs):
+    figure, axes = plt.subplots(3, 1, figsize=(8, 6.2), layout="constrained", sharex=True)
+    cycle_counts = np.arange(12, 40)
+    styles = (
+        ("NominalReference", "NominalReference (0 ppm)", BLUE, "s"),
+        ("FrequencyStep", "FrequencyStep (+100 ppm at 107.034 ms)", ORANGE, "^"),
+        ("TemporaryFrequencyStep", "TemporaryFrequencyStep (+100 -> 0 ppm)", GREEN, "o"),
+    )
+    spreads = {}
+    rates = {}
+    for cfg, label, color, marker in styles:
+        run = runs[cfg]
+        cycle_starts = np.array([
+            [single_timestamp(timestamps(run, f"node[{node}].flexray.controller", "cycleStarted", count))
+             for count in cycle_counts]
+            for node in range(3)
+        ])
+        spread = np.ptp(cycle_starts, axis=0) * 1e6
+        spreads[cfg] = spread
+        if np.max(spread) >= 3:
+            raise ValueError(f"Cycle-start spread exceeds 3 us in {cfg}: {np.max(spread)}")
+        axes[0].plot(cycle_counts, spread, marker=marker, markersize=4, color=color, label=label)
+
+        r_times, r_vals = run["node[0].flexray.controller", "rateCorrection"]
+        o_times, o_vals = run["node[0].flexray.controller", "offsetCorrection"]
+        # Map correction times to their cycle index on node[0].
+        n0_starts = cycle_starts[0]
+        r_cycles = [int(cycle_counts[np.searchsorted(n0_starts, t, side="right") - 1])
+                    for t in r_times if n0_starts[0] <= t <= n0_starts[-1] + 0.005]
+        r_sel = [v for t, v in zip(r_times, r_vals) if n0_starts[0] <= t <= n0_starts[-1] + 0.005]
+        o_cycles = [int(cycle_counts[np.searchsorted(n0_starts, t, side="right") - 1])
+                    for t in o_times if n0_starts[0] <= t <= n0_starts[-1] + 0.005]
+        o_sel = [v for t, v in zip(o_times, o_vals) if n0_starts[0] <= t <= n0_starts[-1] + 0.005]
+        rates[cfg] = (r_times, r_vals)
+        axes[1].step(r_cycles, r_sel, where="post", color=color, marker=marker, markersize=4)
+        axes[2].plot(o_cycles, o_sel, color=color, marker=marker, markersize=4)
+        print(f"{cfg}: spread {min(spread):.6f}..{max(spread):.6f} us, final rateCorrection={r_vals[-1]:.0f}")
+
+    # Assert pre-step identity (cycles 12..16), FrequencyStep persistent rate != 0, and TemporaryFrequencyStep restoration to 0.
+    if not np.allclose(spreads["NominalReference"][:5], spreads["FrequencyStep"][:5], rtol=0, atol=1e-12):
+        raise ValueError("FrequencyStep diverges from NominalReference before 107.034 ms step")
+    if not np.allclose(spreads["NominalReference"][:5], spreads["TemporaryFrequencyStep"][:5], rtol=0, atol=1e-12):
+        raise ValueError("TemporaryFrequencyStep diverges from NominalReference before 107.034 ms step")
+    if rates["FrequencyStep"][1][-1] == 0:
+        raise ValueError("Expected non-zero steady rateCorrection after persistent +100 ppm step")
+    if rates["TemporaryFrequencyStep"][1][-1] != 0:
+        raise ValueError("Expected rateCorrection to return to 0 after 0 ppm restore")
+
+    for ax in axes:
+        ax.axvline(16.9, color="0.5", linestyle="--", linewidth=1)
+        ax.axvline(20.9, color="0.5", linestyle=":", linewidth=1)
+        ax.grid(color="0.9")
+    axes[0].set(ylabel="Cycle spread (µs)", title="Synchronization response to runtime NIT oscillator steps")
+    axes[1].set(ylabel="ECU 0 rate (mt)")
+    axes[2].set(ylabel="ECU 0 offset (mt)", xlabel="Communication cycle count")
+    axes[0].legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.15), ncols=2)
+    return figure
+
+
 def plot_synchronization(runs):
     figure, axis = plt.subplots(figsize=(8, 3.7), layout="constrained")
     cycle_counts = np.arange(24, 40)
@@ -215,11 +301,27 @@ def main():
     parser.add_argument("--results", type=Path, help="directory containing one vector subdirectory per study")
     parser.add_argument("--output", type=Path, default=SHOWCASE / "results", help="directory for the PNG figures")
     options = parser.parse_args()
-    plot = {"wakeup": plot_wakeup, "startup": plot_startup, "synchronization": plot_synchronization, "scheduling": plot_scheduling}
+    plot = {
+        "wakeup": plot_wakeup,
+        "startup": plot_startup,
+        "synchronization": plot_synchronization,
+        "synchronization-steps": plot_synchronization_steps,
+        "scheduling": plot_scheduling,
+    }
     options.output.mkdir(parents=True, exist_ok=True)
     studies = CONFIGURATIONS if options.study == "all" else (options.study,)
     for study in studies:
-        directory = options.results / study if options.results else SHOWCASE / study / "results"
+        study_dir = STUDY_DIRECTORIES.get(study, study)
+        if options.results:
+            candidate = options.results / study
+            if candidate.is_dir():
+                directory = candidate
+            elif (options.results / study_dir).is_dir():
+                directory = options.results / study_dir
+            else:
+                directory = options.results
+        else:
+            directory = SHOWCASE / study_dir / "results"
         runs = load_runs(study, directory)
         figure = plot[study](runs)
         figure.savefig(options.output / f"{study}.png", dpi=150)

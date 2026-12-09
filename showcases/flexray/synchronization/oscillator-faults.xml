@@ -1,0 +1,8 @@
+<scenario>
+    <at t="107.034ms">
+        <set-oscillator module="node[0].clock.oscillator" drift-rate="100"/>
+    </at>
+    <at t="127.034ms">
+        <set-oscillator module="node[0].clock.oscillator" drift-rate="0"/>
+    </at>
+</scenario>
