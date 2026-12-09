@@ -1,5 +1,5 @@
 %description:
-Verify assigned satellite broadcast delivery to two ships when one loses the final fragment or its grant.
+Verify assigned satellite broadcast delivery, ASC expiry after final fragment or grant loss, and Session ID reuse.
 
 %includes:
 #include "VdeSatBulletinTestSupport.h"

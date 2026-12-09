@@ -5,6 +5,8 @@
 
 #include <functional>
 
+#include <omnetpp/cfutureeventset.h>
+
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/lifecycle/LifecycleController.h"
@@ -23,6 +25,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "inet/physicallayer/wireless/vdes/VdesModeReq_m.h"
+#include "inet/physicallayer/wireless/vdes/VdesPhyMode.h"
 
 namespace inet::vdes::test {
 
@@ -162,7 +165,11 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
     int intercepted = 0;
     int lostControls = 0;
     simtime_t finalAckDeadline;
+    simtime_t finalBroadcastRfEnd;
+    simtime_t broadcastExpiry;
     static constexpr uint32_t shipId = 244001001;
+    static constexpr int freshBroadcastSize = 40;
+    static constexpr unsigned freshBroadcastOffset = 73;
 
     void operateVessel(LifecycleOperation *operation)
     {
@@ -411,24 +418,30 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
             at(SimTime(rollover ? 325 : 235), [=] {
                 expectResults(*sender, allocation ? std::vector<VdeServiceResult>{VDE_NO_ALLOCATION, VDE_SUCCESS} :
                     std::vector<VdeServiceResult>{retry ? VDE_NO_ACK : VDE_SUCCESS});
+                if (broadcast && variant >= 2) {
+                    requireBulletin(recipient->segments.size() == 1 && secondReceiver->segments.size() == 2 && count(uplinks, 29) == 0,
+                        "Reused broadcast session did not deliver exactly once to both ships without acknowledgments");
+                    expectSegmentBytes(recipient->segments.front(), 1, 0, freshBroadcastSize, freshBroadcastOffset);
+                    expectSegmentBytes(secondReceiver->segments.back(), 1, 0, freshBroadcastSize, freshBroadcastOffset);
+                    EV_INFO << "Satellite broadcast ASC expiry " << broadcastExpiry << " and Session ID reuse passed\n";
+                    EV_INFO << "Satellite segment passed\n";
+                    return;
+                }
                 if (broadcast)
                     expectSegment(*secondReceiver, 1, 0, size);
-                if (retry || (broadcast && variant >= 2)) {
+                if (retry) {
                     requireBulletin(recipient->segments.empty(), "Satellite receiver delivered an incomplete segment");
-                    if (retry) {
-                        const auto& dataTransmissions = up ? uplinks : downlinks;
-                        requireBulletin(lostControls == 1 && count(dataTransmissions, 30) == 1,
-                            "Satellite sender did not transmit exactly one first fragment under the zero-retry policy");
-                    }
-                    else
-                        requireBulletin(lostControls == 1 && count(downlinks, 12) == 4 &&
-                            count(downlinks, 32) == 1 && count(uplinks, 29) == 0,
-                            "Satellite broadcast did not emit all grants and the final fragment without acknowledgments");
+                    const auto& dataTransmissions = up ? uplinks : downlinks;
+                    requireBulletin(lostControls == 1 && count(dataTransmissions, 30) == 1,
+                        "Satellite sender did not transmit exactly one first fragment under the zero-retry policy");
                     EV_INFO << "Satellite segment passed\n";
                     return;
                 }
                 if (!finalAckLoss || variant == 4)
                     expectSegment(*recipient, up ? shipId : 1, destination, size);
+                if (broadcast)
+                    requireBulletin(std::get<2>(sender->results.front()) == finalBroadcastRfEnd,
+                        "Broadcast completion did not coincide with the final RF end");
                 if (finalAckLoss) {
                     requireBulletin(lostControls == 1 && count(downlinks, 12) == 2 &&
                         count(downlinks, 30) == 1 && count(uplinks, 29) == (variant == 4 ? 2 : 3),
@@ -625,6 +638,83 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
         at(clock.atSlot(reassigned->first) - lead, [this, fresh] { transmit(fresh, 25, "interfering"); });
     }
 
+    void expectBroadcastExpiry()
+    {
+        std::vector<simtime_t> grants;
+        for (const auto& tx : downlinks)
+            if (tx.type == 12)
+                grants.push_back(tx.start);
+        requireBulletin(grants.size() == 4, "Expected four grants before checking broadcast expiry");
+        const VdesSlotClock clock(946684800);
+        const auto& map = vessel->getSlotMap();
+        const auto lead = VdeSatMac::downlinkLead();
+        const auto lastReceivedFrame = map.subframeAt(clock.slotAt(grants[variant == 2 ? 3 : 2] + lead));
+        const auto expiryAsc = map.inSubframe(VdeSatSlotFunction::ASC, lastReceivedFrame + 1);
+        const auto& controlMode = getVdesPhyMode(32);
+        requireBulletin(expiryAsc && expiryAsc->length >= controlMode.slots, "Missing broadcast expiry opportunity");
+        const auto lastAscSlot = expiryAsc->first + (expiryAsc->length / controlMode.slots - 1) * controlMode.slots;
+        broadcastExpiry = clock.atSlot(lastAscSlot) - lead + controlMode.getDuration() + VdeSatMac::maximumArrivalDelay();
+        at(broadcastExpiry - SimTime::fromRaw(1), [this] {
+            const auto fes = getSimulation()->getFES();
+            for (int i = 0; i < fes->getLength(); i++) {
+                const auto message = dynamic_cast<const cMessage *>(fes->get(i));
+                if (message && message->getArrivalModule() == vessel && message->isName("VDE-SAT resource access") &&
+                    message->getArrivalTime() == broadcastExpiry) {
+                    requireBulletin(shipApp->segments.empty(), "Incomplete broadcast was delivered before expiry");
+                    return;
+                }
+            }
+            throw cRuntimeError("Incomplete broadcast receiver did not schedule its ASC expiry");
+        });
+    }
+
+    void reuseBroadcastSession()
+    {
+        std::vector<const Transmission *> grants;
+        for (const auto& tx : downlinks)
+            if (tx.type == 12)
+                grants.push_back(&tx);
+        requireBulletin(grants.size() == 4 && lostControls == 1, "Broadcast did not send four grants with exactly one induced loss");
+        const auto grant = staticPtrCast<const VdeSatAllocation>(grants.back()->message);
+        const auto finalFragment = staticPtrCast<const VdeSatFragment>(downlinks.back().message);
+        const int linkId = grant->getLinkIds(0);
+        requireBulletin(grant->getShips(0) == 0 && grant->getSessions(0) == finalFragment->getSessionId() && linkId == 25,
+            "Final broadcast grant did not match the broadcast fragment");
+
+        const auto secondReceiver = check_and_cast<VdeSatSocketProbe *>(getParentModule()->getSubmodule("extra", 0)->getSubmodule("satApp"));
+        const VdesSlotClock clock(946684800);
+        const auto& map = vessel->getSlotMap();
+        const auto lead = VdeSatMac::downlinkLead();
+        const auto frame = map.subframeAt(clock.slotAt(grants.back()->start + lead));
+        const auto reuseAsc = map.inSubframe(VdeSatSlotFunction::ASC, frame + 2);
+        const auto data = map.dataChannel(frame + 2, grant->getChannels(0));
+        requireBulletin(reuseAsc && data, "Missing broadcast reuse opportunity");
+
+        at(clock.atSlot(reuseAsc->first) - lead, [this, grant, secondReceiver] {
+            expectResults(*satApp, {VDE_SUCCESS});
+            expectSegment(*secondReceiver, 1, 0, 1900);
+            requireBulletin(shipApp->segments.empty() && count(downlinks, 32) == 1 && count(uplinks, 29) == 0 &&
+                std::get<2>(satApp->results.front()) == finalBroadcastRfEnd,
+                "Original broadcast delivered incomplete data, sent an ACK, or completed outside the final RF end");
+            transmit(grant, 32, "interfering");
+        });
+
+        // A shorter segment on the same ID conflicts with the original fragment count and bytes.
+        std::vector<uint8_t> payload(freshBroadcastSize);
+        for (int i = 0; i < freshBroadcastSize; i++)
+            payload[i] = (i + freshBroadcastOffset) % 251;
+        const auto encoded = VdeTerUnsignedSegment::encode(1, payload);
+        auto fresh = makeShared<VdeSatFragment>(*finalFragment);
+        fresh->setMessageType(30);
+        fresh->setIndex(0);
+        fresh->setPayloadArraySize(encoded.size());
+        fresh->setChunkLength(B(15 + encoded.size()));
+        for (size_t i = 0; i < encoded.size(); i++)
+            fresh->setPayload(i, encoded[i]);
+        const auto start = clock.atSlot(data->first) - lead;
+        at(start, [this, fresh, linkId] { transmit(fresh, linkId, "interfering"); });
+    }
+
     void suppressReception(const ITransmission& tx, const char *nodeName)
     {
         auto receiver = check_and_cast<IRadio *>(getParentModule()->getSubmodule(nodeName)->
@@ -709,12 +799,19 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
                 lostControls++;
                 if (scenario == "segmentBroadcast") {
                     suppressReception(tx, "vessel");
-                    return;
+                    expectBroadcastExpiry();
                 }
-                const auto mode = type == 12 ? 32 : type == 29 ? 20 : ship ? 21 : 25;
-                at(simTime() + SimTime::fromRaw(1), [this, message, mode, ship] {
-                    transmit(message, mode, ship ? "uplink" : "interfering");
-                });
+                else {
+                    const auto mode = type == 12 ? 32 : type == 29 ? 20 : ship ? 21 : 25;
+                    at(simTime() + SimTime::fromRaw(1), [this, message, mode, ship] {
+                        transmit(message, mode, ship ? "uplink" : "interfering");
+                    });
+                }
+            }
+            if (scenario == "segmentBroadcast" && type == 32) {
+                finalBroadcastRfEnd = tx.getEndTime();
+                if (variant >= 2)
+                    reuseBroadcastSession();
             }
             return;
         }
