@@ -1,0 +1,116 @@
+%description:
+Verify FlexRayEventRecorder subscribes to FlexRayController bufferEvent signals,
+writes buffer-events.tsv with valid headers/columns/single-shot consumption ordering,
+and records buffer sources in manifest.json.
+
+%file: BufferRecordingTest.cc
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "inet/common/INETDefs.h"
+
+using namespace omnetpp;
+
+namespace bufferrecordingtest {
+
+class PreClean : public cSimpleModule
+{
+  protected:
+    void initialize() override { std::filesystem::remove_all("results/bufrec_test"); }
+};
+
+Define_Module(PreClean);
+
+class VerifyBufferRecording : public cSimpleModule
+{
+  protected:
+    void finish() override
+    {
+        std::ifstream tsv("results/bufrec_test/rec-buffer-events.tsv");
+        if (!tsv.is_open())
+            throw cRuntimeError("Expected results/bufrec_test/rec-buffer-events.tsv to exist");
+        std::ostringstream ss;
+        ss << tsv.rdbuf();
+        std::string text = ss.str();
+        if (text.rfind("time\tsource\tevent\tslotId\tchannel\tcycleRepetition\tcycleOffset\tversion\tpreviousValidVersion\tframeSent\treason\n", 0) != 0)
+            throw cRuntimeError("Unexpected buffer-events.tsv header");
+        if (text.find("\tbufferUpdated\t3\tA\t1\t0\t1\t\t\t\n") == std::string::npos ||
+            text.find("\tsnapshotSelected\t3\tA\t1\t0\t7\t\t\t\n") == std::string::npos ||
+            text.find("\tsnapshotResolved\t3\tA\t1\t0\t7\t\t1\t\n") == std::string::npos)
+            throw cRuntimeError("Missing expected bufferUpdated/snapshotSelected/snapshotResolved TSV rows");
+
+        std::ifstream man("results/bufrec_test/rec-manifest.json");
+        if (!man.is_open())
+            throw cRuntimeError("Expected rec-manifest.json to exist");
+        std::ostringstream ms;
+        ms << man.rdbuf();
+        std::string manText = ms.str();
+        if (manText.find("\"completed\": true") == std::string::npos ||
+            manText.find("\"buffer\": [\"BufferRecordingNetwork.node[0].flexray.controller\"]") == std::string::npos)
+            throw cRuntimeError("Manifest missing completed or buffer source path");
+
+        EV_INFO << "Verified FlexRay buffer event recording\n";
+    }
+};
+
+Define_Module(VerifyBufferRecording);
+
+} // namespace bufferrecordingtest
+
+%file: BufferRecordingTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.applications.flexray.measurement.FlexRayEventRecorder;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple PreClean
+{
+    @class(::bufferrecordingtest::PreClean);
+}
+
+simple VerifyBufferRecording
+{
+    @class(::bufferrecordingtest::VerifyBufferRecording);
+}
+
+network BufferRecordingNetwork
+{
+    submodules:
+        preClean: PreClean;
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = false;
+        }
+        tapA[2]: WireJunction;
+        recorder: FlexRayEventRecorder;
+        verifier: VerifyBufferRecording;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BufferRecordingNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 45ms
+seed-set = 0
+*.node[*].host.typename = "FlexRayDemoApp"
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms'/></traffic>")
+*.recorder.enabled = true
+*.recorder.outputDir = "results/bufrec_test"
+*.recorder.outputPrefix = "rec"
+*.recorder.bufferSources = "node[0].flexray.controller"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+Verified FlexRay buffer event recording

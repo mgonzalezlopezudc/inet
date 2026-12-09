@@ -27,6 +27,19 @@ const char *appEventKindName(FlexRayApplicationEvent::Kind kind)
     return "unknown";
 }
 
+const char *bufferEventKindName(FlexRayBufferEvent::Kind kind)
+{
+    switch (kind) {
+        case FlexRayBufferEvent::Kind::BUFFER_UPDATED: return "bufferUpdated";
+        case FlexRayBufferEvent::Kind::BUFFER_INVALIDATED: return "bufferInvalidated";
+        case FlexRayBufferEvent::Kind::SNAPSHOT_SELECTED: return "snapshotSelected";
+        case FlexRayBufferEvent::Kind::SNAPSHOT_RESOLVED: return "snapshotResolved";
+        case FlexRayBufferEvent::Kind::BUFFER_CLEARED: return "bufferCleared";
+        case FlexRayBufferEvent::Kind::WRITE_REJECTED: return "writeRejected";
+    }
+    return "unknown";
+}
+
 std::string jsonEscape(const std::string& input)
 {
     std::string out;
@@ -78,6 +91,8 @@ FlexRayEventRecorder::~FlexRayEventRecorder()
     subscriptions.clear();
     if (applicationStream.is_open())
         applicationStream.close();
+    if (bufferStream.is_open())
+        bufferStream.close();
 }
 
 void FlexRayEventRecorder::checkNoOverwrite(const std::filesystem::path& path) const
@@ -110,8 +125,10 @@ void FlexRayEventRecorder::initialize(int stage)
         if (outputPrefix.empty())
             throw cRuntimeError("FlexRayEventRecorder requires a non-empty outputPrefix when enabled");
         std::string appRaw = par("applicationSources").stdstringValue();
+        std::string bufRaw = par("bufferSources").stdstringValue();
         std::string rejRaw = par("rejectionSources").stdstringValue();
         if (cStringTokenizer(appRaw.c_str()).asVector().empty() &&
+                cStringTokenizer(bufRaw.c_str()).asVector().empty() &&
                 cStringTokenizer(rejRaw.c_str()).asVector().empty())
             throw cRuntimeError("FlexRayEventRecorder requires at least one non-empty source list when enabled");
 
@@ -121,9 +138,11 @@ void FlexRayEventRecorder::initialize(int stage)
 
         checkNoOverwrite(outputDirectory / (outputPrefix + "-manifest.json"));
         applicationEventSignal = registerSignal("applicationEvent");
+        bufferEventSignal = registerSignal("bufferEvent");
         frameRejectedSignal = registerSignal("frameRejected");
 
         subscribeSources("applicationSources", applicationEventSignal, applicationSourcePaths);
+        subscribeSources("bufferSources", bufferEventSignal, bufferSourcePaths);
         subscribeSources("rejectionSources", frameRejectedSignal, rejectionSourcePaths);
         for (const auto& path : rejectionSourcePaths)
             frameRejections.try_emplace(path);
@@ -136,6 +155,14 @@ void FlexRayEventRecorder::initialize(int stage)
                 throw cRuntimeError("FlexRayEventRecorder failed to open '%s'", appPath.string().c_str());
             applicationStream << "time\tsource\tevent\tstreamId\tsequence\tchannel\tusefulBytes\trejectionReason\n";
         }
+        if (!bufferSourcePaths.empty()) {
+            auto bufPath = outputDirectory / (outputPrefix + "-buffer-events.tsv");
+            checkNoOverwrite(bufPath);
+            bufferStream.open(bufPath, std::ios::out | std::ios::trunc);
+            if (!bufferStream.is_open())
+                throw cRuntimeError("FlexRayEventRecorder failed to open '%s'", bufPath.string().c_str());
+            bufferStream << "time\tsource\tevent\tslotId\tchannel\tcycleRepetition\tcycleOffset\tversion\tpreviousValidVersion\tframeSent\treason\n";
+        }
     }
 }
 
@@ -146,6 +173,10 @@ void FlexRayEventRecorder::receiveSignal(cComponent *source, simsignal_t signal,
     if (signal == applicationEventSignal) {
         if (const auto *event = dynamic_cast<const FlexRayApplicationEvent *>(object))
             writeApplicationEvent(source, *event);
+    }
+    else if (signal == bufferEventSignal) {
+        if (const auto *event = dynamic_cast<const FlexRayBufferEvent *>(object))
+            writeBufferEvent(source, *event);
     }
 }
 
@@ -170,6 +201,28 @@ void FlexRayEventRecorder::writeApplicationEvent(cComponent *source, const FlexR
                       << event.rejectionReason << '\n';
 }
 
+void FlexRayEventRecorder::writeBufferEvent(cComponent *source, const FlexRayBufferEvent& event)
+{
+    if (!bufferStream.is_open())
+        return;
+    bufferStream << simTime().str() << '\t'
+                 << source->getFullPath() << '\t'
+                 << bufferEventKindName(event.kind) << '\t';
+    if (event.key) {
+        bufferStream << event.key->slotId << '\t'
+                     << "AB"[static_cast<int>(event.key->channel)] << '\t'
+                     << event.key->cycleRepetition << '\t'
+                     << event.key->cycleOffset << '\t';
+    }
+    else {
+        bufferStream << "\t\t\t\t";
+    }
+    bufferStream << (event.version ? std::to_string(*event.version) : "") << '\t'
+                 << (event.previousValidVersion ? std::to_string(*event.previousValidVersion) : "") << '\t'
+                 << (event.frameSent ? (*event.frameSent ? "1" : "0") : "") << '\t'
+                 << event.reason << '\n';
+}
+
 void FlexRayEventRecorder::finish()
 {
     if (!enabled)
@@ -177,6 +230,10 @@ void FlexRayEventRecorder::finish()
     if (applicationStream.is_open()) {
         applicationStream.flush();
         applicationStream.close();
+    }
+    if (bufferStream.is_open()) {
+        bufferStream.flush();
+        bufferStream.close();
     }
     writeManifest();
 }
@@ -207,13 +264,13 @@ void FlexRayEventRecorder::writeManifest() const
         << "  \"finishTime\": \"" << jsonEscape(simTime().str()) << "\",\n"
         << "  \"sources\": {\n"
         << "    \"application\": " << jsonStringArray(applicationSourcePaths) << ",\n"
-        << "    \"buffer\": [],\n"
+        << "    \"buffer\": " << jsonStringArray(bufferSourcePaths) << ",\n"
         << "    \"wire\": [],\n"
         << "    \"rejection\": " << jsonStringArray(rejectionSourcePaths) << "\n"
         << "  },\n"
         << "  \"signals\": {\n"
         << "    \"application\": [\"applicationEvent\"],\n"
-        << "    \"buffer\": [],\n"
+        << "    \"buffer\": [\"bufferEvent\"],\n"
         << "    \"wire\": [],\n"
         << "    \"rejection\": [\"frameRejected\"]\n"
         << "  },\n"

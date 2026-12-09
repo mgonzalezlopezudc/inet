@@ -14,6 +14,7 @@ simple FlexRayEventRecorder extends SimpleModule
         string outputDir = default("${resultdir}");
         string outputPrefix = default("");
         string applicationSources = default("");
+        string bufferSources = default("");
         string rejectionSources = default("");
         @class(::inet::flexray::FlexRayEventRecorder);
         @display("i=block/sink");

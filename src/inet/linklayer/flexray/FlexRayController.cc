@@ -64,6 +64,7 @@ void FlexRayController::initialize(int stage)
         frameAssembledSignal = registerSignal("frameAssembled");
         frameRejectedSignal = registerSignal("frameRejected");
         hostWriteRejectedSignal = registerSignal("hostWriteRejected");
+        bufferEventSignal = registerSignal("bufferEvent");
         frameSentSignal = registerSignal("frameSent");
         dynamicSlotSignals = {registerSignal("dynamicSlotA"), registerSignal("dynamicSlotB")};
         dynamicOverrunSignal = registerSignal("dynamicOverrun");
@@ -175,8 +176,18 @@ void FlexRayController::clearController()
     clearStartupTimers();
     clearWakeupTimers();
     for (auto& [key, buffer] : buffers) {
+        bool wasValid = buffer.valid;
+        uint64_t clearedVersion = buffer.version;
         buffer.payload = nullptr;
         buffer.valid = false;
+        if (wasValid) {
+            FlexRayBufferEvent cleared;
+            cleared.kind = FlexRayBufferEvent::Kind::BUFFER_CLEARED;
+            cleared.key = key;
+            cleared.previousValidVersion = clearedVersion;
+            cleared.reason = "lifecycle";
+            emit(bufferEventSignal, &cleared);
+        }
     }
     coldstartInhibited = true;
     channelBusy = {};
@@ -191,6 +202,16 @@ void FlexRayController::cancelSchedule()
     for (auto timer : dynamicTimers)
         if (timer->isScheduled())
             clock->cancelClockEvent(timer);
+    for (auto& slot : slots) {
+        if (slot.snapshotValid && slot.selected != nullptr) {
+            FlexRayBufferEvent resolved;
+            resolved.kind = FlexRayBufferEvent::Kind::SNAPSHOT_RESOLVED;
+            resolved.key = slot.selected->configuration->key;
+            resolved.version = slot.version;
+            resolved.frameSent = slot.frameSent;
+            emit(bufferEventSignal, &resolved);
+        }
+    }
     slots = {};
     running = false;
     dynamicSegment = false;
@@ -246,6 +267,10 @@ void FlexRayController::updateBuffer(Packet& packet)
     if (request == nullptr || request->getChannel() < 0 || request->getChannel() > 1) {
         EV_WARN << "Rejecting host write: missing or invalid FlexRayReq" << endl;
         emit(hostWriteRejectedSignal, "missing or invalid FlexRayReq");
+        FlexRayBufferEvent rejected;
+        rejected.kind = FlexRayBufferEvent::Kind::WRITE_REJECTED;
+        rejected.reason = "missing or invalid FlexRayReq";
+        emit(bufferEventSignal, &rejected);
         return;
     }
     FlexRayBufferKey key{request->getSlotId(), static_cast<FlexRayChannel>(request->getChannel()),
@@ -256,6 +281,11 @@ void FlexRayController::updateBuffer(Packet& packet)
                 << " on channel " << "AB"[request->getChannel()] << ", repetition " << key.cycleRepetition
                 << ", offset " << key.cycleOffset << endl;
         emit(hostWriteRejectedSignal, "unconfigured transmit buffer");
+        FlexRayBufferEvent rejected;
+        rejected.kind = FlexRayBufferEvent::Kind::WRITE_REJECTED;
+        rejected.key = key;
+        rejected.reason = "unconfigured transmit buffer";
+        emit(bufferEventSignal, &rejected);
         return;
     }
     auto& buffer = it->second;
@@ -264,11 +294,27 @@ void FlexRayController::updateBuffer(Packet& packet)
         EV_WARN << "Rejecting host write of " << packet.getDataLength() << " for slot " << key.slotId
                 << " on channel " << "AB"[request->getChannel()] << ": wrong payload length" << endl;
         emit(hostWriteRejectedSignal, "wrong transmit payload length");
+        FlexRayBufferEvent rejected;
+        rejected.kind = FlexRayBufferEvent::Kind::WRITE_REJECTED;
+        rejected.key = key;
+        rejected.reason = "wrong transmit payload length";
+        emit(bufferEventSignal, &rejected);
         return;
     }
+    bool hadValid = buffer.valid;
+    uint64_t previousVersion = buffer.version;
     buffer.valid = !request->getInvalidate();
     buffer.payload = buffer.valid && packet.getDataLength() > b(0) ? packet.peekData() : nullptr;
     buffer.version++;
+    FlexRayBufferEvent event;
+    event.kind = request->getInvalidate() ?
+        FlexRayBufferEvent::Kind::BUFFER_INVALIDATED :
+        FlexRayBufferEvent::Kind::BUFFER_UPDATED;
+    event.key = key;
+    event.version = buffer.version;
+    if (hadValid)
+        event.previousValidVersion = previousVersion;
+    emit(bufferEventSignal, &event);
     EV_DETAIL << (buffer.valid ? "Updated" : "Invalidated") << " transmit buffer for slot " << key.slotId
               << " on channel " << "AB"[request->getChannel()] << ", repetition " << key.cycleRepetition
               << ", offset " << key.cycleOffset << ", version " << buffer.version << endl;
@@ -408,6 +454,14 @@ void FlexRayController::assembleFrame(int channel, int slotId)
     auto& slot = slots[channel];
     slot.selected = &buffer;
     slot.version = buffer.version;
+    slot.snapshotValid = buffer.valid;
+    if (buffer.valid) {
+        FlexRayBufferEvent event;
+        event.kind = FlexRayBufferEvent::Kind::SNAPSHOT_SELECTED;
+        event.key = buffer.configuration->key;
+        event.version = slot.version;
+        emit(bufferEventSignal, &event);
+    }
     auto header = makeShared<FlexRayHeader>();
     header->setFrameId(slotId);
     header->setCycleCount(cycleCount);
@@ -553,10 +607,25 @@ void FlexRayController::deliverFrame(int channel, Packet& frame)
 
 void FlexRayController::commitTransmission(Slot& slot)
 {
+    if (slot.snapshotValid && slot.selected != nullptr) {
+        FlexRayBufferEvent resolved;
+        resolved.kind = FlexRayBufferEvent::Kind::SNAPSHOT_RESOLVED;
+        resolved.key = slot.selected->configuration->key;
+        resolved.version = slot.version;
+        resolved.frameSent = slot.frameSent;
+        emit(bufferEventSignal, &resolved);
+    }
     if (slot.frameSent && slot.selected != nullptr && slot.selected->configuration->singleShot &&
-        slot.selected->version == slot.version) {
+        slot.selected->version == slot.version && slot.selected->valid) {
+        uint64_t clearedVersion = slot.selected->version;
         slot.selected->payload = nullptr;
         slot.selected->valid = false;
+        FlexRayBufferEvent cleared;
+        cleared.kind = FlexRayBufferEvent::Kind::BUFFER_CLEARED;
+        cleared.key = slot.selected->configuration->key;
+        cleared.previousValidVersion = clearedVersion;
+        cleared.reason = "singleShotConsumed";
+        emit(bufferEventSignal, &cleared);
     }
 }
 

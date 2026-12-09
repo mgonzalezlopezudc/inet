@@ -14,6 +14,7 @@
 
 #include "inet/applications/flexray/FlexRayApplicationEvent.h"
 #include "inet/common/SimpleModule.h"
+#include "inet/linklayer/flexray/FlexRayBufferEvent.h"
 
 namespace inet::flexray {
 
@@ -25,12 +26,15 @@ class INET_API FlexRayEventRecorder : public SimpleModule, public cListener
     std::string outputPrefix;
 
     std::ofstream applicationStream;
+    std::ofstream bufferStream;
     std::vector<std::string> applicationSourcePaths;
+    std::vector<std::string> bufferSourcePaths;
     std::vector<std::string> rejectionSourcePaths;
     std::map<std::string, std::map<std::string, long>> frameRejections;
     std::vector<std::pair<opp_component_ptr<cModule>, simsignal_t>> subscriptions;
 
     simsignal_t applicationEventSignal = -1;
+    simsignal_t bufferEventSignal = -1;
     simsignal_t frameRejectedSignal = -1;
 
     int numInitStages() const override { return NUM_INIT_STAGES; }
@@ -43,6 +47,7 @@ class INET_API FlexRayEventRecorder : public SimpleModule, public cListener
     void subscribeSources(const char *paramName, simsignal_t signal, std::vector<std::string>& outPaths);
     void checkNoOverwrite(const std::filesystem::path& path) const;
     void writeApplicationEvent(cComponent *source, const FlexRayApplicationEvent& event);
+    void writeBufferEvent(cComponent *source, const FlexRayBufferEvent& event);
     void writeManifest() const;
 
   public:
