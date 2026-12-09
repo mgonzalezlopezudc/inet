@@ -98,6 +98,8 @@ autonomous follow-up in the terrestrial coverage case.
 
 ## Fork validation
 
-All four hosted debug protocol splits passed at `fe2669a6dc`. The terrestrial follow-up exercised all five RAC tier classifications, same-shore predecessor access, and rejection of the former shore's MAC override after handoff. Hosted statistical splits 0 and 2 passed on the rebased model at `5ea50fb955`. The full statistical run was still in progress at this checkpoint.
+All four hosted debug protocol splits passed at `21df08015f`, including the separate uplink and downlink final-ACK timeout cases. The terrestrial follow-up exercised all five RAC tier classifications, same-shore predecessor access, and rejection of the former shore's MAC override after handoff. All three hosted release statistical splits passed on the rebased model at `5ea50fb955`.
 
-[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
+The follow-up [satellite broadcast test](../../../../../tests/protocol/vdes/vde-sat-sessions.md) passed in debug and release. It checks expiry after loss of the final fragment or its grant and byte-exact delivery at both ships after Session ID reuse.
+
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48380384271) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)

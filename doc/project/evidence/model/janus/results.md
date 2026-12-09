@@ -110,6 +110,6 @@ The original feature definition left two showcase smoke configurations discovera
 
 ### Origin-only maritime validation
 
-Both JANUS protocol files and all three run-0, 30 s example statistical comparisons passed locally in release on the rebased tree published at `5ea50fb955`. The hosted protocol run on `fe2669a6dc` passed all four debug splits. Hosted statistical splits 0 and 2 also passed on `5ea50fb955`, including `MobileNodes` and `Contention`. The full statistical run was still in progress at this checkpoint.
+Both JANUS protocol files and all three run-0, 30 s example statistical comparisons passed locally in release on the rebased tree published at `5ea50fb955`. All four hosted debug protocol splits passed at `21df08015f`. All three hosted release statistical splits passed at `5ea50fb955`, including `PointToPoint`, `Contention` and `MobileNodes`.
 
-[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48380384271) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)

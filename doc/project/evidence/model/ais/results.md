@@ -611,8 +611,8 @@ drain, the shore decoded 13,452 of 85,147 eligible reports, compared with
 
 ## Fork validation
 
-The origin-only branch uses statistics pin `a63186aa06ff58336f3711769b27b4992a99d339`. The hosted protocol run on `fe2669a6dc` passed all four debug splits. The earlier hosted statistical run on `e8b7952664` passed the independent 2,401 s `HighLoadResearch` replay at run 0.
+The origin-only branch uses statistics pin `a63186aa06ff58336f3711769b27b4992a99d339`. All four hosted debug protocol splits passed at `21df08015f`. The release statistical run at `5ea50fb955` passed all three splits with 1,004 comparisons and 13 expected skips. It included the 2,401 s `HighLoadResearch` replay and the `SyntheticTraffic` mobility reference. The model, scenarios, project definition and statistical workflow files are identical at those two commits.
 
-On the rebased statistical head `5ea50fb955`, split 0 passed with 334 comparisons and five expected skips. The scoped comparison accepted 59 minimum-SNIR histogram values for `FleetCoverageMaritime` and 12 for `GmskCoverage`. Split 2 also passed with 334 comparisons and five expected skips, including the `SyntheticTraffic` mobility reference. The stored values are unchanged. The full statistical run was still in progress at this checkpoint.
+The approved minimum-SNIR histogram tolerance of `3e-15` reconciled 59 values in `FleetCoverageMaritime`, 12 in `GmskCoverage`, and six each in `LossyFlatSeaCoverage` and `SphericalEarthCoverage`. The stored values are unchanged.
 
-[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [HighLoadResearch replay](https://github.com/mgonzalezlopezudc/inet/actions/runs/48351060257) · [Rebased statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48380384271) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
