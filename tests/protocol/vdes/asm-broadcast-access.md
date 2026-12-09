@@ -1,6 +1,6 @@
 # ASM broadcast service and autonomous access
 
-> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [M.2092-2 statements](../../../doc/project/evidence/standard/itu-r-m2092-2/catalog.md), [VDES implementation plan](../../../plan/pending/vdes.md)
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [M.2092-2 statements](../../../doc/project/evidence/standard/itu-r-m2092-2/catalog.md), [VDES implementation plan](../../../plan/done/vdes.md)
 
 C3 binds an ASM socket to the broadcast MAC, then uses local radio observations and the UTC slot grid to schedule RF. A queued request gets one terminal outcome. Successful transmission is reported at local RF completion. The receiving MAC rejects corrupt frames before delivering application data.
 

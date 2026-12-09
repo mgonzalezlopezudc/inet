@@ -1,5 +1,7 @@
 # Satellite VDES research workloads
 
+> **Kind:** measurement · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [VDES model coverage](coverage.md)
+
 The examples use seed set 1. `VdeSatAccess` runs for 190 seconds. The assigned, shared-band and integrated cases run for 240 seconds. The satellite follows the same prescribed ECEF track through the examples. The integrated comparison uses three vessels and one shore station. Its matched control retains AIS, ASM, discovery, geometry and the seed, with all three VDE application send times disabled.
 
 ## Application and RF results
@@ -103,3 +105,30 @@ All four hosted debug protocol splits passed at `21df08015f`, including the sepa
 The follow-up [satellite broadcast test](../../../../../tests/protocol/vdes/vde-sat-sessions.md) passed in debug and release. It checks expiry after loss of the final fragment or its grant and byte-exact delivery at both ships after Session ID reuse.
 
 [Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48380384271) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
+
+### AIS and ASM coexistence follow-up
+
+The fixture changes at `7b5bac92c8` exercised the
+[AIS and ASM coexistence cases](../../../../../tests/protocol/vdes/ais-asm-coexistence.md)
+and both [MITDMA follow-ups](../../../../../tests/protocol/vdes/asm-mitdma.md).
+The migration case uses seed set 1. The other new equipment cases use
+seed set 0.
+
+The combined debug selection accounts for all 163 test files (60 AIS and
+103 VDES). The initial run passed 155 files. An overlapping focused run
+removed generated work files, affecting the other eight. A sequential
+rerun passed those eight and all nine equipment fixtures, with one file
+in both selections. One full release run passed all 163 files in
+202.651 s. The runs used OMNeT++ 6.5.0 and the existing INET libraries on
+the unchanged model tree. Run from the repository root.
+
+```sh
+opp_run_protocol_tests --load . -p inet --no-build -m debug \
+  -w '^tests/protocol/(ais|vdes)$' --keep-output all
+opp_run_protocol_tests --load . -p inet --no-build -m debug \
+  -w '^tests/protocol/(ais|vdes)$' \
+  -f '(M20922Vdes(AisAdmissionState|AisAsm(CandidateRules|Noise|Priority|Restart)|AisMigrationConflict|LateAisCommitment|MitdmaTier|OwnEquipmentReception)|M20922(AsmAddressedDelivery|AsmRatdma|VdeTer(AutonomousShortData|TbbReception|AckLoss)|VdeSat(Rac|Paging)))\.test$' \
+  --keep-output all
+opp_run_protocol_tests --load . -p inet --no-build -m release \
+  -w '^tests/protocol/(ais|vdes)$' --keep-output all
+```

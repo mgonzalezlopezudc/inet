@@ -1,6 +1,6 @@
 # VDES research profile and evidence
 
-> **Kind:** ledger · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [VDES standards family](../../protocol/vdes/standards.md), [VDES implementation plan](../../../../../plan/pending/vdes.md)
+> **Kind:** ledger · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [VDES standards family](../../protocol/vdes/standards.md), [VDES implementation plan](../../../../../plan/done/vdes.md)
 
 The implementation starts at AIS commit `2705edf7e4f538768eee063ea39a81a6db77aa12`. The branch uses the approved plan's research scope. C1 records the physical and protocol contracts for the first release. Evidence for later releases is added with the relevant implementations.
 

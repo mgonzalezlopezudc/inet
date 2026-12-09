@@ -35,6 +35,7 @@ The 2026-08-31 restructure found that this seal does not satisfy [SR-AUDIT-FIRST
 ## Maritime research models on the fork
 
 - 2026-12-09 — The [AIS external research interfaces](../../../plan/done/ais-external-research-interfaces.md) and [JANUS acoustic communication](../../../plan/done/janus.md) plans closed on `origin/inet-maritime`. AIS gained reproducible external data and controller workflows. JANUS added reusable underwater propagation and baseline packet exchange.
+- 2026-12-09 — The [VDES research profile](../../../plan/done/vdes.md) closed on `origin/inet-maritime` after suite verification and focused coexistence, MITDMA and satellite session checks.
 
 ## Adding a step
 

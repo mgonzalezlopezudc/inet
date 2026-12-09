@@ -1,6 +1,6 @@
 # INET VDES — implementation plan
 
-**Revision 42 — 2026-12-09. Status: approved for implementation.**
+**Revision 43 — 2026-12-09. Completed on `origin/inet-maritime` for the verified research profile.**
 
 The maintainer's 2026-12-09 instruction “Implement” approves reviewed revision 41, including its selected non-preemptive research profile. Revision 42 records that approval and the first implementation evidence without changing the approved profile. Separate baseline approval is pending.
 
@@ -750,8 +750,17 @@ Implementation approval covers the selected revision 41 research profile. Record
 
 The [implementation evidence](../../doc/project/evidence/model/vdes/r3-verification.md) records the realized workloads, build and protocol results, and remaining fixture variants. The local series includes the R1, R2 and R3 code and examples. The verification record keeps open coverage explicit for release review.
 
-The completion target is the validated `origin/inet-maritime` branch. The
-[satellite session evidence](../../tests/protocol/vdes/vde-sat-sessions.md)
-records the broadcast expiry and Session ID reuse check. Keep this plan
-pending while the [AIS and ASM coexistence](../../tests/protocol/vdes/ais-asm-coexistence.md)
-and [MITDMA](../../tests/protocol/vdes/asm-mitdma.md) verification gaps remain open.
+### Fork closeout
+
+The scoped implementation and verification are complete on
+`origin/inet-maritime`. The [satellite session evidence](../../tests/protocol/vdes/vde-sat-sessions.md)
+records broadcast expiry and ID reuse. The [AIS and ASM coexistence](../../tests/protocol/vdes/ais-asm-coexistence.md)
+and [MITDMA](../../tests/protocol/vdes/asm-mitdma.md) evidence records the
+retirement conflict, tier-3 comparison, continuation recheck, and
+priority, reception and restart controls. The
+[combined verification record](../../doc/project/evidence/model/vdes/r3-verification.md#ais-and-asm-coexistence-follow-up)
+identifies the executed checks and their results.
+
+The release scope is the bounded research profile in §1. The verification
+records retain the fixture limits. The calibration and other extensions
+in §11 remain follow-up work.

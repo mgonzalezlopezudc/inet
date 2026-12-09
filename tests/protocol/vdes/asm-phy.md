@@ -1,6 +1,6 @@
 # ASM Link ID 1 framing and reception
 
-> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [M.2092-2 statements](../../../doc/project/evidence/standard/itu-r-m2092-2/catalog.md), [VDES plan](../../../plan/pending/vdes.md#c2--asm-add-packet-level-phy-and-frame-representation)
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [M.2092-2 statements](../../../doc/project/evidence/standard/itu-r-m2092-2/catalog.md), [VDES plan](../../../plan/done/vdes.md#c2--asm-add-packet-level-phy-and-frame-representation)
 
 C2 implements the Link ID 1 functional PHY and Message 2. C1 supplies the published mode and CRC contracts and the checked AIS baseline. The parent lacks the ASM codec and transmitter types required to run these fixtures. Invalid CRC, malformed padding, out-of-band delivery and same-band overlap provide negative controls against the new production path.
 
