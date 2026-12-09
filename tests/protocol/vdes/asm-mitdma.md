@@ -35,5 +35,10 @@ The functional PHY includes the Link ID prefix and independent information-block
 | `M20922AsmMitdmaExpiry.test` | A decoded three-slot reservation is visible to the peer. The continuation loses CRC validation. The same ID can carry different data in the following frame. |
 | `M20922AsmMitdmaInterrupted.test` | New RF occupies an announced continuation. The sender reports interruption and follows the actual transmitted slot's quiet time before the next request. |
 | `M20922VdesLateAisCommitment.test` | A scripted AIS report reaches the real admission point during a production multi-slot ASM burst. The local coordinator reports one conflict, and AIS transmits at the next scripted opportunity after the burst. |
+| `M20922VdesAisMigrationConflict.test` | Compare the Class A retirement report during autonomous migration with the same opportunity blocked by an already committed Link ID 3 ASM burst. A denied retirement produces no overlapping AIS RF, and later AIS reports announce new reservations. |
+| `M20922VdesMitdmaTier.test` | A decoded MITDMA announcement on the other ASM channel excludes all three advertised slots from both channels. A matched ordinary observation on that channel makes its slot available for tier-3 access on the free channel. The immediately adjacent slots are outside the MITDMA exclusion. |
 
-OMNeT++ 6.5 debug passed 24 VDES and 57 AIS protocol test files. The focused fixtures use threshold reception. The Class A migration/retirement variant and the isolated tier 3 comparison remain open.
+The focused fixtures use threshold reception. The tier comparison exercises
+the production receiver's reservations and the equipment coordinator's tier
+classification. The [Class A conflict controls](ais-asm-coexistence.md)
+document the fixture's admission setup.

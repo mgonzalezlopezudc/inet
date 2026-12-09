@@ -3,12 +3,19 @@
 #ifndef __INET_EQUIPMENTTESTSUPPORT_H
 #define __INET_EQUIPMENTTESTSUPPORT_H
 
+#include <memory>
+
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/ProtocolTag_m.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
 #include "inet/linklayer/ais/AisMac.h"
+#include "inet/linklayer/ais/AisFrameCodec.h"
 #include "inet/linklayer/vdes/VdesSlotClock.h"
 #include "inet/linklayer/vdes/VdesTransmissionCoordinator.h"
 #include "inet/linklayer/vdes/asm/AsmFrameCodec.h"
+#include "inet/linklayer/vdes/asm/AsmMac.h"
+#include "inet/linklayer/vdes/asm/AsmSocket.h"
 #include "inet/linklayer/vdes/sat/VdeSatFrameCodec.h"
 #include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
 #include "inet/physicallayer/wireless/common/analogmodel/scalar/ScalarNoise.h"
@@ -16,6 +23,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "inet/physicallayer/wireless/vdes/VdesModeReq_m.h"
+#include "inet/physicallayer/wireless/vdes/VdesPhyMode.h"
 
 namespace inet::vdes::test {
 
@@ -23,7 +31,40 @@ using namespace units::values;
 using namespace physicallayer;
 using namespace asm_;
 
-class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisTransmissionCoordinator
+class EquipmentAsmApp : public cSimpleModule, public AsmSocket::Callback
+{
+  private:
+    std::unique_ptr<AsmSocket> socket;
+    std::vector<uint8_t> payload;
+
+  protected:
+    virtual void handleMessage(cMessage *message) override { socket->processMessage(message); }
+    virtual void socketBound(AsmServiceResult result) override
+    {
+        ASSERT(result == ASM_SUCCESS);
+        socket->scheduledBroadcast(0x1234, payload);
+    }
+    virtual void socketClosed() override {}
+    virtual void broadcastReceived(const Packet&) override {}
+    virtual void broadcastCompleted(uint64_t, AsmServiceResult result) override { outcomes.push_back(result); }
+
+  public:
+    std::vector<AsmServiceResult> outcomes;
+
+    void submit(size_t size)
+    {
+        Enter_Method_Silent();
+        payload.assign(size, uint8_t(size));
+        socket = std::make_unique<AsmSocket>();
+        socket->setOutputGate(gate("socketOut"));
+        socket->setCallback(this);
+        socket->bind();
+    }
+};
+
+Define_Module(EquipmentAsmApp);
+
+class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleController, public ais::IAisTransmissionCoordinator
 {
   private:
     struct Burst
@@ -37,6 +78,7 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
     VdesTransmissionCoordinator *coordinator = nullptr;
     ais::AisMac *firstMac = nullptr;
     ais::AisMac *peerMac = nullptr;
+    AsmMac *firstAsm = nullptr;
     IRadioMedium *medium = nullptr;
     std::string scenario;
     std::vector<Burst> bursts;
@@ -50,32 +92,185 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
     simtime_t lateStart;
     simtime_t recoveryStart;
     simtime_t localStart;
+    int64_t continuationSlot = -1;
+    simtime_t originalRfEnd;
+    simtime_t migrationTarget;
+    bool retirementSent = false;
+    bool migrationRecovered = false;
+    EquipmentAsmApp *asmApp = nullptr;
     int localService = 0;
     int peerService = 1;
     bool ideal = false;
+    bool wantedBefore = false;
 
-    void submitAis(ais::AisMac *mac, bool announce = false)
+    Ptr<ais::AisBaseStationReport> makeAisReport(ais::AisMac *mac, int offset) const
     {
         auto msg = makeShared<ais::AisBaseStationReport>();
         msg->setMmsi(mac == firstMac ? 244001001 : 244001002);
         msg->setLongitude(2700000);
         msg->setLatitude(31200000);
-        msg->setCommunicationState(announce ? 8 : 0);
-        auto packet = new Packet("Scripted AIS observation", msg);
-        sendDirect(packet, mac->gate("scriptedIn"));
+        msg->setCommunicationState(offset);
+        return msg;
     }
 
-    void submitExternalAsm()
+    void submitAis(ais::AisMac *mac, int offset = 0)
     {
-        auto msg = makeShared<AsmBroadcastMessage>();
-        msg->setSourceId(244001003);
-        auto packet = new Packet("Scripted external ASM", encodeAsmFrame(msg));
+        sendDirect(new Packet("Scripted AIS observation", makeAisReport(mac, offset)), mac->gate("scriptedIn"));
+    }
+
+    void submitExternalAsm(const Ptr<const Chunk>& frame)
+    {
+        auto packet = new Packet("Scripted external ASM", frame);
         packet->addTag<PacketProtocolTag>()->setProtocol(&asmProtocol);
         auto band = packet->addTag<SignalBandReq>();
         band->setCenterFrequency(Hz(161950000));
         band->setBandwidth(Hz(16000));
         packet->addTag<SignalPowerReq>()->setPower(W(12.5));
         send(packet, "externalAsmOut");
+    }
+
+    void submitExternalAsm()
+    {
+        auto msg = makeShared<AsmBroadcastMessage>();
+        msg->setSourceId(244001003);
+        submitExternalAsm(encodeAsmFrame(msg));
+    }
+
+    void checkMitdmaTier(int index)
+    {
+        const VdesSlotClock clock;
+        using State = AsmMac::EquipmentSlotState;
+        constexpr int64_t first = 90;
+        if (index == 0) {
+            if (par("announce").boolValue()) {
+                auto message = makeShared<AsmMitdmaMessage>();
+                message->setSessionId(7);
+                message->setSourceId(244001003);
+                message->setBlockCounter(2);
+                message->setApplicationBitsArraySize(24);
+                AsmMitdmaReservation next;
+                next.increment = first - clock.slotAt(simTime());
+                next.slots = 3;
+                message->setReservations(0, next);
+                submitExternalAsm(encodeAsmMitdmaFrame(1, message));
+            }
+            scheduleAt(clock.atSlot(first), step);
+        }
+        else if (index == 1) {
+            if (!par("announce").boolValue())
+                submitExternalAsm();
+            scheduleAt(simTime() + SimTime(1, SIMTIME_MS), step);
+        }
+        else {
+            const auto start = clock.atSlot(first);
+            const auto end = clock.atSlot(first + 1);
+            if (par("announce").boolValue()) {
+                for (auto slot = first; slot < first + 3; slot++) {
+                    ASSERT(firstAsm->isMitdmaExcluded(slot));
+                    for (int channel = 0; channel < 2; channel++)
+                        ASSERT(firstAsm->getEquipmentSlotState(channel, clock.atSlot(slot), clock.atSlot(slot + 1)) == State::UNAVAILABLE);
+                }
+                ASSERT(!firstAsm->isMitdmaExcluded(first - 1) && !firstAsm->isMitdmaExcluded(first + 3));
+            }
+            else {
+                ASSERT(!firstAsm->isMitdmaExcluded(first));
+                ASSERT(firstAsm->getEquipmentSlotState(0, start, end) == State::AVAILABLE);
+                ASSERT(firstAsm->getEquipmentSlotState(1, start, end) == State::FREE);
+                ASSERT(coordinator->getAsmCandidateTier(start, end, false) == 3);
+            }
+        }
+    }
+
+    void checkAisCandidate(int index)
+    {
+        using State = ais::AisMac::EquipmentSlotState;
+        const auto variant = par("candidateVariant").intValue();
+        const bool block = variant == 4 || variant == 5;
+        const bool distant = variant == 1 || variant == 2 || variant == 5;
+        const VdesSlotClock clock(firstMac->getParentModule()->par("utcEpochSeconds").intValue());
+        const auto firstReport = clock.slotAt(SimTime(1.6));
+        if (index == 0) {
+            Ptr<const ais::AisMessage> payload;
+            if (variant == 3) {
+                auto report = makeShared<ais::AisClassAPositionReport>();
+                report->setMessageId(3);
+                report->setMmsi(244001002);
+                report->setLongitude(2700000);
+                report->setLatitude(31200000);
+                report->setCommunicationState(8 << 4);
+                payload = report;
+            }
+            else {
+                auto report = makeAisReport(peerMac, variant == 2 || block ? 0 : 8);
+                if (distant)
+                    report->setLatitude(28800000);
+                payload = report;
+            }
+            sendDirect(new Packet("Scripted AIS candidate", payload), peerMac->gate("scriptedIn"));
+            scheduleAt(clock.atSlot(firstReport + 3), step);
+        }
+        else if (index == 1 && block) {
+            auto message = makeShared<ais::AisDataLinkManagement>();
+            message->setMmsi(244001002);
+            message->setReservationsArraySize(1);
+            ais::AisReservation reservation;
+            reservation.offset = 8;
+            reservation.slotCount = 1;
+            reservation.timeoutMinutes = 1;
+            message->setReservations(0, reservation);
+            sendDirect(new Packet("Scripted AIS FATDMA block", message), peerMac->gate("scriptedIn"));
+            scheduleAt(clock.atSlot(firstReport + 6), step);
+        }
+        else {
+            const auto target = firstReport + (block ? 11 : 8);
+            const auto state = variant == 2 ? State::FREE : variant == 3 || variant == 5 ? State::AVAILABLE : State::UNAVAILABLE;
+            ASSERT(firstMac->getEquipmentSlotState(0, clock.atSlot(target), clock.atSlot(target + 1)) == state);
+            ASSERT(coordinator->getAsmCandidateTier(clock.atSlot(target), clock.atSlot(target + 1), true) ==
+                (state == State::FREE ? 1 : state == State::AVAILABLE ? 4 : 0));
+            ASSERT(coordinator->getAsmCandidateTier(clock.atSlot(target + 1), clock.atSlot(target + 2), true) == 1);
+            if (variant == 6) {
+                const auto observer = getParentModule()->getSubmodule("distantObserver");
+                const auto distantMac = check_and_cast<const ais::AisMac *>(observer->getSubmodule("aisMac"));
+                ASSERT(distantMac->getEquipmentSlotState(0, clock.atSlot(target), clock.atSlot(target + 1)) == State::FREE);
+            }
+        }
+    }
+
+    void operateFirst(LifecycleOperation *operation)
+    {
+        std::map<std::string, std::string> parameters;
+        operation->initialize(getParentModule()->getSubmodule("first"), parameters);
+        initiateOperation(operation);
+    }
+
+    void exerciseAsmRestart(int index)
+    {
+        const auto crash = par("announce").boolValue();
+        if (index == 0)
+            asmApp->submit(72);
+        else if (index == 1) {
+            if (crash)
+                operateFirst(new ModuleCrashOperation());
+            else
+                operateFirst(new ModuleStopOperation());
+            scheduleAt(simTime() + SimTime(2, SIMTIME_MS), step);
+        }
+        else if (index == 2) {
+            operateFirst(new ModuleStartOperation());
+            scheduleAt(crash ? simTime() + SimTime(1, SIMTIME_MS) : simTime() + SimTime(1), step);
+        }
+        else if (index == 3) {
+            if (crash) {
+                ASSERT(simTime() < originalRfEnd);
+                ASSERT(!coordinator->admitAis(simTime(), simTime() + SimTime(1, SIMTIME_MS)));
+            }
+            else
+                ASSERT(asmApp->outcomes == std::vector<AsmServiceResult>{ASM_INTERRUPTED});
+            recoveryStart = simTime() + SimTime(61);
+            scheduleAt(recoveryStart, step);
+        }
+        else
+            asmApp->submit(8);
     }
 
     void submitWanted()
@@ -148,6 +343,7 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
         scenario = par("scenario").stdstringValue();
         coordinator = check_and_cast<VdesTransmissionCoordinator *>(parent->getSubmodule("first")->getSubmodule("coordinator"));
         firstMac = check_and_cast<ais::AisMac *>(parent->getSubmodule("first")->getSubmodule("aisMac"));
+        firstAsm = check_and_cast<AsmMac *>(parent->getSubmodule("first")->getSubmodule("asmMac"));
         peerMac = check_and_cast<ais::AisMac *>(parent->getSubmodule("peer")->getSubmodule("aisMac"));
         auto radioMedium = parent->getSubmodule("radioMedium");
         medium = check_and_cast<IRadioMedium *>(radioMedium);
@@ -159,30 +355,68 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
             localService = par("localService");
             peerService = par("peerService");
             ideal = par("ideal");
+            wantedBefore = par("wantedBefore");
             if (localService != 3) {
                 localStart = VdesSlotClock().atSlot(localService == 1 ? 20 : 12);
-                scheduleAt(localStart + SimTime(localService == 0 ? 0 : 1, SIMTIME_MS), step);
+                scheduleAt(localStart + SimTime(wantedBefore ? -1 : localService == 0 ? 0 : 1, SIMTIME_MS), step);
             }
         }
-        else if (scenario != "lateMitdma")
-            scheduleAt(SimTime(1.6), step);
+        else if (scenario == "asmRestart") {
+            asmApp = check_and_cast<EquipmentAsmApp *>(parent->getSubmodule("first")->getSubmodule("asmApp"));
+            scheduleAt(SimTime(61), step);
+        }
+        else if (scenario == "migration") {
+            migrationTarget = par("migrationTarget");
+            if (par("announce").boolValue())
+                scheduleAt(VdesSlotClock().atSlot(VdesSlotClock().slotAt(migrationTarget) - 1), step);
+        }
+        else if (scenario != "lateMitdma" && scenario != "recheckMitdma")
+            scheduleAt(scenario == "priorityReversed" ? SimTime(1) : SimTime(1.6), step);
     }
 
     virtual void handleMessage(cMessage *) override
     {
         const auto index = stepIndex++;
-        if (scenario == "candidate") {
+        if (scenario == "candidate")
+            checkAisCandidate(index);
+        else if (scenario == "mitdmaTier")
+            checkMitdmaTier(index);
+        else if (scenario == "asmRestart")
+            exerciseAsmRestart(index);
+        else if (scenario == "migration") {
+            // A fixture-controlled RF commitment models the case where ASM did not
+            // know the Class A reservation before committing the burst.
+            ASSERT(firstMac->hasEquipmentCommitment(migrationTarget, migrationTarget + SimTime(1, SIMTIME_MS)));
+            ASSERT(coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + getVdesPhyMode(3).getDuration()));
+            auto message = makeShared<AsmMitdmaMessage>();
+            message->setSessionId(7);
+            message->setSourceId(244001001);
+            message->setBlockCounter(1);
+            message->setBlockId(1);
+            message->setApplicationBitsArraySize(8);
+            submitExternalAsm(encodeAsmMitdmaFrame(3, message));
+        }
+        else if (scenario == "recheckMitdma") {
+            const VdesSlotClock clock;
             if (index == 0) {
-                submitAis(peerMac, true);
-                scheduleAt(SimTime(1.68), step);
+                submitAis(peerMac, par("announce").boolValue() ? 1 : 0);
+                // Run after normal radio delivery and before the ASM timer at priority 20.
+                step->setSchedulingPriority(15);
+                scheduleAt(clock.atSlot(continuationSlot), step);
             }
             else {
-                const VdesSlotClock clock;
-                ASSERT(firstMac->getEquipmentSlotState(0, clock.atSlot(68), clock.atSlot(69)) ==
-                    ais::AisMac::EquipmentSlotState::UNAVAILABLE);
-                ASSERT(coordinator->getAsmCandidateTier(clock.atSlot(69), clock.atSlot(70), true) == 1);
-                ASSERT(coordinator->getAsmCandidateTier(clock.atSlot(69), clock.atSlot(70), false) == 3);
+                using State = ais::AisMac::EquipmentSlotState;
+                const auto start = clock.atSlot(continuationSlot);
+                const auto end = clock.atSlot(continuationSlot + 1);
+                ASSERT(firstMac->getEquipmentSlotState(0, start, end) ==
+                    (par("announce").boolValue() ? State::UNAVAILABLE : State::FREE));
             }
+        }
+        else if (scenario == "priorityQueued" || scenario == "priorityReversed") {
+            if (simTime() < SimTime(1.6))
+                scheduleAt(SimTime(1.6), step);
+            else
+                submitAis(firstMac);
         }
         else if (scenario == "priority" || scenario == "late") {
             if (index == 0) {
@@ -211,13 +445,17 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
                 submitExternalAsm();
         }
         else if (scenario == "cositeMatrix") {
-            if (simTime() == localStart) {
+            const auto recovery = localStart + SimTime(localService == 3 || peerService == 3 ? 0.5 : 0.1);
+            if (wantedBefore && simTime() < localStart) {
+                submitWanted();
+                scheduleAt(localService == 0 ? localStart : recovery, step);
+            }
+            else if (simTime() == localStart) {
                 submitAis(firstMac);
-                scheduleAt(localStart + SimTime(1, SIMTIME_MS), step);
+                scheduleAt(wantedBefore ? recovery : localStart + SimTime(1, SIMTIME_MS), step);
             }
             else {
                 submitWanted();
-                const auto recovery = localStart + SimTime(localService == 3 || peerService == 3 ? 0.5 : 0.1);
                 if (simTime() < recovery)
                     scheduleAt(recovery, step);
             }
@@ -226,14 +464,17 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
             if (index == 0) {
                 verifyNoise("asmRadio", -118.938);
                 verifyNoise("radio", -117);
-                submitExternalAsm();
-                scheduleAt(SimTime(1.7), step);
             }
             else {
                 verifyNoise("radio", -117);
                 verifyNoise("asmRadio", -118.938);
-                submitAis(peerMac);
             }
+            if ((index == 0) == par("announce").boolValue())
+                submitAis(peerMac);
+            else
+                submitExternalAsm();
+            if (index == 0)
+                scheduleAt(SimTime(1.7), step);
         }
         else if (scenario == "restart") {
             if (index == 0) {
@@ -264,6 +505,46 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
             const auto packet = tx->getPacket();
             bursts.push_back({node == nullptr ? "" : node->getName(), packet->getName(),
                 tx->getStartTime(), tx->getEndTime()});
+            if ((scenario == "recheckMitdma" || scenario == "asmRestart") && continuationSlot == -1 && node && strcmp(node->getName(), "first") == 0 &&
+                strcmp(packet->getName(), "ASM Message 1") == 0) {
+                const auto frame = decodeAsmMitdmaFrame(*packet);
+                ASSERT(frame && frame->getBlockCounter() > 1);
+                const VdesSlotClock clock;
+                continuationSlot = clock.slotAt(tx->getStartTime()) + frame->getReservations(0).increment;
+                if (scenario == "recheckMitdma") {
+                    const auto target = clock.atSlot(continuationSlot);
+                    ASSERT(coordinator->getAsmCandidateTier(target, clock.atSlot(continuationSlot + 1), true) != 0);
+                    const auto report = makeAisReport(peerMac, par("announce").boolValue() ? 1 : 0);
+                    const auto duration = ais::aisBitTime(8) + ais::aisBitTime(ais::encodeAisFrame(report)->getChunkLength().get<b>());
+                    const auto propagation = SimTime(200.0 / 299792458.0);
+                    const auto sendTime = target - duration - propagation;
+                    ASSERT(clock.slotAt(sendTime) == continuationSlot - 1);
+                    scheduleAt(sendTime, step);
+                }
+                else {
+                    originalRfEnd = tx->getEndTime();
+                    scheduleAt((par("announce").boolValue() ? tx->getStartTime() : tx->getEndTime()) + SimTime(1, SIMTIME_MS), step);
+                }
+            }
+            if (scenario == "recheckMitdma" && node && strcmp(node->getName(), "peer") == 0 &&
+                strcmp(packet->getName(), "AIS VHF burst") == 0 && stepIndex == 1) {
+                const auto port = firstMac->getParentModule()->getSubmodule("radio");
+                const auto receiver = check_and_cast<const IRadio *>(port->getSubmodule("receiver", 0));
+                ASSERT(medium->getArrival(receiver, tx)->getEndTime() == VdesSlotClock().atSlot(continuationSlot));
+            }
+            if (scenario == "migration" && strcmp(packet->getName(), "Scripted external ASM") == 0)
+                originalRfEnd = tx->getEndTime();
+            if (scenario == "migration" && node && strcmp(node->getName(), "first") == 0 &&
+                strcmp(packet->getName(), "AIS VHF burst") == 0 && simTime() >= migrationTarget) {
+                const auto report = dynamicPtrCast<const ais::AisClassAPositionReport>(ais::decodeAisFrame(*packet));
+                if (simTime() == migrationTarget) {
+                    ASSERT(report);
+                    retirementSent = report->getMessageId() == 1 && (report->getCommunicationState() & 0x1FFFF) == 0;
+                }
+                else if (report && report->getMessageId() == 3 && (report->getCommunicationState() & 1) != 0 &&
+                    simTime() < migrationTarget + SimTime(20))
+                    migrationRecovered = true;
+            }
             if (scenario == "cositeMatrix" && localService == 3 && localStart == SIMTIME_ZERO &&
                 node && strcmp(node->getName(), "first") == 0 && strcmp(packet->getName(), "VDE-SAT RAC") == 0) {
                 localStart = tx->getStartTime();
@@ -284,6 +565,9 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
             const auto conflict = check_and_cast<const VdesTransmissionCoordinator::Conflict *>(value);
             ASSERT(conflict->requested.service == VdesTransmissionCoordinator::Service::AIS &&
                 conflict->active.service == VdesTransmissionCoordinator::Service::ASM);
+            if (scenario == "migration")
+                ASSERT(conflict->requested.start == migrationTarget && conflict->active.end == originalRfEnd &&
+                    migrationTarget < originalRfEnd);
             lateConflicts++;
         }
     }
@@ -297,12 +581,40 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
     {
         if (scenario == "priority")
             ASSERT(hasBurst("first", SimTime(1.6), SimTime(1.601)) && lateConflicts == 0);
+        else if (scenario == "priorityQueued" || scenario == "priorityReversed") {
+            const VdesSlotClock clock;
+            ASSERT(hasBurst("first", clock.atSlot(60), clock.atSlot(61)) && lateConflicts == 0);
+            ASSERT(!hasBurst("first", clock.atSlot(60), clock.atSlot(65), "ASM broadcast"));
+            ASSERT(hasBurst("first", clock.atSlot(65), clock.atSlot(66), "ASM broadcast"));
+        }
         else if (scenario == "late")
             ASSERT(!hasBurst("first", SimTime(1.6), SimTime(1.66)) && lateConflicts == 1);
         else if (scenario == "lateMitdma") {
             ASSERT(lateStart > SimTime(60) && lateConflicts == 1);
             ASSERT(!hasBurst("first", lateStart, recoveryStart));
             ASSERT(hasBurst("first", recoveryStart, recoveryStart + SimTime::fromRaw(1)));
+        }
+        else if (scenario == "mitdmaTier")
+            ASSERT(stepIndex == 3);
+        else if (scenario == "migration") {
+            const auto impaired = par("announce").boolValue();
+            ASSERT(lateConflicts == (impaired ? 1 : 0) && migrationRecovered && retirementSent != impaired);
+            if (impaired)
+                ASSERT(!hasBurst("first", migrationTarget, originalRfEnd));
+        }
+        else if (scenario == "asmRestart") {
+            ASSERT(stepIndex == 5 && continuationSlot >= 0);
+            const auto crash = par("announce").boolValue();
+            const auto expected = crash ? std::vector<AsmServiceResult>{ASM_SUCCESS} :
+                std::vector<AsmServiceResult>{ASM_INTERRUPTED, ASM_SUCCESS};
+            ASSERT(asmApp->outcomes == expected && lateConflicts == (crash ? 1 : 0));
+            ASSERT(!hasBurst("first", originalRfEnd, recoveryStart, "ASM Message 1"));
+            ASSERT(hasBurst("first", recoveryStart, simTime(), "ASM Message 1"));
+        }
+        else if (scenario == "recheckMitdma") {
+            ASSERT(stepIndex == 2 && continuationSlot >= 0);
+            const auto target = VdesSlotClock().atSlot(continuationSlot);
+            ASSERT(hasBurst("first", target, target + SimTime::fromRaw(1), "ASM Message 1") != par("announce").boolValue());
         }
         else if (scenario == "cosite")
             ASSERT(coSiteDrops == 1 && hasBurst("first", SimTime(1.6), SimTime(1.601)));
@@ -314,8 +626,12 @@ class EquipmentProbe : public cSimpleModule, public cListener, public ais::IAisT
                 throw cRuntimeError("Equipment overlap %d -> %d emitted %d drops, expected %d",
                     localService, peerService, coSiteDrops, expected);
         }
-        else if (scenario == "noise")
-            ASSERT(hasBurst("peer", SimTime(1.7), SimTime(1.701)) && hasBurst("", SimTime(1.6), SimTime(1.601), "Scripted external ASM"));
+        else if (scenario == "noise") {
+            const auto aisStart = SimTime(par("announce").boolValue() ? 1.6 : 1.7);
+            const auto asmStart = aisStart == SimTime(1.6) ? SimTime(1.7) : SimTime(1.6);
+            ASSERT(hasBurst("peer", aisStart, aisStart + SimTime(1, SIMTIME_MS)) &&
+                hasBurst("", asmStart, asmStart + SimTime(1, SIMTIME_MS), "Scripted external ASM"));
+        }
         else if (scenario == "restart")
             ASSERT(hasBurst("first", SimTime(1.6), SimTime(1.601)));
         else if (scenario == "aisAdmission") {

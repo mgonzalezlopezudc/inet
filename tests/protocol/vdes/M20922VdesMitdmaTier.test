@@ -1,0 +1,30 @@
+%description:
+Compare an off-channel MITDMA reservation with ordinary off-channel RF occupancy.
+
+%includes:
+#include "EquipmentTestSupport.h"
+
+%activity:
+EV << "Equipment probe compiled\n";
+
+%inifile: omnetpp.ini
+
+[General]
+network = VdesEquipmentFixture
+ned-path = ../../fixture
+sim-time-limit = 3s
+cmdenv-event-banners = false
+seed-set = 0
+*.probe.scenario = "mitdmaTier"
+*.probe.announce = ${announce=true,false}
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.first.mobility.initialX = 0m
+*.peer.mobility.initialX = 200m
+*.scriptedMobility.initialX = 100m
+*.scriptedMobility.initialY = 0m
+*.scriptedMobility.initialZ = 0m
+
+%contains: stdout
+VDES equipment observations passed

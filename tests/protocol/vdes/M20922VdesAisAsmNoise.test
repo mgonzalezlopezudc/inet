@@ -16,6 +16,7 @@ sim-time-limit = 2s
 cmdenv-event-banners = false
 seed-set = 0
 *.probe.scenario = "noise"
+*.probe.announce = ${aisFirst=false,true}
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m

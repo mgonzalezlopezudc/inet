@@ -1,5 +1,5 @@
 %description:
-Check that an admitted ASM interval rejects a late AIS transmission and reports the conflict.
+Check late AIS and ASM conflicts and the recheck of an already advertised MITDMA continuation.
 
 %includes:
 #include "EquipmentTestSupport.h"
@@ -12,11 +12,12 @@ EV << "Equipment probe compiled\n";
 [General]
 network = VdesEquipmentFixture
 ned-path = ../../fixture
-sim-time-limit = ${longAsm=false,true} ? 75s : 2s
+sim-time-limit = ${case=0..3} == 0 ? 2s : 75s
 cmdenv-event-banners = false
 seed-set = 0
-*.probe.scenario = ${longAsm} ? "lateMitdma" : "late"
-*.first.hasAsmApp = ${longAsm}
+*.probe.scenario = ${case} == 0 ? "late" : ${case} == 1 ? "lateMitdma" : "recheckMitdma"
+*.probe.announce = ${case} == 2
+*.first.hasAsmApp = ${case} != 0
 *.first.asmApp.typename = "AsmTrafficApp"
 *.first.asmApp.scheduled = true
 *.first.asmApp.sendTime = 61s

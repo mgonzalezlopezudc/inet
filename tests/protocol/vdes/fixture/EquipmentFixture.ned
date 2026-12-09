@@ -1,5 +1,6 @@
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
+import inet.applications.contract.IApp;
 import inet.mobility.static.StationaryMobility;
 import inet.node.vdes.VdesVessel;
 import inet.node.vdes.VdesSatellite;
@@ -13,15 +14,29 @@ simple EquipmentProbe
         int localService = default(0);
         int peerService = default(1);
         bool ideal = default(false);
+        bool announce = default(true);
+        bool wantedBefore = default(false);
+        int candidateVariant = default(0);
+        double migrationTarget @unit(s) = default(-1s);
         @class(::inet::vdes::test::EquipmentProbe);
     gates:
         output externalAsmOut;
+}
+
+simple EquipmentAsmApp like IApp
+{
+    parameters:
+        @class(::inet::vdes::test::EquipmentAsmApp);
+    gates:
+        input socketIn;
+        output socketOut;
 }
 
 network VdesEquipmentFixture
 {
     parameters:
         bool satellitePresent = default(false);
+        bool distantObserverPresent = default(false);
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
             sceneLatitude = 52deg;
@@ -33,6 +48,13 @@ network VdesEquipmentFixture
         }
         peer: VdesVessel {
             mmsi = 244001002;
+        }
+        distantObserver: VdesVessel if distantObserverPresent {
+            mmsi = 244001004;
+            aisProfile = "scripted";
+            mobility.initialX = 20000000m;
+            mobility.initialY = 0m;
+            mobility.initialZ = 0m;
         }
         satellite: VdesSatellite if satellitePresent {
             mobility.initialX = 600000m;

@@ -1,5 +1,5 @@
 %description:
-Exercise all sixteen local and peer AIS, ASM, TER and SAT pairs under both co-site isolation policies.
+Exercise the sixteen co-site service pairs and both start orders for the four AIS and ASM pairs.
 
 %includes:
 #include "EquipmentTestSupport.h"
@@ -15,10 +15,12 @@ ned-path = ../../fixture
 sim-time-limit = ${local} == 3 ? 83s : 2s
 cmdenv-event-banners = false
 seed-set = 0
+constraint = !${before} || (${local} < 2 && ${peer} < 2)
 *.probe.scenario = "cositeMatrix"
 *.probe.localService = ${local=0,1,2,3}
 *.probe.peerService = ${peer=0,1,2,3}
 *.probe.ideal = ${ideal=false,true}
+*.probe.wantedBefore = ${before=false,true}
 *.first.utcEpochSeconds = ${peer} == 3 && ${local} != 3 ? 946684812 : 946684800
 *.peer.utcEpochSeconds = 946684800
 *.first.aisProfile = ${local} == 2 ? "shore" : ${local} == 3 ? "scripted" : "classA"
@@ -39,7 +41,7 @@ seed-set = 0
 *.first.asmApp.sendTime = 0.1s
 *.first.asmApp.applicationData = "local ASM"
 *.first.asmApp.requireDesignatedAccess = true
-*.first.asmMac.fixedSchedule = ${peer} == 3 ? xml("<schedule><block channel='1' slot='470'/></schedule>") : xml("<schedule><block channel='1' slot='20'/></schedule>")
+*.first.asmMac.fixedSchedule = ${peer} == 3 ? xml("<schedule><block channel='1' slot='470'/></schedule>") : ${before} && ${peer} == 1 ? xml("<schedule><block channel='2' slot='20'/></schedule>") : xml("<schedule><block channel='1' slot='20'/></schedule>")
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m

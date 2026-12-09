@@ -1,0 +1,40 @@
+%description:
+Compare an autonomous Class A reservation migration with and without a late ASM RF conflict.
+
+%includes:
+#include "EquipmentTestSupport.h"
+
+%activity:
+EV << "Equipment probe compiled\n";
+
+%inifile: omnetpp.ini
+
+[General]
+network = VdesEquipmentFixture
+ned-path = ../../fixture
+sim-time-limit = 390s
+cmdenv-event-banners = false
+seed-set = 1
+*.probe.scenario = "migration"
+*.probe.announce = ${overlap=false,true}
+*.probe.migrationTarget = 322.186666666667s
+*.first.coordinator.aisMacModule = ""
+*.first.mobility.typename = "TurtleMobility"
+*.first.mobility.constraintAreaMinX = -10000m
+*.first.mobility.constraintAreaMaxX = 10000m
+*.first.mobility.constraintAreaMinY = -10000m
+*.first.mobility.constraintAreaMaxY = 10000m
+*.first.mobility.constraintAreaMinZ = 0m
+*.first.mobility.constraintAreaMaxZ = 0m
+*.first.mobility.turtleScript = xml("<movement><set x='0' y='0' speed='13' angle='180'/><forward t='140'/><set speed='4'/><forward t='400'/></movement>")
+*.peer.aisProfile = "scripted"
+**.mobility.initFromDisplayString = false
+*.peer.mobility.initialX = -2000m
+*.peer.mobility.initialY = 0m
+*.peer.mobility.initialZ = 0m
+*.scriptedMobility.initialX = -2500m
+*.scriptedMobility.initialY = 0m
+*.scriptedMobility.initialZ = 0m
+
+%contains: stdout
+VDES equipment observations passed

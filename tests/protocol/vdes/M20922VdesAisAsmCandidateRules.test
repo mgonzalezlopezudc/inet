@@ -1,5 +1,5 @@
 %description:
-Check that a decoded AIS timeout-zero target excludes ASM and that ordinary other-band occupancy changes its tier.
+Check decoded AIS timeout-zero targets, ITDMA occupancy, and near and distant FATDMA allocations.
 
 %includes:
 #include "EquipmentTestSupport.h"
@@ -16,6 +16,11 @@ sim-time-limit = 2s
 cmdenv-event-banners = false
 seed-set = 0
 *.probe.scenario = "candidate"
+*.probe.candidateVariant = ${case=0..6}
+*.distantObserverPresent = ${case} == 6
+*.distantObserver.utcEpochSeconds = 946684937
+*.first.utcEpochSeconds = 946684937
+*.peer.utcEpochSeconds = 946684937
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m
