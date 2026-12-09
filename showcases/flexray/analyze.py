@@ -29,12 +29,19 @@ CONFIGURATIONS = {
         "Reference", "ChannelAFault", "RecoverableTargetIsolation",
         "FatalTargetIsolation", "CorruptedRedundantCopy", "StarBranchIsolation",
     ),
+    "workloads": (
+        "PhaseBefore", "PhaseAfter",
+        "EarlierSlotEmpty", "EarlierSlotOccupied",
+        "FastContinuous", "FastSingleShot",
+        "SparseContinuous", "SparseSingleShot",
+        "AOnly", "RedundantAB", "AOnlyFault", "RedundantABFault",
+    ),
 }
 STUDY_DIRECTORIES = {
     "synchronization-steps": "synchronization",
 }
 SIGNALS = (
-    "controllerState", "cycleStarted", "frameTransmissionStarted", "receivedOnA",
+    "controllerState", "cycleStarted", "staticSlotStarted", "frameTransmissionStarted", "receivedOnA",
     "receivedOnB", "remoteWakeupChannel", "runIssued", "wakeupCompletedChannel",
     "offsetCorrection", "offsetCorrectionStatus", "rateCorrection", "rateCorrectionStatus",
     "driftRateChanged", "syncMeasured", "branchStateChanged", "linkStateChanged", "frameCorrupted",
@@ -198,6 +205,148 @@ def plot_dependability(runs, directory):
                 title="Target ECU 2 controller lifecycle state")
     axes[1].legend(frameon=False, loc="upper left")
     axes[1].grid(color="0.9")
+    return figure
+
+
+def plot_workloads(runs, directory):
+    import csv
+    import sys
+    if str(SHOWCASE) not in sys.path:
+        sys.path.insert(0, str(SHOWCASE))
+    from application_analysis import analyze_application_run, load_experiment_config
+    from buffer_analysis import analyze_buffer_run
+    from wire_analysis import analyze_wire_run
+
+    exp_path = SHOWCASE / "workloads" / "experiment.json"
+    cfgs = CONFIGURATIONS["workloads"]
+    metrics = {}
+
+    for name in cfgs:
+        ec = load_experiment_config(exp_path, name)
+        m_path = directory / f"{name}-manifest.json"
+        app_path = directory / f"{name}-application-events.tsv"
+        buf_path = directory / f"{name}-buffer-events.tsv"
+        wire_path = directory / f"{name}-wire-events.tsv"
+
+        app = analyze_application_run(m_path, app_path, ec)
+        buf = analyze_buffer_run(m_path, buf_path, ec["T0"], ec["T1"])
+        wire = analyze_wire_run(m_path, wire_path, ec["T0"], ec["T1"])
+        s = app["streams"]["1:FlexRayWorkloadShowcase.node[2].host"]
+
+        t0, t1 = Decimal(ec["T0"]), Decimal(ec["T1"])
+        raw = {"A": 0, "B": 0}
+        eq_sup = 0
+        obs_sup = 0
+        with app_path.open("r", encoding="utf-8", newline="") as f:
+            app_rows = list(csv.DictReader(f, delimiter="\t"))
+        for r in app_rows:
+            t = Decimal(r["time"])
+            if t0 <= t < t1 and r["source"].endswith("node[2].host"):
+                if r["event"] == "received" and r["channel"] in raw:
+                    raw[r["channel"]] += 1
+                elif r["event"] == "equalSequenceSuppressed":
+                    eq_sup += 1
+                elif r["event"] == "obsoleteSuppressed":
+                    obs_sup += 1
+
+        metrics[name] = {
+            "app": s,
+            "buf": buf,
+            "wire": wire,
+            "raw": raw,
+            "eqSup": eq_sup,
+            "obsSup": obs_sup,
+            "appRows": app_rows,
+        }
+
+    # Check PhaseBefore / PhaseAfter release - assembly offset using staticSlotStarted == 3
+    for name, expect_negative in (("PhaseBefore", True), ("PhaseAfter", False)):
+        ec = load_experiment_config(exp_path, name)
+        t0, t1 = float(ec["T0"]), float(ec["T1"])
+        slot3_times = sorted(
+            float(t) for t in timestamps(runs[name], "node[0].flexray.controller", "staticSlotStarted", 3)
+            if t0 <= t < t1
+        )
+        gens = [
+            float(r["time"]) for r in metrics[name]["appRows"]
+            if r["event"] == "generated" and Decimal(ec["T0"]) <= Decimal(r["time"]) < Decimal(ec["T1"])
+        ]
+        if len(slot3_times) != 10 or len(gens) != 10:
+            raise ValueError(f"{name}: expected 10 slots and 10 releases in [T0, T1), got {len(slot3_times)}/{len(gens)}")
+        deltas_us = [(g - a) * 1e6 for g, a in zip(gens, slot3_times)]
+        if expect_negative and not all(-1.5 <= d < 0 for d in deltas_us):
+            raise ValueError(f"{name}: expected all release - assembly < 0, got {deltas_us}")
+        if not expect_negative and not all(0 < d <= 2.5 for d in deltas_us):
+            raise ValueError(f"{name}: expected all release - assembly > 0, got {deltas_us}")
+
+    # Check EarlierSlotEmpty vs EarlierSlotOccupied latency increase
+    lat_empty = Decimal(metrics["EarlierSlotEmpty"]["app"]["latency"]["mean"])
+    lat_occ = Decimal(metrics["EarlierSlotOccupied"]["app"]["latency"]["mean"])
+    if not (lat_occ > lat_empty):
+        raise ValueError(f"Expected EarlierSlotOccupied latency ({lat_occ}) > EarlierSlotEmpty ({lat_empty})")
+
+    # Check SparseSingleShot vs SparseContinuous causal chain in intervening cycle 21 (~0.105138..0.105300)
+    with (directory / "SparseSingleShot-buffer-events.tsv").open("r", encoding="utf-8", newline="") as f:
+        ss_buf = list(csv.DictReader(f, delimiter="\t"))
+    with (directory / "SparseSingleShot-wire-events.tsv").open("r", encoding="utf-8", newline="") as f:
+        ss_wire = list(csv.DictReader(f, delimiter="\t"))
+    if not any(r["event"] == "bufferCleared" and r["reason"] == "singleShotConsumed" and
+               Decimal("0.100208") <= Decimal(r["time"]) <= Decimal("0.100260") for r in ss_buf):
+        raise ValueError("SparseSingleShot missing prior-slot bufferCleared(singleShotConsumed)")
+    if any(r["event"] == "snapshotSelected" and Decimal("0.105") <= Decimal(r["time"]) <= Decimal("0.106") for r in ss_buf):
+        raise ValueError("SparseSingleShot must have NO snapshotSelected in intervening slot 21")
+    if not any(r["source"].endswith("node[2].flexray.phyA") and r["event"] == "receptionStarted" and
+               r["isFrame"] == "1" and Decimal(r["duration"]) == Decimal("0.0000254") and
+               Decimal("0.105208") <= Decimal(r["time"]) <= Decimal("0.105220") for r in ss_wire):
+        raise ValueError("SparseSingleShot missing 25.4 us static null frame wire observation in intervening slot 21")
+    if any(r["source"].endswith("node[2].host") and Decimal("0.105") <= Decimal(r["time"]) <= Decimal("0.106")
+           for r in metrics["SparseSingleShot"]["appRows"]):
+        raise ValueError("SparseSingleShot must have NO application event in intervening slot 21")
+
+    with (directory / "SparseContinuous-buffer-events.tsv").open("r", encoding="utf-8", newline="") as f:
+        sc_buf = list(csv.DictReader(f, delimiter="\t"))
+    if not any(r["event"] == "snapshotSelected" and Decimal("0.105") <= Decimal(r["time"]) <= Decimal("0.106") for r in sc_buf):
+        raise ValueError("SparseContinuous missing intervening-slot snapshotSelected")
+    if metrics["SparseContinuous"]["eqSup"] != 5:
+        raise ValueError(f"Expected 5 equalSequenceSuppressed in SparseContinuous, got {metrics['SparseContinuous']['eqSup']}")
+
+    # Check AOnly baseline phyB utilization & RedundantAB increase
+    phy_b = "FlexRayWorkloadShowcase.node[2].flexray.phyB"
+    util_aonly_b = Decimal(metrics["AOnly"]["wire"]["phys"][phy_b]["utilizationPercent"])
+    util_red_b = Decimal(metrics["RedundantAB"]["wire"]["phys"][phy_b]["utilizationPercent"])
+    if not (Decimal("0.9") < util_aonly_b < Decimal("1.1") and util_red_b > util_aonly_b):
+        raise ValueError(f"Unexpected phyB utilization AOnly={util_aonly_b}%, RedundantAB={util_red_b}%")
+
+    for name in cfgs:
+        m = metrics[name]
+        s = m["app"]
+        pa = m["wire"]["phys"]["FlexRayWorkloadShowcase.node[2].flexray.phyA"]["utilizationPercent"]
+        pb = m["wire"]["phys"][phy_b]["utilizationPercent"]
+        print(
+            f"{name}: ratio={s['deliveryRatio']}, meanLat={Decimal(s['latency']['mean'])*1000:.3f} ms, "
+            f"meanAoI={Decimal(s['aoi']['meanAoI'])*1000:.3f} ms, goodput={Decimal(s['goodputBps']):.1f} bps, "
+            f"rawA/B={m['raw']['A']}/{m['raw']['B']}, eqSup={m['eqSup']}, obsSup={m['obsSup']}, "
+            f"supUnsent={m['buf']['counts']['supersededWithoutSent']}, wireA/B={pa}%/{pb}%"
+        )
+
+    figure, axes = plt.subplots(2, 1, figsize=(10.5, 6.2), layout="constrained")
+    x = np.arange(len(cfgs))
+    mean_aoi = [float(Decimal(metrics[n]["app"]["aoi"]["meanAoI"]) * 1000) for n in cfgs]
+    util_a = [float(metrics[n]["wire"]["phys"]["FlexRayWorkloadShowcase.node[2].flexray.phyA"]["utilizationPercent"]) for n in cfgs]
+    util_b = [float(metrics[n]["wire"]["phys"][phy_b]["utilizationPercent"]) for n in cfgs]
+
+    axes[0].bar(x, mean_aoi, color=BLUE, width=0.55)
+    axes[0].set(xticks=x, xticklabels=cfgs, ylabel="Mean AoI (ms)", title="Application Age of Information across workload configurations")
+    axes[0].tick_params(axis="x", labelrotation=22)
+    axes[0].grid(axis="y", color="0.9")
+
+    w = 0.36
+    axes[1].bar(x - w / 2, util_a, width=w, color=BLUE, label="ECU 2 phyA inbound (%)")
+    axes[1].bar(x + w / 2, util_b, width=w, color=GREEN, label="ECU 2 phyB inbound (%)")
+    axes[1].set(xticks=x, xticklabels=cfgs, ylabel="Wire utilization (%)", title="Directed inbound wire utilization at ECU 2")
+    axes[1].tick_params(axis="x", labelrotation=22)
+    axes[1].legend(frameon=False)
+    axes[1].grid(axis="y", color="0.9")
     return figure
 
 
@@ -462,6 +611,9 @@ def main():
         if study == "dependability":
             runs = _load_study_runs_raw(study, directory)
             figure = plot_dependability(runs, directory)
+        elif study == "workloads":
+            runs = _load_study_runs_raw(study, directory)
+            figure = plot_workloads(runs, directory)
         else:
             runs = load_runs(study, directory)
             figure = plot[study](runs)

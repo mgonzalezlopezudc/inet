@@ -50,6 +50,7 @@ simple FlexRayController extends SimpleModule
         @statistic[rateCorrection](record=vector?);
         @statistic[rateCorrectionStatus](record=vector?);
         @statistic[syncMeasured](record=vector?);
+        @statistic[staticSlotStarted](record=vector?);
     gates:
         input hostIn;
         output hostOut;

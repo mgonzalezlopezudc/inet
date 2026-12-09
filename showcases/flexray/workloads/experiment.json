@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "calibration": {
+    "referenceCycleK": 20,
+    "cycleKStart": "0.100138",
+    "slot3AssemblyTime": "0.100208",
+    "runAtNode0": "0.000003",
+    "phaseBefore": "0.000204",
+    "phaseAfter": "0.000207"
+  },
+  "configs": {
+    "PhaseBefore": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "PhaseAfter": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "EarlierSlotEmpty": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "EarlierSlotOccupied": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "FastContinuous": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "FastSingleShot": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "SparseContinuous": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.010" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "SparseSingleShot": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.010" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "AOnly": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "RedundantAB": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "AOnlyFault": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "faultWindows": [
+        { "name": "channelAFault", "faultTime": "0.100130", "restoreTime": "0.120130" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    },
+    "RedundantABFault": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100138",
+      "Tg": "0.150138",
+      "T1": "0.150138",
+      "streams": [
+        { "streamId": 1, "source": "FlexRayWorkloadShowcase.node[0].host", "destinations": ["FlexRayWorkloadShowcase.node[2].host"], "deadline": "0.005" }
+      ],
+      "faultWindows": [
+        { "name": "channelAFault", "faultTime": "0.100130", "restoreTime": "0.120130" }
+      ],
+      "bufferSources": ["FlexRayWorkloadShowcase.node[0].flexray.controller"],
+      "wireSources": ["FlexRayWorkloadShowcase.node[2].flexray.phyA", "FlexRayWorkloadShowcase.node[2].flexray.phyB"]
+    }
+  }
+}
