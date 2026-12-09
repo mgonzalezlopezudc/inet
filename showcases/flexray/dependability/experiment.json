@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "calibration": {
+    "referenceCycleK": 20,
+    "cycleKStart": "0.100138",
+    "normalActiveTimes": {
+      "FlexRayDependabilityShowcase.node[0].flexray.controller": "0.030138",
+      "FlexRayDependabilityShowcase.node[1].flexray.controller": "0.035138",
+      "FlexRayDependabilityShowcase.node[2].flexray.controller": "0.040138"
+    }
+  },
+  "configs": {
+    "Reference": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": []
+    },
+    "ChannelAFault": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": [
+        { "name": "channelAFault", "faultTime": "0.100130", "restoreTime": "0.120130" }
+      ]
+    },
+    "RecoverableTargetIsolation": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": [
+        { "name": "recoverableIsolation", "faultTime": "0.100130", "restoreTime": "0.120130" }
+      ]
+    },
+    "FatalTargetIsolation": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": [
+        { "name": "fatalIsolation", "faultTime": "0.100130", "restoreTime": "0.150130" }
+      ]
+    },
+    "CorruptedRedundantCopy": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": [
+        { "name": "corruptCopyA", "faultTime": "0.100205", "restoreTime": null }
+      ]
+    },
+    "StarBranchIsolation": {
+      "runNumber": 0,
+      "seedSet": 0,
+      "T0": "0.100",
+      "Tg": "0.235",
+      "T1": "0.240",
+      "streams": [
+        {
+          "streamId": 1,
+          "source": "FlexRayDependabilityShowcase.node[0].host",
+          "destinations": ["FlexRayDependabilityShowcase.node[2].host"],
+          "deadline": "0.005"
+        }
+      ],
+      "faultWindows": [
+        { "name": "starBIsolation", "faultTime": "0.100130", "restoreTime": "0.120130" }
+      ]
+    }
+  }
+}

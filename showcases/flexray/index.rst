@@ -13,6 +13,7 @@ topology, oscillator drift, and bus traffic.
    startup/doc/index
    synchronization/doc/index
    scheduling/doc/index
+   dependability/doc/index
 
 Running the showcases
 ---------------------

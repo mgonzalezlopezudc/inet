@@ -18,12 +18,17 @@ from matplotlib.lines import Line2D
 
 
 SHOWCASE = Path(__file__).resolve().parent
+sys_imported = False
 CONFIGURATIONS = {
     "wakeup": ("PassiveWakeup", "StarWakeup", "SequentialWakeup"),
     "startup": ("ClusterStartup", "LateIntegration", "SingleColdstarter"),
     "synchronization": ("OscillatorDrift", "NominalClocks"),
     "synchronization-steps": ("NominalReference", "FrequencyStep", "TemporaryFrequencyStep"),
     "scheduling": ("EarlierSlotEmpty", "EarlierSlotOccupied"),
+    "dependability": (
+        "Reference", "ChannelAFault", "RecoverableTargetIsolation",
+        "FatalTargetIsolation", "CorruptedRedundantCopy", "StarBranchIsolation",
+    ),
 }
 STUDY_DIRECTORIES = {
     "synchronization-steps": "synchronization",
@@ -32,7 +37,7 @@ SIGNALS = (
     "controllerState", "cycleStarted", "frameTransmissionStarted", "receivedOnA",
     "receivedOnB", "remoteWakeupChannel", "runIssued", "wakeupCompletedChannel",
     "offsetCorrection", "offsetCorrectionStatus", "rateCorrection", "rateCorrectionStatus",
-    "driftRateChanged",
+    "driftRateChanged", "syncMeasured", "branchStateChanged", "linkStateChanged", "frameCorrupted",
 )
 GREEN, BLUE, ORANGE = "#007f75", "#2263a4", "#b44b20"
 CHANNEL_COLORS = {"A": BLUE, "B": GREEN}
@@ -62,6 +67,138 @@ def load_runs(study, directory):
             for row in group.itertuples()
         }
     return runs
+
+
+def _load_study_runs_raw(study, directory):
+    """Load vector runs for any standalone FlexRay showcase without stripping network prefix by exact name."""
+    configurations = CONFIGURATIONS[study]
+    paths = [directory / f"{name}-#0.vec" for name in configurations]
+    missing = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise ValueError(f"Missing vector files: {', '.join(missing)}")
+    results.set_inputs([str(path) for path in paths])
+    expression = " OR ".join(f'name =~ "{signal}:vector"' for signal in SIGNALS)
+    vectors = results.get_vectors(expression, include_runattrs=True)
+    if set(vectors.configname) != set(configurations) or set(vectors.runnumber) != {"0"} or set(vectors.seedset) != {"0"}:
+        raise ValueError(f"Expected one run 0 with seed 0 for each {study} configuration")
+    runs = {}
+    for configuration, group in vectors.groupby("configname"):
+        runs[configuration] = {
+            (row.module.split(".", 1)[1] if "." in row.module else row.module, row.name.removesuffix(":vector")):
+                (row.vectime, row.vecvalue)
+            for row in group.itertuples()
+        }
+    return runs
+
+
+def plot_dependability(runs, directory):
+    import csv
+    import json
+    import sys
+    if str(SHOWCASE) not in sys.path:
+        sys.path.insert(0, str(SHOWCASE))
+    from application_analysis import analyze_application_run, load_experiment_config
+
+    exp_path = SHOWCASE / "dependability" / "experiment.json"
+    cfgs = CONFIGURATIONS["dependability"]
+    summaries = {}
+    for name in cfgs:
+        exp_cfg = load_experiment_config(exp_path, name)
+        manifest_path = directory / f"{name}-manifest.json"
+        events_path = directory / f"{name}-application-events.tsv"
+        app = analyze_application_run(manifest_path, events_path, exp_cfg)
+        man = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        target_ctrl = "node[2].flexray.controller"
+        c_times, c_vals = runs[name][target_ctrl, "controllerState"]
+        ctrl_recovery = None
+        if exp_cfg.get("faultWindows") and exp_cfg["faultWindows"][0].get("restoreTime"):
+            fault_t = float(exp_cfg["faultWindows"][0]["faultTime"])
+            restore_t = float(exp_cfg["faultWindows"][0]["restoreTime"])
+            became_passive = any(v in (2, 3) and t >= fault_t for t, v in zip(c_times, c_vals))
+            if became_passive:
+                rec = [t for t, v in zip(c_times, c_vals) if t >= restore_t and v == 1]
+                ctrl_recovery = f"{(rec[0] - restore_t) * 1e3:.6f} ms" if rec else "not-recovered"
+
+        # Application recovery (first accepted after restore if a gap occurred during the fault window).
+        app_recovery = None
+        with events_path.open("r", encoding="utf-8", newline="") as f:
+            acc_times = [Decimal(row["time"]) for row in csv.DictReader(f, delimiter="\t")
+                         if row["source"].endswith("node[2].host") and row["event"] == "accepted"]
+        if exp_cfg.get("faultWindows") and exp_cfg["faultWindows"][0].get("restoreTime"):
+            ft = Decimal(exp_cfg["faultWindows"][0]["faultTime"])
+            rt = Decimal(exp_cfg["faultWindows"][0]["restoreTime"])
+            had_delivery_during_fault = any(ft <= t <= rt for t in acc_times)
+            if not had_delivery_during_fault:
+                after = [t for t in acc_times if t >= rt]
+                app_recovery = f"{(after[0] - rt) * Decimal(1000)} ms" if after else "not-recovered"
+
+        stream_metrics = app["streams"]["1:FlexRayDependabilityShowcase.node[2].host"]
+        summaries[name] = {
+            "app": stream_metrics,
+            "man": man,
+            "ctrlRecovery": ctrl_recovery,
+            "appRecovery": app_recovery,
+            "states": list(zip(c_times, c_vals)),
+        }
+
+        if name == "CorruptedRedundantCopy":
+            fc_t, fc_v = runs[name]["faultLinkA", "frameCorrupted"]
+            if list(fc_v) != [64]:
+                raise ValueError(f"Expected bitIndex=64 corruption in CorruptedRedundantCopy, got {fc_v}")
+            rej = man["frameRejections"].get("FlexRayDependabilityShowcase.node[2].flexray.controller", {})
+            if rej.get("frame CRC") != 1:
+                raise ValueError(f"Expected 1 frame CRC rejection in CorruptedRedundantCopy, got {rej}")
+            # Find corrupted sequence at 100ms (A absent, B received+accepted)
+            with events_path.open("r", encoding="utf-8", newline="") as f:
+                rows_100 = [r for r in csv.DictReader(f, delimiter="\t")
+                            if Decimal("0.100") <= Decimal(r["time"]) < Decimal("0.101") and r["source"].endswith("node[2].host")]
+            if any(r["channel"] == "A" for r in rows_100) or not any(
+                r["channel"] == "B" and r["event"] == "accepted" for r in rows_100
+            ):
+                raise ValueError(f"Expected B-only accepted for corrupted slot 3 copy, got {rows_100}")
+        elif name == "RecoverableTargetIsolation":
+            if not any(v == 2 for _, v in summaries[name]["states"]) or summaries[name]["states"][-1][1] != 1:
+                raise ValueError("RecoverableTargetIsolation must enter NORMAL_PASSIVE (2) and recover to NORMAL_ACTIVE (1)")
+        elif name == "FatalTargetIsolation":
+            if not any(v == 3 for _, v in summaries[name]["states"]) or summaries[name]["states"][-1][1] != 3:
+                raise ValueError("FatalTargetIsolation must enter HALT (3) and stay HALT")
+        elif name == "StarBranchIsolation":
+            bt, bv = runs[name]["starB", "branchStateChanged"]
+            if len(bv) < 2:
+                raise ValueError("Expected branchStateChanged transitions on starB in StarBranchIsolation")
+
+        print(
+            f"{name}: ratio={stream_metrics['deliveryRatio']}, missed={stream_metrics['deadline']['missedCount']}, "
+            f"meanAoI={Decimal(stream_metrics['aoi']['meanAoI'])*1000:.3f} ms, "
+            f"ctrlRecovery={ctrl_recovery}, appRecovery={app_recovery}"
+        )
+
+    figure, axes = plt.subplots(2, 1, figsize=(8.5, 5.5), layout="constrained")
+    names = list(cfgs)
+    mean_aois = [float(Decimal(summaries[n]["app"]["aoi"]["meanAoI"]) * 1000) for n in names]
+    max_aois = [float(Decimal(summaries[n]["app"]["aoi"]["maxObservedAge"]) * 1000) for n in names]
+    x = np.arange(len(names))
+    w = 0.36
+    axes[0].bar(x - w / 2, mean_aois, width=w, color=BLUE, label="Mean AoI (ms)")
+    axes[0].bar(x + w / 2, max_aois, width=w, color=ORANGE, label="Max observed age (ms)")
+    axes[0].set(xticks=x, xticklabels=names, ylabel="Age (ms)", title="Dependability AoI impact across fault scenarios")
+    axes[0].tick_params(axis="x", labelrotation=15)
+    axes[0].legend(frameon=False)
+    axes[0].grid(axis="y", color="0.9")
+
+    for name, color in (("Reference", BLUE), ("RecoverableTargetIsolation", GREEN), ("FatalTargetIsolation", ORANGE)):
+        c_times, c_vals = runs[name]["node[2].flexray.controller", "controllerState"]
+        mask = c_times >= 0.04
+        t_ms = np.append(c_times[mask] * 1e3, 240.0)
+        vals = np.append(c_vals[mask], c_vals[mask][-1])
+        axes[1].step(t_ms, vals, where="post", color=color, label=name, linewidth=2)
+    axes[1].set(yticks=(1, 2, 3), yticklabels=("NORMAL_ACTIVE", "NORMAL_PASSIVE", "HALT"),
+                xlabel="Simulation time (ms)", xlim=(40, 240), ylim=(0.6, 3.4),
+                title="Target ECU 2 controller lifecycle state")
+    axes[1].legend(frameon=False, loc="upper left")
+    axes[1].grid(color="0.9")
+    return figure
 
 
 def timestamps(run, module, signal, value=None):
@@ -322,8 +459,12 @@ def main():
                 directory = options.results
         else:
             directory = SHOWCASE / study_dir / "results"
-        runs = load_runs(study, directory)
-        figure = plot[study](runs)
+        if study == "dependability":
+            runs = _load_study_runs_raw(study, directory)
+            figure = plot_dependability(runs, directory)
+        else:
+            runs = load_runs(study, directory)
+            figure = plot[study](runs)
         figure.savefig(options.output / f"{study}.png", dpi=150)
         plt.close(figure)
 
