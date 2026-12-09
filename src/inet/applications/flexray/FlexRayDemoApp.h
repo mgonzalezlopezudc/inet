@@ -33,6 +33,11 @@ class INET_API FlexRayDemoApp : public ApplicationBase
         IDENTIFIED
     };
 
+    enum class ReceptionPolicy {
+        INDEPENDENT,
+        LATEST_VALUE
+    };
+
     struct ConfiguredStream {
         uint32_t id = 0;
         int slotId = 0;
@@ -57,17 +62,20 @@ class INET_API FlexRayDemoApp : public ApplicationBase
         std::string channels;
         PayloadFormat payloadFormat = PayloadFormat::IDENTIFIED;
         int payloadBytes = 0;
+        ReceptionPolicy receptionPolicy = ReceptionPolicy::INDEPENDENT;
     };
 
     struct ReceptionMapping {
         uint32_t streamId = 0;
         int payloadBytes = 0;
+        ReceptionPolicy receptionPolicy = ReceptionPolicy::INDEPENDENT;
     };
 
     ModuleRefByPar<FlexRayClusterConfiguration> configuration;
     std::deque<ConfiguredStream> streams;
     std::vector<ReceptionConfig> receptionConfigs;
     std::map<std::pair<int, int>, ReceptionMapping> receptionMap;
+    std::map<uint32_t, std::optional<uint32_t>> highestSequenceByStream;
     int staticSlots = 0;
     cMessage *bootTimer = nullptr;
     cMessage *runTimer = nullptr;

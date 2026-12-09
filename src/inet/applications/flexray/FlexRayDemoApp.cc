@@ -242,7 +242,12 @@ void FlexRayDemoApp::parseReceptionConfiguration()
         throw cRuntimeError("FlexRayDemoApp reception root element must be <reception>");
     if (root->getFirstChild() == nullptr)
         return;
-    std::map<uint32_t, std::pair<PayloadFormat, int>> streamSpecs;
+    struct ReceptionSpec {
+        PayloadFormat format;
+        int bytes;
+        ReceptionPolicy policy;
+    };
+    std::map<uint32_t, ReceptionSpec> streamSpecs;
     for (auto *child = root->getFirstChild(); child != nullptr; child = child->getNextSibling()) {
         if (strcmp(child->getTagName(), "stream") != 0)
             throw cRuntimeError("Unexpected element <%s> inside <reception> in %s",
@@ -250,7 +255,8 @@ void FlexRayDemoApp::parseReceptionConfiguration()
         if (child->getFirstChild() != nullptr)
             throw cRuntimeError("Unexpected child element inside <reception><stream> in %s", child->getSourceLocation());
         for (const auto& [attr, val] : child->getAttributes()) {
-            if (attr != "id" && attr != "slotId" && attr != "channels" && attr != "payloadFormat" && attr != "payloadBytes")
+            if (attr != "id" && attr != "slotId" && attr != "channels" && attr != "payloadFormat" &&
+                    attr != "payloadBytes" && attr != "receptionPolicy")
                 throw cRuntimeError("Unknown attribute '%s' in <reception><stream> in %s",
                         attr.c_str(), child->getSourceLocation());
         }
@@ -274,8 +280,17 @@ void FlexRayDemoApp::parseReceptionConfiguration()
         if (rc.payloadBytes < 8 || rc.payloadBytes % 2 != 0)
             throw cRuntimeError("FlexRay reception stream %u payloadBytes must be even and >= 8 in %s",
                     rc.id, child->getSourceLocation());
-        auto [it, inserted] = streamSpecs.try_emplace(rc.id, rc.payloadFormat, rc.payloadBytes);
-        if (!inserted && (it->second.first != rc.payloadFormat || it->second.second != rc.payloadBytes))
+        const char *policyAttr = child->getAttribute("receptionPolicy");
+        if (policyAttr == nullptr || strcmp(policyAttr, "independent") == 0)
+            rc.receptionPolicy = ReceptionPolicy::INDEPENDENT;
+        else if (strcmp(policyAttr, "latestValue") == 0)
+            rc.receptionPolicy = ReceptionPolicy::LATEST_VALUE;
+        else
+            throw cRuntimeError("Invalid FlexRay reception stream %u receptionPolicy '%s' in %s",
+                    rc.id, policyAttr, child->getSourceLocation());
+        auto [it, inserted] = streamSpecs.try_emplace(rc.id, ReceptionSpec{rc.payloadFormat, rc.payloadBytes, rc.receptionPolicy});
+        if (!inserted && (it->second.format != rc.payloadFormat || it->second.bytes != rc.payloadBytes ||
+                it->second.policy != rc.receptionPolicy))
             throw cRuntimeError("Inconsistent FlexRay reception specification for stream id %u in %s",
                     rc.id, child->getSourceLocation());
         receptionConfigs.push_back(std::move(rc));
@@ -309,7 +324,8 @@ void FlexRayDemoApp::validateReceptionConfiguration()
             if (!node.channels[ch])
                 throw cRuntimeError("FlexRay reception stream %u references unattached channel %c on node '%s'",
                         rc.id, c, par("nodeName").stringValue());
-            if (!receptionMap.emplace(std::make_pair(rc.slotId, ch), ReceptionMapping{rc.id, rc.payloadBytes}).second)
+            if (!receptionMap.emplace(std::make_pair(rc.slotId, ch),
+                    ReceptionMapping{rc.id, rc.payloadBytes, rc.receptionPolicy}).second)
                 throw cRuntimeError("Duplicate FlexRay reception mapping for slot %d channel %c", rc.slotId, c);
         }
     }
@@ -421,7 +437,26 @@ void FlexRayDemoApp::handleReceivedPayload(Packet& packet, const FlexRayInd& ind
     receivedEvent.channel = channel;
     receivedEvent.usefulBytes = usefulBytes;
     emit(applicationEventSignal, &receivedEvent);
-    onIdentifiedAccepted(header->streamId, header->sequence, channel, usefulBytes);
+    if (it->second.receptionPolicy == ReceptionPolicy::INDEPENDENT) {
+        onIdentifiedAccepted(header->streamId, header->sequence, channel, usefulBytes);
+        return;
+    }
+    auto& highest = highestSequenceByStream[header->streamId];
+    if (!highest || header->sequence > *highest) {
+        highest = header->sequence;
+        onIdentifiedAccepted(header->streamId, header->sequence, channel, usefulBytes);
+    }
+    else {
+        FlexRayApplicationEvent suppressed;
+        suppressed.kind = header->sequence == *highest ?
+            FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED :
+            FlexRayApplicationEvent::Kind::OBSOLETE_SUPPRESSED;
+        suppressed.streamId = header->streamId;
+        suppressed.sequence = header->sequence;
+        suppressed.channel = channel;
+        suppressed.usefulBytes = usefulBytes;
+        emit(applicationEventSignal, &suppressed);
+    }
 }
 
 void FlexRayDemoApp::onIdentifiedAccepted(uint32_t streamId, uint32_t sequence, int channel, int usefulBytes)

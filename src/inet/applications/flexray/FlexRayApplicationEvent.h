@@ -20,7 +20,9 @@ class INET_API FlexRayApplicationEvent : public cObject
         GENERATED,
         RECEIVED,
         ACCEPTED,
-        REJECTED
+        REJECTED,
+        EQUAL_SEQUENCE_SUPPRESSED,
+        OBSOLETE_SUPPRESSED
     };
 
     Kind kind = Kind::GENERATED;

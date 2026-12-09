@@ -25,6 +25,8 @@ const char *appEventKindName(FlexRayApplicationEvent::Kind kind)
         case FlexRayApplicationEvent::Kind::RECEIVED: return "received";
         case FlexRayApplicationEvent::Kind::ACCEPTED: return "accepted";
         case FlexRayApplicationEvent::Kind::REJECTED: return "rejected";
+        case FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED: return "equalSequenceSuppressed";
+        case FlexRayApplicationEvent::Kind::OBSOLETE_SUPPRESSED: return "obsoleteSuppressed";
     }
     return "unknown";
 }
