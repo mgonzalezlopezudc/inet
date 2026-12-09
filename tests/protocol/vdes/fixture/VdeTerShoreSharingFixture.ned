@@ -1,19 +1,25 @@
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.mobility.static.StationaryMobility;
 import inet.node.vdes.VdesBaseStation;
 import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesRadio;
 import inet.physicallayer.wireless.vdes.VdesRadioMedium;
 
 simple VdeTerShoreSharingProbe
 {
     parameters:
         bool expire;
+        int handoffCase;
         @class(::inet::vdes::test::VdeTerShoreSharingProbe);
+    gates:
+        output scriptedOut;
 }
 
 network VdeTerShoreSharingFixture
 {
     parameters:
         bool expire = default(false);
+        int handoffCase = default(0);
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
             sceneLatitude = 52deg;
@@ -51,5 +57,23 @@ network VdeTerShoreSharingFixture
         }
         probe: VdeTerShoreSharingProbe {
             expire = parent.expire;
+            handoffCase = parent.handoffCase;
         }
+        scriptedMobility: StationaryMobility if handoffCase != 0 {
+            subjectModule = "";
+            initFromDisplayString = false;
+            initialX = 400m;
+            initialY = 0m;
+            initialZ = 0m;
+        }
+        scriptedRadio: VdesRadio if handoffCase != 0 {
+            initialRadioMode = "transmitter";
+            antenna.mobilityModule = "^.^.scriptedMobility";
+            receiver.analogModel.defaultCenterFrequency = 157.2375MHz;
+            receiver.analogModel.defaultBandwidth = 100kHz;
+            receiver.energyDetection = -109dBm;
+            receiver.analogModel.defaultSensitivity = -109dBm;
+        }
+    connections allowunconnected:
+        probe.scriptedOut --> scriptedRadio.upperLayerIn if handoffCase != 0;
 }

@@ -11,4 +11,6 @@ flowchart LR
 
 Both fixtures send actual grants from two shore stations. The western station uses ASC positions 9–11 and data lanes 1–2. The eastern station uses ASC positions 12–14 and data lanes 3–5. Their BBSC transmissions start at distinct frames. Ships enter from opposite directions and use their entry shore's assigned resources in the overlap.
 
-`M20922VdeTerOverlappingTbb` also expires the western bulletin, verifies the absence of vessel RF during suspension, and delivers a short message to the eastern shore after departure. The same-shore predecessor and foreign MAC settings variants remain unverified here.
+`M20922VdeTerOverlappingTbb` also expires the western bulletin, verifies the absence of vessel RF during suspension, and delivers a short message to the eastern shore after departure.
+
+A separate case advertises a lower-priority western predecessor over the air. When the original bulletin expires, the vessel selects that predecessor and transmits a short-data frame on RAC while still inside the overlap. This case observes the vessel's access and unacknowledged-send completion. After departure, paired cases send a zero-quota MAC override during ASC. The former shore's override leaves the new short-data exchange intact. The same override from the selected shore causes the request to expire without vessel RF.

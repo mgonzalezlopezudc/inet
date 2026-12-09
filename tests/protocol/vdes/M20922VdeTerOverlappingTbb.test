@@ -1,5 +1,5 @@
 %description:
-Verify shore selection and disjoint actual terrestrial allocations in an overlapping service area.
+Verify disjoint allocations, same-shore predecessor selection and rejection of the former shore's MAC override.
 
 %includes:
 #include "VdeTerShoreSharingTestSupport.h"
@@ -16,6 +16,8 @@ sim-time-limit = 109s
 cmdenv-event-banners = false
 seed-set = 0
 *.expire = true
+*.handoffCase = ${case=0,1,2,3}
+*.vessel[*].terMac.reuseFreeDataForRac = false
 *.vessel[0].mobility.trajectory = xml("<trajectory><sample time='0' x='-600' y='0' z='0'/><sample time='20' x='0' y='0' z='0'/><sample time='80' x='0' y='0' z='0'/><sample time='90' x='600' y='0' z='0'/></trajectory>")
 *.vessel[1].mobility.trajectory = xml("<trajectory><sample time='0' x='600' y='50' z='0'/><sample time='20' x='0' y='50' z='0'/><sample time='80' x='0' y='50' z='0'/><sample time='90' x='-600' y='50' z='0'/></trajectory>")
 **.mobility.initFromDisplayString = false
