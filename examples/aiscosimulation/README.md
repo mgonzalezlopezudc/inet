@@ -32,7 +32,7 @@ and grid heading. `READY` acknowledges the initial state. `STEP` and
 reports. A `REPORT` carries receiver identity, delivery and arrival ticks,
 physical frequency and logical AIS bits. A `MOTION` response contains one
 `MOVE` per controlled identity. `FINISHED` acknowledges the final tick.
-The [implementation plan](../../plan/pending/ais-external-research-interfaces.md#c14--add-bounded-fixed-step-maritime-controller-exchange)
+The [implementation plan](../../plan/done/ais-external-research-interfaces.md#c14--add-bounded-fixed-step-maritime-controller-exchange)
 defines field limits and numeric grammar.
 
 Recording and replay use the `ClosedLoopOperational` fixture. Replay checks the

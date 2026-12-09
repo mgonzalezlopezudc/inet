@@ -1,6 +1,6 @@
 # AIS research interfaces in INET
 
-This companion explains the workflows implemented from revision 13 of the [implementation plan](ais-external-research-interfaces.md). The plan records verification results and remaining acceptance checks.
+This companion explains the workflows implemented from revision 13 of the [implementation plan](ais-external-research-interfaces.md). The plan records verification results and completion on `origin/inet-maritime`.
 
 ## The research workflow
 

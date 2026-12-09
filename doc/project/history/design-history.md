@@ -32,6 +32,10 @@ The rules predate this folder. They were written into `architectural-requirement
 
 The 2026-08-31 restructure found that this seal does not satisfy [SR-AUDIT-FIRST](../rule/sealing.md#sr-audit-first): it was recorded over two `AV-ORG` clusters that are still `Open (decide)` rather than sanctioned. The finding is recorded in [audit/seal-list.md](../audit/seal-list.md) rather than quietly repaired, because the registry is where a reader checks.
 
+## Maritime research models on the fork
+
+- 2026-12-09 — The [AIS external research interfaces](../../../plan/done/ais-external-research-interfaces.md) and [JANUS acoustic communication](../../../plan/done/janus.md) plans closed on `origin/inet-maritime`. AIS gained reproducible external data and controller workflows. JANUS added reusable underwater propagation and baseline packet exchange.
+
 ## Adding a step
 
 One section per subject, in the order of the chain that [README.md](../README.md) draws. Each entry is a date, a link to the plan in `plan/done/`, and one paragraph on what changed and why. Facts the implementation discovered belong here too — they are the most useful part, because they are what a later reader cannot reconstruct from the documents themselves.

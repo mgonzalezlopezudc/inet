@@ -1,6 +1,6 @@
 # JANUS abstract PHY and channel access checks
 
-The [JANUS plan](../../../plan/pending/janus.md) specifies the PHY (C4), channel observation (C5), ordinary access (C6), emergency request (C8) and announced occupancy (C9). [JanusIdleAccess.test](JanusIdleAccess.test) drives the production radio, medium, MAC and queue through 40 scenarios in a single fixture. The pinned base lacked these JANUS paths.
+The [JANUS plan](../../../plan/done/janus.md) specifies the PHY (C4), channel observation (C5), ordinary access (C6), emergency request (C8) and announced occupancy (C9). [JanusIdleAccess.test](JanusIdleAccess.test) drives the production radio, medium, MAC and queue through 40 scenarios in a single fixture. The pinned base lacked these JANUS paths.
 
 | Run | Stimulus | Production evidence |
 | --- | --- | --- |

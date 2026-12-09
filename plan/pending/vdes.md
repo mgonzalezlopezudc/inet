@@ -749,3 +749,9 @@ Revisions 22–41 define ASM reservation, reassembly, ACK identity and airtime a
 Implementation approval covers the selected revision 41 research profile. Record and review material design revisions before implementing dependent stages. Baseline approval remains separate.
 
 The [implementation evidence](../../doc/project/evidence/model/vdes/r3-verification.md) records the realized workloads, build and protocol results, and remaining fixture variants. The local series includes the R1, R2 and R3 code and examples. The verification record keeps open coverage explicit for release review.
+
+The completion target is the validated `origin/inet-maritime` branch. The
+[satellite session evidence](../../tests/protocol/vdes/vde-sat-sessions.md)
+records the broadcast expiry and Session ID reuse check. Keep this plan
+pending while the [AIS and ASM coexistence](../../tests/protocol/vdes/ais-asm-coexistence.md)
+and [MITDMA](../../tests/protocol/vdes/asm-mitdma.md) verification gaps remain open.

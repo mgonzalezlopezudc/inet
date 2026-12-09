@@ -1,8 +1,10 @@
 # Implement JANUS and reusable underwater acoustic communication in INET
 
-> **Kind:** procedure · **Status:** draft · **Seal:** none · **Owns:** — · **Stands on:** [planning.md](../../doc/project/rule/planning.md), [add-a-protocol.md](../../doc/project/guide/add-a-protocol.md), [derive-tests-from-a-standard.md](../../doc/project/guide/derive-tests-from-a-standard.md)
+> **Kind:** procedure · **Status:** snapshot 2026-12-09 · **Seal:** none · **Owns:** — · **Stands on:** [planning.md](../../doc/project/rule/planning.md), [add-a-protocol.md](../../doc/project/guide/add-a-protocol.md), [derive-tests-from-a-standard.md](../../doc/project/guide/derive-tests-from-a-standard.md)
 
 **Revision 8 — reviewed design and verification plan.** The active `inet-janus` checkout and local `inet-ais` start from `798bac698bd269529a739211c46895a9f713c741` in `mgonzalezlopezudc/inet`. This is the pinned base for the topic. The plan was reviewed with a local `AGENTS.md` change. Implementation approval was given in the conversation on 2026-12-07 by the instruction “proceed” following the revision 8 review. The [verification record](../../doc/project/evidence/model/janus/results.md) identifies which planned checks ran.
+
+**Fork closeout.** The planned JANUS scope was verified on `origin/inet-maritime`. The [verification record](../../doc/project/evidence/model/janus/results.md#origin-only-maritime-validation) identifies the published protocol and statistical heads.
 
 ## 1. Scope and compatibility
 
@@ -443,7 +445,7 @@ opp_run_unit_tests -m debug -f 'Janus(BaselineFormat|Intervals)_1\.test$'
 opp_run_protocol_tests -m debug -w '^tests/protocol/janus$'
 ```
 
-Record exact working directory, build/test commands, library mode/freshness, config, run/seed, filters, nonzero selection, exit status, artifact paths, observed results and coverage limits per TR-FOCUSED-EVIDENCE. Run the applicable JANUS suite after behavior changes, directly related existing AIS/wireless/queueing tests selected from actual changes, feature isolation and docs checks. Before push, run the project gates using the pinned base for development and actual PR target for PR gates. Obtain explicit approval before replacing existing recorded expectations. Keep relevant baseline changes with the responsible commits. Use `Plan: plan/pending/janus.md` above the applicable `Change:` trailer. Every commit builds and passes applicable tests. Explain commits above 400 changed source lines per PR-SPLIT-SIZE. Update the plan under PLR-REVISION if findings change the approved scope or design. Move it to done at landing.
+Record exact working directory, build/test commands, library mode/freshness, config, run/seed, filters, nonzero selection, exit status, artifact paths, observed results and coverage limits per TR-FOCUSED-EVIDENCE. Run the applicable JANUS suite after behavior changes, directly related existing AIS/wireless/queueing tests selected from actual changes, feature isolation and docs checks. Before push, run the project gates using the pinned base for development and actual PR target for PR gates. Obtain explicit approval before replacing existing recorded expectations. Keep relevant baseline changes with the responsible commits. Use `Plan: plan/pending/janus.md` above the applicable `Change:` trailer. Every commit builds and passes applicable tests. Explain commits above 400 changed source lines per PR-SPLIT-SIZE. Update the plan under PLR-REVISION if findings change the approved scope or design. For this series, move the plan to done after verification on `origin/inet-maritime`.
 
 | Acceptance | Evidence |
 |---|---|

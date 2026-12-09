@@ -1,6 +1,6 @@
 # JANUS baseline format and packet inspection
 
-Plan and commit: [JANUS plan C3](../../../plan/pending/janus.md#c3--baseline-packet-format-and-inspection). Tests: [JanusBaselineFormat.test](JanusBaselineFormat.test), [format unit test](../../unit/JanusBaselineFormat_1.test), and [interval test](../../unit/JanusIntervals_1.test).
+Plan and commit: [JANUS plan C3](../../../plan/done/janus.md#c3--baseline-packet-format-and-inspection). Tests: [JanusBaselineFormat.test](JanusBaselineFormat.test), [format unit test](../../unit/JanusBaselineFormat_1.test), and [interval test](../../unit/JanusIntervals_1.test).
 
 ANEP-87 Table I allocates 64 bits and §2.1.2 defines the CRC covering the first 56. This commit adds the logical packet representation. The protocol case gives the registered serializer and dissector an eight-byte vector independent of the model, checks the parsed fields and schedule flag, and verifies that the standard packet filter and printer can inspect it. The unit test covers a corrupt CRC and the field-width boundary.
 
