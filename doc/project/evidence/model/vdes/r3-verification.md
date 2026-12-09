@@ -81,6 +81,8 @@ The enabled suites used `opp_run_protocol_tests --load . -p inet --no-build -w '
 
 The source seal and commit gates passed. Scoped VDES documentation links resolved. The repository-wide documentation check reports missing standards files in other areas of the checkout. The namespace and file-stem candidates are recorded as open in the [naming ledger](../../../audit/naming-exceptions.md). The historical NED parameter scan flags the C2 read of `vdesEquipment`. C2 tests `hasPar` before that read, and C4 introduces the optional node parameter.
 
+The origin-only review repeated the parameter audit over the published series ending at `5ea50fb955`. The finding is on the C2 commit `a2435ae6c`, where the declaration is still absent. The published head declares `vdesEquipment` on `VdesVessel`. This remains a historical audit finding in the published series.
+
 Individual protocol fixtures and unverified variants are tracked in the [assigned satellite sessions evidence](../../../../../tests/protocol/vdes/vde-sat-sessions.md), [shore coordination evidence](../../../../../tests/protocol/vdes/vde-ter-shore-coordination.md) and [shared resource evidence](../../../../../tests/protocol/vdes/vdes-sharing.md).
 
 Earlier open cases are documented with the [AIS and ASM integration evidence](../../../../../tests/protocol/vdes/ais-asm-coexistence.md), [ASM scheduling and delivery evidence](../../../../../tests/protocol/vdes/asm-mitdma.md) and [terrestrial access and session evidence](../../../../../tests/protocol/vdes/vde-ter-rac.md).
