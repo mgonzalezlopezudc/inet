@@ -4,6 +4,7 @@
 
 package inet.tests.flexray;
 
+import inet.common.scenario.ScenarioManager;
 import inet.linklayer.flexray.FlexRayClusterConfiguration;
 import inet.node.flexray.FlexRayNode;
 import inet.physicallayer.wired.common.WireJunction;
@@ -15,10 +16,12 @@ network FlexRayPassiveTestNetwork
     parameters:
         int numNodes = default(2);
         bool dualChannel = default(false);
+        bool hasScenarioManager = default(false);
         double delayA @unit(s) = default(125ns);
         double delayB @unit(s) = default(250ns);
     submodules:
         configuration: FlexRayClusterConfiguration;
+        scenarioManager: ScenarioManager if hasScenarioManager;
         node[numNodes]: FlexRayNode {
             configurationModule = "^.configuration";
             hasChannelB = default(parent.dualChannel);
