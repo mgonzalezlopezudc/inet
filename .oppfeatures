@@ -1,5 +1,18 @@
 <features cppSourceRoots = "src" definesFile = "src/inet/features.h">
     <feature
+        id = "Acoustic"
+        name = "Underwater acoustic propagation"
+        description = "Acoustic propagation and transmission loss models for underwater links."
+        initiallyEnabled = "true"
+        requires = "PhysicalLayerWirelessCommon"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acoustic"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_ACOUSTIC"
+        linkerFlags = ""
+        />
+    <feature
         id = "AckingMac"
         name = "Acking MAC"
         description = "Hypothetical wireless MAC protocol that provides ACK frames."
@@ -12,6 +25,45 @@
                       "
         extraSourceFolders = ""
         compileFlags = "-DINET_WITH_ACKINGMAC"
+        linkerFlags = ""
+        />
+    <feature
+        id = "Janus"
+        name = "JANUS underwater communication"
+        description = "Baseline JANUS packets and underwater medium access."
+        initiallyEnabled = "true"
+        requires = "Acoustic GenericRadio Mobility Queueing"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.linklayer.janus inet.physicallayer.wireless.janus inet.applications.janus inet.node.janus"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_JANUS"
+        linkerFlags = ""
+        />
+    <feature
+        id = "JanusTests"
+        name = "JANUS tests"
+        description = "Baseline JANUS format and communication tests."
+        initiallyEnabled = "true"
+        requires = "Janus"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = ""
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "JanusExamples"
+        name = "JANUS communication examples"
+        description = "Point-to-point, contending and mobile underwater nodes."
+        initiallyEnabled = "true"
+        requires = "Janus VisualizationCanvas"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.examples.janus"
+        extraSourceFolders = ""
+        compileFlags = ""
         linkerFlags = ""
         />
     <feature
