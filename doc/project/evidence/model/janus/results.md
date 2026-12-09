@@ -107,3 +107,9 @@ Both protocol files also passed in release against the AIS integration tree. The
 ### Feature-off showcase discovery
 
 The original feature definition left two showcase smoke configurations discoverable with `JanusExamples` disabled, even though their network was excluded. Registering both directories under `JanusExamples` makes the disabled smoke preview select zero JANUS configurations. With the feature re-enabled, all five example and showcase smoke cases passed in release in the integration checkout. The A/B check used `opp_featuretool disable JanusExamples` and the example-and-showcase smoke selector above with `--dry-run` for the disabled cases. A temporary project definition first limited INI discovery to the two JANUS directories. Repeating the check with the normal project definition gave the same 2, 0 and 5 case counts, with all five enabled cases passing.
+
+### Origin-only maritime validation
+
+Both JANUS protocol files and all three run-0, 30 s example statistical comparisons passed locally in release on the rebased tree published at `5ea50fb955`. The hosted protocol run on `fe2669a6dc` passed all four debug splits. Hosted statistical splits 0 and 2 also passed on `5ea50fb955`, including `MobileNodes` and `Contention`. The full statistical run was still in progress at this checkpoint.
+
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)

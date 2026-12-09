@@ -95,3 +95,9 @@ statistical comparisons against their first references. Live application
 logs independently confirmed the configured payload deliveries and request
 outcomes, including the interrupted controlled upload and successful
 autonomous follow-up in the terrestrial coverage case.
+
+## Fork validation
+
+All four hosted debug protocol splits passed at `fe2669a6dc`. The terrestrial follow-up exercised all five RAC tier classifications, same-shore predecessor access, and rejection of the former shore's MAC override after handoff. Hosted statistical splits 0 and 2 passed on the rebased model at `5ea50fb955`. The full statistical run was still in progress at this checkpoint.
+
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [Statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)

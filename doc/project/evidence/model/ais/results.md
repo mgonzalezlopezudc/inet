@@ -608,3 +608,11 @@ Independent statistical comparisons passed for 42 configurations.
 `HighLoadResearch` ran for 2,401 s. With a 600 s warm-up and a one-second
 drain, the shore decoded 13,452 of 85,147 eligible reports, compared with
 11,476 of 17,263 in `LowLoadResearch`.
+
+## Fork validation
+
+The origin-only branch uses statistics pin `a63186aa06ff58336f3711769b27b4992a99d339`. The hosted protocol run on `fe2669a6dc` passed all four debug splits. The earlier hosted statistical run on `e8b7952664` passed the independent 2,401 s `HighLoadResearch` replay at run 0.
+
+On the rebased statistical head `5ea50fb955`, split 0 passed with 334 comparisons and five expected skips. The scoped comparison accepted 59 minimum-SNIR histogram values for `FleetCoverageMaritime` and 12 for `GmskCoverage`. Split 2 also passed with 334 comparisons and five expected skips, including the `SyntheticTraffic` mobility reference. The stored values are unchanged. The full statistical run was still in progress at this checkpoint.
+
+[Protocol run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48375641964) · [HighLoadResearch replay](https://github.com/mgonzalezlopezudc/inet/actions/runs/48351060257) · [Rebased statistical run](https://github.com/mgonzalezlopezudc/inet/actions/runs/48371323920)
