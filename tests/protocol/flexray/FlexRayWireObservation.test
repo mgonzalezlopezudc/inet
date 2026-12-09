@@ -1,0 +1,190 @@
+%description:
+Verify wireReceptionStarted and wireReceptionUpdated observations on a passive
+FlexRay receiver PHY in a FlexRay-only fixture (without FlexRayExamples):
+static slot 2 25.4us RX [49.125, 74.525)us + shortened [149.125, 159.125)us
+plus overlapping interval [152, 156)us yield 35.4us / 200us = 17.7% union occupancy.
+
+%includes:
+#include "FlexRayTestSupport.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
+#include <algorithm>
+#include <map>
+#include <vector>
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+class WireInjector : public cSimpleModule
+{
+  protected:
+    long shortenedTxId = -1;
+
+    void initialize() override
+    {
+        auto *ch = check_and_cast<cDatarateChannel *>(gate("port$o")->findTransmissionChannel());
+        ch->setMode(cDatarateChannel::MULTI);
+        scheduleAt(SimTime(149125, SIMTIME_NS), new cMessage("startShortened", 1));
+        scheduleAt(SimTime(152000, SIMTIME_NS), new cMessage("startOverlap", 2));
+        scheduleAt(SimTime(159125, SIMTIME_NS), new cMessage("shorten", 3));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (!msg->isSelfMessage()) {
+            delete msg;
+            return;
+        }
+        int kind = msg->getKind();
+        delete msg;
+        if (kind == 1) {
+            auto *sig = new FlexRayWireSignal("shortenedFrame");
+            sig->tssBits = 9;
+            sig->bits.assign(254, true);
+            sig->encodingDuration = SimTime(25400, SIMTIME_NS);
+            shortenedTxId = sig->getId();
+            send(sig, SendOptions().transmissionId(shortenedTxId).duration(SimTime(25400, SIMTIME_NS)), "port$o");
+        }
+        else if (kind == 2) {
+            auto *sig = new FlexRayWireSignal("overlapSymbol");
+            sig->tssBits = 0;
+            send(sig, SendOptions().transmissionId(sig->getId()).duration(SimTime(4000, SIMTIME_NS)), "port$o");
+        }
+        else if (kind == 3) {
+            auto *upd = new FlexRayWireSignal("shortenUpdate");
+            upd->tssBits = 9;
+            upd->bits.assign(254, true);
+            upd->encodingDuration = SimTime(25400, SIMTIME_NS);
+            send(upd, SendOptions().updateTx(shortenedTxId, SIMTIME_ZERO), "port$o");
+        }
+    }
+};
+
+Define_Module(WireInjector);
+
+Define_ProtocolTestProgram()
+{
+    struct Interval {
+        simtime_t start;
+        simtime_t end;
+        bool isFrame;
+    };
+
+    struct Listener : public cListener {
+        std::vector<Interval> intervals;
+        std::map<long, size_t> indexByTx;
+        simsignal_t startedSig;
+        simsignal_t updatedSig;
+        Listener(simsignal_t s, simsignal_t u)
+            : startedSig(s), updatedSig(u) {}
+        void receiveSignal(cComponent *, simsignal_t sig, cObject *obj, cObject *) override {
+            auto *wire = check_and_cast<const FlexRayWireSignal *>(obj);
+            if (sig == startedSig) {
+                indexByTx[wire->getTransmissionId()] = intervals.size();
+                intervals.push_back({simTime(), simTime() + wire->getDuration(), wire->isFrame()});
+            }
+            else if (sig == updatedSig) {
+                auto it = indexByTx.find(wire->getTransmissionId());
+                if (it == indexByTx.end())
+                    throw cRuntimeError("Unknown transmissionId in wireReceptionUpdated");
+                intervals[it->second].end = simTime() + wire->getRemainingDuration();
+            }
+        }
+    };
+
+    auto startedSig = cComponent::registerSignal("wireReceptionStarted");
+    auto updatedSig = cComponent::registerSignal("wireReceptionUpdated");
+    auto listener = std::make_shared<Listener>(startedSig, updatedSig);
+
+    return ProtocolTest("flexray_wire_observation")
+        .act(action().at(0).run<FlexRayPhy>("node[1].flexray.phyA", [listener, startedSig, updatedSig](FlexRayPhy& phy) {
+            phy.subscribe(startedSig, listener.get());
+            phy.subscribe(updatedSig, listener.get());
+        }))
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(10, SIMTIME_US), 2, 0, {1, 2}))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}); }))
+        .act(action().at(200e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [listener, startedSig, updatedSig](FlexRayPhy& phy) {
+                phy.unsubscribe(startedSig, listener.get());
+                phy.unsubscribe(updatedSig, listener.get());
+                simtime_t T0 = SIMTIME_ZERO;
+                simtime_t T1 = SimTime(200, SIMTIME_US);
+                std::vector<std::pair<simtime_t, simtime_t>> clipped;
+                for (const auto& iv : listener->intervals) {
+                    simtime_t s = std::max(iv.start, T0);
+                    simtime_t e = std::min(iv.end, T1);
+                    if (s < e)
+                        clipped.emplace_back(s, e);
+                }
+                if (clipped.size() != 3)
+                    throw cRuntimeError("Expected 3 received intervals, got %zu", clipped.size());
+                if (clipped[0].first != SimTime(49125, SIMTIME_NS) || clipped[0].second != SimTime(74525, SIMTIME_NS))
+                    throw cRuntimeError("Unexpected static slot 2 interval");
+                if (clipped[1].first != SimTime(149125, SIMTIME_NS) || clipped[1].second != SimTime(159125, SIMTIME_NS))
+                    throw cRuntimeError("Unexpected shortened frame interval");
+                if (clipped[2].first != SimTime(152000, SIMTIME_NS) || clipped[2].second != SimTime(156000, SIMTIME_NS))
+                    throw cRuntimeError("Unexpected overlap interval");
+
+                std::sort(clipped.begin(), clipped.end());
+                std::vector<std::pair<simtime_t, simtime_t>> merged;
+                for (const auto& iv : clipped) {
+                    if (merged.empty() || iv.first > merged.back().second)
+                        merged.push_back(iv);
+                    else if (iv.second > merged.back().second)
+                        merged.back().second = iv.second;
+                }
+                simtime_t occupied = SIMTIME_ZERO;
+                for (const auto& iv : merged)
+                    occupied += iv.second - iv.first;
+                if (occupied != SimTime(35400, SIMTIME_NS))
+                    throw cRuntimeError("Expected 35400ns occupied union (17.7%% of 200us), got %s", occupied.str().c_str());
+            }));
+}
+
+%activity:
+EV << "flexray_wire_observation compiled\n";
+
+%file: test.ned
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple WireInjector
+{
+    gates:
+        inout port;
+}
+
+network WireObservationNetwork
+{
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = false;
+        }
+        tapA[2]: WireJunction;
+        injector: WireInjector;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        injector.port <--> FlexRayWire { delay = 0s; } <--> tapA[1].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = WireObservationNetwork
+simtime-resolution = fs
+sim-time-limit = 1ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' headerCrc='0x427' mode='singleShot'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_wire_observation: PASS

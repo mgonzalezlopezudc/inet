@@ -15,6 +15,7 @@ simple FlexRayEventRecorder extends SimpleModule
         string outputPrefix = default("");
         string applicationSources = default("");
         string bufferSources = default("");
+        string wireSources = default("");
         string rejectionSources = default("");
         @class(::inet::flexray::FlexRayEventRecorder);
         @display("i=block/sink");

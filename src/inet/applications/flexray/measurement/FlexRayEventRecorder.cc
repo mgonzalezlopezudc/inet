@@ -6,6 +6,8 @@
 
 #include <sstream>
 
+#include "inet/common/ModuleAccess.h"
+
 namespace omnetpp {
 extern cConfigOption *CFGID_SEED_SET;
 }
@@ -36,6 +38,17 @@ const char *bufferEventKindName(FlexRayBufferEvent::Kind kind)
         case FlexRayBufferEvent::Kind::SNAPSHOT_RESOLVED: return "snapshotResolved";
         case FlexRayBufferEvent::Kind::BUFFER_CLEARED: return "bufferCleared";
         case FlexRayBufferEvent::Kind::WRITE_REJECTED: return "writeRejected";
+    }
+    return "unknown";
+}
+
+const char *nodeStatusStateName(NodeStatus::State state)
+{
+    switch (state) {
+        case NodeStatus::UP: return "up";
+        case NodeStatus::DOWN: return "down";
+        case NodeStatus::GOING_UP: return "goingUp";
+        case NodeStatus::GOING_DOWN: return "goingDown";
     }
     return "unknown";
 }
@@ -93,6 +106,8 @@ FlexRayEventRecorder::~FlexRayEventRecorder()
         applicationStream.close();
     if (bufferStream.is_open())
         bufferStream.close();
+    if (wireStream.is_open())
+        wireStream.close();
 }
 
 void FlexRayEventRecorder::checkNoOverwrite(const std::filesystem::path& path) const
@@ -114,6 +129,40 @@ void FlexRayEventRecorder::subscribeSources(const char *paramName, simsignal_t s
     }
 }
 
+void FlexRayEventRecorder::subscribeWireSources()
+{
+    for (const auto& token : cStringTokenizer(par("wireSources").stringValue()).asVector()) {
+        cModule *mod = findModuleByPath(token.c_str());
+        if (mod == nullptr)
+            throw cRuntimeError("FlexRayEventRecorder could not find wireSources module '%s'", token.c_str());
+        auto *phy = dynamic_cast<FlexRayPhy *>(mod);
+        if (phy == nullptr)
+            throw cRuntimeError("FlexRayEventRecorder wire source '%s' is not a FlexRayPhy", mod->getFullPath().c_str());
+        cModule *node = findContainingNode(phy);
+        cModule *statusMod = node != nullptr ? node->getSubmodule("status") : nullptr;
+        auto *nodeStatus = dynamic_cast<NodeStatus *>(statusMod);
+        if (nodeStatus == nullptr)
+            throw cRuntimeError("FlexRayEventRecorder wire source '%s' requires containing node with hasStatus = true",
+                    phy->getFullPath().c_str());
+
+        std::string fullPath = phy->getFullPath();
+        phy->subscribe(wireReceptionStartedSignal, this);
+        subscriptions.emplace_back(opp_component_ptr<cModule>(phy), wireReceptionStartedSignal);
+        phy->subscribe(wireReceptionUpdatedSignal, this);
+        subscriptions.emplace_back(opp_component_ptr<cModule>(phy), wireReceptionUpdatedSignal);
+
+        auto& phyPaths = statusToPhyPaths[nodeStatus];
+        if (phyPaths.empty()) {
+            nodeStatus->subscribe(nodeStatusChangedSignal, this);
+            subscriptions.emplace_back(opp_component_ptr<cModule>(nodeStatus), nodeStatusChangedSignal);
+        }
+        phyPaths.push_back(fullPath);
+
+        wireSourcePaths.push_back(fullPath);
+        wireStatusRefs.emplace_back(fullPath, opp_component_ptr<NodeStatus>(nodeStatus));
+    }
+}
+
 void FlexRayEventRecorder::initialize(int stage)
 {
     SimpleModule::initialize(stage);
@@ -126,9 +175,11 @@ void FlexRayEventRecorder::initialize(int stage)
             throw cRuntimeError("FlexRayEventRecorder requires a non-empty outputPrefix when enabled");
         std::string appRaw = par("applicationSources").stdstringValue();
         std::string bufRaw = par("bufferSources").stdstringValue();
+        std::string wireRaw = par("wireSources").stdstringValue();
         std::string rejRaw = par("rejectionSources").stdstringValue();
         if (cStringTokenizer(appRaw.c_str()).asVector().empty() &&
                 cStringTokenizer(bufRaw.c_str()).asVector().empty() &&
+                cStringTokenizer(wireRaw.c_str()).asVector().empty() &&
                 cStringTokenizer(rejRaw.c_str()).asVector().empty())
             throw cRuntimeError("FlexRayEventRecorder requires at least one non-empty source list when enabled");
 
@@ -139,10 +190,14 @@ void FlexRayEventRecorder::initialize(int stage)
         checkNoOverwrite(outputDirectory / (outputPrefix + "-manifest.json"));
         applicationEventSignal = registerSignal("applicationEvent");
         bufferEventSignal = registerSignal("bufferEvent");
+        wireReceptionStartedSignal = registerSignal("wireReceptionStarted");
+        wireReceptionUpdatedSignal = registerSignal("wireReceptionUpdated");
+        nodeStatusChangedSignal = NodeStatus::nodeStatusChangedSignal;
         frameRejectedSignal = registerSignal("frameRejected");
 
         subscribeSources("applicationSources", applicationEventSignal, applicationSourcePaths);
         subscribeSources("bufferSources", bufferEventSignal, bufferSourcePaths);
+        subscribeWireSources();
         subscribeSources("rejectionSources", frameRejectedSignal, rejectionSourcePaths);
         for (const auto& path : rejectionSourcePaths)
             frameRejections.try_emplace(path);
@@ -163,6 +218,20 @@ void FlexRayEventRecorder::initialize(int stage)
                 throw cRuntimeError("FlexRayEventRecorder failed to open '%s'", bufPath.string().c_str());
             bufferStream << "time\tsource\tevent\tslotId\tchannel\tcycleRepetition\tcycleOffset\tversion\tpreviousValidVersion\tframeSent\treason\n";
         }
+        if (!wireSourcePaths.empty()) {
+            auto wirePath = outputDirectory / (outputPrefix + "-wire-events.tsv");
+            checkNoOverwrite(wirePath);
+            wireStream.open(wirePath, std::ios::out | std::ios::trunc);
+            if (!wireStream.is_open())
+                throw cRuntimeError("FlexRayEventRecorder failed to open '%s'", wirePath.string().c_str());
+            wireStream << "time\tsource\tevent\ttransmissionId\tduration\tisFrame\n";
+        }
+    }
+    else if (stage == INITSTAGE_LAST && enabled) {
+        for (const auto& [phyPath, statusPtr] : wireStatusRefs) {
+            if (statusPtr != nullptr && statusPtr->getState() != NodeStatus::UP)
+                wireOperationalInterruptions[phyPath].push_back({simTime(), "initialNotOperating"});
+        }
     }
 }
 
@@ -177,6 +246,25 @@ void FlexRayEventRecorder::receiveSignal(cComponent *source, simsignal_t signal,
     else if (signal == bufferEventSignal) {
         if (const auto *event = dynamic_cast<const FlexRayBufferEvent *>(object))
             writeBufferEvent(source, *event);
+    }
+    else if (signal == wireReceptionStartedSignal) {
+        if (const auto *wireSig = dynamic_cast<const FlexRayWireSignal *>(object))
+            writeWireEvent(source, "receptionStarted", *wireSig, wireSig->getDuration());
+    }
+    else if (signal == wireReceptionUpdatedSignal) {
+        if (const auto *wireSig = dynamic_cast<const FlexRayWireSignal *>(object))
+            writeWireEvent(source, "receptionUpdated", *wireSig, wireSig->getRemainingDuration());
+    }
+    else if (signal == nodeStatusChangedSignal) {
+        const auto *status = check_and_cast<const NodeStatus *>(object);
+        if (status->getState() != NodeStatus::UP) {
+            auto it = statusToPhyPaths.find(source);
+            if (it != statusToPhyPaths.end()) {
+                std::string stateName = nodeStatusStateName(status->getState());
+                for (const auto& phyPath : it->second)
+                    wireOperationalInterruptions[phyPath].push_back({simTime(), stateName});
+            }
+        }
     }
 }
 
@@ -223,10 +311,26 @@ void FlexRayEventRecorder::writeBufferEvent(cComponent *source, const FlexRayBuf
                  << event.reason << '\n';
 }
 
+void FlexRayEventRecorder::writeWireEvent(cComponent *source, const char *eventName, const FlexRayWireSignal& wireSignal, simtime_t duration)
+{
+    if (!wireStream.is_open())
+        return;
+    wireStream << simTime().str() << '\t'
+               << source->getFullPath() << '\t'
+               << eventName << '\t'
+               << wireSignal.getTransmissionId() << '\t'
+               << duration.str() << '\t'
+               << (wireSignal.isFrame() ? "1" : "0") << '\n';
+}
+
 void FlexRayEventRecorder::finish()
 {
     if (!enabled)
         return;
+    for (const auto& [phyPath, statusPtr] : wireStatusRefs) {
+        if (statusPtr != nullptr && statusPtr->getState() != NodeStatus::UP)
+            wireOperationalInterruptions[phyPath].push_back({simTime(), "finalNotOperating"});
+    }
     if (applicationStream.is_open()) {
         applicationStream.flush();
         applicationStream.close();
@@ -234,6 +338,10 @@ void FlexRayEventRecorder::finish()
     if (bufferStream.is_open()) {
         bufferStream.flush();
         bufferStream.close();
+    }
+    if (wireStream.is_open()) {
+        wireStream.flush();
+        wireStream.close();
     }
     writeManifest();
 }
@@ -265,16 +373,34 @@ void FlexRayEventRecorder::writeManifest() const
         << "  \"sources\": {\n"
         << "    \"application\": " << jsonStringArray(applicationSourcePaths) << ",\n"
         << "    \"buffer\": " << jsonStringArray(bufferSourcePaths) << ",\n"
-        << "    \"wire\": [],\n"
+        << "    \"wire\": " << jsonStringArray(wireSourcePaths) << ",\n"
         << "    \"rejection\": " << jsonStringArray(rejectionSourcePaths) << "\n"
         << "  },\n"
         << "  \"signals\": {\n"
-        << "    \"application\": [\"applicationEvent\"],\n"
-        << "    \"buffer\": [\"bufferEvent\"],\n"
-        << "    \"wire\": [],\n"
-        << "    \"rejection\": [\"frameRejected\"]\n"
+        << "    \"application\": " << (applicationSourcePaths.empty() ? "[]" : "[\"applicationEvent\"]") << ",\n"
+        << "    \"buffer\": " << (bufferSourcePaths.empty() ? "[]" : "[\"bufferEvent\"]") << ",\n"
+        << "    \"wire\": " << (wireSourcePaths.empty() ? "[]" : "[\"wireReceptionStarted\", \"wireReceptionUpdated\"]") << ",\n"
+        << "    \"rejection\": " << (rejectionSourcePaths.empty() ? "[]" : "[\"frameRejected\"]") << "\n"
         << "  },\n"
-        << "  \"wireOperationalInterruptions\": {},\n"
+        << "  \"wireOperationalInterruptions\": {";
+
+    bool firstPhy = true;
+    for (const auto& [phyPath, items] : wireOperationalInterruptions) {
+        if (!firstPhy)
+            out << ",";
+        firstPhy = false;
+        out << "\n    \"" << jsonEscape(phyPath) << "\": [";
+        for (size_t i = 0; i < items.size(); i++) {
+            if (i > 0)
+                out << ", ";
+            out << "{\"time\": \"" << jsonEscape(items[i].time.str())
+                << "\", \"state\": \"" << jsonEscape(items[i].state) << "\"}";
+        }
+        out << "]";
+    }
+    if (!wireOperationalInterruptions.empty())
+        out << "\n  ";
+    out << "},\n"
         << "  \"frameRejections\": {";
 
     bool firstMod = true;
