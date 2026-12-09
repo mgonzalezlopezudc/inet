@@ -24,11 +24,13 @@ simple VdeTerShortProbe
         @class(::inet::vdes::test::VdeTerShortProbe);
     gates:
         output scriptedOut;
+        output asmOut[2];
 }
 
 network VdeTerShortFixture
 {
     parameters:
+        bool racTierStimulus = default(false);
         **.terMac.reuseFreeDataForRac = false;
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
@@ -61,7 +63,26 @@ network VdeTerShortFixture
             receiver.analogModel.defaultBandwidth = 100kHz;
             receiver.analogModel.defaultSensitivity = -109dBm;
         }
+        scriptedAis[2]: VdesVessel if racTierStimulus {
+            mmsi = 244001099 + index;
+            aisProfile = "scripted";
+            mobility.initFromDisplayString = false;
+            mobility.initialX = 100m;
+            mobility.initialY = 0m;
+            mobility.initialZ = 0m;
+        }
+        scriptedAsm[2]: VdesRadio if racTierStimulus {
+            initialRadioMode = "transmitter";
+            antenna.mobilityModule = "^.^.scriptedMobility";
+            receiver.analogModel.defaultCenterFrequency = 161.95MHz + 50kHz * index;
+            receiver.analogModel.defaultBandwidth = 16kHz;
+            receiver.energyDetection = -109dBm;
+            receiver.analogModel.defaultSensitivity = -109dBm;
+        }
         probe: VdeTerShortProbe;
     connections allowunconnected:
         probe.scriptedOut --> scriptedRadio.upperLayerIn;
+        for i=0..1 {
+            probe.asmOut[i] --> scriptedAsm[i].upperLayerIn if racTierStimulus;
+        }
 }

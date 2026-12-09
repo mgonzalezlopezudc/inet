@@ -9,6 +9,8 @@
 #include "inet/common/SimpleModule.h"
 #include "inet/linklayer/ais/AisFrameCodec.h"
 #include "inet/linklayer/ais/AisMac.h"
+#include "inet/linklayer/vdes/VdesTransmissionCoordinator.h"
+#include "inet/linklayer/vdes/asm/AsmFrameCodec.h"
 #include "inet/linklayer/vdes/ter/VdeSocket.h"
 #include "inet/linklayer/vdes/ter/VdeTerDataFragment_m.h"
 #include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
@@ -113,6 +115,7 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
     int variant = 0;
     int64_t lastShortAckSlot = -1;
     bool sawManufacturerReport = false;
+    static constexpr int tierSlot = 384;
     VdesSlotClock clock;
 
     void transmitControl(const Ptr<const VdeTerMessage>& message, const char *name)
@@ -143,6 +146,33 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
         message->setLatitude(31200000);
         message->setLongitude(2700000);
         sendDirect(new Packet("Competing ship AIS", message), mac->gate("scriptedIn"));
+    }
+
+    void announceReusableAis(int channel, int transmittedSlot)
+    {
+        auto peer = getParentModule()->getSubmodule("scriptedAis", channel)->getSubmodule("aisMac");
+        auto message = makeShared<ais::AisClassAPositionReport>();
+        message->setMessageId(3);
+        message->setMmsi(244001099);
+        message->setLongitude(2700000);
+        message->setLatitude(31200000);
+        message->setCommunicationState((tierSlot - transmittedSlot) << 4);
+        auto packet = new Packet("Scripted AIS reservation", message);
+        packet->setKind(channel);
+        sendDirect(packet, peer->gate("scriptedIn"));
+    }
+
+    void announceAsmOccupancy(int channel)
+    {
+        auto message = makeShared<asm_::AsmBroadcastMessage>();
+        message->setSourceId(244001099 + channel);
+        auto packet = new Packet("Scripted RAC tier ASM occupancy", asm_::encodeAsmFrame(message));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&asm_::asmProtocol);
+        const auto band = packet->addTag<SignalBandReq>();
+        band->setCenterFrequency(Hz(161950000 + channel * 50000));
+        band->setBandwidth(Hz(16000));
+        packet->addTag<SignalPowerReq>()->setPower(W(12.5));
+        send(packet, "asmOut", channel);
     }
 
     static void require(bool condition, const char *description)
@@ -176,6 +206,8 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
             scheduleAt(clock.atSlot(234), action);
         else if (scenario == "priority")
             scheduleAt(clock.atSlot(210), action);
+        else if (scenario == "tiers")
+            scheduleAt(clock.atSlot(300), action);
         else
             scheduleAt(SimTime(5), action);
     }
@@ -208,6 +240,30 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
         }
         else if (scenario == "selection")
             ship->submit(controller, 6, false);
+        else if (scenario == "tiers") {
+            if (current == 0) {
+                if (variant >= 4)
+                    announceReusableAis(0, 300);
+                if (variant == 5)
+                    announceReusableAis(1, 300);
+                scheduleAt(clock.atSlot(tierSlot) - SimTime(1, SIMTIME_MS), action);
+            }
+            else if (current == 1) {
+                if (variant == 2 || variant == 3)
+                    announceAsmOccupancy(0);
+                if (variant == 3)
+                    announceAsmOccupancy(1);
+                scheduleAt(clock.atSlot(tierSlot), action);
+            }
+            else {
+                auto coordinator = check_and_cast<VdesTransmissionCoordinator *>(
+                    getParentModule()->getSubmodule("ship")->getSubmodule("coordinator"));
+                const auto tier = coordinator->getTerCandidateTier(clock.atSlot(tierSlot), clock.atSlot(tierSlot + 1));
+                if (tier != variant)
+                    throw cRuntimeError("RAC tier was %d instead of %d after the scripted RF", tier, variant);
+                ship->submit(controller, 6, false);
+            }
+        }
         else if (scenario == "retry") {
             if (current == 0) {
                 ship->submit(controller, 6, false);
@@ -320,6 +376,10 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
                     "Eight eligible RAC opportunities did not allow transmission");
             else
                 require(shortData.empty() || shortData[0].slot >= 331, "Seven RAC candidates incorrectly allowed transmission");
+        }
+        else if (scenario == "tiers") {
+            require(shortData.size() == 1 && ship->outcomes.size() == 1 && ship->outcomes.at(1).first == VDE_SUCCESS &&
+                shore->received.size() == 1, "The RAC tier fixture did not complete the short-data exchange");
         }
         else if (scenario == "retry") {
             if (variant == 0)
