@@ -282,7 +282,10 @@ void CanApp::sendCanFrame(bool overrideRtr, bool rtrVal, int overrideLen, int ov
         req->setAf(af);
         req->setDlc(effectiveDlc);
 
-        packet->addTagIfAbsent<DispatchProtocolReq>()->setProtocol(&can::protocol);
+        auto dispatchReq = packet->addTagIfAbsent<DispatchProtocolReq>();
+        dispatchReq->setProtocol(&can::protocol);
+        dispatchReq->setServicePrimitive(SP_REQUEST);
+        packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&can::protocol);
         if (interfaceId != -1)
             packet->addTagIfAbsent<InterfaceReq>()->setInterfaceId(interfaceId);
     }

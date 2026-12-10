@@ -191,6 +191,7 @@ void CanMac::handleUpperPacket(Packet *packet)
 void CanMac::encapsulate(Packet *packet)
 {
     const auto& req = packet->removeTagIfPresent<CanReq>();
+    packet->removeTagIfPresent<DispatchProtocolReq>();
     auto header = makeShared<CanFrameHeader>();
 
     CanFrameFormat fmt = req ? req->getFrameFormat() : CAN_CBFF;
@@ -609,7 +610,9 @@ void CanMac::handleReceivedFrame(Packet *frame, bps rxBitrate, bool isLoopback)
     ind->setRxBitrate(rxBitrate);
 
     frame->addTagIfAbsent<PacketProtocolTag>()->setProtocol(&can::protocol);
-    frame->addTagIfAbsent<DispatchProtocolReq>()->setProtocol(&can::protocol);
+    auto dispatchReq = frame->addTagIfAbsent<DispatchProtocolReq>();
+    dispatchReq->setProtocol(&can::protocol);
+    dispatchReq->setServicePrimitive(SP_INDICATION);
     frame->addTagIfAbsent<InterfaceInd>()->setInterfaceId(networkInterface->getInterfaceId());
 
     if (rxBufferCapacity <= 0) {
