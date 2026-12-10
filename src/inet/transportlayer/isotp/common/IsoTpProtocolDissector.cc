@@ -6,7 +6,6 @@
 
 #include "inet/transportlayer/isotp/common/IsoTpProtocolDissector.h"
 
-#include "inet/common/Protocol.h"
 #include "inet/common/packet/dissector/ProtocolDissectorRegistry.h"
 #include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
 #include "inet/transportlayer/contract/isotp/IsoTpProtocol.h"
@@ -22,7 +21,7 @@ void IsoTpProtocolDissector::dissect(Packet *packet, const Protocol *protocol, I
     callback.startProtocolDataUnit(&isotp::protocol);
     callback.visitChunk(header, &isotp::protocol);
     if (packet->getDataLength() > b(0))
-        callback.dissectPacket(packet, &Protocol::unknown);
+        callback.visitChunk(packet->popAtFront(packet->getDataLength()), &isotp::protocol);
     callback.endProtocolDataUnit(&isotp::protocol);
 }
 

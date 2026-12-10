@@ -1,0 +1,66 @@
+%description:
+Tests PacketPrinter and ProtocolDissector output for CAN and ISO-TP packets,
+verifying that CAN and ISO-TP frames print clean header summaries without
+"(UNIMPLEMENTED Unknown)" or "(UNKNOWN)" in the info column, and that
+decapsulated CAN indications do not mis-parse payload bytes as CanFrameHeader.
+
+%includes:
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/ByteCountChunk.h"
+#include "inet/common/packet/printer/PacketPrinter.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanProtocol.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+#include "inet/transportlayer/contract/isotp/IsoTpProtocol.h"
+#include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
+
+using namespace omnetpp;
+using namespace inet;
+
+%activity:
+
+Packet canFrame("can-0x100-0");
+auto canHeader = makeShared<can::CanFrameHeader>();
+canHeader->setFrameFormat(can::CAN_CBFF);
+canHeader->setCanId(0x100);
+canHeader->setPayloadLength(8);
+canFrame.insertAtBack(canHeader);
+canFrame.insertAtBack(makeShared<ByteCountChunk>(B(8)));
+canFrame.addTag<PacketProtocolTag>()->setProtocol(&can::protocol);
+
+PacketPrinter printer;
+std::cout << "can-proto: " << printer.printPacketToString(&canFrame, "%p") << std::endl;
+std::cout << "can-info: " << printer.printPacketToString(&canFrame, "%i") << std::endl;
+
+Packet decapsulatedCan("can-ind-0");
+decapsulatedCan.insertAtBack(makeShared<ByteCountChunk>(B(4)));
+decapsulatedCan.addTag<can::CanInd>()->setCanId(0x100);
+decapsulatedCan.addTag<PacketProtocolTag>()->setProtocol(&can::protocol);
+std::cout << "can-ind-proto: " << printer.printPacketToString(&decapsulatedCan, "%p") << std::endl;
+std::cout << "can-ind-info: " << printer.printPacketToString(&decapsulatedCan, "%i") << std::endl;
+
+Packet isotpFrame("isotp-sf");
+auto isotpHeader = makeShared<isotp::IsoTpHeader>();
+isotpHeader->setPciType(isotp::ISOTP_SF);
+isotpHeader->setDataLength(5);
+isotpFrame.insertAtBack(isotpHeader);
+isotpFrame.insertAtBack(makeShared<ByteCountChunk>(B(5)));
+isotpFrame.addTag<PacketProtocolTag>()->setProtocol(&isotp::protocol);
+
+std::cout << "isotp-proto: " << printer.printPacketToString(&isotpFrame, "%p") << std::endl;
+std::cout << "isotp-info: " << printer.printPacketToString(&isotpFrame, "%i") << std::endl;
+
+%contains: stdout
+can-proto: CAN
+can-info: CAN CC-Base id=0x100 len=8
+can-ind-proto: CAN
+can-ind-info: (CAN) (inet::ByteCountChunk) length = 4 B, data = 63
+isotp-proto: ISO-TP
+isotp-info: ISO-TP SF len=5
+
+%not-contains: stdout
+UNIMPLEMENTED
+
+%not-contains: stdout
+UNKNOWN
