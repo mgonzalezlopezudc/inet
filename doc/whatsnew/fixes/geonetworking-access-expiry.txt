@@ -1,0 +1,3 @@
+ITS-G5 discards expired GeoNetworking packets in the access queue
+
+The remaining GeoNetworking lifetime sets a deadline when the router hands a packet to IEEE 802.11 EDCA. Frames waiting for channel access, including those deferred by DCC, are discarded at the earlier of that deadline and the access category's normal lifetime limit.

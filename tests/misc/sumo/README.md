@@ -14,6 +14,9 @@
 | [Pedestrian mobility](SumoPedestrianMobility.test) | Initial and sampled antenna poses, sample gaps, and atomic updates with a vehicle |
 | [Dynamic pedestrians](SumoDynamicPedestrian.test) | Host selection, IPv4 setup, radio removal on a gap or arrival, and recreation |
 | [Speed control](SumoSpeedControl.md) | Request timing, command ordering, and invalid requests |
+| [ITS-G5 vehicles](sumo-its-g5.md) | CAM and DENM delivery with live SUMO vehicles |
+| [ITS-G5 intersection](sumo-its-g5-intersection.md) | MAPEM and SPATEM delivery and timing at a live SUMO junction |
+| [Traffic-light timing](sumo-traffic-light-timing.md) | Phase changes, configured offsets and state-only snapshots on both backends |
 | [Building conversion](test_buildings.md) | Conversion of selected SUMO footprints to INET cuboids |
 | [Basic showcase](check-showcase.md) | Standalone SUMO pose comparison and near/far packet outcomes |
 | [Follow-up showcases](check-followup-showcases.md) | Sampled radio positions, markers, obstruction, warnings, and signals |
@@ -30,10 +33,13 @@ run the focused checks from the INET root.
 ```sh
 opp_run_unit_tests --load . -p inet -m debug --no-build -f 'SumoRoadGeometry\.test'
 (cd tests/misc/sumo && opp_run_opp_tests --load ../../.. -p inet -m debug --no-build \
-    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLightTiming|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility|DynamicPedestrian)\.test')
+    -f 'Sumo(TraCISession|EmbeddedSession|Synchronization|Mobility|DynamicHost|SpeedControl|VehicleEquipment|VehicleApproach|TrafficLight(Offset)?Timing|LaneAreaDetector|RouteControl|TrafficLightControl|SignalAdvisory|PedestrianObservation|PedestrianMobility|DynamicPedestrian)\.test')
 python3 -m unittest discover -s tests/misc/sumo -p 'test_buildings.py' -v
 python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 ```
+
+With `ItsG5SumoShowcases` also enabled, use the same test command with
+`-f 'SumoItsG5(Intersection)?\.test$'` to check the native ITS-G5 scenarios.
 
 ## Checking the 3D showcases
 

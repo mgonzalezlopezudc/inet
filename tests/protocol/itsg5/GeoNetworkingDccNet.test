@@ -1,0 +1,158 @@
+%description:
+Exercise DCC_NET over SHBs in a three-station chain, including report
+quantization, receive metadata, the previous local snapshot and expiry.
+
+%extraargs: -r 0..1
+
+%file: GeoNetworkingDccNet.cc
+#include "GeoNetworkingTestSupport.h"
+#include "inet/common/INETMath.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+namespace inet::protocoltest {
+
+static Action reportAt(double time, const char *path, double ratio)
+{
+    return action().at(time).run<cModule>(path, [=](cModule& endpoint) {
+        endpoint.emit(cComponent::registerSignal("localChannelBusyRatio"), ratio);
+    });
+}
+
+static Action sendAt(double time, const char *path)
+{
+    return action().at(time).run<GeoNetworkingTestEndpoint>(path, [](GeoNetworkingTestEndpoint& endpoint) {
+        endpoint.submit(1, 0);
+    });
+}
+
+static bool near(double a, double b)
+{
+    return std::abs(a - b) < 1e-10;
+}
+
+static ProtocolTest checkAdmission()
+{
+    const auto global = on("first.router").signal("globalChannelBusyRatio");
+    const auto outgoing = on("first.wlan.mac").signal("packetSentToLower");
+    return ProtocolTest("geonetworking_dcc_net")
+        .act(reportAt(0, "first.endpoint", 0.9))
+        .act(reportAt(0.005, "first.wlan.localBusyRatio", 0.1))
+        .act(sendAt(0.020, "first.endpoint"))
+        .once(EventPattern(outgoing).within(0.005))
+        .act(sendAt(0.048, "first.endpoint"))
+        .once(EventPattern(outgoing).within(0.005))
+        .once(EventPattern(global).filterEvent([](const MatchContext& c) {
+            return std::isfinite(c.event.value);
+        }).assertValue(0.9).within(0.16))
+        .act(reportAt(0.2, "first.endpoint", 0.1))
+        .act(sendAt(0.21, "first.endpoint"))
+        .once(on("first.wlan.mac.hcf").signal("dataTransmissionDeferred").within(0.005))
+        .once(EventPattern(outgoing).assertEvent([](const MatchContext& c) {
+            return c.event.time > SimTime(0.225);
+        }).within(0.12))
+        .once(EventPattern(global).filterEvent([](const MatchContext& c) {
+            return c.event.value < 0.9;
+        }).assertValue(0.1).assertEvent([](const MatchContext& c) {
+            return c.event.time >= SimTime(0.3);
+        }).within(0.20));
+}
+
+Define_ProtocolTest(geonetworking_dcc_net)
+{
+    if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1)
+        return checkAdmission();
+    const MacAddress last("02-00-00-00-00-03");
+    const auto global = on("first.router").signal("globalChannelBusyRatio");
+    return ProtocolTest("geonetworking_dcc_net")
+        .act(action().at(0).run<cModule>("first.router", [](cModule&) {
+            if (!near(GeoNetworking::selectHopBusyRatio({190, 240}), 240.0 / 255) ||
+                !near(GeoNetworking::selectHopBusyRatio({63, 130}), 63.0 / 255) ||
+                !near(GeoNetworking::selectHopBusyRatio({100, 100, 148, 200, 242, 100, 100, 148, 200, 243}), 242.0 / 255) ||
+                !near(GeoNetworking::selectHopBusyRatio({150}), 0) ||
+                !near(GeoNetworking::selectHopBusyRatio({}), 0))
+                throw cRuntimeError("Unexpected one-hop selection");
+        }))
+        .act(reportAt(0, "first.endpoint", 0.6))
+        .act(reportAt(0, "middle.endpoint", 0.7))
+        .act(reportAt(0, "last.endpoint", 0.9))
+        .once(EventPattern(global).assertEvent([](const MatchContext& c) {
+            return c.event.hasValue && std::isnan(c.event.value);
+        }).within(0.10))
+        .act(sendAt(0.11, "first.endpoint"))
+        .act(sendAt(0.13, "last.endpoint"))
+        .once(on("middle.endpoint").signal("packetReceivedFromLower").assertEvent([=](const MatchContext& c) {
+            auto router = check_and_cast<GeoNetworking *>(c.event.node->getSubmodule("router"));
+            const auto report = router->findCongestionReport(last);
+            const auto power = c.event.packet->findTag<SignalPowerInd>();
+            return report && power && report->sourceTimestamp == 130 && report->updateTimestamp >= 132 &&
+                report->localBusyRatio == 229 && report->oneHopBusyRatio == 0 && report->eirpDbm == 1 &&
+                near(report->rssiDbm, math::mW2dBmW(power->getPower().get<mW>()));
+        }).within(0.010))
+        .act(sendAt(0.24, "middle.endpoint"))
+        .once(EventPattern(global).assertValue(229.0 / 255).within(0.12))
+        .act(reportAt(0.37, "first.endpoint", 0.2))
+        .act(action().at(1.14).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+            if (router.findCongestionReport(last) || !router.findLocation(last))
+                throw cRuntimeError("Congestion report and base location did not expire independently");
+        }))
+        .act(sendAt(1.25, "middle.endpoint"))
+        .once(EventPattern(global).assertValue(178.0 / 255).within(0.12));
+}
+
+} // namespace inet::protocoltest
+
+%file: GeoNetworkingDccNet.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+import inet.protocoltest.itsg5.GeoNetworkingTestStation;
+
+network GeoNetworkingDccNetNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        first: GeoNetworkingTestStation;
+        middle: GeoNetworkingTestStation;
+        last: GeoNetworkingTestStation;
+}
+
+%inifile: test.ini
+[General]
+network = GeoNetworkingDccNetNetwork
+sim-time-limit = 1.5s
+seed-set = 0
+*.tester.testName = "geonetworking_dcc_net"
+*.radioMedium.propagation.typename = "ConstantTimePropagation"
+*.radioMedium.propagation.propagationTime = 2ms
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.first.mobility.initialX = 0m
+*.middle.mobility.initialX = 60m
+*.last.mobility.initialX = 120m
+*.first.wlan.address = "02-00-00-00-00-01"
+*.middle.wlan.address = "02-00-00-00-00-02"
+*.last.wlan.address = "02-00-00-00-00-03"
+*.first.wlan.dccEnabled = ${false,true}
+*.first.wlan.dcc.globalBusyRatioModule = "^.^.router"
+**.wlan.dccEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+**.router.beaconEnabled = false
+**.router.congestionEnabled = true
+**.router.localBusyRatioModule = "^.endpoint"
+**.router.radioModule = "^.wlan.radio"
+
+%contains: stdout
+PROTOCOLTEST geonetworking_dcc_net: PASS
+
+%not-contains: stdout
+PROTOCOLTEST geonetworking_dcc_net: FAIL

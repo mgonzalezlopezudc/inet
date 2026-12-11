@@ -1,0 +1,69 @@
+%description:
+Check the ITS position adapter with a nonzero geographic origin and ITS
+epoch. A sample taken between millisecond boundaries keeps whole milliseconds.
+
+%file: ItsPosition.cc
+#include "ProtocolTest.h"
+#include "inet/networklayer/geonetworking/ItsPosition.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(its_position)
+{
+    return ProtocolTest("its_position")
+        .act(action().at(0.0215).run<ItsPosition>("node.position", [](ItsPosition& position) {
+            const auto sample = position.sample();
+            if (sample.timestamp != 710000001255 || sample.scenePosition != Coord::ZERO ||
+                sample.geographicPosition.latitude != deg(42) || sample.geographicPosition.longitude != deg(-8) ||
+                sample.speed != 0 || sample.heading != 0 ||
+                position.toScene(sample.geographicPosition).distance(sample.scenePosition) > 1e-6)
+                throw cRuntimeError("Unexpected ITS position, timestamp or coordinate round-trip");
+        }));
+}
+
+} // namespace inet::protocoltest
+
+%file: ItsPosition.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.mobility.static.StationaryMobility;
+import inet.networklayer.geonetworking.ItsPosition;
+import inet.protocoltest.ProtocolTester;
+
+module ItsPositionTestNode
+{
+    parameters:
+        @networkNode;
+    submodules:
+        mobility: StationaryMobility;
+        position: ItsPosition;
+}
+
+network ItsPositionNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem;
+        node: ItsPositionTestNode;
+        tester: ProtocolTester;
+}
+
+%inifile: test.ini
+[General]
+network = ItsPositionNetwork
+sim-time-limit = 50ms
+seed-set = 0
+*.tester.testName = "its_position"
+*.coordinateSystem.sceneLatitude = 42deg
+*.coordinateSystem.sceneLongitude = -8deg
+*.node.mobility.initFromDisplayString = false
+*.node.mobility.initialX = 0m
+*.node.mobility.initialY = 0m
+*.node.mobility.initialZ = 0m
+*.node.position.epochMilliseconds = 710000001234
+
+%contains: stdout
+PROTOCOLTEST its_position: PASS
+
+%not-contains: stdout
+PROTOCOLTEST its_position: FAIL

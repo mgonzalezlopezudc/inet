@@ -1,0 +1,3 @@
+GeoNetworking congestion reporting over ITS-G5
+
+GeoNetworking can exchange ETSI ITS-G5 congestion reports in single-hop broadcasts and supply a periodic global channel busy ratio to access admission.

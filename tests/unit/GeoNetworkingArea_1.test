@@ -1,0 +1,28 @@
+%description:
+Check the long axis, border and shape distinction of oriented GeoBroadcast areas.
+
+%includes:
+#include "inet/networklayer/geonetworking/GeoNetworkingArea.h"
+#include "inet/common/geometry/common/GeographicCoordinateSystem.h"
+
+using namespace inet;
+
+%activity:
+GeoNetworkingArea area;
+area.distanceA = 40;
+area.distanceB = 20;
+area.shape = GEO_NETWORKING_RECTANGLE;
+ASSERT(isInsideGeoNetworkingArea(area, 20, 40));
+ASSERT(!isInsideGeoNetworkingArea(area, 20.01, 40));
+area.shape = GEO_NETWORKING_ELLIPSE;
+ASSERT(isInsideGeoNetworkingArea(area, 0, 40));
+ASSERT(!isInsideGeoNetworkingArea(area, 18, 35));
+area.angle = 90;
+ASSERT(isInsideGeoNetworkingArea(area, 39, 0));
+ASSERT(!isInsideGeoNetworkingArea(area, 0, 39));
+ASSERT(isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(0), m(0))));
+ASSERT(!isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(180), m(0))));
+std::cout << "Oriented area checks passed\n";
+
+%contains: stdout
+Oriented area checks passed

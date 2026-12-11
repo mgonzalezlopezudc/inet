@@ -1,0 +1,3 @@
+GeoBroadcast relays keep their own Beacon schedule
+
+Forwarding another station's GeoBroadcast no longer postpones the relay's Beacon. The relayed packet advertises the originator's position, so neighbors still need the relay's own announcement.

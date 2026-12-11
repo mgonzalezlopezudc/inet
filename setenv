@@ -41,6 +41,10 @@ if [ "$1" = "-r" ]; then
     return 0
 fi
 
+if command -v opp_featuretool >/dev/null 2>&1; then
+    python3 "$dir/_scripts/migrate_itsg5_features.py" || return 1
+fi
+
 if [ ! -f "$dir/.project" ] && [ -f "$dir/.project.default" ]; then
     cp "$dir/.project.default" "$dir/.project"
 fi

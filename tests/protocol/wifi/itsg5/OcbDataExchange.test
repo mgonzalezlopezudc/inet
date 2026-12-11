@@ -1,0 +1,70 @@
+%description:
+Direct group and individual data in a static OCB role, with the ad hoc MAC header as a control.
+IEEE Std 802.11-2020, 9.3.2.1.2, 10.3.2.11 and 11.18.
+
+%extraargs: -r 0..2
+
+%file: OcbDataExchange.cc
+#include "OcbTestSupport.h"
+
+namespace inet::protocoltest {
+
+static bool hasDirectHeader(const PacketEvent& event, const MacAddress& destination, bool ocb, int priority)
+{
+    auto data = event.packet->peekAtFront<Ieee80211DataHeader>();
+    auto bytes = event.packet->peekDataAt<BytesChunk>(B(0), data->getChunkLength())->getBytes();
+    const auto expectedRa = destination.isBroadcast() ? std::vector<uint8_t>(6, 255) :
+        std::vector<uint8_t>{2, 0, 0, 0, 0, 2};
+    const std::vector<uint8_t> expectedTa = {2, 0, 0, 0, 0, 1};
+    const auto expectedBssid = std::vector<uint8_t>(6, ocb ? 255 : 0);
+    return data->getType() == (priority < 0 ? ST_DATA : ST_DATA_WITH_QOS) &&
+           (priority < 0 || data->getTid() == priority) && (bytes.at(1) & 3) == 0 &&
+           std::equal(expectedRa.begin(), expectedRa.end(), bytes.begin() + 4) &&
+           std::equal(expectedTa.begin(), expectedTa.end(), bytes.begin() + 10) &&
+           std::equal(expectedBssid.begin(), expectedBssid.end(), bytes.begin() + 16);
+}
+
+Define_ProtocolTest(ocb_data_exchange)
+{
+    int run = cSimulation::getActiveSimulation()->getEnvir()->getConfigEx()->getActiveRunNumber();
+    bool ocb = run != 2;
+    int priority = run == 1 ? 3 : -1;
+    const auto group = MacAddress::BROADCAST_ADDRESS;
+    return ProtocolTest("ocb_data_exchange")
+        .meanwhile(exactlyTimes(1, on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame)
+            .describe("one ACK across the entire scenario").within(0.09)))
+        .act(sendPayloadAt(0.001, 1, group, priority))
+        .once(on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame)
+            .assertEvent([=](const MatchContext& c) { return hasDirectHeader(c.event, group, ocb, priority); })
+            .describe("the serialized group header").within(0.01))
+        .once(on("receiver.endpoint").signal("packetReceivedFromLower")
+            .assertEvent([=](const MatchContext& c) { return hasPayload(c.event, 1, group, priority); })
+            .describe("the group payload and its MAC metadata").within(0.01))
+        .act(sendPayloadAt(0.03, 2, receiverAddress, priority))
+        .once(on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame)
+            .assertEvent([=](const MatchContext& c) { return hasDirectHeader(c.event, receiverAddress, ocb, priority); })
+            .describe("the serialized individual header").within(0.01))
+        .once(on("receiver.endpoint").signal("packetReceivedFromLower")
+            .assertEvent([=](const MatchContext& c) { return hasPayload(c.event, 2, receiverAddress, priority); })
+            .describe("the individual payload and its MAC metadata").within(0.01))
+        .once(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == senderAddress;
+            }).describe("an ACK to the transmitter of the individual frame").within(0.001));
+}
+
+} // namespace inet::protocoltest
+
+%inifile: test.ini
+[General]
+*.tester.testName = "ocb_data_exchange"
+*.sender.wlan.mac.qosStation = ${qos=false,true,false}
+*.receiver.wlan.mac.qosStation = ${qos}
+**.wlan.mgmt.typename = ${"Ieee80211MgmtOcb","Ieee80211MgmtOcb","Ieee80211MgmtAdhoc" ! qos}
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST ocb_data_exchange: PASS
+
+%not-contains: stdout
+PROTOCOLTEST ocb_data_exchange: FAIL

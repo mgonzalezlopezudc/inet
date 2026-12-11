@@ -754,6 +754,71 @@
         linkerFlags = ""
         />
     <feature
+        id = "ItsG5"
+        name = "ITS-G5 stations"
+        description = "Provides GeoNetworking, BTP, CAM and DENM over the IEEE 802.11 ITS-G5 interface."
+        initiallyEnabled = "true"
+        requires = "Ieee80211 Mobility PhysicalLayerWirelessCommon"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "
+                       inet.applications.its
+                       inet.networklayer.geonetworking
+                       inet.node.its
+                       inet.transportlayer.btp
+                       inet.transportlayer.contract.btp
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "ItsG5Showcases"
+        name = "ITS-G5 showcases"
+        description = "Demonstrates ITS-G5 station communication and congestion control."
+        initiallyEnabled = "true"
+        requires = "ItsG5 WirelessShowcases"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "
+                       inet.showcases.wireless.itsg5
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "ItsG5OsgShowcases"
+        name = "ITS-G5 3D showcases"
+        description = "Display synthetic ITS-G5 scenarios in Qtenv 3D."
+        initiallyEnabled = "false"
+        requires = "ItsG5Showcases VisualizationOsg"
+        labels = "wireless information"
+        nedPackages = "inet.showcases.wireless.itsg5.osg"
+        />
+    <feature
+        id = "ItsG5SumoOsgShowcases"
+        name = "ITS-G5 SUMO 3D showcases"
+        description = "Display native ITS-G5 SUMO scenarios in Qtenv 3D."
+        initiallyEnabled = "false"
+        requires = "ItsG5SumoShowcases SumoOsgVisualization"
+        labels = "wireless mobility information"
+        nedPackages = "inet.showcases.wireless.itsg5.sumo.osg"
+        />
+    <feature
+        id = "ItsG5SumoShowcases"
+        name = "ITS-G5 SUMO showcases"
+        description = "Run ITS-G5 stations on a live SUMO road and publish intersection signal phases."
+        initiallyEnabled = "false"
+        requires = "ItsG5Showcases SumoShowcases"
+        recommended = ""
+        labels = "wireless mobility"
+        nedPackages = "inet.applications.its.sumo inet.showcases.wireless.itsg5.sumo"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "LMac"
         name = "L-MAC"
         description = "L-MAC, a lightweight MAC protocol for wireless sensor networks."
@@ -1636,13 +1701,22 @@
         name = "3D SUMO visualizers and showcases"
         description = "Display live SUMO traffic and signals in the Qtenv 3D scene."
         initiallyEnabled = "false"
-        requires = "SumoShowcases VisualizationOsg"
+        requires = "SumoShowcases SumoOsgVisualization"
         recommended = ""
         labels = "mobility information"
-        nedPackages = "inet.visualizer.osg.sumo.traffic inet.showcases.mobility.sumo.osg"
+        nedPackages = "inet.showcases.mobility.sumo.osg"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = ""
+        />
+    <feature
+        id = "SumoOsgVisualization"
+        name = "Live SUMO 3D visualization"
+        description = "Display live SUMO road users and traffic lights in Qtenv 3D."
+        initiallyEnabled = "false"
+        requires = "SumoTraCI VisualizationOsg"
+        labels = "mobility information"
+        nedPackages = "inet.visualizer.osg.sumo.traffic"
         />
     <feature
         id = "TcpCommon"

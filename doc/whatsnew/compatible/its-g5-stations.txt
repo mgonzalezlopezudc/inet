@@ -1,0 +1,3 @@
+ITS-G5 stations and road showcase
+
+The ITS station and road showcase combine ITS-G5 access, GeoNetworking, BTP, CAM and DENM in profile 1, profile 2, and mixed-profile scenarios.

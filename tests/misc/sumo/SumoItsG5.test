@@ -1,0 +1,133 @@
+%description:
+Observe live SUMO host creation, CAM delivery, DENM destination membership and station deletion.
+
+%file: SumoItsG5Probe.cc
+#include "inet/applications/its/CamService.h"
+#include "inet/applications/its/DenmService.h"
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/node/sumo/SumoNodeManager.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace SumoItsG5 {
+
+using namespace inet;
+
+class SumoItsG5Probe : public cSimpleModule, public cListener
+{
+  private:
+    SumoScenarioManager *manager = nullptr;
+    SumoNodeManager *nodes = nullptr;
+    cMessage *action = nullptr;
+    its::DenmActionId actionId;
+    int leavingId = -1;
+    int camAfterRemoval = 0;
+    int denmReceipts = 0;
+
+    void initialize() override {
+        manager = getModuleFromPar<SumoScenarioManager>(par("managerModule"), this);
+        nodes = getModuleFromPar<SumoNodeManager>(par("nodeManagerModule"), this);
+        auto parent = getParentModule();
+        parent->subscribe("stepCompleted", this);
+        parent->subscribe("camGenerated", this);
+        parent->subscribe("camReceived", this);
+        parent->subscribe("denmReceived", this);
+        action = new cMessage("denmAction");
+        scheduleAt(SimTime(0.82), action);
+    }
+
+    void handleMessage(cMessage *) override {
+        auto denm = check_and_cast<DenmService *>(getParentModule()->getSubmodule("roadside")->getSubmodule("denm"));
+        if (simTime() == SimTime(0.82)) {
+            DenmService::Event event;
+            event.position.latitude = event.position.longitude = event.position.altitude = 0;
+            event.area.latitude = event.area.longitude = 0;
+            event.area.distanceA = 35;
+            event.validityDuration = 2;
+            event.approachingPath = {{0, -400, 0}};
+            actionId = denm->trigger(event);
+            scheduleAt(SimTime(1.05), action);
+        }
+        else
+            denm->cancel(actionId);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, const SimTime&, cObject *) override {
+        if (nodes->getHostModuleId("leaving") != -1)
+            leavingId = nodes->getHostModuleId("leaving");
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override {
+        const auto packet = check_and_cast<Packet *>(value);
+        const auto station = check_and_cast<cModule *>(source)->getParentModule();
+        if (signal == registerSignal("camGenerated")) {
+            ASSERT(station->hasPar("vehicleId"));
+            const auto& id = station->par("vehicleId").stdstringValue();
+            const auto& pose = manager->getSnapshot().vehicles.at(id);
+            ASSERT(nodes->getHostModuleId(id) == station->getId());
+            const auto cam = its::Cam::decode(packet->peekDataAsBytes()->getBytes());
+            const auto longitude = std::lround(pose.position.x / 111319.490793 * 1e7);
+            ASSERT(std::abs(cam.position.longitude - longitude) <= 1);
+            ASSERT(std::abs(cam.position.latitude) <= 1);
+            ASSERT(cam.heading == 900);
+            ASSERT(cam.generationDeltaTime == static_cast<uint16_t>(710000001234LL + simTime().inUnit(SIMTIME_MS)));
+        }
+        else if (signal == registerSignal("camReceived")) {
+            ASSERT(packet->getTag<BtpInd>()->getDestinationPort() == 2001);
+            ASSERT(!packet->getTag<GeoNetworkingInd>()->getGeoBroadcast());
+            if (station->isName("roadside") && leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr)
+                ++camAfterRemoval;
+        }
+        else {
+            ASSERT(station->par("vehicleId").stdstringValue() == "inside");
+            const auto denm = its::Denm::decode(packet->peekDataAsBytes()->getBytes());
+            ASSERT(denm.actionId.stationId == actionId.stationId && denm.actionId.sequenceNumber == actionId.sequenceNumber);
+            ASSERT(denm.cancellation == (denmReceipts == 1));
+            ASSERT(packet->getTag<BtpInd>()->getDestinationPort() == 2002);
+            ASSERT(packet->getTag<GeoNetworkingInd>()->getGeoBroadcast());
+            ++denmReceipts;
+        }
+    }
+
+    void finish() override {
+        ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);
+        ASSERT(camAfterRemoval > 0 && denmReceipts == 2);
+        EV << "SUMO ITS-G5 exchanges passed" << endl;
+    }
+
+  public:
+    ~SumoItsG5Probe() override { cancelAndDelete(action); }
+};
+
+Define_Module(SumoItsG5Probe);
+
+} // namespace SumoItsG5
+
+%file: SumoItsG5Test.ned
+import inet.showcases.wireless.itsg5.sumo.ItsG5Sumo;
+
+simple SumoItsG5Probe
+{
+    string managerModule = default("^.sumoManager");
+    string nodeManagerModule = default("^.nodeManager");
+}
+
+network SumoItsG5Test extends ItsG5Sumo
+{
+    submodules:
+        probe: SumoItsG5Probe;
+}
+
+%inifile: omnetpp.ini
+include ../../../../../showcases/wireless/itsg5/sumo/omnetpp.ini
+
+[Config SumoItsG5Verification]
+network = SumoItsG5Test
+*.roadside.eventSource.triggerTime = -1s
+
+%extraargs: -c SumoItsG5Verification
+
+%contains: stdout
+SUMO ITS-G5 exchanges passed

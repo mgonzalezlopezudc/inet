@@ -1,0 +1,3 @@
+ITS-G5 profile 2 format selection and repetition
+
+Set profile to 2 on ItsG5Interface to select NGV with EPD by default. A packet can request legacy 10 MHz OFDM with LLC/SNAP. Group-addressed legacy-format data can be repeated up to three times within the exchange, and a profile 2 receiver delivers the first decoded copy.

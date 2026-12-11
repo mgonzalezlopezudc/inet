@@ -1,0 +1,3 @@
+IEEE 802.11 NGV packet-level PHY
+
+The bd mode set adds single-stream 10 MHz NGV PPDUs at MCS 0, 1, and 3. It represents the legacy and NGV SIGNAL fields, the LDPC extra symbol, and the airtime of midambles at intervals of 4, 8, or 16 symbols. It can also receive legacy 10 MHz OFDM PPDUs.

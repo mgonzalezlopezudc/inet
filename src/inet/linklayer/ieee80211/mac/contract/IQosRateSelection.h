@@ -36,6 +36,8 @@ class INET_API IQosRateSelection
     virtual const physicallayer::IIeee80211Mode *computeCompressedBlockAckReqMode(Packet *packet,
             const Ptr<const Ieee80211CompressedBlockAckReq>& blockAckReq, bool startsTxop) = 0;
 
+    virtual const physicallayer::IIeee80211Mode *computeRtsFrameMode(Packet *packet, const Ptr<const Ieee80211RtsFrame>& rtsFrame,
+            const Packet *protectedPacket, TxopProcedure *txopProcedure) = 0;
     virtual const physicallayer::IIeee80211Mode *computeMode(Packet *packet, const Ptr<const Ieee80211MacHeader>& header, TxopProcedure *txopProcedure) = 0;
 };
 

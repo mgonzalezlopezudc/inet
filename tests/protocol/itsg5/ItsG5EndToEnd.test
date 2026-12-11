@@ -1,0 +1,155 @@
+%description:
+Run the production ITS station stack over profile 1, profile 2 NGV and
+mixed-profile access. Verify facilities delivery and MAC priority on each hop.
+
+%extraargs: -r 0..2
+
+%file: ItsG5EndToEnd.cc
+#include "ProtocolTest.h"
+#include "inet/applications/its/DenmService.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/ieee802/Ieee802EpdHeader_m.h"
+#include "inet/linklayer/ieee8022/Ieee8022SnapHeader_m.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+static Action enableBeacon(double time, const char *path)
+{
+    return action().at(time).run<GeoNetworking>(path, [](GeoNetworking& router) {
+        router.par("beaconEnabled").setBoolValue(true);
+    });
+}
+
+static EventPattern frame(const char *macPath, const char *name, bool ngv, int tc, int tid)
+{
+    return on(macPath).signal("packetSentToLower").filterEvent([=](const MatchContext& c) {
+        return c.event.packet && !strcmp(c.event.packet->getName(), name);
+    }).assertEvent([=](const MatchContext& c) {
+        const auto packet = c.event.packet;
+        const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+        const auto mode = packet->getTag<physicallayer::Ieee80211ModeReq>()->getMode();
+        const auto offset = mac->getChunkLength();
+        if (ngv) {
+            const auto epd = packet->peekDataAt<Ieee802EpdHeader>(offset);
+            if (epd->getEtherType() != 0x8947)
+                return false;
+        }
+        else {
+            const auto lpd = packet->peekDataAt<Ieee8022LlcSnapHeader>(offset);
+            if (lpd->getProtocolId() != 0x8947)
+                return false;
+        }
+        const auto common = packet->peekDataAt<GeoNetworkingCommonHeader>(offset + B(ngv ? 6 : 12));
+        return bool(dynamic_cast<const physicallayer::Ieee80211NgvMode *>(mode)) == ngv &&
+            mac->getTid() == tid && common->getTrafficClass() == tc;
+    });
+}
+
+static EventPattern queued(const char *queue, const char *name)
+{
+    return on(queue).signal("packetPushStarted").filterEvent([=](const MatchContext& c) {
+        return c.event.packet && !strcmp(c.event.packet->getName(), name);
+    });
+}
+
+Define_ProtocolTest(itsg5_end_to_end)
+{
+    const bool ngv = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    return ProtocolTest("itsg5_end_to_end")
+        .act(enableBeacon(0.105, "roadside.router"))
+        .act(enableBeacon(0.140, "relay.router"))
+        .act(enableBeacon(0.175, "vehicle.router"))
+        .act(enableBeacon(0.210, "receiver.router"))
+        .once(queued("roadside.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.35))
+        .once(frame("roadside.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
+        .once(queued("relay.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.04))
+        .once(frame("relay.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
+        .once(queued("vehicle.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.04))
+        .once(frame("vehicle.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
+        .once(on("receiver.denm").signal("denmReceived").assertEvent([](const MatchContext& c) {
+            const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
+            const auto denm = its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            return gn->getGeoBroadcast() && gn->getTrafficClass() == 0 &&
+                denm.actionId.stationId == 100 && denm.eventPosition.longitude == -79981868 &&
+                denm.approachingPath.size() == 1;
+        }).within(0.01))
+        .once(queued("vehicle.wlan.mac.hcf.edca.edcaf[1].pendingQueue", "CAM").within(0.75))
+        .once(frame("vehicle.wlan.mac", "CAM", ngv, 2, 3).within(0.04))
+        .once(on("receiver.cam").signal("camReceived").assertEvent([](const MatchContext& c) {
+            const auto btp = c.event.packet->getTag<BtpInd>();
+            const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
+            const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            return btp->getDestinationPort() == 2001 && gn->getTrafficClass() == 2 &&
+                !gn->getGeoBroadcast() && cam.stationId == 300 && cam.lowFrequency;
+        }).within(0.01))
+        .once(on("receiver.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
+            return c.event.time == SimTime(1.5);
+        }).within(0.51));
+}
+
+} // namespace inet::protocoltest
+
+%file: ItsG5EndToEnd.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.node.its.ItsStation;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+
+network ItsG5EndToEndNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        roadside: ItsStation { stationId = 100; roadsideUnit = true; }
+        relay: ItsStation { stationId = 200; }
+        vehicle: ItsStation { stationId = 300; }
+        receiver: ItsStation { stationId = 400; }
+}
+
+%inifile: test.ini
+[General]
+network = ItsG5EndToEndNetwork
+sim-time-limit = 1.6s
+*.tester.testName = "itsg5_end_to_end"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.roadside.mobility.initialX = 0m
+*.relay.mobility.initialX = 60m
+*.vehicle.mobility.initialX = 120m
+*.receiver.mobility.initialX = 180m
+*.receiver.wlan.profile = ${profile=1,2,1}
+**.wlan.profile = ${1,2,2 ! profile}
+**.legacyGeoNetworking = ${false,false,true ! profile}
+*.vehicle.cam.generationEnabled = true
+**.cam.generationEnabled = false
+**.router.beaconEnabled = false
+**.router.beaconInterval = 2s
+**.router.beaconJitter = 0s
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+*.roadside.eventSource.triggerTime = 500ms
+*.roadside.eventSource.latitude = 42deg
+*.roadside.eventSource.longitude = -7.9981868deg
+*.roadside.eventSource.radius = 37m
+*.roadside.eventSource.validity = 1s
+*.roadside.eventSource.repetitionInterval = 0s
+*.roadside.eventSource.repetitionDuration = 0s
+
+%contains: stdout
+PROTOCOLTEST itsg5_end_to_end: PASS
+
+%not-contains: stdout
+PROTOCOLTEST itsg5_end_to_end: FAIL

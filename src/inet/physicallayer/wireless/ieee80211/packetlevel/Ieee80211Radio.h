@@ -16,11 +16,16 @@
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Receiver.h"
 
 namespace inet {
+
+class Protocol;
+
 namespace physicallayer {
 
 class INET_API Ieee80211Radio : public FlatRadioBase
 {
   public:
+    static const Protocol ngvProtocol;
+
     /**
      * This signal is emitted during physical-layer initialization when a channel
      * is configured, and every time the radio channel or band changes. The value
@@ -48,6 +53,7 @@ class INET_API Ieee80211Radio : public FlatRadioBase
   public:
     Ieee80211Radio();
 
+    const Ieee80211Channel *getChannel() const;
     virtual void setModeSet(const Ieee80211ModeSet *modeSet);
     virtual void setMode(const IIeee80211Mode *mode);
     virtual void setBand(const IIeee80211Band *band);

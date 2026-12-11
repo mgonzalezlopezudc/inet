@@ -1,0 +1,3 @@
+ITS-G5 showcases offer Qtenv 3D views
+
+The optional 3D configurations display vehicle and roadside models and animate CAM and DENM radio activity. Native SUMO scenarios also render the simulated road and its live traffic lights.

@@ -63,6 +63,8 @@ In the order of the chain.
 | [design/protocol-anatomy.md](design/protocol-anatomy.md) | design | — | What does one protocol need, across all four artifact kinds? |
 | [design/ieee80211-anatomy.md](design/ieee80211-anatomy.md) | design | — | What is the IEEE 802.11 model made of, and how do its parts communicate? |
 | [design/ieee80211-model-architecture.md](design/ieee80211-model-architecture.md) | design | — | Who owns IEEE 802.11 catalog, capability, control, and status, and how do they change? |
+| [design/its-g5-anatomy.md](design/its-g5-anatomy.md) | design | — | Which modules make up an ITS-G5 station, and how do CAMs and DENMs travel through them? |
+| [design/its-g5-model-architecture.md](design/its-g5-model-architecture.md) | design | — | Who owns ITS-G5 state, and how do position, transmission, and congestion observations affect decisions? |
 | [design/sumo-anatomy.md](design/sumo-anatomy.md) | design | — | What is the SUMO integration made of, and how does it connect to INET hosts and visualizers? |
 | [design/sumo-model-architecture.md](design/sumo-model-architecture.md) | design | — | Who owns SUMO session, traffic and host state, and when do changes reach each simulator? |
 | [design/packet-anatomy.md](design/packet-anatomy.md) | design | — | What is a packet made of? |

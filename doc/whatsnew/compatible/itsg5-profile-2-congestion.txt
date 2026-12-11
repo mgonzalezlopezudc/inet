@@ -1,0 +1,3 @@
+ITS-G5 profile 2 measures channel use and governs repeated exchanges
+
+Profile 2 reports the radio's transmit-or-CCA-busy percentage over 100 ms. Its congestion policy admits a complete legacy repetition burst against one airtime history, including traffic sent in either PHY format.

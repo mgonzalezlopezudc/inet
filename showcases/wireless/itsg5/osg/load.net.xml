@@ -1,0 +1,5 @@
+<net>
+    <edge id="testStrip">
+        <lane id="testStrip_0" width="3.6" shape="-8,100 68,100"/>
+    </edge>
+</net>

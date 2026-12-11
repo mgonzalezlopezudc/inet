@@ -15,6 +15,7 @@
 #include "inet/linklayer/ieee80211/mac/Ieee80211DataSequenceTag_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211InterframeInd_m.h"
 #include "inet/linklayer/ieee80211/mac/contract/FrameTransmissionDetails_m.h"
+#include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionRepetition.h"
 #include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckAgreementHandler.h"
 #include "inet/linklayer/ieee80211/mac/blockack/OriginatorBlockAckProcedure.h"
 #include "inet/linklayer/ieee80211/mac/blockack/RecipientBlockAckAgreementHandler.h"
@@ -39,6 +40,7 @@ static constexpr int MAX_DURATION_FIELD_MICROSECONDS = 32767;
 simsignal_t Hcf::edcaCollisionDetectedSignal = cComponent::registerSignal("edcaCollisionDetected");
 simsignal_t Hcf::blockAckAgreementAddedSignal = cComponent::registerSignal("blockAckAgreementAdded");
 simsignal_t Hcf::blockAckAgreementDeletedSignal = cComponent::registerSignal("blockAckAgreementDeleted");
+simsignal_t Hcf::dataTransmissionDeferredSignal = cComponent::registerSignal("dataTransmissionDeferred");
 
 Define_Module(Hcf);
 
@@ -76,6 +78,12 @@ void Hcf::initialize(int stage)
         recipientDataService = check_and_cast<IRecipientQosMacDataService *>(getSubmodule("recipientMacDataService"));
         originatorAckPolicy = check_and_cast<IOriginatorQoSAckPolicy *>(getSubmodule("originatorAckPolicy"));
         recipientAckPolicy = check_and_cast<IRecipientQosAckPolicy *>(getSubmodule("recipientAckPolicy"));
+        if (!par("dataAdmissionModule").stdstringValue().empty()) {
+            dataAdmissionModule = getModuleFromPar<cModule>(par("dataAdmissionModule"), this);
+            dataAdmission = check_and_cast<IDataTransmissionAdmission *>(dataAdmissionModule.get());
+            dataAdmissionTimer = new cMessage("dataAdmissionTimer");
+            dataAdmissionModule->subscribe(dataTransmissionAdmissionChangedSignal, this);
+        }
         singleProtectionMechanism = check_and_cast<SingleProtectionMechanism *>(getSubmodule("singleProtectionMechanism"));
         rtsProcedure = new RtsProcedure();
         rtsPolicy = check_and_cast<IRtsPolicy *>(getSubmodule("rtsPolicy"));
@@ -90,6 +98,13 @@ void Hcf::initialize(int stage)
         }
     }
     else if (stage == INITSTAGE_LAST) {
+        if (dataAdmission) {
+            auto service = check_and_cast<cModule *>(originatorDataService);
+            if (mib->mode != Ieee80211Mib::OCB || originatorBlockAckAgreementHandler ||
+                service->getSubmodule("fragmentationPolicy") || service->getSubmodule("msduAggregationPolicy") ||
+                service->getSubmodule("mpduAggregationPolicy"))
+                throw cRuntimeError("Data transmission admission requires OCB without Block Ack, fragmentation or aggregation");
+        }
         if (par("isBlockAckSupported").boolValue()) {
             EV_INFO << "Block Ack profile: " << (blockAckVariant == BlockAckVariant::BASIC ? "basic" : "compressed") << endl;
             if (blockAckVariant == BlockAckVariant::COMPRESSED) {
@@ -241,7 +256,11 @@ void Hcf::forEachChild(cVisitor *v)
 
 void Hcf::handleMessage(cMessage *msg)
 {
-    if (msg == addbaResponseTimer) {
+    if (msg == dataAdmissionTimer) {
+        updateContention();
+        scheduleDataAdmission(false);
+    }
+    else if (msg == addbaResponseTimer) {
         std::vector<std::pair<MacAddress, Tid>> expired;
         for (const auto& entry : originatorBlockAckAgreementHandler->getProcedures()) {
             if (entry.second.responseDeadline <= simTime())
@@ -545,6 +564,28 @@ void Hcf::updateContention()
     }
 }
 
+void Hcf::scheduleDataAdmission(bool wakeReady)
+{
+    cancelEvent(dataAdmissionTimer);
+    if (!dataAdmission->isAvailable())
+        return;
+    auto next = SimTime::getMaxTime();
+    for (int i = 0; i < AC_NUMCATEGORIES; ++i) {
+        auto ac = static_cast<AccessCategory>(i);
+        auto edcaf = edca->getEdcaf(ac);
+        if (edcaf->isOwning() || !hasEligibleFrameToTransmit(ac))
+            continue;
+        auto head = edcaf->getInProgressFrames()->peekFrameToTransmit();
+        auto deferred = deferredDataTransmissions.find(ac);
+        auto eligible = head && deferred != deferredDataTransmissions.end() && deferred->second.packetId == head->getId() ?
+            dataAdmission->getEarliestStart(deferred->second.exchange, simTime()) : simTime();
+        if (wakeReady || eligible > simTime())
+            next = std::min(next, eligible);
+    }
+    if (next != SimTime::getMaxTime())
+        scheduleAt(next, dataAdmissionTimer);
+}
+
 void Hcf::advanceOriginatorWindows()
 {
     if (!originatorBlockAckAgreementHandler)
@@ -846,6 +887,11 @@ void Hcf::resetPeer(MacAddress peer)
 
 void Hcf::receiveSignal(cComponent *source, simsignal_t signalID, bool value, cObject *details)
 {
+    if (signalID == dataTransmissionAdmissionChangedSignal && source == dataAdmissionModule.get()) {
+        Enter_Method_Silent();
+        scheduleDataAdmission(true);
+        return;
+    }
     if (signalID != Ieee80211Mib::rateStateChangedSignal)
         return;
     Enter_Method("rateStateChanged");
@@ -968,7 +1014,7 @@ void Hcf::channelGranted(IChannelAccess *channelAccess)
     if (edcaf) {
         AccessCategory ac = edcaf->getAccessCategory();
         EV_DETAIL << "Channel access granted to the " << printAccessCategory(ac) << " queue" << std::endl;
-        edcaf->getTxopProcedure()->startTxop(ac);
+        edcaf->getTxopProcedure()->startTxop(ac, mib->mode == Ieee80211Mib::OCB);
         auto internallyCollidedEdcafs = edca->getInternallyCollidedEdcafs();
         if (internallyCollidedEdcafs.size() > 0) {
             EV_INFO << "Internal collision happened with the following queues:" << std::endl;
@@ -1126,6 +1172,8 @@ void Hcf::frameSequenceFinished()
         rx->setContentionBlocked(false);
         if (startContention)
             edcaf->requestChannel(this);
+        if (dataAdmission)
+            scheduleDataAdmission(false);
     }
     else if (hcca->isOwning()) {
         hcca->releaseChannel(this);
@@ -1674,7 +1722,18 @@ void Hcf::originatorProcessReceivedDataFrame(const Ptr<const Ieee80211DataHeader
 bool Hcf::hasFrameToTransmit(AccessCategory ac)
 {
     expireDataFrames();
-    return hasEligibleFrameToTransmit(ac);
+    if (!hasEligibleFrameToTransmit(ac))
+        return false;
+    if (!dataAdmission)
+        return true;
+    if (!dataAdmission->isAvailable())
+        return false;
+    auto deferred = deferredDataTransmissions.find(ac);
+    if (deferred == deferredDataTransmissions.end())
+        return true;
+    auto head = edca->getEdcaf(ac)->getInProgressFrames()->peekFrameToTransmit();
+    return !head || deferred->second.packetId != head->getId() ||
+        dataAdmission->getEarliestStart(deferred->second.exchange, simTime()) <= simTime();
 }
 
 bool Hcf::hasEligibleFrameToTransmit(AccessCategory ac) const
@@ -1909,8 +1968,9 @@ bool Hcf::validatePreparedData(const PreparedDataTransmission& prepared, simtime
     auto header = prepared.frame->peekAtFront<Ieee80211DataHeader>();
     auto agreement = originatorBlockAckAgreementHandler ?
         originatorBlockAckAgreementHandler->getAgreement(header->getReceiverAddress(), header->getTid()) : nullptr;
-    if (agreement != prepared.agreement || !agreement || !agreement->getIsAddbaResponseReceived() ||
-        !isProfileAllowed(header->getReceiverAddress(), true))
+    if (agreement != prepared.agreement)
+        return false;
+    if (agreement ? !agreement->getIsAddbaResponseReceived() || !isProfileAllowed(header->getReceiverAddress(), true) : !dataAdmission)
         return false;
     auto service = check_and_cast<IOriginatorQosMacDataService *>(originatorDataService);
     if (prepared.preparation) {
@@ -1939,6 +1999,8 @@ bool Hcf::validatePreparedData(const PreparedDataTransmission& prepared, simtime
 DataPreparationResult Hcf::prepareDataTransmission(FrameSequenceContext *context)
 {
     Enter_Method("prepareDataTransmission");
+    if (dataAdmission)
+        return prepareAdmittedDataTransmission(context);
     if (blockAckVariant != BlockAckVariant::COMPRESSED || !originatorBlockAckAgreementHandler)
         return DataPreparationResult::LEGACY;
     auto frames = context->getInProgressFrames();
@@ -1996,7 +2058,7 @@ DataPreparationResult Hcf::prepareDataTransmission(FrameSequenceContext *context
             prepared->rtsPrediction->insertAtBack(makeShared<Ieee80211MacTrailer>());
             auto rts = prepared->rtsPrediction->peekAtFront<Ieee80211RtsFrame>();
             if (!selectedRtsMode)
-                selectedRtsMode = rateSelection->computeMode(prepared->rtsPrediction.get(), rts, txop);
+                selectedRtsMode = rateSelection->computeRtsFrameMode(prepared->rtsPrediction.get(), rts, packet, txop);
             prepared->rtsMode = selectedRtsMode;
             setFrameMode(prepared->rtsPrediction.get(), rts, selectedRtsMode);
             prepared->ctsMode = rateSelection->computeResponseCtsFrameMode(prepared->rtsPrediction.get(), rts, ResponseQueryRole::PREDICT);
@@ -2013,6 +2075,76 @@ DataPreparationResult Hcf::prepareDataTransmission(FrameSequenceContext *context
             return DataPreparationResult::DEFERRED;
         prepared->frame = prepared->preparation->packet.get();
     }
+}
+
+DataPreparationResult Hcf::prepareAdmittedDataTransmission(FrameSequenceContext *context)
+{
+    if (context->getNumSteps() != 0)
+        return DataPreparationResult::DEFERRED;
+    auto frames = context->getInProgressFrames();
+    auto frame = frames->getFrameToTransmit();
+    auto header = frame ? dynamicPtrCast<const Ieee80211DataHeader>(frame->peekAtFront<Ieee80211MacHeader>()) : nullptr;
+    if (!header)
+        return DataPreparationResult::LEGACY;
+    auto edcaf = edca->getChannelOwner();
+    auto ac = edcaf->getAccessCategory();
+    deferredDataTransmissions.erase(ac);
+    auto prepared = std::make_unique<PreparedDataTransmission>();
+    prepared->frame = frame;
+    prepared->modeSet = modeSet;
+    auto txop = context->getQoSContext()->txopProcedure;
+    prepared->dataMode = rateSelection->computeMode(frame, header, txop);
+    auto ackPolicy = originatorAckPolicy->computeAckPolicy(frame, header, nullptr);
+    auto updated = frame->removeAtFront<Ieee80211DataHeader>();
+    updated->setAckPolicy(ackPolicy);
+    frame->insertAtFront(updated);
+    header = updated;
+    setFrameMode(frame, header, prepared->dataMode);
+    if (recipientAckPolicy->isAckNeeded(header))
+        prepared->ackMode = rateSelection->computeResponseAckFrameMode(frame, header, ResponseQueryRole::PREDICT);
+
+    DataTransmissionExchange exchange;
+    const auto dataPpduAirtime = prepared->dataMode->getDuration(frame->getDataLength());
+    const auto repetition = dynamic_cast<const IDataTransmissionRepetition *>(tx);
+    const auto dataPpduCount = 1 + (repetition ? repetition->getDataRepetitionCount(frame) : 0);
+    exchange.dataAirtime = dataPpduCount * dataPpduAirtime;
+    simtime_t dataOffset;
+    if (!header->getReceiverAddress().isMulticast() && rtsPolicy->isRtsNeeded(frame, header)) {
+        prepared->setRtsPrediction(new Packet("prepared-RTS", rtsProcedure->buildRtsFrame(header)));
+        prepared->rtsPrediction->insertAtBack(makeShared<Ieee80211MacTrailer>());
+        auto rts = prepared->rtsPrediction->peekAtFront<Ieee80211RtsFrame>();
+        prepared->rtsMode = rateSelection->computeRtsFrameMode(prepared->rtsPrediction.get(), rts, frame, txop);
+        setFrameMode(prepared->rtsPrediction.get(), rts, prepared->rtsMode);
+        prepared->ctsMode = rateSelection->computeResponseCtsFrameMode(prepared->rtsPrediction.get(), rts, ResponseQueryRole::PREDICT);
+        auto rtsDuration = prepared->rtsMode->getDuration(LENGTH_RTS);
+        exchange.intervals.push_back({SIMTIME_ZERO, rtsDuration});
+        dataOffset = rtsDuration + 2 * modeSet->getSifsTime() + prepared->ctsMode->getDuration(LENGTH_CTS);
+    }
+    for (int copy = 0; copy < dataPpduCount; ++copy) {
+        exchange.intervals.push_back({dataOffset, dataOffset + dataPpduAirtime});
+        dataOffset += dataPpduAirtime + modeSet->getSifsTime();
+    }
+
+    if (!dataAdmission->canEverAdmit(exchange)) {
+        EV_INFO << "Rejected data transmission treeId=" << frame->getTreeId()
+                << " because the exchange exceeds admission limits, data airtime=" << exchange.dataAirtime << " s\n";
+        PacketDropDetails details;
+        details.setReason(PACKET_TOO_BIG);
+        emit(packetDroppedSignal, frame, &details);
+        edcaf->getAckHandler()->dropFrame(header);
+        frames->dropFrame(frame);
+        return DataPreparationResult::DEFERRED;
+    }
+    const auto earliestStart = dataAdmission->getEarliestStart(exchange, simTime());
+    if (earliestStart > simTime()) {
+        EV_INFO << "Deferred data transmission treeId=" << frame->getTreeId()
+                << (earliestStart == SimTime::getMaxTime() ? " until admission becomes available" : " until " + earliestStart.str() + " s") << "\n";
+        deferredDataTransmissions[ac] = {frame->getId(), std::move(exchange)};
+        emit(dataTransmissionDeferredSignal, static_cast<intval_t>(frame->getTreeId()));
+        return DataPreparationResult::DEFERRED;
+    }
+    context->getQoSContext()->preparedData = std::move(prepared);
+    return DataPreparationResult::READY;
 }
 
 simtime_t Hcf::forecastSingleProtectionSuccessor(Packet *packet, const Ptr<const Ieee80211DataOrMgmtHeader>& header,
@@ -2053,7 +2185,7 @@ std::pair<simtime_t, simtime_t> Hcf::estimateSingleProtectionExchange(Packet *ca
         Packet rts("forecast-RTS", rtsProcedure->buildRtsFrame(nextHeader));
         rts.insertAtBack(makeShared<Ieee80211MacTrailer>());
         auto rtsHeader = rts.peekAtFront<Ieee80211RtsFrame>();
-        auto rtsMode = rateSelection->computeMode(&rts, rtsHeader, txop);
+        auto rtsMode = rateSelection->computeRtsFrameMode(&rts, rtsHeader, forecast.get(), txop);
         setFrameMode(&rts, rtsHeader, rtsMode);
         auto ctsDuration = rateSelection->computeResponseCtsFrameMode(&rts, rtsHeader, ResponseQueryRole::PREDICT)->getDuration(LENGTH_CTS);
         // The field estimates the next holder frame and its response, not its whole protected exchange.
@@ -2129,10 +2261,17 @@ bool Hcf::transmitFrame(Packet *packet, simtime_t ifs)
             retainedPacket->findTag<Ieee80211ModeReq>() : nullptr;
         auto retainedMode = retainedModeTag ? retainedModeTag->getMode() : nullptr;
         auto compressedBar = dynamicPtrCast<const Ieee80211CompressedBlockAckReq>(header);
-        auto mode = preparedStep ? (rtsStep ? prepared->rtsMode : prepared->dataMode) :
-            compressedBar ? rateSelection->computeCompressedBlockAckReqMode(packet, compressedBar, context->getNumSteps() == 1) :
-            dataAfterCts && (scopedSingle || basicContinuation) ? packet->getTag<Ieee80211ModeReq>()->getMode() :
-            rateSelection->computeMode(packet, header, txop);
+        const IIeee80211Mode *mode;
+        if (preparedStep)
+            mode = rtsStep ? prepared->rtsMode : prepared->dataMode;
+        else if (rtsStep)
+            mode = rateSelection->computeRtsFrameMode(packet, staticPtrCast<const Ieee80211RtsFrame>(header), rtsStep->getProtectedFrame(), txop);
+        else if (compressedBar)
+            mode = rateSelection->computeCompressedBlockAckReqMode(packet, compressedBar, context->getNumSteps() == 1);
+        else if (dataAfterCts && (scopedSingle || basicContinuation))
+            mode = packet->getTag<Ieee80211ModeReq>()->getMode();
+        else
+            mode = rateSelection->computeMode(packet, header, txop);
         setFrameMode(packet, header, mode);
         if (auto bar = dynamicPtrCast<const Ieee80211BlockAckReq>(header)) {
             auto basic = dynamicPtrCast<const Ieee80211BasicBlockAckReq>(bar);
@@ -2448,6 +2587,9 @@ bool Hcf::isReceptionInProgress()
 
 bool Hcf::isForUs(const Ptr<const Ieee80211MacHeader>& header) const
 {
+    if (mac->isOcb())
+        if (auto dataHeader = dynamicPtrCast<const Ieee80211DataHeader>(header))
+            return mac->isOcbDataFrameForUs(dataHeader);
     return header->getReceiverAddress() == mac->getAddress() || (header->getReceiverAddress().isMulticast() && !isSentByUs(header));
 }
 
@@ -2474,6 +2616,9 @@ void Hcf::corruptedFrameReceived()
 
 Hcf::~Hcf()
 {
+    if (dataAdmissionModule)
+        dataAdmissionModule->unsubscribe(dataTransmissionAdmissionChangedSignal, this);
+    cancelAndDelete(dataAdmissionTimer);
     cancelAndDelete(addbaResponseTimer);
     cancelAndDelete(dataLifetimeTimer);
     cancelAndDelete(startRxTimer);

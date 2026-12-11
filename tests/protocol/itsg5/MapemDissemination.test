@@ -1,0 +1,140 @@
+%description:
+Publish, repeat, update and terminate ETSI MAPEM over BTP-B port 2003 and SHB.
+
+%file: MapemDissemination.cc
+#include "InfrastructureInspectionTestSupport.h"
+#include "InfrastructureReferenceVectors.h"
+#include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/MapemService.h"
+#include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
+#include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
+
+namespace inet::protocoltest {
+
+static auto checkMapem(const char *vector, uint8_t revision, uint8_t group)
+{
+    return [=](const MatchContext& c) {
+        const auto packet = c.event.packet;
+        const auto btp = packet->getTag<BtpInd>();
+        const auto gn = packet->getTag<GeoNetworkingInd>();
+        const auto bytes = packet->peekDataAsBytes()->getBytes();
+        const auto map = its::Mapem::decode(bytes);
+        PacketFilter filter;
+        filter.setExpression("has(MapemPacket) && MapemPacket.intersectionId == 42");
+        return filter.matches(packet) && bytes == bytesFromHex(vector) && btp->getDestinationPort() == 2003 && !btp->getInteractive() &&
+            !gn->getGeoBroadcast() && map.stationId == 16523 && map.intersection.region == 23 &&
+            map.intersection.id == 42 && map.geometryRevision == revision && map.lanes.size() == 4 &&
+            map.lanes.front().connections.front().signalGroup == group;
+    };
+}
+
+Define_ProtocolTest(mapem_dissemination)
+{
+    using namespace infrastructure;
+    const auto received = on("receiver.mapem").signal("mapemReceived");
+    const auto publish = [](double time, const char *vector) {
+        return action().at(time).run<MapemService>("sender.mapem", [=](MapemService& service) {
+            const auto bytes = bytesFromHex(vector);
+            const auto map = its::Mapem::decode(bytes);
+            if (map.encode() != bytes || !service.publish(map))
+                throw cRuntimeError("MAPEM reference topology could not be published");
+        });
+    };
+    return ProtocolTest("mapem_dissemination")
+        .act(action().at(0.01).run<MapemService>("sender.mapem", [](MapemService&) {
+            checkBtpBInspection(its::Mapem::port, bytesFromHex(initialMapem),
+                "has(MapemPacket) && MapemPacket.geometryRevision == 9", "geometryRevision:9 lanes:4");
+            for (const bool wrongMessage : {false, true}) {
+                auto bytes = bytesFromHex(initialMapem);
+                if (wrongMessage)
+                    bytes[1] = 4;
+                else
+                    bytes.pop_back();
+                try {
+                    its::Mapem::decode(bytes);
+                }
+                catch (const cRuntimeError&) {
+                    continue;
+                }
+                throw cRuntimeError("Invalid MAPEM was accepted");
+            }
+        }))
+        .act(publish(0.06, initialMapem))
+        .once(EventPattern(received).assertEvent(checkMapem(initialMapem, 9, 1)).within(0.02))
+        .once(on("disabled.btp").signal("packetDropped").within(0.02))
+        .act(action().at(0.10).run<MapemService>("sender.mapem", [](MapemService& service) {
+            auto map = its::Mapem::decode(bytesFromHex(initialMapem));
+            auto longLane = map.lanes.back();
+            longLane.nodes.resize(63, {100, 100});
+            for (int id = 5; id < 20; ++id) {
+                longLane.id = id;
+                map.lanes.push_back(longLane);
+            }
+            if (map.encode().size() <= 1394 || service.publish(map))
+                throw cRuntimeError("MAPEM accepted an oversized topology");
+        }))
+        .once(EventPattern(received).assertEvent(checkMapem(initialMapem, 9, 1)).within(0.08))
+        .act(publish(0.20, revisedMapem))
+        .once(EventPattern(received).assertEvent(checkMapem(revisedMapem, 10, 3)).within(0.02))
+        .act(action().at(0.24).run<MapemService>("sender.mapem", [](MapemService& service) { service.terminate(); }))
+        .meanwhile(never(on("sender.mapem").signal("mapemSubmitted").within(0.35)))
+        .once(on("receiver.denm").signal("denmReceived").within(0.12))
+        .once(on("receiver.cam").signal("camReceived").within(0.32));
+}
+
+} // namespace inet::protocoltest
+
+%file: MapemDissemination.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.node.its.ItsStation;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+
+network MapemDisseminationNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem { sceneLatitude = 42deg; sceneLongitude = -8deg; }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        sender: ItsStation;
+        receiver: ItsStation;
+        disabled: ItsStation;
+}
+
+%inifile: test.ini
+[General]
+network = MapemDisseminationNetwork
+sim-time-limit = 0.7s
+seed-set = 0
+*.tester.testName = "mapem_dissemination"
+*.sender.stationId = 16523
+*.sender.roadsideUnit = true
+*.sender.mapemEnabled = true
+*.receiver.mapemEnabled = true
+*.sender.mapem.repeatInterval = 100ms
+*.sender.cam.generationEnabled = true
+*.sender.eventSource.triggerTime = 300ms
+*.sender.eventSource.latitude = 42deg
+*.sender.eventSource.longitude = -8deg
+*.sender.eventSource.radius = 40m
+*.sender.eventSource.repetitionDuration = 0s
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 35m
+*.disabled.mobility.initialX = 45m
+**.globalCongestionEnabled = false
+**.wlan.dccEnabled = false
+**.cam.generationEnabled = false
+**.router.beaconEnabled = false
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+
+%contains: stdout
+PROTOCOLTEST mapem_dissemination: PASS
+
+%not-contains: stdout
+PROTOCOLTEST mapem_dissemination: FAIL

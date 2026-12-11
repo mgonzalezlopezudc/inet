@@ -1,0 +1,3 @@
+IEEE 802.11 data exchanges outside a BSS
+
+An IEEE 802.11 interface can use Ieee80211MgmtOcb to exchange unicast and group-addressed data without associating with an access point. Use a fixed common channel and leave the station agent disabled.

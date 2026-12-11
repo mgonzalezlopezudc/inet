@@ -1,0 +1,110 @@
+%description:
+IEEE Std 802.11-2024, 6.5.27 and 31.6, and ETSI EN 303 797 V2.1.1, 4.6.2.
+Check the whole-percent radio environment report, then admit a repetition
+burst against the rolling airtime budget and time the next initiated attempt.
+
+%extraargs: -r 0..1
+
+%file: ItsG5Profile2Congestion.cc
+#include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5LocalBusyRatio.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5TransmissionReq_m.h"
+
+namespace inet::protocoltest {
+
+static Action sendLegacyAt(double at, uint8_t id, int bytes, int repetitions = 0)
+{
+    return action().at(at).run<OcbTestEndpoint>("sender.endpoint", [=](OcbTestEndpoint& endpoint) {
+        endpoint.sendPayload(id, MacAddress::BROADCAST_ADDRESS, 3, bytes, [=](Packet *packet) {
+            auto request = packet->addTag<ItsG5TransmissionReq>();
+            request->setFormat(ITS_G5_NON_NGV_10);
+            request->setRepetitions(repetitions);
+        });
+    });
+}
+
+static ProtocolTest checkMeasurement()
+{
+    const auto measurement = "sender.wlan.radioEnvironmentMeasurement";
+    // Local legacy TX: 3832 us. The other profile 2 node's NGV PPDU
+    // contributes 2040 us plus 500 us of a shifted, overlapping arrival.
+    // The profile 1 PPDU starts at 98.5 ms, so 1500 us falls in the first
+    // window and 2332 us in the next. Whole percentages are 7 and 2.
+    return ProtocolTest("itsg5_profile2_congestion")
+        .intercept(tap("radioMedium").from("receiver").to("sender").nth(1).duplicate(0.0005))
+        .act(sendLegacyAt(0.010, 1, 1360))
+        .act(action().at(0.020).run<OcbTestEndpoint>("receiver.endpoint", [](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS, 3, 1360);
+        }))
+        .act(action().at(0.0985).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(3, MacAddress::BROADCAST_ADDRESS, 3, 1360);
+        }))
+        .unordered({
+            on(measurement).signal("channelBusyPercentage").assertValue(7).within(0.002),
+            on(measurement).signal("localChannelBusyRatio").assertValue(0.07).within(0.002)
+        })
+        .unordered({
+            on(measurement).signal("channelBusyPercentage").assertValue(2).within(0.101),
+            on(measurement).signal("localChannelBusyRatio").assertValue(0.02).within(0.101)
+        });
+}
+
+static ProtocolTest checkBurstAdmission()
+{
+    const auto data = on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame);
+    const auto deferred = on("sender.wlan.mac.hcf").signal("dataTransmissionDeferred");
+    ProtocolTest test("itsg5_profile2_congestion");
+    // Seven independent 3832 us PPDUs occupy 26824 us. A single 936 us
+    // PPDU fits, but four copies require 3744 us and would exceed 30000 us.
+    for (int i = 0; i < 7; ++i)
+        test.act(sendLegacyAt(0.120 + i * 0.038, i + 1, 1360)).once(EventPattern(data).within(0.002));
+    test.act(sendLegacyAt(0.390, 8, 275, 3))
+        .once(EventPattern(deferred).within(0.003))
+        .meanwhile(never(EventPattern(data).within(0.70)))
+        .once(EventPattern(data).capture("burstStart", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.75));
+    for (int i = 1; i <= 3; ++i)
+        test.once(EventPattern(data).assertEvent([i](const MatchContext& c) {
+            return c.event.time == SimTime(c.get("burstStart").doubleValue()) + SimTime(i * 968, SIMTIME_US);
+        }).within(0.001));
+    return test.act(action().at(1.130).run<cModule>("sender.wlan.radioEnvironmentMeasurement", [](cModule& measurement) {
+            measurement.emit(ItsG5LocalBusyRatio::localChannelBusyRatioSignal, 0.6217);
+        }))
+        .act(sendLegacyAt(1.131, 9, 100))
+        .once(EventPattern(deferred).within(0.003))
+        .once(EventPattern(data).assertEvent([](const MatchContext& c) {
+            const auto finish = SimTime(c.get("burstStart").doubleValue()) + SimTime(3840, SIMTIME_US);
+            const auto offTime = SimTime(3744, SIMTIME_US) * (4000 * (0.6217 - 0.62) / 0.6217 - 1);
+            return c.event.time >= finish + offTime && c.event.time <= finish + offTime + SimTime(1, SIMTIME_MS);
+        }).within(0.06));
+}
+
+Define_ProtocolTest(itsg5_profile2_congestion)
+{
+    return getEnvir()->getConfigEx()->getActiveRunNumber() == 0 ? checkMeasurement() : checkBurstAdmission();
+}
+
+} // namespace inet::protocoltest
+
+%inifile: test.ini
+[General]
+sim-time-limit = 1.22s
+*.tester.testName = "itsg5_profile2_congestion"
+*.sender.wlan.typename = "ItsG5Interface"
+*.receiver.wlan.typename = "ItsG5Interface"
+*.peer.wlan.typename = "ItsG5Interface"
+*.sender.wlan.profile = 2
+*.receiver.wlan.profile = 2
+*.peer.wlan.radio.channelNumber = 4
+*.sender.wlan.dccEnabled = ${false,true}
+*.sender.wlan.mac.hcf.edca.edcaf[*].msduLifetime = 2s
+*.sender.wlan.bitrate = 6.5Mbps
+*.receiver.wlan.bitrate = 6.5Mbps
+*.sender.wlan.mac.hcf.rateSelection.legacyDataBitrate = 3Mbps
+*.peer.wlan.bitrate = 3Mbps
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST itsg5_profile2_congestion: PASS
+
+%not-contains: stdout
+PROTOCOLTEST itsg5_profile2_congestion: FAIL

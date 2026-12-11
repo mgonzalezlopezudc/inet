@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<analysis version="2">
+    <inputs>
+        <input pattern="results/Load-dcc=*-#0.vec"/>
+    </inputs>
+    <charts>
+        <chart id="1" name="Receiver channel busy ratio" type="MATPLOTLIB" template="linechart_mpl" icon="icons/full/obj/linechart.png" resultTypes="vector">
+            <script><![CDATA[import matplotlib.pyplot as plt
+from omnetpp.scave import chart, results, utils
+
+vectors = results.get_vectors(
+    'module =~ "**.receiver.wlan.localBusyRatio" AND name =~ "localChannelBusyRatio:vector"',
+    include_itervars=True,
+    omit_empty_vectors=True,
+)
+if len(vectors) != 2 or set(vectors.get("dcc", [])) != {"true", "false"}:
+    raise chart.ChartScriptError("Run Load with seed set 0 for both DCC settings.")
+
+figure, axes = plt.subplots(layout="constrained")
+for enabled, label, color, linestyle in (
+    ("false", "DCC disabled", "#B94700", "-"),
+    ("true", "DCC enabled", "#007579", "--"),
+):
+    trace = vectors.loc[vectors["dcc"] == enabled].iloc[0]
+    axes.step(trace.vectime, 100 * trace.vecvalue, where="post",
+              label=label, color=color, linestyle=linestyle, linewidth=2)
+
+axes.set(title="Receiver channel busy ratio at seed set 0",
+         xlabel="Simulation time (s)", ylabel="Channel busy ratio (%)", ylim=(0, None))
+axes.grid(axis="y", alpha=0.25)
+axes.legend()
+utils.export_image_if_needed(chart.get_properties())
+]]></script>
+        </chart>
+    </charts>
+</analysis>

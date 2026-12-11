@@ -40,6 +40,8 @@
     <feature id="Ipv4" enabled="true"/>
     <feature id="Ipv6" enabled="true"/>
     <feature id="Ipv6Examples" enabled="true"/>
+    <feature id="ItsG5" enabled="true"/>
+    <feature id="ItsG5Showcases" enabled="true"/>
     <feature id="LMac" enabled="true"/>
     <feature id="Mobility" enabled="true"/>
     <feature id="MobilityExamples" enabled="true"/>

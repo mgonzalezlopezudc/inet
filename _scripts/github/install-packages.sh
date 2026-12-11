@@ -40,6 +40,8 @@ apt_install() {  # apt options: installs the packages, and the coverage packages
   fi
 }
 
+PACKAGES+=" sumo=1.25.0+dfsg1-1build2"
+
 snapshot=(-o "Dir::State::Lists=$SNAPSHOT/lists" -o "Dir::Cache::Archives=$SNAPSHOT/archives")
 
 case $1 in

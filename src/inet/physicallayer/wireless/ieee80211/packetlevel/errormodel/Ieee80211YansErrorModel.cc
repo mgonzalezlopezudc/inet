@@ -21,6 +21,7 @@
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211HrDsssMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211HtMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211OfdmMode.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211VhtMode.h"
 
 namespace inet {
@@ -191,7 +192,12 @@ double Ieee80211YansErrorModel::getDSSSAndHrDSSSChunkSuccessRate(bps bitrate, un
 double Ieee80211YansErrorModel::getHeaderSuccessRate(const IIeee80211Mode *mode, unsigned int bitLength, double snr) const
 {
     double successRate = 0;
-    if (auto ofdmMode = dynamic_cast<const Ieee80211OfdmMode *>(mode)) {
+    if (dynamic_cast<const Ieee80211NgvMode *>(mode)) {
+        const auto& legacySignal = Ieee80211OfdmCompliantModes::ofdmHeaderMode3MbpsRate13;
+        successRate = getOFDMAndERPOFDMChunkSuccessRate(legacySignal.getModulation()->getSubcarrierModulation(),
+                legacySignal.getCode()->getConvolutionalCode(), bitLength - 16, legacySignal.getGrossBitrate(), MHz(10), snr);
+    }
+    else if (auto ofdmMode = dynamic_cast<const Ieee80211OfdmMode *>(mode)) {
         int chunkLength = bitLength - ofdmMode->getHeaderMode()->getServiceFieldLength().get<b>();
         ASSERT(chunkLength == 24);
         successRate = getOFDMAndERPOFDMChunkSuccessRate(ofdmMode->getHeaderMode()->getModulation()->getSubcarrierModulation(),
@@ -238,7 +244,15 @@ double Ieee80211YansErrorModel::getHeaderSuccessRate(const IIeee80211Mode *mode,
 double Ieee80211YansErrorModel::getDataSuccessRate(const IIeee80211Mode *mode, unsigned int bitLength, double snr) const
 {
     double successRate = 0;
-    if (auto ofdmMode = dynamic_cast<const Ieee80211OfdmMode *>(mode))
+    if (auto ngvMode = dynamic_cast<const Ieee80211NgvMode *>(mode)) {
+        const auto dataMode = ngvMode->getDataMode();
+        const auto modulation = check_and_cast<const Ieee80211OfdmModulation *>(dataMode->getModulation());
+        const auto code = Ieee80211OfdmCompliantCodes::ofdmCC1_2BPSKInterleaving.getConvolutionalCode();
+        // The packet-level model uses the rate-1/2 convolutional curve as a proxy for LDPC.
+        successRate = getOFDMAndERPOFDMChunkSuccessRate(modulation->getSubcarrierModulation(), code, bitLength + 16,
+                dataMode->getGrossBitrate(), MHz(10), snr);
+    }
+    else if (auto ofdmMode = dynamic_cast<const Ieee80211OfdmMode *>(mode))
         successRate = getOFDMAndERPOFDMChunkSuccessRate(ofdmMode->getDataMode()->getModulation()->getSubcarrierModulation(),
                                                         ofdmMode->getDataMode()->getCode()->getConvolutionalCode(),
                                                         bitLength + ofdmMode->getHeaderMode()->getServiceFieldLength().get<b>(),

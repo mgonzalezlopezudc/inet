@@ -1,0 +1,3 @@
+Circular GeoBroadcast over ITS-G5
+
+GeoNetworking supports unsigned circular GeoBroadcast with greedy forwarding, in-area broadcast, and optional store-carry-forward over ITS-G5.

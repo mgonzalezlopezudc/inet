@@ -1,0 +1,117 @@
+%description:
+Use the access DCC measurements to control vehicle CAM generation.
+
+%extraargs: -r 0..4
+
+%file: CamCongestionFeedback.cc
+#include "ItsFacilitiesTestSupport.h"
+#include "inet/applications/its/CamTransmissionTag_m.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5Dcc.h"
+
+namespace inet::protocoltest {
+
+static Action reportAfter(double delay, const char *path, const char *signal, double value)
+{
+    return action().after(delay).run<cModule>(path, [=](cModule& source) {
+        source.emit(cComponent::registerSignal(signal), value);
+    });
+}
+
+Define_ProtocolTest(cam_congestion_feedback)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const bool adaptive = run == 0 || run == 4;
+    const auto generated = on("sender.cam").signal("camGenerated");
+    const auto transmitted = on("sender.cam").signal("camTransmitted");
+    const auto received = on("receiver.cam").signal("camReceived");
+    const auto captureTime = [](const PacketEvent& e) { return e.time.dbl(); };
+    const auto captureIdentity = [](const PacketEvent& e) { return static_cast<intval_t>(e.packet->getTreeId()); };
+    const auto sameCam = [](const MatchContext& c) { return c.event.packet->getTreeId() == c.get("cam").intValue(); };
+    const auto atInterval = [](const MatchContext& c, simtime_t interval) {
+        return c.event.time - SimTime(c.get("previous").doubleValue()) == interval;
+    };
+    const auto noRatio = std::numeric_limits<double>::quiet_NaN();
+    const auto local = run == 4 ? "sender.wlan.radioEnvironmentMeasurement" : "sender.wlan.localBusyRatio";
+    ProtocolTest test("cam_congestion_feedback");
+    test.act(reportAfter(0, local, "localChannelBusyRatio", 0.4))
+        .once(EventPattern(generated).capture("previous", captureTime).capture("cam", captureIdentity).within(1.11))
+        .once(EventPattern(transmitted).assertEvent(sameCam).within(0.01))
+        .once(EventPattern(received).assertEvent(sameCam).within(0.01))
+        .act(reportAfter(0.020, "sender.router", "globalChannelBusyRatio", 0.81))
+        .act(action().after(0.010).run<ItsFacilitiesTestMobility>("sender.mobility", [](ItsFacilitiesTestMobility& mobility) {
+            mobility.setX(6);
+        }));
+    if (adaptive) {
+        test.meanwhile(never(EventPattern(generated).within(0.29)))
+            .act(reportAfter(0.31, "sender.router", "globalChannelBusyRatio", noRatio));
+    }
+    test.once(EventPattern(generated).assertEvent([=](const MatchContext& c) {
+            return atInterval(c, run == 3 ? SimTime(0.5) : SimTime(adaptive ? 0.4 : 0.1));
+        }).capture("previous", captureTime).capture("cam", captureIdentity).within(run == 3 ? 0.5 : 0.09));
+    if (!adaptive)
+        return test;
+    return test.once(EventPattern(transmitted).assertEvent(sameCam).within(0.01))
+        .once(EventPattern(received).assertEvent(sameCam).within(0.01))
+        .act(reportAfter(0.02, local, "localChannelBusyRatio", noRatio))
+        .act(action().after(0.01).run<cModule>("sender.wlan.dcc", [](cModule& module) {
+            ASSERT(!check_and_cast<ieee80211::ItsG5Dcc *>(&module)->isAvailable());
+        }))
+        .act(reportAfter(0.02, "sender.router", "globalChannelBusyRatio", 1.0))
+        .once(EventPattern(generated).assertEvent([=](const MatchContext& c) {
+            return atInterval(c, SimTime(1));
+        }).within(1));
+}
+
+} // namespace inet::protocoltest
+
+%file: CamCongestionFeedback.ned
+@namespace(inet::protocoltest);
+
+import inet.common.geometry.common.SimpleGeographicCoordinateSystem;
+import inet.node.its.ItsStation;
+import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
+import inet.protocoltest.ProtocolTester;
+
+network CamCongestionFeedbackNetwork
+{
+    submodules:
+        coordinateSystem: SimpleGeographicCoordinateSystem {
+            sceneLatitude = 42deg;
+            sceneLongitude = -8deg;
+        }
+        radioMedium: Ieee80211ScalarTapRadioMedium;
+        tester: ProtocolTester;
+        sender: ItsStation;
+        receiver: ItsStation;
+}
+
+%inifile: test.ini
+[General]
+network = CamCongestionFeedbackNetwork
+sim-time-limit = 4s
+seed-set = 0
+*.tester.testName = "cam_congestion_feedback"
+*.sender.mobility.typename = "inet.protocoltest.itsg5.ItsFacilitiesTestMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 60m
+*.receiver.cam.generationEnabled = false
+*.sender.roadsideUnit = ${false,false,false,true,false ! enable}
+*.sender.camCongestionFeedbackEnabled = ${enable=true,false,true,true,true}
+*.sender.wlan.dccEnabled = ${true,true,false,true,true ! enable}
+*.receiver.wlan.dccEnabled = false
+*.sender.globalCongestionEnabled = true
+*.sender.router.congestionEnabled = false
+**.globalCongestionEnabled = false
+**.wlan.profile = ${1,1,1,1,2 ! enable}
+**.wlan.radio.transmitter.power = 1.26mW
+**.wlan.radio.receiver.sensitivity = -85dBm
+**.router.beaconEnabled = false
+
+%contains: stdout
+PROTOCOLTEST cam_congestion_feedback: PASS
+
+%not-contains: stdout
+PROTOCOLTEST cam_congestion_feedback: FAIL

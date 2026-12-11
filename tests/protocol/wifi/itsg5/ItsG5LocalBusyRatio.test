@@ -1,0 +1,97 @@
+%description:
+ETSI EN 303 797 V2.1.1, 4.6.2. Compare receiver-side channel occupancy against
+an independent timeline through overlaps, a report boundary, and a sleep interval.
+
+%file: ItsG5LocalBusyRatio.cc
+#include "OcbTestSupport.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(itsg5_local_busy_ratio)
+{
+    const auto group = MacAddress::BROADCAST_ADDRESS;
+    const auto receiver = "receiver.wlan.localBusyRatio";
+    const auto peer = "peer.wlan.localBusyRatio";
+    // At 6 Mb/s, a 156-byte PSDU occupies 40 us + 27 * 8 us = 256 us.
+    // The second send contributes the union of a 256 us arrival and a copy
+    // shifted by 100 us. The third arrival straddles the 100 ms boundary.
+    constexpr double firstWindow = (256 + 356 + 49) / 100000.0;
+    constexpr double secondWindow = (256 - 49) / 100000.0;
+    return ProtocolTest("itsg5_local_busy_ratio")
+        .intercept(tap("radioMedium").from("sender").to("receiver").nth(2).duplicate(0.0001)
+            .describe("an overlapping copy of the second transmission"))
+        .intercept(tap("radioMedium").from("sender").to("receiver").nth(1).mutate([](Packet *packet) {
+            mutateDataHeader(packet, [](Ieee80211DataHeader& data) { data.setReceiverAddress(peerAddress); });
+        }).describe("first reception addressed to another station"))
+        .meanwhile(never(on("receiver.endpoint").signal("packetReceivedFromLower").within(0.015)))
+        .meanwhile(exactlyTimes(1, on(receiver).signal("localChannelBusyRatio")
+            .filterEvent([](const MatchContext& c) { return std::isnan(c.event.value); })
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(220, SIMTIME_MS); })
+            .describe("sleep invalidates the measurement immediately").within(0.3)))
+        .act(sendPayloadAt(0.01, 1, group))
+        .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == peerAddress;
+            }).describe("the first arrival reaches the receive filter").within(0.001))
+        .act(sendPayloadAt(0.02, 2, group))
+        .act(action().at(0.03).run<OcbTestEndpoint>("weak.endpoint", [=](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(3, group);
+        }))
+        .act(action().at(0.04).run<OcbTestEndpoint>("peer.endpoint", [=](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(4, group, 3);
+        }))
+        .act(action().at(0.0999495).run<OcbTestEndpoint>("receiver.endpoint", [=](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(6, group, 3);
+        }))
+        .once(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(99949500, SIMTIME_NS); })
+            .describe("the measuring radio starts transmitting before the third arrival").within(0.00004))
+        .act(sendPayloadAt(0.09995, 5, group))
+        .unordered({
+            on(receiver).signal("localChannelBusyRatio").assertValue(firstWindow).within(0.0001),
+            on(peer).signal("localChannelBusyRatio").assertValue(0).within(0.0001)
+        })
+        .once(on(receiver).signal("localChannelBusyRatio").assertValue(secondWindow)
+            .describe("only the tail of the third arrival counts in the second window").within(0.101))
+        .act(action().at(0.22).run<Ieee80211Radio>("receiver.wlan.radio", [](Ieee80211Radio& radio) {
+            radio.setRadioMode(IRadio::RADIO_MODE_SLEEP);
+        }))
+        .act(action().at(0.25).run<Ieee80211Radio>("receiver.wlan.radio", [](Ieee80211Radio& radio) {
+            radio.setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+        }))
+        .once(on(receiver).signal("localChannelBusyRatio").assertEvent([](const MatchContext& c) {
+            return c.event.value == 0 && c.event.time == SimTime(350, SIMTIME_MS);
+        }).describe("a full new window after wakeup").within(0.101));
+}
+
+} // namespace inet::protocoltest
+
+%file: ItsG5LocalBusyRatio.ned
+import inet.protocoltest.wifi.OcbTestNetwork;
+import inet.protocoltest.wifi.OcbTestStation;
+
+network ItsG5LocalBusyRatioNetwork extends OcbTestNetwork
+{
+    submodules:
+        weak: OcbTestStation;
+}
+
+%inifile: test.ini
+[General]
+network = ItsG5LocalBusyRatioNetwork
+sim-time-limit = 400ms
+*.tester.testName = "itsg5_local_busy_ratio"
+*.radioMedium.propagation.propagationTime = 1us
+*.receiver.wlan.typename = "ItsG5Interface"
+*.peer.wlan.typename = "ItsG5Interface"
+*.peer.wlan.channelNumber = 0
+*.weak.mobility.initialX = 12m
+*.weak.wlan.mac.qosStation = true
+*.weak.wlan.radio.transmitter.power = 1pW
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST itsg5_local_busy_ratio: PASS
+
+%not-contains: stdout
+PROTOCOLTEST itsg5_local_busy_ratio: FAIL

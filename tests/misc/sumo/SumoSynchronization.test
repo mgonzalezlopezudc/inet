@@ -46,7 +46,10 @@ class ScriptedSession : public SumoSession {
     }
     void close() noexcept override { *closed = true; }
     void setSpeed(const std::string&, std::optional<double>) override { throw cRuntimeError("Unexpected speed command"); }
-    std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected traffic light query"); }
+    std::string getTrafficLightState(const std::string& id) override {
+        ASSERT(id == "crossing");
+        return step < 3 ? "Gr" : "rG";
+    }
 };
 
 class ScriptedManager : public inet::SumoScenarioManager {
@@ -110,6 +113,8 @@ class SnapshotProbe : public cSimpleModule {
     void handleMessage(cMessage *message) override {
         auto manager = check_and_cast<ScriptedManager *>(getParentModule()->getSubmodule("manager"));
         const auto& snapshot = manager->getSnapshot();
+        ASSERT(snapshot.trafficLights.at("crossing") == (snapshot.time < 0.3 ? "Gr" : "rG"));
+        ASSERT(snapshot.trafficLightTiming.empty());
         if (simTime() < 0.2)
             ASSERT(snapshot.time == 0.1 && snapshot.vehicles.empty());
         else if (simTime() < 0.3) {
@@ -134,6 +139,7 @@ simple ScriptedManager extends SumoScenarioManager
 {
     int testCase;
     sumoConfiguration = "";
+    trafficLightIds = "crossing";
     @class(ScriptedManager);
 }
 

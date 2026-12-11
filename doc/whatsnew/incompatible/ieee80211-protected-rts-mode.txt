@@ -1,0 +1,3 @@
+Custom IEEE 802.11 QoS rate selection for RTS
+
+Direct implementations of IQosRateSelection must implement computeRtsFrameMode(). HCF supplies the protected packet so a policy can select an RTS format that the recipient can decode. QosRateSelection provides the existing control-rate behavior for subclasses.

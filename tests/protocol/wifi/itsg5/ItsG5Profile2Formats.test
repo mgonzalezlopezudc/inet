@@ -1,0 +1,196 @@
+%description:
+ETSI EN 303 797 V2.1.1 Table 6 and IEEE Std 802.11-2024, 31.2.1, 31.2.4
+and 32.2.5.2. Exercise mixed-profile decoding, NON_NGV_10 repetition spacing
+and duplicate identity, and the Duration/ID of data and ACKs.
+
+%extraargs: -r 0..12
+
+%file: ItsG5Profile2Formats.cc
+#include "OcbTestSupport.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5TransmissionReq_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
+
+namespace inet::protocoltest {
+
+class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
+{
+    int run = 0;
+    int dataTransmissions = 0;
+    int acknowledgements = 0;
+    int rtsTransmissions = 0;
+    int ctsTransmissions = 0;
+    int profile2Deliveries = 0;
+    int profile1Deliveries = 0;
+    simtime_t previousEnd = -1;
+    std::vector<uint8_t> originalMpdu;
+    cModule *profile2Endpoint = nullptr;
+
+  protected:
+    using cListener::finish;
+
+    void initialize() override
+    {
+        run = getEnvir()->getConfigEx()->getActiveRunNumber();
+        for (auto path : {"^.sender.wlan.radio", "^.receiver.wlan.radio", "^.peer.wlan.radio"})
+            getModuleByPath(path)->subscribe(transmissionStartedSignal, this);
+        profile2Endpoint = getModuleByPath("^.receiver.endpoint");
+        profile2Endpoint->subscribe(packetReceivedFromLowerSignal, this);
+        getModuleByPath("^.peer.endpoint")->subscribe(packetReceivedFromLowerSignal, this);
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signalID, cObject *value, cObject *) override
+    {
+        if (signalID != transmissionStartedSignal) {
+            auto packet = check_and_cast<const Packet *>(value);
+            if (packet->getTag<PacketProtocolTag>()->getProtocol() != &Protocol::ipv4 ||
+                packet->peekDataAt<BytesChunk>(IPv4_MIN_HEADER_LENGTH)->getBytes() != std::vector<uint8_t>(100, 1))
+                throw cRuntimeError("Received the wrong ITS-G5 payload");
+            if (source == profile2Endpoint)
+                ++profile2Deliveries;
+            else
+                ++profile1Deliveries;
+            return;
+        }
+        auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+        auto packet = tx->getPacket();
+        auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+        auto header = packet->peekAt<Ieee80211MacHeader>(phy->getChunkLength());
+        if (header->getType() == ST_RTS || header->getType() == ST_CTS) {
+            const bool rts = header->getType() == ST_RTS;
+            if (run < 11 || !dynamicPtrCast<const Ieee80211OfdmPhyHeader>(phy) ||
+                tx->getDuration() != SimTime(rts ? 72 : 64, SIMTIME_US) ||
+                (!rts && tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US)))
+                throw cRuntimeError("Expected legacy RTS and CTS at 6 Mb/s");
+            if (rts)
+                ++rtsTransmissions;
+            else
+                ++ctsTransmissions;
+            previousEnd = tx->getEndTime();
+            return;
+        }
+        if (header->getType() == ST_ACK) {
+            // Legacy rate 6 Mb/s, a 14-byte ACK occupies 64 us.
+            const int duration = run == 10 ? 2 : 4;
+            if (run < 8 || tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US) ||
+                tx->getDuration() != SimTime(64, SIMTIME_US) || header->getDurationField() != SimTime(duration, SIMTIME_US))
+                throw cRuntimeError("Unexpected ACK airtime or Duration/ID");
+            ++acknowledgements;
+            return;
+        }
+        const bool ngv = run == 0;
+        const std::vector<uint8_t> llcBytes = ngv ? std::vector<uint8_t>{8, 0} :
+                std::vector<uint8_t>{0xaa, 0xaa, 3, 0, 0, 0, 8, 0};
+        const auto llcOffset = phy->getChunkLength() + header->getChunkLength();
+        const int duration = run == 0 ? 0 : run < 8 ? 2 : run == 10 ? 96 : 100;
+        if (bool(dynamicPtrCast<const Ieee80211NgvPhyHeader>(phy)) != ngv ||
+            packet->peekDataAt<BytesChunk>(llcOffset, B(llcBytes.size()))->getBytes() != llcBytes ||
+            header->getDurationField() != SimTime(duration, SIMTIME_US))
+            throw cRuntimeError("Unexpected data format, LLC header or Duration/ID (%s)", header->getDurationField().str().c_str());
+        if (run >= 11 && (ctsTransmissions != 1 || tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US)))
+            throw cRuntimeError("Expected DATA one SIFS after the legacy CTS");
+        const auto mpdu = packet->peekDataAt<BytesChunk>(phy->getChunkLength(), phy->getLengthField())->getBytes();
+        if (dataTransmissions == 0)
+            originalMpdu = mpdu;
+        else if (mpdu != originalMpdu || tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US))
+            throw cRuntimeError("Repetition changed MPDU bytes or SIFS spacing");
+        previousEnd = tx->getEndTime();
+        ++dataTransmissions;
+    }
+
+    void finish() override
+    {
+        const int expectedTransmissions = run == 0 || run >= 8 ? 1 : std::min(run, 4);
+        const int expectedProfile1 = run == 0 || run == 8 || run == 10 ? 0 : expectedTransmissions;
+        const int expectedProfile2 = run == 7 ? 2 : run == 9 || run >= 11 ? 0 : 1;
+        const int expectedProtectionFrames = run >= 11 ? 1 : 0;
+        if (rtsTransmissions != expectedProtectionFrames || ctsTransmissions != expectedProtectionFrames)
+            throw cRuntimeError("Unexpected ITS-G5 protection exchange counts (RTS %d, CTS %d)", rtsTransmissions, ctsTransmissions);
+        if (dataTransmissions != expectedTransmissions || acknowledgements != (run >= 8 ? 1 : 0) ||
+            profile1Deliveries != expectedProfile1 || profile2Deliveries != expectedProfile2)
+            throw cRuntimeError("Unexpected ITS-G5 exchange counts (data %d, ACK %d, profile 1 %d, profile 2 %d)",
+                    dataTransmissions, acknowledgements, profile1Deliveries, profile2Deliveries);
+        EV_INFO << "ITS-G5 profile 2 exchange verified\n";
+    }
+};
+
+Define_Module(ItsG5Profile2FormatsAudit);
+
+Define_ProtocolTest(itsg5_profile2_formats)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    ProtocolTest test("itsg5_profile2_formats");
+    if (run == 5 || run == 6)
+        test.intercept(tap("radioMedium").from("sender").to("receiver").nth(run == 5 ? 1 : 2).drop());
+    if (run == 7)
+        test.intercept(tap("radioMedium").from("sender").to("receiver").nth(2).mutate([](Packet *packet) {
+            mutateDataHeader(packet, [](Ieee80211DataHeader& data) { data.setSequenceNumber(SequenceNumberCyclic(42)); });
+            const auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+            const auto paddingLength = packet->getDataLength() - phy->getChunkLength() - phy->getLengthField();
+            const auto padding = paddingLength > b(0) ? packet->popAtBack(paddingLength) : nullptr;
+            auto trailer = packet->removeAtBack<Ieee80211MacTrailer>(B(4));
+            const auto bytes = packet->peekDataAt<BytesChunk>(phy->getChunkLength(), phy->getLengthField() - B(4))->getBytes();
+            trailer->setFcs(ethernetFcs(bytes));
+            packet->insertAtBack(trailer);
+            if (padding)
+                packet->insertAtBack(padding);
+        }));
+    const bool targetsProfile1 = run == 9 || run >= 11;
+    const auto destination = run < 8 ? MacAddress::BROADCAST_ADDRESS : targetsProfile1 ? peerAddress : receiverAddress;
+    const auto origin = run == 10 ? "peer.endpoint" : "sender.endpoint";
+    const auto submitTime = run == 12 ? 0.101 : 0.001;
+    return test.meanwhile(exactlyTimes(run == 7 ? 2 : targetsProfile1 ? 0 : 1,
+            on("receiver.endpoint").signal("packetReceivedFromLower").within(submitTime + 0.02)))
+        .act(action().at(submitTime).run<OcbTestEndpoint>(origin, [=](OcbTestEndpoint& endpoint) {
+            endpoint.sendPayload(1, destination, 3, 100, [=](Packet *packet) {
+                if (run != 0 && run != 10) {
+                    auto request = packet->addTag<ItsG5TransmissionReq>();
+                    request->setFormat(ITS_G5_NON_NGV_10);
+                    request->setRepetitions(run < 8 ? std::min(run - 1, 3) : 3);
+                }
+            });
+        }));
+}
+
+} // namespace inet::protocoltest
+
+%file: ItsG5Profile2Formats.ned
+@namespace(inet::protocoltest);
+
+import inet.protocoltest.wifi.OcbTestNetwork;
+
+simple ItsG5Profile2FormatsAudit
+{
+}
+
+network ItsG5Profile2FormatsNetwork extends OcbTestNetwork
+{
+    submodules:
+        audit: ItsG5Profile2FormatsAudit;
+}
+
+%inifile: test.ini
+[General]
+network = ItsG5Profile2FormatsNetwork
+*.tester.testName = "itsg5_profile2_formats"
+*.sender.wlan.typename = "ItsG5Interface"
+*.receiver.wlan.typename = "ItsG5Interface"
+*.peer.wlan.typename = "ItsG5Interface"
+*.sender.wlan.profile = 2
+*.receiver.wlan.profile = 2
+*.peer.wlan.radio.channelNumber = 4
+*.sender.wlan.bitrate = 6.5Mbps
+*.receiver.wlan.bitrate = 6.5Mbps
+**.wlan.mac.fcsMode = "computed"
+sim-time-limit = 150ms
+*.sender.wlan.mac.hcf.rtsPolicy.rtsThreshold = ${rtsThreshold=2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,2346B,0B,0B}
+*.sender.wlan.dccEnabled = ${false,false,false,false,false,false,false,false,false,false,false,false,true ! rtsThreshold}
+include ../../ini/_ocb.ini
+
+%contains: stdout
+PROTOCOLTEST itsg5_profile2_formats: PASS
+
+%contains: stdout
+ITS-G5 profile 2 exchange verified
+
+%not-contains: stdout
+PROTOCOLTEST itsg5_profile2_formats: FAIL

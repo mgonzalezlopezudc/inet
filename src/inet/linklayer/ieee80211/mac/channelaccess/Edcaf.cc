@@ -9,6 +9,7 @@
 
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
+#include "inet/linklayer/ieee80211/mib/Ieee80211Mib.h"
 #include "inet/networklayer/common/NetworkInterface.h"
 
 namespace inet {
@@ -30,6 +31,8 @@ void Edcaf::initialize(int stage)
 {
     if (stage == INITSTAGE_LOCAL) {
         getContainingNicModule(this)->subscribe(modesetChangedSignal, this);
+        if (!par("mibModule").stdstringValue().empty())
+            mib = getModuleFromPar<Ieee80211Mib>(par("mibModule"), this);
         ac = getAccessCategory(par("accessCategory"));
         contention = check_and_cast<IContention *>(getSubmodule("contention"));
         collisionController = check_and_cast<IEdcaCollisionController *>(getModuleByPath(par("collisionControllerModule")));
@@ -70,7 +73,10 @@ void Edcaf::calculateTimingParameters()
     slotTime = modeSet->getSlotTime();
     sifs = modeSet->getSifsTime();
     int aifsn = par("aifsn");
-    simtime_t aifs = sifs + fallback(aifsn, getAifsNumber(ac)) * slotTime;
+    const bool ocb = mib && mib->mode == Ieee80211Mib::OCB;
+    // IEEE Std 802.11-2020, Table 9-156, in AC_BK, AC_BE, AC_VI, AC_VO order.
+    constexpr int ocbAifsNumbers[] = {9, 6, 4, 2};
+    simtime_t aifs = sifs + fallback(aifsn, ocb ? ocbAifsNumbers[ac] : getAifsNumber(ac)) * slotTime;
     ifs = aifs;
     eifs = sifs + aifs + modeSet->getSlowestMandatoryMode()->getDuration(LENGTH_ACK);
     EV_DEBUG << "Timing parameters are initialized: slotTime = " << slotTime << ", sifs = " << sifs << ", ifs = " << ifs << ", eifs = " << eifs << std::endl;
@@ -78,9 +84,9 @@ void Edcaf::calculateTimingParameters()
     cwMin = par("cwMin");
     cwMax = par("cwMax");
     if (cwMin == -1)
-        cwMin = getCwMin(ac, modeSet->getCwMin());
+        cwMin = ocb && ac != AC_VO ? modeSet->getCwMin() : getCwMin(ac, modeSet->getCwMin());
     if (cwMax == -1)
-        cwMax = getCwMax(ac, modeSet->getCwMax(), modeSet->getCwMin());
+        cwMax = ocb && ac != AC_VO ? modeSet->getCwMax() : getCwMax(ac, modeSet->getCwMax(), modeSet->getCwMin());
     updateContentionWindow();
     EV_DEBUG << "Contention window parameters are initialized: cw = " << cw << ", cwMin = " << cwMin << ", cwMax = " << cwMax << std::endl;
 }

@@ -34,7 +34,8 @@ class INET_API Ieee80211Mib : public SimpleModule
     enum Mode {
         INFRASTRUCTURE,
         INDEPENDENT,
-        MESH
+        MESH,
+        OCB
     };
 
     enum BssStationType {

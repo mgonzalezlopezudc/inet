@@ -25,18 +25,17 @@ const Protocol *Ieee80211MacProtocolDissector::computeLlcProtocol(Packet *packet
 {
     if (const auto& llcTag = packet->findTag<ieee80211::LlcProtocolTag>())
         return llcTag->getProtocol();
-    else if (const auto& channelTag = packet->findTag<physicallayer::Ieee80211ChannelInd>()) {
-        // EtherType protocol discrimination is mandatory for deployments in the 5.9 GHz band
-        if (channelTag->getChannel()->getBand() == &physicallayer::Ieee80211CompliantBands::band5_9GHz)
-            return &Protocol::ieee802epd;
-    }
     const auto& header = packet->peekAtFront();
     if (dynamicPtrCast<const Ieee8022LlcHeader>(header) != nullptr)
         return &Protocol::ieee8022llc;
     else if (dynamicPtrCast<const Ieee802EpdHeader>(header) != nullptr)
         return &Protocol::ieee802epd;
-    else
-        return nullptr;
+    // ETSI EN 303 797 V2.1.1, 4.5: 5.9 GHz ITS-G5 legacy packets use LLC/SNAP.
+    // Use the generic p-mode assumption only if the encapsulation is unknown.
+    if (const auto& channelTag = packet->findTag<physicallayer::Ieee80211ChannelInd>())
+        if (channelTag->getChannel()->getBand() == &physicallayer::Ieee80211CompliantBands::band5_9GHz)
+            return &Protocol::ieee802epd;
+    return nullptr;
 }
 
 void Ieee80211MacProtocolDissector::dissect(Packet *packet, const Protocol *protocol, ICallback& callback) const

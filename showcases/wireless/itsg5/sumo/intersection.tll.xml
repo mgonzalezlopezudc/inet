@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tlLogics>
+    <tlLogic id="crossing" type="static" programID="0" offset="0.2">
+        <phase duration="1" state="Gr"/>
+        <phase duration="0.5" state="yr"/>
+        <phase duration="2" state="rG"/>
+        <phase duration="0.5" state="ry"/>
+    </tlLogic>
+</tlLogics>

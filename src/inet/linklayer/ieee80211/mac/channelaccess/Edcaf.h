@@ -26,12 +26,15 @@
 namespace inet {
 namespace ieee80211 {
 
+class Ieee80211Mib;
+
 /**
  * Implements IEEE 802.11 Enhanced Distributed Channel Access Function.
  */
 class INET_API Edcaf : public IChannelAccess, public IContention::ICallback, public IRecoveryProcedure::IEdcaCwCalculator, public ModeSetListener
 {
   protected:
+    const Ieee80211Mib *mib = nullptr;
     IContention *contention = nullptr;
     IChannelAccess::ICallback *callback = nullptr;
     IEdcaCollisionController *collisionController = nullptr;

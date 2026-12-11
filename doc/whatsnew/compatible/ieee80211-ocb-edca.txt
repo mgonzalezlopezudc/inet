@@ -1,0 +1,3 @@
+OCB stations use their IEEE 802.11 EDCA defaults
+
+An OCB interface with QoS enabled uses the OCB contention parameters. Each independent exchange requires a new channel grant.

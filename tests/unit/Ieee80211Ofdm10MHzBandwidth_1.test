@@ -1,0 +1,22 @@
+%description:
+Verify the analog bandwidth of the IEEE 802.11 half-clocked OFDM modes.
+
+%includes:
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211ModeSet.h"
+#include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211OfdmMode.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+%activity:
+const auto modes = Ieee80211ModeSet::getModeSet("p");
+ASSERT(modes->getNumModes() == 8);
+for (int i = 0; i < modes->getNumModes(); ++i) {
+    auto mode = omnetpp::check_and_cast<const Ieee80211OfdmMode *>(modes->getMode(i));
+    ASSERT(mode->getSignalMode()->getBandwidth() == Hz(10e6));
+    ASSERT(mode->getDataMode()->getBandwidth() == Hz(10e6));
+}
+EV << "All half-clocked OFDM modes use 10 MHz.\n";
+
+%contains: stdout
+All half-clocked OFDM modes use 10 MHz.

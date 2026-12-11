@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<intersection id="42" region="23" revision="9" light="crossing" x="150" y="100">
+    <lane id="1" sumoId="westIn_0" direction="ingress">
+        <node east="-560" north="0"/>
+        <node east="-3440" north="0"/>
+        <connection egress="3" group="2" linkIndex="1"/>
+    </lane>
+    <lane id="2" sumoId="southIn_0" direction="ingress">
+        <node east="0" north="560"/>
+        <node east="0" north="3440"/>
+        <connection egress="3" group="1" linkIndex="0"/>
+    </lane>
+    <lane id="3" sumoId="eastOut_0" direction="egress">
+        <node east="560" north="0"/>
+        <node east="3440" north="0"/>
+    </lane>
+</intersection>

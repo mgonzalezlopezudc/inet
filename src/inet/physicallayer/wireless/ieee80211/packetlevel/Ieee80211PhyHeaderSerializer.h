@@ -118,6 +118,13 @@ class INET_API Ieee80211VhtPhyHeaderSerializer : public FieldsChunkSerializer
     Ieee80211VhtPhyHeaderSerializer() : FieldsChunkSerializer() {}
 };
 
+class INET_API Ieee80211NgvPhyHeaderSerializer : public FieldsChunkSerializer
+{
+  protected:
+    virtual void serializeFields(MemoryOutputStream& stream, const Ptr<const Chunk>& chunk) const override;
+    virtual const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info&) const override;
+};
+
 } // namespace physicallayer
 
 } // namespace inet

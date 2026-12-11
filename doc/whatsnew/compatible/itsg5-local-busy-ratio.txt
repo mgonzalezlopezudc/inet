@@ -1,0 +1,3 @@
+ITS-G5 profile 1 reports local channel load
+
+The localBusyRatio submodule of ItsG5Interface measures qualifying received energy over 100 ms windows. Frames addressed to other stations can contribute, and measurement restarts after a radio outage.

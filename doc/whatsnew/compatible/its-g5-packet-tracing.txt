@@ -1,0 +1,3 @@
+Trace CAM and DENM traffic through ITS-G5 stations
+
+ITS-G5 simulation logs identify CAM and DENM packets across generation, forwarding, and delivery. The logs show access deferrals and packet drop reasons. The ITS-G5 showcase guide includes a filtered Cmdenv configuration.
