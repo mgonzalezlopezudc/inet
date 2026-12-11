@@ -1,0 +1,3 @@
+Analytical underwater ambient noise
+
+AcousticBackgroundNoise supplies frequency-dependent background noise for the dimensional acoustic medium. The acoustic examples compare flat noise, ambient noise, and frequency-resolved absorption using a documented reference power convention.

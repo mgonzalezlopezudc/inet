@@ -26,6 +26,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticAnalyticalExamples"
+        name = "Analytical acoustic PHY examples and showcase"
+        description = "Reference link budgets, ambient noise and frequency-resolved loss."
+        initiallyEnabled = "true"
+        requires = "AcousticThreshold Mobility Queueing"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.examples.acoustic inet.showcases.acoustic"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticNetworking"
         name = "Underwater acoustic networking"
         description = "Packet-oriented half-duplex acoustic interface for IPv4 networking."

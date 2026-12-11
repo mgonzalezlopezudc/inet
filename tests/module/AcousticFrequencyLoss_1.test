@@ -1,0 +1,201 @@
+%description:
+Compare frequency-resolved acoustic reception power with independent Thorp
+quadrature and check partial-band and out-of-band interference.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalReceptionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ISnir.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AcousticFrequencyProbe : public cSimpleModule, public cListener
+{
+    const IRadioMedium *medium = nullptr;
+    const IRadio *receiver = nullptr;
+    const IRadio *source = nullptr;
+    cMessage *timer = nullptr;
+    int observed = 0;
+    double measuredErrorDb = 0;
+
+    static double gain(double frequency, double distance)
+    {
+        double f = frequency / 1000;
+        double f2 = f * f;
+        double absorption = 0.11 * f2 / (1 + f2) + 44 * f2 / (4100 + f2) + 0.000275 * f2 + 0.003;
+        double loss = distance <= 1 ? 0 : 15 * std::log10(distance) + absorption * (distance - 1) / 1000;
+        return std::pow(10, -loss / 10);
+    }
+
+    static double meanGain(double low, double high, double distance)
+    {
+        const int steps = 2000;
+        const double step = (high - low) / steps;
+        double sum = gain(low, distance) + gain(high, distance);
+        for (int i = 1; i < steps; i++)
+            sum += (i % 2 ? 4 : 2) * gain(low + i * step, distance);
+        return sum / (3 * steps);
+    }
+
+    virtual void initialize() override
+    {
+        auto network = getParentModule();
+        medium = check_and_cast<IRadioMedium *>(network->getSubmodule("radioMedium"));
+        receiver = check_and_cast<IRadio *>(network->getSubmodule("receiver"));
+        source = check_and_cast<IRadio *>(network->getSubmodule("source"));
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        timer = new cMessage("send signals");
+        scheduleAt(1, timer);
+    }
+
+    void sendSignal(const char *gateName)
+    {
+        auto packet = new Packet(gateName);
+        packet->insertAtBack(makeShared<BitCountChunk>(b(14)));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+        send(packet, gateName);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == timer) {
+            sendSignal("out");
+            if (par("interference").intValue() != 0)
+                sendSignal("interfererOut");
+        }
+        else
+            delete message;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto reception = check_and_cast<const IReception *>(value);
+        if (reception->getReceiverRadio() != receiver || reception->getTransmission()->getTransmitterRadio() != source)
+            return;
+        auto analog = check_and_cast<const DimensionalReceptionAnalogModel *>(reception->getAnalogModel());
+        double center = par("center").doubleValue();
+        double bandwidth = par("bandwidth").doubleValue();
+        double distance = par("distance").doubleValue();
+        double low = center - bandwidth / 2;
+        double high = center + bandwidth / 2;
+        double expected = par("resolved").boolValue() ? meanGain(low, high, distance) : gain(center, distance);
+        double actual = analog->computeMinPower(reception->getStartTime(), reception->getEndTime()).get() / 1e-6;
+        measuredErrorDb = 10 * std::log10(actual / expected);
+        ASSERT(std::abs(measuredErrorDb) < (par("resolved").boolValue() ? 0.1 : 1e-7));
+        if (par("interference").intValue() != 0) {
+            auto noise = medium->getNoise(receiver, reception->getTransmission())->computeMaxPower(
+                reception->getStartTime(), reception->getEndTime()).get();
+            auto ratio = medium->getSNIR(receiver, reception->getTransmission())->getMean();
+            EV << "Interference " << par("interference").intValue() << " noise=" << noise << " SNIR=" << ratio << "\n";
+            if (par("interference").intValue() == 1) {
+                double expectedNoise = 1e-12 + 0.5e-6 * meanGain(12000, 12500, distance);
+                ASSERT(std::abs(10 * std::log10(noise / expectedNoise)) < 0.1);
+                ASSERT(ratio < actual * 1e-6 / 1e-12);
+            }
+            else {
+                ASSERT(std::abs(noise / 1e-12 - 1) < 1e-8);
+                ASSERT(std::abs(ratio / (actual * 1e-6 / noise) - 1) < 1e-8);
+            }
+        }
+        EV << "Frequency gain=" << actual << " reference=" << expected << " error_dB=" << measuredErrorDb << "\n";
+        observed++;
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        ASSERT(observed == 1);
+        EV << "Acoustic frequency loss verified\n";
+    }
+  public:
+    virtual ~AcousticFrequencyProbe() { unsubscribeAll(); cancelAndDelete(timer); }
+};
+
+Define_Module(AcousticFrequencyProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticFrequencyProbe
+{
+    parameters:
+        double center @unit(Hz);
+        double bandwidth @unit(Hz);
+        double distance @unit(m);
+        bool resolved;
+        int interference;
+        @class(::AcousticFrequencyProbe);
+    gates:
+        output out;
+        output interfererOut;
+        input in;
+}
+
+network AcousticFrequencyFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        interferer: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        receiver: GenericRadio {
+            antenna.mobilityModule = "^.^.receiverPosition";
+        }
+        probe: AcousticFrequencyProbe;
+    connections allowunconnected:
+        probe.out --> source.upperLayerIn;
+        probe.interfererOut --> interferer.upperLayerIn;
+        receiver.upperLayerOut --> probe.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticFrequencyFixture
+sim-time-limit = 10s
+simtime-resolution = ns
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = ${distance=1000m,1000m,10000m,10000m,10000m,10000m,1000m,1000m}
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.source.initialRadioMode = "transmitter"
+*.interferer.initialRadioMode = "transmitter"
+*.receiver.initialRadioMode = "receiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 100bps
+**.transmitter.analogModel.power = 1uW
+*.source.transmitter.analogModel.centerFrequency = ${center=11520Hz,11520Hz,45000Hz,45000Hz,12000Hz,12000Hz,12000Hz,12000Hz ! distance}
+*.source.transmitter.analogModel.bandwidth = ${bandwidth=4160Hz,4160Hz,4160Hz,4160Hz,10Hz,10Hz,1000Hz,1000Hz ! distance}
+*.interferer.transmitter.analogModel.centerFrequency = ${interfererCenter=12000Hz,12000Hz,45000Hz,45000Hz,12000Hz,12000Hz,12500Hz,14000Hz ! distance}
+*.interferer.transmitter.analogModel.bandwidth = ${bandwidth}
+**.receiver.analogModel.defaultCenterFrequency = ${center}
+**.receiver.analogModel.defaultBandwidth = ${bandwidth}
+**.receiver.analogModel.defaultSensitivity = -200dBm
+**.receiver.energyDetection = -50dBm
+*.radioMedium.analogModel.attenuateWithCenterFrequency = ${centerLoss=true,false,true,false,true,false,false,false ! distance}
+*.radioMedium.backgroundNoise.powerSpectralDensity = -60dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.probe.center = ${center}
+*.probe.bandwidth = ${bandwidth}
+*.probe.distance = ${distance}
+*.probe.resolved = ${resolved=false,true,false,true,false,true,true,true ! distance}
+*.probe.interference = ${interference=0,0,0,0,0,0,1,2 ! distance}
+
+%extraargs: -r 0..7
+%contains: stdout
+Acoustic frequency loss verified
+%contains: stdout
+Run statistics: total 8, successful 8

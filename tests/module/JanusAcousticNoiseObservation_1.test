@@ -1,0 +1,116 @@
+%description:
+Compare an ordinary pending JANUS frame under flat and analytical acoustic
+background. Check the actual channel-power and busy signals of the MAC.
+
+%file: probe.cc
+#include "inet/common/Simsignals.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class JanusAcousticNoiseProbe : public cSimpleModule, public cListener
+{
+    simsignal_t channelPower = registerSignal("channelPower");
+    simsignal_t energyBusy = registerSignal("energyBusy");
+    simsignal_t baselineReceived = registerSignal("baselineReceived");
+    int observed = 0;
+    int busy = 0;
+    int deliveries = 0;
+
+  protected:
+    virtual void initialize() override
+    {
+        auto source = getParentModule()->getSubmodule("source")->getSubmodule("mac");
+        source->subscribe(channelPower, this);
+        source->subscribe(energyBusy, this);
+        getParentModule()->getSubmodule("sink")->getSubmodule("app")->subscribe(baselineReceived, this);
+    }
+
+    virtual void handleMessage(cMessage *) override { throw cRuntimeError("Unexpected JANUS noise probe message"); }
+
+    virtual void receiveSignal(cComponent *, simsignal_t id, double value, cObject *) override
+    {
+        ASSERT(id == channelPower);
+        if (observed == 0)
+            ASSERT(simTime() == SimTime(1.1));
+        const double expected = par("analytical").boolValue() ? 8.703815221511301e-11 : 1e-12;
+        ASSERT(std::abs(value / expected - 1) < 1e-8);
+        observed++;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t id, bool value, cObject *) override
+    {
+        ASSERT(id == energyBusy && value == par("analytical").boolValue());
+        busy += value;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t id, cObject *, cObject *) override
+    {
+        ASSERT(id == baselineReceived);
+        deliveries++;
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        if (par("analytical").boolValue())
+            ASSERT(observed >= 22 && busy == observed && deliveries == 0);
+        else
+            ASSERT(observed == 22 && busy == 0 && deliveries == 1);
+        EV << "JANUS acoustic background observation verified\n";
+    }
+
+  public:
+    virtual ~JanusAcousticNoiseProbe() { unsubscribeAll(); }
+};
+
+Define_Module(JanusAcousticNoiseProbe);
+
+%file: test.ned
+import inet.node.janus.JanusNode;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple JanusAcousticNoiseProbe
+{
+    parameters:
+        bool analytical;
+        @class(::JanusAcousticNoiseProbe);
+}
+
+network JanusAcousticNoiseFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        source: JanusNode;
+        sink: JanusNode;
+        probe: JanusAcousticNoiseProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = JanusAcousticNoiseFixture
+simtime-resolution = ns
+sim-time-limit = 5s
+**.mobility.initFromDisplayString = false
+**.mobility.initialX = 0m
+**.mobility.initialY = 0m
+*.source.mobility.initialZ = -150m
+*.sink.mobility.initialZ = 0m
+*.source.app.startTime = 1s
+*.sink.app.startTime = 10s
+**.radio.receiver.energyDetection = -60dBm
+**.radio.receiver.analogModel.defaultSensitivity = -120dBm
+**.radio.transmitter.analogModel.power = 1uW
+*.source.mac.backgroundPower = 30pW
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.radioMedium.backgroundNoise.typename = ${model="IsotropicDimensionalBackgroundNoise","AcousticBackgroundNoise"}
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+*.radioMedium.backgroundNoise.windSpeed = 5mps
+*.probe.analytical = ${analytical=false,true ! model}
+
+%extraargs: -r 0..1
+%contains: stdout
+JANUS acoustic background observation verified
+%contains: stdout
+Run statistics: total 2, successful 2

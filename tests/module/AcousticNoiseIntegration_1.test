@@ -1,0 +1,142 @@
+%description:
+Exercise the analytical background in the real acoustic radio medium. Check
+the received SNIR with and without the visualizer spectrum query and reject
+a physical listening band outside the analytical domain.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/physicallayer/wireless/common/signal/PowerFunctions.h"
+
+using namespace inet;
+using namespace inet::math;
+using namespace inet::physicallayer;
+
+class AcousticNoiseIntegrationProbe : public cSimpleModule
+{
+    cMessage *stimulus = nullptr;
+    int delivered = 0;
+
+  protected:
+    virtual void initialize() override
+    {
+        stimulus = new cMessage("Send acoustic observation");
+        scheduleAt(1, stimulus);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == stimulus) {
+            if (par("displayQuery").boolValue()) {
+                const auto medium = check_and_cast<IRadioMedium *>(getParentModule()->getSubmodule("radioMedium"));
+                BackgroundNoisePowerFunction display(medium->getBackgroundNoise());
+                const auto inBand = display.getValue({m(0), m(0), m(0), simsec(1), Hz(1005)});
+                const auto outside = display.getValue({m(0), m(0), m(0), simsec(1), GHz(1)});
+                ASSERT(std::abs(inBand.get() / 8.06816884234565e-13 - 1) < 1e-10);
+                ASSERT(outside == WpHz(0));
+            }
+            auto packet = new Packet("observation", makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "sourceOut");
+        }
+        else {
+            std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            ASSERT(!packet->hasBitError());
+            ASSERT(packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>({1, 2, 3}));
+            // Flat wanted PSD at 150 m divided by the largest in-band noise bin.
+            ASSERT(std::abs(packet->getTag<SnirInd>()->getMinimumSnir() / 4.228136016163011 - 1) < 1e-9);
+            ASSERT(simTime() == SimTime(1.184));
+            delivered++;
+        }
+    }
+
+    virtual void finish() override
+    {
+        ASSERT(delivered == 1);
+        EV << "Acoustic background integration verified\n";
+    }
+
+  public:
+    virtual ~AcousticNoiseIntegrationProbe() { cancelAndDelete(stimulus); }
+};
+
+Define_Module(AcousticNoiseIntegrationProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticNoiseIntegrationProbe
+{
+    parameters:
+        bool displayQuery;
+        @class(::AcousticNoiseIntegrationProbe);
+    gates:
+        output sourceOut;
+        input receiverIn;
+}
+
+network AcousticNoiseIntegrationFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+                initialRadioMode = "transmitter";
+        }
+        receiver: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.receiverPosition";
+                receiver.typename = "AcousticReceiver";
+                initialRadioMode = "receiver";
+        }
+        probe: AcousticNoiseIntegrationProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        receiver.upperLayerOut --> probe.receiverIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticNoiseIntegrationFixture
+simtime-resolution = ns
+sim-time-limit = 2s
+cmdenv-stop-batch-on-error = false
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = 150m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.signalAnalogRepresentation = "dimensional"
+**.receiver.typename = "AcousticReceiver"
+**.receiver.energyDetection = -60dBm
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 60b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+*.receiver.receiver.analogModel.defaultCenterFrequency = ${center=11520Hz,11520Hz,1490Hz}
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.probe.displayQuery = ${display=false,true,false ! center}
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.typename = "AcousticBackgroundNoise"
+*.radioMedium.backgroundNoise.windSpeed = 5mps
+
+%extraargs: -r 0..2
+%exitcode: 1
+%contains: stdout
+Acoustic background integration verified
+%contains: stdout
+Run statistics: total 3, successful 2, errors 1
+%contains: stderr
+Acoustic listening band must lie within 1000 to 50000 Hz

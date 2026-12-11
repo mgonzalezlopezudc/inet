@@ -1,0 +1,150 @@
+%description:
+Check a 20 dB reference budget through the dimensional radio medium. Widen
+the receiver band and scale the equivalent power reference consistently.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalReceptionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ISnir.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AcousticBudgetProbe : public cSimpleModule, public cListener
+{
+    const IRadioMedium *medium = nullptr;
+    const IRadio *receiver = nullptr;
+    cMessage *sendTimer = nullptr;
+    int arrivals = 0;
+    int deliveries = 0;
+
+    virtual void initialize() override
+    {
+        auto network = getParentModule();
+        medium = check_and_cast<IRadioMedium *>(network->getSubmodule("radioMedium"));
+        receiver = check_and_cast<IRadio *>(network->getSubmodule("receiver"));
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        sendTimer = new cMessage("send reference signal");
+        scheduleAt(1, sendTimer);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == sendTimer) {
+            auto packet = new Packet("reference signal");
+            packet->insertAtBack(makeShared<BitCountChunk>(b(14)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "out");
+        }
+        else {
+            auto packet = check_and_cast<Packet *>(message);
+            ASSERT(!packet->hasBitError());
+            deliveries++;
+            delete packet;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto reception = check_and_cast<const IReception *>(value);
+        if (reception->getReceiverRadio() != receiver)
+            return;
+        auto analog = check_and_cast<const DimensionalReceptionAnalogModel *>(reception->getAnalogModel());
+        auto start = reception->getStartTime();
+        auto end = reception->getEndTime();
+        auto power = analog->computeMinPower(start, end).get();
+        auto noise = medium->getNoise(receiver, reception->getTransmission())->computeMaxPower(start, end).get();
+        auto snir = medium->getSNIR(receiver, reception->getTransmission())->getMean();
+        auto scale = par("scale").doubleValue();
+        auto bandwidth = par("listeningBandwidth").doubleValue();
+        const double referenceNoise = 6.504065040650407e-11;
+        ASSERT(std::abs(power / (referenceNoise * 100 * scale) - 1) < 1e-8);
+        ASSERT(std::abs(noise / (referenceNoise * bandwidth / 1000 * scale) - 1) < 1e-8);
+        ASSERT(std::abs(snir / 100 - 1) < 1e-8);
+        EV << "Reference signal=" << power << " noise=" << noise << " SNIR=" << snir << "\n";
+        arrivals++;
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        ASSERT(arrivals == 1 && deliveries == 1);
+        EV << "Acoustic reference budget verified\n";
+    }
+  public:
+    virtual ~AcousticBudgetProbe() { unsubscribeAll(); cancelAndDelete(sendTimer); }
+};
+
+Define_Module(AcousticBudgetProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticBudgetProbe
+{
+    parameters:
+        double scale;
+        double listeningBandwidth @unit(Hz);
+        @class(::AcousticBudgetProbe);
+    gates:
+        output out;
+        input in;
+}
+
+network AcousticBudgetFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        receiver: GenericRadio {
+            antenna.mobilityModule = "^.^.receiverPosition";
+        }
+        probe: AcousticBudgetProbe;
+    connections allowunconnected:
+        probe.out --> source.upperLayerIn;
+        receiver.upperLayerOut --> probe.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticBudgetFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = 1000m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.source.initialRadioMode = "transmitter"
+*.receiver.initialRadioMode = "receiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 100bps
+**.transmitter.analogModel.power = ${power=0.0065040650406504065W,0.0065040650406504065W,0.065040650406504065W,0.065040650406504065W}
+**.transmitter.analogModel.centerFrequency = 12000Hz
+**.transmitter.analogModel.bandwidth = 1000Hz
+**.receiver.analogModel.defaultCenterFrequency = 12000Hz
+**.receiver.analogModel.defaultBandwidth = ${bandwidth=1000Hz,2000Hz,1000Hz,2000Hz ! power}
+**.receiver.analogModel.defaultSensitivity = -200dBm
+**.receiver.energyDetection = -50dBm
+*.radioMedium.pathLoss.spreadingFactor = 1.945229073209399
+*.radioMedium.backgroundNoise.powerSpectralDensity = ${noise=-41.86815124447455dBmWpMHz,-41.86815124447455dBmWpMHz,-31.86815124447455dBmWpMHz,-31.86815124447455dBmWpMHz ! power}
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.probe.scale = ${scale=1,1,10,10 ! power}
+*.probe.listeningBandwidth = ${bandwidth}
+
+%extraargs: -r 0..3
+%contains: stdout
+Acoustic reference budget verified
+%contains: stdout
+Run statistics: total 4, successful 4
