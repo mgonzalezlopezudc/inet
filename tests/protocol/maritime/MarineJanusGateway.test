@@ -1,0 +1,352 @@
+%description:
+Map one validated JANUS baseline type through the production acoustic radio,
+typed local packet gate, UDP loopback, bounded observation gateway and wired
+shore sink. Independently exercise CRC, event selection, timestamp precision,
+and wired loss.
+
+%file: observer.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/Simsignals_m.h"
+#include "inet/linklayer/janus/JanusHeaderSerializer.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::janus;
+using namespace inet::physicallayer;
+
+class JanusGatewayObserver : public cSimpleModule, public cListener
+{
+    enum Scenario { VALID_PAIR, UNSUPPORTED, BAD_CRC, SUBNANOSECOND, WIRED_LOSS };
+    cModule *sourceRadio = nullptr;
+    cModule *crcRadio = nullptr;
+    cModule *receiverMac = nullptr;
+    cModule *mapper = nullptr;
+    cModule *gateway = nullptr;
+    cModule *sink = nullptr;
+    cModule *forwarder = nullptr;
+    cModule *wiredMac = nullptr;
+    cMessage *injectBadCrc = nullptr;
+    cMessage *enableWiredLoss = nullptr;
+    int scenario = 0;
+    int validTransmissions = 0;
+    int crcTransmissions = 0;
+    int crcDrops = 0;
+    int unsupported = 0;
+    int timeRejected = 0;
+    int generated = 0;
+    int localSubmitted = 0;
+    int ingress = 0;
+    int accepted = 0;
+    int submitted = 0;
+    int wiredFrames = 0;
+    int unique = 0;
+    std::vector<simtime_t> baselineTimes;
+    std::vector<simtime_t> receivedTimes;
+    std::vector<simtime_t> submittedTimes;
+    std::vector<simtime_t> deliveredTimes;
+    std::vector<simtime_t> observationDelays;
+
+    static void appendBigEndian(std::vector<uint8_t>& bytes, uint64_t value, int width)
+    {
+        for (int i = width - 1; i >= 0; --i)
+            bytes.push_back(uint8_t(value >> (i * 8)));
+    }
+
+    void verifyRecord(const Packet& packet, size_t index)
+    {
+        // Field widths and event bytes are the committed fixture oracles.
+        std::vector<uint8_t> expected{1, 0, 0, 0, 77};
+        appendBigEndian(expected, index, 8);
+        auto expectedTimeNs = scenario == BAD_CRC || index == 1 ? 9400000000ULL : 3400000000ULL;
+        appendBigEndian(expected, expectedTimeNs, 8);
+        const std::vector<uint8_t> trailer{0, 9, 0x01, 0x32, 0x01, 0x02, 0, 0, 0, 0, 0x26};
+        expected.insert(expected.end(), trailer.begin(), trailer.end());
+        ASSERT(packet.peekDataAsBytes()->getBytes() == expected);
+    }
+
+  protected:
+    void initialize() override
+    {
+        scenario = par("scenario");
+        auto network = getParentModule();
+        auto receiver = network->getSubmodule("receiver");
+        auto buoy = network->getSubmodule("buoy");
+        sourceRadio = network->getSubmodule("sensor")->getSubmodule("radio");
+        crcRadio = network->getSubmodule("crcRadio");
+        receiverMac = receiver->getSubmodule("mac");
+        mapper = receiver->getSubmodule("mapper");
+        gateway = buoy->getSubmodule("app", 0);
+        forwarder = buoy->getSubmodule("app", 1);
+        sink = network->getSubmodule("shore")->getSubmodule("app", 0);
+        wiredMac = buoy->getSubmodule("eth", 0)->getSubmodule("mac");
+        sourceRadio->subscribe(transmissionStartedSignal, this);
+        crcRadio->subscribe(transmissionStartedSignal, this);
+        receiverMac->subscribe(packetDroppedSignal, this);
+        mapper->subscribe("baselineReceived", this);
+        mapper->subscribe("unsupportedEvent", this);
+        mapper->subscribe("unrepresentableTime", this);
+        mapper->subscribe("generated", this);
+        forwarder->subscribe("localSubmitted", this);
+        gateway->subscribe("ingress", this);
+        gateway->subscribe("accepted", this);
+        gateway->subscribe("submitted", this);
+        gateway->subscribe(packetReceivedSignal, this);
+        gateway->subscribe(packetSentSignal, this);
+        wiredMac->subscribe(packetSentToLowerSignal, this);
+        sink->subscribe(packetReceivedSignal, this);
+        sink->subscribe("unique", this);
+        sink->subscribe("observationDelay", this);
+        if (scenario == BAD_CRC) {
+            injectBadCrc = new cMessage("inject baseline with bad CRC");
+            scheduleAt(SimTime(1100, SIMTIME_MS), injectBadCrc);
+        }
+        else if (scenario == WIRED_LOSS) {
+            enableWiredLoss = new cMessage("enable loss on wired leg");
+            scheduleAt(1, enableWiredLoss);
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == injectBadCrc) {
+            auto header = makeShared<JanusHeader>();
+            header->setClassUserId(1);
+            header->setApplicationData(0x200000000ULL);
+            header->setCrc(0x27);
+            auto packet = new Packet("JANUS fixture with bad CRC", header);
+            packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
+            send(packet, "crcOut");
+        }
+        else {
+            ASSERT(message == enableWiredLoss);
+            getParentModule()->getSubmodule("buoy")->gate("ethg$o", 0)->getChannel()->par("ber").setDoubleValue(1.0);
+        }
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto transmission = check_and_cast<const ITransmission *>(value);
+            ASSERT(transmission->getPacket()->getDataLength() == b(64));
+            if (source == sourceRadio)
+                validTransmissions++;
+            else {
+                ASSERT(source == crcRadio && scenario == BAD_CRC);
+                crcTransmissions++;
+            }
+        }
+        else if (source == receiverMac && signal == packetDroppedSignal) {
+            ASSERT(scenario == BAD_CRC && simTime() == SimTime(2300, SIMTIME_MS));
+            auto packet = check_and_cast<Packet *>(value);
+            const std::vector<uint8_t> corrupt{0x32, 1, 2, 0, 0, 0, 0, 0x27};
+            ASSERT(!packet->hasBitError() && packet->peekDataAsBytes()->getBytes() == corrupt);
+            ASSERT(check_and_cast<PacketDropDetails *>(details)->getReason() == INCORRECTLY_RECEIVED);
+            crcDrops++;
+        }
+        else if (source == mapper && signal == registerSignal("baselineReceived"))
+            baselineTimes.push_back(simTime());
+        else if (source == gateway && signal == packetReceivedSignal) {
+            verifyRecord(*check_and_cast<Packet *>(value), receivedTimes.size());
+            receivedTimes.push_back(simTime());
+        }
+        else if (source == gateway && signal == packetSentSignal) {
+            verifyRecord(*check_and_cast<Packet *>(value), submittedTimes.size());
+            submittedTimes.push_back(simTime());
+        }
+        else if (source == sink && signal == packetReceivedSignal) {
+            verifyRecord(*check_and_cast<Packet *>(value), deliveredTimes.size());
+            deliveredTimes.push_back(simTime());
+        }
+        else if (source == wiredMac && signal == packetSentToLowerSignal) {
+            if (!strcmp(value->getName(), "observation"))
+                wiredFrames++;
+        }
+        else
+            throw cRuntimeError("Unexpected packet signal");
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, intval_t value, cObject *) override
+    {
+        if (source == mapper && signal == registerSignal("unsupportedEvent"))
+            unsupported += value;
+        else if (source == mapper && signal == registerSignal("unrepresentableTime"))
+            timeRejected += value;
+        else if (source == mapper && signal == registerSignal("generated"))
+            generated += value;
+        else if (source == forwarder && signal == registerSignal("localSubmitted"))
+            localSubmitted += value;
+        else if (source == gateway && signal == registerSignal("ingress"))
+            ingress += value;
+        else if (source == gateway && signal == registerSignal("accepted"))
+            accepted += value;
+        else if (source == gateway && signal == registerSignal("submitted"))
+            submitted += value;
+        else if (source == sink && signal == registerSignal("unique"))
+            unique += value;
+        else
+            throw cRuntimeError("Unexpected counter signal");
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& value, cObject *) override
+    {
+        ASSERT(source == sink && signal == registerSignal("observationDelay"));
+        observationDelays.push_back(value);
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        auto firstEvent = SimTime(3400, SIMTIME_MS);
+        auto secondEvent = SimTime(9400, SIMTIME_MS);
+        std::vector<simtime_t> expectedTimes{firstEvent};
+        if (scenario == VALID_PAIR)
+            expectedTimes.push_back(secondEvent);
+        else if (scenario == BAD_CRC)
+            expectedTimes[0] = secondEvent;
+        else if (scenario == SUBNANOSECOND)
+            expectedTimes[0] += SimTime(500, SIMTIME_PS);
+        ASSERT(baselineTimes == expectedTimes);
+        ASSERT(validTransmissions == expectedTimes.size());
+        ASSERT(crcTransmissions == (scenario == BAD_CRC ? 1 : 0));
+        ASSERT(crcDrops == crcTransmissions);
+        ASSERT(unsupported == (scenario == UNSUPPORTED ? 1 : 0));
+        ASSERT(timeRejected == (scenario == SUBNANOSECOND ? 1 : 0));
+        if (unsupported || timeRejected)
+            expectedTimes.clear();
+        ASSERT(receivedTimes == expectedTimes);
+        ASSERT(generated == expectedTimes.size() && localSubmitted == generated);
+        ASSERT(ingress == generated && accepted == generated && submitted == generated);
+        if (scenario == VALID_PAIR)
+            expectedTimes[0] = SimTime(4);
+        ASSERT(submittedTimes == expectedTimes);
+        ASSERT(wiredFrames == submitted);
+        ASSERT(unique == (scenario == WIRED_LOSS ? 0 : submitted));
+        ASSERT(deliveredTimes.size() == unique && observationDelays.size() == unique);
+        for (size_t i = 0; i < deliveredTimes.size(); i++) {
+            ASSERT(deliveredTimes[i] > submittedTimes[i]);
+            ASSERT(observationDelays[i] == deliveredTimes[i] - baselineTimes[i]);
+        }
+        EV << "JANUS observation gateway verified for scenario " << scenario << "\n";
+    }
+
+  public:
+    ~JanusGatewayObserver()
+    {
+        cancelAndDelete(injectBadCrc);
+        cancelAndDelete(enableWiredLoss);
+        unsubscribeAll();
+    }
+};
+
+Define_Module(JanusGatewayObserver);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.janus.JanusNode;
+import inet.node.maritimejanus.MarineJanusReceiver;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.janus.JanusRadio;
+
+simple JanusGatewayObserver
+{
+    parameters:
+        int scenario;
+        @class(::JanusGatewayObserver);
+    gates:
+        output crcOut;
+}
+
+network MarineJanusGatewayFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        sensor: JanusNode;
+        receiver: MarineJanusReceiver;
+        crcRadio: JanusRadio {
+            parameters:
+                initialRadioMode = "transmitter";
+                antenna.mobilityModule = "^.^.crcPosition";
+        }
+        crcPosition: StationaryMobility;
+        buoy: StandardHost;
+        shore: StandardHost;
+        observer: JanusGatewayObserver;
+    connections allowunconnected:
+        observer.crcOut --> crcRadio.upperLayerIn;
+        buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineJanusGatewayFixture
+sim-time-limit = 11s
+simtime-resolution = ps
+seed-set = 0
+*.observer.scenario = ${case=0..4}
+*.sensor.app.startTime = ${start=0s,0s,6s,500ps,0s ! case}
+*.sensor.app.sendInterval = ${interval=6s,30s,30s,30s,30s ! case}
+*.sensor.app.classUserId = ${classUserId=1,2,1,1,1 ! case}
+*.sensor.app.applicationData = 8589934592
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.radioMedium.backgroundNoise.power = -90dBm
+*.sensor.mobility.initialZ = -150m
+*.crcPosition.initialZ = -150m
+*.crcPosition.subjectModule = ""
+*.buoy.mobility.typename = "StationaryMobility"
+*.shore.mobility.typename = "StationaryMobility"
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.transmitter.analogModel.power = 1uW
+**.receiver.analogModel.defaultSensitivity = -90dBm
+*.receiver.radio.receiver.snirThreshold = 3dB
+*.receiver.sourceId = 77
+*.receiver.forwarderModule = "^.^.buoy.app[1]"
+*.buoy.numApps = 2
+*.shore.numApps = 1
+*.configurator.config = xml("<config> \
+  <interface hosts='buoy' names='eth0' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+ </config>")
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.buoy.app[0].typename = "MarineObservationGateway"
+*.buoy.app[0].localAddress = "127.0.0.1"
+*.buoy.app[0].localPort = 2000
+*.buoy.app[0].outputAddress = "10.2.0.1"
+*.buoy.app[0].outputPort = 2001
+*.buoy.app[0].destAddress = "10.2.0.2"
+*.buoy.app[0].destPort = 3000
+*.buoy.app[0].maxPayloadBytes = 9B
+*.buoy.app[0].queueCapacity = 1
+*.buoy.app[0].queueByteCapacity = 32B
+*.buoy.app[0].availability = ${availability="4s 11s","","","","" ! case}
+*.buoy.app[1].typename = "MarineJanusUdpForwarder"
+*.buoy.app[1].localAddress = "127.0.0.1"
+*.buoy.app[1].localPort = 1000
+*.buoy.app[1].destAddress = "127.0.0.1"
+*.buoy.app[1].destPort = 2000
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maxPayloadBytes = 9B
+
+%extraargs: -r 0..4
+%contains: stdout
+JANUS observation gateway verified for scenario 0
+%contains: stdout
+JANUS observation gateway verified for scenario 1
+%contains: stdout
+JANUS observation gateway verified for scenario 2
+%contains: stdout
+JANUS observation gateway verified for scenario 3
+%contains: stdout
+JANUS observation gateway verified for scenario 4
+%contains: stdout
+Run statistics: total 5, successful 5

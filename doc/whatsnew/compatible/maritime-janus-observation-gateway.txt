@@ -1,0 +1,3 @@
+JANUS observations forwarded to shore
+
+The optional maritime gateway maps one supported JANUS baseline receipt to a timestamped observation and forwards it over UDP. The JanusObservation showcase reports delivery and delay measured from receipt at the buoy.

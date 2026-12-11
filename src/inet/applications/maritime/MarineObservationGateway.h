@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/maritime/MarineObservationTiming.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 
@@ -17,11 +18,6 @@ namespace inet {
 class INET_API MarineObservationGateway : public ApplicationBase, public UdpSocket::ICallback
 {
   protected:
-    struct AvailabilityInterval {
-        simtime_t start;
-        simtime_t end;
-    };
-
     struct QueuedRecord {
         Ptr<const Chunk> data;
         simtime_t enqueuedAt;
@@ -49,7 +45,7 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     simtime_t serviceInterval;
     simtime_t maxRecordAge;
     std::optional<simtime_t> nextEligible = SIMTIME_ZERO;
-    std::vector<AvailabilityInterval> availability;
+    std::vector<marineobservation::AvailabilityInterval> availability;
     bool accepting = false;
     bool waitingForInputClose = false;
     bool waitingForOutputClose = false;
@@ -68,7 +64,6 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     virtual void socketErrorArrived(UdpSocket *socket, Indication *indication) override;
     virtual void socketClosed(UdpSocket *socket) override;
 
-    void readAvailability();
     void recordEvent(Event event, int64_t count = 1);
     void expireDueRecords();
     void stopAdmission();

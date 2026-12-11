@@ -275,6 +275,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeJanusGateway"
+        name = "JANUS observation gateway"
+        description = "Local baseline JANUS observation delivery to the UDP forwarding gateway."
+        initiallyEnabled = "true"
+        requires = "MaritimeObservationGateway Janus"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.maritimejanus inet.node.maritimejanus"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "MaritimeJanusGatewayShowcases"
+        name = "JANUS observation gateway showcase"
+        description = "Baseline JANUS reception and shore delivery in a stationary scenario."
+        initiallyEnabled = "true"
+        requires = "MaritimeJanusGateway Ethernet Loopback PhysicalLayerWiredCommon"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.maritimegatewayjanus"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."
