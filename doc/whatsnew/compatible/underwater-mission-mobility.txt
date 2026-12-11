@@ -1,0 +1,3 @@
+Run an underwater sampling mission with a local completion event
+
+UnderwaterMissionMobility follows a prepared approach and then selects a departure leg after sample completion or a dwell timeout. A lifecycle stop parks the node at its current position.

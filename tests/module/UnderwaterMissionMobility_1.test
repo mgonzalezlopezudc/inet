@@ -1,0 +1,197 @@
+%description:
+Run a prepared approach and two departure branches. Exercise lifecycle stop
+and restart, early and exact-deadline sample completion, timeout, delayed
+and duplicate completion and both stop/completion orders at the deadline.
+Repeat the scenarios with fake GUI position reads.
+
+%includes:
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/mobility/single/UnderwaterSampleCompletion_m.h"
+
+%global:
+using namespace inet;
+
+class MissionLifecycleController : public cSimpleModule, public LifecycleController
+{
+  public:
+    void perform(cModule *module, LifecycleOperation *operation)
+    {
+        Enter_Method("perform");
+        LifecycleOperation::StringMap parameters;
+        operation->initialize(module, parameters);
+        const bool finished = initiateOperation(operation);
+        ASSERT(finished);
+    }
+};
+
+Define_Module(MissionLifecycleController);
+
+class UnderwaterMissionProbe : public cListener
+{
+  public:
+    int64_t requestId = 0;
+    std::vector<simtime_t> motionChanges;
+
+    virtual void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override
+    {
+        ASSERT(simTime() == SimTime(10) && requestId == 0 && value > 0);
+        requestId = value;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        ASSERT(dynamic_cast<IMobility *>(value) != nullptr);
+        motionChanges.push_back(simTime());
+    }
+};
+
+%file: fixture.ned
+import inet.mobility.single.UnderwaterMissionMobility;
+
+simple MissionLifecycleController
+{
+    parameters:
+        @class(MissionLifecycleController);
+}
+
+module MissionDisplay
+{
+    parameters:
+        @display("i=block/circle");
+}
+
+network UnderwaterMissionFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        vehicle: MissionDisplay;
+        mobility: UnderwaterMissionMobility {
+            startPosition = [0, 0, -10];
+            samplePosition = [20, 0, -10];
+            completedPosition = [20, 10, -10];
+            timedOutPosition = [20, -10, -10];
+            approachDuration = 10s;
+            dwellDuration = 3s;
+            completedLegDuration = 5s;
+            timedOutLegDuration = 5s;
+        }
+        lifecycle: MissionLifecycleController;
+        test: Test;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterMissionFixture
+simtime-resolution = ns
+cmdenv-express-mode = false
+cmdenv-fake-gui = ${fakeGui=false,true}
+*.scenario = ${scenario=0..5}
+*.mobility.subjectModule = "^.vehicle"
+*.mobility.constraintAreaMinX = 0m
+*.mobility.constraintAreaMaxX = 20m
+*.mobility.constraintAreaMinY = -10m
+*.mobility.constraintAreaMaxY = 10m
+*.mobility.constraintAreaMinZ = -11m
+*.mobility.constraintAreaMaxZ = 0m
+
+%activity:
+auto module = getParentModule()->getSubmodule("mobility");
+auto mobility = check_and_cast<IMobility *>(module);
+const auto scenario = getParentModule()->par("scenario").intValue();
+UnderwaterMissionProbe probe;
+module->subscribe("sampleRequested", &probe);
+module->subscribe(IMobility::mobilityStateChangedSignal, &probe);
+const auto lifecycle = check_and_cast<MissionLifecycleController *>(getParentModule()->getSubmodule("lifecycle"));
+const auto lifecycleOperation = [&](LifecycleOperation *operation) {
+    lifecycle->perform(module, operation);
+};
+const auto sampleAt = [&](double x, double y) {
+    ASSERT(mobility->getCurrentPosition().distance(Coord(x, y, -10)) < 1e-12);
+};
+const auto completeSample = [&](int64_t requestId) {
+    auto message = new UnderwaterSampleCompletion("sample complete");
+    message->setRequestId(requestId);
+    sendDirect(message, module->gate("sampleCompletedIn"));
+};
+ASSERT(mobility->getMaxSpeed() == 2);
+sampleAt(0, 0);
+wait(5);
+sampleAt(10, 0);
+if (scenario == 0) {
+    lifecycleOperation(new ModuleStopOperation());
+    sampleAt(10, 0);
+    ASSERT(mobility->getCurrentVelocity() == Coord::ZERO);
+    wait(2);
+    lifecycleOperation(new ModuleStartOperation());
+    sampleAt(10, 0);
+    wait(2);
+    sampleAt(10, 0);
+    wait(2);
+    ASSERT(probe.requestId == 0 && probe.motionChanges == std::vector<simtime_t>({SimTime(5)}));
+}
+else {
+    wait(5);
+    sampleAt(20, 0); // Read at the approach boundary before the phase timer.
+    wait(1);
+    ASSERT(probe.requestId > 0);
+    completeSample(probe.requestId + 1);
+    sampleAt(20, 0);
+    if (scenario == 1) {
+        wait(1);
+        completeSample(probe.requestId);
+        wait(1);
+        completeSample(probe.requestId); // Duplicate during departure.
+        wait(1);
+        sampleAt(20, 4);
+    }
+    else {
+        wait(2);
+        sampleAt(20, 0); // Read before the completion callback and arbitration.
+        ASSERT(mobility->getCurrentVelocity() == Coord::ZERO);
+        if (scenario == 2 || scenario == 4) {
+            completeSample(probe.requestId);
+            wait(SIMTIME_ZERO); // Deliver the normal-priority completion first.
+        }
+        if (scenario == 4 || scenario == 5)
+            lifecycleOperation(new ModuleStopOperation());
+        if (scenario == 5)
+            completeSample(probe.requestId); // Same-tick stop already delivered.
+        wait(SimTime::fromRaw(1));
+        ASSERT(scenario != 2 || std::abs(mobility->getCurrentPosition().y - 2e-9) < 1e-12);
+        if (scenario >= 4)
+            completeSample(probe.requestId); // Retired dwell identity.
+        wait(SimTime(15) - simTime());
+        sampleAt(20, scenario == 2 ? 4 : scenario == 3 ? -4 : 0);
+    }
+    wait(SimTime(20) - simTime());
+    sampleAt(20, scenario == 3 ? -10 : scenario >= 4 ? 0 : 10);
+    ASSERT(mobility->getCurrentVelocity() == Coord::ZERO);
+    if (scenario == 1)
+        ASSERT(probe.motionChanges == std::vector<simtime_t>({SimTime(10), SimTime(12), SimTime(17)}));
+    else if (scenario <= 3)
+        ASSERT(probe.motionChanges == std::vector<simtime_t>({SimTime(10), SimTime(13), SimTime(18)}));
+    else
+        ASSERT(probe.motionChanges == std::vector<simtime_t>({SimTime(10), SimTime(13)}));
+}
+module->unsubscribe("sampleRequested", &probe);
+module->unsubscribe(IMobility::mobilityStateChangedSignal, &probe);
+EV << "Underwater mission case " << scenario << " passed\n";
+
+%extraargs: -r 0..11
+%contains: stdout
+Underwater mission case 0 passed
+%contains: stdout
+Underwater mission case 1 passed
+%contains: stdout
+Underwater mission case 2 passed
+%contains: stdout
+Underwater mission case 3 passed
+%contains: stdout
+Underwater mission case 4 passed
+%contains: stdout
+Underwater mission case 5 passed
+%contains: stdout
+Run statistics: total 12, successful 12

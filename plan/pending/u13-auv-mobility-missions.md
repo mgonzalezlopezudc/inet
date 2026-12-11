@@ -85,6 +85,13 @@ Use exact survey points/times 0/10/13/18 and independent positions 5/11/15, fina
 
 **Review artifact and scope:** Module test, no network protocol change.
 
+**Executed:** `UnderwaterMissionMobility` owns the native phase transitions.
+It accepts a local completion for the emitted dwell request ID and supports
+stopping and restarting through the existing lifecycle controller. Phase
+decisions run after normal-priority local producers at the same tick.
+The [runtime mission evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md#runtime-mission)
+records the tested bounds and event order.
+
 ### U13-C3 — `power: model configured survey propulsion energy`
 
 **Depends on:** C1; C2 optional. **Change / ownership:** Reuse a power consumer or add a phase consumer. For C1 replay use its prescribed phase timeline. A C2 runtime configuration may use C3 only with the qualified live mission phase transition and termination events as its power inputs. Mission termination sets movement power to zero immediately and cancels future phase-power updates. Energy accounting does not trigger lifecycle actions.

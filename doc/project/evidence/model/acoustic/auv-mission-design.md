@@ -43,6 +43,56 @@ Dynamic mission transitions, propulsion accounting, external replay and
 current-driven motion have separate U13 gates. The synthetic grid qualifies
 the simulation's clearance calculation within the U5 coordinate convention.
 
+### Runtime mission
+
+The public position query of [MovingMobilityBase](../../../../../src/inet/mobility/base/MovingMobilityBase.cc)
+calls `moveAndUpdate()`. At a segment boundary the same query can enter
+`LineSegmentsMobilityBase::move()`, which selects the next target before
+returning the position. Putting dwell completion or timeout in that
+transition would make outcome selection depend on which module first
+queries position at the boundary. The runtime control needs its own
+discrete events. Position sampling should only evaluate the current leg
+or return its endpoint, even at its final tick.
+
+The dedicated [mission mobility module](../../../../../src/inet/mobility/single/UnderwaterMissionMobility.ned)
+owns the approach, dwell, departure and parking events. A position read
+interpolates the current leg at the absolute simulation time. At the end
+of a leg it returns the endpoint even if the phase event is still pending.
+Mission phases are advanced only by the phase timer or a lifecycle stop.
+The module exposes one local sample request during its lifetime. A
+completion carries that request ID on a direct input gate. Once the dwell
+ends or the vehicle parks, further completions have no effect.
+
+Phase timers run at priority 1, after normal-priority operation and
+completion events at the same tick. Producers must deliver same-tick
+commands before that phase event. A matching completion advances the
+dwell timer, while a lifecycle stop immediately samples the current
+position, cancels the phase timer and parks. Restart leaves the parked
+position in place. The model accepts endpoints and durations for prepared
+legs. It checks finite coordinates, a configured constraint box and
+representable event times. Check every possible branch against the
+bathymetric grid before running the mission.
+
+For the [native fixture](../../../../../tests/module/UnderwaterMissionMobility_1.test),
+the offline survey generator checked both departure branches against a
+uniform 11 m tank with 1 m clearance at 10 m depth. Both traces have
+waypoints at 0, 10, 13 and 18 s, with 2 m/s during each moving leg. The
+runtime fixture checks the early completion, deadline completion and
+timeout branches, both same-tick stop and completion orders, and the
+stop at 5 s with restart at 7 s. It reads position at the approach
+boundary and at the dwell deadline before the phase timer. It also checks
+the number and timing of mobility state changes to detect an extra
+departure or a stale timer. Fake GUI runs use the same controls with
+display updates enabled. Propulsion integration and external
+co-simulation are outside this mission variant.
+
+Debug and release builds passed. The mission test passed all twelve
+scenario and display-mode combinations in both the full debug library
+and an isolated debug build with only Mobility enabled. The full debug
+run also passed the survey track, propulsion accounting and two
+BonnMotion timing controls. The generated branch tracks, feature list
+and native logs are in `/tmp/inet-underwater-mission.55imkH/`.
+
 ## Reproduce the offline tests
 
 ```sh
