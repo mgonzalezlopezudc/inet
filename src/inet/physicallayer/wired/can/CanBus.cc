@@ -64,6 +64,7 @@ CanBus::~CanBus()
     cancelAndDelete(frameEndTimer);
     cancelAndDelete(receiveValidTimer);
     cancelAndDelete(errorAbortTimer);
+    cancelAndDelete(resXlErrorTimer);
     cancelAndDelete(errorEndTimer);
     cancelAndDelete(ifsTimer);
     cancelAndDelete(idleRecessiveTimer);
@@ -108,6 +109,7 @@ void CanBus::initialize()
     frameEndTimer = new cMessage("canFrameEnd");
     receiveValidTimer = new cMessage("canReceiveValid");
     errorAbortTimer = new cMessage("canErrorAbort");
+    resXlErrorTimer = new cMessage("canResXlError");
     errorEndTimer = new cMessage("canErrorEnd");
     ifsTimer = new cMessage("canIfsEnd");
     idleRecessiveTimer = new cMessage("canIdleRecessive");
@@ -358,12 +360,17 @@ void CanBus::handleMessage(cMessage *msg)
         deliverDataFrame();
         return;
     }
+    if (msg == resXlErrorTimer) {
+        handleRecessiveResXl();
+        return;
+    }
     if (msg == errorAbortTimer) {
         // Injected/detected bit, stuff, form, CRC, or ACK error aborts the in-flight frame
         bps rate = activeFrame ? activeFrame->getNominalBitrate() : nominalBitrate;
         cancelEvent(ackSlotTimer);
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);
+        cancelEvent(resXlErrorTimer);
         cancelPendingArbLostTimers();
         auto errType = pendingErrorType != CAN_ERR_NONE ? pendingErrorType : CAN_ERR_BIT;
         auto detectors = std::move(pendingErrorDetectorPorts);
@@ -436,6 +443,7 @@ void CanBus::handleMessage(cMessage *msg)
                     cancelEvent(frameEndTimer);
                     cancelEvent(receiveValidTimer);
                     cancelEvent(errorAbortTimer);
+                    cancelEvent(resXlErrorTimer);
                     cancelPendingArbLostTimers();
                     setPhase(BusPhase::IDLE);
                     delete activeFrame;
@@ -769,6 +777,22 @@ void CanBus::resolveArbitration()
     if (txTime < SIMTIME_ZERO)
         txTime = SIMTIME_ZERO;
 
+    CanFrameValidation wireValidation;
+    if (activeFrame->getWireBitsArraySize() != 0) {
+        std::vector<uint8_t> bits(activeFrame->getWireBitsArraySize());
+        for (size_t i = 0; i < bits.size(); ++i)
+            bits[i] = activeFrame->getWireBits(i);
+        const auto packet = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
+        wireValidation = CanBitTiming::validateFrameBitstream(*packet->peekAtFront<CanFrameHeader>(), bits);
+        activeFrame->setWireBitsArraySize(0);
+    }
+    if (wireValidation.recessiveResXl) {
+        // resXL is in the nominal-rate header. Only receivers interpret this
+        // reserved field; the transmitter still monitors ACK as usual.
+        const auto delay = (wireValidation.bitIndex + 1) * nomBitTime - arbitrationWindow;
+        scheduleAfter(std::max(SIMTIME_ZERO, delay), resXlErrorTimer);
+    }
+
     if (!classicFormErrorPorts.empty()) {
         // FDF is at raw bit 14 (FBFF/XL) or 33 (FEFF) from SOF
         auto pkt = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
@@ -893,18 +917,8 @@ void CanBus::resolveArbitration()
         }
     }
 
-    CanFrameValidation wireValidation;
-    if (activeFrame->getWireBitsArraySize() != 0) {
-        std::vector<uint8_t> bits(activeFrame->getWireBitsArraySize());
-        for (size_t i = 0; i < bits.size(); ++i)
-            bits[i] = activeFrame->getWireBits(i);
-        const auto packet = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
-        wireValidation = CanBitTiming::validateFrameBitstream(*packet->peekAtFront<CanFrameHeader>(), bits);
-        activeFrame->setWireBitsArraySize(0);
-    }
-
     const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
-    const bool detectedWireError = wireValidation.errorType != CAN_ERR_NONE;
+    const bool detectedWireError = wireValidation.errorType != CAN_ERR_NONE && !wireValidation.recessiveResXl;
     const bool injectedError = activeFrame->getBitErrorInjected();
     if (!signalling && (hasCollisionMismatch || detectedWireError ||
                         (injectedError && !activeFrame->getLocalFaultOnly() && activeFrame->getErrorType() != CAN_ERR_ACK))) {
@@ -919,7 +933,7 @@ void CanBus::resolveArbitration()
         scheduleAfter(collisionDelay, errorAbortTimer);
     }
     else if (signalling && (injectedError || detectedWireError)) {
-        CanErrorType errType = wireValidation.errorType != CAN_ERR_NONE ? wireValidation.errorType :
+        CanErrorType errType = detectedWireError ? wireValidation.errorType :
             activeFrame->getErrorType() != CAN_ERR_NONE ? activeFrame->getErrorType() : CAN_ERR_BIT;
         pendingErrorType = errType;
         bool isLocal = activeFrame->getLocalFaultOnly();
@@ -938,7 +952,7 @@ void CanBus::resolveArbitration()
         }
 
         simtime_t abortDelay;
-        int bitPos = wireValidation.errorType != CAN_ERR_NONE ? wireValidation.bitIndex : activeFrame->getErrorBitPosition();
+        int bitPos = detectedWireError ? wireValidation.bitIndex : activeFrame->getErrorBitPosition();
         if (errType == CAN_ERR_ACK) {
             abortDelay = std::max(SIMTIME_ZERO, txTime - 8 * nomBitTime);
         }
@@ -974,6 +988,23 @@ void CanBus::resolveArbitration()
     }
 }
 
+void CanBus::handleRecessiveResXl()
+{
+    ASSERT(activeFrame != nullptr && activeFrame->getFrameFormat() == CAN_XL);
+    for (int port = 0; port < (int)portActive.size(); ++port) {
+        if (isActiveWinner(port) || !portActive[port] || portErrorState[port] == CAN_BUS_OFF ||
+            portInProtocolException[port] || erroredRxPorts.count(port) != 0 ||
+            !isFormatCompatible(portCapability[port], CAN_XL) || !gate("port$o", port)->isConnected())
+            continue;
+
+        erroredRxPorts.insert(port);
+        if (portProtocolExceptionHandling[port] || portRestrictedOperation[port] || !portErrorSignalling[port])
+            startPortIntegration(port);
+        else if (!portListenOnly[port])
+            sendErrorControlToPort(port, CAN_SIG_RX_ERROR_IND, CAN_ERR_FORM, true, false);
+    }
+}
+
 void CanBus::handleAckSlot()
 {
     ASSERT(activeFrame != nullptr);
@@ -991,6 +1022,7 @@ void CanBus::handleAckSlot()
     }
 
     cancelEvent(frameEndTimer);
+    cancelEvent(resXlErrorTimer);
     bool activeFlag = false;
     for (int port : activeWinnerPorts)
         activeFlag |= portErrorState[port] == CAN_ERROR_ACTIVE;
@@ -1038,6 +1070,7 @@ void CanBus::deliverDataFrame()
 void CanBus::finishDataFrame()
 {
     ASSERT(activeFrame != nullptr);
+    cancelEvent(resXlErrorTimer);
     if (activeFrame->getDominantFinalEofBit() && portErrorSignalling[activeWinnerPorts.front()]) {
         // The receivers have validated the frame at the preceding bit and
         // treat the dominant EOF bit as overload. The transmitter retries.
@@ -1143,6 +1176,7 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);
         cancelEvent(errorAbortTimer);
+        cancelEvent(resXlErrorTimer);
         cancelPendingArbLostTimers();
         clearPendingBids();
         startErrorOrOverload(false, activeFlag, rate, errType, { portIdx }, duringArb, domAfterErr);

@@ -179,6 +179,11 @@ void checkError(const CanFrameHeader& header, std::vector<uint8_t> bits, size_t 
          36, 134, 2, 11, 0x52329BFAU, 0x1C38U});
     checkError(header, bits, 23, CAN_ERR_PCRC); // SDT MSB
     checkError(header, bits, bits.size() - 1, CAN_ERR_CRC); // FCP low bit
+    bits.at(18) = 1; // resXL follows arbitration and its two dynamic stuff bits
+    const auto validation = CanBitTiming::validateFrameBitstream(header, bits);
+    ASSERT(validation.errorType == CAN_ERR_FORM);
+    ASSERT(validation.recessiveResXl);
+    ASSERT(validation.bitIndex == 18);
 }
 {
     CanFrameHeader header;

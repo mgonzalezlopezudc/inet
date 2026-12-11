@@ -1,0 +1,162 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.12.3 and 6.6.17.2. An XL frame with
+recessive resXL triggers either silent re-integration or a form error,
+depending on the receiver setting. Three isolated buses exercise an
+exception receiver, a form-error receiver, and both together. Only the
+uncorrupted retry is delivered on each bus.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/physicallayer/wired/can/CanBus.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+class CanResXlFaultBus : public CanBus
+{
+  public:
+    bool isReceiverReintegrating(int receiver) const { return isIntegratingPort(receiver + 1); }
+
+  private:
+    bool corrupted = false;
+
+  protected:
+    void handleMessage(cMessage *message) override
+    {
+        auto *signal = dynamic_cast<CanSignal *>(message);
+        if (signal && signal->getSignalType() == CAN_SIG_ARB_BID && !corrupted) {
+            ASSERT(signal->getFrameFormat() == CAN_XL && signal->getCanId() == 0x555);
+            constexpr size_t resXlIndex = 16; // SOF and 15 arbitration bits, with no dynamic stuffing
+            ASSERT(signal->getWireBits(resXlIndex) == 0);
+            signal->setWireBits(resXlIndex, 1);
+            corrupted = true;
+        }
+        CanBus::handleMessage(message);
+    }
+};
+
+Define_Module(CanResXlFaultBus);
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) {
+        return on(mac).signal("packetReceivedFromLower");
+    };
+    auto txErrorAt = [](const char *mac, simtime_t time) {
+        return on(mac).signal("canTecChanged").filterValue(8)
+            .filterEvent([time](const MatchContext& c) { return c.event.time == time; });
+    };
+    auto rxErrorAt = [](const char *mac, simtime_t time) {
+        return on(mac).signal("canRecChanged").filterValue(1)
+            .filterEvent([time](const MatchContext& c) { return c.event.time == time; });
+    };
+    // At 500 kbit/s the error flag can start after bit 16 (34 us).
+    // With no flag, the missing ACK is detected at 23 nominal bit times
+    // plus 134 XL data bit times (59.4 us at 10 Mbit/s).
+    return ProtocolTest("iso11898_xl_resxl_exception")
+        .meanwhile(never(on("silent.receiver[0].can[0].mac").signal("canRecChanged").within(0.007)))
+        .meanwhile(never(on("mixed.receiver[0].can[0].mac").signal("canRecChanged").within(0.007)))
+        .meanwhile(exactlyTimes(1, reception("silent.receiver[0].can[0].mac").within(0.007)))
+        .meanwhile(exactlyTimes(1, reception("formError.receiver[0].can[0].mac").within(0.007)))
+        .meanwhile(exactlyTimes(1, reception("mixed.receiver[0].can[0].mac").within(0.007)))
+        .meanwhile(exactlyTimes(1, reception("mixed.receiver[1].can[0].mac").within(0.007)))
+        .act(action()
+                 .at(0.001040)
+                 .run("silent.bus", [](cModule *bus) {
+                     ASSERT(check_and_cast<CanResXlFaultBus *>(bus)->isReceiverReintegrating(0));
+                 })
+                 .describe("the silent receiver enters re-integration before the ACK slot"))
+        .once(txErrorAt("silent.sender.can[0].mac", SimTime(1059400, SIMTIME_NS))
+                  .describe("silent receiver withholds ACK without aborting at resXL").within(0.002))
+        .once(reception("silent.receiver[0].can[0].mac")
+                  .describe("receiver accepts the retry after re-integration").within(0.001))
+        .unordered({
+            txErrorAt("formError.sender.can[0].mac", SimTime(3034, SIMTIME_US)).within(0.003),
+            rxErrorAt("formError.receiver[0].can[0].mac", SimTime(3034, SIMTIME_US)).within(0.003)})
+        .once(reception("formError.receiver[0].can[0].mac").within(0.001))
+        .unordered({
+            txErrorAt("mixed.sender.can[0].mac", SimTime(5034, SIMTIME_US)).within(0.003),
+            rxErrorAt("mixed.receiver[1].can[0].mac", SimTime(5034, SIMTIME_US)).within(0.003)})
+        .act(action()
+                 .at(0.005040)
+                 .run("mixed.bus", [](cModule *bus) {
+                     const auto *faultBus = check_and_cast<CanResXlFaultBus *>(bus);
+                     ASSERT(faultBus->isReceiverReintegrating(0));
+                     ASSERT(!faultBus->isReceiverReintegrating(1));
+                 })
+                 .describe("only the exception-enabled receiver enters re-integration"))
+        .unordered({
+            reception("mixed.receiver[0].can[0].mac").within(0.001),
+            reception("mixed.receiver[1].can[0].mac").within(0.001)});
+}
+
+%activity:
+EV << "iso11898_xl_resxl_exception compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+simple CanResXlFaultBus extends CanBus
+{
+    parameters:
+        @class(CanResXlFaultBus);
+}
+
+module CanResXlTestLink
+{
+    parameters:
+        int numReceivers = default(1);
+    submodules:
+        bus: CanResXlFaultBus;
+        sender: CanNode;
+        receiver[numReceivers]: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        for i=0..numReceivers-1 {
+            receiver[i].cang[0] <--> bus.port++;
+        }
+}
+
+network CanResXlExceptionNet
+{
+    submodules:
+        silent: CanResXlTestLink;
+        formError: CanResXlTestLink;
+        mixed: CanResXlTestLink {
+            numReceivers = 2;
+        }
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanResXlExceptionNet
+seed-set = 0
+sim-time-limit = 8ms
+
+*.silent.sender.app[0].startTime = 1ms
+*.formError.sender.app[0].startTime = 3ms
+*.mixed.sender.app[0].startTime = 5ms
+*.formError.receiver[0].can[0].mac.protocolExceptionHandling = false
+*.mixed.receiver[1].can[0].mac.protocolExceptionHandling = false
+*.silent.receiver[0].can[0].mac.protocolExceptionHandling = true
+*.mixed.receiver[0].can[0].mac.protocolExceptionHandling = true
+
+*.*.sender.numApps = 1
+*.*.sender.app[0].frameFormat = "xl"
+*.*.sender.app[0].canId = 0x555
+*.*.sender.app[0].payloadLength = 1B
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.*.receiver[*].numApps = 1
+*.*.receiver[*].app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_xl_resxl_exception: PASS

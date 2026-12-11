@@ -27,7 +27,7 @@ simple CanMac extends MacProtocolBase like ICanMac
         bool listenOnlyMode = default(false);  // if true, monitor bus without transmitting, ACKing, or emitting active error flags
         bool restrictedOperation = default(false); // receive and ACK, with error and overload signalling inhibited
         bool errorSignalling = default(true); // when disabled, operate only in XL frame format
-        bool protocolExceptionHandling = default(true); // FD receiver reaction to recessive res
+        bool protocolExceptionHandling = default(true); // enter re-integration for recessive FD res or XL resXL
         bool automaticBusOffRestart = default(true); // request re-integration immediately upon entering bus-off
         int rxBufferCapacity = default(0);     // bounded RX FIFO capacity (0 = unlimited / immediate sendUp)
         double rxDrainInterval @unit(s) = default(0s); // host read delay per buffered RX frame

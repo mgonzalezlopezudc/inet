@@ -86,6 +86,7 @@ class INET_API CanBus : public SimpleModule
     cMessage *frameEndTimer = nullptr;
     cMessage *receiveValidTimer = nullptr;
     cMessage *errorAbortTimer = nullptr;
+    cMessage *resXlErrorTimer = nullptr;
     cMessage *errorEndTimer = nullptr;
     cMessage *ifsTimer = nullptr;
     cMessage *idleRecessiveTimer = nullptr;
@@ -113,6 +114,7 @@ class INET_API CanBus : public SimpleModule
     void handlePortConfig(int portIdx, CanSignal *sig);
     void handleErrorOrOverloadSignal(int portIdx, CanSignal *sig);
     void resolveArbitration();
+    void handleRecessiveResXl();
     void handleAckSlot();
     void deliverDataFrame();
     void finishDataFrame();

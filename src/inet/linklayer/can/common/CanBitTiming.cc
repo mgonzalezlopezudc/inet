@@ -529,6 +529,8 @@ CanFrameValidation CanBitTiming::validateFrameBitstream(const CanFrameHeader& he
         return cursor == bits.size() ? CanFrameValidation{} : failure(CAN_ERR_FORM);
     }
 
+    if (cursor < bits.size() && bits[cursor] == 1)
+        return {CAN_ERR_FORM, static_cast<int>(cursor), true};
     if (cursor + 2 >= bits.size() || bits[cursor] != 0) // resXL; ADH is ignored
         return failure(CAN_ERR_FORM);
     cursor += 2;

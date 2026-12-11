@@ -78,6 +78,7 @@ struct INET_API CanFrameValidation
 {
     CanErrorType errorType = CAN_ERR_NONE;
     int bitIndex = 0; // first invalid bit or bit at which CRC checking becomes possible
+    bool recessiveResXl = false; // receiver configuration selects form error or protocol exception
 };
 
 class INET_API CanBitTiming
