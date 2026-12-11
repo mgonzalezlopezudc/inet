@@ -1,0 +1,98 @@
+%description:
+Check electrical accounting against the prescribed survey phase timeline and BonnMotion playback.
+
+%file: observer.cc
+#include <cmath>
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/power/contract/IEpEnergyStorage.h"
+
+using namespace inet;
+using namespace inet::power;
+
+class UnderwaterPropulsionObserver : public cSimpleModule
+{
+    cMessage *sample = nullptr;
+    int step = 0;
+
+    void initialize() override
+    {
+        sample = new cMessage("sample");
+        scheduleAt(SimTime(10), sample);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == sample);
+        const double seconds[] = {10, 18, 25};
+        const double consumed[] = {40, 63, 63};
+        const Coord positions[] = {{20, 0, -10}, {20, 10, -10}, {20, 10, -10}};
+        auto scene = getParentModule();
+        auto mobility = check_and_cast<IMobility *>(scene->getSubmodule("survey"));
+        auto storage = check_and_cast<IEpEnergyStorage *>(scene->getSubmodule("energyStorage"));
+        auto reference = check_and_cast<IEpEnergyStorage *>(scene->getSubmodule("referenceStorage"));
+        double residual = 500 - consumed[step] - seconds[step];
+        ASSERT(simTime() == SimTime(seconds[step]));
+        ASSERT(mobility->getCurrentPosition().distance(positions[step]) < 1e-8);
+        ASSERT(std::abs(storage->getResidualEnergyCapacity().get() - residual) < 1e-8);
+        ASSERT(std::abs(reference->getResidualEnergyCapacity().get() - 300) < 1e-8);
+        step++;
+        if (step < 3)
+            scheduleAt(SimTime(seconds[step]), sample);
+        else
+            EV << "Survey propulsion accounting verified\n";
+    }
+
+  public:
+    ~UnderwaterPropulsionObserver() override { cancelAndDelete(sample); }
+};
+
+Define_Module(UnderwaterPropulsionObserver);
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+import inet.power.consumer.SurveyPropulsionEnergyConsumer;
+import inet.power.storage.SimpleEpEnergyStorage;
+
+simple UnderwaterPropulsionObserver
+{
+    parameters:
+        @class(::UnderwaterPropulsionObserver);
+}
+
+network UnderwaterPropulsionFixture
+{
+    submodules:
+        energyStorage: SimpleEpEnergyStorage;
+        propulsion: SurveyPropulsionEnergyConsumer;
+        electronics: SurveyPropulsionEnergyConsumer;
+        referenceStorage: SimpleEpEnergyStorage;
+        reference: SurveyPropulsionEnergyConsumer;
+        survey: BonnMotionMobility;
+        observer: UnderwaterPropulsionObserver;
+}
+
+%file: survey.trace
+0 0 0 -10 10 20 0 -10 13 20 0 -10 18 20 10 -10
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterPropulsionFixture
+sim-time-limit = 26s
+simtime-resolution = ns
+*.energyStorage.nominalCapacity = 500J
+*.propulsion.phases = [{start: 0s, power: 4W}, {start: 10s, power: 1W}, {start: 13s, power: 4W}, {start: 18s, power: 0W}]
+*.electronics.phases = [{start: 0s, power: 1W}, {start: 25s, power: 0W}]
+*.referenceStorage.nominalCapacity = 500J
+*.reference.energySourceModule = "^.referenceStorage"
+*.reference.phases = [{start: 0s, power: 20W}, {start: 10s, power: 0W}]
+*.survey.traceFile = "survey.trace"
+*.survey.nodeId = 0
+*.survey.is3D = true
+*.survey.subjectModule = "."
+*.survey.initFromDisplayString = false
+*.survey.updateInterval = 0s
+*.survey.constraintAreaMinZ = -100m
+*.survey.constraintAreaMaxZ = 0m
+
+%contains: stdout
+Survey propulsion accounting verified

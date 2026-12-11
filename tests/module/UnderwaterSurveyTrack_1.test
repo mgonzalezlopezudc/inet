@@ -1,0 +1,96 @@
+%description:
+Check the generated civilian survey in BonnMotion with ordinary Cmdenv and
+with fake GUI animation enabled. Check position only through IMobility.
+
+%file: check.cc
+#include <array>
+
+#include "inet/mobility/contract/IMobility.h"
+
+using namespace inet;
+
+class SurveyTrackChecks : public cSimpleModule
+{
+  protected:
+    IMobility *mobility = nullptr;
+    cMessage *sampleTimer = nullptr;
+    size_t index = 0;
+    const std::array<int, 7> times = {0, 5, 10, 11, 15, 18, 25};
+    const std::array<Coord, 7> positions = {
+        Coord(0, 0, -10), Coord(10, 0, -10), Coord(20, 0, -10), Coord(20, 0, -10),
+        Coord(20, 4, -10), Coord(20, 10, -10), Coord(20, 10, -10)
+    };
+
+    void initialize() override
+    {
+        mobility = check_and_cast<IMobility *>(getParentModule()->getSubmodule("mobility"));
+        sampleTimer = new cMessage("sample survey position");
+        sampleTimer->setSchedulingPriority(1);
+        scheduleAt(SIMTIME_ZERO, sampleTimer);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == sampleTimer);
+        ASSERT(mobility->getCurrentPosition().distance(positions[index]) < 1e-10);
+        if (++index < times.size())
+            scheduleAt(SimTime(times[index]), sampleTimer);
+    }
+
+    void finish() override
+    {
+        ASSERT(index == times.size());
+        recordScalar("verifiedPositions", index);
+        EV << "Survey track and final hold verified\n";
+    }
+
+  public:
+    ~SurveyTrackChecks() { cancelAndDelete(sampleTimer); }
+};
+
+Define_Module(SurveyTrackChecks);
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+
+simple SurveyTrackChecks
+{
+    parameters:
+        @class(::SurveyTrackChecks);
+}
+
+network UnderwaterSurveyTrackFixture
+{
+    submodules:
+        mobility: BonnMotionMobility;
+        checks: SurveyTrackChecks;
+}
+
+%file: survey.trace
+0.000000000 0.0 0.0 -10.0 10.000000000 20.0 0.0 -10.0 13.000000000 20.0 0.0 -10.0 18.000000000 20.0 10.0 -10.0
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterSurveyTrackFixture
+simtime-resolution = ns
+sim-time-limit = 26s
+cmdenv-express-mode = false
+cmdenv-fake-gui = ${fakeGui=false,true}
+*.mobility.is3D = true
+*.mobility.traceFile = "survey.trace"
+*.mobility.nodeId = 0
+*.mobility.subjectModule = ""
+*.mobility.updateInterval = 0s
+*.mobility.updateDisplayString = false
+*.mobility.constraintAreaMinX = -5m
+*.mobility.constraintAreaMaxX = 25m
+*.mobility.constraintAreaMinY = -5m
+*.mobility.constraintAreaMaxY = 15m
+*.mobility.constraintAreaMinZ = -11m
+*.mobility.constraintAreaMaxZ = 0m
+
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
+%contains: stdout
+Survey track and final hold verified

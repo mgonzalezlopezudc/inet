@@ -25,3 +25,9 @@ See [example preparation](../../examples/underwatermobility/README.md)
 for reproducible commands, inputs, and a depth cross-section. The chart and
 path are static graphics; moving mobility getters are not bound to canvas
 redraws. No OSG renderer is needed.
+
+## Waypoint survey mission
+
+Open `waypoint-mission.ini` for the mobility-only survey. The vehicle moves 20 m east at 2 m/s, dwells for 3 s, then moves 10 m south to its final position at 18 s. It stays there through the 26 s horizon. The depth is 10 m along the entire track.
+
+The trace was generated from waypoints (50, 50), (70, 50) and (70, 60) in the example's local frame, with 1 m minimum bathymetry clearance. The same track generator can prepare other routes. [Survey generation instructions](../../examples/underwatermobility/README.md#generate-a-waypoint-survey)

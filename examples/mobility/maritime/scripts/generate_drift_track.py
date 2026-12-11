@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 #
 
-"""Generate a local track from prescribed, spatially uniform currents."""
+"""Generate a local track from prescribed current and through-water velocity."""
 
 import argparse
 import csv
@@ -17,6 +17,10 @@ from prepare_bathymetry import BathymetryGrid
 from prepare_underwater_track import decimal_value, prepare
 
 
+CURRENT_FIELDS = ["vx_mps", "vy_mps", "vz_mps"]
+THROUGH_WATER_FIELDS = ["water_vx_mps", "water_vy_mps", "water_vz_mps"]
+
+
 def generate(current_file, initial):
     x, y, depth = initial
     if not all(map(math.isfinite, initial)) or depth < 0:
@@ -24,17 +28,25 @@ def generate(current_file, initial):
     points = []
     with Path(current_file).open(newline="", encoding="utf-8") as source:
         reader = csv.DictReader(source)
-        if reader.fieldnames != ["time_s", "vx_mps", "vy_mps", "vz_mps"]:
-            raise ValueError("current header must be time_s,vx_mps,vy_mps,vz_mps")
+        base_fields = ["time_s", *CURRENT_FIELDS]
+        if reader.fieldnames == base_fields:
+            has_through_water_velocity = False
+        elif reader.fieldnames == base_fields + THROUGH_WATER_FIELDS:
+            has_through_water_velocity = True
+        else:
+            raise ValueError("expected time and current components, optionally followed by all through-water components")
         previous_time = None
         previous_velocity = None
         for row in reader:
             if None in row or any(value is None for value in row.values()):
-                raise ValueError("every current row must contain four fields")
+                raise ValueError("every row must match the velocity header")
             time = decimal_value(row["time_s"], "time_s")
-            velocity = [float(decimal_value(row[name], name)) for name in ("vx_mps", "vy_mps", "vz_mps")]
+            velocity = [float(decimal_value(row[name], name)) for name in CURRENT_FIELDS]
+            if has_through_water_velocity:
+                through_water = [float(decimal_value(row[name], name)) for name in THROUGH_WATER_FIELDS]
+                velocity = [current + own for current, own in zip(velocity, through_water)]
             if not all(map(math.isfinite, velocity)):
-                raise ValueError("current velocity must be finite")
+                raise ValueError("ground velocity must be finite")
             if previous_time is None:
                 if time != 0:
                     raise ValueError("the first current time must be zero")

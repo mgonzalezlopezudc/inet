@@ -1,0 +1,77 @@
+# Offline underwater survey track qualification
+
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U13 plan](../../../../../plan/pending/u13-auv-mobility-missions.md), [underwater coordinates](environment-coordinates.md)
+
+The U13 offline path translates survey waypoints to a U5 depth track. The
+generator computes the Euclidean leg length and divides by the configured
+speed. It accumulates leg durations and explicit dwells in decimal arithmetic
+with 80 digits of precision, then rounds each absolute knot to the output
+track scale with ties to even. A repeated coordinate creates a hold only
+when its dwell is positive. Repeating the pattern includes a leg back to
+the first point at the beginning of each repetition after the first.
+The optional start offset must be an exact track tick. A moving leg must
+retain distinct endpoints after conversion to playback coordinates.
+
+The U5 preparation path validates the frame and extent, checks every point
+and segment against the supplied grid, converts depth to `surfaceZ - depth`
+and preflights timestamps and maximum speed against BonnMotion. The survey
+generator publishes the trace atomically after validation. The companion
+report on standard output declares the frame and lists each segment's
+effective speed after quantization. The simulation uses the prepared times
+and positions rather than the generator's nominal speed.
+
+In [BonnMotionMobility](../../../../../src/inet/mobility/single/BonnMotionMobility.cc),
+local initialization loads the file as binary64 values and computes the
+maximum speed. Mobility initialization selects the first segment. At each
+knot the module selects the next position and calculates the constant
+velocity from the remaining displacement and the segment's tick duration.
+At the final knot it sets velocity to zero and holds position. A test
+observer uses the public `IMobility` position query with priority after
+the mobility event at shared ticks. The survey interface reports positions
+in the local frame. Directional use requires separate attitude inputs.
+
+The synthetic reference travels from (0,0,−10) to (20,0,−10) at 2 m/s,
+dwells between 10 and 13 s, reaches (20,10,−10) at 18 s, and holds there
+at 25 s. A uniform 11 m deep synthetic grid provides 1 m clearance.
+The [module fixture](../../../../../tests/module/UnderwaterSurveyTrack_1.test)
+asserts seven positions using the same trace bytes expected by the Python
+generator test. The tests also exercise a vertical leg, a nonzero surface
+elevation, repeated visits, collapsed times, and a dry cell between wet
+endpoints.
+
+Dynamic mission transitions, propulsion accounting, external replay and
+current-driven motion have separate U13 gates. The synthetic grid qualifies
+the simulation's clearance calculation within the U5 coordinate convention.
+
+## Reproduce the offline tests
+
+```sh
+python3 -B -m unittest discover -s examples/mobility/maritime/scripts -p test_generate_survey_track.py -v
+```
+
+## Executed playback checks
+
+On 2026-12-11, native `opp_test` in OMNeT++ 6.5.0 debug mode passed
+`UnderwaterSurveyTrack_1.test`, `UnderwaterTrackMobility_1.test`,
+`BonnMotionInitialSegment_1.test` and `BonnMotionFinalAttosecond_1.test`
+against the current parent library. Both Cmdenv survey runs reported
+`verifiedPositions = 7`. Running the same fixture in Qtenv with normal
+animation also finished at 26 s and reported seven verified positions.
+The debug test work directory was `/tmp/inet-u13-parent.kpvKK6`.
+
+The survey fixture also passed against the previously built U5 feature-only
+debug library. The isolated build enabled Mobility, the underwater mobility
+example feature, IPv4, UDP and Loopback. Its older BonnMotion implementation
+failed the newer 2D initial-signal test. The current-parent debug library
+passed that control. The feature-only work directory was
+`/tmp/inet-u13-survey.FLPEvD`.
+
+The mobility-only `waypoint-mission.ini` showcase used the same leg and dwell durations in the bathymetry example's coordinate frame. The offline generator reproduced the checked-in trace exactly and validated its full segments against 1 m clearance. The showcase reached 26 s in both the current debug build and the U5 feature-only debug build. Artifacts are in `/tmp/tmp.g2wZvA0fBB`.
+
+The prescribed-current generator also accepts a through-water velocity vector on each interval. Six focused tests cover the existing passive drift cases, vector addition, the zero-current control, malformed rows and atomic refusal of a motion segment crossing a dry cell.
+
+The Power feature's opt-in survey consumer follows a finite list of configured phase start times and powers. Enter the start times from the prepared survey and end with zero power. It registers with regular electrical storage and has no mobility dependency. Native debug `UnderwaterPropulsionEnergy_1.test` checked 40 J at 10 s and 63 J at 18 and 25 s while BonnMotion followed the planned positions. A separate 1 W load verified additive accounting and an independent 20 W load for 10 s consumed 200 J. The live mission state and its stop/restart coupling remain separate from this replay consumer. Artifacts are in `/tmp/inet-survey-energy.HbWgFO`.
+
+The [survey collection configuration](../../../../../showcases/maritimegateway/survey-collection.ini) adds acoustic networking in the separate maritime gateway showcase. In debug run 0 the stationary sensor generated three 11 B payloads, and the moving survey application recorded three unique deliveries and 33 B. The recorded delays were 0.889399834, 0.891549205 and 0.894856181 s. An independent calculation using 0.876 s of airtime and the departure distances at 1, 6 and 11 s agreed within 1 ns. Raw scalars and vectors are in `/tmp/inet-survey-collection.hfuO79`.
+
+The existing external coordinator checks the expected step and tick before accepting the next interval. Its MOVE row supplies horizontal velocity and heading and the coordinator constructs a segment with zero vertical velocity. It also refuses nonzero initial elevation and a nonzero endpoint elevation. Its socket response deadline is measured outside simulated motion. A 3D deterministic replay requires its own interface and acceptance checks. [Coordinator move parsing](../../../../../src/inet/applications/aiscosimulation/MaritimeCoSimulationCoordinator.cc#L312).

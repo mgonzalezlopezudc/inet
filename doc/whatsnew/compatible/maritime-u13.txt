@@ -1,0 +1,3 @@
+Prepare survey missions and account for propulsion energy
+
+Generate depth-aware survey tracks, extend drift with through-water velocity, and account for configured propulsion phases. Verify motion and energy against independent fixtures and deliver observations along a moving acoustic survey.
