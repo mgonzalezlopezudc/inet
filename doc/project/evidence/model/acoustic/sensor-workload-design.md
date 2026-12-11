@@ -15,6 +15,30 @@ This hand trace isolates the effect of queue ordering. Two distinct 18 B reading
 
 With one queue slot the older record is refused when it arrives, so neither policy improves its outcome. With both records expiring at 6 s the expiry sweep removes both before transmission. Equal deadlines should preserve FIFO order in a future comparison. Earliest-deadline selection has no unconditional starvation guarantee under sustained overload. A separate proposal must state the offered-load bound or specify and test a service rule for waiting records. The existing gateway remains the FIFO control.
 
+The [native queue probe](../../../../../tests/module/MarineObservationQueueOrder_1.test)
+feeds controlled UDP indications to the production gateway. A test-local
+subclass selects the earliest absolute deadline at submission while the
+production admission, expiry, pacing and accounting run in both cases.
+All five cases passed in debug. FIFO submitted only the newer record
+at 6 s. The candidate selected the older one at 6 s and the newer one
+at 8 s. The controls reproduced the one-slot overflow, the two expiries
+at 6 s and FIFO order for equal deadlines. With open service and enough
+queue capacity, an earlier deadline admitted ahead of every service
+opportunity can still delay a waiting record until expiry. This fixture
+qualifies the queue decision and accounting under its controlled ingress.
+It does not establish a general timeliness benefit. The next design
+decision is whether to use an offered-load bound or a service rule that
+bounds the wait. No production queue policy was changed.
+
 ## Bulk records
 
 The observation header carries the length of one complete record. The selected no-fragmentation UDP path and VDE service cap bound that record. Carrying larger logical objects would require a separately defined service. Its qualification must cover segment identity, maximum retained bytes, timeout, duplicate or conflicting segments, and end-to-end completion before a new wire format is proposed.
+
+At a configured IPv4 MTU of 1500 bytes with no IPv4 options, UDP can
+carry 1449 observation payload bytes after the 28-byte network and
+transport headers and the 23-byte observation header. The qualified
+TER short-data path permits a 194-byte observation payload. Batching
+complete readings cannot transport one object above either relevant
+limit. A candidate bulk service needs explicit reassembly limits and a
+sink receipt after reconstruction. Wait for that contract before
+assigning segmentation bytes or a new format version.
