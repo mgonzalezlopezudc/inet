@@ -734,7 +734,7 @@ void CanBus::resolveArbitration()
 
     const CanFrameFormat fmt = activeFrame->getFrameFormat();
     const bool isFdOrXl = (fmt == CAN_FBFF || fmt == CAN_FEFF || fmt == CAN_XL);
-    const bool timeAck = enableAckTiming && fmt != CAN_XL && activeWinnerPorts.size() == 1;
+    const bool timeAck = enableAckTiming && activeWinnerPorts.size() == 1;
     if (timeAck) {
         std::fill(ackPulses.begin(), ackPulses.end(), AckPulse{});
         ackSampleIndex = 0;
@@ -1106,21 +1106,28 @@ void CanBus::handleAckSample()
     ASSERT(activeFrame != nullptr);
     const bool dominant = isAckDominantAt(simTime());
     const auto fmt = activeFrame->getFrameFormat();
+    const auto bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
     if (fmt != CAN_FBFF && fmt != CAN_FEFF) {
-        sampledAck = dominant;
+        if (sampledAck.has_value()) {
+            if (dominant)
+                scheduleAckDelimiterError();
+        }
+        else {
+            sampledAck = dominant;
+            // XL validates at the ACK slot when error signalling is disabled.
+            if (fmt == CAN_XL && dominant && portErrorSignalling[activeWinnerPorts.front()]) {
+                rescheduleAt(ackSlotTimer->getArrivalTime() + bitTime, ackSlotTimer);
+                scheduleAfter(bitTime, ackSampleTimer);
+            }
+        }
         return;
     }
 
     // ISO 11898-1:2024 6.6.11.5 and 6.6.11.6 allow a second recessive
     // CRC delimiter bit and up to two dominant ACK bits before the delimiter.
-    const auto bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
     if (dominant) {
         if (++dominantAckSamples > 2) {
-            pendingErrorType = CAN_ERR_BIT;
-            pendingErrorDetectorPorts = activeWinnerPorts;
-            pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
-            scheduleAt(ackSlotTimer->getArrivalTime(), errorAbortTimer);
-            cancelEvent(ackSlotTimer);
+            scheduleAckDelimiterError();
             return;
         }
     }
@@ -1138,6 +1145,15 @@ void CanBus::handleAckSample()
     ++ackSampleIndex;
     rescheduleAt(ackSlotTimer->getArrivalTime() + bitTime, ackSlotTimer);
     scheduleAfter(bitTime, ackSampleTimer);
+}
+
+void CanBus::scheduleAckDelimiterError()
+{
+    pendingErrorType = CAN_ERR_BIT;
+    pendingErrorDetectorPorts = activeWinnerPorts;
+    pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
+    scheduleAt(ackSlotTimer->getArrivalTime(), errorAbortTimer);
+    cancelEvent(ackSlotTimer);
 }
 
 void CanBus::handleAckSlot()

@@ -130,6 +130,7 @@ class INET_API CanBus : public SimpleModule
     void resolveArbitration();
     void handleRecessiveResXl();
     void handleAckSample();
+    void scheduleAckDelimiterError();
     bool isAckDominantAt(simtime_t time) const;
     void handleAckSlot();
     void deliverDataFrame();

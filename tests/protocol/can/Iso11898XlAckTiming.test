@@ -1,0 +1,101 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.12.6 and 6.6.15.3. The XL receiver
+places its ACK after sampling DAS and AH2. A late pulse misses the
+single ACK slot, and overlap that makes the ACK delimiter dominant
+is a transmitter error. An XL receiver with an incompatible data
+clock withholds its ACK.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto completion = [](const char *mac) { return on(mac).signal("canPayloadBytesSent").filterValue(8); };
+    auto error = [](const char *mac) { return on(mac).signal("canTecChanged").filterValue(8); };
+    auto at = [](simtime_t time) {
+        return [time](const MatchContext& c) { return c.event.time == time; };
+    };
+    return ProtocolTest("iso11898_xl_ack_timing")
+        .meanwhile(never(reception("late.receiver[0].can[0].mac").within(0.009)))
+        .meanwhile(never(reception("reject.receiver[0].can[0].mac").within(0.009)))
+        .meanwhile(never(reception("delimiter.receiver[0].can[0].mac").within(0.009)))
+        .meanwhile(never(reception("delimiter.receiver[1].can[0].mac").within(0.009)))
+        .once(reception("onTime.receiver[0].can[0].mac").within(0.002))
+        .once(completion("onTime.sender.can[0].mac").within(0.001))
+        .once(error("late.sender.can[0].mac").filterEvent(at(SimTime(3065600, SIMTIME_NS))).within(0.003))
+        .once(error("reject.sender.can[0].mac").filterEvent(at(SimTime(5065600, SIMTIME_NS))).within(0.003))
+        .once(error("delimiter.sender.can[0].mac").filterEvent(at(SimTime(7067600, SIMTIME_NS))).within(0.003));
+}
+
+%activity:
+EV << "iso11898_xl_ack_timing compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanXlAckTestLink
+{
+    parameters:
+        int receivers = default(1);
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver[receivers]: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        for i=0..receivers-1 {
+            receiver[i].cang[0] <--> bus.port++;
+        }
+}
+
+network CanXlAckTimingNet
+{
+    submodules:
+        onTime: CanXlAckTestLink;
+        late: CanXlAckTestLink;
+        reject: CanXlAckTestLink;
+        delimiter: CanXlAckTestLink { parameters: receivers = 2; }
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanXlAckTimingNet
+seed-set = 0
+sim-time-limit = 10ms
+simtime-resolution = ps
+
+*.*.bus.enableAckTiming = true
+*.onTime.bus.nodePositions = "0, 149"
+*.late.bus.nodePositions = "0, 151"
+*.delimiter.bus.nodePositions = "0, 10, 170"
+*.reject.receiver[0].can[0].phy.xlDataBitrate = 2Mbps
+*.reject.receiver[0].can[0].mac.restrictedOperation = true
+*.onTime.**.mac.errorSignalling = false
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.*.sender.app[0].frameFormat = "xl"
+*.*.sender.app[0].canId = 0x555
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0x55
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.onTime.sender.app[0].startTime = 1ms
+*.late.sender.app[0].startTime = 3ms
+*.reject.sender.app[0].startTime = 5ms
+*.delimiter.sender.app[0].startTime = 7ms
+*.*.receiver[*].numApps = 1
+*.*.receiver[*].app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_xl_ack_timing: PASS
