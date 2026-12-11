@@ -1,0 +1,201 @@
+%description:
+ISO 11898-1:2024 complete, acknowledged frame vectors for CBFF, CEFF, FBFF,
+FEFF and XLFF. The vectors include intermission. Compare each represented
+bit through FCRC or FCP, check the trailer's bit-time contribution, and
+exercise the receiver's checks with independent valid and malformed inputs.
+
+%includes:
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "inet/linklayer/can/common/CanBitTiming.h"
+
+using namespace inet;
+using namespace inet::can;
+
+struct FrameVector
+{
+    const char *name;
+    std::string wire;
+    int nominalBits;
+    int dataBits;
+    int dynamicStuffBits;
+    int fixedStuffBits;
+    uint32_t fcrc;
+    uint16_t pcrc = 0;
+};
+
+std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<uint8_t>& payload, const FrameVector& expected)
+{
+    // CRC delimiter, ACK, ACK delimiter, EOF and intermission. XL substitutes
+    // the four-bit DAS for the CRC delimiter. Those bits are bus events.
+    const std::string trailer = header.getFrameFormat() == CAN_XL ? "1101011111111111" : "1011111111111";
+    ASSERT(expected.wire.size() == size_t(expected.nominalBits + expected.dataBits));
+    ASSERT(expected.wire.substr(expected.wire.size() - trailer.size()) == trailer);
+    std::vector<uint8_t> bits;
+    for (size_t i = 0; i < expected.wire.size() - trailer.size(); ++i)
+        bits.push_back(expected.wire[i] - '0');
+
+    const auto encoded = CanBitTiming::buildFrameBitstream(header, payload, true);
+    if (encoded.bits.size() != bits.size())
+        throw cRuntimeError("%s: expected %zu encoded bits, got %zu", expected.name, bits.size(), encoded.bits.size());
+    const auto mismatch = std::mismatch(bits.begin(), bits.end(), encoded.bits.begin());
+    if (mismatch.first != bits.end())
+        throw cRuntimeError("%s: wire bit %td differs", expected.name, mismatch.first - bits.begin());
+    ASSERT(encoded.dynamicStuffBits == expected.dynamicStuffBits);
+    ASSERT(encoded.fixedStuffBits == expected.fixedStuffBits);
+    ASSERT(encoded.crc == expected.fcrc);
+    ASSERT(encoded.headerCrc == expected.pcrc);
+    ASSERT(encoded.dataPhaseStart == expected.nominalBits - int(trailer.size()));
+    ASSERT(CanBitTiming::validateFrameBitstream(header, bits).errorType == CAN_ERR_NONE);
+
+    const auto duration = CanBitTiming::computeFrameDuration(header, payload,
+        bps(500000), bps(2000000), bps(10000000), CanStuffingMode::EXACT, true);
+    ASSERT(duration.nominalBits == expected.nominalBits);
+    ASSERT(duration.dataBits == expected.dataBits);
+    // FD uses parts of two bits at each rate on BRS and the CRC delimiter.
+    // Combined, the two bits contribute one nominal and one data bit time.
+    const int fdSwitch = header.getBrs() ? 1 : 0;
+    const int dataBitNs = header.getFrameFormat() == CAN_XL ? 100 : 500;
+    ASSERT(duration.duration == SimTime((expected.nominalBits - fdSwitch) * 2000 +
+                                      (expected.dataBits + fdSwitch) * dataBitNs, SIMTIME_NS));
+    return bits;
+}
+
+void checkError(const CanFrameHeader& header, std::vector<uint8_t> bits, size_t index, CanErrorType error)
+{
+    bits.at(index) ^= 1U;
+    ASSERT(CanBitTiming::validateFrameBitstream(header, bits).errorType == error);
+}
+
+%activity:
+
+// Independently assembled from the field layouts and stuffing rules in
+// 6.6.10–6.6.13, with GF(2) polynomial long division as specified by 6.6.4.4.
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_CBFF);
+    header.setCanId(0x10);
+    header.setDlc(15);
+    header.setPayloadLength(8);
+    auto bits = checkFrame(header, {0x00, 0x55, 0xAA, 0xFF, 0x01, 0x23, 0x45, 0x67},
+        {"CBFF DLC 15",
+         "000001001000001001111000001000010101011010101011111011100000100100100011"
+         "010001010110011110110000011011101011111111111",
+         117, 0, 6, 0, 0x582EU});
+    checkError(header, bits, 5, CAN_ERR_STUFF); // complement after SOF and four dominant ID bits
+}
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_CEFF);
+    header.setCanId(0x1234567);
+    header.setIde(true);
+    header.setRtr(true);
+    header.setDlc(8);
+    header.setPayloadLength(8);
+    checkFrame(header, {},
+        {"CEFF remote",
+         "00000110010001111010001010110011110010000101100110010001011111111111",
+         68, 0, 1, 0, 0x2CC8U});
+}
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_FBFF);
+    header.setCanId(0x123);
+    header.setFdf(true);
+    header.setBrs(true);
+    header.setDlc(1);
+    header.setPayloadLength(1);
+    auto bits = checkFrame(header, {0x20},
+        {"FBFF terminal run of five",
+         "0001001000110010100001001000001000010110100110001011110111011111111111",
+         30, 40, 0, 6, 0x0C65DU});
+    checkError(header, bits, 30, CAN_ERR_FORM); // leading fixed CRC stuff bit
+
+    header.setCanId(0x155);
+    header.setEsi(true);
+    header.setDlc(10);
+    header.setPayloadLength(16);
+    checkFrame(header, std::vector<uint8_t>(16, 0xAA),
+        {"FBFF 16-byte CRC-17 boundary",
+         "000101010101001011101010101010101010101010101010101010101010101010101010"
+         "101010101010101010101010101010101010101010101010101010101010101010101010"
+         "1010101000011010111010010010001001011111111111",
+         30, 160, 0, 6, 0x15A82U});
+
+    header.setCanId(0x555);
+    header.setBrs(false);
+    header.setEsi(false);
+    header.setDlc(0);
+    header.setPayloadLength(0);
+    checkFrame(header, {},
+        {"FBFF minimum DLC", "010101010101001000001001001100010111110000010111011011111111111",
+         63, 0, 1, 6, 0x05E0FU});
+
+    header.setDlc(15);
+    header.setPayloadLength(64);
+    std::string wire = "0101010101010010001111";
+    for (int i = 0; i < 255; ++i)
+        wire += "01";
+    wire += "01000001100101011011110001101100111011111111111";
+    checkFrame(header, std::vector<uint8_t>(64, 0x55),
+        {"FBFF maximum DLC", wire, 579, 0, 0, 7, 0x137E79U});
+}
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_FEFF);
+    header.setCanId(0x1234567);
+    header.setIde(true);
+    header.setFdf(true);
+    header.setDlc(11);
+    header.setPayloadLength(20);
+    auto bits = checkFrame(header, std::vector<uint8_t>(20, 0x55),
+        {"FEFF 20-byte CRC-21 boundary",
+         "000001100100011110100010101100111010001011010101010101010101010101010101"
+         "010101010101010101010101010101010101010101010101010101010101010101010101"
+         "010101010101010101010101010101010101010101010101010101010100011001010101"
+         "1001001000011001001011111111111",
+         247, 0, 1, 7, 0x0B6812U});
+    checkError(header, bits, bits.size() - 1, CAN_ERR_CRC); // FCRC low bit
+}
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_XL);
+    header.setCanId(0);
+    header.setXlf(true);
+    header.setFdf(true);
+    header.setRrs(true);
+    header.setSdt(0x5A);
+    header.setSec(true);
+    header.setVcid(0x3C);
+    header.setAf(0x10203040);
+    header.setPayloadLength(1);
+    auto bits = checkFrame(header, {0xA5},
+        {"XLFF minimum DLC with arbitration stuffing",
+         "000001000001001011011100101101010000000000010111111000101110000010111000"
+         "001010000010000100011000001100000010100010101010101000110010010011011101"
+         "11101011001101011111111111",
+         36, 134, 2, 11, 0x52329BFAU, 0x1C38U});
+    checkError(header, bits, 23, CAN_ERR_PCRC); // SDT MSB
+    checkError(header, bits, bits.size() - 1, CAN_ERR_CRC); // FCP low bit
+}
+{
+    CanFrameHeader header;
+    header.setFrameFormat(CAN_XL);
+    header.setCanId(0x555);
+    header.setXlf(true);
+    header.setFdf(true);
+    header.setDlc(2047);
+    header.setPayloadLength(2048);
+    std::string wire = "0101010101010011011100000000001111111111101001001010101000000001";
+    for (int i = 0; i < 1642; ++i)
+        wire += "00000000001";
+    wire += "00100011010100001100010010111101011111001101011111111111";
+    checkFrame(header, std::vector<uint8_t>(2048, 0),
+        {"XLFF maximum DLC", wire, 34, 18148, 0, 1649, 0x46C305EFU, 0x0520U});
+}
+EV << "All nine CAN frame vectors match\n";
+
+%contains: stdout
+All nine CAN frame vectors match
