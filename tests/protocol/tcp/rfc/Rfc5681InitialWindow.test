@@ -9,34 +9,26 @@ doc/project/evidence/protocol/tcp/checks/congestion-control.md#initial-window; t
 steps below map onto its expected observations. Mapping of the plain mockup: host A = host1,
 host B = host2.
 
-This is the first test of the TCP suite that reads a control variable instead of a segment.
-The congestion window never travels on the link: it is a limit the sender keeps. The tester
-observes it through the `cwnd` scalar signal, which the ini names in `stateSignals`.
-
 The segment size here is 536 bytes, set in the ini: the value RFC 1122 gives for a host
 that learns nothing else. 536 falls in the lowest band of the table, so the bound
 is 4 * 536 = 2144 bytes.
 
-**The window is measured on the wire, not read from the signal.** The signal `cwnd` starts
-with the initial window, published when the connection is established
-(Rfc5681InitialWindowRecorded reads it). This check reads the window where the rule speaks of
-it, on the wire. A check that read the first publication of `cwnd` of a model that publishes
-the window only when it changes it would read the window after the first growth, a round trip
-after the establishment, and it would pass for the wrong reason, because the grown value is
-still inside the bound.
+The fixture observes segments at the sender's TCP-to-IP handoff.
+Rfc5681InitialWindowRecorded separately checks the published congestion-window value.
 
 What the initial window decides, and what the wire shows, is how much data the sender may put
-in flight before any of it is acknowledged. So the check adds up the data host A sends up to
-the first acknowledgment and compares the total with the bound of the table.
+in flight before any of it is acknowledged. Count TCP payload bytes and data segments
+until an acknowledgment covers some of the first data. The limits are 2144 payload
+bytes and four segments.
 
-The bound governs the initial window alone. After the transfer starts, slow start grows the
-window past it, which is what the same section of RFC 5681 requires, and no step here
-forbids that.
+The bound governs the initial window. Slow start may grow the window after data is
+acknowledged.
 
 Expected result: PASS. The bound is an upper bound, so a smaller window conforms.
 
 %includes:
 #include "ProtocolTest.h"
+#include "inet/transportlayer/tcp_common/TcpHeader.h"
 
 %global:
 
@@ -45,35 +37,39 @@ using namespace inet::protocoltest;
 
 // RFC 5681 §3.1, the lowest band of the table: SMSS <= 1095 gives IW <= 4 * SMSS.
 const long SMSS = 536;
-const long IW_BOUND = 4 * SMSS;   // 2144 bytes
+const int IW_SEGMENT_BOUND = 4;
+const long IW_BYTE_BOUND = IW_SEGMENT_BOUND * SMSS;
 
-// The data host A has put in flight since the transfer began, in bytes on the wire.
-static long bytesInFlight = 0;
-static long segmentSize = 0;
+static long payloadBytes = 0;
+static int dataSegments = 0;
+static uint32_t firstDataSequence = 0;
 
-// Adds up every data segment host A sends. Never matches: this step only counts.
+// The guard collects the first data flight without matching any event.
 static bool countSentData(const MatchContext& context)
 {
-    const Packet *packet = context.event.packet;
-    if (packet == nullptr || packet->getByteLength() <= 100)
-        return false;
-    long bytes = packet->getByteLength();
-    if (bytes > segmentSize)
-        segmentSize = bytes;
-    bytesInFlight += bytes;
+    const auto *packet = context.event.packet;
+    auto header = packet->peekAtFront<tcp::TcpHeader>();
+    auto payloadLength = packet->getDataLength() - header->getChunkLength();
+    if (payloadLength > b(0)) {
+        if (dataSegments == 0)
+            firstDataSequence = header->getSequenceNo();
+        payloadBytes += B(payloadLength).get();
+        dataSegments++;
+    }
     return false;
 }
 
-// RFC 5681 section 3.1 bounds the initial window by the table. The bound carries one segment
-// of slack, because the wire measurement includes the TCP and IP headers and the rule speaks
-// of payload.
-static bool withinTheInitialWindowBound(const MatchContext& context)
+static bool acknowledgesFirstData(const MatchContext& context)
 {
-    return segmentSize > 0 && bytesInFlight <= IW_BOUND + segmentSize;
+    auto header = context.event.packet->peekAtFront<tcp::TcpHeader>();
+    return dataSegments > 0 && tcp::seqGreater(header->getAckNo(), firstDataSequence);
 }
 
 Define_ProtocolTestProgram()
 {
+    payloadBytes = 0;
+    dataSegments = 0;
+    firstDataSequence = 0;
     return ProtocolTest("rfc5681_initial_window")
         // Count what host A puts in flight until the first acknowledgment ends the test.
         .meanwhile(never(on("host1.tcp").signal("packetSentToLower")
@@ -83,9 +79,11 @@ Define_ProtocolTestProgram()
         // that window, and RFC 5681 bounds it by the table of section 3.1.
         .once(on("host1.tcp").signal("packetReceivedFromLower")
                   .filterPacket("tcp.ackBit == true && tcp.synBit == false")
-                  .first()
-                  .assertEvent(withinTheInitialWindowBound)
-                  .describe("the first acknowledgment, with the initial window in flight before it")
+                  .filterEvent(acknowledgesFirstData)
+                  .assertEvent([](const MatchContext&) {
+                      return payloadBytes <= IW_BYTE_BOUND && dataSegments <= IW_SEGMENT_BOUND;
+                  })
+                  .describe("the first acknowledgment of data, with the initial flight within both limits")
                   .within(20.0));
 }
 
@@ -118,10 +116,6 @@ seed-set = 0
 
 # Static ARP keeps the wire free of ARP request/reply noise.
 **.ipv4.arp.typename = "GlobalArp"
-
-# The congestion window is not a field of a segment, so the tester must be told to observe
-# the scalar signal that carries it.
-*.protocolTester.stateSignals = "cwnd"
 
 # The segment size of the check. 536 is the lowest band of the table of RFC 5681 §3.1.
 **.tcp.mss = 536
