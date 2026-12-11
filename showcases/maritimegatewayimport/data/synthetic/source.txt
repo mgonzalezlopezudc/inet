@@ -1,0 +1,4 @@
+Synthetic effective acoustic gains, not field measurements or calibration.
+Each directed link uses a constant power gain of 0.0003 across the nominal
+9440-13600 Hz band. Delay is the Euclidean endpoint separation divided by
+1500 m/s, rounded to the nearest nanosecond. Delay spread is set to zero.

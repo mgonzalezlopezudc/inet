@@ -1,0 +1,13 @@
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+buoy,sensor,0,9440,0.0003,0.095219046,0
+buoy,sensor,0,13600,0.0003,0.095219046,0
+buoy,survey,0,9440,0.0003,0.095219046,0
+buoy,survey,0,13600,0.0003,0.095219046,0
+sensor,buoy,0,9440,0.0003,0.095219046,0
+sensor,buoy,0,13600,0.0003,0.095219046,0
+sensor,survey,0,9440,0.0003,0.188561808,0
+sensor,survey,0,13600,0.0003,0.188561808,0
+survey,buoy,0,9440,0.0003,0.095219046,0
+survey,buoy,0,13600,0.0003,0.095219046,0
+survey,sensor,0,9440,0.0003,0.188561808,0
+survey,sensor,0,13600,0.0003,0.188561808,0

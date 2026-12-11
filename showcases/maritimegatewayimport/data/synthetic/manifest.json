@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-charted-gateway-v1",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "5093fdd7b88c6d69619feeeba47724c620dbf6cfaaded93bb0cf1ba6808ec671",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-east-south-up",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "35"
+  ],
+  "endpoints": [
+    {
+      "id": "buoy",
+      "positionM": [
+        150,
+        150,
+        0
+      ]
+    },
+    {
+      "id": "sensor",
+      "positionM": [
+        250,
+        250,
+        -20
+      ]
+    },
+    {
+      "id": "survey",
+      "positionM": [
+        50,
+        50,
+        -20
+      ]
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "ea6bc4804876f6d88b7f4518fa6c668184545422be74b780328b4954614df107",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.188561808"
+}

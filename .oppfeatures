@@ -249,6 +249,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeObservationGatewayShowcases"
+        name = "Charted maritime observation gateway showcase"
+        description = "Synthetic underwater observations forwarded from a buoy to shore."
+        initiallyEnabled = "true"
+        requires = "MaritimeObservationGatewayExamples UnderwaterMobilityExamples"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.maritimegateway"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "MaritimeImportedChannelShowcase"
+        name = "Maritime gateway imported-channel showcase"
+        description = "Paired synthetic direct-path and imported-channel gateway observations."
+        initiallyEnabled = "true"
+        requires = "MaritimeObservationGatewayShowcases AcousticChannelImport"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.maritimegatewayimport"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."
