@@ -7,6 +7,7 @@ The negative control checks the actual undersized AckingMac header failure.
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/acking/AckingMacHeader_m.h"
+#include "inet/linklayer/csmaca/CsmaCaMacHeader_m.h"
 #include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
 
 %activity:
@@ -54,6 +55,54 @@ try {
 }
 catch (const cRuntimeError& error) {
     rejected = strstr(error.what(), "smaller than required 23 bytes") != nullptr;
+}
+ASSERT(rejected);
+
+auto csma = makeShared<CsmaCaMacDataHeader>();
+csma->setHeaderLengthField(17);
+csma->setTransmitterAddress(MacAddress("02:00:00:00:00:01"));
+csma->setReceiverAddress(MacAddress("02:00:00:00:00:02"));
+csma->setNetworkProtocol(0x0800);
+csma->setPriority(0);
+auto trailer = makeShared<CsmaCaMacTrailer>();
+trailer->setFcsMode(FCS_COMPUTED);
+trailer->setFcs(0x12345678);
+auto csmaPhy = makeShared<GenericPhyHeader>();
+csmaPhy->setChunkLength(B(12));
+csmaPhy->setPayloadProtocol(&Protocol::csmaCaMac);
+Packet csmaFrame("CSMA frame");
+csmaFrame.insertAtBack(csmaPhy);
+csmaFrame.insertAtBack(csma);
+csmaFrame.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+csmaFrame.insertAtBack(trailer);
+const std::vector<uint8_t> expectedCsma = {
+    0x00, 0x60, 0x03, 0xf5, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x01, 0x11, 0x02, 0, 0, 0, 0, 0x02, 0x02, 0, 0, 0, 0, 0x01,
+    0x08, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0x12, 0x34, 0x56, 0x78
+};
+auto csmaBytes = csmaFrame.peekDataAsBytes()->getBytes();
+ASSERT(csmaBytes == expectedCsma);
+Packet decodedCsma("decoded CSMA");
+decodedCsma.insertAtBack(makeShared<BytesChunk>(csmaBytes));
+auto receivedCsmaPhy = decodedCsma.popAtFront<GenericPhyHeader>(B(12));
+ASSERT(receivedCsmaPhy->getPayloadProtocol() == &Protocol::csmaCaMac);
+auto receivedCsma = decodedCsma.popAtFront<CsmaCaMacDataHeader>(B(17));
+ASSERT(receivedCsma->getTransmitterAddress() == csma->getTransmitterAddress());
+ASSERT(receivedCsma->getReceiverAddress() == csma->getReceiverAddress());
+ASSERT(receivedCsma->getNetworkProtocol() == 0x0800);
+auto receivedTrailer = decodedCsma.popAtBack<CsmaCaMacTrailer>(B(4));
+ASSERT(receivedTrailer->getFcs() == 0x12345678);
+ASSERT(decodedCsma.peekDataAsBytes()->getBytes() == std::vector<uint8_t>({0xaa, 0xbb, 0xcc}));
+auto declared = makeShared<CsmaCaMacTrailer>();
+declared->setFcsMode(FCS_DECLARED_CORRECT);
+Packet invalidFcs("declared FCS");
+invalidFcs.insertAtBack(declared);
+rejected = false;
+try {
+    invalidFcs.peekDataAsBytes();
+}
+catch (const cRuntimeError& error) {
+    rejected = strstr(error.what(), "Cannot serialize CsmaCaMacTrailer") != nullptr;
 }
 ASSERT(rejected);
 EV << "Acoustic framing serialization verified\n";

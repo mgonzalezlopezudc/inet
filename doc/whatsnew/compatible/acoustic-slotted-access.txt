@@ -1,0 +1,3 @@
+Ideal-clock acoustic access
+
+AcousticSlottedAlohaInterface and AcousticTdmaInterface add selectable slotted ALOHA and static TDMA profiles for acoustic IPv4 simulation. Both reuse the existing no-ACK acoustic frame and support configurable epoch, slot duration and guard.

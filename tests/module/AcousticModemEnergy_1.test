@@ -1,0 +1,187 @@
+%description:
+Check a synthetic electrical power profile against radio state intervals and
+the residual energy of independent finite storage modules. One receiver
+decodes, one senses undecodable energy, and one remains idle.
+
+%file: observer.cc
+#include <cmath>
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/power/contract/IEpEnergyStorage.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::power;
+
+class AcousticEnergyObserver : public cSimpleModule, public cListener
+{
+    cModule *sourceRadio = nullptr;
+    cModule *receiverRadio = nullptr;
+    cModule *busyRadio = nullptr;
+    cModule *idleRadio = nullptr;
+    bool sourceTransmitting = false;
+    bool receiverReceiving = false;
+    bool energyBusy = false;
+    bool busyReceiving = false;
+    bool idleStayedIdle = true;
+    int deliveries = 0;
+    simtime_t txStart = -1;
+    simtime_t txEnd = -1;
+    simtime_t receiveStart = -1;
+    simtime_t receiveEnd = -1;
+    simtime_t busyStart = -1;
+    simtime_t busyEnd = -1;
+    cMessage *check = nullptr;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            auto network = getParentModule();
+            sourceRadio = network->getSubmodule("source")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            receiverRadio = network->getSubmodule("receiver")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            busyRadio = network->getSubmodule("busy")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            idleRadio = network->getSubmodule("idle")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            network->subscribe(IRadio::transmissionStateChangedSignal, this);
+            network->subscribe(IRadio::receptionStateChangedSignal, this);
+            network->getSubmodule("receiver")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+            check = new cMessage("check energy");
+            scheduleAt(SimTime(5), check);
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == check);
+        auto capacity = [this](const char *name) {
+            auto storage = check_and_cast<IEpEnergyStorage *>(getParentModule()->getSubmodule(name)->getSubmodule("energyStorage"));
+            return storage->getResidualEnergyCapacity().get();
+        };
+        ASSERT(std::abs(capacity("source") - 98.438) < 1e-8);
+        ASSERT(std::abs(capacity("receiver") - 99.382) < 1e-8);
+        ASSERT(std::abs(capacity("busy") - 99.264) < 1e-8);
+        ASSERT(std::abs(capacity("idle") - 99.5) < 1e-8);
+        ASSERT(sourceTransmitting && receiverReceiving && energyBusy && !busyReceiving && idleStayedIdle);
+        ASSERT(txStart == SimTime(1) && txEnd == SimTime(2180, SIMTIME_MS));
+        ASSERT(receiveStart == SimTime(1100, SIMTIME_MS) && receiveEnd == SimTime(2280, SIMTIME_MS));
+        ASSERT(busyStart == SimTime(1100, SIMTIME_MS) && busyEnd == SimTime(2280, SIMTIME_MS));
+        ASSERT(check_and_cast<IRadio *>(sourceRadio)->getRadioMode() == IRadio::RADIO_MODE_RECEIVER);
+        ASSERT(check_and_cast<IRadio *>(idleRadio)->getReceptionState() == IRadio::RECEPTION_STATE_IDLE);
+        ASSERT(deliveries == 1);
+        EV << "Acoustic modem electrical energy verified\n";
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t signal, intval_t state, cObject *) override
+    {
+        if (component == sourceRadio && signal == IRadio::transmissionStateChangedSignal && state == IRadio::TRANSMISSION_STATE_TRANSMITTING) {
+            sourceTransmitting = true;
+            txStart = simTime();
+        }
+        else if (component == sourceRadio && signal == IRadio::transmissionStateChangedSignal &&
+                 sourceTransmitting && state != IRadio::TRANSMISSION_STATE_TRANSMITTING)
+            txEnd = simTime();
+        if (component == receiverRadio && signal == IRadio::receptionStateChangedSignal) {
+            if (state == IRadio::RECEPTION_STATE_RECEIVING) {
+                receiverReceiving = true;
+                receiveStart = simTime();
+            }
+            else if (receiverReceiving && receiveEnd < SIMTIME_ZERO)
+                receiveEnd = simTime();
+        }
+        if (component == busyRadio && signal == IRadio::receptionStateChangedSignal) {
+            if (state == IRadio::RECEPTION_STATE_BUSY) {
+                energyBusy = true;
+                busyStart = simTime();
+            }
+            else if (state == IRadio::RECEPTION_STATE_RECEIVING)
+                busyReceiving = true;
+            else if (energyBusy && busyEnd < SIMTIME_ZERO)
+                busyEnd = simTime();
+        }
+        if (component == idleRadio && signal == IRadio::receptionStateChangedSignal &&
+            (state == IRadio::RECEPTION_STATE_BUSY || state == IRadio::RECEPTION_STATE_RECEIVING))
+            idleStayedIdle = false;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *, cObject *) override
+    {
+        ASSERT(signal == packetReceivedSignal);
+        deliveries++;
+    }
+
+  public:
+    virtual ~AcousticEnergyObserver() { cancelAndDelete(check); unsubscribeAll(); }
+};
+
+Define_Module(AcousticEnergyObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple AcousticEnergyObserver
+{
+    parameters:
+        @class(::AcousticEnergyObserver);
+}
+
+network AcousticEnergyFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        receiver: StandardHost;
+        busy: StandardHost;
+        idle: StandardHost;
+        observer: AcousticEnergyObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticEnergyFixture
+sim-time-limit = 5.1s
+simtime-resolution = ns
+**.numWlanInterfaces = 1
+*.source.numApps = 1
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[0].destAddresses = "receiver"
+*.source.app[0].destPort = 5000
+*.source.app[0].messageLength = 72B
+*.source.app[0].startTime = 1s
+*.source.app[0].stopTime = 1.01s
+*.source.app[0].sendInterval = 10s
+*.receiver.numApps = 1
+*.receiver.app[0].typename = "UdpSink"
+*.receiver.app[0].localPort = 5000
+*.*.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.receiver.mobility.initialX = 150m
+*.busy.mobility.initialX = 150m
+*.idle.mobility.initialX = 150m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].radio.sendRawBytes = true
+*.busy.wlan[0].radio.receiver.analogModel.defaultSensitivity = -20dBm
+*.idle.wlan[0].radio.receiver.analogModel.defaultSensitivity = -20dBm
+*.idle.wlan[0].radio.receiver.energyDetection = -20dBm
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+**.hasStatus = true
+**.energyStorage.typename = "SimpleEpEnergyStorage"
+**.energyStorage.nominalCapacity = 100J
+**.wlan[0].radio.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+**.wlan[0].radio.energyConsumer.receiverIdlePowerConsumption = 0.1W
+**.wlan[0].radio.energyConsumer.receiverBusyPowerConsumption = 0.3W
+**.wlan[0].radio.energyConsumer.receiverReceivingPowerConsumption = 0.2W
+**.wlan[0].radio.energyConsumer.transmitterTransmittingPowerConsumption = 1W
+
+%contains: stdout
+Acoustic modem electrical energy verified

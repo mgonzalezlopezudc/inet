@@ -1,0 +1,43 @@
+%description:
+Check acoustic slot boundary arithmetic at exact, adjacent and limiting ticks.
+
+%includes:
+#include <limits>
+#include "inet/linklayer/acoustic/AcousticSlotTiming.h"
+
+#define REQUIRE(expression) do { if (!(expression)) throw cRuntimeError("REQUIRE failed at line %d: %s", __LINE__, #expression); } while (false)
+
+%activity:
+using namespace inet;
+using Limits = std::numeric_limits<int64_t>;
+REQUIRE(AcousticSlotTiming::nextIndex(0, 10, 4, -1) == 0);
+REQUIRE(AcousticSlotTiming::nextIndex(10, 10, 4, -1) == 0);
+REQUIRE(AcousticSlotTiming::nextIndex(11, 10, 4, -1) == 1);
+REQUIRE(AcousticSlotTiming::nextIndex(13, 10, 4, -1) == 1);
+REQUIRE(AcousticSlotTiming::nextIndex(14, 10, 4, -1) == 1);
+REQUIRE(AcousticSlotTiming::nextIndex(15, 10, 4, -1) == 2);
+REQUIRE(AcousticSlotTiming::nextIndex(14, 10, 4, 1) == 2);
+REQUIRE(AcousticSlotTiming::nextIndex(10, 10, 4, -1, 2, 1) == 1);
+REQUIRE(AcousticSlotTiming::nextIndex(14, 10, 4, 1, 2, 1) == 3);
+REQUIRE(AcousticSlotTiming::nextIndex(Limits::max(), 0, 1, -1) == Limits::max());
+REQUIRE(!AcousticSlotTiming::nextIndex(Limits::max(), 0, 1, Limits::max()));
+REQUIRE(!AcousticSlotTiming::nextIndex(Limits::max(), 0, 2, -1));
+REQUIRE(!AcousticSlotTiming::nextIndex(Limits::max(), 0, 1, -1, 2, 0));
+REQUIRE(AcousticSlotTiming::timeOf(0, 1, Limits::max()).raw() == Limits::max());
+REQUIRE(AcousticSlotTiming::timeOf(1, 2, 3).raw() == 7);
+bool rejected = false;
+try { AcousticSlotTiming::nextIndex(0, 0, 0, -1); }
+catch (const cRuntimeError&) { rejected = true; }
+REQUIRE(rejected);
+rejected = false;
+try { AcousticSlotTiming::nextIndex(0, 0, 1, -1, 2, 2); }
+catch (const cRuntimeError&) { rejected = true; }
+REQUIRE(rejected);
+rejected = false;
+try { AcousticSlotTiming::timeOf(1, 2, Limits::max()); }
+catch (const cRuntimeError&) { rejected = true; }
+REQUIRE(rejected);
+EV << "Acoustic integer slot boundaries verified\n";
+
+%contains: stdout
+Acoustic integer slot boundaries verified

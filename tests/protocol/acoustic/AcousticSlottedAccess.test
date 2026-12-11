@@ -1,0 +1,306 @@
+%description:
+Exercise ideal-clock slotted ALOHA through real UDP, IPv4 and acoustic radios.
+
+%file: observer.cc
+#include "inet/applications/udpapp/UdpBasicApp.h"
+#include "inet/common/InitStages.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/linklayer/acoustic/AcousticSlottedAlohaMac.h"
+#include "inet/linklayer/acking/AckingMacHeader_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/generic/GenericRadio.h"
+#include "inet/queueing/contract/IPacketQueue.h"
+
+#define REQUIRE(expression) do { if (!(expression)) throw cRuntimeError("REQUIRE failed at line %d: %s", __LINE__, #expression); } while (false)
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class SlottedTimedApp : public UdpBasicApp
+{
+    virtual void initialize(int stage) override
+    {
+        UdpBasicApp::initialize(stage);
+        if (stage == INITSTAGE_LOCAL)
+            selfMsg->setSchedulingPriority(par("eventPriority").intValue());
+    }
+};
+Define_Module(SlottedTimedApp);
+
+class SlottedObservedMac : public AcousticSlottedAlohaMac
+{
+  public:
+    bool hasPending() const { return currentTxFrame != nullptr; }
+    bool isAccessScheduled() const { return accessTimer->isScheduled(); }
+    int64_t getLastSlot() const { return lastSlot; }
+};
+Define_Module(SlottedObservedMac);
+
+class SlottedRadioProbe : public GenericRadio
+{
+  public:
+    void occupyTransmitter()
+    {
+        Enter_Method("occupyTransmitter");
+        auto packet = new Packet("externally started transmission");
+        auto header = makeShared<AckingMacHeader>();
+        header->setChunkLength(B(23));
+        header->setDest(MacAddress("02:00:00:00:00:fe"));
+        packet->insertAtFront(header);
+        packet->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(44, 0)));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ackingMac);
+        setRadioMode(RADIO_MODE_TRANSMITTER);
+        handleUpperPacket(packet);
+    }
+};
+Define_Module(SlottedRadioProbe);
+
+class SlottedObserver : public cSimpleModule, public cListener
+{
+    int scenario = 0;
+    std::vector<simtime_t> starts, ends, peerStarts, sourceRxStarts, sourceDelivered, sinkDelivered;
+    std::vector<simtime_t> macPulls, externalStarts;
+    std::vector<std::string> boundaryOrder;
+    SlottedObservedMac *mac = nullptr;
+    cModule *sourceRadio = nullptr;
+    cModule *peerRadio = nullptr;
+    cModule *queue = nullptr;
+    cModule *sinkApp = nullptr;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            scenario = par("scenario");
+            auto network = getParentModule();
+            auto source = network->getSubmodule("source");
+            auto wlan = source->getSubmodule("wlan", 0);
+            mac = check_and_cast<SlottedObservedMac *>(wlan->getSubmodule("mac"));
+            queue = wlan->getSubmodule("queue");
+            sourceRadio = wlan->getSubmodule("radio");
+            peerRadio = network->getSubmodule("peer")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            sinkApp = network->getSubmodule("sink")->getSubmodule("app", 0);
+            sourceRadio->subscribe(transmissionStartedSignal, this);
+            sourceRadio->subscribe(transmissionEndedSignal, this);
+            sourceRadio->subscribe(receptionStartedSignal, this);
+            peerRadio->subscribe(transmissionStartedSignal, this);
+            source->getSubmodule("app", 2)->subscribe(packetReceivedSignal, this);
+            sinkApp->subscribe(packetReceivedSignal, this);
+            queue->subscribe(packetPushStartedSignal, this);
+            mac->subscribe(packetReceivedFromUpperSignal, this);
+            if (scenario == 10)
+                scheduleAt(SimTime(1800, SIMTIME_MS), new cMessage("begin external transmission"));
+        }
+    }
+    virtual void handleMessage(cMessage *message) override
+    {
+        delete message;
+        check_and_cast<SlottedRadioProbe *>(sourceRadio)->occupyTransmitter();
+    }
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto tx = check_and_cast<const ITransmission *>(value);
+            REQUIRE(tx->getStartTime() == simTime());
+            REQUIRE(tx->getDuration() == SimTime(732, SIMTIME_MS));
+            REQUIRE(tx->getPacket()->getDataLength() == B(79));
+            if (source == sourceRadio && std::string(tx->getPacket()->getName()) == "externally started transmission")
+                externalStarts.push_back(simTime());
+            else if (source == sourceRadio) {
+                starts.push_back(simTime());
+                if (simTime() == SimTime(2))
+                    boundaryOrder.push_back("tx");
+            }
+            else {
+                REQUIRE(source == peerRadio);
+                peerStarts.push_back(simTime());
+            }
+        }
+        else if (signal == transmissionEndedSignal)
+            ends.push_back(simTime());
+        else if (signal == receptionStartedSignal)
+            sourceRxStarts.push_back(simTime());
+        else if (signal == packetReceivedSignal) {
+            auto bytes = check_and_cast<Packet *>(value)->peekDataAsBytes()->getBytes();
+            REQUIRE(bytes.size() == 16);
+            REQUIRE(bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 16);
+            REQUIRE(bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0);
+            for (size_t i = 8; i < bytes.size(); i++)
+                REQUIRE(bytes[i] == 63);
+            (source == sinkApp ? sinkDelivered : sourceDelivered).push_back(simTime());
+        }
+        else if (signal == packetPushStartedSignal && simTime() == SimTime(2))
+            boundaryOrder.push_back("push");
+        else if (signal == packetReceivedFromUpperSignal)
+            macPulls.push_back(simTime());
+    }
+    using cListener::finish;
+    virtual void finish() override
+    {
+        auto rngDraws = mac->getRNG(0)->getNumbersDrawn();
+        REQUIRE(!mac->isAccessScheduled());
+        if (scenario == 0 || scenario == 4 || scenario == 5) {
+            REQUIRE(starts == std::vector<simtime_t>({SimTime(2), SimTime(4)}));
+            REQUIRE(sinkDelivered == std::vector<simtime_t>({SimTime(2832, SIMTIME_MS), SimTime(4832, SIMTIME_MS)}));
+            REQUIRE(mac->getLastSlot() == 1);
+            if (scenario == 4)
+                REQUIRE(boundaryOrder == std::vector<std::string>({"push", "tx"}));
+            if (scenario == 5)
+                REQUIRE(boundaryOrder == std::vector<std::string>({"tx", "push"}));
+        }
+        else if (scenario == 1) {
+            REQUIRE(starts.empty() && sinkDelivered.empty());
+            REQUIRE(macPulls == std::vector<simtime_t>({SimTime(1)}));
+            REQUIRE(check_and_cast<queueing::IPacketQueue *>(queue)->getNumPackets() == 1);
+            REQUIRE(mac->hasPending() && mac->getLastSlot() == -1);
+        }
+        else if (scenario == 2) {
+            REQUIRE(starts == std::vector<simtime_t>({SimTime(2)}));
+            REQUIRE(sinkDelivered == std::vector<simtime_t>({SimTime(2832, SIMTIME_MS)}));
+            REQUIRE(boundaryOrder == std::vector<std::string>({"push", "tx"}));
+        }
+        else if (scenario == 3) {
+            REQUIRE(starts == std::vector<simtime_t>({SimTime(8)}));
+            REQUIRE(mac->getLastSlot() == 3 && rngDraws == 4);
+            REQUIRE(sinkDelivered == std::vector<simtime_t>({SimTime(8832, SIMTIME_MS)}));
+        }
+        else if (scenario == 6 || scenario == 7) {
+            REQUIRE(starts == std::vector<simtime_t>({SimTime(2), SimTime(2732, SIMTIME_MS)}));
+            REQUIRE(ends == std::vector<simtime_t>({SimTime(2732, SIMTIME_MS), SimTime(3464, SIMTIME_MS)}));
+            REQUIRE(macPulls == std::vector<simtime_t>({SimTime(1), SimTime(2732, SIMTIME_MS)}));
+            REQUIRE(sinkDelivered == std::vector<simtime_t>({SimTime(2832, SIMTIME_MS), SimTime(3564, SIMTIME_MS)}));
+        }
+        else if (scenario == 8 || scenario == 9) {
+            REQUIRE(peerStarts == std::vector<simtime_t>({SimTime(1600, SIMTIME_MS)}));
+            REQUIRE(sourceRxStarts == std::vector<simtime_t>({SimTime(1700, SIMTIME_MS)}));
+            if (scenario == 8) {
+                REQUIRE(starts == std::vector<simtime_t>({SimTime(2)}));
+                REQUIRE(sourceDelivered.empty());
+            }
+            else {
+                REQUIRE(starts.empty());
+                REQUIRE(sourceDelivered == std::vector<simtime_t>({SimTime(2432, SIMTIME_MS)}));
+                REQUIRE(mac->hasPending());
+            }
+        }
+        else {
+            REQUIRE(externalStarts == std::vector<simtime_t>({SimTime(1800, SIMTIME_MS)}));
+            REQUIRE(starts == std::vector<simtime_t>({SimTime(4)}));
+            REQUIRE(sinkDelivered == std::vector<simtime_t>({SimTime(4832, SIMTIME_MS)}));
+            REQUIRE(mac->getLastSlot() == 1 && rngDraws == 1);
+        }
+        if (scenario != 3 && scenario != 10)
+            REQUIRE(rngDraws == 0);
+        if (scenario != 1 && scenario != 9) {
+            REQUIRE(!mac->hasPending());
+            REQUIRE(check_and_cast<queueing::IPacketQueue *>(queue)->getNumPackets() == 0);
+        }
+        EV << "Slotted acoustic scenario " << scenario << " verified\n";
+    }
+  public:
+    virtual ~SlottedObserver() { unsubscribeAll(); }
+};
+Define_Module(SlottedObserver);
+
+%file: test.ned
+import inet.applications.udpapp.UdpBasicApp;
+import inet.linklayer.acoustic.AcousticSlottedAlohaMac;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+simple SlottedTimedApp extends UdpBasicApp
+{
+    parameters:
+        int eventPriority = default(0);
+        @class(::SlottedTimedApp);
+}
+module SlottedObservedMac extends AcousticSlottedAlohaMac
+{
+    parameters:
+        @class(::SlottedObservedMac);
+}
+module SlottedRadioProbe extends GenericRadio
+{
+    parameters:
+        @class(::SlottedRadioProbe);
+}
+simple SlottedObserver
+{
+    parameters:
+        int scenario;
+        @class(::SlottedObserver);
+}
+network SlottedFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        sink: StandardHost;
+        peer: StandardHost;
+        observer: SlottedObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SlottedFixture
+sim-time-limit = 10s
+simtime-resolution = ns
+num-rngs = 2
+seed-1-mt = ${slotSeed=4,4,4,4,4,4,4,4,4,4,1 ! scenario}
+cmdenv-express-mode = false
+**.mac.rng-0 = 1
+*.observer.scenario = ${scenario=0..10}
+**.numWlanInterfaces = 1
+*.source.numApps = 3
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[1].typename = "SlottedTimedApp"
+*.source.app[1].eventPriority = ${appPriority=0,0,0,0,0,2,0,2,0,0,0 ! scenario}
+*.source.app[0..1].destAddresses = "sink"
+*.source.app[0..1].destPort = 5000
+*.source.app[0..1].messageLength = 16B
+*.source.app[0].startTime = ${start=1s,1s,2s,1s,1s,1s,1s,1s,1s,1s,1s ! scenario}
+*.source.app[1].startTime = ${second=1.1s,1.1s,11s,11s,2s,2s,2.731999999s,2.732s,11s,11s,11s ! scenario}
+*.source.app[0..1].sendInterval = 100s
+*.source.app[2].typename = "UdpSink"
+*.source.app[2].localPort = 5001
+*.sink.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.sink.app[0].localPort = 5000
+*.peer.numApps = 1
+*.peer.app[0].typename = "UdpBasicApp"
+*.peer.app[0].destAddresses = "source"
+*.peer.app[0].destPort = 5001
+*.peer.app[0].messageLength = 16B
+*.peer.app[0].startTime = ${peerStart=11s,11s,11s,11s,11s,11s,11s,11s,1.5s,1.5s,11s ! scenario}
+*.peer.app[0].sendInterval = 100s
+*.*.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.sink.mobility.initialX = 150m
+*.peer.mobility.initialX = -150m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticSlottedAlohaInterface"
+*.source.wlan[0].mac.typename = "SlottedObservedMac"
+*.source.wlan[0].radio.typename = "SlottedRadioProbe"
+**.wlan[0].radio.sendRawBytes = true
+*.source.wlan[0].mac.probability = ${probability=1,0,1,0.5,1,1,1,1,1,0,0.5 ! scenario}
+*.peer.wlan[0].mac.epoch = 1.6s
+**.wlan[0].mac.epoch = 2s
+**.wlan[0].mac.slotDuration = ${slotDuration=2s,2s,2s,2s,2s,2s,0.732s,0.732s,2s,2s,2s ! scenario}
+**.wlan[0].mac.guard = ${guard=0.5s,0.5s,0.5s,0.5s,0.5s,0.5s,0s,0s,0.5s,0.5s,0.5s ! scenario}
+**.wlan[0].mac.mtu = ${mtu=77B,77B,77B,77B,77B,77B,44B,44B,77B,77B,77B ! scenario}
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+
+%extraargs: -r 0..10
+%contains: stdout
+Run statistics: total 11, successful 11

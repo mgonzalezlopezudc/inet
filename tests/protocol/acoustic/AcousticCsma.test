@@ -1,0 +1,270 @@
+%description:
+Exercise the production CSMA interface over the acoustic medium with a
+seeded local interferer and an energy-only carrier-sense control.
+
+%file: observer.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/Simsignals_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AcousticCsmaObserver : public cSimpleModule, public cListener
+{
+    cModule *sensorRadio = nullptr;
+    cModule *jammerRadio = nullptr;
+    cModule *buoyRadio = nullptr;
+    cModule *sink = nullptr;
+    int scenario = 0;
+    int delivered = 0;
+    int incorrect = 0;
+    std::vector<simtime_t> sensorStart;
+    std::vector<simtime_t> jammerStart;
+    std::vector<simtime_t> sensorBusy;
+    std::vector<simtime_t> sensorIdle;
+    std::vector<simtime_t> sensorReception;
+    std::vector<simtime_t> buoyReception;
+    cMessage *idleCheck = nullptr;
+    unsigned long idleDraws = 0;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            scenario = par("scenario");
+            auto network = getParentModule();
+            sensorRadio = network->getSubmodule("sensor")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            jammerRadio = network->getSubmodule("jammer")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            buoyRadio = network->getSubmodule("buoy")->getSubmodule("wlan", 0)->getSubmodule("radio");
+            sink = network->getSubmodule("buoy")->getSubmodule("app", 0);
+            sensorRadio->subscribe(transmissionStartedSignal, this);
+            jammerRadio->subscribe(transmissionStartedSignal, this);
+            sensorRadio->subscribe(IRadio::receptionStateChangedSignal, this);
+            sensorRadio->subscribe(receptionStartedSignal, this);
+            buoyRadio->subscribe(receptionStartedSignal, this);
+            sink->subscribe(packetReceivedSignal, this);
+            network->getSubmodule("buoy")->getSubmodule("wlan", 0)->getSubmodule("mac")->subscribe(packetDroppedSignal, this);
+            if (scenario == 0) {
+                idleCheck = new cMessage("idle RNG check");
+                scheduleAt(SimTime(200, SIMTIME_MS), idleCheck);
+            }
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == idleCheck);
+        auto mac = sensorRadio->getParentModule()->getSubmodule("mac");
+        if (simTime() == SimTime(200, SIMTIME_MS)) {
+            idleDraws = mac->getRNG(0)->getNumbersDrawn();
+            scheduleAt(SimTime(900, SIMTIME_MS), idleCheck);
+        }
+        else
+            ASSERT(mac->getRNG(0)->getNumbersDrawn() == idleDraws);
+    }
+
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto tx = check_and_cast<const ITransmission *>(value);
+            ASSERT(tx->getStartTime() == simTime());
+            if (source == sensorRadio)
+                sensorStart.push_back(simTime());
+            else
+                jammerStart.push_back(simTime());
+            if (scenario == 0) {
+                ASSERT(tx->getDuration() == SimTime(1164, SIMTIME_MS));
+                ASSERT(tx->getPacket()->getDataLength() == B(133));
+            }
+        }
+        else if (signal == receptionStartedSignal) {
+            if (source == sensorRadio)
+                sensorReception.push_back(simTime());
+            else if (source == buoyRadio)
+                buoyReception.push_back(simTime());
+        }
+        else if (signal == packetReceivedSignal) {
+            auto packet = check_and_cast<Packet *>(value);
+            auto bytes = packet->peekDataAsBytes()->getBytes();
+            ASSERT(bytes.size() == (scenario == 0 ? 72 : scenario == 9 ? 8 : 16));
+            ASSERT(bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == bytes.size());
+            for (size_t i = 8; i < bytes.size(); i++)
+                ASSERT(bytes[i] == 63);
+            delivered++;
+        }
+        else if (signal == packetDroppedSignal) {
+            auto drop = check_and_cast<PacketDropDetails *>(details);
+            if (drop->getReason() == INCORRECTLY_RECEIVED)
+                incorrect++;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, intval_t state, cObject *) override
+    {
+        ASSERT(source == sensorRadio && signal == IRadio::receptionStateChangedSignal);
+        if (state == IRadio::RECEPTION_STATE_BUSY)
+            sensorBusy.push_back(simTime());
+        else if (state == IRadio::RECEPTION_STATE_IDLE)
+            sensorIdle.push_back(simTime());
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        ASSERT(sensorStart.size() == 1);
+        if (scenario == 0) {
+            ASSERT(sensorStart[0] == SimTime(1300, SIMTIME_MS));
+            ASSERT(delivered == 1);
+            ASSERT(jammerStart.empty());
+            ASSERT(buoyReception == std::vector<simtime_t>({SimTime(1400, SIMTIME_MS)}));
+        }
+        else if (scenario == 4) {
+            ASSERT(sensorStart[0] == SimTime(1));
+            ASSERT(jammerStart.empty() && delivered == 1);
+        }
+        else if (scenario == 5) {
+            ASSERT(jammerStart == std::vector<simtime_t>({SimTime(100, SIMTIME_MS)}));
+            ASSERT(sensorBusy == std::vector<simtime_t>({SimTime(100, SIMTIME_MS)}));
+            ASSERT(std::find(sensorIdle.begin(), sensorIdle.end(), SimTime(816, SIMTIME_MS)) != sensorIdle.end());
+            ASSERT(sensorStart[0] == SimTime(1116, SIMTIME_MS));
+            ASSERT(delivered == 2);
+        }
+        else if (scenario == 9) {
+            ASSERT(delivered == 1);
+        }
+        else if (scenario == 10) {
+            ASSERT(sensorStart[0] == SimTime(1));
+            ASSERT(jammerStart == std::vector<simtime_t>({SimTime(1)}));
+            ASSERT(delivered == 0 && incorrect >= 1);
+            ASSERT(sensorBusy.empty() || sensorBusy.front() > SimTime(1));
+            ASSERT(buoyReception == std::vector<simtime_t>({SimTime(1100, SIMTIME_MS)}));
+        }
+        else if (scenario == 11) {
+            ASSERT(sensorStart[0] == SimTime(1));
+            ASSERT(jammerStart == std::vector<simtime_t>({SimTime(100, SIMTIME_MS), SimTime(1170, SIMTIME_MS)}));
+            ASSERT(delivered == 1 && incorrect >= 1);
+        }
+        else {
+            ASSERT(jammerStart == std::vector<simtime_t>({SimTime(100, SIMTIME_MS), SimTime(1170, SIMTIME_MS)}));
+            if (scenario == 3) {
+                ASSERT(sensorStart[0] == SimTime(1300, SIMTIME_MS));
+                ASSERT(sensorBusy.empty());
+            }
+            else {
+                ASSERT(sensorStart[0] == SimTime(2086, SIMTIME_MS));
+                if (scenario == 1)
+                    ASSERT(std::find(sensorReception.begin(), sensorReception.end(), SimTime(1170, SIMTIME_MS)) != sensorReception.end());
+                else
+                    ASSERT(std::find(sensorBusy.begin(), sensorBusy.end(), SimTime(1170, SIMTIME_MS)) != sensorBusy.end());
+                ASSERT(std::find(sensorIdle.begin(), sensorIdle.end(), SimTime(1886, SIMTIME_MS)) != sensorIdle.end());
+                if (scenario == 2)
+                    ASSERT(sensorReception.empty());
+                ASSERT(delivered == 3);
+            }
+        }
+        EV << "Acoustic CSMA scenario verified\n";
+    }
+  public:
+    virtual ~AcousticCsmaObserver() { cancelAndDelete(idleCheck); unsubscribeAll(); }
+};
+
+Define_Module(AcousticCsmaObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple AcousticCsmaObserver
+{
+    parameters:
+        int scenario;
+        @class(::AcousticCsmaObserver);
+}
+
+network AcousticCsmaFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        buoy: StandardHost;
+        jammer: StandardHost;
+        observer: AcousticCsmaObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticCsmaFixture
+sim-time-limit = 12s
+simtime-resolution = ns
+output-scalar-file = "${resultdir}/csma-${runnumber}.sca"
+output-vector-file = "${resultdir}/csma-${runnumber}.vec"
+snapshot-file = "${resultdir}/csma-${runnumber}.sna"
+cmdenv-stop-batch-on-error = false
+seed-set = ${seed=0,3,3,3,3,3,0,0,0,0,3,3 ! scenario}
+*.observer.scenario = ${scenario=0,1,2,3,4,5,6,7,8,9,10,11}
+**.numWlanInterfaces = 1
+*.sensor.numApps = 1
+*.sensor.app[0].typename = "UdpBasicApp"
+*.sensor.app[0].destAddresses = "buoy"
+*.sensor.app[0].destPort = 5000
+*.sensor.app[0].messageLength = ${length=72B,16B,16B,16B,16B,16B,72B,72B,7B,8B,16B,16B ! scenario}
+*.sensor.app[0].startTime = ${start=1s,1s,1s,1s,1s,0.2s,1s,1s,1s,1s,1s,1s ! scenario}
+*.sensor.app[0].stopTime = ${stop=1.01s,1.01s,1.01s,1.01s,1.01s,0.21s,1.01s,1.01s,1.01s,1.01s,1.01s,1.01s ! scenario}
+*.sensor.app[0].sendInterval = 10s
+*.buoy.numApps = 1
+*.buoy.app[0].typename = "UdpSink"
+*.buoy.app[0].localPort = 5000
+*.jammer.numApps = ${jammer=0,1,1,1,0,1,0,0,0,0,1,1 ! scenario}
+*.jammer.app[0].typename = "UdpBasicApp"
+*.jammer.app[0].destAddresses = "buoy"
+*.jammer.app[0].destPort = 5000
+*.jammer.app[0].messageLength = 16B
+*.jammer.app[0].startTime = ${jammerStart=0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,1s,0.1s ! scenario}
+*.jammer.app[0].stopTime = ${jammerStop=1.18s,1.18s,1.18s,1.18s,1.18s,0.11s,1.18s,1.18s,1.18s,1.18s,1.01s,1.18s ! scenario}
+*.jammer.app[0].sendInterval = 1.07s
+*.sensor.mobility.typename = "StationaryMobility"
+*.buoy.mobility.typename = "StationaryMobility"
+*.jammer.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.sensor.mobility.initialX = 0m
+*.jammer.mobility.initialX = ${jammerX=0m,0m,0m,0m,0m,0m,0m,0m,0m,0m,300m,0m ! scenario}
+*.buoy.mobility.initialX = 150m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = ${interface="AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticCsmaInterface","AcousticInterface" ! scenario}
+**.wlan[0].radio.sendRawBytes = true
+*.sensor.wlan[0].radio.receiver.analogModel.defaultSensitivity = ${sensitivity=-120dBm,-120dBm,-20dBm,-20dBm,-120dBm,-20dBm,-120dBm,-120dBm,-120dBm,-120dBm,-120dBm,-120dBm ! scenario}
+*.sensor.wlan[0].radio.receiver.energyDetection = ${energy=-85dBm,-85dBm,-85dBm,10dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm ! scenario}
+**.wlan[0].mac.cwMin = ${cw=3,3,3,3,3,3,3,3,3,3,0,3 ! scenario}
+**.wlan[0].mac.cwMax = ${cwMax=3,3,3,3,3,3,3,3,3,3,0,3 ! scenario}
+**.wlan[0].mac.cwMulticast = ${cwMulticast=3,3,3,3,3,3,3,3,3,3,0,3 ! scenario}
+**.wlan[0].mac.fcsMode = ${fcs="computed","computed","computed","computed","computed","computed","declared","computed","computed","computed","computed","computed" ! scenario}
+**.checksumMode = ${checksum="computed","computed","computed","computed","computed","computed","computed","declared","computed","computed","computed","computed" ! scenario}
+**.arp.typename = "GlobalArp"
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+
+%extraargs: -r 0..11
+%exitcode: 1
+%contains: stdout
+Acoustic CSMA scenario verified
+%contains: stdout
+Run statistics: total 12, successful 9, errors 3
+%contains: stdout
+generated backoff slot number: 3 , cw: 3
+%contains: stdout
+backoff period decreased to 0.2
+%contains: stderr
+Cannot serialize CsmaCaMacTrailer without properly computed FCS
+%contains: stderr
+Cannot serialize Ipv4 header without a properly computed checksum
+%contains: stderr
+ApplicationPacket length = 7 smaller than required 8 bytes

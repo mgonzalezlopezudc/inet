@@ -1,0 +1,95 @@
+%description:
+Reject invalid slotted acoustic parameters or a packet-specific bitrate
+before scheduling any access.
+
+%file: injection.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/queueing/contract/IPacketQueue.h"
+
+using namespace inet;
+using namespace inet::units::values;
+
+class BitrateInjection : public cSimpleModule
+{
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL && par("enabled").boolValue())
+            scheduleAt(SimTime(100, SIMTIME_MS), new cMessage("inject variable-bitrate frame"));
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        delete message;
+        auto host = getParentModule()->getSubmodule("host");
+        auto queue = host->getSubmodule("wlan", 0)->getSubmodule("queue");
+        auto packet = new Packet("variable-bitrate MAC input");
+        packet->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(44, 0)));
+        packet->addTag<SignalBitrateReq>()->setDataBitrate(bps(500));
+        check_and_cast<queueing::IPacketQueue *>(queue)->pushPacket(packet, queue->gate("in"));
+    }
+};
+Define_Module(BitrateInjection);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+simple BitrateInjection
+{
+    parameters:
+        bool enabled;
+        @class(::BitrateInjection);
+}
+network AcousticSlotConfigurationFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        host: StandardHost;
+        injection: BitrateInjection;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticSlotConfigurationFixture
+sim-time-limit = 1s
+simtime-resolution = ns
+cmdenv-stop-batch-on-error = false
+*.host.numWlanInterfaces = 1
+*.host.wlan[0].typename = ${profile="AcousticTdmaInterface","AcousticTdmaInterface","AcousticSlottedAlohaInterface","AcousticSlottedAlohaInterface","AcousticSlottedAlohaInterface","AcousticSlottedAlohaInterface","AcousticSlottedAlohaInterface","AcousticTdmaInterface","AcousticSlottedAlohaInterface","AcousticTdmaInterface"}
+*.host.wlan[0].mac.assignedSlot = ${slot=2,0,0,0,0,0,0,0,0,0 ! profile}
+*.host.wlan[0].mac.mtu = ${mtu=77B,256B,77B,77B,77B,77B,77B,77B,44B,44B ! profile}
+*.host.wlan[0].mac.probability = ${probability=1,1,1.1,1,1,1,1,1,1,1 ! profile}
+*.host.wlan[0].mac.epoch = ${epoch=0s,0s,0s,-1s,0s,0s,0s,0s,0s,0s ! profile}
+*.host.wlan[0].mac.guard = ${guard=0.5s,0.5s,0.5s,0.5s,0.5s,2.1s,0.5s,0.5s,0s,0s ! profile}
+*.host.wlan[0].mac.slotDuration = ${duration=2s,2s,2s,2s,2.0000000005s,2s,2s,2s,11ns,11ns ! profile}
+*.host.wlan[0].bitrate = ${rate=1000bps,1000bps,1000bps,1000bps,1000bps,1000bps,1000bps,1000bps,56Gbps,56Gbps ! profile}
+*.host.wlan[0].radio.transmitter.preambleDuration = ${preamble=0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s,0s,0s ! profile}
+*.host.wlan[0].radio.switchingTimes = "ms 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 " + string(${lastSwitch=0,0,0,0,0,0,1,0,0,0 ! profile})
+*.injection.enabled = ${inject=false,false,false,false,false,false,false,true,false,false ! profile}
+*.host.mobility.typename = "StationaryMobility"
+*.host.mobility.initFromDisplayString = false
+*.host.mobility.updateFromDisplayString = false
+*.host.mobility.initialX = 0m
+*.host.mobility.initialY = 0m
+*.host.mobility.initialZ = 0m
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+
+%extraargs: -r 0..9
+%exitcode: 1
+%contains: stderr
+Invalid slotted acoustic access configuration
+%contains: stderr
+Maximum acoustic frame exceeds its slot and guard
+%contains: stderr
+slotDuration is not representable at the simulation time resolution
+%contains: stderr
+Slotted acoustic access requires zero radio switching times
+%contains: stderr
+Slotted acoustic access requires the configured packet bitrate
+%contains: stdout
+Run statistics: total 10, errors 10
