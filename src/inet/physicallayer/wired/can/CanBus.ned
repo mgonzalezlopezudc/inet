@@ -21,6 +21,7 @@ simple CanBus extends SimpleModule like ICanBus
         double arbitrationWindow @unit(s) = default(0s); // <= half nominal bit time; folded into T_frame
         double nominalBitrate @unit(bps) = default(500kbps);
         bool enablePropagationDelay = default(false);    // opt-in analytical propagation-delay check
+        bool enableNominalSampling = default(false);     // opt-in receiver sampling through nominal and data phases
         double busLength @unit(m) = default(0m);         // cable length used when nodePositions is empty
         double propagationSpeed @unit(mps) = default(2e8mps);
         string nodePositions = default("");              // optional comma-separated per-port meter offsets

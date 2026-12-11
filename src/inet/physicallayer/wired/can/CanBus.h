@@ -40,12 +40,14 @@ class INET_API CanBus : public SimpleModule
     double propagationSpeed = 2e8;
     bool reportArbitrationLossAtBitTime = false;
     bool anyBitTimingCheckEnabled = false;
+    bool enableNominalSampling = false;
 
     struct PortTimingConfig {
         bool checkEnabled = false;
         bps nominalBitrate = bps(500000);
         bps fdDataBitrate = bps(2000000);
         bps xlDataBitrate = bps(10000000);
+        double fdDataSamplePoint = 0.75;
         int timeQuanta = 16;
         int propSeg = 5;
         int phaseSeg1 = 6;

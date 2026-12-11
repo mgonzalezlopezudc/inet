@@ -78,6 +78,7 @@ void CanBus::initialize()
     arbitrationWindow = par("arbitrationWindow");
     nominalBitrate = bps(par("nominalBitrate"));
     enablePropagationDelay = par("enablePropagationDelay");
+    enableNominalSampling = par("enableNominalSampling");
     busLength = par("busLength");
     propagationSpeed = par("propagationSpeed");
     reportArbitrationLossAtBitTime = par("reportArbitrationLossAtBitTime");
@@ -499,6 +500,7 @@ void CanBus::handlePortConfig(int portIdx, CanSignal *sig)
             cfg.nominalBitrate = sig->getNominalBitrate();
             cfg.fdDataBitrate = sig->getFdDataBitrate();
             cfg.xlDataBitrate = sig->getXlDataBitrate();
+            cfg.fdDataSamplePoint = sig->getFdDataSamplePoint();
             cfg.timeQuanta = sig->getTimeQuanta();
             cfg.propSeg = sig->getPropSeg();
             cfg.phaseSeg1 = sig->getPhaseSeg1();
@@ -778,8 +780,9 @@ void CanBus::resolveArbitration()
         txTime = SIMTIME_ZERO;
 
     CanFrameValidation wireValidation;
+    std::vector<uint8_t> bits;
     if (activeFrame->getWireBitsArraySize() != 0) {
-        std::vector<uint8_t> bits(activeFrame->getWireBitsArraySize());
+        bits.resize(activeFrame->getWireBitsArraySize());
         for (size_t i = 0; i < bits.size(); ++i)
             bits[i] = activeFrame->getWireBits(i);
         const auto packet = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
@@ -829,7 +832,10 @@ void CanBus::resolveArbitration()
         bps txNom = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nomRate;
         bps txData = getDataPhaseBitrate(activeFrame, *hdr);
         bool hasDataSwitch = (fmt == CAN_XL) || ((fmt == CAN_FBFF || fmt == CAN_FEFF) && hdr->getBrs());
+        const bool sampleFrame = enableNominalSampling && !hasCollisionMismatch &&
+            !bits.empty() && wireValidation.errorType == CAN_ERR_NONE && !activeFrame->getBitErrorInjected();
 
+        CanFrameBitstream samplingBitstream;
         std::vector<int> timingFailPorts;
         CanErrorType timingErrType = CAN_ERR_BIT;
         simtime_t timingErrDelay = SimTime(1.0 / txNom.get());
@@ -845,7 +851,38 @@ void CanBus::resolveArbitration()
             CanErrorType errT = CAN_ERR_BIT;
             simtime_t errD = SimTime(1.0 / txNom.get());
 
-            if (rxCfg.checkEnabled && rxCfg.nominalBitrate != txNom) {
+            if (sampleFrame && rxCfg.checkEnabled) {
+                if (samplingBitstream.bits.empty()) {
+                    samplingBitstream = CanBitTiming::buildFrameBitstream(*hdr, extractPayloadBytes(pkt, *hdr), true);
+                    if (samplingBitstream.fdRateSwitch && !activeFrame->getSampleAlignedBrs())
+                        throw cRuntimeError("CAN FD receiver sampling requires sample-aligned BRS");
+                    const int trailerBits = fmt == CAN_XL ? 16 : 13; // includes intermission
+                    const auto exactDuration = getBitOffset(*activeFrame, samplingBitstream,
+                        static_cast<int>(bits.size()) + trailerBits, txNom, txData);
+                    if (bits.size() != samplingBitstream.bits.size() ||
+                        std::abs((activeFrame->getFrameDuration() - exactDuration).raw()) > 1)
+                        throw cRuntimeError("CAN receiver sampling requires exact frame timing");
+                    samplingBitstream.bits = bits;
+                }
+                if (1LL + rxCfg.propSeg + rxCfg.phaseSeg1 + rxCfg.phaseSeg2 != rxCfg.timeQuanta ||
+                    rxCfg.propSeg < 0 || rxCfg.phaseSeg1 < rxCfg.sjw)
+                    throw cRuntimeError("Invalid segment lengths for CAN nominal sampling");
+                const auto received = CanBitTiming::sampleFrame(*hdr, samplingBitstream, txNom, txData,
+                    activeFrame->getNominalSamplePoint(), activeFrame->getFdDataSamplePoint(),
+                    {rxCfg.nominalBitrate, fmt == CAN_XL ? rxCfg.xlDataBitrate : rxCfg.fdDataBitrate,
+                        rxCfg.timeQuanta, rxCfg.phaseSeg2, rxCfg.sjw, rxCfg.fdDataSamplePoint});
+                if (received.validation.recessiveResXl &&
+                    (portProtocolExceptionHandling[i] || portRestrictedOperation[i] || !portErrorSignalling[i])) {
+                    startPortIntegration(i);
+                    continue;
+                }
+                failed = received.validation.errorType != CAN_ERR_NONE;
+                errT = received.validation.errorType;
+                const double propagation = enablePropagationDelay && propagationSpeed > 0.0 ?
+                    getPairPropagationDistance(txPort, i) / propagationSpeed : 0.0;
+                errD = received.errorFlagOffset + SimTime(propagation);
+            }
+            else if (rxCfg.checkEnabled && rxCfg.nominalBitrate != txNom) {
                 failed = true;
                 errT = CAN_ERR_FORM;
                 errD = SimTime(1.0 / txNom.get());
@@ -874,7 +911,7 @@ void CanBus::resolveArbitration()
                 }
             }
 
-            if (!failed && (txCfg.checkEnabled || rxCfg.checkEnabled)) {
+            if (!failed && !(sampleFrame && rxCfg.checkEnabled) && (txCfg.checkEnabled || rxCfg.checkEnabled)) {
                 double totalTol = txCfg.oscillatorTolerance + rxCfg.oscillatorTolerance;
                 int effSjw = std::min(txCfg.sjw, rxCfg.sjw);
                 int effTq = std::max(txCfg.timeQuanta, rxCfg.timeQuanta);
@@ -886,7 +923,11 @@ void CanBus::resolveArbitration()
             }
 
             if (failed) {
-                if (portListenOnly[i] || portRestrictedOperation[i] || !portErrorSignalling[i]) {
+                if (sampleFrame && errD > txTime + arbitrationWindow) {
+                    // This receiver cannot acknowledge before the frame finishes.
+                    erroredRxPorts.insert(i);
+                }
+                else if (portListenOnly[i] || portRestrictedOperation[i] || !portErrorSignalling[i]) {
                     erroredRxPorts.insert(i);
                     if (!portListenOnly[i])
                         startPortIntegration(i);
@@ -895,8 +936,11 @@ void CanBus::resolveArbitration()
                     if (timingFailPorts.empty() || errD < timingErrDelay) {
                         timingErrDelay = errD;
                         timingErrType = errT;
+                        if (sampleFrame)
+                            timingFailPorts.clear();
                     }
-                    timingFailPorts.push_back(i);
+                    if (!sampleFrame || errD == timingErrDelay)
+                        timingFailPorts.push_back(i);
                 }
                 else {
                     erroredRxPorts.insert(i);

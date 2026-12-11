@@ -382,6 +382,9 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
             if (pos < brsRawIndex)
                 ++res.dynamicStuffBitsNominal;
         const int brsIndex = brsRawIndex + res.dynamicStuffBitsNominal;
+        const int resRawIndex = brsRawIndex - 1;
+        res.reservedBitIndex = resRawIndex + std::count_if(positions.begin(), positions.end(),
+            [resRawIndex](int pos) { return pos < resRawIndex; });
         res.stuffCount = computeFdStuffCount(res.dynamicStuffBits);
         std::vector<uint8_t> crcInput = res.bits;
         appendBitsMsb(crcInput, res.stuffCount, 4);
@@ -415,6 +418,7 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
                 ++stuffIndex;
             }
         }
+        res.reservedBitIndex = static_cast<int>(res.bits.size());
         res.bits.insert(res.bits.end(), raw.begin() + arbitrationEnd, raw.end());
         res.dynamicStuffBits = res.dynamicStuffBitsNominal = static_cast<int>(positions.size());
         res.dataPhaseStart = static_cast<int>(res.bits.size());
@@ -568,6 +572,187 @@ CanFrameValidation CanBitTiming::validateFrameBitstream(const CanFrameHeader& he
         computeFcrc32(fcrcInput) != readField(field, field.size() - crcWidth, crcWidth))
         return failure(CAN_ERR_CRC);
     return {};
+}
+
+namespace {
+
+struct SamplingClock
+{
+    simtime_t quantum;
+    int timeQuanta;
+    int phaseSeg2;
+    int sjw;
+
+    SamplingClock(bps rate, int timeQuanta, int phaseSeg2, int sjw) :
+        timeQuanta(timeQuanta), phaseSeg2(phaseSeg2), sjw(sjw)
+    {
+        if (rate <= bps(0) || phaseSeg2 <= 0 || phaseSeg2 >= timeQuanta ||
+            sjw <= 0 || sjw > std::min(phaseSeg2, timeQuanta - phaseSeg2 - 1))
+            throw cRuntimeError("Invalid CAN receiver bit timing");
+        quantum = SimTime(1.0 / (rate.get() * timeQuanta));
+        if (quantum <= SIMTIME_ZERO)
+            throw cRuntimeError("Simulation time resolution is too coarse for CAN sampling");
+    }
+};
+
+enum class EdgeSynchronization { NONE, RESYNC, HARD };
+
+// The transmitted waveform is known from SOF. The receiver advances on
+// its own quantum grid, without scheduling simulation events for bits.
+class FrameSampler
+{
+    const std::vector<uint8_t>& levels;
+    const std::vector<simtime_t>& bitStarts;
+    std::vector<simtime_t> fallingEdges;
+    size_t nextEdge = 0;
+    simtime_t gridStart = SIMTIME_ZERO;
+    simtime_t lastSample = SIMTIME_ZERO;
+    uint8_t lastLevel = 0; // SOF already hard-synchronized the receiver
+
+  public:
+    simtime_t bitStart = SIMTIME_ZERO;
+    std::vector<uint8_t> samples;
+    std::vector<simtime_t> bitEnds;
+
+    FrameSampler(const std::vector<uint8_t>& levels, const std::vector<simtime_t>& bitStarts) :
+        levels(levels), bitStarts(bitStarts)
+    {
+        for (size_t i = 1; i < levels.size(); ++i)
+            if (levels[i - 1] == 1 && levels[i] == 0)
+                fallingEdges.push_back(bitStarts[i]);
+    }
+
+    uint8_t read(const SamplingClock& clock, EdgeSynchronization synchronization = EdgeSynchronization::RESYNC)
+    {
+        auto sample = bitStart + clock.quantum * (clock.timeQuanta - clock.phaseSeg2);
+        while (nextEdge < fallingEdges.size() && fallingEdges[nextEdge] <= lastSample)
+            ++nextEdge;
+
+        if (synchronization != EdgeSynchronization::NONE && lastLevel == 1 &&
+            nextEdge < fallingEdges.size() && fallingEdges[nextEdge] <= sample) {
+            const auto raw = (fallingEdges[nextEdge++] - gridStart).raw();
+            const auto tq = clock.quantum.raw();
+            const auto edgeQuantum = raw / tq + (raw % tq > 0);
+            const auto edge = gridStart + clock.quantum * edgeQuantum;
+            if (edge <= sample) {
+                const auto error = (edge - bitStart).raw() / tq;
+                const auto correction = synchronization == EdgeSynchronization::HARD ?
+                    error : std::clamp<int64_t>(error, -clock.sjw, clock.sjw);
+                bitStart += clock.quantum * correction;
+                sample += clock.quantum * correction;
+            }
+        }
+
+        const auto after = std::upper_bound(bitStarts.begin(), bitStarts.end(), sample);
+        lastLevel = after == bitStarts.end() ? 1 : levels[after - bitStarts.begin() - 1];
+        lastSample = sample;
+        samples.push_back(lastLevel);
+        bitStart += clock.quantum * clock.timeQuanta;
+        bitEnds.push_back(bitStart);
+        return lastLevel;
+    }
+
+    void switchAtSample(const SamplingClock& nextClock)
+    {
+        gridStart = lastSample;
+        bitStart = lastSample + nextClock.quantum * nextClock.phaseSeg2;
+        bitEnds.back() = bitStart;
+    }
+
+    void switchAtBoundary() { gridStart = bitStart; }
+
+    CanSampledReception formError() const
+    {
+        return {{CAN_ERR_FORM, static_cast<int>(samples.size()) - 1}, bitStart};
+    }
+};
+
+} // namespace
+
+CanSampledReception CanBitTiming::sampleFrame(const CanFrameHeader& header, const CanFrameBitstream& bitstream,
+    bps transmitNominalBitrate, bps transmitDataBitrate, double transmitNominalSamplePoint,
+    double transmitFdDataSamplePoint, const CanReceiverTiming& receiver)
+{
+    ASSERT(!bitstream.bits.empty() && bitstream.bits.front() == 0);
+    const bool xl = header.getFrameFormat() == CAN_XL;
+    const bool fdSwitch = bitstream.fdRateSwitch;
+    const int dataStart = bitstream.dataPhaseStart;
+    const int wireSize = static_cast<int>(bitstream.bits.size());
+    const SamplingClock nominal(receiver.nominalBitrate, receiver.timeQuanta, receiver.phaseSeg2, receiver.sjw);
+    if (fdSwitch && !(receiver.fdDataSamplePoint > 0 && receiver.fdDataSamplePoint < 1))
+        throw cRuntimeError("CAN FD receiver sample point must be inside the data bit time");
+    const int dataPhaseSeg2 = fdSwitch ? receiver.timeQuanta -
+        static_cast<int>(std::lround(receiver.fdDataSamplePoint * receiver.timeQuanta)) : receiver.phaseSeg2;
+    const SamplingClock data(xl || fdSwitch ? receiver.dataBitrate : receiver.nominalBitrate,
+        receiver.timeQuanta, dataPhaseSeg2, std::min(receiver.sjw,
+            std::min(dataPhaseSeg2, receiver.timeQuanta - dataPhaseSeg2 - 1)));
+
+    auto levels = bitstream.bits;
+    if (xl)
+        levels.insert(levels.end(), {1, 1, 0, 1}); // DAS through AH2
+    else
+        levels.push_back(1); // CRC delimiter
+    levels.insert(levels.end(), {1, 1, 1}); // ACK, ACK delimiter and first EOF bit
+    std::vector<simtime_t> bitStarts;
+    for (size_t i = 0; i <= levels.size(); ++i)
+        bitStarts.push_back(computeBitOffsetTime(bitstream, i, transmitNominalBitrate, transmitDataBitrate,
+            fdSwitch, transmitNominalSamplePoint, transmitFdDataSamplePoint));
+
+    FrameSampler sampler(levels, bitStarts);
+    const SamplingClock *clock = &nominal;
+    for (int i = 0; i < dataStart; ++i) {
+        auto level = sampler.read(*clock, i == bitstream.reservedBitIndex ? EdgeSynchronization::HARD : EdgeSynchronization::RESYNC);
+        if (fdSwitch && i + 1 == dataStart && level == 1) {
+            sampler.switchAtSample(data); // BRS uses the data-rate Phase_Seg2
+            clock = &data;
+        }
+    }
+
+    int extraDhBits = 0;
+    if (xl) {
+        sampler.switchAtBoundary(); // ADH is entirely nominal; DH1 is entirely data rate
+        if (sampler.read(data, EdgeSynchronization::NONE) != 1)
+            return sampler.formError();
+        int dhBits = 1;
+        while (sampler.read(data, EdgeSynchronization::HARD) == 1)
+            if (++dhBits > 6)
+                return sampler.formError();
+        extraDhBits = dhBits - 2;
+        clock = &data;
+    }
+    while (static_cast<int>(sampler.samples.size()) < wireSize + extraDhBits)
+        sampler.read(*clock);
+
+    const auto validation = validateFrameBitstream(header, sampler.samples);
+    if (validation.errorType != CAN_ERR_NONE && validation.errorType != CAN_ERR_CRC)
+        return {validation, sampler.bitEnds.at(std::min<size_t>(validation.bitIndex, sampler.bitEnds.size() - 1))};
+
+    if (xl) {
+        sampler.switchAtBoundary(); // FCP0 ends the XL data phase before DAH
+        if (sampler.read(nominal) != 1)
+            return sampler.formError();
+        // A recessive sample after DAH is AH1. AL1 may immediately follow DAH
+        // and hard-synchronizes the receiver at the first dominant bit.
+        if (sampler.read(nominal, EdgeSynchronization::HARD) == 1 &&
+            sampler.read(nominal, EdgeSynchronization::HARD) != 0)
+            return sampler.formError();
+        if (sampler.read(nominal) != 1) // AH2
+            return sampler.formError();
+    }
+    else {
+        if (sampler.read(*clock) != 1)
+            return sampler.formError();
+        if (clock == &data)
+            sampler.switchAtSample(nominal); // CRC delimiter uses nominal Phase_Seg2
+    }
+
+    if (validation.errorType == CAN_ERR_NONE)
+        return {};
+    sampler.read(nominal); // ACK slot
+    sampler.read(nominal); // ACK delimiter
+    if (header.getFrameFormat() == CAN_FBFF || header.getFrameFormat() == CAN_FEFF)
+        sampler.read(nominal); // FD sends the FCRC error flag one bit into EOF
+    return {validation, sampler.bitStart};
 }
 
 std::vector<uint8_t> CanBitTiming::makeWorstCaseStuffingPayload(const CanFrameHeader& header, uint16_t payloadLength)

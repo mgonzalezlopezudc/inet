@@ -60,6 +60,25 @@ std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<
     const int dataBitNs = header.getFrameFormat() == CAN_XL ? 100 : 500;
     ASSERT(duration.duration == SimTime((expected.nominalBits - fdSwitch) * 2000 +
                                       (expected.dataBits + fdSwitch) * dataBitNs, SIMTIME_NS));
+    const auto offset = [&encoded, &header](int index) {
+        return CanBitTiming::computeBitOffsetTime(encoded, index,
+            bps(500000), header.getXlf() ? bps(10000000) : bps(2000000), true);
+    };
+    const int prefixEnd = static_cast<int>(bits.size());
+    if (fdSwitch) {
+        // 75% nominal + 25% data at BRS, then 75% data + 25% nominal
+        // at the CRC delimiter. The following ACK bit is entirely nominal.
+        ASSERT(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(1625, SIMTIME_NS));
+        ASSERT(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(875, SIMTIME_NS));
+        ASSERT(offset(prefixEnd + 2) - offset(prefixEnd + 1) == SimTime(2000, SIMTIME_NS));
+    }
+    if (header.getXlf()) {
+        // XL switches at bit boundaries after ADH and after FCP0.
+        ASSERT(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(2000, SIMTIME_NS));
+        ASSERT(offset(encoded.dataPhaseStart + 1) - offset(encoded.dataPhaseStart) == SimTime(100, SIMTIME_NS));
+        ASSERT(offset(prefixEnd) - offset(prefixEnd - 1) == SimTime(100, SIMTIME_NS));
+        ASSERT(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(2000, SIMTIME_NS));
+    }
     return bits;
 }
 

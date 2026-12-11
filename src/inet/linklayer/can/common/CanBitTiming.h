@@ -65,6 +65,7 @@ struct INET_API CanFrameBitstream
 {
     std::vector<uint8_t> bits;
     int dataPhaseStart = 0;    // index of the first bit sent at the data bit rate; == bits.size() without bit rate switch
+    int reservedBitIndex = -1; // FD res or XL resXL hard synchronization edge
     bool fdRateSwitch = false;
     int dynamicStuffBits = 0;  // total dynamic stuff bits inserted
     int dynamicStuffBitsNominal = 0; // dynamic stuff bits located before dataPhaseStart
@@ -79,6 +80,22 @@ struct INET_API CanFrameValidation
     CanErrorType errorType = CAN_ERR_NONE;
     int bitIndex = 0; // first invalid bit or bit at which CRC checking becomes possible
     bool recessiveResXl = false; // receiver configuration selects form error or protocol exception
+};
+
+struct INET_API CanSampledReception
+{
+    CanFrameValidation validation;
+    simtime_t errorFlagOffset = SIMTIME_ZERO; // receiver time since its observation of SOF
+};
+
+struct INET_API CanReceiverTiming
+{
+    bps nominalBitrate;
+    bps dataBitrate;
+    int timeQuanta;
+    int phaseSeg2;
+    int sjw;
+    double fdDataSamplePoint;
 };
 
 class INET_API CanBitTiming
@@ -120,6 +137,9 @@ class INET_API CanBitTiming
     static simtime_t computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate,
         bool sampleAlignedBrs = false, double nominalSamplePoint = 0.75, double fdDataSamplePoint = 0.75);
     static CanFrameValidation validateFrameBitstream(const CanFrameHeader& header, const std::vector<uint8_t>& bits);
+    static CanSampledReception sampleFrame(const CanFrameHeader& header, const CanFrameBitstream& bitstream,
+        bps transmitNominalBitrate, bps transmitDataBitrate, double transmitNominalSamplePoint,
+        double transmitFdDataSamplePoint, const CanReceiverTiming& receiver);
 
     // CRC polynomials from ISO 11898-1:2024 Clause 6.6.4.4.
     static uint16_t computeCrc15(const std::vector<uint8_t>& bits);

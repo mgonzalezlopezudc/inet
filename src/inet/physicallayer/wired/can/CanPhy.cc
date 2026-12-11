@@ -120,6 +120,7 @@ void CanPhy::initialize()
         cfg->setNominalBitrate(nominalBitrate);
         cfg->setFdDataBitrate(fdDataBitrate);
         cfg->setXlDataBitrate(xlDataBitrate);
+        cfg->setFdDataSamplePoint(fdDataSamplePoint);
         cfg->setHasRxFaultSchedule(!rxErrorFrameIndices.empty() || (localFaultOnly && faultModel != FaultModel::NONE));
         cfg->setBitTimingCheckEnabled(enableBitTimingCheck);
         cfg->setTimeQuanta(timeQuanta);
@@ -246,6 +247,7 @@ void CanPhy::handleMessage(cMessage *msg)
                     sig->setHasRxFaultSchedule(true);
                 if (enableBitTimingCheck) {
                     sig->setBitTimingCheckEnabled(true);
+                    sig->setFdDataSamplePoint(fdDataSamplePoint);
                     sig->setTimeQuanta(timeQuanta);
                     sig->setPropSeg(propSeg);
                     sig->setPhaseSeg1(phaseSeg1);
