@@ -160,7 +160,10 @@ b,a,10,13600,.00005,.11,0
   "missingLinkPolicy": "error",
   "maxDelayS": "0.12",
   "maxPacketDurationSeconds": "0.02",
-  "maxSnapshotAgeSeconds": "5"
+  "maxSnapshotAgeSeconds": "5",
+  "interpolationIntervals": [
+    {"txId": "a", "rxId": "b", "leftTimeSeconds": "5", "rightTimeSeconds": "10"}
+  ]
 }
 %file: TestNetwork.ned
 import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
@@ -208,29 +211,30 @@ network = ImportedAcousticMobileFixture
 simtime-resolution = ns
 sim-time-limit = 13s
 cmdenv-stop-batch-on-error = false
-*.scenario = ${case=0..11}
+*.scenario = ${case=0..13}
 *.radioMedium.datasetDirectory = "dataset"
 *.radioMedium.mobileReplay = true
+*.radioMedium.interpolateSnapshots = ${case} >= 12
 *.radioMedium.endpointBindings = "a=^.^.tx b=^.^.rx"
 *.txPose.endpointId = "a"
 *.rxPose.endpointId = "b"
 *.txPose.traceFile = "dataset/a.trace"
 *.rxPose.traceFile = "dataset/b.trace"
-*.rxPose.shift = ${shift=false,false,false,false,false,true,false,false,false,false,false,false ! case}
+*.rxPose.shift = ${case} == 5
 *.*Pose.channelDataModule = "^.radioMedium.channelData"
 *.*Pose.subjectModule = ""
 *.*Pose.constraintAreaMinZ = -100m
 *.*Pose.constraintAreaMaxZ = 0m
 *.*Pose.faceForward = false
-*.radioMedium.mediumLimitCache.maxTransmissionDuration = ${cache=0.03,0.03,0.03,0.019999999,0.03,0.03,0.03,0.03,0.03,0.03,0.03,0.03 ! case}s
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = ${case} == 3 ? 0.019999999s : 0.03s
 *.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
 **.initialRadioMode = "transceiver"
 **.signalAnalogRepresentation = "dimensional"
 **.transmitter.bitrate = 102400bps
-**.transmitter.preambleDuration = ${preamble=0,0,1,0,0,0,0,0,0,0,0,0 ! case}ns
+**.transmitter.preambleDuration = ${case} == 2 ? 1ns : 0ns
 **.transmitter.analogModel.power = 1uW
 **.transmitter.analogModel.centerFrequency = 11520Hz
-**.transmitter.analogModel.bandwidth = ${band=4160,4160,4160,4160,4160,4160,5000,4160,4160,4160,4160,4160 ! case}Hz
+**.transmitter.analogModel.bandwidth = ${case} == 6 ? 5000Hz : 4160Hz
 **.receiver.analogModel.defaultCenterFrequency = 11520Hz
 **.receiver.analogModel.defaultBandwidth = 4160Hz
 **.receiver.analogModel.defaultSensitivity = -140dBm
@@ -255,6 +259,7 @@ const auto offer = [&](cModule *target, simtime_t departure, int payloadBytes, c
 };
 switch (scenario) {
     case 0:
+    case 13:
         offer(tx, SimTime(9980, SIMTIME_MS), 116, "first");
         offer(tx, SimTime(10), 116, "second");
         break;
@@ -279,6 +284,9 @@ switch (scenario) {
         break;
     case 11:
         offer(tx, SimTime(5), 116, "at-knot");
+        break;
+    case 12:
+        offer(tx, SimTime(7500, SIMTIME_MS), 116, "midpoint");
         break;
     default:
         offer(tx, SimTime(1), 116, "invalid");
@@ -305,6 +313,13 @@ else if (scenario == 8) {
     ASSERT(probe.frames.empty() && probe.powers.empty());
     ASSERT(probe.retentionEnds.size() == 1);
 }
+else if (scenario == 13) {
+    ASSERT(probe.frames == std::vector<std::string>({"first", "second"}));
+    ASSERT(probe.arrivalStarts == std::vector<simtime_t>({SimTime(10060160, SIMTIME_US), SimTime(10080, SIMTIME_MS)}));
+    ASSERT(probe.powers.size() == 2);
+    ASSERT(std::abs(probe.powers[0].second - 7.984e-11) < 1e-18);
+    ASSERT(std::abs(probe.powers[1].second - 8e-11) < 1e-18);
+}
 else {
     ASSERT(probe.frames.size() == 1 && probe.retentionEnds.size() == 1);
     const auto duration = SimTime(scenario >= 9 ? 10 : 20, SIMTIME_MS);
@@ -322,13 +337,17 @@ else {
         ASSERT(probe.arrivalStarts.front() == SimTime(5120, SIMTIME_MS));
         ASSERT(std::abs(probe.powers.front().second - 4e-11) < 1e-18);
     }
+    if (scenario == 12) {
+        ASSERT(probe.arrivalStarts.front() == SimTime(7600, SIMTIME_MS));
+        ASSERT(std::abs(probe.powers.front().second - 6e-11) < 1e-18);
+    }
 }
 EV << "Mobile acoustic scenario " << scenario << " passed\n";
 
-%extraargs: -r 0..11
+%extraargs: -r 0..13
 %exitcode: 1
 %contains: stdout
-Run statistics: total 12, successful 7, errors 5
+Run statistics: total 14, successful 9, errors 5
 %contains: stdout
 Mobile acoustic scenario 0 passed
 %contains: stdout
@@ -343,6 +362,10 @@ Mobile acoustic scenario 9 passed
 Mobile acoustic scenario 10 passed
 %contains: stdout
 Mobile acoustic scenario 11 passed
+%contains: stdout
+Mobile acoustic scenario 12 passed
+%contains: stdout
+Mobile acoustic scenario 13 passed
 %contains: stderr
 transmission exceeds the declared packet duration
 %contains: stderr

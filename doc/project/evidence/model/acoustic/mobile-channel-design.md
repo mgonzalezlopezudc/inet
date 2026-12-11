@@ -41,4 +41,33 @@ Mobile playback evaluates position from the absolute segment time between knots.
 
 C5 compares real UDP deliveries over the same parallel survey traces with v2 replay and the analytical acoustic path model. Each configuration received 3 of 3 UDP records with 0.1 s propagation delay. The independent link budgets agree with measured per-frame SNIR, 40.0 in the imported run and 516.5264 in the analytical run. The committed fixture is byte-identical to the output of the C1 dataset generator. Both runs also passed with feature-generated exclusions for Power, JANUS, acoustic PER, optical, AIS and VDES NED packages using the linked debug library. The isolated Cmdenv logs and results are under `/tmp/inet-u11-showcase-runs.Ra2fHIgL` and `/tmp/inet-u11-showcase-profile.j2tIcJCt`. See the [showcase and verifier](../../../../../showcases/acousticmobilereplay/README.md).
 
+## Optional time interpolation
+
+The version 2 reader and offline validator accept a list of qualified
+adjacent intervals per directed link. Exact knots, unlisted intervals and
+configurations with interpolation disabled keep hold-last behavior.
+An interpolated arrival owns its effective snapshot until its communication
+cache entry is reclaimed. Held samples refer to the immutable dataset.
+The dimensional analog model passes the cached arrival to the path-loss
+calculation, which takes the gain from the snapshot that supplied the
+arrival delay. This keeps both calculations tied to departure even if the
+first power query happens after a track or snapshot boundary.
+
+The module fixture enables interpolation for `a` to `b` in (5,10) s.
+A 7.5 s departure arrives at 7.6 s and measures 60 pW. A 9.98 s
+departure arrives at 10.06016 s and measures 79.84 pW even though the
+receiver's first gain query is after the 10 s knot. A departure at the
+10 s knot measures the unchanged 80 pW. The test also checks that the
+retention cache empties. The dataset checks cover absolute half-tick
+ties in both directions and reject duplicate and nonadjacent intervals
+and an interval with a zero-gain endpoint. See the [runtime fixture](../../../../../tests/module/ImportedAcousticMobile_1.test)
+and [dataset checks](../../../../../tests/unit/AcousticMobileDataset_1.test).
+
+Debug and release builds passed. Seven focused native debug test files
+and 34 Python tests passed. The existing Imported and Analytical
+showcase runs each delivered three of three records in both build modes,
+and their delay and SNIR matched the documented hold-last results.
+The native suite, both showcase runs and the Power-disabled U15 comparison
+are recorded under `/opt/workspace-opt/inet-maritime-followon.fLb3cP/`.
+
 A one-process-per-size sweep ran on Python 3.14 using two directed links, evenly spaced one-second knots and two frequency rows per knot. GNU time reported peak RSS of 22,204 KiB for 100 groups, 23,268 KiB for 1,000 groups and 36,120 KiB for 10,000 groups. The corresponding wall times were 0.07, 0.13 and 0.64 s. The input byte cap limits serialized files. These measurements include the interpreter and parser allocations. The run inputs are under `/tmp/tmp.KORjxEK1KS`.

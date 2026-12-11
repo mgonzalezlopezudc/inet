@@ -13,7 +13,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IMediumLimitCache.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
-#include "inet/physicallayer/wireless/common/signal/Arrival.h"
+#include "inet/physicallayer/wireless/acousticimport/ImportedAcousticArrival.h"
 
 namespace inet {
 namespace physicallayer {
@@ -85,14 +85,12 @@ const IArrival *ImportedAcousticPropagation::computeArrival(const ITransmission 
     const auto& dataset = channelData->getDataset();
     if (!dataset.mobileTracks.empty() && transmission->getDuration() > dataset.maxPacketDuration)
         throw cRuntimeError("Dataset '%s': transmission exceeds the declared packet duration", dataset.id.c_str());
-    const auto& sample = channelData->lookup(transmission, mobility);
+    auto sample = channelData->selectSnapshot(transmission, mobility);
     const auto& position = mobility->getCurrentPosition();
     channelData->validateDepartureGeometry(transmission, mobility, position);
     const auto& orientation = mobility->getCurrentAngularPosition();
     arrivalComputationCount++;
-    return new Arrival(sample.delay, sample.delay, transmission->getStartTime() + sample.delay,
-        transmission->getEndTime() + sample.delay, transmission->getPreambleDuration(),
-        transmission->getHeaderDuration(), transmission->getDataDuration(), position, position, orientation, orientation);
+    return new ImportedAcousticArrival(std::move(sample), channelData, *transmission, position, orientation);
 }
 
 } // namespace physicallayer

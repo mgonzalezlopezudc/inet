@@ -12,6 +12,7 @@ module ImportedAcousticRadioMedium extends AcousticRadioMedium
         string datasetDirectory;
         string endpointBindings;
         bool mobileReplay = default(false); // Use the time-indexed v2 dataset and validated mobile endpoints
+        bool interpolateSnapshots = default(false); // Interpolate only inside qualified v2 intervals
         propagation.typename = "ImportedAcousticPropagation";
         propagation.channelDataModule = "^.channelData";
         pathLoss.typename = "ImportedAcousticPathLoss";
@@ -29,6 +30,7 @@ module ImportedAcousticRadioMedium extends AcousticRadioMedium
                 endpointBindings = parent.endpointBindings;
                 preloadMobileTracks = parent.mobileReplay;
                 mobileReplayEnabled = parent.mobileReplay;
+                interpolateSnapshots = parent.interpolateSnapshots;
                 @display("p=300,200");
         }
 }

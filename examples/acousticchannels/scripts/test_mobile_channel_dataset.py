@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from decimal import Decimal
 from pathlib import Path
 import tempfile
 import unittest
@@ -54,6 +55,40 @@ class MobileChannelDatasetTest(unittest.TestCase):
             dataset.lookup("a", "b", "12", 11520)
         with self.assertRaises(DatasetError):
             ChannelDataset(self.directory)
+
+    def test_interpolation_is_opt_in_and_limited_to_qualified_intervals(self):
+        self.manifest["interpolationIntervals"] = [
+            dict(txId="a", rxId="b", leftTimeSeconds="5", rightTimeSeconds="10")]
+        self.publish()
+        dataset = MobileChannelDataset(self.directory)
+        self.assertEqual(dataset.lookup("a", "b", "7.5", 11520), (Decimal(".0001"), 120_000_000, 0))
+        self.assertEqual(dataset.lookup("a", "b", "7.5", 11520, interpolate=True),
+                         (Decimal(".0001"), 100_000_000, None))
+        for tx, rx, when, delay in [("a", "b", "5", 120_000_000), ("a", "b", "10", 80_000_000),
+                                    ("a", "b", "4", 100_000_000), ("b", "a", "7.5", 120_000_000)]:
+            self.assertEqual(dataset.lookup(tx, rx, when, 11520, interpolate=True),
+                             (Decimal(".0001"), delay, 0))
+
+    def test_invalid_intervals(self):
+        interval = dict(txId="a", rxId="b", leftTimeSeconds="5", rightTimeSeconds="10")
+        for declared in ([interval, interval], [dict(interval, leftTimeSeconds="0")],
+                         [dict(interval, txId="c")], [dict(interval, rightTimeSeconds="11")]):
+            self.manifest["interpolationIntervals"] = declared
+            self.publish()
+            with self.subTest(declared=declared), self.assertRaises(DatasetError):
+                MobileChannelDataset(self.directory)
+
+        self.manifest["interpolationIntervals"] = [interval]
+        self.publish()
+        links = self.directory / "links.csv"
+        data = links.read_text()
+        for frequency in (9440, 13600):
+            data = data.replace(f"a,b,5,{frequency},0.0001,0.12,0", f"a,b,5,{frequency},0,0.12,")
+        links.write_text(data)
+        self.manifest["linksSha256"] = self.digest(links)
+        (self.directory / "manifest.json").write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(DatasetError, "positive reference gain"):
+            MobileChannelDataset(self.directory)
 
     def test_snapshot_age_boundaries(self):
         self.publish("5.000000001")

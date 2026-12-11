@@ -5,6 +5,9 @@
 """Validate a trajectory-associated version-2 acoustic replay dataset."""
 
 import argparse
+from bisect import bisect_left
+from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import math
 import re
@@ -38,6 +41,50 @@ class MobileChannelDataset(ChannelDataset):
             times = [entry[0] for entry in snapshots] + [self.end]
             if any(right - 1 - left > self.max_snapshot_age for left, right in zip(times, times[1:])):
                 raise DatasetError(f"snapshot age leaves an uncovered departure: {endpoints}")
+        self.interpolation_intervals = self._validate_interpolation()
+
+    def _validate_interpolation(self):
+        result = {}
+        if not self._interpolation_spec:
+            return result
+        if len(self._interpolation_spec) > sum(len(row[1]) for rows in self.links.values() for row in rows):
+            raise DatasetError("invalid interpolation interval list")
+        for interval in self._interpolation_spec:
+            _keys(interval, {"txId", "rxId", "leftTimeSeconds", "rightTimeSeconds"}, "interpolation interval")
+            link = tuple(_identifier(interval[key], key) for key in ("txId", "rxId"))
+            start = _ticks(interval["leftTimeSeconds"], -9, "left interpolation knot")
+            end = _ticks(interval["rightTimeSeconds"], -9, "right interpolation knot")
+            snapshots = self.links.get(link, ())
+            index = bisect_left(snapshots, start, key=lambda row: row[0])
+            if index + 1 >= len(snapshots) or snapshots[index][0] != start or snapshots[index + 1][0] != end:
+                raise DatasetError("interpolation requires adjacent snapshot knots")
+            left, right = snapshots[index:index + 2]
+            if left[2] != right[2] or any(self._interpolate(row[1], row[2], self.reference) <= 0
+                                          for row in (left, right)):
+                raise DatasetError("interpolation requires positive reference gain and identical frequency grids")
+            key = (*link, start)
+            if key in result:
+                raise DatasetError("duplicate interpolation interval")
+            result[key] = (left, right)
+        return result
+
+    def lookup(self, tx, rx, time_seconds, frequency_hz, *, interpolate=False):
+        held = super().lookup(tx, rx, time_seconds, frequency_hz)
+        if not interpolate or not self.interpolation_intervals:
+            return held
+        time = _ticks(time_seconds, -9, "departure")
+        knots = self.links[tx, rx]
+        index = bisect_left(knots, time, key=lambda row: row[0])
+        if index < len(knots) and knots[index][0] == time:
+            return held
+        interval = self.interpolation_intervals.get((tx, rx, knots[index - 1][0]))
+        if interval is None:
+            return held
+        left, right = interval
+        elapsed, span = time - left[0], right[0] - left[0]
+        delay = round(Fraction((span - elapsed) * left[1][0][2] + elapsed * right[1][0][2], span))
+        right_gain = self._interpolate(right[1], right[2], Decimal(str(frequency_hz)))
+        return (held[0] * (span - elapsed) + right_gain * elapsed) / span, delay, None
 
     def _count_file(self, path):
         if not path.resolve().is_relative_to(self.directory.resolve()) or not path.is_file():
@@ -51,7 +98,10 @@ class MobileChannelDataset(ChannelDataset):
         self._count_file(path)
         manifest = _read_json(path)
         _keys(manifest, MANIFEST_KEYS | {"maxPacketDurationSeconds", "maxSnapshotAgeSeconds"},
-              "mobile manifest", {"description"})
+              "mobile manifest", {"description", "interpolationIntervals"})
+        self._interpolation_spec = manifest.get("interpolationIntervals", [])
+        if not isinstance(self._interpolation_spec, list) or len(self._interpolation_spec) > self.row_limit:
+            raise DatasetError("invalid interpolation interval list")
         if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] != 2:
             raise DatasetError("expected schema version 2")
         if type(manifest["simulationTimeScaleExponent"]) is not int or manifest["simulationTimeScaleExponent"] != -9:

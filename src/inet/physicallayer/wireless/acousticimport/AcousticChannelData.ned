@@ -13,6 +13,7 @@ simple AcousticChannelData extends SimpleModule
         string endpointBindings;
         bool preloadMobileTracks = default(false); // Validates and binds v2 tracks for the reader fixture
         bool mobileReplayEnabled = default(false);
+        bool interpolateSnapshots = default(false);
         int maxDatasetBytes @unit(B) = default(67108864B);
         int maxFrequencyRows = default(1000000);
         int maxEndpoints = default(128);

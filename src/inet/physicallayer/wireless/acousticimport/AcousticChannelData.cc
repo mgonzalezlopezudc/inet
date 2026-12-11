@@ -317,7 +317,8 @@ AcousticChannelData::Dataset readDatasetVersion(const std::string& directory,
             "missingLinkPolicy", "maxDelayS"};
         if (limits != nullptr)
             keys.insert({"maxPacketDurationSeconds", "maxSnapshotAgeSeconds"});
-        requireKeys(manifest, keys, {"description"});
+        requireKeys(manifest, keys, limits ? std::set<std::string>{"description", "interpolationIntervals"} :
+                std::set<std::string>{"description"});
         if (!manifest["schemaVersion"].is_number_integer() || manifest["schemaVersion"] != (limits ? 2 : 1))
             throw cRuntimeError("Unsupported channel schema version");
         if (manifest.contains("description") && !manifest["description"].is_string())
@@ -501,6 +502,35 @@ AcousticChannelData::Dataset readDatasetVersion(const std::string& directory,
                     throw cRuntimeError("Missing directed link %s to %s", tx.first.c_str(), rx.first.c_str());
             }
         }
+        if (manifest.contains("interpolationIntervals")) {
+            const auto& intervals = manifest["interpolationIntervals"];
+            if (!intervals.is_array() || intervals.size() > rowCount)
+                throw cRuntimeError("Invalid interpolation interval list");
+            for (const auto& interval : intervals) {
+                requireKeys(interval, {"txId", "rxId", "leftTimeSeconds", "rightTimeSeconds"});
+                const auto linkKey = std::make_pair(identifier(interval.at("txId")), identifier(interval.at("rxId")));
+                const auto leftTime = timeValue(interval.at("leftTimeSeconds").get<std::string>(), exponent);
+                const auto rightTime = timeValue(interval.at("rightTimeSeconds").get<std::string>(), exponent);
+                const auto link = result.links.find(linkKey);
+                if (link == result.links.end())
+                    throw cRuntimeError("Unknown interpolation link");
+                const auto& snapshots = link->second;
+                const auto left = std::lower_bound(snapshots.begin(), snapshots.end(), leftTime,
+                    [](const auto& sample, simtime_t time) { return sample.time < time; });
+                if (left == snapshots.end() || left->time != leftTime ||
+                    std::next(left) == snapshots.end() || std::next(left)->time != rightTime)
+                    throw cRuntimeError("Interpolation requires adjacent snapshot knots");
+                const auto& right = *std::next(left);
+                if (result.gainAt(*left, result.referenceFrequencyHz) <= 0 ||
+                    result.gainAt(right, result.referenceFrequencyHz) <= 0 ||
+                    left->samples.size() != right.samples.size() ||
+                    !std::equal(left->samples.begin(), left->samples.end(), right.samples.begin(),
+                        [](const auto& a, const auto& b) { return a.frequencyHz == b.frequencyHz; }))
+                    throw cRuntimeError("Interpolation requires positive reference gain and identical frequency grids");
+                if (!result.interpolationStarts[linkKey].insert(leftTime).second)
+                    throw cRuntimeError("Duplicate interpolation interval");
+            }
+        }
         return result;
     }
     catch (const std::exception& error) {
@@ -556,6 +586,32 @@ double AcousticChannelData::Dataset::gainAt(const Snapshot& snapshot, double fre
     return snapshot.interpolateGain(frequencyHz);
 }
 
+AcousticChannelData::SnapshotSelection AcousticChannelData::Dataset::selectSnapshot(const std::string& tx,
+        const std::string& rx, simtime_t departure, bool interpolate) const
+{
+    const auto& left = lookup(tx, rx, departure);
+    if (!interpolate || departure == left.time)
+        return &left;
+    const auto allowed = interpolationStarts.find({tx, rx});
+    if (allowed == interpolationStarts.end() || !allowed->second.count(left.time))
+        return &left;
+    const auto& right = *std::next(&left); // Validated adjacent elements of the same snapshot vector.
+    const uint64_t span = (right.time - left.time).raw();
+    const uint64_t elapsed = (departure - left.time).raw();
+    // Both weights are nonnegative and sum to span. Delays fit in a signed tick.
+    using Wide = __uint128_t;
+    const Wide weightedDelay = Wide(span - elapsed) * left.delay.raw() + Wide(elapsed) * right.delay.raw();
+    auto delay = static_cast<int64_t>(weightedDelay / span);
+    const Wide twiceRemainder = 2 * (weightedDelay % span);
+    if (twiceRemainder > span || (twiceRemainder == span && delay % 2 != 0))
+        delay++;
+    Snapshot output {departure, SimTime::fromRaw(delay), std::nullopt, left.samples};
+    const double fraction = static_cast<double>(elapsed) / span;
+    for (size_t i = 0; i < output.samples.size(); ++i)
+        output.samples[i].powerGain = (1 - fraction) * left.samples[i].powerGain + fraction * right.samples[i].powerGain;
+    return output;
+}
+
 double AcousticChannelData::Snapshot::interpolateGain(double frequencyHz) const
 {
     if (!std::isfinite(frequencyHz) || frequencyHz < samples.front().frequencyHz || frequencyHz > samples.back().frequencyHz)
@@ -580,6 +636,8 @@ void AcousticChannelData::ensureDatasetLoaded()
         return;
     if (par("mobileReplayEnabled").boolValue() && !par("preloadMobileTracks").boolValue())
         throw cRuntimeError("Mobile acoustic replay requires validated version 2 tracks");
+    if (par("interpolateSnapshots").boolValue() && !par("mobileReplayEnabled").boolValue())
+        throw cRuntimeError("Snapshot interpolation requires mobile acoustic replay");
     const auto directory = resolveResourcePath(par("datasetDirectory"));
     if (par("preloadMobileTracks").boolValue()) {
         const auto limit = [&](const char *parameter) {
@@ -666,14 +724,11 @@ void AcousticChannelData::receiveSignal(cComponent *, simsignal_t, cObject *, cO
     throw cRuntimeError("Dataset '%s': radio registration after endpoint binding is unsupported", dataset.id.c_str());
 }
 
-const AcousticChannelData::Snapshot& AcousticChannelData::lookup(const ITransmission *transmission,
-        const IMobility *receiverMobility) const
+void AcousticChannelData::validateLookup(const ITransmission *transmission, const std::string& tx, const std::string& rx) const
 {
     if (!dataset.mobileTracks.empty() && !par("mobileReplayEnabled").boolValue())
         throw cRuntimeError("Version 2 acoustic replay is unavailable in the reader-only configuration");
     validateRadios();
-    const auto& tx = getEndpoint(transmission->getTransmitterRadio()->getAntenna()->getMobility());
-    const auto& rx = getEndpoint(receiverMobility);
     auto analogModel = check_and_cast<const DimensionalSignalAnalogModel *>(transmission->getAnalogModel());
     double center = analogModel->getCenterFrequency().get();
     double width = analogModel->getBandwidth().get();
@@ -685,7 +740,24 @@ const AcousticChannelData::Snapshot& AcousticChannelData::lookup(const ITransmis
         throw cRuntimeError("Dataset '%s': link %s to %s at %s has nominal band [%g,%g] Hz outside [%g,%g] Hz",
             dataset.id.c_str(), tx.c_str(), rx.c_str(), departure.str().c_str(), low, high,
             dataset.lowFrequencyHz, dataset.highFrequencyHz);
-    return dataset.lookup(tx, rx, departure);
+}
+
+const AcousticChannelData::Snapshot& AcousticChannelData::lookup(const ITransmission *transmission,
+        const IMobility *receiverMobility) const
+{
+    const auto& tx = getEndpoint(transmission->getTransmitterRadio()->getAntenna()->getMobility());
+    const auto& rx = getEndpoint(receiverMobility);
+    validateLookup(transmission, tx, rx);
+    return dataset.lookup(tx, rx, transmission->getStartTime());
+}
+
+AcousticChannelData::SnapshotSelection AcousticChannelData::selectSnapshot(const ITransmission *transmission,
+        const IMobility *receiverMobility) const
+{
+    const auto& tx = getEndpoint(transmission->getTransmitterRadio()->getAntenna()->getMobility());
+    const auto& rx = getEndpoint(receiverMobility);
+    validateLookup(transmission, tx, rx);
+    return dataset.selectSnapshot(tx, rx, transmission->getStartTime(), par("interpolateSnapshots").boolValue());
 }
 
 void AcousticChannelData::validateDepartureGeometry(const ITransmission *transmission, const IMobility *receiverMobility,

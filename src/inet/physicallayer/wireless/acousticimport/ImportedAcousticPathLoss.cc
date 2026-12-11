@@ -3,6 +3,7 @@
 #include "inet/physicallayer/wireless/acousticimport/ImportedAcousticPathLoss.h"
 
 #include "inet/common/ModuleAccess.h"
+#include "inet/physicallayer/wireless/acousticimport/ImportedAcousticArrival.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 
 namespace inet {
@@ -25,6 +26,11 @@ void ImportedAcousticPathLoss::initialize(int stage)
 Ptr<const IReceptionPathLoss> ImportedAcousticPathLoss::computeReceptionPathLoss(const IRadio *receiverRadio,
         const ITransmission *transmission, const IArrival *arrival) const
 {
+    const auto *importedArrival = dynamic_cast<const ImportedAcousticArrival *>(arrival);
+    if (importedArrival && importedArrival->getChannelData() == channelData)
+        return makeShared<ReceptionPathLoss>(importedArrival->getSnapshot());
+    if (channelData->par("interpolateSnapshots").boolValue())
+        throw cRuntimeError("Interpolated acoustic attenuation requires an arrival from the same channel dataset");
     const auto& sample = channelData->lookup(transmission, receiverRadio->getAntenna()->getMobility());
     ASSERT(arrival->getStartTime() - transmission->getStartTime() == sample.delay);
     return makeShared<ReceptionPathLoss>(sample);

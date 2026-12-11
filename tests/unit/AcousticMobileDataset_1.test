@@ -207,6 +207,38 @@ write("dataset/links.csv", links);
 write("dataset/manifest.json", "{\"schemaVersion\":2," + manifest.substr(1));
 rejects(load, "Duplicate JSON member");
 write("dataset/manifest.json", manifest);
+const std::string interval = R"({"txId":"a","rxId":"b","leftTimeSeconds":"5","rightTimeSeconds":"10"})";
+const auto withIntervals = [&](const std::string& list) {
+    write("dataset/manifest.json", "{\"interpolationIntervals\":[" + list + "]," + manifest.substr(1));
+};
+withIntervals(interval);
+auto interpolated = load();
+auto& snapshots = interpolated.links.at({"a", "b"});
+snapshots[1].delay = SimTime(120, SIMTIME_MS);
+snapshots[2].delay = SimTime(80, SIMTIME_MS);
+const auto midpoint = SimTime(7500, SIMTIME_MS);
+ASSERT(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", midpoint, false))->delay == SimTime(120, SIMTIME_MS));
+ASSERT(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay == SimTime(100, SIMTIME_MS));
+ASSERT(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", SimTime(5), true))->delay == SimTime(120, SIMTIME_MS));
+for (const auto& [leftDelay, rightDelay, expected] : std::vector<std::tuple<int, int, int>>{
+        {100, 101, 100}, {101, 102, 102}, {101, 100, 100}}) {
+    snapshots[1].delay = SimTime::fromRaw(leftDelay);
+    snapshots[2].delay = SimTime::fromRaw(rightDelay);
+    ASSERT(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay.raw() == expected);
+}
+withIntervals(interval + "," + interval);
+rejects(load, "Duplicate interpolation interval");
+withIntervals(replace(interval, "\"5\"", "\"0\""));
+rejects(load, "Interpolation requires adjacent snapshot knots");
+const auto zeroGain = replace(replace(links,
+        "a,b,5,9440,0.00004,0.1,0", "a,b,5,9440,0,0.1,"),
+        "a,b,5,13600,0.00004,0.1,0", "a,b,5,13600,0,0.1,");
+write("dataset/links.csv", zeroGain);
+write("dataset/manifest.json", "{\"interpolationIntervals\":[" + interval + "]," +
+        replace(manifest, sha256(links), sha256(zeroGain)).substr(1));
+rejects(load, "Interpolation requires positive reference gain");
+write("dataset/links.csv", links);
+write("dataset/manifest.json", manifest);
 EV << "Mobile acoustic dataset checks passed\n";
 
 %contains: stdout

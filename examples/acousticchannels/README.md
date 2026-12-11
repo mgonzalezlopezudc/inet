@@ -97,4 +97,28 @@ python3 scripts/generate_mobile_channel_fixture.py "$fixture_parent/dataset"
 python3 scripts/validate_mobile_channel_dataset.py "$fixture_parent/dataset"
 ```
 
-The generated dataset contains two parallel BonnMotion tracks, a directed channel table and a manifest with the file hashes. Each path is 150 m at departure and the fixture delay is 0.1 s. The simulator replay path uses version 1 while the version 2 runtime binding is under development.
+The generated dataset contains two parallel BonnMotion tracks, a directed
+channel table and a manifest with the file hashes. Each path is 150 m at
+departure and the fixture delay is 0.1 s. Run the
+[mobile replay showcase](../../showcases/acousticmobilereplay/README.md)
+to exercise version 2 through the packet radio.
+
+### Optional time interpolation
+
+Hold-last remains the default. To interpolate, enable
+`ImportedAcousticRadioMedium.interpolateSnapshots` together with
+`mobileReplay`. Add an `interpolationIntervals` array to the version 2
+manifest. For example, a qualified interval between existing knots at 5 s
+and 10 s for the directed path from `a` to `b` has this entry.
+
+```json
+{"txId": "a", "rxId": "b", "leftTimeSeconds": "5", "rightTimeSeconds": "10"}
+```
+
+List only intervals whose adjacent knots share a frequency grid and have
+positive gain at the reference frequency. Each strict interior departure
+uses linear gain in power and linear delay rounded to the nearest
+simulation tick, with ties to even. The exact knots and other departures
+use the stored hold-last samples. The selected gain and delay belong to
+one packet arrival and remain fixed through reception. Delay spread is
+available at stored samples only and has no effect on packet reception.

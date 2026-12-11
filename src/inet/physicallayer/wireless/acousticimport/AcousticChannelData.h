@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "inet/common/INETDefs.h"
@@ -21,10 +22,10 @@ class IRadioMedium;
 class ITransmission;
 
 /**
- * Validated fixed-endpoint effective-path channel samples.
+ * Validated effective-path data for fixed endpoints or prepared tracks.
  *
- * A snapshot is selected at transmission departure. The receiver and
- * propagation use the same immutable dataset and endpoint identities.
+ * A snapshot is selected at transmission departure and used for both
+ * propagation and attenuation.
  */
 class INET_API AcousticChannelData : public cSimpleModule, public cListener
 {
@@ -42,6 +43,8 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
 
         double interpolateGain(double frequencyHz) const;
     };
+
+    using SnapshotSelection = std::variant<const Snapshot *, Snapshot>;
 
     struct Track {
         std::string path; // Canonical filename, after containment validation
@@ -73,8 +76,11 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
         simtime_t maxPacketDuration;
         simtime_t maxSnapshotAge;
         std::map<std::pair<std::string, std::string>, std::vector<Snapshot>> links;
+        std::map<std::pair<std::string, std::string>, std::set<simtime_t>> interpolationStarts;
 
         const Snapshot& lookup(const std::string& tx, const std::string& rx, simtime_t departure) const;
+        SnapshotSelection selectSnapshot(const std::string& tx, const std::string& rx,
+                simtime_t departure, bool interpolate) const;
         double gainAt(const Snapshot& snapshot, double frequencyHz) const;
     };
 
@@ -86,6 +92,7 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
     const IRadioMedium *medium = nullptr;
 
     void ensureDatasetLoaded();
+    void validateLookup(const ITransmission *transmission, const std::string& tx, const std::string& rx) const;
 
   protected:
     virtual int numInitStages() const override;
@@ -100,6 +107,7 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
     const Track& requireMobileTrack(const char *id);
     const Dataset& getDataset() const { return dataset; }
     const Snapshot& lookup(const ITransmission *transmission, const IMobility *receiverMobility) const;
+    SnapshotSelection selectSnapshot(const ITransmission *transmission, const IMobility *receiverMobility) const;
     void validateDepartureGeometry(const ITransmission *transmission, const IMobility *receiverMobility,
             const Coord& receiverPosition) const;
     void validateRadios() const;

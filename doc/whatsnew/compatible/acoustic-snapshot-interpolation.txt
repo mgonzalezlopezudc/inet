@@ -1,0 +1,3 @@
+Interpolate qualified mobile acoustic snapshots
+
+ImportedAcousticRadioMedium can interpolate delay and power gain for listed intervals in a version 2 dataset. Propagation and attenuation share the sample selected at departure. Hold-last remains the default.
