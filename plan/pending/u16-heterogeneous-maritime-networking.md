@@ -142,6 +142,11 @@ Requires U9-C2 admission API and C3 CLA accepted, not mere encoding. Use 2.1 s/4
 
 **Review artifact and scope:** Investigation only; no SAT compatibility claim.
 
+**Executed evidence:** An allocated segment carried a complete 34 B observation
+in both directions. The 93 s uplink expiry control completed with expiration
+and no socket receipt. A final shore route and gateway adapter remain open.
+[Satellite qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation).
+
 ### U16-C6 — `maritime: publish integrated civilian sensor-network benchmarks`
 
 **Depends on:** C1; C2/C3/C4 and qualified SAT optional. **Change / ownership:** Add reusable configurations for aquaculture, ocean observatory and offshore environmental survey. Use the existing finite observation source by default. Trace workloads require U15-C1. Deadline and AoI metrics require the accepted U15-C2 analyzer and complete capture for the relevant metric. Keep scenario dependencies explicit and isolated.

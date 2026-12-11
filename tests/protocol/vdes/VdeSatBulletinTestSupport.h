@@ -107,12 +107,14 @@ class VdeSatSocketProbe : public ApplicationBase, public VdeSocket::Callback
         for (size_t i = 0; i < data.getPayloadArraySize(); i++)
             bytes.push_back(data.getPayload(i));
         segments.emplace_back(data.getSourceId(), data.getDestinationId(), std::move(bytes));
+        segmentReceiptTime = simTime();
     }
 
   public:
     std::vector<std::tuple<uint64_t, VdeServiceResult, simtime_t>> results;
     std::vector<std::tuple<uint32_t, uint32_t, std::vector<uint8_t>>> delivered;
     std::vector<std::tuple<uint32_t, uint32_t, std::vector<uint8_t>>> segments;
+    simtime_t segmentReceiptTime = SIMTIME_ZERO;
 
     void submit(uint32_t destination, int bytes, bool acknowledge = false)
     {
@@ -134,6 +136,12 @@ class VdeSatSocketProbe : public ApplicationBase, public VdeSocket::Callback
         for (size_t i = 0; i < payload.size(); i++)
             payload[i] = (i + payloadOffset) % 251;
         socket.sendSegment(destination, payload);
+    }
+
+    void submitSegment(uint32_t destination, const std::vector<uint8_t>& payload, simtime_t expiry)
+    {
+        Enter_Method_Silent();
+        socket.sendSegment(destination, payload, expiry);
     }
 };
 
@@ -397,6 +405,44 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
                 requireBulletin(count(uplinks, 23) == 1 && uplinks.front().start == clock.atSlot(limited ? 2900 : 2895),
                     "RAC transmitted despite a higher-priority commitment or counted a denied initiation toward quota");
                 EV_INFO << "Satellite access passed\n";
+            });
+        }
+        else if (scenario == "observationUplink" || scenario == "observationDownlink" || scenario == "observationExpired") {
+            const auto expires = scenario == "observationExpired";
+            const auto up = scenario != "observationDownlink";
+            auto sender = up ? shipApp : satApp;
+            auto recipient = up ? satApp : shipApp;
+            const auto source = up ? shipId : 1u;
+            const auto destination = up ? 0x10203040u : shipId;
+            // Observation v1. Origin 42, sequence 7, generation 63 s and 11 B salinity payload.
+            const std::vector<uint8_t> observation {
+                0x01, 0x00, 0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07,
+                0x00, 0x00, 0x00, 0x0e, 0xab, 0x17, 0xb6, 0x00, 0x00, 0x0b,
+                's', 'a', 'l', 'i', 'n', 'i', 't', 'y', '=', '3', '5'
+            };
+            const auto expiry = expires ? SimTime(93) : SIMTIME_ZERO;
+            at(SimTime(64), [=] { sender->submitSegment(destination, observation, expiry); });
+            at(SimTime(235), [=] {
+                if (expires) {
+                    expectResults(*sender, {VDE_EXPIRED});
+                    requireBulletin(std::get<2>(sender->results.front()) == expiry,
+                        "Satellite service did not expire at the observation deadline");
+                    requireBulletin(recipient->segments.empty(),
+                        "Expired observation reached the satellite socket");
+                    EV_INFO << "Satellite observation segment expired at " << expiry << "\n";
+                    return;
+                }
+                expectResults(*sender, {VDE_SUCCESS});
+                requireBulletin(recipient->segments.size() == 1 &&
+                    recipient->segments.front() == std::make_tuple(source, destination, observation) &&
+                    recipient->segmentReceiptTime >= SimTime(64) &&
+                    recipient->segmentReceiptTime <= std::get<2>(sender->results.front()),
+                    "Allocated satellite service did not preserve the complete observation");
+                requireBulletin(count(downlinks, 12) >= 1 && count(up ? uplinks : downlinks, 30) >= 1,
+                    "Allocated satellite observation did not use an on-air assignment and data fragment");
+                EV_INFO << "Satellite observation segment " << (up ? "uplink" : "downlink")
+                        << " completed at " << std::get<2>(sender->results.front())
+                        << ", received at " << recipient->segmentReceiptTime << "\n";
             });
         }
         else if (scenario == "segmentUplink" || scenario == "segmentDownlink" || scenario == "segmentBroadcast" ||

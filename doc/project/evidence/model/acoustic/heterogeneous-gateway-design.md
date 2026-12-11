@@ -193,6 +193,31 @@ The current satellite short-data service supports vessel-to-satellite and satell
 
 Native debug `M20922VdeSatShortUplink.test` and `M20922VdeSatShortDownlink.test` passed five runs each. They inspect on-air short data and responses, receipt bytes, limits, and terminal results when a response is late or negative in the configured synthetic satellite visibility fixture. The test-local NED path was set explicitly for the temporary harness. Logs are in `/tmp/inet-u16-sat.g0fO67`. These link procedures verify the short-data path. An observation adapter would still require an allocated session or a separate payload contract and its own end-to-end coverage. [SAT short-data fixture map](../../../../../tests/protocol/vdes/vde-sat-access.md).
 
+## U16-C5 allocated satellite observation
+
+The allocated segment fixture submits a 34 B v1 observation at 64 s in each
+direction. It checks sender completion and exact receiver bytes and endpoint
+IDs separately. It also checks that the assignment and data fragment appeared
+on air. Generation is at 63 s. The uplink deadline control gives the
+observation a 30 s maximum age and supplies the resulting 93 s absolute expiry
+to the socket.
+
+| Direction | Socket receipt (s) | Sender terminal result |
+|---|---:|---|
+| Vessel to satellite | 94.420662 | Success at 101.191668 s |
+| Satellite to vessel | 87.191906 | Success at 95.460573 s |
+| Vessel to satellite, expiry at 93 s | None | Expired at 93 s |
+
+The vessel's unbounded uplink reached the satellite 1.421 s after the 93 s
+deadline used in the control. In the reverse direction, the unlimited request's
+receipt and terminal completion fell on opposite sides of the same timestamp.
+Native debug passed all three observation runs and the existing allocated
+uplink and downlink session test files.
+
+The receiving socket is the satellite or vessel endpoint. A gateway adapter
+still needs a final shore endpoint, age and contact-loss behavior, and
+end-to-end accounting. [Allocated observation fixture](../../../../../tests/protocol/vdes/VdeSatObservationSegment.test).
+
 ## U16-C3 optical and acoustic source selection
 
 The source uses one wildcard UDP binding in the opt-in configuration. `UdpSocket::sendTo()` preserves the explicit source address tag and UDP passes the selected interface request to IPv4. The selector checks the configured optical window, operational interface state and effective IPv4 MTU. It allocates one observation identity and timestamp independently of the bearer choice. The `packetSent` signal records actual local submissions. A generated record refused by both bearers reaches the observation recorder through `observationRefused`, which preserves the deadline cohort without creating a departure.
