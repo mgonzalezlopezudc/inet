@@ -1,0 +1,452 @@
+%description:
+Exercise the approved single repeat through the production FIFO, MAC, radio
+and acoustic medium, including conditions that consume the appointment.
+
+%extraargs: -r 0..23 --check-signals=true
+
+%file: fixture.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/linklayer/janus/JanusEmergencyReq_m.h"
+#include "inet/linklayer/janus/JanusHeaderSerializer.h"
+#include "inet/linklayer/janus/JanusMac.h"
+#include "inet/linklayer/janus/JanusScheduleReq_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/queueing/queue/PacketQueue.h"
+
+using namespace inet;
+using namespace inet::janus;
+using namespace inet::physicallayer;
+using namespace inet::queueing;
+
+class JanusScheduleProbe : public cSimpleModule, public cListener
+{
+    enum Scenario { EARLY, ON_TIME, LATE, EMPTY, ENERGY, EARLY_EMERGENCY, ON_TIME_EMERGENCY, LATE_EMERGENCY,
+                    FIFO_EMERGENCY, WRONG_ID, PREP_END, PREP_END_AND_PULL, PEER_BEFORE, PEER_START, PEER_AFTER,
+                    INVALID, DEFAULT_OFF, GUARD_EQUAL, GUARD_IN, RECEIVED_RESERVATION, RANGE, TEARDOWN,
+                    JUST_BEFORE, RECEIVER_LOST };
+    enum Stimulus { ANNOUNCE, FOLLOW_UP, EMERGENCY, ORDINARY, PEER, INTERFERE, INVALID_REQUESTS,
+                    WRONG_FOLLOW_UP, STOP, PAUSE_RX, RESUME_RX };
+    Scenario scenario;
+    cModule *sender = nullptr;
+    cModule *peer = nullptr;
+    std::vector<cMessage *> stimuli;
+    std::vector<simtime_t> departures, peerDepartures, arrivals, peerBusyWindows, outcomeTimes;
+    std::vector<int> outcomes;
+    std::vector<bool> scheduleFlags;
+    std::vector<uint64_t> applicationData;
+    size_t senderDeliveries = 0;
+    double finalWindowPower = 0;
+    int drops = 0;
+    const simtime_t tick = SimTime(1, SIMTIME_NS);
+    const simtime_t due = SimTime(12200, SIMTIME_MS);
+
+    void at(simtime_t time, Stimulus stimulus)
+    {
+        auto message = new cMessage("Stimulus", stimulus);
+        stimuli.push_back(message);
+        scheduleAt(time, message);
+    }
+
+    void initialize() override
+    {
+        scenario = static_cast<Scenario>(par("scenario").intValue());
+        sender = getParentModule()->getSubmodule("sender");
+        peer = getParentModule()->getSubmodule("peer");
+        sender->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+        peer->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+        sender->getSubmodule("mac")->subscribe("singleRepeatOutcome", this);
+        sender->getSubmodule("mac")->subscribe("channelPower", this);
+        sender->getSubmodule("mac")->subscribe(packetDroppedSignal, this);
+        peer->getSubmodule("mac")->subscribe("accessBusy", this);
+        at(scenario == RANGE ? SimTime::getMaxTime() - SimTime(10) : SIMTIME_ZERO,
+           scenario == INVALID ? INVALID_REQUESTS : ANNOUNCE);
+        switch (scenario) {
+            case EARLY:
+            case LATE_EMERGENCY:
+            case FIFO_EMERGENCY:
+            case ENERGY:
+            case GUARD_EQUAL:
+            case GUARD_IN:
+            case RECEIVED_RESERVATION:
+                at(4, FOLLOW_UP);
+                break;
+            case PREP_END:
+            case PREP_END_AND_PULL:
+                at(6.7, ORDINARY);
+                if (scenario == PREP_END_AND_PULL)
+                    at(9.0, ORDINARY);
+                at(9.1, FOLLOW_UP);
+                break;
+            case ON_TIME:
+                at(due, FOLLOW_UP);
+                break;
+            case JUST_BEFORE:
+                at(due - tick, FOLLOW_UP);
+                break;
+            case LATE:
+                at(due + tick, FOLLOW_UP);
+                break;
+            case EARLY_EMERGENCY:
+                at(11, EMERGENCY);
+                at(12, FOLLOW_UP);
+                break;
+            case ON_TIME_EMERGENCY:
+                at(due, EMERGENCY);
+                break;
+            case WRONG_ID:
+                at(due, WRONG_FOLLOW_UP);
+                at(14, ANNOUNCE);
+                break;
+            case TEARDOWN:
+                at(11, STOP);
+                break;
+            case RECEIVER_LOST:
+                at(4, FOLLOW_UP);
+                at(11, PAUSE_RX);
+                at(11.2, RESUME_RX);
+                break;
+            case EMPTY:
+                at(20.1, PEER);
+                break;
+            case PEER_BEFORE:
+                at(9, PEER);
+                break;
+            case PEER_START:
+                at(10.1, PEER);
+                break;
+            case PEER_AFTER:
+                at(11.2, PEER);
+                break;
+            default:
+                break;
+        }
+        if (scenario == LATE_EMERGENCY)
+            at(due + tick, EMERGENCY);
+        if (scenario == FIFO_EMERGENCY)
+            at(5, EMERGENCY);
+        if (scenario == ENERGY || scenario == RECEIVED_RESERVATION)
+            at(11.1, INTERFERE);
+        if (scenario == GUARD_EQUAL || scenario == GUARD_IN)
+            at(SimTime(10) + (scenario == GUARD_IN ? tick : SIMTIME_ZERO), INTERFERE);
+    }
+
+    Packet *baseline(uint64_t data, bool schedule = false, bool badCrc = false)
+    {
+        auto header = makeShared<JanusHeader>();
+        header->setClassUserId(7);
+        header->setApplicationType(1);
+        header->setApplicationData(data);
+        header->setScheduleFlag(schedule);
+        header->setCrc(computeJanusCrc(*header) ^ (badCrc ? 1 : 0));
+        auto packet = new Packet("Observation", header);
+        packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
+        return packet;
+    }
+
+    Packet *request(int index, uint64_t id = 1, bool badCrc = false)
+    {
+        auto packet = baseline(index >= 0 ? (uint64_t(index) << 26) | 42 : 42, index >= 0, badCrc);
+        auto tag = packet->addTag<JanusScheduleReq>();
+        tag->setAnnouncementId(id);
+        tag->setFollowUp(index < 0);
+        return packet;
+    }
+
+    void enqueue(Packet *packet, cModule *node)
+    {
+        auto queue = check_and_cast<PacketQueue *>(node->getSubmodule("queue"));
+        queue->pushPacket(packet, queue->gate("in"));
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (!message->isSelfMessage()) {
+            auto packet = check_and_cast<Packet *>(message);
+            if (packet->getArrivalGate() == gate("peerIn"))
+                arrivals.push_back(packet->getTag<SignalTimeInd>()->getStartTime());
+            else
+                senderDeliveries++;
+            delete packet;
+            return;
+        }
+        switch (message->getKind()) {
+            case ANNOUNCE: enqueue(request(0xA3), sender); break;
+            case FOLLOW_UP: enqueue(request(-1), sender); break;
+            case WRONG_FOLLOW_UP: enqueue(request(-1, 2), sender); break;
+            case ORDINARY: enqueue(baseline(30), sender); break;
+            case PEER: enqueue(baseline(50), peer); break;
+            case EMERGENCY: {
+                auto packet = baseline(20);
+                packet->addTag<JanusEmergencyReq>();
+                enqueue(packet, sender);
+                break;
+            }
+            case INTERFERE:
+                send(baseline(scenario == RECEIVED_RESERVATION ? 84ULL << 26 : 90,
+                              scenario == RECEIVED_RESERVATION, scenario != RECEIVED_RESERVATION), "interfererOut");
+                break;
+            case INVALID_REQUESTS: {
+                enqueue(request(0xA3, 1, true), sender);
+                enqueue(request(84), sender);
+                enqueue(request(0xA4), sender);
+                auto foreign = request(0xA3);
+                foreign->getTagForUpdate<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+                enqueue(foreign, sender);
+                enqueue(request(-1), sender);
+                enqueue(baseline(30), sender);
+                break;
+            }
+            case STOP:
+                // End with both deadline and observation pending.
+                ASSERT(outcomes.empty());
+                endSimulation();
+                break;
+            case PAUSE_RX:
+            case RESUME_RX:
+                check_and_cast<IRadio *>(sender->getSubmodule("radio"))->setRadioMode(
+                    message->getKind() == PAUSE_RX ? IRadio::RADIO_MODE_SLEEP : IRadio::RADIO_MODE_RECEIVER);
+                break;
+        }
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == packetDroppedSignal) {
+            if (check_and_cast<Packet *>(value)->findTag<JanusScheduleReq>() != nullptr)
+                drops++;
+            return;
+        }
+        auto transmission = check_and_cast<ITransmission *>(value);
+        if (source == peer->getSubmodule("radio")) {
+            peerDepartures.push_back(transmission->getStartTime());
+            return;
+        }
+        auto packet = transmission->getPacket();
+        ASSERT(transmission->getDuration() == SimTime(1.1));
+        auto header = decodeJanusHeader(*packet);
+        ASSERT(computeJanusCrc(*header) == header->getCrc());
+        if (scenario != DEFAULT_OFF)
+            ASSERT(packet->findTag<JanusScheduleReq>() == nullptr);
+        if (header->getScheduleFlag())
+            ASSERT(header->getApplicationData() == ((0xA3ULL << 26) | 42));
+        departures.push_back(transmission->getStartTime());
+        scheduleFlags.push_back(header->getScheduleFlag());
+        applicationData.push_back(header->getApplicationData());
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override
+    {
+        outcomes.push_back(value);
+        outcomeTimes.push_back(simTime());
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, bool value, cObject *) override
+    {
+        if (value)
+            peerBusyWindows.push_back(simTime());
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, double value, cObject *) override
+    {
+        if (simTime() == due)
+            finalWindowPower = value;
+    }
+
+    void expect(std::initializer_list<simtime_t> times, int outcome, simtime_t when)
+    {
+        ASSERT(departures == std::vector<simtime_t>(times));
+        ASSERT(outcomes == std::vector<int>{outcome});
+        ASSERT(outcomeTimes == std::vector<simtime_t>{when});
+    }
+
+    bool peerBusyAt(simtime_t when)
+    {
+        return std::find(peerBusyWindows.begin(), peerBusyWindows.end(), when) != peerBusyWindows.end();
+    }
+
+    using cListener::finish;
+
+    void finish() override
+    {
+        if (scenario != INVALID && scenario != RANGE) {
+            ASSERT(!scheduleFlags.empty() && scheduleFlags.front());
+            ASSERT(std::count(scheduleFlags.begin(), scheduleFlags.end(), true) == 1);
+            ASSERT(!arrivals.empty() && arrivals.front() == SimTime(2.3));
+        }
+        switch (scenario) {
+            case EARLY:
+            case ON_TIME:
+            case JUST_BEFORE:
+            case GUARD_EQUAL:
+                expect({2.2, due}, JanusMac::REPEAT_SENT, due);
+                ASSERT(std::find(arrivals.begin(), arrivals.end(), SimTime(12.3)) != arrivals.end());
+                ASSERT(applicationData.back() == 42);
+                break;
+            case LATE:
+            case WRONG_ID:
+                expect({2.2}, JanusMac::REPEAT_MISSING, due);
+                ASSERT(drops == (scenario == LATE ? 1 : 2));
+                break;
+            case EMPTY:
+                expect({2.2}, JanusMac::REPEAT_MISSING, due);
+                ASSERT(peerDepartures == std::vector<simtime_t>{SimTime(22.3)} && peerBusyWindows.empty());
+                break;
+            case ENERGY:
+            case GUARD_IN:
+            case RECEIVED_RESERVATION:
+                expect({2.2}, JanusMac::REPEAT_BUSY, due);
+                ASSERT(drops == 1);
+                ASSERT(senderDeliveries == (scenario == RECEIVED_RESERVATION ? 1 : 0));
+                if (scenario == RECEIVED_RESERVATION)
+                    ASSERT(finalWindowPower > 1e-12 && finalWindowPower < 1.99e-12);
+                break;
+            case EARLY_EMERGENCY:
+                expect({2.2, 11}, JanusMac::REPEAT_EMERGENCY, 11);
+                ASSERT(drops == 1);
+                break;
+            case ON_TIME_EMERGENCY:
+                expect({2.2, due}, JanusMac::REPEAT_EMERGENCY, due);
+                break;
+            case LATE_EMERGENCY:
+            case FIFO_EMERGENCY:
+                expect({2.2, due, 13.3}, JanusMac::REPEAT_SENT, due);
+                ASSERT(applicationData[1] == 42 && applicationData[2] == 20);
+                break;
+            case PREP_END:
+                expect({2.2, 8.9, due}, JanusMac::REPEAT_SENT, due);
+                break;
+            case PREP_END_AND_PULL:
+                expect({2.2, 8.9, due}, JanusMac::REPEAT_UNAVAILABLE, 10);
+                ASSERT(drops == 1);
+                break;
+            case PEER_BEFORE:
+                ASSERT(peerDepartures == std::vector<simtime_t>{SimTime(11.2)});
+                expect({2.2}, JanusMac::REPEAT_MISSING, due);
+                break;
+            case PEER_START:
+            case PEER_AFTER:
+                expect({2.2}, JanusMac::REPEAT_MISSING, due);
+                ASSERT(peerBusyAt(12.4) && peerBusyAt(13.4) && !peerBusyAt(13.5));
+                ASSERT(!peerDepartures.empty() && peerDepartures.front() > SimTime(13.4));
+                break;
+            case INVALID:
+                ASSERT(outcomes.empty() && drops == 5 && departures == std::vector<simtime_t>{SimTime(2.2)});
+                ASSERT(!scheduleFlags.front());
+                break;
+            case DEFAULT_OFF:
+            case TEARDOWN:
+                ASSERT(outcomes.empty() && departures == std::vector<simtime_t>{SimTime(2.2)});
+                break;
+            case RANGE:
+                ASSERT(outcomes.empty() && departures.empty() && drops == 1);
+                break;
+            case RECEIVER_LOST:
+                expect({2.2}, JanusMac::REPEAT_UNAVAILABLE, 11);
+                ASSERT(drops == 1);
+                break;
+        }
+        ASSERT(sender->getSubmodule("mac")->getRNG(0)->getNumbersDrawn() == 0);
+    }
+
+  public:
+    ~JanusScheduleProbe() override
+    {
+        unsubscribeAll();
+        for (auto message : stimuli)
+            cancelAndDelete(message);
+    }
+};
+
+Define_Module(JanusScheduleProbe);
+
+%file: test.ned
+import inet.linklayer.janus.JanusMac;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.janus.JanusRadio;
+import inet.queueing.queue.PacketQueue;
+
+simple JanusScheduleProbe
+{
+    parameters:
+        @class(::JanusScheduleProbe);
+        int scenario;
+    gates:
+        input senderIn;
+        input peerIn;
+        output interfererOut;
+}
+
+module ScheduleNode
+{
+    gates:
+        output out;
+    submodules:
+        mobility: StationaryMobility;
+        queue: PacketQueue;
+        mac: JanusMac;
+        radio: JanusRadio {
+            parameters:
+                radioMediumModule = "^.^.radioMedium";
+                antenna.mobilityModule = "^.^.mobility";
+        }
+    connections allowunconnected:
+        queue.out --> mac.packetIn;
+        mac.packetOut --> out;
+        mac.radioOut --> radio.upperLayerIn;
+        radio.upperLayerOut --> mac.radioIn;
+}
+
+network JanusScheduleFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sender: ScheduleNode;
+        peer: ScheduleNode;
+        interferer: JanusRadio {
+            parameters:
+                radioMediumModule = "^.radioMedium";
+                antenna.mobilityModule = "^.^.sender.mobility";
+        }
+        probe: JanusScheduleProbe;
+    connections allowunconnected:
+        probe.interfererOut --> interferer.upperLayerIn;
+        sender.out --> probe.senderIn;
+        peer.out --> probe.peerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = JanusScheduleFixture
+simtime-resolution = ns
+sim-time-limit = ${limit=24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,9223372036,24,24,24 ! scenario}s
+# The range case jumps directly to the limit. The signal-based oracle needs
+# no interval recorders, which would otherwise process the whole skipped span.
+**.statistic-recording = false
+*.probe.scenario = ${scenario=0..23}
+*.sender.mac.singleRepeatService = ${enabled=true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,true,true,true,true,true,true,true ! scenario}
+num-rngs = 2
+seed-set = 0
+*.sender.mac.rng-0 = 1
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.radioMedium.backgroundNoise.power = -90dBm
+*.interferer.initialRadioMode = "transmitter"
+*.interferer.transmitter.analogModel.power = ${power=0,0,0,0,100,0,0,0,0,0,0,0,0,0,0,0,0,1000000000,1000000000,0.5,0,0,0,0 ! scenario}pW
+*.sender.radio.transmitter.analogModel.power = 1uW
+*.peer.radio.transmitter.analogModel.power = 0.5pW
+**.receiver.analogModel.defaultSensitivity = -96.02059991327963dBm
+**.receiver.snirThreshold = -6dB
+*.peer.mobility.initialX = 150m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initFromDisplayString = false
+**.subjectModule = ""
+
+%contains: stdout
+Run statistics: total 24, successful 24
+
+%not-contains: stderr
+undisposed object:

@@ -2,6 +2,28 @@
 
 > **Kind:** measurement · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [JANUS coverage](coverage.md)
 
+## Single-repeat sender service
+
+The C4 working tree was verified over `6c188f9476b2`. Both build modes linked successfully. The [sender fixture and reviewer notes](../../../../../tests/protocol/janus/scheduled-service.md) describe the seed-0 boundary cases, production path and parent control.
+
+| Selection | Observed result |
+|---|---|
+| JANUS protocol suite, debug and release | All six files passed in each mode. The sender fixture passed all 24 runs in debug. A separate release invocation ran all 24 with signal checking enabled. |
+| Acoustic and JANUS modules, debug | Six files passed, including MAC destruction and the imported acoustic medium. |
+| JANUS example fingerprints, release | Three simulations passed the five stored checks for `tplx` and `~tND` at 30 s. |
+| JANUS stored example statistics, release | PointToPoint, Contention and MobileNodes passed for run 0 at 30 s. The local baseline checkout differed from the project pin, and the `examples/janus` Git tree was identical in the two revisions. AdaptiveBackground completed with no stored baseline. A matched release run at 30 s compared all 53 scalar records against the pre-C4 checkout `fd51b78a6815` and found no differences. |
+| JANUS showcase figures, release | Five configurations completed at run 0 and 30 s. The plot script reproduced all three checked-in SVGs byte for byte. |
+
+```sh
+opp_run_protocol_tests --load . -p inet --no-build -m debug -w '^tests/protocol/janus$'
+opp_run_protocol_tests --load . -p inet --no-build -m release -w '^tests/protocol/janus$'
+opp_run_module_tests --load . -p inet --no-build -m debug \
+  -f '(AcousticMedium(DurationInvalid)?|JanusNode(InvalidApplication)?|JanusMacDestruction)_1\.test$'
+opp_run_fingerprint_tests --load . -p inet --no-build -m release \
+  -w '^examples/janus$' --ingredients tplx --ingredients '~tND'
+opp_run_statistical_tests --load . -p inet --no-build -m release -w '^examples/janus$'
+```
+
 ## Focused verification
 
 The base was `798bac698bd269529a739211c46895a9f713c741`. Both debug and release libraries built using the local OMNeT++ 6.5.0 toolchain. The focused cases use the debug library and the repository-root working directory. Load the OMNeT++, INET and opp_repl environments first.

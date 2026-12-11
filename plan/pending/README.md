@@ -18,6 +18,8 @@ Approval record · 2026-12-11 · Maintainer approved the generic U2-C3 table rec
 
 Approval record · 2026-12-11 · Maintainer approved the U2-C4 opt-in synthetic JANUS baseline PER binding, including the narrowly scoped transmitter factory hook and explicit framing phases. Empirical reception remains gated by matching reference data.
 
+Approval record · 2026-12-11 · Maintainer approved U1-C4 as specified by the [single-repeat sender contract](../../doc/project/evidence/model/janus/scheduling-design.md), including exact-slot expiration and cancellation for a FIFO-head emergency.
+
 ## Programme and integration order
 
 | Package | File | Dependencies / integration boundary |
@@ -61,7 +63,7 @@ Keep separate topic branches or worktrees (suggested names `inet-maritime-u1` th
 
 | Package | Implementation and evidence | Remaining dependency |
 |---|---|---|
-| U1 | [Adaptive sensing](../../doc/project/evidence/model/janus/estimator-design.md) and its [protocol checks](../../tests/protocol/janus/adaptive-access.md) | [Cargo format and vectors](../../doc/project/evidence/model/janus/cargo-design.md), [sender scheduling semantics](../../doc/project/evidence/model/janus/scheduling-design.md), [2024 edition text](../../doc/project/evidence/model/janus/edition-comparison.md) and independently comparable estimator measurements |
+| U1 | [Adaptive sensing](../../doc/project/evidence/model/janus/estimator-design.md) and its [protocol checks](../../tests/protocol/janus/adaptive-access.md). [Single-repeat sender service](../../tests/protocol/janus/scheduled-service.md). | [Cargo format and vectors](../../doc/project/evidence/model/janus/cargo-design.md), [2024 edition text](../../doc/project/evidence/model/janus/edition-comparison.md) and independently comparable estimator measurements |
 | U2 | [Analytical link budget and noise](../../doc/project/evidence/model/acoustic/results.md), [generic PER receiver](../../doc/project/evidence/model/acoustic/per-receiver.md) and [synthetic JANUS PER binding](../../tests/protocol/janus/per-reception.md) | Independently matched calibration data |
 | U3 | [Normalized channel dataset and loader](../../doc/project/evidence/model/acoustic/channel-dataset-v1.md), [fixed-endpoint and frequency-resolved replay](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md), [external-format qualification](../../doc/project/evidence/model/acoustic/external-channel-formats.md) and [Watermark diagnostics](../../doc/project/evidence/model/acoustic/measured-channel-diagnostic.md) | Measured replay needs absolute power and timing evidence. |
 | U4 | [CSMA](../../tests/protocol/acoustic/csma.md), [slotted ALOHA](../../tests/protocol/acoustic/slotted-access.md), [TDMA](../../tests/protocol/acoustic/tdma.md), [electrical energy](../../examples/acousticenergy/README.md) and [MAC load comparison](../../showcases/acousticnetwork/README.md) | The planned static access and energy fixtures passed the scoped [integration checks](../../doc/project/evidence/model/acoustic/integration-verification.md). |
