@@ -1,0 +1,53 @@
+# Underwater forwarding composition
+
+> **Kind:** measurement · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U8 revision 21](../../../../../plan/pending/u8-underwater-routing.md)
+
+## U8-C0 UDP path
+
+The probe uses one shared `AcousticRadioMedium` and three acoustic hosts at depths 200, 100 and 0 m. Adjacent receivers are 100 m apart and the endpoints are 200 m apart. On the active build, an acoustic background of −64 dBm and an energy-detection threshold of −62 dBm let adjacent datagrams decode. No endpoint received the other endpoint's direct acoustic datagram. The relay has a second IPv4 interface connected to an Ethernet witness.
+
+The source specifies the acoustic interface by `InterfaceReq`. The UDP socket sets TTL 1 and sends with IPv4 DF to 255.255.255.255. The relay re-originates that link-local datagram from its UDP socket after receive completion. This uses the limited-broadcast delivery scope in [RFC 1122 §3.2.1.3](https://www.rfc-editor.org/rfc/rfc1122.html#page-30). The overlay uses a 68 B minimum IPv4 interface MTU, corresponding to the forwarding minimum in [RFC 791](https://www.rfc-editor.org/rfc/rfc791.html#page-25).
+
+| Probe input | Observed result |
+|---|---|
+| 35 B UDP payload, same acoustic interface, unicast destination | Relay received it at 1.116666667 s with destination 10.1.0.2 and refused admission. |
+| Same bytes, same acoustic interface, limited broadcast | Relay received it at 2.116666667 s with destination 255.255.255.255. Sink and source received the relay broadcast at 2.233333334 s. |
+| Same bytes, Ethernet limited broadcast | Relay received it on the Ethernet interface and refused admission. The Ethernet witness received no acoustic overlay broadcasts from the relay. |
+| 40 B UDP payload at 68 B IPv4 MTU | Relay and sink received exact-fit datagrams at 4.118707483 and 4.237414966 s. |
+| 41 B UDP payload with DF | No relay or sink receipt. |
+
+With 35 B of UDP data including the overlay header, the frame's modeled airtime is 50 ms from `(35 + 8 + 20 + 23 + 12) * 8 / 19600 + 0.01` seconds. One-hop propagation adds 66,666,667 ns at the configured 1500 m/s. The observed one-hop delay agrees with the resulting 116,666,667 ns. At 40 B the added five bytes give about 2.041 ms more airtime. The source receives reflections of a relay copy, so the app suppresses its own origin before duplicate-state updates. The temporary probe source, settings and debug run log are in `/tmp/inet-u8-probe.m0wSOx`, with the selected result in `probe-64.log`.
+
+## U8-C1 flooding
+
+The implementation reuses the existing IPv4 and UDP path under `UnderwaterForwarding` with unchanged acoustic MAC behavior. Both time and jitter use 1 ns ticks. A positive jitter bound must fit one call to the configured OMNeT++ RNG's bounded-integer method. A receiver holds at most one pending record per identity and expires it before same-tick forwarding or new admission. Forward history keeps identities in submission order. A forwarding duplicate cannot extend the retention interval. The sink keeps its own bounded history with immutable record data for conflict checking and refuses new identities at capacity.
+
+See the [protocol fixture and reviewer instructions](../../../../../tests/protocol/underwaterrouting/flooding.md).
+
+## U8-C2 depth-based forwarding
+
+The static relay depths are configured in metres and encoded as positive-down millimetres. Hold calculations promote decoded depths before subtraction, bound the absolute difference by the configured range, and round once to nanoseconds. The implementation follows Equation (4) and the Q1/Q2 workflow described in [Yan, Shi and Cui (2008), §3.3 and Figure 4](https://dl.ifip.org/db/conf/networking/networking2008/YanSC08.pdf). The profile uses strict positive progress, bounded FIFO forwarding history and the explicit hop budget. The maximum separation in the shared-medium timing fixture is 60 m, below its 150 m DBR reference range.
+
+The [DBR reviewer instructions](../../../../../tests/protocol/underwaterrouting/dbr.md) describe the two actual-radio timelines and controlled UDP admission cases. In the 250 ms control the later relay submits at 2.07 s and the medium observes its transmission with the same start time. The long incoming frame therefore has no opportunity to cancel that timer before transmission. The 50 ms control produces no transmission at the later relay.
+
+## Executed verification
+
+The native `opp_test` runner passed `Flooding.test` (six runs), `FloodingQueue.test` (five), `Dbr.test` (two) and `DbrAdmission.test` (eleven) in each of debug and release. Tests use an isolated build of the production `UnderwaterForwarder.cc` shared library, linked to the active checkout's matching `libINET` and loaded through the test command. Test generation, compilation and run artifacts are under `/tmp/inet-u8-impl.2lu5T2/test-debug` and `/tmp/inet-u8-impl.2lu5T2/test-release`. The 11 B source payload refusal log is under the debug `work/Flooding` directory. Feature-off compilation was outside this focused check.
+
+## U8-C4 overlay comparison and AODV probe
+
+The [overlay comparison](../../../../../showcases/underwaterrouting/README.md) runs matched sparse, dense and void topologies for flooding and DBR, with three 5 B records per run. It records submission and unique receipt timestamps, duplicate and history-eviction counts, and radio transmission-state intervals. The six summaries match across debug and release. Both runs excluded the AODV module and node NED packages. The release run loaded the isolated forwarder library. Raw output and byte-identical CSV summaries are under `/tmp/inet-u8-comparison.3oGUe9`. This was a package-discovery and runtime isolation check with the existing binaries.
+
+For AODV, a separate three-node probe uses the sparse overlay geometry and acoustic channel, offers the same `water` bytes at 1, 6 and 11 s, and binds AODV to `wlan0`. The probe disables IPv4 default, subnet and static route creation. It records both routing-table changes and acoustic transmissions. Source and sink are out of direct reach in the void control, which moves the relay away while retaining its configured interface. The probe's application supplies bytes through the standard UDP socket. The production AODV model is used as-is.
+
+The 102 m hop takes about 68 ms for propagation. Add at most 45.511 ms of control frame serialization here and up to 5 ms of configured RREQ jitter. The probe has no concurrent application transmissions or modeled processing delay during route discovery. The 200 ms conservative one-hop estimate allows for these contributions and margin in this fixture. The default 40 ms falls below propagation alone. This maps to the one-hop traversal estimate and dependent timers in [RFC 3561 §10](https://www.rfc-editor.org/rfc/rfc3561.html#section-10).
+
+| AODV configuration | One-hop estimate | First ring timeout | Network traversal | Path discovery | Received | Data frames | Control frames | Control frame bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| DefaultTimers | 0.04 s | 0.32 s | 2.8 s | 5.6 s | 3 | 6 | 12 | 1020 |
+| AcousticTimers | 0.2 s | 1.6 s | 14 s | 28 s | 3 | 6 | 8 | 680 |
+| Void | 0.2 s | 1.6 s | 14 s | 28 s | 0 | 0 | 4 | 348 |
+
+With the acoustic timer, the relay and sink receive the initial RREQ at 1.116461354 and 1.220522247 s. The corresponding RREP reaches the relay and source at 1.319374540 and 1.435460347 s. The source installs 10.1.0.2 as next hop to 10.1.0.3/32 at 1.435460347 s and releases its queued record. The shore sink receives it at 1.633932220 s. The default timer expires at 1.32 s before the reply, adding an RREQ and RREP transmission on each discovery. With 68 B data frames the tuned probe sends 1088 total acoustic frame bytes. The mean generation-to-receipt delay is 0.488218 s in that run. Static sparse overlay runs use 588 frame bytes each, with their own holding and jitter policies.
+
+The temporary AODV probe source, INI files, results and trace logs are under `/tmp/inet-u8-aodv.iZrT8r`. `AcousticTimers-#0.rt` records route installation. The debug and release probes each executed these three run-0 configurations. Observations apply to this static fixture and offered workload.

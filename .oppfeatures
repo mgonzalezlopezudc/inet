@@ -104,6 +104,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "UnderwaterForwarding"
+        name = "Underwater observation forwarding"
+        description = "Private one-hop IPv4 UDP broadcast overlay for acoustic observation forwarding."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking Ipv4 Udp"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.underwaterrouting inet.showcases.underwaterrouting"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticNetworkingEnergyExamples"
         name = "Underwater modem energy examples"
         description = "Electrical energy accounting for packet-oriented underwater radios."

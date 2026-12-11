@@ -1,0 +1,139 @@
+%description:
+Check the acoustic arrival timeline for two DBR relays on a shared medium.
+The early relay's short frame cancels the later relay. With the longer
+preamble the later relay submits before the early frame can finish arriving.
+
+%file: observer.cc
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class UnderwaterDbrObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    std::vector<simtime_t> submissions[3];
+    std::vector<simtime_t> starts[3];
+    simtime_t duration;
+
+    static void require(bool condition, const char *reason)
+    {
+        if (!condition)
+            throw cRuntimeError("%s", reason);
+    }
+
+    void initialize() override
+    {
+        duration = par("duration");
+        auto network = getParentModule();
+        network->getSubmodule("acousticMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
+        for (int i = 0; i < 3; i++)
+            network->getSubmodule("station", i)->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        if (signal == IRadioMedium::signalAddedSignal) {
+            auto transmission = check_and_cast<const ITransmission *>(object);
+            auto radio = check_and_cast<const cModule *>(transmission->getTransmitterRadio());
+            int index = radio->getParentModule()->getParentModule()->getIndex();
+            require(index >= 0 && index < 3, "Unexpected transmitter in the shared-medium fixture");
+            require(transmission->getDuration() == duration, "Unexpected actual frame duration");
+            starts[index].push_back(transmission->getStartTime());
+        }
+        else {
+            int index = check_and_cast<cModule *>(component)->getParentModule()->getIndex();
+            auto packet = check_and_cast<Packet *>(object);
+            auto bytes = packet->peekDataAsBytes()->getBytes();
+            require(bytes.size() == 35 && bytes[0] == 1 && bytes[1] == 1 && bytes[3] == (index == 0 ? 1 : 0),
+                    "Wrong DBR wire header");
+            submissions[index].push_back(simTime());
+        }
+    }
+
+    void finish() override
+    {
+        auto source = std::vector<simtime_t>{SimTime(1)};
+        auto early = std::vector<simtime_t>{SimTime(1640, SIMTIME_MS) + duration};
+        auto late = duration == SimTime(250, SIMTIME_MS) ? std::vector<simtime_t>{SimTime(2070, SIMTIME_MS)}
+            : std::vector<simtime_t>{};
+        require(submissions[0] == source && submissions[1] == early && submissions[2] == late,
+            "DBR timer submission mismatch");
+        require(starts[0] == source && starts[1] == early && starts[2] == late,
+            "DBR physical departure mismatch");
+        std::cout << "DBR radio timing passed duration=" << duration << " lateSubmissions=" << late.size() << std::endl;
+    }
+};
+
+Define_Module(UnderwaterDbrObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple UnderwaterDbrObserver
+{
+    parameters:
+        double duration @unit(s);
+        @class(::UnderwaterDbrObserver);
+}
+
+network DbrFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        station[3]: StandardHost;
+        observer: UnderwaterDbrObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = DbrFixture
+simtime-resolution = ns
+sim-time-limit = 4s
+*.observer.duration = ${duration=0.05s,0.25s}
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.station[*].numWlanInterfaces = 1
+*.station[*].numApps = 1
+*.station[*].mobility.typename = "StationaryMobility"
+*.station[*].mobility.initFromDisplayString = false
+*.station[*].mobility.initialX = 0m
+*.station[*].mobility.initialY = 0m
+*.station[0].mobility.initialZ = -120m
+*.station[1].mobility.initialZ = -60m
+*.station[2].mobility.initialZ = -90m
+*.station[*].app[0].typename = "UnderwaterDbr"
+*.station[*].app[0].originId = parentIndex() + 42
+*.station[0].app[0].depth = 120m
+*.station[1].app[0].depth = 60m
+*.station[2].app[0].depth = 90m
+*.station[0].app[0].recordCount = 1
+*.station[0].app[0].initialHopBudget = 1
+*.station[0].app[0].payload = "water"
+*.station[1..2].app[0].relay = true
+*.station[*].wlan[0].typename = "AcousticInterface"
+*.station[*].wlan[0].bitrate = 19600bps
+*.station[*].wlan[0].radio.transmitter.preambleDuration = ${preamble=0.01s,0.21s ! duration}
+*.station[*].wlan[0].radio.radioMediumModule = "acousticMedium"
+*.station[*].wlan[0].radio.sendRawBytes = true
+*.station[*].wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..1
+%contains: stdout
+DBR radio timing passed duration=0.05 lateSubmissions=0
+%contains: stdout
+DBR radio timing passed duration=0.25 lateSubmissions=1
+%contains: stdout
+Run statistics: total 2, successful 2

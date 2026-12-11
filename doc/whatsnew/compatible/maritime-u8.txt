@@ -1,0 +1,3 @@
+Add underwater flooding and depth-based forwarding
+
+Provide a bounded acoustic UDP overlay with flooding and depth-based forwarding. Exercise hop budgets, duplicate suppression, relay timing and restart on the real medium. Include matched comparisons and an acoustic AODV control.

@@ -1,0 +1,180 @@
+%description:
+Exercise one-hop IPv4 UDP broadcast and hop-budget inheritance on a four-node
+acoustic line. Check wire identity, previous-hop depth, service bytes and
+end-to-end receipt at each reachable depth. Also check expiration before relay.
+
+%file: observer.cc
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/common/InterfaceTag_m.h"
+#include "inet/networklayer/common/FragmentationTag_m.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+
+using namespace inet;
+
+class UnderwaterFloodingObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    int sent[4] = {};
+    int received[4] = {};
+    int budget = -1;
+    int payloadSize = -1;
+    bool expired = false;
+    bool diamond = false;
+    uint64_t rngDraws = 0;
+
+    static void require(bool condition, const char *reason)
+    {
+        if (!condition)
+            throw cRuntimeError("%s", reason);
+    }
+
+    void initialize() override
+    {
+        budget = par("budget");
+        payloadSize = par("payloadSize");
+        expired = par("expired");
+        diamond = par("diamond");
+        rngDraws = getRNG(0)->getNumbersDrawn();
+        for (int i = 0; i < 4; i++) {
+            auto app = getParentModule()->getSubmodule("station", i)->getSubmodule("app", 0);
+            app->subscribe(packetSentSignal, this);
+            app->subscribe(packetReceivedSignal, this);
+        }
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        auto app = check_and_cast<cModule *>(component);
+        int index = app->getParentModule()->getIndex();
+        auto packet = check_and_cast<Packet *>(object);
+        auto chunk = packet->peekDataAsBytes();
+        const auto& bytes = chunk->getBytes();
+        require(bytes.size() == static_cast<size_t>(30 + payloadSize), "Wrong overlay length");
+        require(bytes[0] == 1 && bytes[1] == 0 && bytes[2] == 0, "Wrong version, algorithm or budget field");
+        const std::vector<uint8_t> identity = {0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0};
+        const std::vector<uint8_t> timestamp = {0, 0, 0, 0, 0x3b, 0x9a, 0xca, 0};
+        require(std::equal(identity.begin(), identity.end(), bytes.begin() + 4), "Origin or sequence changed");
+        require(std::equal(timestamp.begin(), timestamp.end(), bytes.begin() + 16), "Creation tick changed");
+        require(bytes[28] == 0 && bytes[29] == payloadSize, "ADU length does not match");
+        for (int i = 0; i < payloadSize; i++)
+            require(bytes[30 + i] == 's', "ADU changed");
+        uint32_t previousDepth = (uint32_t(bytes[24]) << 24) | (uint32_t(bytes[25]) << 16) |
+            (uint32_t(bytes[26]) << 8) | uint32_t(bytes[27]);
+        if (signal == packetSentSignal) {
+            auto fragment = packet->findTag<FragmentationReq>();
+            require(fragment && fragment->getDontFragment() && packet->findTag<InterfaceReq>(), "Missing output constraints");
+            int relayCost = diamond && index > 0 ? 1 : index;
+            require(bytes[3] == budget - relayCost && previousDepth == (3u - index) * 100000u,
+                "Relay budget or depth mismatch");
+            sent[index]++;
+        }
+        else {
+            auto addr = packet->findTag<L3AddressInd>();
+            require(addr && addr->getDestAddress() == Ipv4Address::ALLONES_ADDRESS &&
+                packet->findTag<InterfaceInd>(), "Missing UDP receive tags");
+            if (diamond)
+                require(index < 3 ? (bytes[3] == 1 && previousDepth == 300000) :
+                    (bytes[3] == 0 && (previousDepth == 200000 || previousDepth == 100000)),
+                    "Diamond delivery does not identify the previous hop");
+            else
+                require(bytes[3] == budget - index + 1 && previousDepth == (4u - index) * 100000u,
+                    "Delivery does not identify the previous hop");
+            received[index]++;
+        }
+    }
+
+    void finish() override
+    {
+        require(sent[0] == 1 && received[0] == 0, "Source duplicated own broadcast");
+        for (int i = 1; i < 4; i++) {
+            require(sent[i] == (diamond ? i < 3 : !expired && i <= budget), "Wrong number of relay submissions");
+            require(received[i] == (diamond || (!expired && i <= budget + 1)), "Wrong number of unique deliveries");
+        }
+        require(rngDraws + (diamond ? 2 : 0) == getRNG(0)->getNumbersDrawn(), "Wrong number of jitter draws");
+        std::cout << "Flooding controls passed budget=" << budget << " payload=" << payloadSize
+                  << " expired=" << expired << " diamond=" << diamond << std::endl;
+    }
+};
+
+Define_Module(UnderwaterFloodingObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple UnderwaterFloodingObserver
+{
+    parameters:
+        int budget;
+        int payloadSize;
+        bool expired;
+        bool diamond;
+        @class(::UnderwaterFloodingObserver);
+}
+
+network FloodingFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        station[4]: StandardHost;
+        observer: UnderwaterFloodingObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FloodingFixture
+simtime-resolution = ns
+sim-time-limit = 4s
+num-rngs = 2
+seed-set = 0
+seed-1-mt = 1
+*.observer.budget = ${hopBudget=0,1,2,2,2,1}
+*.observer.payloadSize = ${payloadSize=5,5,5,10,5,5 ! hopBudget}
+*.observer.expired = ${expired=false,false,false,false,true,false ! hopBudget}
+*.observer.diamond = ${diamond=false,false,false,false,false,true ! hopBudget}
+*.observer.rng-0 = 1
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.station[*].numWlanInterfaces = 1
+*.station[*].numApps = 1
+*.station[*].mobility.typename = "StationaryMobility"
+*.station[*].mobility.initFromDisplayString = false
+*.station[0].mobility.initialX = ${diamond} ? -100m : 0m
+*.station[3].mobility.initialX = ${diamond} ? 100m : 0m
+*.station[*].mobility.initialX = 0m
+*.station[1].mobility.initialY = ${diamond} ? -30m : 0m
+*.station[2].mobility.initialY = ${diamond} ? 30m : 0m
+*.station[*].mobility.initialY = 0m
+*.station[*].mobility.initialZ = ${diamond} ? 0m : (parentIndex() - 3) * 100m
+*.station[*].app[0].typename = "UnderwaterFlooding"
+*.station[*].app[0].originId = parentIndex() + 42
+*.station[*].app[0].depth = (3 - parentIndex()) * 100m
+*.station[*].app[0].rng-0 = 1
+*.station[*].app[0].maxAge = ${maxAge=30s,30s,30s,30s,0.1s,30s ! hopBudget}
+*.station[*].app[0].jitterNs = ${diamond} ? 2147483647 : 0
+*.station[0].app[0].recordCount = 1
+*.station[0].app[0].initialHopBudget = ${hopBudget}
+*.station[0].app[0].payload = substring("ssssssssss", 0, ${payloadSize})
+*.station[1..2].app[0].relay = true
+*.station[1..3].app[0].sink = true
+*.station[*].wlan[0].typename = "AcousticInterface"
+*.station[*].wlan[0].bitrate = 19600bps
+*.station[*].wlan[0].mac.mtu = 68B
+*.station[*].wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.station[*].wlan[0].radio.radioMediumModule = "acousticMedium"
+*.station[*].wlan[0].radio.sendRawBytes = true
+*.station[*].wlan[0].radio.receiver.energyDetection = -62dBm
+*.acousticMedium.backgroundNoise.power = ${diamond} ? -65dBm : -64dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..5
+%contains: stdout
+Flooding controls passed budget=1 payload=5 expired=0 diamond=1
+%contains: stdout
+Run statistics: total 6, successful 6

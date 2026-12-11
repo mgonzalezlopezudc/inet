@@ -1,0 +1,200 @@
+%description:
+Check bounded forwarding state and deterministic jitter with actual acoustic
+UDP copies, including full pending state, same-tick expiry and shutdown.
+
+%file: injector.cc
+#include "inet/applications/base/ApplicationBase.h"
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/common/InterfaceTag_m.h"
+#include "inet/networklayer/common/FragmentationTag_m.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+
+class UnderwaterFloodingInjector : public ApplicationBase, public cListener
+{
+    using cListener::finish;
+    struct Offer {
+        int sendMs;
+        uint8_t sequence;
+        uint64_t generationNs;
+        uint8_t algorithm = 0;
+    };
+
+    UdpSocket socket;
+    cMessage *timer = new cMessage("inject");
+    int scenario = -1;
+    int interfaceId = -1;
+    size_t cursor = 0;
+    std::vector<Offer> offers;
+    std::vector<std::pair<simtime_t, int>> sent;
+
+    void handleStartOperation(LifecycleOperation *) override
+    {
+        scenario = par("scenario");
+        auto table = getModuleFromPar<IInterfaceTable>(par("interfaceTableModule"), this);
+        interfaceId = table->findInterfaceByName("wlan0")->getInterfaceId();
+        socket.setOutputGate(gate("socketOut"));
+        socket.bind(5555);
+        socket.setTimeToLive(1);
+        getParentModule()->getParentModule()->getSubmodule("relay")->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
+        switch (scenario) {
+            case 0:
+            case 3:
+                offers = {{930, 10, 0}, {3930, 12, 0}};
+                break;
+            case 1:
+                offers = {{730, 10, 0, 1}, {930, 10, 0}, {1130, 10, 0}, {1330, 11, 0}, {3930, 12, 0}};
+                break;
+            case 2:
+                offers = {{930, 10, 0}, {2430, 12, 2430000000}};
+                break;
+            case 4:
+                offers = {{930, 10, 0}, {1230, 11, 0}, {1530, 11, 0}, {1830, 10, 0}};
+                break;
+            default:
+                throw cRuntimeError("Invalid flooding queue scenario");
+        }
+        scheduleAt(SimTime(offers.front().sendMs, SIMTIME_MS), timer);
+    }
+
+    void handleStopOperation(LifecycleOperation *) override { cancelEvent(timer); socket.close(); }
+    void handleCrashOperation(LifecycleOperation *) override { cancelEvent(timer); }
+
+    void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message != timer) {
+            socket.processMessage(message);
+            return;
+        }
+        auto offer = offers[cursor++];
+        std::vector<uint8_t> bytes = {
+            1, offer.algorithm, 0, 1, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, offer.sequence,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 'w', 'a', 't', 'e', 'r'
+        };
+        for (int i = 0; i < 8; i++)
+            bytes[16 + i] = static_cast<uint8_t>(offer.generationNs >> (56 - 8 * i));
+        auto packet = new Packet("flooding test input", makeShared<BytesChunk>(std::move(bytes)));
+        packet->addTag<InterfaceReq>()->setInterfaceId(interfaceId);
+        packet->addTag<FragmentationReq>()->setDontFragment(true);
+        socket.sendTo(packet, Ipv4Address::ALLONES_ADDRESS, 5555);
+        if (cursor < offers.size())
+            scheduleAt(SimTime(offers[cursor].sendMs, SIMTIME_MS), timer);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto bytes = check_and_cast<Packet *>(value)->peekDataAsBytes()->getBytes();
+        if (bytes.size() != 35 || bytes[1] != 0 || bytes[3] != 0 || bytes[7] != 42 || bytes[34] != 'r')
+            throw cRuntimeError("Relayed flooding record changed immutable fields or hop budget");
+        sent.emplace_back(simTime(), bytes[15]);
+    }
+
+    void finish() override
+    {
+        const auto firstDelay = SimTime::fromRaw(1791095845);
+        const auto secondDelay = SimTime::fromRaw(2135392491);
+        std::vector<std::pair<simtime_t, int>> expected;
+        if (scenario <= 1)
+            expected = {{1 + firstDelay, 10}, {4 + secondDelay, 12}};
+        else if (scenario == 2)
+            expected = {{SimTime(2500, SIMTIME_MS) + secondDelay, 12}};
+        else if (scenario == 3)
+            expected = {{4 + secondDelay, 12}};
+        else
+            expected = {{1, 10}, {SimTime(1300, SIMTIME_MS), 11}, {SimTime(1900, SIMTIME_MS), 10}};
+        if (sent != expected)
+            throw cRuntimeError("Unexpected flooding queue result in scenario %d", scenario);
+        auto relay = getParentModule()->getParentModule()->getSubmodule("relay")->getSubmodule("app", 0);
+        if (relay->getRNG(0)->getNumbersDrawn() != (scenario == 4 ? 0u : 2u))
+            throw cRuntimeError("Wrong number of flooding jitter draws");
+        std::cout << "Flooding queue passed scenario " << scenario << std::endl;
+    }
+
+  public:
+    ~UnderwaterFloodingInjector() override { cancelAndDelete(timer); }
+};
+
+Define_Module(UnderwaterFloodingInjector);
+
+%file: test.ned
+import inet.applications.contract.IApp;
+import inet.common.SimpleModule;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple UnderwaterFloodingInjector extends SimpleModule like IApp
+{
+    parameters:
+        int scenario;
+        string interfaceTableModule = default("^.interfaceTable");
+        @class(::UnderwaterFloodingInjector);
+        @lifecycleSupport;
+    gates:
+        input socketIn @labels(UdpCommand/up);
+        output socketOut @labels(UdpCommand/down);
+}
+
+network FloodingQueueFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
+        acousticMedium: AcousticRadioMedium;
+        injector: StandardHost;
+        relay: StandardHost;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FloodingQueueFixture
+simtime-resolution = ns
+sim-time-limit = 7s
+num-rngs = 2
+seed-1-mt = 1
+*.scenarioManager.script = ${shutdown=false,false,false,true,false ! scenario} ? xml("<scenario><at t='1.5s'><shutdown module='relay'/></at><at t='3.5s'><startup module='relay'/></at></scenario>") : xml("<scenario/>")
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.*.numWlanInterfaces = 1
+*.*.numApps = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.injector.mobility.initialZ = -120m
+*.relay.mobility.initialZ = -90m
+*.injector.app[0].typename = "UnderwaterFloodingInjector"
+*.injector.app[0].scenario = ${scenario=0..4}
+*.relay.app[0].typename = "UnderwaterFlooding"
+*.relay.app[0].originId = 43
+*.relay.app[0].depth = 90m
+*.relay.app[0].relay = true
+*.relay.app[0].rng-0 = 1
+*.relay.app[0].jitterNs = ${jitter=2147483647,2147483647,2147483647,2147483647,0 ! scenario}
+*.relay.app[0].maxAge = ${age=30s,30s,2.5s,30s,30s ! scenario}
+*.relay.app[0].pendingCapacity = 1
+*.relay.app[0].historyCapacity = 1
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.initialRadioMode = "receiver"
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..4
+%contains: stdout
+Flooding queue passed scenario 4
+%contains: stdout
+Run statistics: total 5, successful 5
