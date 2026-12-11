@@ -59,10 +59,46 @@ void BonnMotionMobility::initialize(int stage)
 void BonnMotionMobility::setInitialPosition()
 {
     const BonnMotionFile::Line& vec = *lines;
-    if (lines->size() >= 3) {
+    if (lines->size() >= (is3D ? 4 : 3)) {
         lastPosition.x = vec[1];
         lastPosition.y = vec[2];
+        lastPosition.z = is3D ? vec[3] : 0;
     }
+}
+
+void BonnMotionMobility::initializePosition()
+{
+    setInitialPosition();
+    checkPosition();
+    setTargetPosition();
+    initialUpdatePending = !is3D && nextChange == simTime();
+    if (nextChange == simTime()) {
+        lastPosition = targetPosition;
+        setTargetPosition();
+    }
+    if (stationary)
+        lastVelocity = Coord::ZERO;
+    else
+        lastVelocity = (targetPosition - lastPosition) / (nextChange - simTime()).dbl();
+    lastUpdate = simTime();
+    emitMobilityStateChangedSignal();
+    // Keep the 2D startup notification with the first segment already initialized.
+    if (initialUpdatePending)
+        scheduleAt(simTime(), moveTimer);
+    else
+        scheduleUpdate();
+}
+
+void BonnMotionMobility::handleSelfMessage(cMessage *message)
+{
+    if (initialUpdatePending) {
+        initialUpdatePending = false;
+        orient();
+        emitMobilityStateChangedSignal();
+        scheduleUpdate();
+    }
+    else
+        LineSegmentsMobilityBase::handleSelfMessage(message);
 }
 
 void BonnMotionMobility::setTargetPosition()
@@ -83,7 +119,19 @@ void BonnMotionMobility::setTargetPosition()
 
 void BonnMotionMobility::move()
 {
-    LineSegmentsMobilityBase::move();
+    simtime_t now = simTime();
+    if (now == nextChange) {
+        lastPosition = targetPosition;
+        setTargetPosition();
+        if (stationary)
+            lastVelocity = Coord::ZERO;
+        else
+            lastVelocity = (targetPosition - lastPosition) / (nextChange - now).dbl();
+    }
+    else if (now > lastUpdate) {
+        ASSERT(nextChange == -1 || now < nextChange);
+        lastPosition += lastVelocity * (now - lastUpdate).dbl();
+    }
     raiseErrorIfOutside();
 }
 

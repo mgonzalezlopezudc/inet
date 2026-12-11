@@ -1,0 +1,80 @@
+%description:
+Verify final-knot handling at 9 seconds with attosecond resolution. The
+terminal sentinel must not participate in SimTime subtraction.
+
+%file: probe.cc
+#include "inet/mobility/single/BonnMotionMobility.h"
+#include "inet/common/InitStages.h"
+
+using namespace inet;
+
+class FinalPlayback : public BonnMotionMobility {};
+Define_Module(FinalPlayback);
+
+class FinalChecks : public cSimpleModule
+{
+    FinalPlayback *mobility = nullptr;
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LAST) {
+            mobility = check_and_cast<FinalPlayback *>(getParentModule()->getSubmodule("mobility"));
+            auto event = new cMessage("sample final point");
+            event->setSchedulingPriority(1);
+            scheduleAt(SimTime::fromRaw(9000000000000000001LL), event);
+        }
+    }
+    void handleMessage(cMessage *event) override
+    {
+        ASSERT(mobility->getCurrentPosition() == Coord(0, 0, -20));
+        ASSERT(mobility->getCurrentVelocity() == Coord::ZERO);
+        delete event;
+        EV << "BonnMotion attosecond final hold verified\n";
+    }
+};
+Define_Module(FinalChecks);
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+simple FinalPlayback extends BonnMotionMobility
+{
+    parameters:
+        @class(::FinalPlayback);
+}
+simple FinalChecks
+{
+    parameters:
+        @class(::FinalChecks);
+}
+network BonnMotionFinalAttosecondFixture
+{
+    submodules:
+        mobility: FinalPlayback;
+        checks: FinalChecks;
+}
+
+%file: track.trace
+0 0 0 0 8.5 0 0 -10 9 0 0 -20
+
+%inifile: omnetpp.ini
+[General]
+network = BonnMotionFinalAttosecondFixture
+simtime-resolution = as
+sim-time-limit = 9.1s
+cmdenv-express-mode = false
+*.mobility.is3D = true
+*.mobility.traceFile = "track.trace"
+*.mobility.nodeId = 0
+*.mobility.subjectModule = ""
+*.mobility.updateInterval = 0s
+*.mobility.updateDisplayString = false
+*.mobility.constraintAreaMinX = -100m
+*.mobility.constraintAreaMaxX = 100m
+*.mobility.constraintAreaMinY = -100m
+*.mobility.constraintAreaMaxY = 100m
+*.mobility.constraintAreaMinZ = -100m
+*.mobility.constraintAreaMaxZ = 100m
+
+%contains: stdout
+BonnMotion attosecond final hold verified

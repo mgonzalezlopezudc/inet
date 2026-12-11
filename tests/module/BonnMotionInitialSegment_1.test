@@ -1,0 +1,176 @@
+%description:
+Verify full 3D initialization and delayed hold, right-continuous velocity,
+vertical and horizontal segments, terminal hold, a single waypoint and 2D
+compatibility through the production BonnMotion implementation.
+
+%file: probe.cc
+#include "inet/mobility/single/BonnMotionMobility.h"
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+
+using namespace inet;
+
+class InstrumentedPlayback : public BonnMotionMobility
+{
+  protected:
+    void initializePosition() override
+    {
+        BonnMotionMobility::initializePosition();
+        ASSERT(std::isfinite(lastPosition.z));
+        ASSERT(std::isfinite(lastVelocity.x));
+        ASSERT(std::isfinite(lastVelocity.y));
+        ASSERT(std::isfinite(lastVelocity.z));
+        if (par("is3D").boolValue()) {
+            ASSERT(lastPosition == Coord(0, 0, -10));
+            ASSERT(lastVelocity == Coord::ZERO);
+        }
+        else {
+            ASSERT(lastPosition == Coord(2, 3, 0));
+            ASSERT(lastVelocity == Coord(5, 0, 0));
+        }
+    }
+};
+
+class PlaybackChecks : public cSimpleModule, public cListener
+{
+    InstrumentedPlayback *mobility = nullptr;
+    std::vector<simtime_t> times;
+    std::vector<Coord> positions;
+    std::vector<Coord> velocities;
+    size_t index = 0;
+    int initialSignals = 0;
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            mobility = check_and_cast<InstrumentedPlayback *>(getParentModule()->getSubmodule("mobility"));
+            mobility->subscribe(IMobility::mobilityStateChangedSignal, this);
+        }
+        if (stage != INITSTAGE_LAST)
+            return;
+        int scenario = par("scenario");
+        if (scenario == 0 || scenario == 3) {
+            times = {SIMTIME_ZERO, SimTime(5) - SimTime(1, SIMTIME_NS),
+                     SimTime(5), SimTime(10), SimTime(15) - SimTime(1, SIMTIME_NS),
+                     SimTime(15), SimTime(15) + SimTime(1, SIMTIME_NS),
+                     SimTime(20), SimTime(25), SimTime(26)};
+            positions = {Coord(0,0,-10), Coord(0,0,-10), Coord(0,0,-10), Coord(0,0,-20),
+                         Coord(0,0,-29.999999998), Coord(0,0,-30), Coord(0.00000001,0,-30),
+                         Coord(50,0,-30), Coord(100,0,-30), Coord(100,0,-30)};
+            velocities = {Coord::ZERO, Coord::ZERO, Coord(0,0,-2), Coord(0,0,-2),
+                          Coord(0,0,-2), Coord(10,0,0), Coord(10,0,0),
+                          Coord(10,0,0), Coord::ZERO, Coord::ZERO};
+        }
+        else if (scenario == 1) {
+            times = {SIMTIME_ZERO, SimTime(1), SimTime(2), SimTime(3)};
+            positions = {Coord(2,3,0), Coord(7,3,0), Coord(12,3,0), Coord(12,3,0)};
+            velocities = {Coord(5,0,0), Coord(5,0,0), Coord::ZERO, Coord::ZERO};
+        }
+        else {
+            times = {SIMTIME_ZERO, SimTime(1)};
+            positions = {Coord(0,0,-10), Coord(0,0,-10)};
+            velocities = {Coord::ZERO, Coord::ZERO};
+        }
+        auto event = new cMessage("sample");
+        event->setSchedulingPriority(1);
+        scheduleAt(times[0], event);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *, cObject *) override
+    {
+        if (simTime() != SIMTIME_ZERO)
+            return;
+        initialSignals++;
+        auto position = mobility->getCurrentPosition();
+        auto velocity = mobility->getCurrentVelocity();
+        if (mobility->par("is3D").boolValue()) {
+            ASSERT(position == Coord(0, 0, -10));
+            ASSERT(velocity == Coord::ZERO);
+        }
+        else {
+            ASSERT(position == Coord(2, 3, 0));
+            ASSERT(velocity == Coord(5, 0, 0));
+        }
+    }
+    void handleMessage(cMessage *event) override
+    {
+        auto position = mobility->getCurrentPosition();
+        auto velocity = mobility->getCurrentVelocity();
+        ASSERT(position.distance(positions[index]) < 1e-8);
+        ASSERT(velocity.distance(velocities[index]) < 1e-8);
+        if (++index < times.size())
+            scheduleAt(times[index], event);
+        else
+            delete event;
+    }
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(index == times.size());
+        ASSERT(initialSignals == (par("scenario").intValue() == 1 ? 2 : 1));
+        EV << "BonnMotion initial and final segments verified\n";
+    }
+  public:
+    ~PlaybackChecks() { unsubscribeAll(); }
+};
+
+Define_Module(InstrumentedPlayback);
+Define_Module(PlaybackChecks);
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+simple InstrumentedPlayback extends BonnMotionMobility
+{
+    parameters:
+        @class(::InstrumentedPlayback);
+}
+simple PlaybackChecks
+{
+    parameters:
+        int scenario;
+        @class(::PlaybackChecks);
+}
+network BonnMotionInitialSegmentFixture
+{
+    submodules:
+        mobility: InstrumentedPlayback;
+        checks: PlaybackChecks;
+}
+
+%file: delayed.trace
+0 0 0 -10 5 0 0 -10 15 0 0 -30 25 100 0 -30
+
+%file: two-dimensional.trace
+0 2 3 2 12 3
+
+%file: one-point.trace
+0 0 0 -10
+
+%file: delayed-first.trace
+5 0 0 -10 15 0 0 -30 25 100 0 -30
+
+%inifile: omnetpp.ini
+[General]
+network = BonnMotionInitialSegmentFixture
+simtime-resolution = ns
+sim-time-limit = 27s
+cmdenv-express-mode = false
+*.checks.scenario = ${scenario=0,1,2,3}
+*.mobility.is3D = ${is3D=true,false,true,true ! scenario}
+*.mobility.traceFile = ${trace="delayed.trace","two-dimensional.trace","one-point.trace","delayed-first.trace" ! scenario}
+*.mobility.nodeId = 0
+*.mobility.subjectModule = ""
+*.mobility.updateInterval = 0s
+*.mobility.updateDisplayString = false
+*.mobility.constraintAreaMinX = -200m
+*.mobility.constraintAreaMaxX = 200m
+*.mobility.constraintAreaMinY = -200m
+*.mobility.constraintAreaMaxY = 200m
+*.mobility.constraintAreaMinZ = -200m
+*.mobility.constraintAreaMaxZ = 200m
+
+%extraargs: -r 0..3
+%contains: stdout
+Run statistics: total 4, successful 4
+%contains: stdout
+BonnMotion initial and final segments verified

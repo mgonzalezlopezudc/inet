@@ -25,6 +25,7 @@ class INET_API BonnMotionMobility : public LineSegmentsMobilityBase
 
     // state
     bool is3D = false;
+    bool initialUpdatePending = false;
     const BonnMotionFile::Line *lines = nullptr;
     int currentLine = -1;
     double maxSpeed = 0; // the possible maximum speed at any future time
@@ -37,6 +38,11 @@ class INET_API BonnMotionMobility : public LineSegmentsMobilityBase
 
     /** @brief Initializes the position according to the mobility model. */
     virtual void setInitialPosition() override;
+
+    /** @brief Starts the first nonzero-duration segment or a stationary hold. */
+    virtual void initializePosition() override;
+
+    virtual void handleSelfMessage(cMessage *message) override;
 
     /** @brief Overridden from LineSegmentsMobilityBase. */
     virtual void setTargetPosition() override;
