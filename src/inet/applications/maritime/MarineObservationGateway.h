@@ -42,6 +42,8 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     int64_t queueCapacity = 0;
     int64_t queueByteCapacity = 0;
     int maxPayloadBytes = 0;
+    int egressIpv4Mtu = 0;
+    int64_t admissionRefused = 0;
     simtime_t serviceInterval;
     simtime_t maxRecordAge;
     std::optional<simtime_t> nextEligible = SIMTIME_ZERO;
@@ -67,9 +69,16 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     void recordEvent(Event event, int64_t count = 1);
     void expireDueRecords();
     void stopAdmission();
-    std::optional<simtime_t> getNextServiceTime() const;
+    bool fitsUdpEgress(int bytes) const;
+    virtual bool fitsAnyEgress(int bytes) const;
+    virtual std::optional<simtime_t> getNextServiceTime() const;
     void rescheduleService();
-    void submitHead();
+    virtual void submitHead();
+    QueuedRecord takeHeadForSubmission();
+    void emitQueueLength();
+    void emitQueueWait(const QueuedRecord& record);
+    virtual bool canFinishStop() const;
+    virtual int64_t getAdditionalAccountedRecords() const { return 0; }
 
   public:
     virtual ~MarineObservationGateway();

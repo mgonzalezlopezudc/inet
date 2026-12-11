@@ -1,0 +1,3 @@
+Add observation workloads and multi-bearer delivery
+
+Provide numeric observation workloads, batching and read-only freshness analysis. Add UDP, terrestrial VDE and DTN gateway selection, plus an optical source policy. Verify admission and delivery separately, including queue expiry, stale completions and deadline-preserving bundle handoff.

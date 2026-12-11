@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include "inet/applications/maritimevde/MarineMultiBearerGateway.h"
+
+#include "inet/applications/maritimevde/MarineVdeTerProfile.h"
+#include "inet/common/Simsignals.h"
+
+namespace inet {
+
+using namespace vdes::ter;
+
+Define_Module(MarineMultiBearerGateway);
+
+static const simsignal_t vdeSubmittedSignal = cComponent::registerSignal("vdeSubmitted");
+static const simsignal_t vdeCompletedSuccessSignal = cComponent::registerSignal("vdeCompletedSuccess");
+static const simsignal_t vdeCompletedFailureSignal = cComponent::registerSignal("vdeCompletedFailure");
+static const simsignal_t vdeCompletionResultSignal = cComponent::registerSignal("vdeCompletionResult");
+static const simsignal_t vdeStaleIndicationSignal = cComponent::registerSignal("vdeStaleIndication");
+
+void MarineMultiBearerGateway::initialize(int stage)
+{
+    MarineObservationGateway::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        if (egressIpv4Mtu == 0)
+            throw cRuntimeError("A multi-bearer observation gateway requires an explicit egressIpv4Mtu");
+        shoreStationId = maritimevde::readStationId(par("shoreStationId"));
+        preferVde = par("preferVde");
+        vdeAvailability = marineobservation::readAvailability(par("vdeAvailability"));
+    }
+}
+
+bool MarineMultiBearerGateway::fitsAnyEgress(int bytes) const
+{
+    return fitsUdpEgress(bytes) || bytes <= maritimevde::MAX_TER_RECORD_BYTES;
+}
+
+std::optional<simtime_t> MarineMultiBearerGateway::getNextUdpTime(int bytes) const
+{
+    if (!fitsUdpEgress(bytes) || !outputSocket.isOpen() || !gate("socketOut")->isPathOK())
+        return std::nullopt;
+    return MarineObservationGateway::getNextServiceTime();
+}
+
+std::optional<simtime_t> MarineMultiBearerGateway::getNextTerTime(int bytes) const
+{
+    if (bytes > maritimevde::MAX_TER_RECORD_BYTES || terState != TerState::BOUND ||
+        outstanding || !gate("vdeSocketOut")->isPathOK())
+        return std::nullopt;
+    return marineobservation::getNextServiceTime(nextEligible, simTime(), vdeAvailability);
+}
+
+std::optional<simtime_t> MarineMultiBearerGateway::getNextServiceTime() const
+{
+    auto bytes = queue.front().data->getChunkLength().get<B>();
+    auto udp = getNextUdpTime(bytes);
+    auto ter = getNextTerTime(bytes);
+    return !udp ? ter : !ter ? udp : std::min(*udp, *ter);
+}
+
+void MarineMultiBearerGateway::submitHead()
+{
+    auto bytes = queue.front().data->getChunkLength().get<B>();
+    bool udpReady = getNextUdpTime(bytes) == simTime();
+    bool vdeReady = getNextTerTime(bytes) == simTime();
+    ASSERT(udpReady || vdeReady);
+    if (udpReady && (!vdeReady || !preferVde)) {
+        MarineObservationGateway::submitHead();
+        return;
+    }
+    auto record = takeHeadForSubmission();
+    auto data = staticPtrCast<const BytesChunk>(record.data);
+    outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
+                                            record.deadline.value_or(SIMTIME_ZERO));
+    vdeSubmitted++;
+    emit(vdeSubmittedSignal, 1L);
+    if (hasListeners(packetSentSignal)) {
+        Packet observation("observation", record.data);
+        emit(packetSentSignal, &observation);
+    }
+    emitQueueWait(record);
+    emitQueueLength();
+}
+
+bool MarineMultiBearerGateway::canFinishStop() const
+{
+    return MarineObservationGateway::canFinishStop() && terState == TerState::CLOSED;
+}
+
+void MarineMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
+{
+    if (restartBlocked)
+        throw cRuntimeError("TER service recovery after an abrupt gateway stop is outside this selector profile");
+    if (!gate("vdeSocketIn")->isPathOK() || !gate("vdeSocketOut")->isPathOK())
+        throw cRuntimeError("Connect the gateway's dedicated TER command and indication gates");
+    MarineObservationGateway::handleStartOperation(operation);
+    terSocket = std::make_unique<VdeSocket>();
+    terSocket->setCallback(this);
+    terSocket->setOutputGate(gate("vdeSocketOut"));
+    terState = TerState::BINDING;
+    terSocket->bind();
+}
+
+void MarineMultiBearerGateway::closeTerWhenBound()
+{
+    if (terState == TerState::BOUND) {
+        terState = TerState::CLOSING;
+        terSocket->close();
+    }
+}
+
+void MarineMultiBearerGateway::handleStopOperation(LifecycleOperation *operation)
+{
+    MarineObservationGateway::handleStopOperation(operation);
+    closeTerWhenBound();
+}
+
+void MarineMultiBearerGateway::handleCrashOperation(LifecycleOperation *operation)
+{
+    MarineObservationGateway::handleCrashOperation(operation);
+    if (outstanding) {
+        outstanding.reset();
+        vdeAborted++;
+        recordEvent(DISCARDED_ON_STOP);
+    }
+    restartBlocked = true;
+    if (terSocket)
+        terSocket->destroy();
+    terState = TerState::CLOSED;
+}
+
+void MarineMultiBearerGateway::countStaleIndication()
+{
+    vdeStaleIndication++;
+    emit(vdeStaleIndicationSignal, 1L);
+}
+
+void MarineMultiBearerGateway::handleMessageWhenUp(cMessage *message)
+{
+    if (!message->arrivedOn("vdeSocketIn"))
+        MarineObservationGateway::handleMessageWhenUp(message);
+    else if (terState == TerState::CLOSED || !terSocket->belongsToSocket(message)) {
+        countStaleIndication();
+        delete message;
+    }
+    else
+        terSocket->processMessage(message);
+}
+
+void MarineMultiBearerGateway::handleMessageWhenDown(cMessage *message)
+{
+    if (message->arrivedOn("vdeSocketIn")) {
+        countStaleIndication();
+        delete message;
+    }
+    else
+        MarineObservationGateway::handleMessageWhenDown(message);
+}
+
+void MarineMultiBearerGateway::socketBound(VdeServiceResult result)
+{
+    if (result != VDE_SUCCESS)
+        throw cRuntimeError("Selector TER bind failed with result %d", result);
+    terState = TerState::BOUND;
+    if (operationalState == State::STOPPING_OPERATION)
+        closeTerWhenBound();
+    else
+        rescheduleService();
+}
+
+void MarineMultiBearerGateway::socketClosed()
+{
+    ASSERT(!outstanding);
+    terState = TerState::CLOSED;
+    if (operationalState == State::STOPPING_OPERATION && canFinishStop())
+        finishActiveOperation();
+}
+
+void MarineMultiBearerGateway::sendCompleted(uint64_t requestId, VdeServiceResult result)
+{
+    if (outstanding != requestId) {
+        countStaleIndication();
+        return;
+    }
+    outstanding.reset();
+    if (result == VDE_SUCCESS) {
+        vdeCompletedSuccess++;
+        emit(vdeCompletedSuccessSignal, 1L);
+    }
+    else {
+        vdeCompletedFailure++;
+        emit(vdeCompletedFailureSignal, 1L);
+    }
+    emit(vdeCompletionResultSignal, static_cast<intval_t>(result));
+    rescheduleService();
+}
+
+int64_t MarineMultiBearerGateway::getTerAccountedRecords() const
+{
+    return static_cast<int64_t>(outstanding.has_value()) + vdeCompletedSuccess + vdeCompletedFailure;
+}
+
+int64_t MarineMultiBearerGateway::getAdditionalAccountedRecords() const
+{
+    return getTerAccountedRecords();
+}
+
+void MarineMultiBearerGateway::finish()
+{
+    MarineObservationGateway::finish();
+    recordScalar("vdeSubmitted", vdeSubmitted);
+    recordScalar("vdeCompletedSuccess", vdeCompletedSuccess);
+    recordScalar("vdeCompletedFailure", vdeCompletedFailure);
+    recordScalar("vdeOutstanding", outstanding.has_value() ? 1 : 0);
+    recordScalar("vdeAborted", vdeAborted);
+    recordScalar("vdeStaleIndication", vdeStaleIndication);
+    ASSERT(vdeSubmitted == getTerAccountedRecords() + vdeAborted);
+}
+
+} // namespace inet

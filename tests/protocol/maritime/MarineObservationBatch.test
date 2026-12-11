@@ -1,0 +1,134 @@
+%description:
+Exercise count, time and byte limits through the production batch sender,
+Ethernet/IPv4/UDP and final sink. Check item and record accounting separately.
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationRecorder;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+
+network MarineObservationBatchFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        shore: StandardHost;
+        recorder: MarineObservationRecorder;
+        scenarioManager: ScenarioManager;
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%file: batch-samples.csv
+timeNs,valueC
+1000000000,10
+2000000000,10.4
+3000000000,11
+4000000000,11
+5000000000,10.5
+6000000000,12
+%file: batch-four.csv
+timeNs,valueC
+1000000000,10
+2000000000,10.4
+3000000000,11
+4000000000,11
+%file: batch-two.csv
+timeNs,valueC
+1000000000,10
+2000000000,11
+%file: batch-single.csv
+timeNs,valueC
+1000000000,10
+%file: no-lifecycle.xml
+<scenario/>
+
+%file: crash-before.xml
+<scenario><crash t="1.0000000005s" module="sensor"/><startup t="2s" module="sensor"/></scenario>
+
+%file: crash-equal.xml
+<scenario><crash t="1.000000001s" module="sensor"/><startup t="2s" module="sensor"/></scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineObservationBatchFixture
+sim-time-limit = 15s
+simtime-resolution = ps
+output-scalar-file = "${case}.sca"
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.sensor.numApps = 1
+*.sensor.app[0].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].sampleTrace = ${trace="batch-samples.csv","batch-four.csv","batch-two.csv","batch-single.csv","batch-single.csv","batch-single.csv" ! case}
+*.sensor.app[0].recordCount = ${cap=6,1,1,6,6,6 ! case}
+*.sensor.app[0].maxPayloadBytes = 194B
+*.sensor.app[0].maxBatchItems = ${count=6,2,2,6,6,6 ! case}
+*.sensor.app[0].maxBatchWait = ${wait="8s","8s","1s","1ns","1ns","1ns" ! case}
+*.sensor.app[0].reportEverySample = true
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].maxPayloadBytes = 194B
+*.shore.app[0].maxBatchItems = 6
+*.shore.app[0].localPort = 3000
+*.recorder.sourceModules = "^.sensor.app[0]"
+*.recorder.sinkModule = "^.shore.app[0]"
+*.recorder.outputFile = "${case=bytes,count,timer,nanoseconds,crash-before,crash-equal}.csv"
+*.scenarioManager.script = xmldoc(${lifecycle="no-lifecycle.xml","no-lifecycle.xml","no-lifecycle.xml","no-lifecycle.xml","crash-before.xml","crash-equal.xml" ! case})
+
+%extraargs: -r 0..5
+%contains: bytes.sca
+scalar MarineObservationBatchFixture.sensor.app[0] generated 2
+scalar MarineObservationBatchFixture.sensor.app[0] sampled 6
+
+%contains: bytes.sca
+scalar MarineObservationBatchFixture.shore.app[0] uniquePayloadBytes 222
+scalar MarineObservationBatchFixture.shore.app[0] uniqueBatchItems 6
+scalar MarineObservationBatchFixture.shore.app[0] duplicateBatchItems 0
+scalar MarineObservationBatchFixture.shore.app[0] rejectedBatches 0
+
+%contains: count.sca
+scalar MarineObservationBatchFixture.sensor.app[0] generated 1
+scalar MarineObservationBatchFixture.sensor.app[0] sampled 4
+scalar MarineObservationBatchFixture.sensor.app[0] missedSamples 0
+scalar MarineObservationBatchFixture.sensor.app[0] suppressed 0
+scalar MarineObservationBatchFixture.sensor.app[0] suppressedByCap 2
+scalar MarineObservationBatchFixture.sensor.app[0] discardedBatchItems 0
+scalar MarineObservationBatchFixture.sensor.app[0] pendingBatchItems 0
+
+%contains: timer.sca
+scalar MarineObservationBatchFixture.sensor.app[0] generated 1
+scalar MarineObservationBatchFixture.sensor.app[0] sampled 2
+scalar MarineObservationBatchFixture.sensor.app[0] missedSamples 0
+scalar MarineObservationBatchFixture.sensor.app[0] suppressed 0
+scalar MarineObservationBatchFixture.sensor.app[0] suppressedByCap 1
+scalar MarineObservationBatchFixture.sensor.app[0] discardedBatchItems 0
+scalar MarineObservationBatchFixture.sensor.app[0] pendingBatchItems 0
+
+%contains: timer.sca
+scalar MarineObservationBatchFixture.shore.app[0] uniqueBatchItems 1
+
+%contains: nanoseconds.csv
+sent,42,1.000000001,010000002a0000000000000000000000003b9aca0100270100010000000000000000000000003b9aca000012010100000000000000004024000000000000,
+
+%contains: crash-before.sca
+scalar MarineObservationBatchFixture.sensor.app[0] generated 0
+
+%contains: crash-before.sca
+scalar MarineObservationBatchFixture.sensor.app[0] discardedBatchItems 1
+scalar MarineObservationBatchFixture.sensor.app[0] pendingBatchItems 0
+
+%contains: crash-equal.sca
+scalar MarineObservationBatchFixture.sensor.app[0] generated 0
+
+%contains: crash-equal.sca
+scalar MarineObservationBatchFixture.sensor.app[0] discardedBatchItems 1
+scalar MarineObservationBatchFixture.sensor.app[0] pendingBatchItems 0

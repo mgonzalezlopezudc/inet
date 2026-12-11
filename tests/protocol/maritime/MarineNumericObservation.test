@@ -1,0 +1,210 @@
+%description:
+Run the production observation source and numeric sink through Ethernet and
+IPv4/UDP. Verify threshold, maximum silence, every-sample reporting and
+generation caps. Inject malformed records with the same identity as a later
+valid record. The valid record must be admitted as the first receipt.
+
+%file: malformed.cc
+#include <algorithm>
+
+#include "inet/common/InitStages.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+
+class ObservationNegativeControl : public cSimpleModule
+{
+    UdpSocket socket;
+    cMessage *timer = nullptr;
+
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_APPLICATION_LAYER) {
+            socket.setOutputGate(gate("socketOut"));
+            socket.bind(Ipv4Address("10.1.0.1"), 1001);
+            timer = new cMessage("negative control");
+            scheduleAt(7, timer);
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message != timer) {
+            socket.processMessage(message);
+            return;
+        }
+        std::vector<uint8_t> good = {
+            1, 0, 0, 0, 43, // v1 and source ID
+            0, 0, 0, 0, 0, 0, 0, 0, // record sequence
+            0, 0, 0, 0, 0x3b, 0x9a, 0xca, 0, // creation at 1 s
+            0, 18, // payload length
+            1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0x40, 0x24, 0, 0, 0, 0, 0, 0
+        };
+        auto wrongVersion = good;
+        wrongVersion[23] = 2;
+        auto wrongUnit = good;
+        wrongUnit[24] = 2;
+        auto wrongLength = good;
+        wrongLength[22] = 17;
+        wrongLength.pop_back();
+        auto negativeZero = good;
+        std::fill(negativeZero.begin() + 33, negativeZero.end(), 0);
+        negativeZero[33] = 0x80;
+        for (auto bytes : {wrongVersion, wrongUnit, wrongLength, negativeZero, good}) {
+            auto packet = new Packet("observation validation control", makeShared<BytesChunk>(bytes));
+            socket.sendTo(packet, Ipv4Address("10.1.0.2"), 3000);
+        }
+    }
+
+  public:
+    virtual ~ObservationNegativeControl() override { cancelAndDelete(timer); }
+};
+
+Define_Module(ObservationNegativeControl);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.maritime.MarineObservationRecorder;
+import inet.common.SimpleModule;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+
+simple ObservationNegativeControl extends SimpleModule like IApp
+{
+    parameters:
+        @class(::ObservationNegativeControl);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+network MarineNumericObservationFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        shore: StandardHost;
+        recorder: MarineObservationRecorder;
+        scenarioManager: ScenarioManager;
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%file: samples.csv
+timeNs,valueC
+1000000000,10
+2000000000,10.4
+3000000000,11
+4000000000,11
+5000000000,10.5
+6000000000,12
+%file: zero-sample.csv
+timeNs,valueC
+1000000000,-0
+%file: no-lifecycle.xml
+<scenario/>
+
+%file: stop-start.xml
+<scenario>
+    <shutdown t="2.5s" module="sensor"/>
+    <startup t="4.5s" module="sensor"/>
+</scenario>
+
+%file: crash-start.xml
+<scenario>
+    <crash t="2.5s" module="sensor"/>
+    <startup t="4.5s" module="sensor"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineNumericObservationFixture
+sim-time-limit = 9s
+simtime-resolution = ns
+output-scalar-file = "${case}.sca"
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.sensor.numApps = 2
+*.sensor.app[0].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].sampleTrace = ${trace="samples.csv","samples.csv","samples.csv","samples.csv","samples.csv","samples.csv","zero-sample.csv" ! case}
+*.sensor.app[0].recordCount = ${cap=6,6,6,2,6,6,1 ! case}
+*.sensor.app[0].maxSilence = ${silence=-1s,2s,-1s,-1s,-1s,-1s,-1s ! case}
+*.sensor.app[0].reportEverySample = ${every=false,false,true,false,false,false,false ! case}
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 3000
+*.sensor.app[1].typename = "ObservationNegativeControl"
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].numericPayload = true
+*.shore.app[0].localPort = 3000
+*.recorder.sourceModules = "^.sensor.app[0]"
+*.recorder.sinkModule = "^.shore.app[0]"
+*.recorder.outputFile = "${case=threshold,silence,every,cap,stop,crash,zero}.csv"
+*.scenarioManager.script = xmldoc(${lifecycle="no-lifecycle.xml","no-lifecycle.xml","no-lifecycle.xml","no-lifecycle.xml","stop-start.xml","crash-start.xml","no-lifecycle.xml" ! case})
+
+%extraargs: -r 0..6
+%contains: threshold.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 3
+scalar MarineNumericObservationFixture.sensor.app[0] sampled 6
+scalar MarineNumericObservationFixture.sensor.app[0] missedSamples 0
+scalar MarineNumericObservationFixture.sensor.app[0] suppressed 3
+scalar MarineNumericObservationFixture.sensor.app[0] suppressedByCap 0
+
+%contains: silence.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 4
+
+%contains: every.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 6
+
+%contains: cap.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 2
+
+%contains: cap.sca
+scalar MarineNumericObservationFixture.sensor.app[0] suppressedByCap 3
+
+%contains: threshold.sca
+scalar MarineNumericObservationFixture.shore.app[0] received 4
+scalar MarineNumericObservationFixture.shore.app[0] unique 4
+scalar MarineNumericObservationFixture.shore.app[0] duplicates 0
+scalar MarineNumericObservationFixture.shore.app[0] conflicts 0
+scalar MarineNumericObservationFixture.shore.app[0] malformed 4
+
+%contains-regex: threshold.csv
+received,,[0-9.]+,010000002b0000000000000000000000003b9aca000012010100000000000000014024000000000000,
+
+%contains: threshold.csv
+sent,42,3,010000002a000000000000000100000000b2d05e000012010100000000000000024026000000000000,
+
+%contains: stop.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 2
+scalar MarineNumericObservationFixture.sensor.app[0] sampled 4
+scalar MarineNumericObservationFixture.sensor.app[0] missedSamples 2
+scalar MarineNumericObservationFixture.sensor.app[0] suppressed 2
+scalar MarineNumericObservationFixture.sensor.app[0] suppressedByCap 0
+
+%contains: crash.sca
+scalar MarineNumericObservationFixture.sensor.app[0] generated 2
+scalar MarineNumericObservationFixture.sensor.app[0] sampled 4
+scalar MarineNumericObservationFixture.sensor.app[0] missedSamples 2
+scalar MarineNumericObservationFixture.sensor.app[0] suppressed 2
+scalar MarineNumericObservationFixture.sensor.app[0] suppressedByCap 0
+
+%contains: stop.csv
+sent,42,6,010000002a00000000000000010000000165a0bc000012010100000000000000034028000000000000,
+
+%contains: crash.csv
+sent,42,6,010000002a00000000000000010000000165a0bc000012010100000000000000034028000000000000,
+
+%contains-regex: zero.csv
+received,,[0-9.]+,010000002a0000000000000000000000003b9aca000012010100000000000000000000000000000000,

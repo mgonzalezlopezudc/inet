@@ -221,6 +221,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeDtnSink"
+        name = "Delay-tolerant observation sink"
+        description = "Application-age validation and observation delivery from the research bundle agent."
+        initiallyEnabled = "true"
+        requires = "MaritimeObservationGateway BundleProtocolResearch"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.maritimedtn"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "MaritimeDtnGateway"
+        name = "Delay-tolerant observation gateway selector"
+        description = "Adds local research bundle admission to the UDP and TER observation selector."
+        initiallyEnabled = "true"
+        requires = "MaritimeDtnSink MaritimeVdeGateway"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.maritimedtnvde"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "DtnCollectionShowcase"
         name = "Disconnected bundle collection showcase"
         description = "Wired store-carry-forward collection example using the bundle research feature."

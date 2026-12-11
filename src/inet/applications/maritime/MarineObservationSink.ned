@@ -12,6 +12,11 @@ simple MarineObservationSink extends SimpleModule like IApp
         string localAddress = default("");
         int localPort;
         int maxPayloadBytes @unit(B) = default(1449B);
+        bool numericPayload = default(false); // Validate numeric readings on this configured application port.
+        int maxBatchItems = default(0); // A positive value selects the separate batch format on this port.
+        int maxOuterRecords = default(1024);
+        int maxBatchItemHistory = default(1024);
+        double maxItemAge @unit(s) = default(30s);
         double stopOperationTimeout @unit(s) = default(2s);
         @class(MarineObservationSink);
         @lifecycleSupport;
@@ -23,6 +28,7 @@ simple MarineObservationSink extends SimpleModule like IApp
         @signal[malformed](type=long);
         @signal[uniquePayloadBytes](type=long);
         @signal[observationDelay](type=simtime_t);
+        @signal[batchItemReceived](type=inet::Packet);
         @statistic[uniquePayloadBytes](source=uniquePayloadBytes; unit=B; record=sum,vector);
         @statistic[observationDelay](source=observationDelay; unit=s; record=histogram,vector; interpolationmode=none);
     gates:

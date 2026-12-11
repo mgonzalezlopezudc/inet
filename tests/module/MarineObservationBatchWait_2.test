@@ -1,0 +1,34 @@
+%description:
+Reject a 1.5 ns batch wait at a one-nanosecond simulation resolution before
+the source can round the duration to a representable wire timestamp.
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+
+network MarineObservationBatchWaitFixture
+{
+    submodules:
+        source: MarineObservationSource;
+    connections allowunconnected:
+}
+
+%file: single.csv
+timeNs,valueC
+1000000000,10
+%inifile: omnetpp.ini
+[General]
+network = MarineObservationBatchWaitFixture
+sim-time-limit = 2s
+simtime-resolution = ns
+*.source.sourceId = 42
+*.source.sampleTrace = "single.csv"
+*.source.maxBatchItems = 2
+*.source.maxBatchWait = "1.5ns"
+*.source.localAddress = "10.1.0.1"
+*.source.localPort = 1000
+*.source.destAddress = "10.1.0.2"
+*.source.destPort = 3000
+
+%exitcode: 1
+%contains: stderr
+maxBatchWait must be a decimal duration exactly representable at the simulation time resolution

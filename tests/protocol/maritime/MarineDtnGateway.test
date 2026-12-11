@@ -1,0 +1,358 @@
+%description:
+Exercise the asynchronous observation-to-BP admission through the real
+local gates, two disconnected UDP contacts and the final DTN observation
+sink. Verify exact BP lifetime, immutable relay bytes, duplicate delivery
+suppression, capacity rejection and pending admission accounting.
+
+%file: observer.cc
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class ObservationDtnMonitor : public cSimpleModule, public cListener
+{
+    cModule *gateway = nullptr;
+    cModule *firstCla = nullptr;
+    cModule *relayCla = nullptr;
+    cModule *lastCla = nullptr;
+    cModule *sink = nullptr;
+    cModule *wiredSink = nullptr;
+    int mode = 0;
+    std::vector<uint8_t> originalWire;
+    std::vector<simtime_t> handoffs;
+    std::vector<simtime_t> admitted;
+    std::vector<simtime_t> udpSent;
+    std::vector<simtime_t> first;
+    std::vector<simtime_t> second;
+    int claReceipts = 0;
+    int delivered = 0;
+    int wiredDelivered = 0;
+    const std::vector<uint8_t> observation = {
+        1, 0, 0, 0, 42,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0x3b, 0x9a, 0xca, 0,
+        0, 11,
+        't', 'e', 'm', 'p', 'e', 'r', 'a', 't', 'u', 'r', 'e'
+    };
+
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            auto network = getParentModule();
+            gateway = network->getSubmodule("gateway")->getSubmodule("app", 0);
+            firstCla = network->getSubmodule("gateway")->getSubmodule("app", 1);
+            relayCla = network->getSubmodule("relay")->getSubmodule("app", 0);
+            lastCla = network->getSubmodule("shore")->getSubmodule("app", 0);
+            sink = network->getSubmodule("shore")->getSubmodule("app", 1);
+            wiredSink = network->getSubmodule("wiredShore")->getSubmodule("app", 0);
+            mode = par("mode").intValue();
+            gateway->subscribe(registerSignal("dtnHandoff"), this);
+            gateway->subscribe(registerSignal("dtnAdmitted"), this);
+            gateway->subscribe(registerSignal("submitted"), this);
+            firstCla->subscribe(registerSignal("bundleSubmitted"), this);
+            relayCla->subscribe(registerSignal("bundleSubmitted"), this);
+            lastCla->subscribe(registerSignal("bundleReceived"), this);
+            sink->subscribe(packetReceivedSignal, this);
+            wiredSink->subscribe(packetReceivedSignal, this);
+        }
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t, cObject *object, cObject *) override
+    {
+        auto packet = check_and_cast<Packet *>(object);
+        auto bytes = packet->peekDataAsBytes()->getBytes();
+        if (component == gateway) {
+            ASSERT(bytes == observation);
+            handoffs.push_back(simTime());
+        }
+        else if (component == firstCla) {
+            ASSERT(originalWire.empty());
+            originalWire = bytes;
+            auto bundle = BundleEncoding::decode(bytes, 3200);
+            ASSERT(bundle.status == BundleDecodeStatus::ACCEPTED);
+            ASSERT(bundle.primary.source == "dtn://gateway/" && bundle.primary.destination == "dtn://shore/app");
+            ASSERT(bundle.primary.sequence == 0);
+            ASSERT(bundle.primary.creationMs == (mode == 1 ? 3099 : 3100));
+            ASSERT(bundle.primary.lifetimeMs == (mode == 1 ? 2400 : 2399));
+            ASSERT(std::vector<uint8_t>(bytes.begin() + bundle.payloadOffset,
+                                        bytes.begin() + bundle.payloadOffset + bundle.payloadLength) == observation);
+            first.push_back(simTime());
+        }
+        else if (component == relayCla) {
+            ASSERT(bytes == originalWire);
+            second.push_back(simTime());
+        }
+        else if (component == lastCla) {
+            ASSERT(bytes == originalWire);
+            claReceipts++;
+        }
+        else if (component == sink) {
+            ASSERT(bytes == observation && simTime() > SimTime(3100, SIMTIME_MS));
+            delivered++;
+        }
+        else if (component == wiredSink) {
+            ASSERT(bytes.size() == observation.size() && bytes[4] == 43);
+            wiredDelivered++;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
+    {
+        ASSERT(value == 1);
+        if (signal == registerSignal("dtnAdmitted"))
+            admitted.push_back(simTime());
+        else
+            udpSent.push_back(simTime());
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        const auto firstTime = SimTime(2200, SIMTIME_MS);
+        const auto secondTime = SimTime(3100, SIMTIME_MS);
+        const auto requestTime = SimTime(2100, SIMTIME_MS);
+        if (mode == 5)
+            ASSERT(handoffs.empty());
+        else if (mode == 1)
+            ASSERT((handoffs == std::vector<simtime_t>{requestTime - SimTime(1, SIMTIME_NS)}));
+        else
+            ASSERT((handoffs == std::vector<simtime_t>{requestTime}));
+        if (mode == 0 || mode == 1 || mode >= 4 && mode != 5)
+            ASSERT((first == std::vector<simtime_t>{firstTime}));
+        else
+            ASSERT(first.empty());
+        if (mode == 0) {
+            ASSERT((second == std::vector<simtime_t>{secondTime, SimTime(3400, SIMTIME_MS)}));
+            ASSERT(claReceipts == 2 && delivered == 1);
+        }
+        else if (mode == 4 || mode == 6 || mode == 7) {
+            ASSERT((second == std::vector<simtime_t>{secondTime}));
+            ASSERT(claReceipts == 1 && delivered == 1);
+        }
+        else
+            ASSERT(second.empty() && claReceipts == 0 && delivered == 0);
+        if (mode == 4) {
+            ASSERT((udpSent == std::vector<simtime_t>{secondTime}));
+            ASSERT((admitted == std::vector<simtime_t>{SimTime(3600, SIMTIME_MS)}));
+            ASSERT(wiredDelivered == 1);
+        }
+        else
+            ASSERT(udpSent.empty() && wiredDelivered == 0);
+        if (mode == 7)
+            ASSERT(admitted.empty());
+        EV_WARN << "Observation DTN path verified for mode " << mode << endl;
+    }
+
+  public:
+    virtual ~ObservationDtnMonitor() override { unsubscribeAll(); }
+};
+
+Define_Module(ObservationDtnMonitor);
+
+%file: fixture.ned
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.common.scenario.ScenarioManager;
+import inet.linklayer.vdes.ter.VdeTerMac;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+
+simple ObservationDtnMonitor
+{
+    parameters:
+        int mode;
+        @class(::ObservationDtnMonitor);
+}
+
+module ObservationBundleGatewayHost extends StandardHost
+{
+    parameters:
+        numApps = 2;
+        double resultDelay @unit(s);
+    submodules:
+        agent: BundleProtocolAgent;
+        ter: VdeTerMac;
+    connections allowunconnected:
+        app[0].dtnRequestOut --> agent.producerIn++;
+        agent.producerOut++ --> ned.DelayChannel { delay = parent.resultDelay; } --> app[0].dtnResultIn;
+        app[1].bundleOut --> agent.bundleIn;
+        app[0].vdeSocketOut --> ter.appIn;
+        ter.appOut --> app[0].vdeSocketIn;
+}
+
+module ObservationBundleRelayHost extends StandardHost
+{
+    parameters:
+        numApps = 1;
+    submodules:
+        agent: BundleProtocolAgent;
+    connections:
+        app[0].bundleOut --> agent.bundleIn;
+}
+
+module ObservationBundleShoreHost extends StandardHost
+{
+    parameters:
+        numApps = 2;
+    submodules:
+        agent: BundleProtocolAgent;
+    connections:
+        app[0].bundleOut --> agent.bundleIn;
+        app[1].registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> app[1].bundleIn;
+}
+
+network MarineDtnGatewayFixture
+{
+    types:
+        channel Wire extends ned.DatarateChannel
+        {
+            datarate = 1Mbps;
+            delay = 1ms;
+        }
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
+        monitor: ObservationDtnMonitor;
+        sensor: StandardHost;
+        gateway: ObservationBundleGatewayHost;
+        relay: ObservationBundleRelayHost;
+        shore: ObservationBundleShoreHost;
+        wiredShore: StandardHost;
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> wiredShore.ethg++;
+        gateway.pppg++ <--> Wire <--> relay.pppg++;
+        relay.pppg++ <--> Wire <--> shore.pppg++;
+}
+
+%file: steady.xml
+<scenario/>
+
+%file: stop.xml
+<scenario><shutdown t="2.15s" module="gateway.app[0]"/></scenario>
+
+%file: crash.xml
+<scenario><crash t="2.15s" module="gateway.app[0]"/></scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineDtnGatewayFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+output-scalar-file = "${case}.sca"
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.cmdenv-log-level = WARN
+*.relay.forwarding = false
+*.monitor.mode = ${mode=0,1,2,3,4,5,6,7 ! case}
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","stop.xml","crash.xml" ! case})
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='ppp0' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='relay' names='ppp0' address='10.2.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='relay' names='ppp1' address='10.3.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='ppp0' address='10.3.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth1' address='10.4.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='wiredShore' names='eth0' address='10.4.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.sensor.numApps = 2
+*.sensor.app[*].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[1].sourceId = 43
+*.sensor.app[0].localPort = 1000
+*.sensor.app[1].localPort = 1001
+*.sensor.app[0].startTime = 1s
+*.sensor.app[1].startTime = 2.6s
+*.sensor.app[1].recordCount = ${extraRecord=0,0,0,0,1,0,0,0 ! case}
+*.sensor.app[*].payload = "temperature"
+*.sensor.app[*].localAddress = "10.1.0.1"
+*.sensor.app[*].destAddress = "10.1.0.2"
+*.sensor.app[*].destPort = 2000
+*.gateway.app[0].typename = "MarineDtnMultiBearerGateway"
+*.gateway.app[0].localAddress = "10.1.0.2"
+*.gateway.app[0].localPort = 2000
+*.gateway.app[0].outputAddress = "10.4.0.1"
+*.gateway.app[0].outputPort = 2001
+*.gateway.app[0].destAddress = "10.4.0.2"
+*.gateway.app[0].destPort = 3000
+*.gateway.app[0].egressIpv4Mtu = 1500B
+*.gateway.app[0].shoreStationId = 244000001
+*.gateway.app[0].availability = ${udpWindow="40s 41s","40s 41s","40s 41s","40s 41s","3.1s 3.2s","40s 41s","40s 41s","40s 41s" ! case}
+*.gateway.app[0].vdeAvailability = "40s 41s"
+*.gateway.app[0].serviceInterval = 1s
+*.gateway.app[0].maxRecordAge = ${age=3.5s,3.5005s,3.5s,3.5s,3.5s,1.1009s,3.5s,3.5s ! case}
+*.gateway.app[0].dtnProducerId = "observations"
+*.gateway.app[0].dtnDestination = "dtn://shore/app"
+*.gateway.app[0].dtnAvailability = ${dtnWindow="2.1s 4s","2.099999999s 4s","2.1s 4s","2.1s 4s","2.1s 4s","2.1001s 2.2s","2.1s 4s","2.1s 4s" ! case}
+*.gateway.resultDelay = ${responseDelay=0s,0s,0s,0s,1.5s,0s,0.15s,0.15s ! case}
+*.gateway.app[1].typename = "BundleUdpCla"
+*.relay.app[0].typename = "BundleUdpCla"
+*.shore.app[0].typename = "BundleUdpCla"
+*.gateway.app[1].agentModule = "^.agent"
+*.relay.app[0].agentModule = "^.agent"
+*.shore.app[0].agentModule = "^.agent"
+*.gateway.app[1].localPort = 9010
+*.relay.app[0].localPort = 9020
+*.shore.app[0].localPort = 9030
+*.gateway.app[1].peers = "10.2.0.2 9020 1500"
+*.relay.app[0].peers = "10.2.0.1 9010 1500 10.3.0.2 9030 1500"
+*.shore.app[0].peers = "10.3.0.1 9020 1500"
+*.gateway.app[1].routes = "dtn://shore/app 0"
+*.relay.app[0].routes = "dtn://shore/app 1"
+*.gateway.app[1].contacts = ${firstContact="0 2.2 2.4","0 2.2 2.4","","0 2.2 2.4","0 2.2 2.4","0 2.2 2.4","0 2.2 2.4","0 2.2 2.4" ! case}
+*.relay.app[0].contacts = ${lastContact="1 3.1 3.3 1 3.4 3.6","1 4.5 4.7","1 3.1 3.3","1 3.1 3.3","1 3.1 3.3","1 3.1 3.3","1 3.1 3.3","1 3.1 3.3" ! case}
+*.relay.app[0].pacingSeconds = "0.1"
+**.agent.epochOffsetMs = 1000
+*.gateway.agent.sourceEid = "dtn://gateway/"
+*.relay.agent.sourceEid = "dtn://relay/"
+*.shore.agent.sourceEid = "dtn://shore/"
+*.gateway.agent.udpClaModule = "^.app[1]"
+*.relay.agent.udpClaModule = "^.app[0]"
+*.shore.agent.udpClaModule = "^.app[0]"
+*.gateway.agent.producerIds = "observations"
+*.gateway.agent.maxStoredBytes = ${storeBytes=1MiB,1MiB,1MiB,40B,1MiB,1MiB,1MiB,1MiB ! case}
+*.shore.agent.localServiceEids = "dtn://shore/app"
+*.shore.app[1].typename = "MarineDtnObservationSink"
+*.shore.app[1].serviceEid = "dtn://shore/app"
+*.shore.app[1].maxRecordAge = ${age}
+*.wiredShore.numApps = 1
+*.wiredShore.app[0].typename = "MarineObservationSink"
+*.wiredShore.app[0].localPort = 3000
+description = "${case=positive,early-expiry,no-contact,full,delayed-result,same-bucket,stop,crash}"
+
+%extraargs: -r 0..7
+%contains: stdout
+Observation DTN path verified for mode 7
+
+%contains: positive.sca
+scalar MarineDtnGatewayFixture.shore.agent duplicates 1
+
+%contains: positive.sca
+scalar MarineDtnGatewayFixture.shore.app[1] unique 1
+
+%contains: early-expiry.sca
+scalar MarineDtnGatewayFixture.relay.agent expired 1
+
+%contains: no-contact.sca
+scalar MarineDtnGatewayFixture.gateway.app[0] dtnAdmitted 1
+
+%contains: full.sca
+scalar MarineDtnGatewayFixture.gateway.app[0] dtnRejected 1
+
+%contains: same-bucket.sca
+scalar MarineDtnGatewayFixture.gateway.app[0] expiredInQueue 1
+
+%contains: stop.sca
+scalar MarineDtnGatewayFixture.gateway.app[0] dtnAdmitted 1
+
+%contains: crash.sca
+scalar MarineDtnGatewayFixture.gateway.app[0] dtnUnknown 1
+scalar MarineDtnGatewayFixture.gateway.app[0] dtnStaleResult 1

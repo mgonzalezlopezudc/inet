@@ -1,0 +1,147 @@
+%description:
+Capture the production observation source and sink packet signals using controlled
+UDP indications. Drop the second record and deliver a delayed copy of the first.
+The recorder should expose observed packet bytes and independent control totals.
+
+%file: peer.cc
+#include "inet/common/packet/Packet.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/socket/SocketTag_m.h"
+#include "inet/transportlayer/contract/udp/UdpCommand_m.h"
+
+using namespace inet;
+
+class ObservationFreshnessPeer : public cSimpleModule
+{
+    int sinkSocketId = -1;
+    int received = 0;
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message->getKind() == UDP_C_BIND) {
+            if (message->arrivedOn("sinkIn"))
+                sinkSocketId = check_and_cast<ITaggedObject *>(message)->getTags().getTag<SocketReq>()->getSocketId();
+            delete message;
+        }
+        else if (message->getKind() == UDP_C_DATA) {
+            auto packet = check_and_cast<Packet *>(message);
+            int record = ++received;
+            if (record == 2) {
+                auto mode = par("captureMode").intValue();
+                if (mode != 0) {
+                    auto endpoint = getParentModule()->getSubmodule(mode == 1 ? "sink" : "source");
+                    auto signal = mode == 1 ? packetReceivedSignal : packetSentSignal;
+                    auto listeners = endpoint->getLocalSignalListeners(signal);
+                    ASSERT(listeners.size() == 1);
+                    endpoint->unsubscribe(signal, listeners.front());
+                }
+                delete packet;
+                return;
+            }
+            ASSERT(sinkSocketId >= 0);
+            packet->setKind(UDP_I_DATA);
+            packet->addTag<SocketInd>()->setSocketId(sinkSocketId);
+            if (record == 1)
+                sendDelayed(packet->dup(), 4, "sinkOut");
+            sendDelayed(packet, 1, "sinkOut");
+        }
+        else
+            throw cRuntimeError("Unexpected UDP command");
+    }
+
+    virtual void finish() override
+    {
+        ASSERT(received == 3);
+    }
+};
+
+Define_Module(ObservationFreshnessPeer);
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationRecorder;
+import inet.applications.maritime.MarineObservationSink;
+import inet.applications.maritime.MarineObservationSource;
+
+simple ObservationFreshnessPeer
+{
+    parameters:
+        int captureMode;
+        @class(::ObservationFreshnessPeer);
+    gates:
+        input sourceIn;
+        input sinkIn;
+        output sinkOut;
+}
+
+network MarineObservationFreshnessFixture
+{
+    submodules:
+        source: MarineObservationSource;
+        sink: MarineObservationSink;
+        recorder: MarineObservationRecorder;
+        peer: ObservationFreshnessPeer;
+    connections allowunconnected:
+        source.socketOut --> peer.sourceIn;
+        sink.socketOut --> peer.sinkIn;
+        peer.sinkOut --> sink.socketIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineObservationFreshnessFixture
+sim-time-limit = 9s
+simtime-resolution = ns
+*.source.localAddress = "10.1.0.1"
+*.source.localPort = 1000
+*.source.destAddress = "10.1.0.2"
+*.source.destPort = 3000
+*.source.sourceId = 42
+*.source.payload = "x"
+*.source.recordCount = 3
+*.source.startTime = 1s
+*.source.sendInterval = 1s
+*.sink.localPort = 3000
+*.recorder.sourceModules = "^.source"
+*.recorder.sinkModule = "^.sink"
+*.recorder.outputFile = "${capture=freshness,missing-sink,missing-source}.csv"
+*.peer.captureMode = ${mode=0,1,2 ! capture}
+
+%extraargs: -r 0..2
+%contains: freshness.csv
+sent,42,1,010000002a0000000000000000000000003b9aca00000178,
+sent,42,2,010000002a00000000000000010000000077359400000178,
+
+%contains: freshness.csv
+received,,2,010000002a0000000000000000000000003b9aca00000178,
+
+%contains: freshness.csv
+received,,4,010000002a000000000000000200000000b2d05e00000178,
+received,,5,010000002a0000000000000000000000003b9aca00000178,
+sourceTotal,42,,,3
+sinkTotal,,,,3
+finished,,9,,
+
+%not-contains: freshness.csv
+received,,3,010000002a00000000000000010000000077359400000178,
+
+%contains: missing-sink.csv
+sourceTotal,42,,,3
+sinkTotal,,,,3
+finished,,9,,
+
+%not-contains: missing-sink.csv
+received,,4,
+
+%not-contains: missing-sink.csv
+received,,5,
+
+%contains: missing-source.csv
+sourceTotal,42,,,3
+sinkTotal,,,,3
+finished,,9,,
+
+%not-contains: missing-source.csv
+sent,42,3,
+
+%not-contains: stderr
+undisposed object: (

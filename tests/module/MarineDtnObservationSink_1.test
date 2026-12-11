@@ -1,0 +1,151 @@
+%description:
+Check exact DTN lifetime buckets, admission on the real local BPA gate within the
+same tick, and the final observation deadline at one tick before expiry and at
+equality. Verify duplicate observation suppression across distinct bundle IDs.
+
+%file: MarineDtnObservationProbe.cc
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/applications/maritimedtn/MarineDtnLifetime.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+
+using namespace inet;
+using namespace inet::dtn;
+using namespace inet::marineobservation;
+
+class MarineDtnObservationProbe : public cSimpleModule, public LifecycleController
+{
+    uint64_t requestId = 0;
+
+    void submit(const char *destination, uint64_t lifetimeMs, uint8_t sequence, uint64_t expectedCreation)
+    {
+        std::vector<uint8_t> observation = {
+            1,                          // version
+            0, 0, 0, 42,                // observation source
+            0, 0, 0, 0, 0, 0, 0, sequence,
+            0, 0, 0, 0, 0x77, 0x35, 0x94, 0x00,  // 2,000,000,000 ns
+            0, 1, 0xaa
+        };
+        auto request = new BundleRequest("observation bundle request");
+        request->setProducerId("observation");
+        request->setDestination(destination);
+        request->setRequestId(++requestId);
+        request->setLifetimeMs(lifetimeMs);
+        request->setAduArraySize(observation.size());
+        for (size_t i = 0; i < observation.size(); i++)
+            request->setAdu(i, observation[i]);
+        const auto submissionTime = simTime();
+        send(request, "requests");
+        const std::unique_ptr<BundleRequestResult> result(check_and_cast<BundleRequestResult *>(receive()));
+        ASSERT(result->getOutcome() == BUNDLE_ACCEPTED && simTime() == submissionTime);
+        ASSERT(result->getRequestId() == requestId && result->getCreationMs() == expectedCreation);
+    }
+
+    void changeSinkState(LifecycleOperation *operation, bool synchronous)
+    {
+        LifecycleOperation::StringMap parameters;
+        operation->initialize(getParentModule()->getSubmodule("sink"), parameters);
+        ASSERT(initiateOperation(operation) == synchronous);
+    }
+
+    virtual void activity() override
+    {
+        const auto start = SimTime(2100, SIMTIME_MS);
+        const auto beforeStart = start - SimTime(1, SIMTIME_NS);
+        const auto exactDeadline = SimTime(4500, SIMTIME_MS);
+        const auto fractionalDeadline = SimTime(4500500, SIMTIME_US);
+        ASSERT(computeDtnLifetimeMillis(start, exactDeadline) == 2399);
+        ASSERT(computeDtnLifetimeMillis(start, fractionalDeadline) == 2399);
+        ASSERT(computeDtnLifetimeMillis(beforeStart, exactDeadline) == 2400);
+        ASSERT(computeDtnLifetimeMillis(beforeStart, fractionalDeadline) == 2400);
+        ASSERT(!computeDtnLifetimeMillis(start, start + SimTime(999, SIMTIME_US)));
+        ASSERT(computeDtnLifetimeMillis(start, start + SimTime(1, SIMTIME_MS)) == 0);
+        ASSERT(!computeDtnLifetimeMillis(start, start));
+
+        wait(beforeStart);
+        submit("dtn://remote/observation", *computeDtnLifetimeMillis(simTime(), exactDeadline), 6, 3099);
+        submit("dtn://remote/observation", *computeDtnLifetimeMillis(simTime(), fractionalDeadline), 7, 3099);
+
+        const auto sinkDeadline = SimTime(2500, SIMTIME_MS);
+        wait(sinkDeadline - SimTime(1, SIMTIME_NS) - simTime());
+        // Zero BP lifetime still permits local admission and delivery in the
+        // creation millisecond. This isolates the observation age guard.
+        submit("dtn://sink/observation", 0, 8, 3499);
+        submit("dtn://sink/observation", 0, 8, 3499);
+        wait(SimTime(1, SIMTIME_NS));
+        submit("dtn://sink/observation", 0, 9, 3500);
+
+        wait(SimTime(1, SIMTIME_NS));
+        changeSinkState(new ModuleStopOperation(), false);
+        wait(SimTime(1, SIMTIME_NS));
+        changeSinkState(new ModuleStartOperation(), true);
+        wait(SimTime(1, SIMTIME_NS));
+        submit("dtn://sink/observation", 0, 10, 3500);
+        const auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
+        wait(exactDeadline - SimTime(1, SIMTIME_NS) - simTime());
+        ASSERT(agent->getForwardingRecords().size() == 2);
+        wait(SimTime(1, SIMTIME_NS));
+        ASSERT(agent->getForwardingRecords().empty());
+        EV << "DTN observation admission and deadline checks passed\n";
+    }
+
+  public:
+    MarineDtnObservationProbe() : cSimpleModule(64 * 1024) {}
+};
+
+Define_Module(MarineDtnObservationProbe);
+
+%file: network.ned
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.maritimedtn.MarineDtnObservationSink;
+
+simple MarineDtnObservationProbe
+{
+    parameters:
+        @class(::MarineDtnObservationProbe);
+    gates:
+        output requests;
+        input results;
+}
+
+network MarineDtnObservationFixture
+{
+    submodules:
+        producer: MarineDtnObservationProbe;
+        sink: MarineDtnObservationSink;
+        agent: BundleProtocolAgent;
+    connections allowunconnected:
+        producer.requests --> agent.producerIn++;
+        agent.producerOut++ --> producer.results;
+        sink.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> sink.bundleIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineDtnObservationFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+output-scalar-file = "sink-results.sca"
+*.sink.serviceEid = "dtn://sink/observation"
+*.sink.maxRecordAge = 500ms
+*.agent.sourceEid = "dtn://sink/"
+*.agent.producerIds = "observation"
+*.agent.localServiceEids = "dtn://sink/observation"
+*.agent.epochOffsetMs = 1000
+
+%contains: stdout
+DTN observation admission and deadline checks passed
+
+%contains-regex: sink-results.sca
+scalar\s+MarineDtnObservationFixture.sink\s+unique\s+1
+
+%contains-regex: sink-results.sca
+scalar\s+MarineDtnObservationFixture.sink\s+duplicates\s+1
+
+%contains-regex: sink-results.sca
+scalar\s+MarineDtnObservationFixture.sink\s+expiredAtDestination\s+2
+
+%contains-regex: sink-results.sca
+scalar\s+MarineDtnObservationFixture.agent\s+expired\s+2

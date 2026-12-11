@@ -18,6 +18,7 @@ simple MarineObservationGateway extends SimpleModule like IApp
         string destAddress;
         int destPort;
         int maxPayloadBytes @unit(B) = default(1449B);
+        int egressIpv4Mtu @unit(B) = default(0B); // Minimum configured IPv4 path MTU. Zero leaves legacy downstream MTU handling in effect.
         int queueCapacity = default(16);
         int queueByteCapacity @unit(B) = default(32768B);
         double serviceInterval @unit(s) = default(0.1s);
@@ -39,6 +40,7 @@ simple MarineObservationGateway extends SimpleModule like IApp
         @signal[discardedAfterStop](type=long);
         @signal[submitted](type=long);
         @signal[localDrop](type=long);
+        @signal[admissionRefused](type=long);
         @signal[queueLength](type=long);
         @signal[queueWait](type=simtime_t);
         @statistic[queueLength](source=queueLength; record=vector; interpolationmode=sample-hold);

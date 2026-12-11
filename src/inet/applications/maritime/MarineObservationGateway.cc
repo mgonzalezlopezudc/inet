@@ -21,6 +21,7 @@ const char *const MarineObservationGateway::eventNames[] = {
 static simsignal_t ingressSignal = cComponent::registerSignal("ingress");
 static simsignal_t queueLengthSignal = cComponent::registerSignal("queueLength");
 static simsignal_t queueWaitSignal = cComponent::registerSignal("queueWait");
+static simsignal_t admissionRefusedSignal = cComponent::registerSignal("admissionRefused");
 
 MarineObservationGateway::~MarineObservationGateway()
 {
@@ -35,6 +36,10 @@ void MarineObservationGateway::initialize(int stage)
         if (payloadLimit < 0 || payloadLimit > MarineObservationCodec::MAX_IPV4_PAYLOAD_BYTES)
             throw cRuntimeError("Invalid maxPayloadBytes");
         maxPayloadBytes = payloadLimit;
+        auto configuredMtu = par("egressIpv4Mtu").intValue();
+        if (configuredMtu != 0 && (configuredMtu < 68 || configuredMtu > 65535))
+            throw cRuntimeError("Observation gateway IPv4 MTU must be between 68 and 65535 bytes");
+        egressIpv4Mtu = configuredMtu;
         queueCapacity = par("queueCapacity").intValue();
         queueByteCapacity = par("queueByteCapacity").intValue();
         serviceInterval = marineobservation::readDuration(par("serviceInterval"));
@@ -114,8 +119,13 @@ void MarineObservationGateway::socketClosed(UdpSocket *socket)
         waitingForInputClose = false;
     else
         waitingForOutputClose = false;
-    if (operationalState == State::STOPPING_OPERATION && !waitingForInputClose && !waitingForOutputClose)
+    if (operationalState == State::STOPPING_OPERATION && canFinishStop())
         finishActiveOperation();
+}
+
+bool MarineObservationGateway::canFinishStop() const
+{
+    return !waitingForInputClose && !waitingForOutputClose;
 }
 
 void MarineObservationGateway::socketErrorArrived(UdpSocket *, Indication *indication)
@@ -155,6 +165,17 @@ std::optional<simtime_t> MarineObservationGateway::getNextServiceTime() const
     return marineobservation::getNextServiceTime(nextEligible, simTime(), availability);
 }
 
+bool MarineObservationGateway::fitsUdpEgress(int bytes) const
+{
+    constexpr int ipv4UdpHeaderBytes = 20 + 8;
+    return egressIpv4Mtu == 0 || bytes <= egressIpv4Mtu - ipv4UdpHeaderBytes;
+}
+
+bool MarineObservationGateway::fitsAnyEgress(int bytes) const
+{
+    return fitsUdpEgress(bytes);
+}
+
 void MarineObservationGateway::rescheduleService()
 {
     cancelEvent(serviceTimer);
@@ -169,7 +190,7 @@ void MarineObservationGateway::rescheduleService()
         scheduleAt(*next, serviceTimer);
 }
 
-void MarineObservationGateway::submitHead()
+MarineObservationGateway::QueuedRecord MarineObservationGateway::takeHeadForSubmission()
 {
     auto record = std::move(queue.front());
     queue.pop_front();
@@ -177,7 +198,22 @@ void MarineObservationGateway::submitHead()
     auto now = simTime();
     nextEligible = serviceInterval > SimTime::getMaxTime() - now ? std::nullopt : std::optional(now + serviceInterval);
     submissionsAttempted++;
+    return record;
+}
 
+void MarineObservationGateway::emitQueueLength()
+{
+    emit(queueLengthSignal, static_cast<intval_t>(queue.size()));
+}
+
+void MarineObservationGateway::emitQueueWait(const QueuedRecord& record)
+{
+    emit(queueWaitSignal, simTime() - record.enqueuedAt);
+}
+
+void MarineObservationGateway::submitHead()
+{
+    auto record = takeHeadForSubmission();
     if (!outputSocket.isOpen() || !gate("socketOut")->isPathOK())
         recordEvent(LOCAL_DROP);
     else {
@@ -189,9 +225,9 @@ void MarineObservationGateway::submitHead()
         recordEvent(SUBMITTED);
         if (observation)
             emit(packetSentSignal, observation.get());
-        emit(queueWaitSignal, now - record.enqueuedAt);
+        emitQueueWait(record);
     }
-    emit(queueLengthSignal, static_cast<intval_t>(queue.size()));
+    emitQueueLength();
 }
 
 void MarineObservationGateway::handleMessageWhenUp(cMessage *message)
@@ -236,7 +272,11 @@ void MarineObservationGateway::socketDataArrived(UdpSocket *socket, Packet *pack
         else {
             expireDueRecords();
             auto bytes = packet->getDataLength().get<B>();
-            if (queue.size() >= static_cast<uint64_t>(queueCapacity) || bytes > queueByteCapacity - queuedBytes)
+            if (!fitsAnyEgress(bytes)) {
+                admissionRefused++;
+                emit(admissionRefusedSignal, 1L);
+            }
+            else if (queue.size() >= static_cast<uint64_t>(queueCapacity) || bytes > queueByteCapacity - queuedBytes)
                 recordEvent(OVERFLOW);
             else {
                 queue.push_back({data, now, expiryEnabled ? std::optional(creationTime + maxRecordAge) : std::nullopt});
@@ -257,13 +297,16 @@ void MarineObservationGateway::finish()
     for (int i = 0; i < NUM_EVENTS; i++)
         recordScalar(eventNames[i], counters[i]);
     recordScalar("ingress", counters[ACCEPTED] + counters[MALFORMED] + counters[OVERFLOW] +
-        counters[EXPIRED_ON_ARRIVAL] + counters[DISCARDED_AFTER_STOP]);
+        counters[EXPIRED_ON_ARRIVAL] + counters[DISCARDED_AFTER_STOP] + admissionRefused);
+    if (egressIpv4Mtu != 0)
+        recordScalar("admissionRefused", admissionRefused);
     recordScalar("queued", queue.size());
     recordScalar("queuedBytes", queuedBytes);
     recordScalar("submissionsAttempted", submissionsAttempted);
     recordScalar("socketErrors", socketErrors);
     ASSERT(counters[ACCEPTED] == static_cast<int64_t>(queue.size()) + counters[SUBMITTED] +
-        counters[EXPIRED_IN_QUEUE] + counters[LOCAL_DROP] + counters[DISCARDED_ON_STOP]);
+        counters[EXPIRED_IN_QUEUE] + counters[LOCAL_DROP] + counters[DISCARDED_ON_STOP] +
+        getAdditionalAccountedRecords());
 }
 
 } // namespace inet

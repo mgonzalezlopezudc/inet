@@ -1,0 +1,231 @@
+%description:
+Verify an observation source selects the real optical and acoustic interfaces
+at contact boundaries and exact IPv4 MTUs. A physically missed optical record
+does not get a second transmission on the acoustic interface.
+
+%file: observer.cc
+#include <iostream>
+
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/networklayer/ipv4/Ipv4Header_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ObservationBearerProbe : public cSimpleModule, public cListener
+{
+    int testCase = -1;
+    int expectedBearer = -1;
+    int payloadBytes = 0;
+    int launches = 0;
+    int delivered = 0;
+    int submitted = 0;
+    int refused = 0;
+    cModule *radios[2] = {};
+    simsignal_t observationRefusedSignal;
+    std::vector<uint8_t> offered;
+
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_LOCAL)
+            return;
+        testCase = par("testCase");
+        expectedBearer = testCase == 5 ? -1 : (testCase == 0 || testCase == 3 ? 0 : 1);
+        payloadBytes = testCase == 4 ? 30 : (testCase == 5 ? 31 : 29);
+        auto source = getParentModule()->getSubmodule("source");
+        for (int i = 0; i < 2; i++) {
+            radios[i] = source->getSubmodule("wlan", i)->getSubmodule("radio");
+            radios[i]->subscribe(transmissionStartedSignal, this);
+        }
+        auto application = source->getSubmodule("app", 0);
+        application->subscribe(packetSentSignal, this);
+        observationRefusedSignal = registerSignal("observationRefused");
+        application->subscribe(observationRefusedSignal, this);
+        getParentModule()->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == transmissionStartedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto packet = transmission->getPacket();
+            ASSERT(expectedBearer >= 0 && component == radios[expectedBearer]);
+            ASSERT(++launches == 1);
+            // 12 B GenericRadio PHY header and 23 B AckingMac header.
+            ASSERT(packet->getDataLength() == B(35 + 51 + payloadBytes));
+            const auto ip = packet->peekAt<Ipv4Header>(B(35), B(20));
+            ASSERT(ip->getDontFragment() && !ip->getMoreFragments() && ip->getFragmentOffset() == 0);
+            ASSERT(ip->getTotalLengthField() == B(51 + payloadBytes));
+            ASSERT(ip->getSrcAddress() == Ipv4Address(expectedBearer == 0 ? "10.0.0.1" : "10.0.1.1"));
+            ASSERT(ip->getDestAddress() == Ipv4Address(expectedBearer == 0 ? "10.0.0.2" : "10.0.1.2"));
+            auto wire = packet->peekAt<BytesChunk>(B(63), B(23 + payloadBytes));
+            ASSERT(wire->getBytes() == offered);
+            return;
+        }
+        const auto packet = check_and_cast<const Packet *>(value);
+        const auto wire = packet->peekDataAsBytes()->getBytes();
+        if (signal == packetSentSignal || signal == observationRefusedSignal) {
+            ASSERT(offered.empty());
+            offered = wire;
+            auto header = packet->peekAtFront<MarineObservationHeader>();
+            ASSERT(header->getSourceId() == 42 && header->getSequence() == 0 && header->getPayloadLength() == payloadBytes);
+            ASSERT(header->getCreationTimeNs() == (testCase == 1 ? 1999999999 : (testCase == 2 ? 4000000000 : 2000000000)));
+            if (signal == packetSentSignal)
+                submitted++;
+            else
+                refused++;
+        }
+        else {
+            ASSERT(signal == packetReceivedSignal && wire == offered);
+            delivered++;
+        }
+    }
+
+    virtual void finish() override
+    {
+        ASSERT(submitted == (testCase == 5 ? 0 : 1));
+        ASSERT(refused == (testCase == 5 ? 1 : 0));
+        ASSERT(launches == submitted && delivered == (testCase == 3 || testCase == 5 ? 0 : 1));
+        std::cout << "Observation bearer case " << testCase << " verified" << std::endl;
+    }
+
+  public:
+    virtual ~ObservationBearerProbe() { unsubscribeAll(); }
+};
+
+Define_Module(ObservationBearerProbe);
+
+%file: network.ned
+import inet.applications.maritime.MarineObservationRecorder;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.opticalradio.OpticalRadioMedium;
+
+simple ObservationBearerProbe
+{
+    parameters:
+        int testCase;
+        @class(::ObservationBearerProbe);
+}
+
+network ObservationBearerFixture
+{
+    submodules:
+        observer: ObservationBearerProbe;
+        recorder: MarineObservationRecorder;
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        opticalMedium: OpticalRadioMedium;
+        source: StandardHost;
+        sink: StandardHost;
+}
+
+%file: interfaces.xml
+<config>
+    <interface hosts="source" names="wlan0" address="10.0.0.1" netmask="255.255.255.0"/>
+    <interface hosts="sink" names="wlan0" address="10.0.0.2" netmask="255.255.255.0"/>
+    <interface hosts="source" names="wlan1" address="10.0.1.1" netmask="255.255.255.0"/>
+    <interface hosts="sink" names="wlan1" address="10.0.1.2" netmask="255.255.255.0"/>
+    <wireless id="optical" hosts="source sink" interfaces="wlan0"/>
+    <wireless id="acoustic" hosts="source sink" interfaces="wlan1"/>
+    <route hosts="source" destination="10.0.0.2" netmask="255.255.255.255" gateway="*" interface="wlan0"/>
+    <route hosts="source" destination="10.0.1.2" netmask="255.255.255.255" gateway="*" interface="wlan1"/>
+</config>
+
+%inifile: omnetpp.ini
+[General]
+network = ObservationBearerFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+*.observer.testCase = ${case=0,1,2,3,4,5}
+*.configurator.config = xmldoc("interfaces.xml")
+*.configurator.addStaticRoutes = false
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.numWlanInterfaces = 2
+**.wlan[0].typename = "OpticalInterface"
+**.wlan[0].mac.mtu = 80B
+**.wlan[0].radio.radioMediumModule = "opticalMedium"
+**.wlan[0].emittedPower = 1W
+**.wlan[0].sensitivity = 10uW
+**.wlan[1].typename = "AcousticInterface"
+**.wlan[1].mac.mtu = 81B
+**.wlan[1].bitrate = 10kbps
+**.wlan[1].radio.radioMediumModule = "acousticMedium"
+**.wlan[1].radio.receiver.analogModel.defaultSensitivity = -130dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.opticalMedium.propagation.refractiveIndex = 1.33
+*.opticalMedium.pathLoss.wavelength = 520nm
+*.opticalMedium.pathLoss.beamHalfAngle = 20deg
+*.opticalMedium.pathLoss.fieldOfViewHalfAngle = 20deg
+*.opticalMedium.pathLoss.apertureArea = 0.01m2
+*.opticalMedium.pathLoss.extinctionCoefficient = 0.1per_m
+*.opticalMedium.pathLoss.minimumDistance = 5m
+*.opticalMedium.mediumLimitCache.maxTransmissionDuration = 1ms
+*.source.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+*.sink.mobility.initialX = 10m
+*.sink.mobility.initialHeading = ${heading=180deg,180deg,180deg,0deg,180deg,180deg ! case}
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+**.mobility.initialX = 0m
+**.mobility.initialY = 0m
+**.mobility.initialZ = -5m
+**.mobility.constraintAreaMinZ = -100m
+**.mobility.constraintAreaMaxZ = 0m
+*.source.numApps = 1
+*.source.app[0].typename = "MarineObservationSource"
+*.source.app[0].sourceId = 42
+*.source.app[0].localAddress = "10.0.1.1"
+*.source.app[0].localPort = 1000
+*.source.app[0].destAddress = "10.0.1.2"
+*.source.app[0].destPort = 3000
+*.source.app[0].acousticInterface = "wlan1"
+*.source.app[0].opticalInterface = "wlan0"
+*.source.app[0].opticalDestAddress = "10.0.0.2"
+*.source.app[0].opticalAvailability = "2s 4s"
+*.source.app[0].payload = substring("1234567890123456789012345678901", 0, ${bytes=29,29,29,29,30,31 ! case})
+*.source.app[0].startTime = ${start=2s,1.999999999s,4s,2s,2s,2s ! case}
+*.sink.numApps = 1
+*.sink.app[0].typename = "MarineObservationSink"
+*.sink.app[0].localPort = 3000
+*.recorder.sourceModules = "^.source.app[0]"
+*.recorder.sinkModule = "^.sink.app[0]"
+*.recorder.outputFile = "capture-${case}.csv"
+
+%extraargs: -r 0..5
+
+%contains: stdout
+Observation bearer case 0 verified
+
+%contains: stdout
+Observation bearer case 1 verified
+
+%contains: stdout
+Observation bearer case 2 verified
+
+%contains: stdout
+Observation bearer case 3 verified
+
+%contains: stdout
+Observation bearer case 4 verified
+
+%contains: stdout
+Observation bearer case 5 verified
+
+%contains-regex: capture-5.csv
+refused,42,2,[0-9a-f]+,
+
+%contains: capture-5.csv
+sourceTotal,42,,,1
+sinkTotal,,,,0

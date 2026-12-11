@@ -1,0 +1,41 @@
+# UDP and terrestrial VDE observation selection
+
+The opt-in `MarineMultiBearerGateway` uses the existing observation FIFO and
+one service timer. Its inherited socket gates connect to the host's UDP
+dispatcher. Additional TER command and indication gates connect to the
+local VDE equipment's existing service gates. The fixture extends
+`StandardHost` and `VdesVessel` to expose those gates.
+
+The FIFO head uses the first eligible configured bearer. UDP eligibility
+checks the configured IPv4 path MTU and the actual socket and output gate.
+TER eligibility checks the 217-byte limit for acknowledged Link ID 17,
+binding state and the single outstanding slot. Open service windows are
+half-open, and both bearers share one pacing deadline. A record is refused
+at admission if neither bearer supports its serialized size. Queued
+expiry is exclusive and is evaluated before service.
+
+The fixture places 194 B and 195 B application records into a gateway with
+a 246 B UDP path MTU. With TER available at 2 s and UDP available at 4 s,
+the smaller record can use TER immediately. If the larger record arrives
+first, both records wait and use UDP at 4 s and 5 s. Another configuration
+opens both windows at 2 s and gives UDP priority. Separate controls cover
+expiry with both windows closed, refusal of a 196 B payload and a
+successful TER completion with no TER arrival at the shore sink.
+The monitor verifies that the UDP submission precedes the TER
+completion and can proceed while that request is outstanding. In the
+one-record queue test the second ingress arrives at 5 s, the first
+record's deadline. A 246 B IPv4 datagram needs 21.76 μs including Ethernet
+and PHY overhead at 100 Mbit/s, plus 50 ns channel delay. The second
+source generates at 4.99997819 s to exercise exact equality.
+
+Graceful gateway stop keeps the original TER socket through its terminal
+callbacks and close confirmation while the TER MAC stays operational.
+Restart binds a fresh socket. The test replays a genuine interrupted
+indication from the first socket after the second request reuses the same
+request ID. The selector checks socket identity before callback dispatch.
+The stop-at-initialization control also checks that the gate handles a
+bind already in flight and reconnects before receiving data.
+An app-only crash cannot clear the peer's binding through the existing
+socket API, so restart after abrupt stop is outside this profile. A
+simultaneous shutdown of the gateway and the separate TER equipment also
+requires separate lifecycle qualification.

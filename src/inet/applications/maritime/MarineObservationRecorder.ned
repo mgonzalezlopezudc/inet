@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package inet.applications.maritime;
+
+import inet.common.SimpleModule;
+
+// Records observation packet signals and independent totals for one final sink.
+simple MarineObservationRecorder extends SimpleModule
+{
+    parameters:
+        string sourceModules; // Space-separated paths to MarineObservationSource modules.
+        string sinkModule; // Path to the final MarineObservationSink.
+        string outputFile;
+        @class(MarineObservationRecorder);
+}

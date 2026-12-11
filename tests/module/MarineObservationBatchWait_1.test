@@ -1,0 +1,34 @@
+%description:
+Reject a representable simulation wait of 500 ps because the batch flush
+timestamp has whole-nanosecond precision.
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+
+network MarineObservationBatchWaitFixture
+{
+    submodules:
+        source: MarineObservationSource;
+    connections allowunconnected:
+}
+
+%file: single.csv
+timeNs,valueC
+1000000000,10
+%inifile: omnetpp.ini
+[General]
+network = MarineObservationBatchWaitFixture
+sim-time-limit = 2s
+simtime-resolution = ps
+*.source.sourceId = 42
+*.source.sampleTrace = "single.csv"
+*.source.maxBatchItems = 2
+*.source.maxBatchWait = "500ps"
+*.source.localAddress = "10.1.0.1"
+*.source.localPort = 1000
+*.source.destAddress = "10.1.0.2"
+*.source.destPort = 3000
+
+%exitcode: 1
+%contains: stderr
+Batching requires a positive whole-nanosecond wait and room for one item

@@ -1,0 +1,33 @@
+%description:
+Refuse duplicate sample ticks before the observation source schedules replay.
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+
+network MarineSensorWorkloadFixture
+{
+    submodules:
+        source: MarineObservationSource;
+    connections allowunconnected:
+}
+
+%file: duplicate.csv
+timeNs,valueC
+1000000000,10
+1000000000,11
+
+%inifile: omnetpp.ini
+[General]
+network = MarineSensorWorkloadFixture
+sim-time-limit = 2s
+simtime-resolution = ns
+*.source.sourceId = 42
+*.source.sampleTrace = "duplicate.csv"
+*.source.localAddress = "10.1.0.1"
+*.source.localPort = 1000
+*.source.destAddress = "10.1.0.2"
+*.source.destPort = 3000
+
+%exitcode: 1
+%contains: stderr
+Observation trace timestamps must be representable and increasing at line 3

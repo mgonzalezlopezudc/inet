@@ -1,0 +1,175 @@
+%description:
+Exercise the batch sink's independent history limits, conflicts and expiry
+order with controlled UDP indications.
+
+%file: peer.cc
+#include "inet/common/packet/Packet.h"
+#include "inet/common/socket/SocketTag_m.h"
+#include "inet/transportlayer/contract/udp/UdpCommand_m.h"
+
+using namespace inet;
+
+class ObservationBatchPeer : public cSimpleModule
+{
+    int sinkSocketId = -1;
+
+    void schedule(int code, double time)
+    {
+        scheduleAt(time, new cMessage("inject batch", code));
+    }
+
+    virtual void initialize() override
+    {
+        for (int i = 0; i < 4; ++i)
+            schedule(i, 2 + i);
+    }
+
+    Packet *makeBatch(uint8_t outer, int creation, uint8_t sample, int sampled, bool conflict, bool invalid = false)
+    {
+        std::vector<uint8_t> data(62, 0);
+        auto writeTimestamp = [&](size_t offset, int seconds) {
+            uint64_t ns = uint64_t(seconds) * 1000000000;
+            for (int i = 0; i < 8; ++i)
+                data[offset + i] = ns >> ((7 - i) * 8);
+        };
+        data[0] = 1;
+        data[4] = 42;
+        data[12] = outer;
+        writeTimestamp(13, creation);
+        data[22] = 39;
+        data[23] = 1;
+        data[25] = 1;
+        data[33] = sample;
+        writeTimestamp(34, sampled);
+        data[43] = 18;
+        data[44] = 1;
+        data[45] = 1;
+        data[53] = sample;
+        data[54] = 0x40;
+        data[55] = conflict ? 0x26 : 0x24;
+        if (invalid) {
+            data[54] = 0x80; // Negative zero.
+            data[55] = 0;
+        }
+        auto packet = new Packet("observation batch", makeShared<BytesChunk>(data));
+        packet->setKind(UDP_I_DATA);
+        packet->addTag<SocketInd>()->setSocketId(sinkSocketId);
+        return packet;
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (!message->isSelfMessage()) {
+            ASSERT(message->getKind() == UDP_C_BIND);
+            sinkSocketId = check_and_cast<ITaggedObject *>(message)->getTags().getTag<SocketReq>()->getSocketId();
+            delete message;
+            return;
+        }
+        ASSERT(sinkSocketId >= 0);
+        Packet *packet = nullptr;
+        int mode = par("mode").intValue();
+        if (mode == 0) {
+            switch (message->getKind()) {
+                case 0: packet = makeBatch(0, 2, 1, 1, false); break;
+                case 1: packet = makeBatch(1, 3, 2, 3, false); break;
+                case 2: packet = makeBatch(0, 2, 1, 1, false); break;
+                case 3: packet = makeBatch(1, 3, 2, 3, false); break;
+            }
+        }
+        else if (mode == 1) {
+            switch (message->getKind()) {
+                case 0: packet = makeBatch(0, 2, 1, 2, false); break;
+                case 1: packet = makeBatch(1, 3, 2, 3, false); break;
+                case 2: packet = makeBatch(1, 3, 1, 2, false); break;
+                case 3: packet = makeBatch(2, 5, 2, 5, false); break;
+            }
+        }
+        else {
+            switch (message->getKind()) {
+                case 0: packet = makeBatch(0, 2, 1, 2, true, true); break;
+                case 1: packet = makeBatch(0, 2, 1, 2, false); break;
+                case 2: packet = makeBatch(0, 2, 1, 2, true); break;
+                case 3: packet = makeBatch(1, 5, 2, 5, false); break;
+            }
+        }
+        ASSERT(packet != nullptr);
+        send(packet, "out");
+        // An independent same-tick conflict under a new outer identity.
+        if (mode == 2 && message->getKind() == 1)
+            send(makeBatch(1, 3, 1, 2, true), "out");
+        delete message;
+    }
+};
+
+Define_Module(ObservationBatchPeer);
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSink;
+
+simple ObservationBatchPeer
+{
+    parameters:
+        int mode;
+        @class(::ObservationBatchPeer);
+    gates:
+        input in;
+        output out;
+}
+
+network MarineObservationBatchAdmissionFixture
+{
+    submodules:
+        sink: MarineObservationSink;
+        peer: ObservationBatchPeer;
+    connections:
+        peer.out --> sink.socketIn;
+        sink.socketOut --> peer.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineObservationBatchAdmissionFixture
+sim-time-limit = 6s
+simtime-resolution = ns
+output-scalar-file = "${case}.sca"
+*.peer.mode = ${mode=0,1,2 ! case}
+*.sink.localPort = 3000
+*.sink.maxBatchItems = 2
+*.sink.maxItemAge = 3s
+*.sink.maxOuterRecords = ${outer=1,3,3 ! case}
+*.sink.maxBatchItemHistory = ${items=2,1,2 ! case}
+description = "${case=outer,item,conflict}"
+
+%extraargs: -r 0..2
+%contains: outer.sca
+scalar MarineObservationBatchAdmissionFixture.sink received 3
+scalar MarineObservationBatchAdmissionFixture.sink unique 2
+scalar MarineObservationBatchAdmissionFixture.sink duplicates 1
+scalar MarineObservationBatchAdmissionFixture.sink conflicts 0
+scalar MarineObservationBatchAdmissionFixture.sink malformed 0
+scalar MarineObservationBatchAdmissionFixture.sink uniquePayloadBytes 78
+scalar MarineObservationBatchAdmissionFixture.sink uniqueBatchItems 2
+scalar MarineObservationBatchAdmissionFixture.sink duplicateBatchItems 0
+scalar MarineObservationBatchAdmissionFixture.sink rejectedBatches 1
+
+%contains: item.sca
+scalar MarineObservationBatchAdmissionFixture.sink received 3
+scalar MarineObservationBatchAdmissionFixture.sink unique 3
+scalar MarineObservationBatchAdmissionFixture.sink duplicates 0
+scalar MarineObservationBatchAdmissionFixture.sink conflicts 0
+scalar MarineObservationBatchAdmissionFixture.sink malformed 0
+scalar MarineObservationBatchAdmissionFixture.sink uniquePayloadBytes 117
+scalar MarineObservationBatchAdmissionFixture.sink uniqueBatchItems 2
+scalar MarineObservationBatchAdmissionFixture.sink duplicateBatchItems 1
+scalar MarineObservationBatchAdmissionFixture.sink rejectedBatches 1
+
+%contains: conflict.sca
+scalar MarineObservationBatchAdmissionFixture.sink received 2
+scalar MarineObservationBatchAdmissionFixture.sink unique 2
+scalar MarineObservationBatchAdmissionFixture.sink duplicates 0
+scalar MarineObservationBatchAdmissionFixture.sink conflicts 2
+scalar MarineObservationBatchAdmissionFixture.sink malformed 1
+scalar MarineObservationBatchAdmissionFixture.sink uniquePayloadBytes 78
+scalar MarineObservationBatchAdmissionFixture.sink uniqueBatchItems 2
+scalar MarineObservationBatchAdmissionFixture.sink duplicateBatchItems 0
+scalar MarineObservationBatchAdmissionFixture.sink rejectedBatches 3
