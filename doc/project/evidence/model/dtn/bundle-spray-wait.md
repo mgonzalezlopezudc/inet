@@ -8,6 +8,14 @@ The current [UDP convergence layer](../../../../../src/inet/applications/dtn/Bun
 
 A candidate bounded-loss service debits A before releasing the transfer and gives the offer an immutable identity bound to the bundle, sender and recipient. B admits those credits at most once. The transfer can be retried only to B under the same identity, including after a lost reply. Timeout ends attempts and leaves the transferred credits debited. This can strand credits when the offer never reaches B, so the service cannot guarantee delivery. Duplicate suppression must survive the supported lifetime of that identity. Volatile restart requires a separate rule before a node may accept retries or reissue credit for the same bundle.
 
+The sum of spendable and debited-but-unadmitted credits is bounded by the
+initial budget. A first admission moves credits from the latter category
+to the former. Replays, replies and timeouts create none. The receiver
+would need an atomic store admission and transfer-ledger update to hold
+that invariant after failure. The first prototype can restrict transfers
+to a run with no volatile restart. A restart-capable profile needs retained
+admissions and debits or an explicit rule excluding their old offers.
+
 | Synthetic control | Spendable A | Spendable B | Outcome |
 |---|---:|---:|---|
 | Before transfer | 4 | 0 | All credits at A |
