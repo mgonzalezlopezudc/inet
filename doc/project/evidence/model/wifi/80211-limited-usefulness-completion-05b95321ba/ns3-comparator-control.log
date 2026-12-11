@@ -1,0 +1,4 @@
+identical recorded trace
+ns-3 exact TX comparison passed
+first TX start shifted by 1 ps
+ns-3 exact TX comparison failed. See tx-comparison.diff.

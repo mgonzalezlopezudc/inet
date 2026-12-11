@@ -1,0 +1,8 @@
+--- ns-3
++++ INET
+@@ -1,4 +1,4 @@
+-TX: node = 1, ac = NA, seq = 0, start = 500000000001, duration = 180000000
++TX: node = 1, ac = NA, seq = 0, start = 500000000000, duration = 180000000
+ TX: node = 0, ac = NA, seq = -1, start = 500196017008, duration = 28000000
+ TX: node = 1, ac = NA, seq = 1, start = 500375034016, duration = 180000000
+ TX: node = 0, ac = NA, seq = -1, start = 500571051024, duration = 28000000

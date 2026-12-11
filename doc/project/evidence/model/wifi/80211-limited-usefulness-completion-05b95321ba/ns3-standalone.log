@@ -1,0 +1,20 @@
+opp_test: running tests using ./work...
+*** wlan_nonqos_1client_1app_ack.test: PASS
+*** wlan_nonqos_1client_1app_noack.test: PASS
+*** wlan_nonqos_1client_4app_ack.test: PASS
+*** wlan_nonqos_1client_4app_noack.test: PASS
+*** wlan_nonqos_2client_1app_ack.test: PASS
+*** wlan_nonqos_2client_1app_noack.test: PASS
+*** wlan_nonqos_2client_4app_ack.test: PASS
+*** wlan_nonqos_2client_4app_noack.test: PASS
+*** wlan_qos_1client_1app_ack.test: PASS
+*** wlan_qos_1client_1app_noack.test: PASS
+*** wlan_qos_1client_4app_ack.test: PASS
+*** wlan_qos_1client_4app_noack.test: PASS
+*** wlan_qos_2client_1app_ack.test: PASS
+*** wlan_qos_2client_4app_ack.test: PASS
+========================================
+========================================
+PASS: 14   FAIL: 0   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: PASS

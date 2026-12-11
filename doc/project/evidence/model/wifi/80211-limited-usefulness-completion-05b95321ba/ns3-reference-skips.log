@@ -1,0 +1,14 @@
+tests/misc/ns3/work/wlan_nonqos_1client_1app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_1client_1app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_1client_4app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_1client_4app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_2client_1app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_2client_1app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_2client_4app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_nonqos_2client_4app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_1client_1app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_1client_1app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_1client_4app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_1client_4app_noack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_2client_1app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
+tests/misc/ns3/work/wlan_qos_2client_4app_ack/postrun-command(1).out:ns-3 exact TX comparison skipped. INET_NS3_REFERENCE is unset.
