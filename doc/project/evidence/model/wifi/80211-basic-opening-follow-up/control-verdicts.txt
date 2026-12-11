@@ -1,0 +1,55 @@
+Multiple protection · replacement CTS
+Parent
+CONTROL: CTS to 02-00-00-00-00-03 original tree 948, replacement 962
+PROTOCOLTEST wifi_basic_multiple_protection_opening: PASS
+Repaired
+CONTROL: CTS to 02-00-00-00-00-03 original tree 948, replacement 962
+PROTOCOLTEST wifi_basic_multiple_protection_opening: FAIL
+  reason: assertion failed for step 6 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='has(Ieee80211CtsFrame)' within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
+
+Multiple protection · wrong Basic BA TID
+Parent
+CONTROL: Basic BA TID 6 changed to 7, sequence 1
+PROTOCOLTEST wifi_basic_multiple_protection_opening: PASS
+Repaired
+CONTROL: Basic BA TID 6 changed to 7, sequence 1
+PROTOCOLTEST wifi_basic_multiple_protection_opening: FAIL
+  reason: assertion failed for step 12 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='has(Ieee80211BasicBlockAck)' within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
+
+Multiple protection · replacement fallback ACK
+Parent
+CONTROL: ACK to 02-00-00-00-00-03 original tree 1016, replacement 1032
+PROTOCOLTEST wifi_basic_multiple_protection_opening_fallback: PASS
+Repaired
+CONTROL: ACK to 02-00-00-00-00-03 original tree 1016, replacement 1032
+PROTOCOLTEST wifi_basic_multiple_protection_opening_fallback: FAIL
+  reason: assertion failed for step 6 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='has(Ieee80211AckFrame)' within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
+
+RTS policy · wrong Basic BA TID
+Parent
+CONTROL: Basic BA TID 6 changed to 7, sequence 1
+PROTOCOLTEST wifi_basic_opening_rts_threshold: PASS
+Repaired
+CONTROL: Basic BA TID 6 changed to 7, sequence 1
+PROTOCOLTEST wifi_basic_opening_rts_threshold: FAIL
+  reason: assertion failed for step 12 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='has(Ieee80211BasicBlockAck)' within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
+
+Aggregate · rewritten A-MSDU destination
+Parent
+CONTROL: A-MSDU first subframe destination 02-00-00-00-00-04 changed to 02-00-00-00-00-99 with fixed aggregate length
+PROTOCOLTEST wifi_basic_opening_aggregate_selected_pair: PASS
+Repaired
+CONTROL: A-MSDU first subframe destination 02-00-00-00-00-04 changed to 02-00-00-00-00-99 with fixed aggregate length
+Opening A-MSDU subframe 1 has DA 02-00-00-00-00-99, SA 02-00-00-00-00-03, length 1036; expected 02-00-00-00-00-04, 02-00-00-00-00-03, 1036 B
+PROTOCOLTEST wifi_basic_opening_aggregate_selected_pair: FAIL
+  reason: assertion failed for step 11 [on ap.wlan[0].mac signal=packetReceivedFromLower predicate within=0.004 -> asserts a predicate on the event, a predicate on the event, a predicate on the event]: the predicate does not hold
+
+Aggregate · forced 1 Mb/s PPDU
+Parent
+CONTROL: aggregate of 2132 bytes gets DATA airtime 0.017248
+PROTOCOLTEST wifi_basic_opening_aggregate_airtime_limit: PASS
+Repaired
+CONTROL: aggregate of 2132 bytes gets DATA airtime 0.017248
+Opening DATA PPDU ends at 1.03746086127, CTS reservation ends at 1.02308686127, TXOP ends at 1.024123869512
+PROTOCOLTEST wifi_basic_opening_aggregate_airtime_limit: FAIL
+  reason: assertion failed for step 10 [on sta1.wlan[0].radio signal=transmissionStateChanged value=2 within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold

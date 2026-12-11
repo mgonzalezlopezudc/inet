@@ -1,0 +1,20 @@
+fixture	group	scope	black-box 2f24dc2da7	follow-up bb7775dacb	repair 4c83264f67	current observation
+WifiBasicMultipleProtectionOpening	1	IEEE	Unresolved	Insufficient observation	Correct	AP receipt and STA response match successful immediate Basic ADDBA by peers, TID and dialog token.
+WifiBasicMultipleProtectionOpening	3	IEEE	Unresolved	Insufficient observation	Correct	The selected RTS reaches the AP, its SIFS CTS reaches the STA, and the matching DATA PPDU starts at SIFS and fits the CTS reservation.
+WifiBasicMultipleProtectionOpening	4	IEEE	Unresolved	Insufficient observation	Correct	DATA, BAR and the SIFS Basic BA are linked by packet identity, peers, TID and full Sequence Control before checking the bitmap.
+WifiBasicMultipleProtectionOpening	6	IEEE	Unresolved	Insufficient observation	Correct	The AP sends the matched fallback DATA's Normal Ack at SIFS and the STA receives the same ACK tree. This group covers the response.
+WifiBasicOpeningAggregateLimit	1	IEEE	Unresolved	Insufficient observation	Correct	Both opening paths require a matched successful immediate Basic ADDBA exchange.
+WifiBasicOpeningAggregateLimit	2	IEEE	Unresolved	Insufficient observation	Correct	Protected runs correlate RTS, CTS and DATA through both radios and check DATA at SIFS from CTS within the opening grant.
+WifiBasicOpeningAggregateLimit	3	IEEE	Unresolved	Insufficient observation	Correct	The AP observes each selected queued payload in order and verifies subframe SA, DA, length and alignment.
+WifiBasicOpeningAggregateLimit	4	IEEE	Unresolved	Insufficient observation	Insufficient observation	The protected DATA PPDU is now bounded by CTS and TXOP. The direct threshold run does not time the winning exchange, and the protected test stops at DATA reception.
+WifiBasicOpeningRtsPolicy	1	IEEE	Unresolved	Insufficient observation	Correct	The accepting ADDBA response matches the intended peer, TID and dialog.
+WifiBasicOpeningRtsPolicy	3	IEEE	Unresolved	Insufficient observation	Insufficient observation	The AP's SIFS CTS and selected DATA are correlated within the grant. The threshold case lacks an independent check of the protected DATA PSDU length and its SIFS start after CTS.
+WifiBasicOpeningRtsPolicy	6	IEEE	Unresolved	Insufficient observation	Correct	The AP receives the selected Basic BAR for the DATA's peers, TID and full Sequence Control.
+WifiBasicOpeningRtsPolicy	7	IEEE	Unresolved	Insufficient observation	Correct	The station receives the AP's SIFS Basic BA for that BAR and DATA before checking the matching fragment bit.
+WifiBasicMultipleProtectionOpening	2	Model	Unresolved		Correct	The stock cases observe the intended RTS opening and the same-grant or fresh-grant BAR choice.
+WifiBasicMultipleProtectionOpening	5	Model	Correct		Correct	The fallback keeps a protected-PPDU lower-bound check and requires Normal Ack for the negotiated peers and TID.
+WifiBasicOpeningAggregateLimit	5	Model	Correct		Correct	The configured refusal and selected-pair policy exercise a single queued payload and a two-payload aggregate respectively.
+WifiBasicOpeningAggregateLimit	6	Model	Correct		Correct	The threshold experiment requires direct opening with the two-payload prefix when the fixture estimates that protecting the proposed third member would exceed the limit.
+WifiBasicOpeningRtsPolicy	2	Model	Unresolved		Correct	The enabled default policy opens with RTS at grant start and follows with matched protection and Basic DATA in that grant.
+WifiBasicOpeningRtsPolicy	4	Model	Unresolved		Correct	The four direct cases start with negotiated Basic DATA at the selected grant and require the AP to receive it.
+WifiBasicOpeningRtsPolicy	5	Model	Correct		Correct	The four direct cases verify the live configured protection mechanism and zero or positive TXOP limit.
