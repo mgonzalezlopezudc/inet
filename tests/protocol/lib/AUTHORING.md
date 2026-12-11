@@ -92,6 +92,8 @@ comes first for the parameterized ones.
 reached, so they don't disturb the timing of later steps. **Cardinality** kinds
 (`oneOrMore`, `atLeast`, `atMost`, `between`, `exactlyTimes`, `anyNumber`) consume *every*
 matching frame until their `within` window closes, then check the range.
+If the simulation stops while an ordered step is still waiting for its timed
+window to close, the test fails.
 
 **Read `nextTimes` and `exactlyTimes` carefully; they are not the same rule.** `nextTimes(3,
 p)` takes the next three matches and hands the fourth to the step after it.

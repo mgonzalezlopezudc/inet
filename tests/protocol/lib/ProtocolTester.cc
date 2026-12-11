@@ -274,11 +274,9 @@ void ProtocolTester::finish()
     if (decided)
         return;
 
-    // Steps satisfied by reaching end-of-sim without a violation/match resolve as
-    // success: Never (no forbidden event), AtMostOnce (a skipped optional), and any
-    // Count whose accumulated occurrences already satisfy its range. The current
-    // step carries the live cardCount; trailing steps have observed nothing, so reset
-    // it to 0 as we walk past them.
+    // At end of simulation, only untimed absence, optional, and count steps can
+    // succeed without a match or timer expiry. Trailing steps have observed nothing,
+    // so clear the current step's match count as we walk past them.
     while (currentStep < program->steps.size()) {
         const Step& step = program->steps[currentStep];
         bool satisfied = step.type == StepType::Never ||
@@ -287,7 +285,7 @@ void ProtocolTester::finish()
                          (step.type == StepType::Count &&
                           cardCount >= step.cardMin &&
                           (step.cardMax < 0 || cardCount <= step.cardMax));
-        if (!satisfied)
+        if (!satisfied || (step.pattern.fltHasWithin && step.pattern.fltWithin > SIMTIME_ZERO))
             break;
         currentStep++;
         cardCount = 0;
