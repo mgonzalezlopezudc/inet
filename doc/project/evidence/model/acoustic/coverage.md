@@ -1,0 +1,30 @@
+# Analytical acoustic coverage
+
+> **Kind:** evidence · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U2 acoustic PHY plan](../../../../../plan/pending/u2-acoustic-phy.md)
+
+The analytical branch consists of the reference conversion and dimensional
+medium with either flat background noise or the optional frequency-dependent
+noise spectrum. The [showcase](../../../../../showcases/acoustic/README.md)
+compares both noise choices and both existing attenuation modes using generic
+radios. [Results](results.md) describe the executed examples and their limits.
+
+| Behavior | Evidence |
+| --- | --- |
+| Reference conversion and independent noise/loss quadrature | [Link budget](link-budget.md) and its Python checks |
+| Background spectrum and band integration | `AcousticBackgroundNoise_1.test` and `AcousticNoiseIntegration_1.test` |
+| Link-budget invariance and receiver bandwidth | `AcousticLinkBudget_1.test` |
+| Center and resolved loss, narrowband convergence, partial and out-of-band interference | `AcousticFrequencyLoss_1.test` |
+| Flat and analytical noise on the JANUS observation path | `JanusAcousticNoiseObservation_1.test`, selected separately with JANUS enabled |
+| Analytical comparisons and delivery smoke | Four showcase configurations in [results](results.md) |
+
+The noise model's supported radio band is 1–50 kHz, shipping activity is
+0–1, and wind speed is 0–15 m/s. Its analytical spectrum is not a field-noise
+dataset. The reference conversion is an equivalent plane-wave power proxy;
+hydrophone/electrical conversion requires a transducer transfer function.
+Generic threshold decisions do not provide a calibrated modem PER. JANUS
+observation interoperability does not establish JANUS waveform, demodulation
+or conformance, nor does it validate a modem's packet error performance.
+
+Feature isolation, chart regression and statistical regression are separate
+integration checks; this evidence does not claim they have been run. Optional
+PER profiles and their plots remain outside this analytical branch.

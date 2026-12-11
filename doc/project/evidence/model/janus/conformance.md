@@ -5,3 +5,5 @@
 Evidence supports the logical baseline format, CRC, both printed interval tables and the abstract timing of the initial band. The verified model includes receive-side occupancy, a fixed-background form of energy detection and a head-of-line emergency bypass.
 
 The fixed background replaces the estimate required by ANEP87-AV1-ESTIMATE. Contention slot alignment and one-repeat prediction are model choices. The threshold radio omits the physical waveform and modem decoding. This is partial model evidence and does not establish device interoperability or complete ANEP-87 conformance.
+
+The [estimator handoff](estimator-design.md) proposes an opt-in calculation. The [cargo investigation](cargo-design.md) identifies missing application-format and receive-boundary evidence. Reservation announcements should use wake-up tones under ANEP-87 Edition A Version 1 §2.1.5, while this model currently covers awake receivers and has no wake-up signaling. The [sender scheduling investigation](scheduling-design.md) records remaining service decisions. The [edition investigation](edition-comparison.md) does not establish Version 2 behavior.

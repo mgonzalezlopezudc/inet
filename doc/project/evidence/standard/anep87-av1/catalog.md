@@ -6,6 +6,7 @@
 | --- | --- |
 | [ANEP87-AV1-BASELINE](#anep87-av1-baseline) | §2.1.1 and Table I, pp. 16–17 |
 | [ANEP87-AV1-CRC](#anep87-av1-crc) | §2.1.2, p. 17 |
+| [ANEP87-AV1-CARGO](#anep87-av1-cargo) | §§2.1.5, 2.1.10, pp. 18, 22–23 |
 | [ANEP87-AV1-TIMING](#anep87-av1-timing) | §§2.1.3, 2.1.7–2.1.8 and 2.1.11, pp. 17–18, 21, 23 |
 | [ANEP87-AV1-SCHEDULE](#anep87-av1-schedule) | Table I, §2.2 and Annexes B/C, pp. 17, 24, 33–36 |
 | [ANEP87-AV1-ESTIMATE](#anep87-av1-estimate) | §2.2.1, pp. 24–25 |
@@ -21,6 +22,10 @@
 ### ANEP87-AV1-CRC
 
 **The last octet is the CRC of the preceding 56 bits.** The generator polynomial is x⁸+x²+x+1 and the initial state is zero. [§2.1.2, PDF p. 17](https://jedi-sec.us/downloads/MISC_PDF/ANEP-87%20EDA%20V1%20E.pdf#page=17)
+
+### ANEP87-AV1-CARGO
+
+**Optional cargo follows the baseline without a gap and uses a reservation in the baseline.** The cargo continues the same hopping sequence. Unless the published application says otherwise, it uses the baseline convolutional encoder and interleaver, with baseline and cargo encoded and interleaved separately. The reservation must provide sufficient, non-excessive time. A reservation announcement should use the optional wake-up tones for sleeping devices. [§2.1.10, PDF pp. 22–23](https://jedi-sec.us/downloads/MISC_PDF/ANEP-87%20EDA%20V1%20E.pdf#page=22) · [§2.1.5, PDF p. 18](https://jedi-sec.us/downloads/MISC_PDF/ANEP-87%20EDA%20V1%20E.pdf#page=18)
 
 ### ANEP87-AV1-TIMING
 
@@ -50,4 +55,4 @@
 
 **Emergency traffic may transmit at any time.** This is an exception to ordinary channel access. [§2.2, PDF p. 24](https://jedi-sec.us/downloads/MISC_PDF/ANEP-87%20EDA%20V1%20E.pdf#page=24)
 
-This partial catalog omits detailed convolutional coding, interleaving, frequency hopping, chip windowing, optional timing multiples, wake-up signaling, cargo and user-class services.
+This partial catalog omits detailed convolutional coding, interleaving, frequency hopping, chip windowing, optional timing multiples and user-class services.
