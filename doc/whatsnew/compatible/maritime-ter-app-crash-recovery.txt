@@ -1,0 +1,3 @@
+Recovery after an observation gateway app crash
+
+The multi-bearer observation gateway can restart after an app-only crash when its terrestrial VDE MAC stays up and confirms closure of the old socket. The gateway counts the interrupted submission once and binds a fresh socket on restart.

@@ -4,6 +4,7 @@
 
 #include "inet/applications/maritimevde/MarineVdeTerProfile.h"
 #include "inet/common/Simsignals.h"
+#include "inet/common/lifecycle/LifecycleOperation.h"
 
 namespace inet {
 
@@ -89,7 +90,7 @@ bool MarineMultiBearerGateway::canFinishStop() const
 void MarineMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
 {
     if (restartBlocked)
-        throw cRuntimeError("TER service recovery after an abrupt gateway stop is outside this selector profile");
+        throw cRuntimeError("Cannot restart the gateway without confirmation that its previous TER binding was closed");
     if (!gate("vdeSocketIn")->isPathOK() || !gate("vdeSocketOut")->isPathOK())
         throw cRuntimeError("Connect the gateway's dedicated TER command and indication gates");
     MarineObservationGateway::handleStartOperation(operation);
@@ -123,6 +124,12 @@ void MarineMultiBearerGateway::handleCrashOperation(LifecycleOperation *operatio
         recordEvent(DISCARDED_ON_STOP);
     }
     restartBlocked = true;
+    if (operationalState == State::CRASHING_OPERATION && operation->getRootModule() == this &&
+        terState == TerState::BOUND && gate("vdeSocketOut")->isPathOK() && gate("vdeSocketIn")->isPathOK())
+    {
+        closeTerWhenBound();
+        return;
+    }
     if (terSocket)
         terSocket->destroy();
     terState = TerState::CLOSED;
@@ -149,7 +156,19 @@ void MarineMultiBearerGateway::handleMessageWhenUp(cMessage *message)
 void MarineMultiBearerGateway::handleMessageWhenDown(cMessage *message)
 {
     if (message->arrivedOn("vdeSocketIn")) {
-        countStaleIndication();
+        const auto indication = dynamic_cast<const VdeServiceIndication *>(message);
+        // A crash accounts for the outstanding request immediately. Only the
+        // original socket's successful close confirmation can allow restart.
+        if (restartBlocked && terState == TerState::CLOSING && indication &&
+            indication->getOperation() == VDE_CLOSE && indication->getResult() == VDE_SUCCESS &&
+            terSocket->belongsToSocket(message))
+        {
+            terSocket->destroy();
+            terState = TerState::CLOSED;
+            restartBlocked = false;
+        }
+        else
+            countStaleIndication();
         delete message;
     }
     else

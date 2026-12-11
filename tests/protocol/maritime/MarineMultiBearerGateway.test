@@ -4,6 +4,8 @@ Check head blocking, size and expiry refusal, terminal completion versus
 shore delivery, and graceful socket replacement with an old indication.
 Exercise app-only, coordinated and staggered restart with the vessel's
 real bulletin acquisition and independently check shore delivery.
+Check recovery after a bound app crash and reject restart until cleanup
+has been confirmed for the crashed socket.
 
 %file: monitor.cc
 #include "inet/common/InitStages.h"
@@ -77,7 +79,12 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
             simtime_t second = par("secondSubmissionTime");
             if (sent != std::vector<Send>{{2, 217}, {second, 217}} || vdeSent != std::vector<simtime_t>{2, second})
                 throw cRuntimeError("Unexpected submission sequence during TER restart");
-            if (mode >= 9) {
+            if (mode == 13) {
+                if (vdeCompletions.size() != 1 || vdeCompletions[0].second != VDE_SUCCESS ||
+                    vdeCompletions[0].first <= second || vdeCompletions[0].first >= second + 29)
+                    throw cRuntimeError("Expected only the fresh TER request to complete after crash");
+            }
+            else if (mode >= 9) {
                 if (vdeCompletions.size() != 2 || vdeCompletions[0].first != 3 || vdeCompletions[0].second != VDE_INTERRUPTED)
                     throw cRuntimeError("Expected one interruption at shutdown and one subsequent TER completion");
                 const auto& [time, result] = vdeCompletions[1];
@@ -135,10 +142,23 @@ class TerIndicationMonitor : public cSimpleModule
         else {
             auto indication = dynamic_cast<VdeServiceIndication *>(message);
             if (indication && indication->getResult() == VDE_SUCCESS) {
-                if (indication->getOperation() == VDE_BIND)
+                int mode = par("mode").intValue();
+                if (indication->getOperation() == VDE_BIND) {
                     successfulBinds++;
-                else if (indication->getOperation() == VDE_CLOSE)
+                    if (mode == 16 && successfulBinds == 1) {
+                        EV_WARN << "Holding the initial TER bind confirmation during crash" << endl;
+                        sendDelayed(indication, 2, "indicationOut");
+                        return;
+                    }
+                }
+                else if (indication->getOperation() == VDE_CLOSE) {
                     successfulCloses++;
+                    if (mode == 15) {
+                        EV_WARN << "Dropping the crashed socket's TER close confirmation" << endl;
+                        delete indication;
+                        return;
+                    }
+                }
             }
             if (indication && indication->getOperation() == VDE_SEND && indication->getResult() == VDE_INTERRUPTED) {
                 ASSERT(requests == 1 && indication->getRequestId() == 1);
@@ -309,20 +329,41 @@ network MarineMultiBearerFixture
     <startup t="4.5s" module="gateway"/>
 </scenario>
 
+%file: app-crash.xml
+<scenario><crash t="3s" module="gateway.app[0]"/><startup t="4.5s" module="gateway.app[0]"/></scenario>
+
+%file: early-crash-restart.xml
+<scenario>
+    <at t="3s">
+        <crash module="gateway.app[0]"/>
+        <startup module="gateway.app[0]"/>
+    </at>
+</scenario>
+
+%file: lost-close-crash.xml
+<scenario><crash t="3s" module="gateway.app[0]"/><startup t="4.5s" module="gateway.app[0]"/></scenario>
+
+%file: bind-crash.xml
+<scenario><crash t="1s" module="gateway.app[0]"/><startup t="4.5s" module="gateway.app[0]"/></scenario>
+
+%file: coordinated-crash.xml
+<scenario><crash t="3s" module="domain"/><startup t="4.5s" module="domain"/></scenario>
+
 %inifile: omnetpp.ini
 [General]
+cmdenv-stop-batch-on-error = false
 network = MarineMultiBearerFixture
-sim-time-limit = ${horizon=35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,45s,45s ! case}
+sim-time-limit = ${horizon=35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,45s,45s,35s,35s,35s,35s,35s ! case}
 simtime-resolution = ps
 seed-set = 0
 output-scalar-file = "${case}.sca"
 output-vector-file = "${case}.vec"
 snapshot-file = "${case}.sna"
-*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml","app-restart.xml","coordinated-restart.xml","staggered-restart.xml","staggered-restart.xml" ! case})
-**.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8,9,10,11,12 ! case}
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml","app-restart.xml","coordinated-restart.xml","staggered-restart.xml","staggered-restart.xml","app-crash.xml","early-crash-restart.xml","lost-close-crash.xml","bind-crash.xml","coordinated-crash.xml" ! case})
+**.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 ! case}
 **.serviceMonitor.mode = ${mode}
-*.coordinated = ${mode} == 10
-**.monitor.secondSubmissionTime = ${secondSubmission=6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,10s,10s ! case}
+*.coordinated = ${mode} == 10 || ${mode} == 17
+**.monitor.secondSubmissionTime = ${secondSubmission=6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,10s,10s,6s,6s,6s,6s,6s ! case}
 **.serviceMonitor.secondSubmissionTime = ${secondSubmission}
 **.cmdenv-log-level = warn
 **.mobility.initFromDisplayString = false
@@ -351,13 +392,13 @@ snapshot-file = "${case}.sna"
 *.sensor.app[1].localPort = 1001
 *.sensor.app[2].localPort = 1002
 *.sensor.app[0].startTime = 1s
-*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s,1.5s,1.5s,1.5s,1.5s ! case}
-*.sensor.app[2].startTime = ${thirdStart=5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,9s,9s ! case}
+*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s ! case}
+*.sensor.app[2].startTime = ${thirdStart=5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,9s,9s,5s,5s,5s,5s,5s ! case}
 *.sensor.app[0].recordCount = 1
 *.sensor.app[1].recordCount = 1
-*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0,1,1,1,1 ! case}
-*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194,194,194,194,194 ! case})
-*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195,195,195,195,195 ! case})
+*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0,1,1,1,1,1,1,1,1,1 ! case}
+*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194,194,194,194,194,194,194,194,194,194 ! case})
+*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195 ! case})
 *.sensor.app[2].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, 194)
 *.sensor.app[*].maxPayloadBytes = 196B
 *.sensor.app[*].localAddress = "10.1.0.1"
@@ -375,12 +416,12 @@ snapshot-file = "${case}.sna"
 **.gateway.app[0].maxPayloadBytes = 196B
 **.gateway.app[0].egressIpv4Mtu = 246B
 **.gateway.app[0].serviceInterval = 1s
-**.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s,30s,30s,30s,30s ! case}
-**.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1,16,16,16,16 ! case}
-**.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s","7s 8s","7s 8s","7s 8s","7s 8s" ! case}
-**.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s" ! case}
-**.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true,true,true,true,true ! case}
-*.baseStation.terMac.bulletinIntervalFrames = ${bulletinInterval=25,25,25,25,25,25,25,25,25,25,25,25,2 ! case}
+**.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s,30s,30s,30s,30s,30s,30s,30s,30s,30s ! case}
+**.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1,16,16,16,16,16,16,16,16,16 ! case}
+**.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s" ! case}
+**.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s" ! case}
+**.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true,true,true,true,true,true,true,true,true,true ! case}
+*.baseStation.terMac.bulletinIntervalFrames = ${bulletinInterval=25,25,25,25,25,25,25,25,25,25,25,25,2,25,25,25,25,25 ! case}
 *.baseStation.terApp.typename = "MarineVdeTerReceiver"
 *.baseStation.terApp.shipStationId = 244001001
 *.baseStation.terApp.udpEgressModule = "^.^.shoreBridge.app[0]"
@@ -389,16 +430,26 @@ snapshot-file = "${case}.sna"
 *.shoreBridge.app[0].outputAddress = "10.3.0.1"
 *.shoreBridge.app[0].outputPort = 2001
 *.shoreBridge.app[0].destAddress = "10.3.0.2"
-*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000,3000,3000,3000,3000 ! case}
+*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000 ! case}
 *.shore.numApps = 1
 *.shore.app[0].typename = "MarineObservationSink"
 *.shore.app[0].localPort = 3000
 *.shore.app[0].maxPayloadBytes = 196B
-description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit,app-restart,coordinated-restart,staggered-restart,staggered-reacquire}"
+description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit,app-restart,coordinated-restart,staggered-restart,staggered-reacquire,app-crash,early-crash-restart,lost-close-crash,bind-crash,coordinated-crash}"
 
-%extraargs: -r 0..12
+%extraargs: -r 0..17
+%exitcode: 1
 %contains: stdout
-Observation service selection verified for mode 12
+Observation service selection verified for mode 13
+
+%contains: stdout
+Run statistics: total 18, successful 14, errors 4
+
+%contains: stdout
+Dropping the crashed socket's TER close confirmation
+
+%contains: stdout
+Holding the initial TER bind confirmation during crash
 
 %contains: normal.sca
 scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 1
@@ -502,4 +553,30 @@ scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
 scalar MarineMultiBearerFixture.baseStation.terApp handedOff 1
 
 %contains: staggered-reacquire.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 1
+
+%contains-regex: stderr
+Cannot restart the gateway without confirmation that its previous TER binding was closed, in command <startup> .*early-crash-restart\.xml
+
+%contains-regex: stderr
+Cannot restart the gateway without confirmation that its previous TER binding was closed, in command <startup> .*lost-close-crash\.xml
+
+%contains-regex: stderr
+Cannot restart the gateway without confirmation that its previous TER binding was closed, in command <startup> .*bind-crash\.xml
+
+%contains-regex: stderr
+Cannot restart the gateway without confirmation that its previous TER binding was closed, in command <startup> .*coordinated-crash\.xml
+
+%contains: app-crash.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 2
+
+%contains: app-crash.sca
+scalar MarineMultiBearerFixture.baseStation.terApp handedOff 1
+
+%contains: app-crash.sca
 scalar MarineMultiBearerFixture.shore.app[0] unique 1

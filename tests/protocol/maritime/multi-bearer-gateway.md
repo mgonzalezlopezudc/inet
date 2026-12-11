@@ -49,6 +49,15 @@ receipt are checked independently.
 | Staggered restart | Stop the gateway, then the vessel 1 ms later. Start the vessel at 4 s and the gateway at 4.5 s. | Submit at 10 s and expire at 39 s with zero shore deliveries. |
 | Staggered restart with bulletin reacquisition | Repeat the staggered schedule with the base station bulletin interval set to two frames. | Submit at 10 s after receiving the new bulletin. Complete successfully and deliver once. |
 
-The supported selector rejects restart after an abrupt stop. Lifecycle
-probes for separately scheduled simultaneous shutdown and for app-only
-crash recovery are documented with the implementation evidence. [TER lifecycle evidence](../../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#coordinated-shutdown-and-app-crash-probe).
+After an app-only crash from the bound state, the selector aborts the
+outstanding request and asks the running TER MAC to close the old socket.
+A successful close confirmation for that socket releases the restart
+guard. The recovery case crashes at 3 s and restarts at 4.5 s. It checks
+one aborted request, two discarded indications from the old socket,
+one successful completion on the replacement socket and one shore
+receipt.
+
+Four refusal runs attempt startup before close confirmation, after the
+test drops a real confirmation, after a crash with a bind still in
+flight, and after the lifecycle operation crashes both the app and the
+MAC. The fixture checks the restart error separately in each run. [Implementation evidence](../../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#bound-application-crash-recovery).

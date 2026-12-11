@@ -74,9 +74,9 @@ expiry at the absolute deadline of 4 s. The probe is in
 The [selector fixture](../../../../../tests/protocol/maritime/multi-bearer-gateway.md)
 adds a concrete egress policy to the existing FIFO owner and verifies
 the wired and TER egress paths. Graceful shutdown needs the TER peer to
-remain available until the close confirmation. The selector rejects
-restart after crash or a stop timeout because its abandoned socket can
-leave the peer binding active.
+remain available until the close confirmation. The initial selector
+rejected restart after crash or a stop timeout because its abandoned
+socket could leave the peer binding active.
 
 The native debug selector test passed nine configurations. In particular,
 the UDP departure at 4 s preceded the outstanding TER request's terminal
@@ -131,8 +131,7 @@ bulletin interval it expired and shore received nothing. Setting
 `*.baseStation.terMac.bulletinIntervalFrames = 2` sent a new set of
 bulletin fragments by 7.52 s. The request submitted at 10 s then reached
 shore at 15.385856 s and completed at 15.865834 s. The test-local assertions
-used the updated submission and deadline. Bound-session recovery after
-an app crash remains open.
+used the updated submission and deadline.
 
 The maintained selector fixture includes the app-only, coordinated and
 matched staggered restart cases. Native debug and release each passed
@@ -158,10 +157,35 @@ failed with the restart guard. The probe source and traces are under
 `/opt/workspace-opt/inet-maritime-crash-probe.6wi60m`.
 
 The candidate assumes the TER MAC stays up and the app can send the
-cleanup command while entering the crashed state. Crash while binding,
-missing confirmation and simultaneous MAC shutdown remain outside the
-tested candidate scope. The production selector still rejects restart
-after an abrupt stop.
+cleanup command while entering the crashed state.
+
+### Bound application crash recovery
+
+`MarineMultiBearerGateway` now sends the cleanup close for an explicit
+app-only crash from the bound state when both TER gate paths are
+connected. It accounts for the outstanding request when the crash is
+handled. While down, only the successful close confirmation for that
+socket releases the restart guard. A startup attempt before that
+confirmation remains an error. Crash while binding, stop timeout and
+a crash operation that also targets the MAC retain the guard.
+
+The production fixture reuses the app-only 3 s crash and 4.5 s startup
+schedule. The parent model rejected that startup. With recovery, the
+first submission is counted as aborted, both old indications are
+discarded, and the fresh submission completes and delivers once to
+shore. The fixture also checks the guard when startup precedes close
+confirmation, when the confirmation is dropped, when a bind is in
+flight and when both app and MAC are crashed under one operation.
+[Fixture and expected results](../../../../../tests/protocol/maritime/multi-bearer-gateway.md).
+
+Native debug and release each passed the selector, legacy TER gateway
+and DTN gateway fixtures. The selector used seed 0 and ran 14 successful
+cases plus four expected startup refusals. The legacy TER and DTN
+fixtures passed seven and eight cases respectively. The same selector
+fixture on the debug library from parent `1cc9962ba6` yielded 13
+successful cases and five refusals, including the recovery case. Native
+builds, the runner script, test output and scalar files are under
+`/opt/workspace-opt/inet-maritime-crash-tests.HxenZn`.
 
 ## Satellite short-data qualification
 

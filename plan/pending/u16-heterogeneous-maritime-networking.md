@@ -102,6 +102,20 @@ Apply the [programme execution and integration contract](maritime-u7-u16.md#exec
 
 Add reversed FIFO fixture 195 then 194 B and 1 s pace, verify head blocking at 2, sends 4 and 5, distinct completion vs delivery and exact outstanding accounting. Assert the absolute-expiry request above and compare its path with the existing gateway; an unsupported record refused at admission changes neither accepted nor localDrop. In a separate loss control let the base station receive a valid record, then drop its UDP forwarding datagram before shore. Verify one [TER handoff](../../src/inet/applications/maritimevde/MarineVdeTerReceiver.cc#L72), zero final deliveries and no retry. Only the designated shore `MarineObservationSink` can supply final receipt events, even though both modules emit `packetReceived`. Actual socket lifecycle probe gates restart; test same request ID reused only if provenance distinguishes old callback.
 
+#### C2 follow-up — recover a bound TER session after an app-only crash
+
+The selector owns cleanup and restart eligibility. An explicit crash of
+the bound application aborts the outstanding request once and sends a
+TER close through the old socket. The running MAC must confirm successful
+closure for that socket before startup can bind a replacement. Old
+request outcomes do not alter terminal accounting. A missing
+confirmation, a crash while binding, a stop timeout and a crash
+operation targeting the MAC as well as the app leave restart guarded.
+
+The [selector protocol fixture](../../tests/protocol/maritime/multi-bearer-gateway.md)
+checks recovery and shore delivery after confirmation, plus four
+startup refusal cases and late outcomes from the old socket.
+
 ### U16-C3 — `maritime: integrate optical observation transfer`
 
 **Depends on:** C0 source-interface qualification, accepted U12-C2, and existing U4 acoustic UDP. **Change / ownership:** Add opt-in per-record choice at the dual-interface observation source. In each configured half-open optical window choose optical if the configured interface is operational and the record fits its effective IPv4 MTU. Otherwise choose acoustic when that interface is operational and the record fits. This IPv4 UDP profile has no IPv4 options. Compare the checked total of 20 B IPv4, 8 B UDP, 23 B observation header and the observation payload against the MTU. Set `FragmentationReq.dontFragment=true` on the selected datagram. If neither is eligible, record one source-side refusal. This source policy does not queue for a future opportunity. Resolve explicit interface and destination addresses for each bearer and bind the actual egress using the qualified UDP/IP path. Carry the original record identity and timestamp. One source submission per record, with no second send when an eligible optical link later fails to deliver. Reuse the static U12-C4 topology if available.
