@@ -53,6 +53,22 @@ counts, freshness and deadline results using the same measurement window.
 The source and gateway scalar results give the suppression counts and queue
 residuals.
 
+Run from `examples/maritimegateway`. The quoted recorder assignment is
+an OMNeT++ string expression and keeps the captures with the result files.
+
+```sh
+result_dir=$(mktemp -d)
+for config in NumericEverySample NumericThreshold; do
+    inet --debug -u Cmdenv -f numeric-workload.ini -c "$config" -r 0 \
+        --result-dir="$result_dir" \
+        "--*.recorder.outputFile=\"$result_dir/$config.csv\"" || exit 1
+    python3 scripts/observation_freshness.py "$result_dir/$config.csv" \
+        --start 0 --horizon 14 --deadline 4 || exit 1
+    python3 scripts/observation_reconstruction.py "$result_dir/$config.csv" \
+        numeric-workload.csv --origin 42 || exit 1
+done
+```
+
 Run reconstruction against the corresponding capture and input trace.
 
 ```sh

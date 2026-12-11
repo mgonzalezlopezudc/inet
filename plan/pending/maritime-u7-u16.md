@@ -126,6 +126,12 @@ Proposed feature IDs (qualify actual `.oppfeatures` names/transitive dependencie
 
 ## Implementation progress
 
+The [follow-on qualification record](../../doc/project/evidence/model/acoustic/maritime-follow-on-qualification.md)
+tracks the next U8–U11 and U13–U15 work. It records the offline channel
+diagnostics, optional time interpolation, the Spray and Wait transfer
+investigation and the matched workload rerun with Power disabled, along
+with the remaining native-model gates.
+
 The maintainer requested implementation of Revision 21 against parent `1c42ceef0f`. This ledger records the worktree increment and its verified scope. The numbered package plans still describe the full programme.
 
 | Package | Implemented and checked in this increment | Evidence and remaining boundary |
@@ -136,8 +142,8 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
 | U10 | Private reservation frames, Slotted FAMA exchange and bounded retries | [Design and framing evidence](../../doc/project/evidence/model/acoustic/slotted-fama-design.md) · [Matched MAC comparison](../../doc/project/evidence/model/acoustic/reservation-comparison.md) · [T-Lohi detector qualification](../../doc/project/evidence/model/acoustic/t-lohi-design.md). |
 | U11 | Offline v2 validation, verified track binding, live hold-last packet replay and matched analysis | [Dataset and live replay evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md). |
 | U12 | Optical LOS model, packet radio and UDP interface, with mobile and matched-bearer showcases | [Optical design and tests](../../doc/project/evidence/model/optical/optical-link-design.md). |
-| U13 | Survey and current track generation, propulsion accounting, mobility and acoustic collection showcases | [Mission design and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md). Event-driven mission changes and co-simulation remain separate. |
-| U14 | Offline trace, static laboratory estimate and comparison | [Measurement and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The simulation consumer and packet-ranging investigation remain separate. |
+| U13 | Survey and current track generation, propulsion accounting, event-driven mission mobility, and offline mobility and acoustic collection showcases | [Mission and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md). Live mission propulsion integration and external co-simulation remain separate. |
+| U14 | Offline trace, native observation replay, static laboratory estimate and comparison | [Measurement, replay and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The static estimator is offline. The packet-ranging investigation remains separate. |
 | U15 | Numeric workload, freshness analysis, bounded batching and reporting comparison | [Workload evidence and forwarding investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md). |
 | U16 | Independent UDP and VDE-TER showcase configurations, UDP admission bounds, a UDP/VDE selector, dual-interface source selection, DTN handoff and matched workload benchmarks | Graceful app-only restart delivered to shore. Coordinated shutdown with the vessel MAC completed close and rebind. A separate staggered-stop control delivered after bulletin reacquisition. Separate simultaneous stop commands failed in both orders. A bound app-only crash can recover after the running MAC confirms closure of the old socket. The DTN fixture covers app-only stop and crash accounting. [Composition evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md) · [DTN protocol evidence](../../tests/protocol/maritime/marine-dtn-gateway.md). |
 
