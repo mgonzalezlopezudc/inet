@@ -1,0 +1,239 @@
+%description:
+Check whole-frame optical arrival, positive-power threshold and half-open overlap on the paired radio and medium.
+
+%includes:
+#include <cmath>
+#include <string>
+#include <vector>
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/physicallayer/wireless/opticalradio/OpticalRadio.h"
+
+%global:
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class OpticalProbeSink : public cSimpleModule
+{
+    virtual void handleMessage(cMessage *message) override { delete message; }
+};
+
+Define_Module(OpticalProbeSink);
+
+class OpticalProbeListener : public cListener
+{
+  public:
+    std::vector<std::pair<simtime_t, std::string>> dispositions;
+    std::vector<simtime_t> deliveries;
+    double expectedPower = 1.17099663e-5;
+    const IRadio *receiver = nullptr;
+
+    virtual void receiveSignal(cComponent *, simsignal_t, const char *value, cObject *details) override
+    {
+        if (check_and_cast<const IReception *>(details)->getReceiverRadio() == receiver)
+            dispositions.emplace_back(simTime(), value);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto packet = check_and_cast<const Packet *>(value);
+        const auto timing = packet->getTag<SignalTimeInd>();
+        ASSERT(timing->getEndTime() == simTime());
+        ASSERT(timing->getEndTime() - timing->getStartTime() == 1);
+        ASSERT(packet->getDataLength() == B(116));
+        ASSERT(!packet->hasBitError());
+        ASSERT(packet->getTag<PacketProtocolTag>()->getProtocol() == &Protocol::ethernetMac);
+        ASSERT(packet->findTag<SnirInd>() == nullptr);
+        ASSERT(packet->findTag<ErrorRateInd>() == nullptr);
+        ASSERT(std::abs(packet->getTag<SignalPowerInd>()->getPower().get() - expectedPower) < 1e-13);
+        deliveries.push_back(simTime());
+    }
+};
+
+%file: TestNetwork.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.opticalradio.OpticalRadio;
+import inet.physicallayer.wireless.opticalradio.OpticalRadioMedium;
+
+simple OpticalProbeSink
+{
+    gates:
+        input in;
+}
+
+network TestNetwork
+{
+    submodules:
+        test: Test;
+        radioMedium: OpticalRadioMedium;
+        testMedium: OpticalRadioMedium;
+        txPose[5]: StationaryMobility;
+        rxPose: StationaryMobility;
+        zeroPose: StationaryMobility;
+        tx[5]: OpticalRadio {
+            antenna.mobilityModule = "^.^.txPose[" + string(index) + "]";
+        }
+        rx: OpticalRadio {
+            antenna.mobilityModule = "^.^.rxPose";
+        }
+        eqTx: OpticalRadio {
+            antenna.mobilityModule = "^.^.txPose[0]";
+            radioMediumModule = "testMedium";
+        }
+        eqRx: OpticalRadio {
+            antenna.mobilityModule = "^.^.rxPose";
+            radioMediumModule = "testMedium";
+        }
+        zeroRx: OpticalRadio {
+            antenna.mobilityModule = "^.^.zeroPose";
+            radioMediumModule = "testMedium";
+        }
+        sink: OpticalProbeSink;
+        eqSink: OpticalProbeSink;
+        zeroSink: OpticalProbeSink;
+    connections allowunconnected:
+        rx.upperLayerOut --> sink.in;
+        eqRx.upperLayerOut --> eqSink.in;
+        zeroRx.upperLayerOut --> zeroSink.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TestNetwork
+sim-time-limit = 24s
+simtime-resolution = ns
+**.propagation.refractiveIndex = 1.33
+**.pathLoss.wavelength = 520nm
+*.testMedium.pathLoss.beamHalfAngle = 1e-9rad
+*.testMedium.pathLoss.extinctionCoefficient = 0per_m
+**.pathLoss.beamHalfAngle = 60deg
+**.pathLoss.fieldOfViewHalfAngle = 60deg
+**.pathLoss.apertureArea = 0.01m2
+**.pathLoss.extinctionCoefficient = 0.1per_m
+**.pathLoss.minimumDistance = 5m
+**.mediumLimitCache.maxTransmissionDuration = 1s
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.updateFromDisplayString = false
+*.rxPose.initialX = 10m
+*.zeroPose.initialX = 4m
+*.rxPose.initialHeading = 180deg
+*.zeroPose.initialHeading = 180deg
+*.txPose[3].initialHeading = 180deg
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.tx[*].initialRadioMode = "transmitter"
+*.eqTx.initialRadioMode = "transmitter"
+*.rx.initialRadioMode = "receiver"
+*.eqRx.initialRadioMode = "receiver"
+*.zeroRx.initialRadioMode = "receiver"
+*.tx[4].opticalChannel = 2kHz
+*.tx[2].transmitter.analogModel.power = 0.5W
+*.eqTx.transmitter.analogModel.power = 0.125W
+**.transmitter.analogModel.power = 1W
+**.transmitter.preambleDuration = 0s
+**.transmitter.headerLength = 12B
+**.transmitter.bitrate = 1024bps
+*.eqRx.opticalSensitivity = 0.125W
+*.zeroRx.opticalSensitivity = 0W
+**.opticalSensitivity = 11e-6W
+
+%activity:
+using Dispositions = std::vector<std::pair<simtime_t, std::string>>;
+const auto network = getParentModule();
+const auto medium = network->getSubmodule("radioMedium");
+const auto testMedium = network->getSubmodule("testMedium");
+auto rx = check_and_cast<OpticalRadio *>(network->getSubmodule("rx"));
+const auto eqRx = check_and_cast<OpticalRadio *>(network->getSubmodule("eqRx"));
+const auto zeroRx = check_and_cast<OpticalRadio *>(network->getSubmodule("zeroRx"));
+OpticalProbeListener probe;
+OpticalProbeListener equality;
+OpticalProbeListener zero;
+probe.receiver = rx;
+equality.receiver = eqRx;
+zero.receiver = zeroRx;
+equality.expectedPower = 0.125;
+medium->subscribe("opticalReceptionDisposition", &probe);
+testMedium->subscribe("opticalReceptionDisposition", &equality);
+testMedium->subscribe("opticalReceptionDisposition", &zero);
+rx->subscribe("packetSentToUpper", &probe);
+eqRx->subscribe("packetSentToUpper", &equality);
+zeroRx->subscribe("packetSentToUpper", &zero);
+
+const simtime_t propagation(44, SIMTIME_NS);
+const auto offer = [&](cModule *target, simtime_t arrivalStart) {
+    auto packet = new Packet("observation", makeShared<BitCountChunk>(B(116)));
+    packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ethernetMac);
+    sendDirect(packet, arrivalStart - propagation, SIMTIME_ZERO, target->gate("upperLayerIn"));
+};
+const auto send = [&](int source, simtime_t arrivalStart) { offer(network->getSubmodule("tx", source), arrivalStart); };
+send(0, 1);
+send(1, 1.5);
+send(0, 4);
+send(1, 4);
+send(0, 7);
+send(1, 8);
+send(0, 10);
+send(2, 10.5);
+send(0, 13);
+send(3, 13.5);
+send(0, 16);
+send(4, 16.5);
+send(0, 19);
+send(2, 21);
+send(0, 22.5);
+offer(network->getSubmodule("eqTx"), 2);
+
+wait(1.25);
+const auto attempted = rx->getReceptionsInProgress();
+ASSERT(attempted.size() == 1);
+const auto opticalMedium = check_and_cast<IRadioMedium *>(medium);
+const auto transmission = attempted.front();
+bool earlyDecisionRefused = false;
+try {
+    opticalMedium->getReceptionDecision(rx, opticalMedium->getListening(rx, transmission), transmission, IRadioSignal::SIGNAL_PART_WHOLE);
+}
+catch (const cRuntimeError&) {
+    earlyDecisionRefused = true;
+}
+ASSERT(earlyDecisionRefused && probe.dispositions.empty());
+wait(18);
+rx->setRadioMode(IRadio::RADIO_MODE_TRANSMITTER);
+wait(0.25);
+rx->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+wait(4.25);
+
+const Dispositions expected {
+    {2, "unsupported-overlap"}, {2.5, "unsupported-overlap"},
+    {5, "unsupported-overlap"}, {5, "unsupported-overlap"},
+    {8, "received"}, {9, "received"},
+    {11, "unsupported-overlap"}, {11.5, "unsupported-overlap"},
+    {14, "received"}, {14.5, "outside-beam"},
+    {17, "received"}, {22, "below-sensitivity"}, {23.5, "received"}
+};
+ASSERT(probe.dispositions == expected);
+const std::vector<simtime_t> deliveries {8, 9, 14, 17, 23.5};
+ASSERT(probe.deliveries == deliveries);
+const Dispositions equalityExpected {{3, "received"}};
+const std::vector<simtime_t> equalityDeliveries {3};
+ASSERT(equality.dispositions == equalityExpected);
+ASSERT(equality.deliveries == equalityDeliveries);
+const Dispositions zeroExpected {{SimTime(3) - SimTime(26, SIMTIME_NS), "near-field"}};
+ASSERT(zero.dispositions == zeroExpected);
+ASSERT(zero.deliveries.empty());
+medium->unsubscribe("opticalReceptionDisposition", &probe);
+testMedium->unsubscribe("opticalReceptionDisposition", &equality);
+testMedium->unsubscribe("opticalReceptionDisposition", &zero);
+rx->unsubscribe("packetSentToUpper", &probe);
+eqRx->unsubscribe("packetSentToUpper", &equality);
+zeroRx->unsubscribe("packetSentToUpper", &zero);
+EV << "Optical radio frame-end checks passed\n";
+
+%contains: stdout
+Optical radio frame-end checks passed

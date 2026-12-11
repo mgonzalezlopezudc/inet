@@ -1,0 +1,201 @@
+%description:
+Route UDP over Ethernet and the half-duplex optical interface. Check link registration, delivery, alignment and the IPv4 no-fragmentation MTU boundary.
+
+%includes:
+#include <map>
+#include <string>
+#include "inet/applications/udpapp/UdpBasicApp.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/common/FragmentationTag_m.h"
+#include "inet/networklayer/ipv4/Ipv4Header_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+%global:
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class OpticalUdpProbeSource : public UdpBasicApp
+{
+    virtual void sendPacket() override
+    {
+        std::vector<uint8_t> bytes(par("messageLength").intValue());
+        for (size_t i = 0; i < bytes.size(); ++i)
+            bytes[i] = static_cast<uint8_t>(i + 1);
+        auto packet = new Packet((std::string(packetName) + "-" + std::to_string(numSent)).c_str());
+        packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        packet->addTag<FragmentationReq>()->setDontFragment(dontFragment);
+        emit(packetSentSignal, packet);
+        socket.sendTo(packet, chooseDestAddr(), destPort);
+        numSent++;
+    }
+};
+
+Define_Module(OpticalUdpProbeSource);
+
+class OpticalUdpListener : public cListener
+{
+  public:
+    std::map<std::string, std::vector<uint8_t>> offered, delivered;
+    std::map<std::string, int> transmittedLengths;
+    std::map<std::string, int> ipv4Lengths;
+    std::map<std::string, int> droppedLengths;
+    int misalignedDeliveries = 0;
+    cModule *misalignedApp = nullptr;
+
+    virtual void receiveSignal(cComponent *source, simsignal_t id, cObject *value, cObject *details) override
+    {
+        if (id == transmissionStartedSignal) {
+            const auto packet = check_and_cast<const ITransmission *>(value)->getPacket();
+            ASSERT(transmittedLengths.emplace(packet->getName(), packet->getDataLength().get<B>()).second);
+            const auto header = packet->peekAt<Ipv4Header>(B(35), B(20));
+            ASSERT(header->getDontFragment());
+            ASSERT(ipv4Lengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second);
+        }
+        else if (id == packetDroppedSignal) {
+            const auto packet = check_and_cast<const Packet *>(value);
+            const auto drop = check_and_cast<const PacketDropDetails *>(details);
+            if (drop->getReason() == PACKET_TOO_BIG) {
+                const auto header = packet->peekAtFront<Ipv4Header>();
+                ASSERT(header->getDontFragment());
+                ASSERT(droppedLengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second);
+            }
+        }
+        else if (id == packetSentSignal) {
+            const auto packet = check_and_cast<const Packet *>(value);
+            ASSERT(offered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second);
+        }
+        else if (id == packetReceivedSignal) {
+            if (source == misalignedApp)
+                misalignedDeliveries++;
+            else {
+                const auto packet = check_and_cast<const Packet *>(value);
+                ASSERT(delivered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second);
+            }
+        }
+    }
+
+    virtual ~OpticalUdpListener() { unsubscribeAll(); }
+};
+
+%file: TestNetwork.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.applications.udpapp.UdpBasicApp;
+import inet.node.inet.Router;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.opticalradio.OpticalRadioMedium;
+import ned.DatarateChannel;
+
+simple OpticalUdpProbeSource extends UdpBasicApp
+{
+    parameters:
+        @class(OpticalUdpProbeSource);
+}
+
+network TestNetwork
+{
+    types:
+        channel Wire extends DatarateChannel {
+            delay = 1us;
+            datarate = 100Mbps;
+        }
+    submodules:
+        test: Test;
+        configurator: Ipv4NetworkConfigurator;
+        radioMedium: OpticalRadioMedium;
+        source: StandardHost;
+        relay: Router;
+        sink[2]: StandardHost;
+    connections:
+        source.ethg++ <--> Wire <--> relay.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TestNetwork
+sim-time-limit = 5s
+simtime-resolution = ns
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.relay.numWlanInterfaces = 1
+*.sink[*].numWlanInterfaces = 1
+**.wlan[0].typename = "OpticalInterface"
+**.wlan[0].emittedPower = 1W
+**.wlan[0].sensitivity = 11e-6W
+**.wlan[0].mac.mtu = 68B
+**.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.sink[*].mobility.initialX = 10m
+*.sink[0].mobility.initialHeading = 180deg
+**.mobility.initialX = 0m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.radioMedium.propagation.refractiveIndex = 1.33
+*.radioMedium.pathLoss.wavelength = 520nm
+*.radioMedium.pathLoss.beamHalfAngle = 60deg
+*.radioMedium.pathLoss.fieldOfViewHalfAngle = 60deg
+*.radioMedium.pathLoss.apertureArea = 0.01m2
+*.radioMedium.pathLoss.extinctionCoefficient = 0.1per_m
+*.radioMedium.pathLoss.minimumDistance = 5m
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.source.numApps = 4
+*.source.app[*].typename = "OpticalUdpProbeSource"
+*.source.app[0].packetName = "aligned"
+*.source.app[0].startTime = 1s
+*.source.app[1].packetName = "misaligned"
+*.source.app[1].startTime = 2s
+*.source.app[1].destAddresses = "sink[1]"
+*.source.app[2].packetName = "oversize"
+*.source.app[2].startTime = 3s
+*.source.app[2].messageLength = 41B
+*.source.app[3].packetName = "mtu-fit"
+*.source.app[3].startTime = 4s
+*.source.app[3].messageLength = 40B
+*.source.app[*].destAddresses = "sink[0]"
+*.source.app[*].messageLength = 5B
+*.source.app[*].destPort = 5000
+*.source.app[*].sendInterval = 10s
+*.source.app[*].dontFragment = true
+*.sink[*].numApps = 1
+*.sink[*].app[0].typename = "UdpSink"
+*.sink[*].app[0].localPort = 5000
+
+%activity:
+const auto network = getParentModule();
+const auto relay = network->getSubmodule("relay");
+const auto interface = check_and_cast<const NetworkInterface *>(relay->getSubmodule("wlan", 0));
+ASSERT(interface->getInterfaceId() >= 0);
+ASSERT(interface->isWireless());
+ASSERT(interface->getMtu() == 68);
+OpticalUdpListener probe;
+relay->getSubmodule("ipv4")->getSubmodule("ip")->subscribe(packetDroppedSignal, &probe);
+interface->getSubmodule("radio")->subscribe(transmissionStartedSignal, &probe);
+for (int i = 0; i < 4; ++i)
+    network->getSubmodule("source")->getSubmodule("app", i)->subscribe(packetSentSignal, &probe);
+network->getSubmodule("sink", 0)->getSubmodule("app", 0)->subscribe(packetReceivedSignal, &probe);
+probe.misalignedApp = network->getSubmodule("sink", 1)->getSubmodule("app", 0);
+probe.misalignedApp->subscribe(packetReceivedSignal, &probe);
+
+wait(4.5);
+ASSERT(probe.offered.size() == 4);
+ASSERT(probe.transmittedLengths.size() == 3);
+ASSERT(probe.transmittedLengths.at("aligned-0") == 68);
+ASSERT(probe.transmittedLengths.at("misaligned-0") == 68);
+ASSERT(probe.transmittedLengths.at("mtu-fit-0") == 103);
+ASSERT(probe.ipv4Lengths.at("aligned-0") == 33);
+ASSERT(probe.ipv4Lengths.at("misaligned-0") == 33);
+ASSERT(probe.ipv4Lengths.at("mtu-fit-0") == 68);
+ASSERT(probe.droppedLengths.size() == 1);
+ASSERT(probe.droppedLengths.at("oversize-0") == 69);
+ASSERT(probe.delivered.size() == 2);
+ASSERT(probe.delivered.at("aligned-0") == probe.offered.at("aligned-0"));
+ASSERT(probe.delivered.at("mtu-fit-0") == probe.offered.at("mtu-fit-0"));
+ASSERT(probe.misalignedDeliveries == 0);
+EV << "Optical UDP interface checks passed\n";
+
+%contains: stdout
+Optical UDP interface checks passed

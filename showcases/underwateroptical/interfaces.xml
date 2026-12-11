@@ -1,0 +1,10 @@
+<config>
+    <interface hosts="surveyor" names="wlan0" address="10.0.0.1" netmask="255.255.255.0"/>
+    <interface hosts="logger" names="wlan0" address="10.0.0.2" netmask="255.255.255.0"/>
+    <interface hosts="surveyor" names="wlan1" address="10.0.1.1" netmask="255.255.255.0"/>
+    <interface hosts="logger" names="wlan1" address="10.0.1.2" netmask="255.255.255.0"/>
+    <wireless id="optical" hosts="surveyor logger" interfaces="wlan0"/>
+    <wireless id="acoustic" hosts="surveyor logger" interfaces="wlan1"/>
+    <route hosts="surveyor" destination="10.0.0.2" netmask="255.255.255.255" gateway="*" interface="wlan0"/>
+    <route hosts="surveyor" destination="10.0.1.2" netmask="255.255.255.255" gateway="*" interface="wlan1"/>
+</config>

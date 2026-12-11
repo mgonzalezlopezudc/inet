@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package inet.linklayer.optical;
+
+import inet.linklayer.common.WirelessInterface;
+
+// Half-duplex interface for isolated line-of-sight optical packet experiments.
+// The MAC uses neither acknowledgements nor carrier sensing.
+module OpticalInterface extends WirelessInterface
+{
+    parameters:
+        double bitrate @unit(bps) = default(1Mbps);
+        double emittedPower @unit(W);
+        double sensitivity @unit(W);
+        energySourceModule = default("");
+        queue.typename = default("DropTailQueue");
+        queue.packetCapacity = default(8);
+        mac.typename = "AckingMac";
+        mac.bitrate = this.bitrate;
+        mac.mtu = default(1500B);
+        mac.headerLength = 23B;
+        mac.useAck = false;
+        mac.fullDuplex = false;
+        mac.promiscuous = false;
+        radio.typename = "OpticalRadio";
+        radio.antenna.mobility.typename = ""; // Use the host pose for both directional axes
+        radio.transmitter.bitrate = this.bitrate;
+        radio.transmitter.analogModel.power = this.emittedPower;
+        radio.opticalSensitivity = this.sensitivity;
+        @display("i=block/ifcard,blue");
+}

@@ -1,0 +1,89 @@
+%description:
+Probe departure geometry using GenericRadio, StationaryMobility and the scalar medium.
+
+%includes:
+#include <cmath>
+#include <memory>
+#include "inet/common/packet/Packet.h"
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/analogmodel/scalar/ScalarReceptionAnalogModel.h"
+
+%file: TestNetwork.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+import inet.physicallayer.wireless.optical.OpticalPathLoss;
+import inet.physicallayer.wireless.optical.OpticalPropagation;
+
+network TestNetwork
+{
+    submodules:
+        test: Test;
+        radioMedium: ScalarRadioMedium {
+            pathLoss.typename = "OpticalPathLoss";
+            propagation.typename = "OpticalPropagation";
+            backgroundNoise.typename = "";
+        }
+        txMobility: StationaryMobility;
+        rxMobility: StationaryMobility;
+        tx: GenericRadio {
+            antenna.mobilityModule = "^.^.txMobility";
+        }
+        rx: GenericRadio {
+            antenna.mobilityModule = "^.^.rxMobility";
+        }
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TestNetwork
+simtime-resolution = ns
+*.radioMedium.propagation.refractiveIndex = 1.33
+*.radioMedium.pathLoss.wavelength = 520nm
+*.radioMedium.pathLoss.beamHalfAngle = 60deg
+*.radioMedium.pathLoss.fieldOfViewHalfAngle = 60deg
+*.radioMedium.pathLoss.apertureArea = 0.01m2
+*.radioMedium.pathLoss.extinctionCoefficient = 0.1per_m
+*.radioMedium.pathLoss.minimumDistance = 5m
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.updateFromDisplayString = false
+*.rxMobility.initialX = 10m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.rxMobility.initialHeading = 180deg
+**.transmitter.bitrate = 1Mbps
+**.transmitter.analogModel.centerFrequency = 576.5THz
+**.transmitter.analogModel.bandwidth = 1MHz
+**.transmitter.analogModel.power = 1W
+**.receiver.analogModel.defaultCenterFrequency = 576.5THz
+**.receiver.analogModel.defaultBandwidth = 1MHz
+
+%activity:
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+auto medium = check_and_cast<IRadioMedium *>(getParentModule()->getSubmodule("radioMedium"));
+auto tx = check_and_cast<IRadio *>(getParentModule()->getSubmodule("tx"));
+auto rx = check_and_cast<IRadio *>(getParentModule()->getSubmodule("rx"));
+Packet packet("optical probe");
+auto header = makeShared<GenericPhyHeader>();
+header->setChunkLength(B(12));
+packet.insertAtFront(header);
+auto transmission = std::unique_ptr<const ITransmission>(tx->getTransmitter()->createTransmission(tx, &packet, simTime()));
+auto arrival = std::unique_ptr<const IArrival>(medium->getPropagation()->computeArrival(transmission.get(), rx->getAntenna()->getMobility()));
+ASSERT(arrival->getStartTime() - transmission->getStartTime() == SimTime(44, SIMTIME_NS));
+ASSERT(arrival->getEndTime() - transmission->getEndTime() == SimTime(44, SIMTIME_NS));
+auto reception = std::unique_ptr<const IReception>(medium->getAnalogModel()->computeReception(rx, transmission.get(), arrival.get()));
+auto analog = check_and_cast<const ScalarReceptionAnalogModel *>(reception->getAnalogModel());
+ASSERT(std::abs(analog->getPower().get() - 1.17099663e-5) < 1e-13);
+EV << "Optical departure geometry probe passed\n";
+
+%contains: stdout
+Optical departure geometry probe passed

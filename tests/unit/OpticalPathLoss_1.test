@@ -1,0 +1,114 @@
+%description:
+Check direct-path optical power, geometric domain boundaries and parameter validation.
+
+%includes:
+#include <cmath>
+#include <limits>
+#include "inet/physicallayer/wireless/optical/OpticalPathLoss.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IPropagation.h"
+
+%file: TestNetwork.ned
+import inet.physicallayer.wireless.optical.OpticalPathLoss;
+import inet.physicallayer.wireless.optical.OpticalPropagation;
+
+network TestNetwork
+{
+    submodules:
+        test: Test;
+        pathLoss: OpticalPathLoss {
+            wavelength = 520nm;
+            beamHalfAngle = 60deg;
+            fieldOfViewHalfAngle = 60deg;
+            apertureArea = 0.01m2;
+            extinctionCoefficient = 0.1per_m;
+            minimumDistance = 5m;
+        }
+        propagation: OpticalPropagation {
+            refractiveIndex = 1.33;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TestNetwork
+simtime-resolution = ns
+
+%activity:
+using namespace inet;
+using namespace inet::physicallayer;
+using Geometry = OpticalPathLoss::Geometry;
+using Status = OpticalPathLoss::LinkStatus;
+
+const auto pathLoss = check_and_cast<OpticalPathLoss *>(getParentModule()->getSubmodule("pathLoss"));
+const auto propagation = check_and_cast<IPropagation *>(getParentModule()->getSubmodule("propagation"));
+ASSERT(std::abs(pathLoss->getWavelength().get() - 520e-9) < 1e-20);
+ASSERT(SimTime(10 / propagation->getPropagationSpeed().get()) == SimTime(44, SIMTIME_NS));
+
+const double beam = M_PI / 3;
+const Coord tx(0, 0, 0);
+const Coord rx(10, 0, 0);
+const Coord forward(1, 0, 0);
+const Coord backward(-1, 0, 0);
+const auto axis = [](double angle) { return Coord(std::cos(angle), std::sin(angle), 0); };
+const auto close = [](double actual, double expected) {
+    ASSERT(std::abs(actual - expected) <= std::abs(expected) * 1e-8);
+};
+
+const Geometry aligned(beam, beam, 0.01, 0.1, 5);
+close(aligned.getBeamSolidAngle(), M_PI);
+const auto reference = aligned.computeGain(tx, rx, forward, backward);
+ASSERT(reference.status == Status::IN_DOMAIN);
+close(reference.gain, 1.17099663e-5);
+close(aligned.computeGain(tx, rx, axis(beam), backward).gain, reference.gain);
+close(aligned.computeGain(tx, rx, forward, -axis(beam)).gain, 5.85498315e-6);
+ASSERT(aligned.computeGain(tx, rx, axis(beam + 1e-6), backward).status == Status::OUTSIDE_BEAM);
+ASSERT(aligned.computeGain(tx, rx, forward, -axis(beam + 1e-6)).status == Status::OUTSIDE_FIELD_OF_VIEW);
+ASSERT(aligned.computeGain(tx, rx, forward, forward).gain == 0);
+close(aligned.computeGain(Coord(23, 50, -9), Coord(23, 60, -9), Coord(0, 2, 0), Coord(0, -3, 0)).gain,
+      reference.gain);
+close(aligned.computeGain(tx, Coord(6, 8, 0), forward, Coord(-0.6, -0.8, 0)).gain, reference.gain);
+ASSERT(aligned.computeGain(tx, tx, forward, backward).status == Status::INVALID_GEOMETRY);
+ASSERT(aligned.computeGain(tx, rx, Coord::ZERO, backward).status == Status::INVALID_GEOMETRY);
+ASSERT(aligned.computeGain(tx, rx, forward, Coord(NaN, 0, 0)).status == Status::INVALID_GEOMETRY);
+ASSERT(aligned.computeGain(tx, Coord(4, 0, 0), forward, backward).status == Status::NEAR_FIELD);
+const Geometry minimumDistance(beam, beam, 0.01, 0.1, 10);
+ASSERT(minimumDistance.computeGain(tx, rx, forward, backward).status == Status::IN_DOMAIN);
+const Geometry largeAperture(beam, beam, 0.04, 0.1, 1);
+ASSERT(largeAperture.computeGain(tx, rx, forward, backward).status == Status::NEAR_FIELD);
+const Geometry noExtinction(beam, beam, 0.01, 0, 5);
+close(noExtinction.computeGain(tx, rx, forward, backward).gain, 3.18309886e-5);
+const Geometry higherExtinction(beam, beam, 0.01, 0.2, 5);
+ASSERT(higherExtinction.computeGain(tx, rx, forward, backward).gain < reference.gain);
+ASSERT(aligned.computeGain(tx, Coord(20, 0, 0), forward, backward).gain < reference.gain);
+
+const Geometry narrowBeam(1e-9, beam, 0.01, 0, 5);
+close(narrowBeam.getBeamSolidAngle(), M_PI * 1e-18);
+ASSERT(narrowBeam.computeGain(tx, rx, forward, backward).gain == 1);
+ASSERT(narrowBeam.computeGain(tx, rx, axis(0.5e-9), backward).status == Status::IN_DOMAIN);
+ASSERT(narrowBeam.computeGain(tx, rx, axis(2e-9), backward).status == Status::OUTSIDE_BEAM);
+const Geometry narrowFieldOfView(beam, 1e-9, 0.01, 0, 5);
+ASSERT(narrowFieldOfView.computeGain(tx, rx, forward, backward).status == Status::IN_DOMAIN);
+ASSERT(narrowFieldOfView.computeGain(tx, rx, forward, -axis(0.5e-9)).status == Status::IN_DOMAIN);
+ASSERT(narrowFieldOfView.computeGain(tx, rx, forward, -axis(2e-9)).status == Status::OUTSIDE_FIELD_OF_VIEW);
+
+const auto rejects = [](double beam, double fieldOfView, double area, double extinction, double distance) {
+    try {
+        const Geometry invalid(beam, fieldOfView, area, extinction, distance);
+        return false;
+    }
+    catch (const cRuntimeError&) {
+        return true;
+    }
+};
+ASSERT(rejects(0, beam, 0.01, 0.1, 5));
+ASSERT(rejects(beam, M_PI, 0.01, 0.1, 5));
+ASSERT(rejects(1e-200, beam, 0.01, 0.1, 5));
+ASSERT(rejects(beam, 1e-200, 0.01, 0.1, 5));
+ASSERT(rejects(beam, beam, 0, 0.1, 5));
+ASSERT(rejects(beam, beam, 0.01, -0.1, 5));
+ASSERT(rejects(beam, beam, 0.01, NaN, 5));
+ASSERT(rejects(beam, beam, 0.01, 0.1, std::numeric_limits<double>::infinity()));
+EV << "Optical path-loss checks passed\n";
+
+%contains: stdout
+Optical path-loss checks passed
