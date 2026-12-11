@@ -4,6 +4,7 @@ ISO 11898-1:2024 Clause 8.1.4 -- TX error confinement.
 Injects 16 TX errors on ecuA (TEC = 16 * 8 = 128 -> CAN_ERROR_PASSIVE), verifies
 canErrorStateChanged to ERROR_PASSIVE, subsequent CAN FD frame carries ESI=true,
 and successful TX decrements TEC from 128 to 127 (returning to ERROR_ACTIVE).
+The first retry in ERROR_PASSIVE waits eight nominal bit times after intermission.
 
 %includes:
 #include "ProtocolTest.h"
@@ -17,11 +18,25 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    static simtime_t passiveStart = SIMTIME_ZERO;
+
     return ProtocolTest("iso11898_error_confinement")
         .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
-                  .filterValue(CAN_ERROR_PASSIVE)
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.value != CAN_ERROR_PASSIVE)
+                          return false;
+                      passiveStart = c.event.time;
+                      return true;
+                  })
                   .describe("ecuA transitions to ERROR_PASSIVE at TEC=128")
                   .within(0.05))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      // 14 error-frame bits, 3 intermission bits and 8 suspend bits.
+                      return c.event.time - passiveStart == SimTime(50, SIMTIME_US);
+                  })
+                  .describe("the retry after the failed transmission waits for suspend transmission")
+                  .within(0.001))
         .once(on("ecuB.can[0].mac").signal("canRecChanged")
                   .filterValue(15)
                   .describe("ecuB REC decrements from 16 to 15 after successful RX")

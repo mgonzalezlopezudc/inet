@@ -17,7 +17,7 @@ ISO 11898-1:2024 Clauses 6.6.10, 6.6.14, and 6.6.17 cover Classical CAN framing,
 ## Test scenarios and assertions
 
 1. **`Iso11898Arbitration.test`:** Three `CanNode` ECUs (`ecuA` CBFF `0x100`, `ecuB` CBFF `0x200`, `ecuC` CEFF `0x10000001`) submit simultaneously at `t = 1 ms` on a 500 kbps bus. Asserts strict TX/RX completion order `0x100 -> 0x200 -> 0x10000001` with automatic loser retry.
-2. **`Iso11898ClassicalCanExchange.test`:** `ecuA` sends 8 B CBFF (`0x123`) and 8 B CEFF (`0x1ABCDE01`) at 500 kbps (`stuffingMode = "none"`). Asserts exact RX timestamps (`216 us` and `256 us` within 1 ns) and `CanInd` delivery metadata.
+2. **`Iso11898ClassicalCanExchange.test`** sends 8 B CBFF (`0x123`) and 8 B CEFF (`0x1ABCDE01`) at 500 kbps (`stuffingMode = "none"`). It checks validation at the receiver after `214 us` and `254 us`, respectively, and verifies `CanInd` metadata.
 3. **`Iso11898AcceptanceFilter.test`:** `ecuB` sets `acceptanceFilter = "0x200/0x7F0"`. Asserts `0x205` reaches `packetSentToUpper` with `CanInd::canId == 0x205`, while `0x305` is received on the bus (`packetReceivedFromLower`) and never delivered upward (`never` on `packetSentToUpper` checking `CanInd`).
 
 ## Protocol diagrams

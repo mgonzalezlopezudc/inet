@@ -36,6 +36,7 @@ struct INET_API CanArbitrationKey
     CanFrameFormat frameFormat = CAN_CBFF;
     uint32_t canId = 0;
     bool rtr = false;
+    bool rrs = false;
 
     static CanArbitrationKey fromHeader(const CanFrameHeader& header);
     static CanArbitrationKey fromTag(const CanTag& tag);
@@ -64,11 +65,19 @@ struct INET_API CanFrameBitstream
 {
     std::vector<uint8_t> bits;
     int dataPhaseStart = 0;    // index of the first bit sent at the data bit rate; == bits.size() without bit rate switch
+    bool fdRateSwitch = false;
     int dynamicStuffBits = 0;  // total dynamic stuff bits inserted
     int dynamicStuffBitsNominal = 0; // dynamic stuff bits located before dataPhaseStart
     int fixedStuffBits = 0;    // total fixed stuff bits inserted
     uint32_t crc = 0;          // CRC-15/17/21 (CC/FD) or FCRC-32 (XL) transmitted in the frame
-    uint16_t stuffCount = 0;   // CAN FD stuff count field (Gray code + parity), 0 otherwise
+    uint16_t headerCrc = 0;    // CAN XL PCRC
+    uint16_t stuffCount = 0;   // CAN FD or XL stuff count (Gray code + parity)
+};
+
+struct INET_API CanFrameValidation
+{
+    CanErrorType errorType = CAN_ERR_NONE;
+    int bitIndex = 0; // first invalid bit or bit at which CRC checking becomes possible
 };
 
 class INET_API CanBitTiming
@@ -107,7 +116,9 @@ class INET_API CanBitTiming
     static std::vector<uint8_t> makeWorstCaseStuffingPayload(const CanFrameHeader& header, uint16_t payloadLength);
 
     // Time offset of the start of the given bitstream bit, measured from the start of SOF.
-    static simtime_t computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate);
+    static simtime_t computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate,
+        bool sampleAlignedBrs = false, double nominalSamplePoint = 0.75, double fdDataSamplePoint = 0.75);
+    static CanFrameValidation validateFrameBitstream(const CanFrameHeader& header, const std::vector<uint8_t>& bits);
 
     // CRC polynomials from ISO 11898-1:2024 Clause 6.6.4.4.
     static uint16_t computeCrc15(const std::vector<uint8_t>& bits);

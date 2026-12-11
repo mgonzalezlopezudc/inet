@@ -29,7 +29,7 @@ simple CanPhy extends SimpleModule like ICanPhy
         double burstBadToGoodProb = default(0.1);    // Gilbert-Elliott P(B -> G) per bit
         double burstGoodBitErrorRate = default(0);   // BER while in Good state
         double burstBadBitErrorRate = default(0.1);  // BER while in Bad state
-        string injectedErrorType @enum("bit","stuff","crc","form","ack") = default("bit");
+        string injectedErrorType @enum("bit","stuff","crc","pcrc","form","ack","eof") = default("bit");
         string faultScope @enum("bus","local") = default("bus");
         string errorFrameSchedule = default("");     // comma-separated 1-based TX frame indices to corrupt
         string rxErrorFrameSchedule = default("");   // comma-separated 1-based RX frame indices to corrupt
@@ -42,7 +42,8 @@ simple CanPhy extends SimpleModule like ICanPhy
         int phaseSeg2 = default(4);                  // phase buffer segment 2 in TQ
         int sjw = default(2);                        // synchronization jump width in TQ
         double oscillatorTolerance = default(0);     // fractional oscillator frequency tolerance (e.g., 0.005 = 0.5%)
-        bool sampleAlignedBrs = default(false);      // sample-point-aligned BRS/data-phase transition timing
+        bool sampleAlignedBrs = default(true);       // CAN FD BRS and CRC delimiter switch at their sample points
+        double fdDataSamplePoint = default(0.75);   // FD data-phase sample point as a fraction of bit time
         @signal[canDynamicStuffBits](type=long);
         @signal[canFixedStuffBits](type=long);
         @signal[canInjectedErrorType](type=long);

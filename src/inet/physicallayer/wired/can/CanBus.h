@@ -58,8 +58,13 @@ class INET_API CanBus : public SimpleModule
     std::vector<bool> portHasRxFaultSchedule;
     std::vector<int> portCapability;
     std::vector<bool> portListenOnly;
+    std::vector<bool> portRestrictedOperation;
+    std::vector<bool> portErrorSignalling;
+    std::vector<bool> portProtocolExceptionHandling;
     std::vector<can::CanErrorState> portErrorState;
+    std::vector<bool> portBusOffRestartRequested;
     std::vector<bool> portInProtocolException;
+    std::vector<simtime_t> portRecessiveSince;
     std::vector<PortTimingConfig> portTiming;
     std::vector<double> portPositions;
     std::map<int, CanSignal *> pendingBids;
@@ -68,6 +73,7 @@ class INET_API CanBus : public SimpleModule
     std::set<int> erroredRxPorts;
     int consecutiveOverloadCount = 0;
     bool currentErrorIsOverload = false;
+    int recessiveBitsAtIntermissionEnd = 11;
     CanSignal *activeFrame = nullptr;
     std::vector<int> pendingErrorDetectorPorts;
     can::CanErrorType pendingErrorType = can::CAN_ERR_NONE;
@@ -78,6 +84,7 @@ class INET_API CanBus : public SimpleModule
     cMessage *arbTimer = nullptr;
     cMessage *ackSlotTimer = nullptr;
     cMessage *frameEndTimer = nullptr;
+    cMessage *receiveValidTimer = nullptr;
     cMessage *errorAbortTimer = nullptr;
     cMessage *errorEndTimer = nullptr;
     cMessage *ifsTimer = nullptr;
@@ -107,6 +114,7 @@ class INET_API CanBus : public SimpleModule
     void handleErrorOrOverloadSignal(int portIdx, CanSignal *sig);
     void resolveArbitration();
     void handleAckSlot();
+    void deliverDataFrame();
     void finishDataFrame();
     void startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate,
         can::CanErrorType errorType = can::CAN_ERR_NONE,
@@ -122,8 +130,9 @@ class INET_API CanBus : public SimpleModule
     int countEligibleAckReceivers() const;
     bool isFormatCompatible(int capability, can::CanFrameFormat fmt) const;
     bool isActiveWinner(int portIdx) const;
-    bool hasBusOffPort() const;
-    void notifyBusOffPortsRecessive(int occurrences, bool busy);
+    bool isIntegratingPort(int port) const;
+    void startPortIntegration(int port);
+    void notifyIntegratingPorts();
     void armIdleRecessiveTimerIfNeeded();
     void cancelPendingArbLostTimers();
     double getPairPropagationDistance(int portA, int portB) const;

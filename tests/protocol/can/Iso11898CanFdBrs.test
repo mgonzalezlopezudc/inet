@@ -3,8 +3,8 @@
 ISO 11898-1:2024 CAN FD Bit Rate Switch (BRS) dual-bitrate timing and 64-byte payload delivery.
 
 500 kbps nominal / 2 Mbps FD data bus, stuffingMode = "none":
-  - 64 B FBFF BRS=0: (30 - 3 + 549) = 576 bits @ 500 kbps = 1152 us before 3-bit IFS.
-  - 64 B FBFF BRS=1: 27 nom bits @ 500 kbps (54 us) + 549 data bits @ 2 Mbps (274.5 us) = 328.5 us.
+  - 64 B FBFF BRS=0: (30 - 3 - 1 + 549) bits @ 500 kbps = 1150 us at receiver validation.
+  - 64 B FBFF BRS=1: 25 nominal bit times and 550 data bit times = 325 us at receiver validation.
 
 %includes:
 #include <cmath>
@@ -38,7 +38,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();
                       double dt = (c.event.time - txNoBrs).dbl();
-                      return h->getPayloadLength() == 64 && !h->getBrs() && std::fabs(dt - 1152e-6) < 1e-9;
+                      return h->getPayloadLength() == 64 && !h->getBrs() && std::fabs(dt - 1150e-6) < 1e-9;
                   })
                   .within(0.01))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
@@ -55,7 +55,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();
                       double dt = (c.event.time - txBrs).dbl();
-                      return h->getPayloadLength() == 64 && h->getBrs() && std::fabs(dt - 328.5e-6) < 1e-9;
+                      return h->getPayloadLength() == 64 && h->getBrs() && std::fabs(dt - 325e-6) < 1e-9;
                   })
                   .within(0.01))
         .once(on("ecuB.can[0].mac").signal("packetSentToUpper")

@@ -15,7 +15,7 @@ ISO 11898-1:2024 Clauses 6.6.12, 6.6.13.3.2, and 6.6.17.5 define CAN XL frames c
 
 ## Test scenarios and assertions
 
-1. **`Iso11898CanXlPayload.test`:** Sends a 2048 B CAN XL frame (`vcid=0x2A, sdt=0x03, af=0x11223344`) at 500 kbps / 10 Mbps. Asserts exact RX offset `1873.1 us` (within 1 ns) and `CanInd` XL fields.
+1. **`Iso11898CanXlPayload.test`** sends a 2048 B CAN XL frame (`vcid=0x2A, sdt=0x03, af=0x11223344`) at 500 kbps / 10 Mbps. It checks receiver validation at `1874.8 us` and the XL fields on `CanInd`.
 2. **`Iso11898CanXlPriorityAndVcid.test`:** Simultaneous CBFF, FBFF, and CAN XL on ID `0x100` verifies strict `CBFF -> FBFF -> CAN XL` arbitration order and VCID+AF acceptance filtering on `ecuD`.
 
 ## Protocol diagrams

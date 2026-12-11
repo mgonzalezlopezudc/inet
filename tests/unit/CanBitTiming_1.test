@@ -71,8 +71,9 @@ std::vector<uint8_t> sampleBits = {0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 
 ASSERT(CanBitTiming::computeCrc15(sampleBits) == 0x5B3BU);
 ASSERT(CanBitTiming::computeCrc17(sampleBits) == 0x127C3U);
 ASSERT(CanBitTiming::computeCrc21(sampleBits) == 0x0CAF0BU);
-ASSERT(CanBitTiming::computePcrc13(sampleBits) == 0x0DF2U);
-ASSERT(CanBitTiming::computeFcrc32(sampleBits) == 0x45617AEAU);
+// Polynomial division with the ISO 11898-1:2024 Clause 6.6.4.4 initial register value of 1.
+ASSERT(CanBitTiming::computePcrc13(sampleBits) == 0x1CB1U);
+ASSERT(CanBitTiming::computeFcrc32(sampleBits) == 0x45607AEAU);
 {
     // CAN_FEFF arbitration field has 34 bits (SOF + 34 + BRS = 36) ending with FDF=1, res=0
     auto feffArb = CanBitTiming::buildArbitrationBits(CanArbitrationKey{ CAN_FEFF, 0x12345678, false });
@@ -120,6 +121,49 @@ ASSERT(CanBitTiming::computeFcrc32(sampleBits) == 0x45617AEAU);
     ASSERT(bs8.dynamicStuffBitsNominal == 0);
     ASSERT(bs8.dynamicStuffBits == 1);
     ASSERT(bs8.crc == 0x1C60FU);
+
+    fd8.setDlc(1);
+    fd8.setPayloadLength(1);
+    auto fdBoundary = CanBitTiming::buildFrameBitstream(fd8, {0x20}, true);
+    ASSERT(fdBoundary.dynamicStuffBits == 0);
+    ASSERT(fdBoundary.stuffCount == 0);
+    ASSERT(fdBoundary.crc == 0x0C65DU);
+    ASSERT(CanBitTiming::validateFrameBitstream(fd8, fdBoundary.bits).errorType == CAN_ERR_NONE);
+    fdBoundary.bits[fdBoundary.bits.size() - 27] ^= 1U; // leading fixed CRC stuff bit
+    ASSERT(CanBitTiming::validateFrameBitstream(fd8, fdBoundary.bits).errorType == CAN_ERR_FORM);
+
+    CanFrameHeader xl;
+    xl.setFrameFormat(CAN_XL);
+    xl.setCanId(0x555);
+    xl.setPayloadLength(1);
+    auto xlBits = CanBitTiming::buildFrameBitstream(xl, {0}, true);
+    // Independent vectors from Table 9 and polynomial division over the selected fields.
+    const std::string xlWire =
+        "0101010101010011011100000000001000000000010001011110101011010001000000000010"
+        "0000000001000000000010000000000100000001010000101010010111001010111010011100";
+    ASSERT(xlBits.bits.size() == xlWire.size());
+    for (size_t i = 0; i < xlWire.size(); ++i)
+        ASSERT(xlBits.bits[i] == xlWire[i] - '0');
+    ASSERT(xlBits.headerCrc == 0x0F2DU);
+    ASSERT(xlBits.crc == 0x28A8E569U);
+    ASSERT(CanBitTiming::validateFrameBitstream(xl, xlBits.bits).errorType == CAN_ERR_NONE);
+    auto invalidXl = xlBits.bits;
+    invalidXl[xlBits.dataPhaseStart + 3] ^= 1U; // SDT MSB
+    ASSERT(CanBitTiming::validateFrameBitstream(xl, invalidXl).errorType == CAN_ERR_PCRC);
+    invalidXl = xlBits.bits;
+    invalidXl.back() ^= 1U; // FCP0
+    ASSERT(CanBitTiming::validateFrameBitstream(xl, invalidXl).errorType == CAN_ERR_CRC);
+
+    xl.setCanId(0);
+    auto stuffedXl = CanBitTiming::buildFrameBitstream(xl, {0}, true);
+    ASSERT(stuffedXl.dynamicStuffBits == 2);
+    ASSERT(stuffedXl.stuffCount == 0x7);
+    ASSERT(stuffedXl.headerCrc == 0x1122U);
+    ASSERT(stuffedXl.crc == 0xE46C6D3DU);
+    auto dominantRrs = CanArbitrationKey::fromHeader(xl);
+    xl.setRrs(true);
+    auto recessiveRrs = CanArbitrationKey::fromHeader(xl);
+    ASSERT(CanBitTiming::compareArbitrationPriority(dominantRrs, recessiveRrs) < 0);
 }
 EV << "Stuffing and CRC OK\n";
 
@@ -194,10 +238,9 @@ EV << "Stuffing and CRC OK\n";
     xlMin.setDlc(0);
     auto durXlMin = CanBitTiming::computeFrameDuration(xlMin, std::vector<uint8_t>(1, 0x55),
         bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
-    // 117 + 8 = 125 raw -> 12 fixed stuff bits -> 137 data bits
-    ASSERT(durXlMin.nominalBits == 32);
-    ASSERT(durXlMin.fixedStuffBits == 12);
-    ASSERT(durXlMin.dataBits == 137);
+    ASSERT(durXlMin.nominalBits == 34);
+    ASSERT(durXlMin.fixedStuffBits == 11);
+    ASSERT(durXlMin.dataBits == 134);
 
     CanFrameHeader xlHdr;
     xlHdr.setFrameFormat(CAN_XL);
@@ -208,10 +251,10 @@ EV << "Stuffing and CRC OK\n";
     xlHdr.setDlc(2047);
     auto durXl = CanBitTiming::computeFrameDuration(xlHdr, std::vector<uint8_t>(2048, 0x33),
         bps(500000), bps(2000000), bps(10000000), CanStuffingMode::NONE);
-    // XL: 32 nom bits @ 500k + (117+16384 = 16501 raw + 1650 fixed stuff = 18151) @ 10M
-    ASSERT(durXl.nominalBits == 32);
-    ASSERT(durXl.dataBits == 18151);
-    double expected = 32.0 / 500000.0 + 18151.0 / 10000000.0;
+    // XL: 34 nominal bits and 16499 raw + 1649 fixed data-rate bits.
+    ASSERT(durXl.nominalBits == 34);
+    ASSERT(durXl.dataBits == 18148);
+    double expected = 34.0 / 500000.0 + 18148.0 / 10000000.0;
     ASSERT(std::fabs(durXl.duration.dbl() - expected) < 1e-12);
 }
 EV << "Frame durations OK\n";

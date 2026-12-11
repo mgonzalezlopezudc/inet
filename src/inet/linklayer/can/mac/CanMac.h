@@ -46,7 +46,13 @@ class INET_API CanMac : public MacProtocolBase, public IMacProtocol, public queu
     };
 
     bps bitrate = bps(500000);
-    bool oneShotMode = false;
+    int retransmissionLimit = -1;
+    int transmissionErrors = 0;
+    bool restrictedOperation = false;
+    bool errorSignalling = true;
+    bool protocolExceptionHandling = true;
+    bool automaticBusOffRestart = true;
+    bool busOffRestartRequested = false;
     bool reselectOnRetry = true;
     LoopbackMode loopbackMode = LoopbackMode::NONE;
     CanControllerCapability controllerCapability = CanControllerCapability::CAN_XL;
@@ -112,7 +118,8 @@ class INET_API CanMac : public MacProtocolBase, public IMacProtocol, public queu
     void clearRxBuffer();
     static CanControllerCapability parseControllerCapability(const char *str);
     static LoopbackMode parseLoopbackMode(const char *str);
-    void onTxError(bool isAckError, CanErrorType errorType = CAN_ERR_NONE, bool duringArbitration = false);
+    void finishFailedTransmission(const physicallayer::CanSignal& signal);
+    void onTxError(bool isAckError, CanErrorType errorType, bool duringArbitration, bool dominantAfterErrorFlag);
     void onTxSuccess();
     void onRxError(bool dominantAfterErrorFlag = false);
     void onRxSuccess();

@@ -53,6 +53,7 @@ CanArbitrationKey CanArbitrationKey::fromHeader(const CanFrameHeader& header)
     key.frameFormat = header.getFrameFormat();
     key.canId = header.getCanId();
     key.rtr = header.getRtr();
+    key.rrs = header.getRrs();
     return key;
 }
 
@@ -62,6 +63,7 @@ CanArbitrationKey CanArbitrationKey::fromTag(const CanTag& tag)
     key.frameFormat = tag.getFrameFormat();
     key.canId = tag.getCanId();
     key.rtr = tag.getRtr();
+    key.rrs = tag.getRrs();
     return key;
 }
 
@@ -154,7 +156,7 @@ std::vector<uint8_t> CanBitTiming::buildArbitrationBits(const CanArbitrationKey&
             break;
         case CAN_XL:
             appendBitsMsb(bits, key.canId & CAN_SFF_MASK, 11); // Priority ID [10:0]
-            bits.push_back(0);                                 // RRS = 0
+            bits.push_back(key.rrs ? 1 : 0);
             bits.push_back(0);                                 // IDE = 0
             bits.push_back(1);                                 // FDF = 1
             bits.push_back(1);                                 // XLF = 1
@@ -244,15 +246,13 @@ uint32_t CanBitTiming::computeCrc21(const std::vector<uint8_t>& bits)
 uint16_t CanBitTiming::computePcrc13(const std::vector<uint8_t>& bits)
 {
     // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.12.3 specify the CAN XL preface CRC.
-    // This model uses a zero seed. Clause 6.6.4.4 specifies 0x0001.
-    return static_cast<uint16_t>(computeBitwiseCrc(bits, 13, 0x19E7U, 0x0000U));
+    return static_cast<uint16_t>(computeBitwiseCrc(bits, 13, 0x19E7U, 0x0001U));
 }
 
 uint32_t CanBitTiming::computeFcrc32(const std::vector<uint8_t>& bits)
 {
     // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.12.5 specify the CAN XL frame CRC.
-    // This model uses a zero seed. Clause 6.6.4.4 specifies 0x00000001.
-    return computeBitwiseCrc(bits, 32, 0xF4ACFB13U, 0x00000000U);
+    return computeBitwiseCrc(bits, 32, 0xF4ACFB13U, 0x00000001U);
 }
 
 std::vector<uint8_t> CanBitTiming::applyDynamicStuffing(const std::vector<uint8_t>& raw, std::vector<int> *stuffPositions)
@@ -372,6 +372,11 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
         appendBytesMsb(raw, normalizedPayload);
         std::vector<int> positions;
         res.bits = stuffing ? applyDynamicStuffing(raw, &positions) : raw;
+        // A terminal run of five uses the leading fixed CRC stuff bit.
+        if (!positions.empty() && positions.back() == static_cast<int>(raw.size()) - 1) {
+            positions.pop_back();
+            res.bits.pop_back();
+        }
         res.dynamicStuffBits = static_cast<int>(positions.size());
         for (int pos : positions)
             if (pos < brsRawIndex)
@@ -386,6 +391,7 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
         appendBitsMsb(tail, res.stuffCount, 4);
         appendBitsMsb(tail, res.crc, crc21 ? 21 : 17);
         appendFixedStuffed(res.bits, tail, 4, true, res.fixedStuffBits);
+        res.fdRateSwitch = header.getBrs();
         res.dataPhaseStart = header.getBrs() ? brsIndex + 1 : static_cast<int>(res.bits.size());
         if (!header.getBrs())
             res.dynamicStuffBitsNominal = res.dynamicStuffBits;
@@ -393,40 +399,173 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
     }
 
     if (fmt == CAN_XL) {
-        // Arbitration phase (SOF..ADH) with dynamic stuffing, then the data phase with a fixed
-        // stuff bit after every 10 bits. The data phase holds 117 + 8 * L raw bits:
-        // DH1 DH2 DL1, SDT(8), SEC, DLC(11), SBC(3), PCRC(13), VCID(8), AF(32), data,
-        // FCRC(32), FCP(4), DAH, AH1.
+        // Dynamic stuffing ends in the arbitration field. Both CRCs cover ID and RRS;
+        // only PCRC also covers the dynamic stuff bits, in their transmitted order.
+        const auto arbitrationEnd = raw.size() - 2; // resXL and ADH follow XLF
+        std::vector<uint8_t> arbitration(raw.begin(), raw.begin() + arbitrationEnd);
         std::vector<int> positions;
-        res.bits = stuffing ? applyDynamicStuffing(raw, &positions) : raw;
+        res.bits = stuffing ? applyDynamicStuffing(arbitration, &positions) : arbitration;
+        std::vector<uint8_t> pcrcInput;
+        size_t stuffIndex = 0;
+        for (size_t i = 0; i < arbitration.size(); ++i) {
+            if (i >= 1 && i <= 12) // 11 ID bits and RRS
+                pcrcInput.push_back(arbitration[i]);
+            if (stuffIndex < positions.size() && positions[stuffIndex] == static_cast<int>(i)) {
+                pcrcInput.push_back(res.bits[i + stuffIndex + 1]);
+                ++stuffIndex;
+            }
+        }
+        res.bits.insert(res.bits.end(), raw.begin() + arbitrationEnd, raw.end());
         res.dynamicStuffBits = res.dynamicStuffBitsNominal = static_cast<int>(positions.size());
         res.dataPhaseStart = static_cast<int>(res.bits.size());
-        std::vector<uint8_t> data = { 1, 1, 0 }; // DH1, DH2, DL1
+        std::vector<uint8_t> data;
         appendBitsMsb(data, header.getSdt(), 8);
         data.push_back(header.getSec() ? 1 : 0);
         appendBitsMsb(data, header.getDlc() & 0x7FFU, 11);
         uint8_t sbcGray = static_cast<uint8_t>((res.dynamicStuffBits & 3) ^ ((res.dynamicStuffBits & 3) >> 1));
-        appendBitsMsb(data, sbcGray, 2);
-        data.push_back(static_cast<uint8_t>(((sbcGray & 1U) + ((sbcGray >> 1) & 1U)) & 1U));
-        std::vector<uint8_t> pcrcInput = raw;
+        res.stuffCount = (sbcGray << 1) | (1U ^ (sbcGray & 1U) ^ (sbcGray >> 1));
+        appendBitsMsb(data, res.stuffCount, 3);
         pcrcInput.insert(pcrcInput.end(), data.begin(), data.end());
-        uint16_t pcrc = computePcrc13(pcrcInput);
-        appendBitsMsb(data, pcrc, 13);
+        res.headerCrc = computePcrc13(pcrcInput);
+        appendBitsMsb(data, res.headerCrc, 13);
         appendBitsMsb(data, header.getVcid(), 8);
         appendBitsMsb(data, header.getAf(), 32);
         appendBytesMsb(data, normalizedPayload);
-        std::vector<uint8_t> fcrcInput = res.bits;
+        std::vector<uint8_t> fcrcInput(arbitration.begin() + 1, arbitration.begin() + 13);
         fcrcInput.insert(fcrcInput.end(), data.begin(), data.end());
         res.crc = computeFcrc32(fcrcInput);
         appendBitsMsb(data, res.crc, 32);
-        appendBitsMsb(data, 0xC, 4); // FCP = 1100
-        data.push_back(1);            // DAH
-        data.push_back(1);            // AH1
+        res.bits.insert(res.bits.end(), { 1, 1 }); // DH1, DH2
+        data.insert(data.begin(), 0); // DL1 starts the fixed stuffing count
         appendFixedStuffed(res.bits, data, 10, false, res.fixedStuffBits);
+        appendBitsMsb(res.bits, 0xC, 4); // FCP ends the XL data phase
         return res;
     }
 
     throw cRuntimeError("Unknown CAN frame format %d", static_cast<int>(fmt));
+}
+
+CanFrameValidation CanBitTiming::validateFrameBitstream(const CanFrameHeader& header, const std::vector<uint8_t>& bits)
+{
+    const auto format = header.getFrameFormat();
+    const bool xl = format == CAN_XL;
+    const bool fd = format == CAN_FBFF || format == CAN_FEFF;
+    const bool extended = format == CAN_CEFF || format == CAN_FEFF;
+    const size_t fdf = extended ? 33 : 14;
+    const int payloadBits = header.getRtr() ? 0 : 8 * header.getPayloadLength();
+    const int crcWidth = xl ? 32 : fd ? (payloadBits > 128 ? 21 : 17) : 15;
+    const auto prefix = buildRawControlPrefix(header);
+    size_t cursor = 0;
+    auto failure = [&cursor](CanErrorType error, int offset = 0) {
+        return CanFrameValidation{ error, static_cast<int>(cursor) + offset };
+    };
+    std::vector<uint8_t> raw;
+    std::vector<uint8_t> pcrcInput;
+    int runLength = 0;
+    int stuffCount = 0;
+    int previous = -1;
+    const size_t dynamicEnd = xl ? prefix.size() - 2 : prefix.size() + payloadBits + (fd ? 0 : crcWidth);
+    for (size_t i = 0; i < dynamicEnd; ++i) {
+        if (cursor >= bits.size() || bits[cursor] > 1)
+            return failure(CAN_ERR_FORM);
+        const int bit = bits[cursor++];
+        if ((i == 0 && bit != 0) || (i == 13 && bit != extended) ||
+            ((fd || xl) && ((i == fdf && bit != 1) || (i == fdf + 1 && bit != xl))))
+            return failure(CAN_ERR_FORM, -1);
+        raw.push_back(bit);
+        if (xl && i >= 1 && i <= 12)
+            pcrcInput.push_back(bit);
+        runLength = bit == previous ? runLength + 1 : 1;
+        previous = bit;
+        const bool atFdBoundary = fd && i + 1 == dynamicEnd;
+        if (runLength == 5 && !atFdBoundary) {
+            if (cursor >= bits.size() || bits[cursor] != 1 - previous)
+                return failure(CAN_ERR_STUFF);
+            previous = bits[cursor++];
+            if (xl)
+                pcrcInput.push_back(previous);
+            runLength = 1;
+            ++stuffCount;
+        }
+    }
+
+    auto readField = [](const std::vector<uint8_t>& field, size_t start, size_t count) {
+        uint32_t value = 0;
+        for (size_t i = start; i < start + count; ++i)
+            value = (value << 1) | field[i];
+        return value;
+    };
+    if (!xl && !fd) {
+        const size_t crcStart = raw.size() - crcWidth;
+        const uint32_t receivedCrc = readField(raw, crcStart, crcWidth);
+        raw.resize(crcStart);
+        if (computeCrc15(raw) != receivedCrc)
+            return failure(CAN_ERR_CRC);
+        return cursor == bits.size() ? CanFrameValidation{} : failure(CAN_ERR_FORM);
+    }
+
+    auto readFixedStuff = [&bits, &cursor]() {
+        if (cursor >= bits.size() || bits[cursor] != 1 - bits[cursor - 1])
+            return false;
+        ++cursor;
+        return true;
+    };
+    if (fd) {
+        std::vector<uint8_t> crcInput(bits.begin(), bits.begin() + cursor);
+        if (!readFixedStuff())
+            return failure(CAN_ERR_FORM);
+        std::vector<uint8_t> field;
+        for (int i = 1; i <= 4 + crcWidth; ++i) {
+            if (cursor >= bits.size() || bits[cursor] > 1)
+                return failure(CAN_ERR_FORM);
+            field.push_back(bits[cursor++]);
+            if (i % 4 == 0 && !readFixedStuff())
+                return failure(CAN_ERR_FORM);
+        }
+        crcInput.insert(crcInput.end(), field.begin(), field.begin() + 4);
+        const auto calculatedCrc = crcWidth == 17 ? computeCrc17(crcInput) : computeCrc21(crcInput);
+        if (readField(field, 0, 4) != computeFdStuffCount(stuffCount) || readField(field, 4, crcWidth) != calculatedCrc)
+            return failure(CAN_ERR_CRC);
+        return cursor == bits.size() ? CanFrameValidation{} : failure(CAN_ERR_FORM);
+    }
+
+    if (cursor + 2 >= bits.size() || bits[cursor] != 0) // resXL; ADH is ignored
+        return failure(CAN_ERR_FORM);
+    cursor += 2;
+    const size_t dh1 = cursor;
+    while (cursor < bits.size() && bits[cursor] == 1 && cursor - dh1 < 7)
+        ++cursor;
+    if (cursor == dh1 || cursor - dh1 > 6 || cursor >= bits.size() || bits[cursor] != 0)
+        return failure(CAN_ERR_FORM);
+
+    const int prefaceBits = 1 + 8 + 1 + 11 + 3; // DL1 through SBC
+    const int fixedRegionBits = prefaceBits + 13 + 8 + 32 + payloadBits + crcWidth;
+    std::vector<uint8_t> field;
+    for (int i = 1; i <= fixedRegionBits; ++i) {
+        if (cursor >= bits.size() || bits[cursor] > 1)
+            return failure(CAN_ERR_FORM);
+        field.push_back(bits[cursor++]);
+        if (i % 10 == 0 && !readFixedStuff())
+            return failure(CAN_ERR_FORM);
+        if (i == prefaceBits + 13) {
+            const int gray = (stuffCount & 3) ^ ((stuffCount & 3) >> 1);
+            const int expectedSbc = (gray << 1) | (1 ^ (gray & 1) ^ (gray >> 1));
+            pcrcInput.insert(pcrcInput.end(), field.begin() + 1, field.begin() + prefaceBits);
+            if (readField(field, prefaceBits - 3, 3) != static_cast<uint32_t>(expectedSbc) ||
+                computePcrc13(pcrcInput) != readField(field, prefaceBits, 13))
+                return failure(CAN_ERR_PCRC);
+        }
+    }
+
+    std::vector<uint8_t> fcrcInput(raw.begin() + 1, raw.begin() + 13);
+    fcrcInput.insert(fcrcInput.end(), field.begin() + 1, field.end() - crcWidth);
+    if (cursor + 4 != bits.size())
+        return failure(CAN_ERR_FORM);
+    cursor += 4;
+    if (readField(bits, cursor - 4, 4) != 0xC ||
+        computeFcrc32(fcrcInput) != readField(field, field.size() - crcWidth, crcWidth))
+        return failure(CAN_ERR_CRC);
+    return {};
 }
 
 std::vector<uint8_t> CanBitTiming::makeWorstCaseStuffingPayload(const CanFrameHeader& header, uint16_t payloadLength)
@@ -464,7 +603,8 @@ std::vector<uint8_t> CanBitTiming::makeWorstCaseStuffingPayload(const CanFrameHe
     return payload;
 }
 
-simtime_t CanBitTiming::computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate)
+simtime_t CanBitTiming::computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate,
+    bool sampleAlignedBrs, double nominalSamplePoint, double fdDataSamplePoint)
 {
     if (nominalBitrate <= bps(0))
         throw cRuntimeError("CAN nominalBitrate must be > 0");
@@ -483,6 +623,12 @@ simtime_t CanBitTiming::computeBitOffsetTime(const CanFrameBitstream& bitstream,
         t = dps * tNom + (bitIndex - dps) * tData;
     else
         t = dps * tNom + (size - dps) * tData + (bitIndex - size) * tNom;
+    if (bitstream.fdRateSwitch && sampleAlignedBrs && bitIndex >= dps) {
+        if (bitIndex > size)
+            t += tData - tNom; // both BRS and the CRC delimiter have elapsed
+        else
+            t += (1.0 - fdDataSamplePoint) * tData - (1.0 - nominalSamplePoint) * tNom;
+    }
     return SimTime(t);
 }
 
@@ -562,8 +708,9 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
                 double dur = static_cast<double>(res.nominalBits) / rNom +
                              static_cast<double>(res.dataBits) / fdDataBitrate.get();
                 if (sampleAlignedBrs) {
-                    // BRS bit switches at sample point (~80% of bit); remaining 20% runs at data bitrate
-                    dur -= 0.2 * (1.0 / rNom - 1.0 / fdDataBitrate.get());
+                    // Across BRS and the CRC delimiter, the nominal segments sum to
+                    // one nominal bit time and the data segments to one data bit time.
+                    dur -= 1.0 / rNom - 1.0 / fdDataBitrate.get();
                 }
                 res.duration = SimTime(dur);
             }
@@ -577,16 +724,13 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
         if (fmt == CAN_XL) {
             if (xlDataBitrate <= bps(0))
                 throw cRuntimeError("CAN XL xlDataBitrate must be > 0");
-            // 14 trailer nominal bits: DAS nominal (AH2 + AL1) + ACK (2) + EOF (7) + IFS (3)
+            // DAS (4) + ACK (2) + EOF (7) + IFS (3), all nominal.
             res.stuffBitsNominal = bs.dynamicStuffBitsNominal;
             res.stuffBitsData = bs.fixedStuffBits;
-            res.nominalBits = bs.dataPhaseStart + 14;
+            res.nominalBits = bs.dataPhaseStart + 16;
             res.dataBits = static_cast<int>(bs.bits.size()) - bs.dataPhaseStart;
             double dur = static_cast<double>(res.nominalBits) / rNom +
                          static_cast<double>(res.dataBits) / xlDataBitrate.get();
-            if (sampleAlignedBrs) {
-                dur -= 0.2 * (1.0 / rNom - 1.0 / xlDataBitrate.get());
-            }
             res.duration = SimTime(dur);
             return res;
         }
@@ -630,7 +774,7 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
             double dur = static_cast<double>(res.nominalBits) / rNom +
                          static_cast<double>(res.dataBits) / fdDataBitrate.get();
             if (sampleAlignedBrs)
-                dur -= 0.2 * (1.0 / rNom - 1.0 / fdDataBitrate.get());
+                dur -= 1.0 / rNom - 1.0 / fdDataBitrate.get();
             res.duration = SimTime(dur);
         }
         else {
@@ -647,20 +791,18 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
         if (xlDataBitrate <= bps(0))
             throw cRuntimeError("CAN XL xlDataBitrate must be > 0");
         // Model CAN XL timing based on ISO 11898-1:2024 Clauses 6.6.7, 6.6.12, 6.6.13, and 7.3.2:
-        // Nominal bits: 18 (SOF..ADH) + N_stuff_arb + 14 (DAS nominal + ACK + EOF + IFS)
-        // Data bits: 117 + 8*L raw bits + floor((117 + 8*L) / 10) fixed stuff bits (no dynamic stuffing in XL data phase)
-        const int arbRawLen = 18;
+        // Dynamic stuffing runs from SOF through arbitration; resXL and ADH follow.
+        const int arbRawLen = 16;
         res.stuffBitsNominal = estimateStuff(arbRawLen);
-        res.nominalBits = 18 + 14 + res.stuffBitsNominal;
+        res.nominalBits = 18 + 16 + res.stuffBitsNominal;
 
-        const int xlRawBits = 117 + 8 * dataLen;
-        res.fixedStuffBits = xlRawBits / 10; // fixed stuff bit every 10 bits
+        const int fixedStuffRegion = 109 + 8 * dataLen; // DL1 through FCRC
+        const int xlRawBits = fixedStuffRegion + 6; // DH1, DH2 and FCP
+        res.fixedStuffBits = fixedStuffRegion / 10;
         res.stuffBitsData = res.fixedStuffBits;
         res.dataBits = xlRawBits + res.fixedStuffBits;
         double dur = static_cast<double>(res.nominalBits) / rNom +
                      static_cast<double>(res.dataBits) / xlDataBitrate.get();
-        if (sampleAlignedBrs)
-            dur -= 0.2 * (1.0 / rNom - 1.0 / xlDataBitrate.get());
         res.duration = SimTime(dur);
         return res;
     }

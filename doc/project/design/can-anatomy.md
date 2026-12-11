@@ -344,11 +344,11 @@ stateDiagram-v2
         [*] --> IDLE
         IDLE --> BIDDING: tryStartArbitration() pulls frame & sends ARB_BID
         BIDDING --> TRANSMITTING: CAN_SIG_ARB_WON
-        BIDDING --> WAITING_BUS_IDLE: CAN_SIG_ARB_LOST or error (!oneShotMode)
-        BIDDING --> IDLE: CAN_SIG_ARB_LOST or error (oneShotMode) or BUS_OFF
+        BIDDING --> WAITING_BUS_IDLE: CAN_SIG_ARB_LOST or CAN_SIG_ARB_DEFERRED
+        BIDDING --> IDLE: BUS_OFF
         TRANSMITTING --> IDLE: CAN_SIG_TX_ACKED or BUS_OFF
-        TRANSMITTING --> WAITING_BUS_IDLE: CAN_SIG_ACK_ERROR or ERROR_FRAME (!oneShotMode)
-        TRANSMITTING --> IDLE: CAN_SIG_ACK_ERROR or ERROR_FRAME (oneShotMode)
+        TRANSMITTING --> WAITING_BUS_IDLE: retry permitted after transmission error
+        TRANSMITTING --> IDLE: retry limit reached
         WAITING_BUS_IDLE --> IDLE: CAN_SIG_BUS_IDLE (then tryStartArbitration)
     }
 
@@ -426,14 +426,15 @@ All traffic between `CanMac`, `CanPhy`, and `CanBus` travels as `CanSignal` mess
 | Signal type | Direction | Payload / key fields | Effect |
 | --- | --- | --- | --- |
 | `CAN_SIG_PORT_CONFIG` | `CanPhy` → `CanBus` | `nominalBitrate`, `hasRxFaultSchedule` | Opts a bus port into receiving `CAN_SIG_FRAME_START` notifications when `rxErrorFrameSchedule` is non-empty. |
-| `CAN_SIG_ARB_BID` | `CanMac` → `CanPhy` → `CanBus` | Encapsulated `Packet`, `frameFormat`, `canId`, `rtr`; `CanPhy` adds bitrates, `frameDuration`, `ifsDuration`, `bitErrorInjected` | Enters arbitration on `CanBus`; rejected immediately with `CAN_SIG_ARB_LOST` if bus is busy. |
+| `CAN_SIG_ARB_BID` | `CanMac` → `CanPhy` → `CanBus` | Encapsulated `Packet`; `CanPhy` adds bitrates, frame bits, duration and fault information | Enters arbitration on `CanBus` or is deferred if the bus is busy. |
 | `CAN_SIG_ARB_WON` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Moves `CanMac` to `TRANSMITTING`, sets `busBusy = true`, and emits `packetSentToLower`. |
-| `CAN_SIG_ARB_LOST` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Sets `busBusy = true`, emits `canArbitrationLost`; drops `currentTxFrame` in `oneShotMode` or transitions to `WAITING_BUS_IDLE` to retry after IFS. |
+| `CAN_SIG_ARB_LOST` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Records lost arbitration and keeps the frame for re-arbitration after IFS. |
+| `CAN_SIG_ARB_DEFERRED` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Keeps the frame pending until the bus is idle. |
 | `CAN_SIG_FRAME_START` | `CanBus` → `CanPhy` | `frameFormat`, `canId`, `nominalBitrate` | Sent only to ports with `portHasRxFaultSchedule`; `CanPhy` increments `rxStartCount` and may send `CAN_SIG_RX_ERROR_IND` to `CanMac`. |
 | `CAN_SIG_RX_ERROR_IND` | `CanPhy` → `CanMac` | `errorType` (`CAN_ERR_BIT`) | `CanMac` runs `onRxError()`, sets `localRxErrorReported`, and transmits `CAN_SIG_ERROR_FRAME` with `activeErrorFlag = (errorState == CAN_ERROR_ACTIVE)`. |
 | `CAN_SIG_DATA_FRAME` | `CanBus` → `CanPhy` → `CanMac` | Encapsulated `Packet` and bitrates | Delivered to all error-free active receiver ports; `CanPhy` may also trigger an Overload burst on `CanBus`. |
 | `CAN_SIG_TX_ACKED` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Deletes `currentTxFrame`, sets `IDLE`, runs `onTxSuccess()` (and arms 8-bit `suspendTimer` if Error Passive). |
-| `CAN_SIG_ACK_ERROR` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Sent at the ACK slot (7 nominal bit times before EOF) when `countEligibleAckReceivers() == 0`; `CanMac` runs `onTxError(true, CAN_ERR_ACK, false)` (subject to ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1 when Error Passive). |
+| `CAN_SIG_ACK_ERROR` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate`, error flag state | Sent upon leaving an unacknowledged ACK slot. The transmitter applies the configured retry limit, suspend transmission and error-confinement rules. |
 | `CAN_SIG_ERROR_FRAME` | `CanMac` ↔ `CanPhy` ↔ `CanBus` | `errorType`, `activeErrorFlag`, `isErrorDetector` | Aborts ongoing frame on `CanBus` (unless passive flag from a receiver, which only suppresses that port's delivery); superposes active flags up to 12 dominant bits; triggers `onTxError(false)` on transmitters and `onRxError()` on non-detector receivers. |
 | `CAN_SIG_OVERLOAD_FRAME` | `CanPhy` → `CanBus` → `CanPhy` → `CanMac` | `activeErrorFlag`, `nominalBitrate` | Accepted by `CanBus` during `IFS` (up to 2 consecutive) or superposed during an overload flag; sets `busBusy = true` in `CanMac` without altering TEC/REC. |
 | `CAN_SIG_BUS_IDLE` | `CanBus` → `CanPhy` → `CanMac` | `nominalBitrate` | Broadcast at end of IFS (or when last active winner withdraws); clears `busBusy` and triggers `tryStartArbitration()`. |
@@ -577,6 +578,5 @@ The current implementation carries the following bounded limitations:
 
 1. **Unused `CanErrorInd` tag.** `CanTag.msg` defines `CanErrorInd`, but `CanMac` currently exposes controller error state and counters through `canErrorStateChanged`, `canTecChanged`, and `canRecChanged` signals rather than attaching `CanErrorInd` to packets.
 2. **No `ILifecycle` on `CanPhy` or `CanBus`.** Both extend `SimpleModule` directly. Bus withdrawal/rejoin is driven by `CanMac`, so `CanPhy::overloadBurstTimer` is not cancelled if a node stops or crashes mid-burst.
-3. **CAN XL CRC initialization.** `CanBitTiming::computePcrc13` and `CanBitTiming::computeFcrc32` use zero seeds. ISO 11898-1:2024 Clause 6.6.4.4 specifies a single set bit at the least significant position for both.
-4. **Busy-bus bids increment `canArbitrationLost`.** When a `CAN_SIG_ARB_BID` arrives at `CanBus` during `DATA`, `ERROR_OVERLOAD`, or `IFS`, `CanBus` replies with `CAN_SIG_ARB_LOST`, which causes `CanMac` to emit `canArbitrationLost` (and drop the frame in `oneShotMode`).
-5. **Unpopulated `CanFrameHeader` CRC fields.** `CanFrameHeader` declares `headerCrc` and `crc`, and `CanBitTiming::buildFrameBitstream` computes CRCs when building bitstreams, but `CanMac::encapsulate` leaves both fields at `0` on packets (SocketCAN DLT 227 does not carry CRC fields on the wire).
+3. **Frame-event physical model.** The bus validates the represented frame bits for receivers on a common bus. Detailed per-node waveforms, sampling and transceiver mode switching are outside the current model.
+4. **Host representation of CRCs.** The PHY supplies the encoded CRC bits to the bus in the signal. The packet header used for SocketCAN capture retains its host representation.

@@ -72,11 +72,19 @@ void CanMac::initialize(int stage)
     MacProtocolBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         bitrate = bps(par("bitrate"));
-        oneShotMode = par("oneShotMode");
+        retransmissionLimit = par("oneShotMode").boolValue() ? 0 : par("retransmissionLimit").intValue();
+        if (retransmissionLimit < -1)
+            throw cRuntimeError("retransmissionLimit must be -1 or nonnegative");
         reselectOnRetry = par("reselectOnRetry");
         loopbackMode = parseLoopbackMode(par("loopbackMode"));
         controllerCapability = parseControllerCapability(par("controllerCapability"));
         listenOnlyMode = par("listenOnlyMode");
+        restrictedOperation = par("restrictedOperation");
+        errorSignalling = par("errorSignalling");
+        protocolExceptionHandling = par("protocolExceptionHandling");
+        automaticBusOffRestart = par("automaticBusOffRestart");
+        if (!errorSignalling && controllerCapability != CanControllerCapability::CAN_XL)
+            throw cRuntimeError("Disabling CAN error signalling requires CAN XL support");
         rxBufferCapacity = par("rxBufferCapacity");
         rxDrainInterval = par("rxDrainInterval");
         const char *rxPolicy = par("rxOverflowPolicy");
@@ -96,6 +104,10 @@ void CanMac::initialize(int stage)
         sendPortConfig();
         if (operationalState != OPERATING)
             sendSignalToPhy(CAN_SIG_WITHDRAW);
+        else if (loopbackMode != LoopbackMode::INTERNAL) {
+            busBusy = true;
+            sendSignalToPhy(CAN_SIG_REJOIN);
+        }
     }
 }
 
@@ -105,7 +117,11 @@ void CanMac::sendPortConfig()
     sig->setSignalType(CAN_SIG_PORT_CONFIG);
     sig->setControllerCapability(static_cast<int>(controllerCapability));
     sig->setListenOnly(listenOnlyMode);
+    sig->setRestrictedOperation(restrictedOperation);
+    sig->setErrorSignalling(errorSignalling);
+    sig->setProtocolExceptionHandling(protocolExceptionHandling);
     sig->setErrorState(errorState);
+    sig->setBusOffRestartRequested(busOffRestartRequested);
     send(sig, lowerLayerOutGateId);
 }
 
@@ -165,7 +181,7 @@ Packet *CanMac::pullBiddingPacketFromQueue()
 
 void CanMac::handleUpperPacket(Packet *packet)
 {
-    if (listenOnlyMode) {
+    if (listenOnlyMode || restrictedOperation) {
         PacketDropDetails details;
         details.setReason(INTERFACE_DOWN);
         emit(canFrameDroppedSignal, packet, &details);
@@ -200,6 +216,11 @@ void CanMac::encapsulate(Packet *packet)
     bool isXl = (fmt == CAN_XL);
     bool isRtr = req ? req->getRtr() : false;
 
+    if ((isXl && controllerCapability != CanControllerCapability::CAN_XL)
+        || (isFd && controllerCapability < CanControllerCapability::CAN_FD)
+        || (!errorSignalling && !isXl))
+        throw cRuntimeError("CAN frame format %d is unavailable in the configured controller mode", (int)fmt);
+
     if ((isFd || isXl) && isRtr)
         throw cRuntimeError("ISO 11898-1:2024 forbids Remote frames (RTR=1) with CAN FD / CAN XL");
 
@@ -232,7 +253,7 @@ void CanMac::encapsulate(Packet *packet)
 
 void CanMac::tryStartArbitration()
 {
-    if (operationalState != OPERATING || listenOnlyMode || busBusy || errorState == CAN_BUS_OFF || inSuspendTransmission)
+    if (operationalState != OPERATING || listenOnlyMode || restrictedOperation || busBusy || errorState == CAN_BUS_OFF || inSuspendTransmission)
         return;
     if (txState == MacTxState::BIDDING || txState == MacTxState::TRANSMITTING)
         return;
@@ -356,29 +377,21 @@ void CanMac::handleLowerMessage(cMessage *message)
             if (txState != MacTxState::BIDDING)
                 break;
             emit(canArbitrationLostSignal, 1L);
-            if (oneShotMode) {
-                long dropId = biddingQueuePacketId;
-                if (currentTxFrame == nullptr && biddingQueuePacketId != -1) {
-                    currentTxFrame = pullBiddingPacketFromQueue();
-                    if (currentTxFrame != nullptr) {
-                        take(currentTxFrame);
-                        encapsulate(currentTxFrame);
-                    }
-                }
-                if (dropId != -1)
-                    txAttemptInfo.erase(dropId);
-                biddingQueuePacketId = -1;
-                if (currentTxFrame != nullptr) {
-                    PacketDropDetails details;
-                    details.setReason(RETRY_LIMIT_REACHED);
-                    emit(canFrameDroppedSignal, currentTxFrame, &details);
-                    dropCurrentTxFrame(details);
-                }
-                currentFrameAttempts = 0;
-                currentTxRequestedEsi = false;
-                txState = MacTxState::IDLE;
-            }
-            else {
+            if (biddingQueuePacketId != -1)
+                txAttemptInfo[biddingQueuePacketId].second--;
+            else if (currentFrameAttempts > 0)
+                --currentFrameAttempts;
+            biddingQueuePacketId = -1;
+            txState = MacTxState::WAITING_BUS_IDLE;
+            break;
+
+        case CAN_SIG_ARB_DEFERRED:
+            busBusy = true;
+            if (txState == MacTxState::BIDDING) {
+                if (biddingQueuePacketId != -1)
+                    txAttemptInfo[biddingQueuePacketId].second--;
+                else if (currentFrameAttempts > 0)
+                    --currentFrameAttempts;
                 biddingQueuePacketId = -1;
                 txState = MacTxState::WAITING_BUS_IDLE;
             }
@@ -425,6 +438,7 @@ void CanMac::handleLowerMessage(cMessage *message)
             emit(canTxDelaySignal, simTime() - currentFrameStartTime);
             emit(canPayloadBytesSentSignal, sentPayloadBytes);
             currentFrameAttempts = 0;
+            transmissionErrors = 0;
             deleteCurrentTxFrame();
             currentTxRequestedEsi = false;
             txState = MacTxState::IDLE;
@@ -435,42 +449,18 @@ void CanMac::handleLowerMessage(cMessage *message)
         }
 
         case CAN_SIG_ACK_ERROR:
-            if (txState == MacTxState::TRANSMITTING || txState == MacTxState::BIDDING) {
-                if (currentTxFrame == nullptr && biddingQueuePacketId != -1) {
-                    currentTxFrame = pullBiddingPacketFromQueue();
-                    if (currentTxFrame != nullptr) {
-                        take(currentTxFrame);
-                        encapsulate(currentTxFrame);
-                    }
-                }
-                biddingQueuePacketId = -1;
-                if (currentTxFrame != nullptr)
-                    emit(canTxAbortedSignal, currentTxFrame);
-                onTxError(true, CAN_ERR_ACK, false);
-                if (errorState != CAN_BUS_OFF) {
-                    if (oneShotMode) {
-                        if (currentTxFrame != nullptr) {
-                            PacketDropDetails details;
-                            details.setReason(RETRY_LIMIT_REACHED);
-                            emit(canFrameDroppedSignal, currentTxFrame, &details);
-                            dropCurrentTxFrame(details);
-                        }
-                        currentFrameAttempts = 0;
-                        currentTxRequestedEsi = false;
-                        txState = MacTxState::IDLE;
-                    }
-                    else {
-                        txState = MacTxState::WAITING_BUS_IDLE;
-                    }
-                }
-            }
+            if (txState == MacTxState::TRANSMITTING || txState == MacTxState::BIDDING)
+                finishFailedTransmission(*sig);
             break;
 
         case CAN_SIG_RX_ERROR_IND:
-            if (errorState != CAN_BUS_OFF && !listenOnlyMode) {
-                bool activeFlag = (errorState == CAN_ERROR_ACTIVE);
-                onRxError(sig->getDominantAfterErrorFlag());
-                localRxErrorReported = true;
+            if (errorState != CAN_BUS_OFF) {
+                bool maySignal = !listenOnlyMode && !restrictedOperation && errorSignalling;
+                bool activeFlag = maySignal && errorState == CAN_ERROR_ACTIVE;
+                if (maySignal) {
+                    onRxError(sig->getDominantAfterErrorFlag());
+                    localRxErrorReported = true;
+                }
                 auto errSig = new CanSignal();
                 errSig->setSignalType(CAN_SIG_ERROR_FRAME);
                 errSig->setErrorType(sig->getErrorType());
@@ -488,33 +478,7 @@ void CanMac::handleLowerMessage(cMessage *message)
             }
             if (txState == MacTxState::TRANSMITTING || txState == MacTxState::BIDDING) {
                 localRxErrorReported = false;
-                if (currentTxFrame == nullptr && biddingQueuePacketId != -1) {
-                    currentTxFrame = pullBiddingPacketFromQueue();
-                    if (currentTxFrame != nullptr) {
-                        take(currentTxFrame);
-                        encapsulate(currentTxFrame);
-                    }
-                }
-                biddingQueuePacketId = -1;
-                if (currentTxFrame != nullptr)
-                    emit(canTxAbortedSignal, currentTxFrame);
-                onTxError(false, sig->getErrorType(), sig->getDuringArbitration());
-                if (errorState != CAN_BUS_OFF) {
-                    if (oneShotMode) {
-                        if (currentTxFrame != nullptr) {
-                            PacketDropDetails details;
-                            details.setReason(RETRY_LIMIT_REACHED);
-                            emit(canFrameDroppedSignal, currentTxFrame, &details);
-                            dropCurrentTxFrame(details);
-                        }
-                        currentFrameAttempts = 0;
-                        currentTxRequestedEsi = false;
-                        txState = MacTxState::IDLE;
-                    }
-                    else {
-                        txState = MacTxState::WAITING_BUS_IDLE;
-                    }
-                }
+                finishFailedTransmission(*sig);
             }
             else if (errorState != CAN_BUS_OFF && !listenOnlyMode) {
                 if (localRxErrorReported)
@@ -559,12 +523,13 @@ void CanMac::handleLowerMessage(cMessage *message)
             break;
 
         case CAN_SIG_RECESSIVE_SEQ:
-            if (errorState == CAN_BUS_OFF) {
+            if (errorState == CAN_BUS_OFF && busOffRestartRequested) {
                 busOffRecessiveSeqCount += sig->getRecessiveOccurrences();
                 if (busOffRecessiveSeqCount >= 128) {
                     tec = 0;
                     rec = 0;
                     busOffRecessiveSeqCount = 0;
+                    busOffRestartRequested = false;
                     errorState = CAN_ERROR_ACTIVE;
                     emit(canTecChangedSignal, 0L);
                     emit(canRecChangedSignal, 0L);
@@ -584,7 +549,7 @@ void CanMac::handleLowerMessage(cMessage *message)
 
 void CanMac::handleReceivedFrame(Packet *frame, bps rxBitrate, bool isLoopback)
 {
-    if (!isLoopback)
+    if (!isLoopback && !listenOnlyMode && !restrictedOperation && errorSignalling)
         onRxSuccess();
     emit(packetReceivedFromLowerSignal, frame);
     const auto& hdr = frame->peekAtFront<CanFrameHeader>();
@@ -645,12 +610,50 @@ void CanMac::handleReceivedFrame(Packet *frame, bps rxBitrate, bool isLoopback)
         scheduleAfter(rxDrainInterval > SIMTIME_ZERO ? rxDrainInterval : SIMTIME_ZERO, rxDrainTimer);
 }
 
-void CanMac::onTxError(bool isAckError, CanErrorType errorType, bool duringArbitration)
+void CanMac::finishFailedTransmission(const CanSignal& signal)
 {
+    if (currentTxFrame == nullptr && biddingQueuePacketId != -1) {
+        currentTxFrame = pullBiddingPacketFromQueue();
+        if (currentTxFrame != nullptr) {
+            take(currentTxFrame);
+            encapsulate(currentTxFrame);
+        }
+    }
+    biddingQueuePacketId = -1;
+    if (currentTxFrame != nullptr)
+        emit(canTxAbortedSignal, currentTxFrame);
+    onTxError(signal.getSignalType() == CAN_SIG_ACK_ERROR, signal.getErrorType(),
+        signal.getDuringArbitration(), signal.getDominantAfterErrorFlag());
+    if (errorState == CAN_BUS_OFF)
+        return;
+
+    pendingSuspendTransmission = (errorState == CAN_ERROR_PASSIVE);
+    txState = MacTxState::WAITING_BUS_IDLE;
+    if (retransmissionLimit >= 0 && transmissionErrors >= retransmissionLimit) {
+        if (currentTxFrame != nullptr) {
+            txAttemptInfo.erase(currentTxFrame->getId());
+            PacketDropDetails details;
+            details.setReason(RETRY_LIMIT_REACHED);
+            emit(canFrameDroppedSignal, currentTxFrame, &details);
+            dropCurrentTxFrame(details);
+        }
+        currentFrameAttempts = 0;
+        transmissionErrors = 0;
+        currentTxRequestedEsi = false;
+        txState = MacTxState::IDLE;
+    }
+    else if (retransmissionLimit >= 0)
+        ++transmissionErrors;
+}
+
+void CanMac::onTxError(bool isAckError, CanErrorType errorType, bool duringArbitration, bool dominantAfterErrorFlag)
+{
+    if (!errorSignalling)
+        return;
     // ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1: an error-passive transmitter
     // leaves TEC unchanged on an ACK error if it sees no dominant bit during its passive
-    // error flag. This model checks only the ACK error and the transmitter state.
-    if (isAckError && errorState == CAN_ERROR_PASSIVE)
+    // error flag.
+    if (isAckError && errorState == CAN_ERROR_PASSIVE && !dominantAfterErrorFlag)
         return;
     // ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 2: Stuff error during arbitration
     // (recessive stuff bit overridden by dominant) does NOT increment TEC.
@@ -676,6 +679,8 @@ void CanMac::onTxSuccess()
 
 void CanMac::onRxError(bool dominantAfterErrorFlag)
 {
+    if (!errorSignalling || restrictedOperation)
+        return;
     // ISO 11898-1:2024 Clause 8.1.4.2 a), b), and e): +8 if dominant bit detected as first bit
     // after sending Error Flag (or active error-flag bit error); otherwise +1.
     rec += dominantAfterErrorFlag ? 8 : 1;
@@ -710,6 +715,8 @@ void CanMac::updateErrorState()
 
     errorState = next;
     emit(canErrorStateChangedSignal, static_cast<long>(errorState));
+    if (errorState == CAN_BUS_OFF)
+        busOffRestartRequested = automaticBusOffRestart;
     sendPortConfig();
 
     if (errorState == CAN_BUS_OFF) {
@@ -727,6 +734,7 @@ void CanMac::updateErrorState()
             currentTxRequestedEsi = false;
         }
         txAttemptInfo.clear();
+        transmissionErrors = 0;
         biddingQueuePacketId = -1;
         txState = MacTxState::IDLE;
     }
@@ -755,7 +763,11 @@ void CanMac::handleSelfMessage(cMessage *message)
 void CanMac::handleStartOperation(LifecycleOperation *operation)
 {
     MacProtocolBase::handleStartOperation(operation);
-    busBusy = false;
+    busBusy = (loopbackMode != LoopbackMode::INTERNAL);
+    if (errorState == CAN_BUS_OFF) {
+        busOffRecessiveSeqCount = 0;
+        busOffRestartRequested = true;
+    }
     txState = MacTxState::IDLE;
     biddingQueuePacketId = -1;
     pendingSuspendTransmission = false;
@@ -779,6 +791,7 @@ void CanMac::handleStopOperation(LifecycleOperation *operation)
     sendSignalToPhy(CAN_SIG_WITHDRAW);
     deleteCurrentTxFrame();
     currentFrameAttempts = 0;
+    transmissionErrors = 0;
     currentTxRequestedEsi = false;
     txState = MacTxState::IDLE;
     busBusy = false;
@@ -798,6 +811,7 @@ void CanMac::handleCrashOperation(LifecycleOperation *operation)
     sendSignalToPhy(CAN_SIG_WITHDRAW);
     deleteCurrentTxFrame();
     currentFrameAttempts = 0;
+    transmissionErrors = 0;
     currentTxRequestedEsi = false;
     txState = MacTxState::IDLE;
     busBusy = false;

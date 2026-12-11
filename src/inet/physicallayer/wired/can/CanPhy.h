@@ -56,6 +56,8 @@ class INET_API CanPhy : public SimpleModule
     int sjw = 2;
     double oscillatorTolerance = 0.0;
     bool sampleAlignedBrs = false;
+    double fdDataSamplePoint = 0.75;
+    bool injectFinalEofBit = false;
     cMessage *overloadBurstTimer = nullptr;
 
     static simsignal_t canDynamicStuffBitsSignal;

@@ -91,7 +91,7 @@ def plot_rtr_oneshot():
     ax2.set_xticks(x2)
     ax2.set_xticklabels(["Normal CSMA/CR\n(oneShotMode = false)", "One-Shot Mode\n(oneShotMode = true)"])
     ax2.set_ylabel("Sensor ECU Count (in 0.1 s)")
-    ax2.set_title("Arbitration Loss Handling: Automatic Retry vs. One-Shot")
+    ax2.set_title("Re-arbitration in Both Controller Modes")
     ax2.set_ylim(0, 142)
     ax2.legend(loc="upper right", fontsize=8.5)
     for bars in (b1, b2, b3):

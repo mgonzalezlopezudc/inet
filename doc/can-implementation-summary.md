@@ -418,11 +418,11 @@ stateDiagram-v2
         [*] --> IDLE
         IDLE --> BIDDING: tryStartArbitration() sends ARB_BID
         BIDDING --> TRANSMITTING: ARB_WON
-        BIDDING --> WAITING_BUS_IDLE: ARB_LOST or error (retry)
-        BIDDING --> IDLE: ARB_LOST (oneShotMode) or BUS_OFF
+        BIDDING --> WAITING_BUS_IDLE: ARB_LOST or ARB_DEFERRED
+        BIDDING --> IDLE: BUS_OFF
         TRANSMITTING --> IDLE: TX_ACKED or BUS_OFF
         TRANSMITTING --> WAITING_BUS_IDLE: ACK_ERROR or ERROR_FRAME (retry)
-        TRANSMITTING --> IDLE: ACK_ERROR or ERROR_FRAME (oneShotMode)
+        TRANSMITTING --> IDLE: transmission retry limit reached
         WAITING_BUS_IDLE --> IDLE: BUS_IDLE (retry)
     }
 
@@ -633,12 +633,7 @@ Standard `tshark` dissects the captured `LINKTYPE_CAN_SOCKETCAN` frames directly
 
 ### 6.7 On-Demand RTR Polling & MAC One-Shot Mode (`showcases/can/rtroneshot`)
 
-Compares on-demand Remote Transmission Requests (`rtr = true` / `autoReplyRtr = true`) against continuous periodic streaming, and contrasts standard CSMA/CR retry against `oneShotMode = true` under contention:
-
-- **RTR Polling vs. Periodic Streaming:** Cuts bus load by **81.8%** (18 frames vs. 99 frames in 0.1 s).
-- **Normal Retry vs. One-Shot Mode:** Under 50 arbitration collisions with a higher-priority ECU, `NormalRetryMode` retransmits all 50 delayed samples (100 MAC transmissions), whereas `OneShotMode` immediately discards every contended sample (50 MAC transmissions, zero stale retries).
-
-![RTR polling load reduction and one-shot arbitration loss handling](../showcases/can/rtroneshot/doc/media/rtr_oneshot.png)
+The showcase compares on-demand Remote Transmission Requests with periodic streaming. Its contention configurations illustrate that both controller modes re-arbitrate after losing arbitration. `oneShotMode` sets the retry limit to zero after an unsuccessful transmission. [Showcase](../showcases/can/rtroneshot/doc/index.rst)
 
 ---
 
@@ -649,4 +644,3 @@ Compares on-demand Remote Transmission Requests (`rtr = true` / `autoReplyRtr = 
   1. `CanErrorInd` is declared in `CanTag.msg`, while runtime error state and counters are currently exposed via `simsignal_t` (`canErrorStateChanged`, `canTecChanged`, `canRecChanged`).
   2. `CanPhy` and `CanBus` do not implement `ILifecycle` directly; bus withdrawal/rejoin is driven by `CanMac`.
   3. `CanFrameHeader.headerCrc` and `crc` remain `0` on packets (SocketCAN DLT 227 does not carry wire CRCs), while `CanBitTiming::buildFrameBitstream` computes CRCs during exact bitstream/stuffing timing.
-  4. `CanBitTiming::computePcrc13` initializes its shift register to `0x0000` pending verification of the standardized CAN XL PCRC-13 initial vector.

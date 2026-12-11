@@ -55,12 +55,14 @@ CanPhy::FaultModel CanPhy::parseFaultModel(const char *str)
 
 CanErrorType CanPhy::parseErrorType(const char *str)
 {
-    if (strcmp(str, "bit") == 0)
+    if (strcmp(str, "bit") == 0 || strcmp(str, "eof") == 0)
         return CAN_ERR_BIT;
     if (strcmp(str, "stuff") == 0)
         return CAN_ERR_STUFF;
     if (strcmp(str, "crc") == 0)
         return CAN_ERR_CRC;
+    if (strcmp(str, "pcrc") == 0)
+        return CAN_ERR_PCRC;
     if (strcmp(str, "form") == 0)
         return CAN_ERR_FORM;
     if (strcmp(str, "ack") == 0)
@@ -83,6 +85,7 @@ void CanPhy::initialize()
     burstGoodBitErrorRate = par("burstGoodBitErrorRate");
     burstBadBitErrorRate = par("burstBadBitErrorRate");
     injectedErrorType = parseErrorType(par("injectedErrorType"));
+    injectFinalEofBit = strcmp(par("injectedErrorType").stringValue(), "eof") == 0;
     const char *scopeStr = par("faultScope");
     if (strcmp(scopeStr, "bus") == 0)
         localFaultOnly = false;
@@ -100,6 +103,10 @@ void CanPhy::initialize()
     sjw = par("sjw");
     oscillatorTolerance = par("oscillatorTolerance");
     sampleAlignedBrs = par("sampleAlignedBrs");
+    fdDataSamplePoint = par("fdDataSamplePoint");
+    if (sampleAlignedBrs && (timeQuanta <= 0 || phaseSeg2 <= 0 || phaseSeg2 >= timeQuanta ||
+        fdDataSamplePoint <= 0 || fdDataSamplePoint >= 1))
+        throw cRuntimeError("CAN nominal and FD data sample points must be inside the bit time");
 
     parseIndexSchedule(par("errorFrameSchedule"), errorFrameIndices);
     parseIndexSchedule(par("rxErrorFrameSchedule"), rxErrorFrameIndices);
@@ -258,8 +265,14 @@ void CanPhy::handleMessage(cMessage *msg)
                 }
                 auto timing = CanBitTiming::computeFrameDuration(
                     *hdr, payloadBytes, nominalBitrate, fdDataBitrate, xlDataBitrate, stuffingMode, sampleAlignedBrs);
+                auto wire = CanBitTiming::buildFrameBitstream(*hdr, payloadBytes, true);
                 sig->setFrameDuration(timing.duration);
                 sig->setIfsDuration(SimTime(3.0 / nominalBitrate.get()));
+                if (sampleAlignedBrs && hdr->getBrs()) {
+                    sig->setSampleAlignedBrs(true);
+                    sig->setNominalSamplePoint(1.0 - static_cast<double>(phaseSeg2) / timeQuanta);
+                    sig->setFdDataSamplePoint(fdDataSamplePoint);
+                }
                 int dynStuff = timing.stuffBitsNominal + (hdr->getXlf() ? 0 : timing.stuffBitsData);
                 emit(canDynamicStuffBitsSignal, static_cast<long>(dynStuff));
                 emit(canFixedStuffBitsSignal, static_cast<long>(timing.fixedStuffBits));
@@ -267,13 +280,21 @@ void CanPhy::handleMessage(cMessage *msg)
                 int bitPos = -1;
                 int activeNomBits = std::max(0, timing.nominalBits - 3);
                 if (evaluateFault(activeNomBits, timing.dataBits, bitPos, true)) {
-                    sig->setBitErrorInjected(true);
+                    if (injectedErrorType == CAN_ERR_PCRC && hdr->getXlf() && !localFaultOnly)
+                        wire.bits[wire.dataPhaseStart + 3] ^= 1U; // SDT MSB, before the first fixed stuff bit
+                    else if (injectFinalEofBit)
+                        sig->setDominantFinalEofBit(true);
+                    else
+                        sig->setBitErrorInjected(true);
                     sig->setErrorType(injectedErrorType);
                     sig->setErrorBitPosition(bitPos);
                     sig->setLocalFaultOnly(localFaultOnly);
                     emit(canInjectedErrorTypeSignal, static_cast<long>(injectedErrorType));
                     emit(canInjectedErrorBitPosSignal, static_cast<long>(bitPos));
                 }
+                sig->setWireBitsArraySize(wire.bits.size());
+                for (size_t i = 0; i < wire.bits.size(); ++i)
+                    sig->setWireBits(i, wire.bits[i]);
             }
             send(sig, "phys$o");
         }
@@ -305,14 +326,12 @@ void CanPhy::handleMessage(cMessage *msg)
         }
         bool triggerOverload = (sig->getSignalType() == CAN_SIG_DATA_FRAME)
             && overloadFrameIndices.count(++rxCompleteCount) > 0;
+        const auto remainingFrameDuration = sig->getRemainingFrameDuration();
         send(sig, "upperLayerOut");
         if (triggerOverload && overloadBurstCount > 0) {
-            pendingOverloadBurst = overloadBurstCount - 1;
-            sendOverloadSignal();
-            if (pendingOverloadBurst > 0) {
-                cancelEvent(overloadBurstTimer);
-                scheduleAfter(14 * SimTime(1.0 / nominalBitrate.get()), overloadBurstTimer);
-            }
+            pendingOverloadBurst = overloadBurstCount;
+            cancelEvent(overloadBurstTimer);
+            scheduleAfter(remainingFrameDuration, overloadBurstTimer);
         }
     }
 }

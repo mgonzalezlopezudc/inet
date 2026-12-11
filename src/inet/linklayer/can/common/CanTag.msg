@@ -20,6 +20,7 @@ enum CanErrorType
     CAN_ERR_FORM    = 4;
     CAN_ERR_ACK     = 5;
     CAN_ERR_BUS_OFF = 6;
+    CAN_ERR_PCRC    = 7;
 };
 
 //

@@ -46,10 +46,10 @@ Define_ProtocolTestProgram()
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();
                       double dt = (c.event.time - tArbStart).dbl();
                       // FBFF 8B BRS=1 NONE: 27 nom bits @ 500k (54 us) + 96 data bits @ 2M (48 us) = 102 us;
-                      // sampleAlignedBrs subtracts 0.2*(2us - 0.5us) = 0.3 us -> 101.7 us
-                      return h->getCanId() == 0x150 && std::fabs(dt - 101.7e-6) < 1e-9;
+                      // Reassign one bit time across BRS and CRC delimiter, then exclude the final EOF bit.
+                      return h->getCanId() == 0x150 && std::fabs(dt - 98.5e-6) < 1e-9;
                   })
-                  .describe("sampleAlignedBrs shifts BRS frame completion by 0.3 us (101.7 us)")
+                  .describe("sample-aligned BRS and CRC delimiter yield 98.5 us to receiver validation")
                   .within(0.005))
         .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
                   .filterEvent([](const MatchContext& c) {

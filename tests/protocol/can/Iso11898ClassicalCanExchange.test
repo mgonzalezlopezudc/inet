@@ -4,8 +4,8 @@ ISO 11898-1:2024 Clause 6.6.10 -- Classical CAN (CBFF & CEFF) frame duration and
 CanInd metadata verification at 500 kbps with stuffingMode = "none".
 
 At 500 kbps (2 us/bit):
-  - 8 B CBFF: 47 + 64 = 111 bits total (108 bits before 3-bit IFS) -> RX at t_tx + 216 us.
-  - 8 B CEFF: 67 + 64 = 131 bits total (128 bits before 3-bit IFS) -> RX at t_tx + 256 us.
+  - 8 B CBFF: 111 bits including IFS, 107 bits to receiver validation -> RX at t_tx + 214 us.
+  - 8 B CEFF: 131 bits including IFS, 127 bits to receiver validation -> RX at t_tx + 254 us.
 
 %includes:
 #include <cmath>
@@ -39,8 +39,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();
                       double dt = (c.event.time - txStartCbff).dbl();
-                      // 108 bits @ 500 kbps = 216 us (tolerance 1 ns)
-                      return h->getCanId() == 0x123 && h->getPayloadLength() == 8 && std::fabs(dt - 216e-6) < 1e-9;
+                      return h->getCanId() == 0x123 && h->getPayloadLength() == 8 && std::fabs(dt - 214e-6) < 1e-9;
                   })
                   .within(0.01))
         .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
@@ -63,8 +62,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();
                       double dt = (c.event.time - txStartCeff).dbl();
-                      // 128 bits @ 500 kbps = 256 us (tolerance 1 ns)
-                      return h->getCanId() == 0x1ABCDE01 && h->getPayloadLength() == 8 && std::fabs(dt - 256e-6) < 1e-9;
+                      return h->getCanId() == 0x1ABCDE01 && h->getPayloadLength() == 8 && std::fabs(dt - 254e-6) < 1e-9;
                   })
                   .within(0.01));
 }

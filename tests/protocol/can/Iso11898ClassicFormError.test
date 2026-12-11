@@ -2,9 +2,9 @@
 
 ISO 11898-1:2024 mixed-generation Classical CAN Form Error on FDF=1 (PR 4):
 ecuA (canXl, oneShotMode=true) transmits a CAN FD frame (0x255, FBFF) on a bus
-with ecuB (canClassic). ecuB detects FDF=1 at bit 14 (28 us at 500 kbps) and
-raises an Active Form Error Flag, aborting the frame and incrementing ecuB REC
-to 1 and ecuA TEC to 8.
+with ecuB (canClassic). ecuB detects FDF=1 at bit 14 and starts its active
+error flag at 30 us. This aborts the frame, increments ecuB REC to 1, and
+increments ecuA TEC to 8.
 
 %includes:
 #include <cmath>
@@ -32,9 +32,9 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       double dt = (c.event.time - tTxFd).dbl();
                       // SOF(1)+ID(11,0x255)+RRS(1)+IDE(1)+FDF(1): FDF is bit index 14 -> 28 us at 500 kbps
-                      return c.event.value == 8 && std::fabs(dt - 28e-6) < 1e-9;
+                      return c.event.value == 8 && std::fabs(dt - 30e-6) < 1e-9;
                   })
-                  .describe("canClassic raises Form Error at exact FDF bit (28 us)")
+                  .describe("canClassic starts the error flag one bit after FDF (30 us)")
                   .within(0.01))
         .once(on("ecuB.can[0].mac").signal("canRecChanged")
                   .filterValue(1)

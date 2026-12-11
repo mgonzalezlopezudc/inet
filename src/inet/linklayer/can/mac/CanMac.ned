@@ -19,11 +19,16 @@ simple CanMac extends MacProtocolBase like ICanMac
         @class(CanMac);
         double bitrate @unit(bps) = default(500kbps);
         string acceptanceFilter = default(""); // comma-separated "id/mask" (or "id/mask@vcid/mask:af/mask" for XL); empty = accept all
-        bool oneShotMode = default(false);     // if true, do not automatically retransmit on arbitration loss or error
+        bool oneShotMode = default(false);     // equivalent to retransmissionLimit=0
+        int retransmissionLimit = default(-1); // -1 permits unlimited retries after transmission errors
         bool reselectOnRetry = default(true);  // if true, re-evaluate txQueue head on retry after arbitration loss
         string loopbackMode @enum("none","internal","external") = default("none");
         string controllerCapability @enum("canClassic","canFdTolerant","canFd","canXl") = default("canXl");
         bool listenOnlyMode = default(false);  // if true, monitor bus without transmitting, ACKing, or emitting active error flags
+        bool restrictedOperation = default(false); // receive and ACK, with error and overload signalling inhibited
+        bool errorSignalling = default(true); // when disabled, operate only in XL frame format
+        bool protocolExceptionHandling = default(true); // FD receiver reaction to recessive res
+        bool automaticBusOffRestart = default(true); // request re-integration immediately upon entering bus-off
         int rxBufferCapacity = default(0);     // bounded RX FIFO capacity (0 = unlimited / immediate sendUp)
         double rxDrainInterval @unit(s) = default(0s); // host read delay per buffered RX frame
         string rxOverflowPolicy @enum("dropNewest","overwriteOldest") = default("dropNewest");

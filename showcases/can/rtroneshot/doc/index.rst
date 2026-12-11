@@ -11,10 +11,9 @@ and real-time freshness:
    specific CAN ID on demand, and the owning sensor ECU replies automatically
    with a data frame (``autoReplyRtr = true``), avoiding continuous periodic
    bus load when readings are only needed occasionally.
-2. **MAC One-Shot Mode (``oneShotMode = true``)**: instead of automatically
-   retransmitting a frame that loses arbitration, the MAC controller discards
-   the contended sample so stale sensor data does not delay the next fresh
-   periodic sample.
+2. **MAC One-Shot Mode (``oneShotMode = true``)**: a transmission error
+   exhausts the retry limit. A pending frame that loses arbitration still
+   participates in the next arbitration.
 
 | INET version: ``4.7``
 | Source files location: `inet/showcases/can/rtroneshot <https://github.com/inet-framework/inet/tree/master/showcases/can/rtroneshot>`__
@@ -57,7 +56,7 @@ Results
      - 18 (9 RTR + 9 Data)
      - 9
      - 9
-     - 9
+     - 0
    * - ``PeriodicStreaming``
      - 99
      - 100
@@ -69,9 +68,9 @@ Results
      - 100
      - 50
    * - ``OneShotMode``
-     - 99
+     - 149
      - 100
-     - 50
+     - 100
      - 50
 
 - On-demand RTR polling cuts bus frame count by **81.8%** (18 vs. 99 frames).
@@ -85,17 +84,9 @@ Results
    3   0.010000  →  CAN 16 ID: 288 (0x120), Length: 8 (Remote Transmission Request)
    4   0.010224  →  CAN 16 ID: 288 (0x120), Length: 8
 
-- Under contention with ``highPrioEcu`` (50 collisions in 0.1 s),
-  ``NormalRetryMode`` retransmits all 50 delayed samples (100 MAC transmissions),
-  whereas ``OneShotMode`` drops all 50 contended samples immediately (50 MAC
-  transmissions, zero stale retries).
-
-.. figure:: media/rtr_oneshot.png
-   :align: center
-   :width: 95%
-
-   Bus frame count reduction with RTR polling (left) and sensor MAC behavior
-   under arbitration loss in normal retry vs. one-shot mode (right).
+- Both contention configurations give the sensor another arbitration
+  opportunity. This workload compares arbitration behavior in the absence
+  of transmission faults.
 
 Reproducing the Results
 -----------------------

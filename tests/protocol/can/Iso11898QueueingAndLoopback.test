@@ -14,7 +14,7 @@ INET CAN MAC queueing, retry reselection, loopback, and RX buffer (PR 7a/7b):
    receives 0x500 then 0x501 within 222 us -> emits canRxBufferOverflow and
    delivers 0x501 upward.
 6. t = 20 ms: ecuF (oneShotMode=true, reselectOnRetry=true) loses arbitration to
-   ecuA (0x050) -> emits canFrameDropped and never transmits 0x600.
+   ecuA (0x050), then sends 0x600 after the bus is idle.
 
 %includes:
 #include "ProtocolTest.h"
@@ -98,15 +98,14 @@ Define_ProtocolTestProgram()
                   })
                   .describe("overwriteOldest delivers newer 0x501 upward")
                   .within(0.018))
-        // 6. oneShotMode arbitration loss drop with reselectOnRetry=true
-        .once(on("ecuF.can[0].mac").signal("packetDropped")
+        .once(on("ecuF.can[0].mac").signal("canArbitrationLost")
+                  .within(0.025))
+        .once(on("ecuF.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x600;
                   })
-                  .describe("ecuF drops 0x600 on oneShotMode arbitration loss while peeking")
-                  .within(0.025))
-        .never(on("ecuF.can[0].mac").signal("packetSentToLower")
-                   .within(0.002));
+                  .describe("ecuF re-arbitrates 0x600 after arbitration loss with one-shot error retry")
+                  .within(0.002));
 }
 
 %activity:
@@ -229,7 +228,7 @@ seed-set = 0
 *.ecuE.app[0].sendCount = 1
 *.ecuE.app[0].receiveEnabled = true
 
-# ecuF tests oneShotMode arbitration-loss drop with reselectOnRetry=true
+# ecuF re-arbitrates with oneShotMode and reselectOnRetry enabled.
 *.ecuF.can[0].mac.oneShotMode = true
 *.ecuF.can[0].mac.reselectOnRetry = true
 *.ecuF.numApps = 1

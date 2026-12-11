@@ -3,10 +3,10 @@
 ISO 11898-1:2024 CAN XL 2048-byte payload, SDT/VCID/AF fields, and fixed-stuffing
 data-phase duration at 500 kbps nominal / 10 Mbps XL data (stuffingMode = "none").
 
-2048 B CAN XL frame before 3-bit IFS:
-  - Nominal: 32 - 3 = 29 bits @ 500 kbps = 58.0 us
-  - Data: (117 + 16384) = 16501 raw + 1650 fixed stuff = 18151 bits @ 10 Mbps = 1815.1 us
-  - Total RX offset = 1873.1 us.
+2048 B CAN XL frame at the receiver validation boundary:
+  - Nominal: 34 - 3 - 1 = 30 bits @ 500 kbps = 60.0 us
+  - Data: 16499 raw + 1649 fixed stuff = 18148 bits @ 10 Mbps = 1814.8 us
+  - Total RX offset = 1874.8 us.
 
 %includes:
 #include <cmath>
@@ -41,7 +41,7 @@ Define_ProtocolTestProgram()
                       double dt = (c.event.time - txStartXl).dbl();
                       return h->getXlf() && h->getPayloadLength() == 2048 && h->getVcid() == 0x2A
                              && h->getSdt() == 0x03 && h->getAf() == 0x11223344
-                             && std::fabs(dt - 1873.1e-6) < 1e-9;
+                             && std::fabs(dt - 1874.8e-6) < 1e-9;
                   })
                   .within(0.01))
         .once(on("ecuB.can[0].mac").signal("packetSentToUpper")

@@ -6,9 +6,9 @@ ISO 11898-1:2024 arbitration tie handling (PR 2):
    the frame once, and neither co-winner receives it as RX.
 2. At t = 5 ms: ecuA (0x00) and ecuB (0xFF, oneShotMode=true) simultaneously send
    CBFF 0x155 (1 B) with differing payloads. Bit error occurs at exact first
-   differing bit (bit 19 -> 38 us at 500 kbps).
+   differing bit. The error flag begins at 42 us, after the bit and one preceding stuff bit.
 3. At t = 10 ms: ecuA (BRS=0) and ecuB (BRS=1, oneShotMode=true) simultaneously send
-   FBFF 0x255 (8 B, 0x55). Bit error occurs at BRS bit (bit 16 -> 32 us at 500 kbps).
+   FBFF 0x255 (8 B, 0x55). The BRS bit error starts an error flag at 34 us.
 
 %includes:
 #include <cmath>
@@ -58,7 +58,7 @@ Define_ProtocolTestProgram()
                    })
                    .describe("co-winner ecuB does not receive own frame")
                    .within(0.001))
-        // Scenario 2: differing payload on 0x155 -> bit error at bit 19 (38 us)
+        // Scenario 2: error flag starts after the differing payload bit.
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x155) {
@@ -71,11 +71,11 @@ Define_ProtocolTestProgram()
         .once(on("ecuB.can[0].mac").signal("canTecChanged")
                   .filterEvent([](const MatchContext& c) {
                       double dt = (c.event.time - tCol1).dbl();
-                      return c.event.value == 8 && std::fabs(dt - 40e-6) < 1e-9;
+                      return c.event.value == 8 && std::fabs(dt - 42e-6) < 1e-9;
                   })
-                  .describe("0x155 payload collision detected at bit 20 including 1 stuff bit (40 us)")
+                  .describe("0x155 payload collision starts an error flag at 42 us")
                   .within(0.009))
-        // Scenario 3: differing BRS on FBFF 0x255 -> bit error at bit 16 (32 us)
+        // Scenario 3: error flag starts after the differing BRS bit.
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x255) {
@@ -88,9 +88,9 @@ Define_ProtocolTestProgram()
         .once(on("ecuB.can[0].mac").signal("canTecChanged")
                   .filterEvent([](const MatchContext& c) {
                       double dt = (c.event.time - tCol2).dbl();
-                      return c.event.value == 16 && std::fabs(dt - 32e-6) < 1e-9;
+                      return c.event.value == 16 && std::fabs(dt - 34e-6) < 1e-9;
                   })
-                  .describe("0x255 BRS collision detected at bit 16 (32 us)")
+                  .describe("0x255 BRS collision starts an error flag at 34 us")
                   .within(0.02));
 }
 

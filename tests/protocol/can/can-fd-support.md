@@ -15,7 +15,7 @@ ISO 11898-1:2024 Clauses 6.6.11 and 6.6.17.5 define CAN FD frames (FBFF/FEFF) wi
 
 ## Test scenarios and assertions
 
-1. **`Iso11898CanFdBrs.test`:** Sends 64 B FBFF with `BRS=0` (1152 us @ 500 kbps) then `BRS=1` (328.5 us @ 500 kbps / 2 Mbps). Asserts exact RX timestamps within 1 ns and `CanInd::rxBitrate == 2 Mbps`.
+1. **`Iso11898CanFdBrs.test`** sends 64 B FBFF with `BRS=0` (1150 us to receiver validation at 500 kbps) then `BRS=1` (325 us at 500 kbps / 2 Mbps). It checks both timestamps and `CanInd::rxBitrate == 2 Mbps`.
 2. **`Iso11898CanFdDlcAndEsi.test`:** Simultaneous CBFF `0x100` vs FBFF `0x100` (24 B, DLC 12) verifies CBFF wins first; followed by FEFF 48 B (DLC 14).
 
 ## Protocol diagrams
@@ -28,7 +28,7 @@ sequenceDiagram
     A->>Bus: FBFF 64B (BRS=0, 576 bits @ 500 kbps)
     Bus-->>B: RX after 1152.0 us
     A->>Bus: FBFF 64B (BRS=1, 27 @ 500k + 549 @ 2M)
-    Bus-->>B: RX after 328.5 us (rxBitrate=2 Mbps)
+    Bus-->>B: RX after 325 us (rxBitrate=2 Mbps)
 ```
 
 ## Execution and evidence

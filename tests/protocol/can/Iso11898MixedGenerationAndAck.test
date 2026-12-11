@@ -4,7 +4,7 @@ ISO 11898-1:2024 ACK-slot timing, listenOnlyMode, and mixed-generation Protocol
 Exception handling (PR 4):
 Bus has ecuA (canXl, oneShotMode=true), ecuB (listenOnlyMode=true), ecuC (canFd),
 and ecuD (canFdTolerant):
-1. t = 1 ms: ecuA sends CAN XL (1 B, 500k/10M, txTime = 29*2us + 137*0.1us = 71.7 us).
+1. t = 1 ms: ecuA sends CAN XL (1 B, 500k/10M, txTime = 31*2us + 134*0.1us = 75.4 us).
    ecuB is listen-only, ecuC (canFd) and ecuD (canFdTolerant) enter Protocol Exception.
    No eligible ACK receiver -> ACK error at exact ACK slot (71.7 - 14 = 57.7 us).
 2. t = 5 ms: ecuA sends CAN FD (8 B). ecuC (canFd) ACKs; ecuB (listenOnly) receives
@@ -42,11 +42,10 @@ Define_ProtocolTestProgram()
         .once(on("ecuA.can[0].mac").signal("canTecChanged")
                   .filterEvent([](const MatchContext& c) {
                       double dt = (c.event.time - tTxXl).dbl();
-                      // 29 nom bits @ 500k (58 us) + 137 data bits @ 10M (13.7 us) = 71.7 us txTime;
-                      // ACK slot abort is 7 nom bits (14 us) earlier = 57.7 us
-                      return c.event.value == 8 && std::fabs(dt - 57.7e-6) < 1e-9;
+                      // The end of ACK slot precedes the ACK delimiter and seven EOF bits.
+                      return c.event.value == 8 && std::fabs(dt - 59.4e-6) < 1e-9;
                   })
-                  .describe("ACK error occurs at exact ACK slot (txTime - 7 nominal bits)")
+                  .describe("ACK error occurs at the end of the ACK slot")
                   .within(0.004))
         // 2. CAN FD received by ecuB (listenOnly) and ecuC (canFd)
         .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
