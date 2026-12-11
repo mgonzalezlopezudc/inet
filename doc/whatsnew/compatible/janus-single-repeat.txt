@@ -1,0 +1,5 @@
+JANUS can announce one baseline repeat
+
+The original-band JANUS MAC can attempt one repeat 10 seconds after the original transmission starts. Enable singleRepeatService and queue an announcement and a matching follow-up. A busy slot or missing follow-up expires, and an eligible FIFO-head emergency cancels the repeat. Ordinary access stays the default.
+
+Run SingleRepeat in examples/janus to see the announcement and follow-up over a 150 m link.

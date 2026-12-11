@@ -4,6 +4,7 @@
 
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/linklayer/janus/JanusHeaderSerializer.h"
+#include "inet/linklayer/janus/JanusScheduleReq_m.h"
 
 namespace inet::janus {
 
@@ -36,6 +37,18 @@ void JanusApplication::initialize(int stage)
         header->markImmutable();
         baselineHeader = header;
 
+        if (par("announceSingleRepeat").boolValue()) {
+            if (uint64_t(applicationData) >= (1ULL << 26))
+                throw cRuntimeError("A JANUS single-repeat observation must fit in 26 application-data bits");
+            auto announcement = makeShared<JanusHeader>(*header);
+            announcement->setScheduleFlag(true);
+            // Repeat selector and Annex C index 35 occupy the high eight bits.
+            announcement->setApplicationData(((0x80ULL + 35) << 26) | uint64_t(applicationData));
+            announcement->setCrc(computeJanusCrc(*announcement));
+            announcement->markImmutable();
+            repeatAnnouncement = announcement;
+        }
+
         sendInterval = par("sendInterval");
         if (sendInterval <= SIMTIME_ZERO)
             throw cRuntimeError("JANUS sendInterval must be positive");
@@ -52,18 +65,34 @@ void JanusApplication::initialize(int stage)
 void JanusApplication::handleMessage(cMessage *message)
 {
     if (message == sendTimer) {
-        auto packet = std::make_unique<Packet>("JANUS baseline", baselineHeader);
-        packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
-        if (!consumer.canPushPacket(packet.get()))
-            throw cRuntimeError("JANUS application requires an accepting packet queue");
-        consumer.pushPacket(packet.release());
-        scheduleAfter(sendInterval, sendTimer);
+        if (repeatAnnouncement != nullptr) {
+            enqueueBaseline(repeatAnnouncement);
+            enqueueBaseline(baselineHeader, true);
+        }
+        else {
+            enqueueBaseline(baselineHeader);
+            scheduleAfter(sendInterval, sendTimer);
+        }
     }
     else {
         auto packet = check_and_cast<Packet *>(message);
         emit(baselineReceivedSignal, packet);
         delete packet;
     }
+}
+
+void JanusApplication::enqueueBaseline(const Ptr<const JanusHeader>& header, bool followUp)
+{
+    auto packet = std::make_unique<Packet>("JANUS baseline", header);
+    packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
+    if (repeatAnnouncement != nullptr) {
+        auto request = packet->addTag<JanusScheduleReq>();
+        request->setAnnouncementId(1);
+        request->setFollowUp(followUp);
+    }
+    if (!consumer.canPushPacket(packet.get()))
+        throw cRuntimeError("JANUS application requires an accepting packet queue");
+    consumer.pushPacket(packet.release());
 }
 
 queueing::IPassivePacketSink *JanusApplication::getConsumer(const cGate *gate)

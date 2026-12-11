@@ -8,6 +8,8 @@ A current defence standards catalogue identifies ANEP-87 Edition A Version 2 dat
 
 The standards distributor lists a 108-page English PDF for purchase. The US ASSIST public record identifies the 2017 STANAG cover and requires a sign-in to view the document images. The 2024 clause comparison requires access to the actual edition. [Edition A Version 2 distributor listing](https://www.intertekinform.com/en-gb/standards/nato-anep-87-ed-a-ver-2-2024-737592_saig_nato_nato_3378714/) · [US ASSIST record](https://quicksearch.dla.mil/qsDocDetails.aspx?ident_number=284318)
 
+CMRE reports that the revision added frequency bands and that the revised STANAG was released in 2024. The reports establish the existence of the release and the broad change in band coverage. The exact band edges, timings and compatibility rules still require the normative edition. [CMRE 2023 annual report, p. 31](https://www.cmre.nato.int/wp-content/uploads/2024/06/CMRE-AR-2023.pdf#page=31) · [CMRE 2025 annual report](https://www.cmre.nato.int/ar25/maritime-unmanned-systems-enablers/)
+
 | Comparison | Evidence status |
 |---|---|
 | Changes, unchanged requirements and new profiles | Version 2 normative text unavailable |

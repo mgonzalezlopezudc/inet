@@ -2,6 +2,44 @@
 
 > **Kind:** measurement · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [JANUS coverage](coverage.md)
 
+## 2017 subset closeout
+
+The U1-C5 working tree is based on `f538d95648`. With the original-band threshold radio, the run-0, seed-0 examples gave the same results in debug and release over 30 s. The [example README](../../../../../examples/janus/README.md) and [showcase](../../../../../showcases/janus/doc/scheduling.rst) explain how to reproduce the runs.
+
+| Configuration | Departures (s) | Buoy deliveries |
+|---|---|---|
+| PointToPoint | 2.2, 7.2, 12.2, 17.2, 22.2, 27.2 | 6 |
+| AdaptiveBackground | 2.2, 7.2, 12.2, 17.2, 22.2, 27.2 | 6 |
+| SingleRepeat | 2.2, 12.2 | 2 at 3.4 s and 13.4 s |
+
+The one-shot application source supplies both marked packets to the production FIFO. The C4 MAC remains responsible for sensing, timing, transmission, expiration and cancellation. C5 adds no new protocol acceptance claims.
+
+The fork's push check stopped while reading required checks for `master`. The two dispatched workflows directly tested the published C4 head `f538d956483c5564038d575ac579bd398cbed117`. All four debug protocol splits and all eight fingerprint splits passed. The local C5 working tree was verified separately. [Push check](https://github.com/mgonzalezlopezudc/inet/actions/runs/48856014040) · [Hosted protocol](https://github.com/mgonzalezlopezudc/inet/actions/runs/48860370505) · [Hosted fingerprint](https://github.com/mgonzalezlopezudc/inet/actions/runs/48860376203)
+
+| Control | Observed result |
+|---|---|
+| Release examples and showcases | Seven smoke cases passed. Six configurations completed 30 s directly from the showcase directory and all three existing SVGs reproduced byte for byte. |
+| Release fingerprints | Three simulations matched all five stored `tplx` and `~tND` expectations. |
+| Release statistics | The three stored examples passed at run 0 and 30 s. The local and pinned statistics revisions have the same JANUS example baseline tree. |
+| Debug protocol selection | All 48 JANUS, AIS GMSK and terrestrial VDE files passed. |
+| Release JANUS protocol selection | All six files passed, including the 24-run scheduled-service fixture. |
+| AdaptiveBackground | All 53 scalar results matched the C4 control. This configuration has no stored statistical baseline. |
+| Feature discovery | The release smoke dry run found seven cases with `JanusExamples` enabled and zero with it disabled in a separate configuration. JANUS remained enabled. |
+| Isolated feature build | Disabling all features and enabling `JanusExamples` with its required dependencies produced a release library. `SingleRepeat` completed and the buoy received two packets. |
+| Application input bound | An observation of `2^26` failed at initialization with the 26-bit limit diagnostic. |
+| Release notes | The release-note format check passed. |
+
+```sh
+opp_run_smoke_tests --load . -p inet -m release --no-build -w '^(examples|showcases)/janus$'
+opp_run_fingerprint_tests --load . -p inet -m release --no-build \
+  -w '^examples/janus$' --ingredients tplx --ingredients '~tND'
+opp_run_statistical_tests --load . -p inet -m release --no-build \
+  -w '^examples/janus$' -c '^(PointToPoint|Contention|MobileNodes)$'
+opp_run_protocol_tests --load . -p inet --no-build -m debug -w '^tests/protocol/(janus|ais|vdes)$' \
+  -f 'Janus.*\.test$|M13716AisGmsk(Reception|Interference)\.test$|VdeTer.*\.test$'
+opp_run_protocol_tests --load . -p inet --no-build -m release -w '^tests/protocol/janus$'
+```
+
 ## Single-repeat sender service
 
 The C4 working tree was verified over `6c188f9476b2`. Both build modes linked successfully. The [sender fixture and reviewer notes](../../../../../tests/protocol/janus/scheduled-service.md) describe the seed-0 boundary cases, production path and parent control.

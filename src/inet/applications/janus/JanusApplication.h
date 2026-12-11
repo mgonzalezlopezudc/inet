@@ -16,12 +16,14 @@ class INET_API JanusApplication : public SimpleModule, public queueing::IActiveP
     queueing::PassivePacketSinkRef consumer;
     cMessage *sendTimer = nullptr;
     Ptr<const JanusHeader> baselineHeader;
+    Ptr<const JanusHeader> repeatAnnouncement;
     simtime_t sendInterval;
     static simsignal_t baselineReceivedSignal;
 
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int stage) override;
     virtual void handleMessage(cMessage *message) override;
+    void enqueueBaseline(const Ptr<const JanusHeader>& header, bool followUp = false);
 
   public:
     virtual ~JanusApplication();

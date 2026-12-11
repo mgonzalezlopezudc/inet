@@ -28,3 +28,5 @@ The current transmitter rejects non-64-bit packets and the radio delivers the pa
 | `recordOccupancy` reservation origin | Whole `SignalTimeInd.endTime` | Revisit with a proven baseline decoding boundary |
 
 This investigation leaves the application specification, independent positive and negative cargo vectors, acceptable reservation interpretation, receive validity matrix and early decoding mechanism unresolved. Production cargo remains pending.
+
+The C5 source follow-up checked the public JANUS repositories and a published explanation of the class and application fields. The public toolkit remains an implementation reference. The explanation describes the allocation framework and supplies no complete class-16/application-0 cargo vectors. The next acceptance artifact is the application profile with bit order, integrity rules and independent valid and malformed frames. [Public JANUS repositories](https://github.com/janus-uw) · [Ivor Nissen, The concept behind the user-classes inside of JANUS](https://www.researchgate.net/publication/347463702_The_concept_behind_the_user-classes_inside_of_JANUS)

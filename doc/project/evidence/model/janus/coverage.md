@@ -12,3 +12,5 @@
 | JANUS-F-EMERGENCY | Head-of-line bypass and repeat cancellation | Ordinary access after emergency bypass, plus a visible emergency canceling a pending repeat |
 
 The [fixed-background access scenarios](../../../../../tests/protocol/janus/access.md) cover in-band measurement and access decisions. The [opt-in estimator scenarios](../../../../../tests/protocol/janus/adaptive-access.md) exercise estimation separately. The sender scheduling fixture uses fixed background sensing.
+
+The [2017 subset closeout](results.md#2017-subset-closeout) exercises all three paths from the example application and records the isolated JANUS build and feature discovery checks.

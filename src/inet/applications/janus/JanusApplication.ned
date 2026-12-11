@@ -12,6 +12,7 @@ simple JanusApplication extends SimpleModule
         int applicationType = default(0);
         int applicationData = default(0);
         bool mobilityFlag = default(false);
+        bool announceSingleRepeat = default(false); // Queue one scheduled pair at startTime. Requires singleRepeatService in the MAC.
         double startTime @unit(s) = default(0s);
         double sendInterval @unit(s) = default(5s);
         @class(::inet::janus::JanusApplication);

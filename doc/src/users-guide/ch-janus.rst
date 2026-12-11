@@ -25,14 +25,20 @@ estimate from 22 consecutive 100 ms observations while access is pending.
 Subsequent eligible windows update the estimate more quickly while idle than
 while busy. Inspect the ``backgroundEstimate`` vector in the
 ``AdaptiveBackground`` example. The example uses stable synthetic noise.
-A valid repeat announcement predicts one occurrence. The model omits sender-side
-scheduled service. Emergency metadata lets the head packet bypass channel access
-while the radio is free. An emergency packet already behind another packet
-continues to wait in the FIFO.
+A valid repeat announcement marks the predicted occurrence busy at the receiving
+node. The optional ``singleRepeatService`` gives an original-band sender with
+fixed background sensing one opportunity 10 s after its announcement starts.
+It expires if access is busy or the matching follow-up is missing. A FIFO-head
+emergency can cancel the repeat and bypass ordinary access while the radio is
+free. An emergency behind another packet waits in the FIFO.
 
 The `examples/janus` configurations demonstrate delivery across a 150 m depth
 difference, contention between two sensors, and propagation from a mobile node.
-Inspect the radio events for propagation and the MAC's ``channelPower``,
+In ``SingleRepeat``, ``announceSingleRepeat`` tells the application to queue one
+baseline announcement and its follow-up. At seed 0 their departures are 2.2 s and
+12.2 s. The timing, queue policy and one-shot lifetime describe the simulator's
+service for the Edition A Version 1 baseline. Inspect radio events for
+propagation and the MAC's ``channelPower``,
 ``energyBusy`` and ``accessBusy`` statistics for access decisions.
 
 The JANUS showcases in ``showcases/janus`` walk through these measurements and

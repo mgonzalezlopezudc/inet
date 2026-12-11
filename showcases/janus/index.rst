@@ -12,6 +12,7 @@ JANUS band and eight-byte baseline packets. Run the configurations from
    doc/propagation
    doc/contention
    doc/mobility
+   doc/scheduling
 
 Reading the results
 -------------------
