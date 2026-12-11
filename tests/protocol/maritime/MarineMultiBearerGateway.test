@@ -2,6 +2,8 @@
 Exercise one FIFO across wired IPv4 UDP and real acknowledged TER.
 Check head blocking, size and expiry refusal, terminal completion versus
 shore delivery, and graceful socket replacement with an old indication.
+Exercise app-only, coordinated and staggered restart with the vessel's
+real bulletin acquisition and independently check shore delivery.
 
 %file: monitor.cc
 #include "inet/common/InitStages.h"
@@ -17,7 +19,7 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
 {
     std::vector<std::pair<simtime_t, int>> sent;
     std::vector<simtime_t> vdeSent;
-    std::vector<simtime_t> vdeCompletions;
+    std::vector<std::pair<simtime_t, VdeServiceResult>> vdeCompletions;
     std::vector<simtime_t> admitted;
     std::vector<simtime_t> expired;
 
@@ -43,10 +45,10 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
             sent.emplace_back(simTime(), check_and_cast<Packet *>(object)->getByteLength());
     }
 
-    virtual void receiveSignal(cComponent *, simsignal_t signal, intval_t, cObject *) override
+    virtual void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
     {
         if (signal == registerSignal("vdeCompletionResult"))
-            vdeCompletions.push_back(simTime());
+            vdeCompletions.emplace_back(simTime(), static_cast<VdeServiceResult>(value));
         else if (signal == registerSignal("expiredInQueue"))
             expired.push_back(simTime());
         else
@@ -61,7 +63,7 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
         if (mode == 0 || mode == 3 || mode == 7)
         {
             ASSERT((sent == std::vector<Send>{{2, 217}, {4, 218}} && vdeSent == std::vector<simtime_t>{2}));
-            ASSERT(vdeCompletions.size() == 1 && vdeCompletions.front() > sent[1].first);
+            ASSERT(vdeCompletions.size() == 1 && vdeCompletions.front().first > sent[1].first);
         }
         else if (mode == 1)
             ASSERT((sent == std::vector<Send>{{4, 218}, {5, 217}} && vdeSent.empty()));
@@ -71,8 +73,21 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
             ASSERT((sent == std::vector<Send>{{4, 218}} && vdeSent.empty()));
         else if (mode == 5)
             ASSERT((sent == std::vector<Send>{{2, 217}, {3, 218}} && vdeSent.empty()));
-        else if (mode == 6)
-            ASSERT((sent == std::vector<Send>{{2, 217}, {6, 217}} && vdeSent == std::vector<simtime_t>{2, 6}));
+        else if (mode == 6 || mode >= 9) {
+            simtime_t second = par("secondSubmissionTime");
+            if (sent != std::vector<Send>{{2, 217}, {second, 217}} || vdeSent != std::vector<simtime_t>{2, second})
+                throw cRuntimeError("Unexpected submission sequence during TER restart");
+            if (mode >= 9) {
+                if (vdeCompletions.size() != 2 || vdeCompletions[0].first != 3 || vdeCompletions[0].second != VDE_INTERRUPTED)
+                    throw cRuntimeError("Expected one interruption at shutdown and one subsequent TER completion");
+                const auto& [time, result] = vdeCompletions[1];
+                bool expectDelivery = mode == 9 || mode == 12;
+                bool expectedCompletion = expectDelivery ? result == VDE_SUCCESS && time > second && time < second + 29 :
+                                                           result == VDE_EXPIRED && time == second + 29;
+                if (!expectedCompletion)
+                    throw cRuntimeError("Unexpected post-restart TER completion result %d at %s", result, time.str().c_str());
+            }
+        }
         else if (mode == 8) {
             ASSERT((sent == std::vector<Send>{{5, 218}} && vdeSent.empty()));
             ASSERT(admitted.size() == 2 && admitted.back() == 5);
@@ -91,11 +106,14 @@ class TerIndicationMonitor : public cSimpleModule
     int copied = 0;
     int binds = 0;
     int closes = 0;
+    int successfulBinds = 0;
+    int successfulCloses = 0;
     int firstSocket = -1;
 
   protected:
     virtual void handleMessage(cMessage *message) override
     {
+        simtime_t second = par("secondSubmissionTime");
         if (message->arrivedOn("commandIn")) {
             auto request = check_and_cast<VdeServiceRequest *>(message);
             if (request->getOperation() == VDE_BIND)
@@ -109,17 +127,23 @@ class TerIndicationMonitor : public cSimpleModule
                 else
                     ASSERT(socket != firstSocket);
                 ASSERT(request->getRequestId() == 1 && request->getPayloadArraySize() == 217);
-                ASSERT(request->getExpiry() == (requests == 0 ? 31 : 35));
+                ASSERT(request->getExpiry() == (requests == 0 ? SimTime(31) : second + 29));
                 requests++;
             }
             send(message, "commandOut");
         }
         else {
             auto indication = dynamic_cast<VdeServiceIndication *>(message);
+            if (indication && indication->getResult() == VDE_SUCCESS) {
+                if (indication->getOperation() == VDE_BIND)
+                    successfulBinds++;
+                else if (indication->getOperation() == VDE_CLOSE)
+                    successfulCloses++;
+            }
             if (indication && indication->getOperation() == VDE_SEND && indication->getResult() == VDE_INTERRUPTED) {
                 ASSERT(requests == 1 && indication->getRequestId() == 1);
                 ASSERT(indication->getTag<SocketInd>()->getSocketId() == firstSocket);
-                sendDelayed(indication->dup(), SimTime(6500, SIMTIME_MS) - simTime(), "indicationOut");
+                sendDelayed(indication->dup(), second + SimTime(500, SIMTIME_MS) - simTime(), "indicationOut");
                 copied++;
             }
             send(message, "indicationOut");
@@ -129,8 +153,11 @@ class TerIndicationMonitor : public cSimpleModule
     virtual void finish() override
     {
         int mode = par("mode").intValue();
-        ASSERT((mode == 6 || mode == 7) ? binds == 2 && closes == 1 : binds == 1 && closes == 0);
-        ASSERT(copied == (mode == 6 ? 1 : 0));
+        bool restarted = mode == 6 || mode == 7 || mode >= 9;
+        if (binds != (restarted ? 2 : 1) || closes != (restarted ? 1 : 0) || successfulBinds != binds || successfulCloses != closes)
+            throw cRuntimeError("Unexpected TER bind and close sequence");
+        if (copied != (mode == 6 || mode >= 9 ? 1 : 0))
+            throw cRuntimeError("Unexpected number of replayed TER indications");
     }
 };
 
@@ -151,6 +178,7 @@ simple ObservationSelectionMonitor
 {
     parameters:
         int mode;
+        double secondSubmissionTime @unit(s);
         @class(::ObservationSelectionMonitor);
 }
 
@@ -158,6 +186,7 @@ simple TerIndicationMonitor
 {
     parameters:
         int mode;
+        double secondSubmissionTime @unit(s);
         @class(::TerIndicationMonitor);
     gates:
         input commandIn;
@@ -191,9 +220,34 @@ module ObservationTerEndpoint extends VdesVessel
         terMac.appOut --> indicationOut;
 }
 
+module TerLifecycleDomain
+{
+    parameters:
+        @lifecycleSupport;
+    gates:
+        inout ethg[2];
+    submodules:
+        monitor: ObservationSelectionMonitor;
+        serviceMonitor: TerIndicationMonitor;
+        gateway: ObservationUdpHost;
+        ship: ObservationTerEndpoint {
+            mmsi = 244001001;
+            utcEpochSeconds = 946684800;
+            radioMediumModule = "^.^.^.^.radioMedium";
+        }
+    connections:
+        ethg[0] <--> gateway.ethg++;
+        ethg[1] <--> gateway.ethg++;
+        gateway.vdeOut --> serviceMonitor.commandIn;
+        serviceMonitor.commandOut --> ship.commandIn;
+        ship.indicationOut --> serviceMonitor.indicationIn;
+        serviceMonitor.indicationOut --> gateway.vdeIn;
+}
+
 network MarineMultiBearerFixture
 {
     parameters:
+        bool coordinated;
         **.terMac.reuseFreeDataForRac = false;
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
@@ -203,14 +257,15 @@ network MarineMultiBearerFixture
         radioMedium: VdesRadioMedium;
         configurator: Ipv4NetworkConfigurator;
         scenarioManager: ScenarioManager;
-        monitor: ObservationSelectionMonitor;
-        serviceMonitor: TerIndicationMonitor;
+        monitor: ObservationSelectionMonitor if !coordinated;
+        serviceMonitor: TerIndicationMonitor if !coordinated;
         sensor: StandardHost;
-        gateway: ObservationUdpHost;
-        ship: ObservationTerEndpoint {
+        gateway: ObservationUdpHost if !coordinated;
+        ship: ObservationTerEndpoint if !coordinated {
             mmsi = 244001001;
             utcEpochSeconds = 946684800;
         }
+        domain: TerLifecycleDomain if coordinated;
         baseStation: VdesBaseStation {
             mmsi = 244000001;
             utcEpochSeconds = 946684800;
@@ -220,13 +275,15 @@ network MarineMultiBearerFixture
         shoreBridge: StandardHost;
         shore: StandardHost;
     connections:
-        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
-        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++ if !coordinated;
+        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++ if !coordinated;
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> domain.ethg[0] if coordinated;
+        domain.ethg[1] <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++ if coordinated;
         shoreBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
-        gateway.vdeOut --> serviceMonitor.commandIn;
-        serviceMonitor.commandOut --> ship.commandIn;
-        ship.indicationOut --> serviceMonitor.indicationIn;
-        serviceMonitor.indicationOut --> gateway.vdeIn;
+        gateway.vdeOut --> serviceMonitor.commandIn if !coordinated;
+        serviceMonitor.commandOut --> ship.commandIn if !coordinated;
+        ship.indicationOut --> serviceMonitor.indicationIn if !coordinated;
+        serviceMonitor.indicationOut --> gateway.vdeIn if !coordinated;
 }
 
 %file: steady.xml
@@ -238,21 +295,40 @@ network MarineMultiBearerFixture
 %file: bind-stop.xml
 <scenario><shutdown t="0s" module="gateway"/><startup t="0.5s" module="gateway"/></scenario>
 
+%file: app-restart.xml
+<scenario><shutdown t="3s" module="gateway.app[0]"/><startup t="4.5s" module="gateway.app[0]"/></scenario>
+
+%file: coordinated-restart.xml
+<scenario><shutdown t="3s" module="domain"/><startup t="4.5s" module="domain"/></scenario>
+
+%file: staggered-restart.xml
+<scenario>
+    <shutdown t="3s" module="gateway"/>
+    <shutdown t="3.001s" module="ship"/>
+    <startup t="4s" module="ship"/>
+    <startup t="4.5s" module="gateway"/>
+</scenario>
+
 %inifile: omnetpp.ini
 [General]
 network = MarineMultiBearerFixture
-sim-time-limit = 35s
+sim-time-limit = ${horizon=35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,45s,45s ! case}
 simtime-resolution = ps
 seed-set = 0
 output-scalar-file = "${case}.sca"
-*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml" ! case})
-*.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8 ! case}
-*.serviceMonitor.mode = ${mode}
+output-vector-file = "${case}.vec"
+snapshot-file = "${case}.sna"
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml","app-restart.xml","coordinated-restart.xml","staggered-restart.xml","staggered-restart.xml" ! case})
+**.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8,9,10,11,12 ! case}
+**.serviceMonitor.mode = ${mode}
+*.coordinated = ${mode} == 10
+**.monitor.secondSubmissionTime = ${secondSubmission=6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,10s,10s ! case}
+**.serviceMonitor.secondSubmissionTime = ${secondSubmission}
 **.cmdenv-log-level = warn
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m
-*.ship.mobility.initialX = 200m
+**.ship.mobility.initialX = 200m
 *.baseStation.mobility.initialX = 0m
 **.arp.typename = "GlobalArp"
 **.checksumMode = "computed"
@@ -260,8 +336,8 @@ output-scalar-file = "${case}.sca"
 *.configurator.addStaticRoutes = false
 *.configurator.config = xml("<config> \
   <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
-  <interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
-  <interface hosts='gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='gateway domain.gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway domain.gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
   <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
   <interface hosts='shoreBridge' names='eth0' address='10.3.0.1' netmask='255.255.255.0'/> \
   <interface hosts='shore' names='eth1' address='10.3.0.2' netmask='255.255.255.0'/> \
@@ -275,36 +351,36 @@ output-scalar-file = "${case}.sca"
 *.sensor.app[1].localPort = 1001
 *.sensor.app[2].localPort = 1002
 *.sensor.app[0].startTime = 1s
-*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s ! case}
-*.sensor.app[2].startTime = 5s
+*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s,1.5s,1.5s,1.5s,1.5s ! case}
+*.sensor.app[2].startTime = ${thirdStart=5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,9s,9s ! case}
 *.sensor.app[0].recordCount = 1
 *.sensor.app[1].recordCount = 1
-*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0 ! case}
-*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194 ! case})
-*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195 ! case})
+*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0,1,1,1,1 ! case}
+*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194,194,194,194,194 ! case})
+*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195,195,195,195,195 ! case})
 *.sensor.app[2].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, 194)
 *.sensor.app[*].maxPayloadBytes = 196B
 *.sensor.app[*].localAddress = "10.1.0.1"
 *.sensor.app[*].destAddress = "10.1.0.2"
 *.sensor.app[*].destPort = 2000
-*.gateway.hasStatus = true
-*.gateway.app[0].typename = "MarineMultiBearerGateway"
-*.gateway.app[0].shoreStationId = 244000001
-*.gateway.app[0].localAddress = "10.1.0.2"
-*.gateway.app[0].localPort = 2000
-*.gateway.app[0].outputAddress = "10.2.0.1"
-*.gateway.app[0].outputPort = 2001
-*.gateway.app[0].destAddress = "10.2.0.2"
-*.gateway.app[0].destPort = 3000
-*.gateway.app[0].maxPayloadBytes = 196B
-*.gateway.app[0].egressIpv4Mtu = 246B
-*.gateway.eth[1].mtu = 246B
-*.gateway.app[0].serviceInterval = 1s
-*.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s ! case}
-*.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1 ! case}
-*.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s" ! case}
-*.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s" ! case}
-*.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true ! case}
+**.gateway.hasStatus = true
+**.gateway.app[0].typename = "MarineMultiBearerGateway"
+**.gateway.app[0].shoreStationId = 244000001
+**.gateway.app[0].localAddress = "10.1.0.2"
+**.gateway.app[0].localPort = 2000
+**.gateway.app[0].outputAddress = "10.2.0.1"
+**.gateway.app[0].outputPort = 2001
+**.gateway.app[0].destAddress = "10.2.0.2"
+**.gateway.app[0].destPort = 3000
+**.gateway.app[0].maxPayloadBytes = 196B
+**.gateway.app[0].egressIpv4Mtu = 246B
+**.gateway.app[0].serviceInterval = 1s
+**.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s,30s,30s,30s,30s ! case}
+**.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1,16,16,16,16 ! case}
+**.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s","7s 8s","7s 8s","7s 8s","7s 8s" ! case}
+**.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s" ! case}
+**.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true,true,true,true,true ! case}
+*.baseStation.terMac.bulletinIntervalFrames = ${bulletinInterval=25,25,25,25,25,25,25,25,25,25,25,25,2 ! case}
 *.baseStation.terApp.typename = "MarineVdeTerReceiver"
 *.baseStation.terApp.shipStationId = 244001001
 *.baseStation.terApp.udpEgressModule = "^.^.shoreBridge.app[0]"
@@ -313,16 +389,16 @@ output-scalar-file = "${case}.sca"
 *.shoreBridge.app[0].outputAddress = "10.3.0.1"
 *.shoreBridge.app[0].outputPort = 2001
 *.shoreBridge.app[0].destAddress = "10.3.0.2"
-*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000 ! case}
+*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000,3000,3000,3000,3000 ! case}
 *.shore.numApps = 1
 *.shore.app[0].typename = "MarineObservationSink"
 *.shore.app[0].localPort = 3000
 *.shore.app[0].maxPayloadBytes = 196B
-description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit}"
+description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit,app-restart,coordinated-restart,staggered-restart,staggered-reacquire}"
 
-%extraargs: -r 0..8
+%extraargs: -r 0..12
 %contains: stdout
-Observation service selection verified for mode 8
+Observation service selection verified for mode 12
 
 %contains: normal.sca
 scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 1
@@ -371,3 +447,59 @@ scalar MarineMultiBearerFixture.gateway.app[0] malformed 0
 scalar MarineMultiBearerFixture.gateway.app[0] overflow 0
 scalar MarineMultiBearerFixture.gateway.app[0] expiredOnArrival 0
 scalar MarineMultiBearerFixture.gateway.app[0] expiredInQueue 1
+
+%contains: app-restart.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
+
+%contains: app-restart.sca
+scalar MarineMultiBearerFixture.baseStation.terApp handedOff 1
+
+%contains: app-restart.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 1
+
+%contains: coordinated-restart.sca
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeCompletedSuccess 0
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeCompletedFailure 2
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.domain.gateway.app[0] vdeStaleIndication 1
+
+%contains: coordinated-restart.sca
+scalar MarineMultiBearerFixture.baseStation.terApp handedOff 0
+
+%contains: coordinated-restart.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 0
+
+%contains: staggered-restart.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
+
+%contains: staggered-restart.sca
+scalar MarineMultiBearerFixture.baseStation.terApp handedOff 0
+
+%contains: staggered-restart.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 0
+
+%contains: staggered-reacquire.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
+
+%contains: staggered-reacquire.sca
+scalar MarineMultiBearerFixture.baseStation.terApp handedOff 1
+
+%contains: staggered-reacquire.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 1

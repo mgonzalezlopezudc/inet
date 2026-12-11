@@ -35,7 +35,20 @@ indication from the first socket after the second request reuses the same
 request ID. The selector checks socket identity before callback dispatch.
 The stop-at-initialization control also checks that the gate handles a
 bind already in flight and reconnects before receiving data.
-An app-only crash cannot clear the peer's binding through the existing
-socket API, so restart after abrupt stop is outside this profile. A
-simultaneous shutdown of the gateway and the separate TER equipment also
-requires separate lifecycle qualification.
+
+The lifecycle cases submit the first TER request at 2 s and stop the
+gateway at 3 s. They check one interrupted request, one close
+confirmation, two successful binds, and rejection of the old socket's
+late indication. The second request's terminal result and final shore
+receipt are checked independently.
+
+| Case | Lifecycle schedule | Second submission and expected outcome |
+|---|---|---|
+| App restart | Stop and start the gateway application. The MAC stays up. | Submit at 6 s, complete successfully and deliver once. |
+| Coordinated restart | Stop and start the gateway and vessel with one staged operation. | Submit at 6 s and expire at 35 s with zero shore deliveries. |
+| Staggered restart | Stop the gateway, then the vessel 1 ms later. Start the vessel at 4 s and the gateway at 4.5 s. | Submit at 10 s and expire at 39 s with zero shore deliveries. |
+| Staggered restart with bulletin reacquisition | Repeat the staggered schedule with the base station bulletin interval set to two frames. | Submit at 10 s after receiving the new bulletin. Complete successfully and deliver once. |
+
+The supported selector rejects restart after an abrupt stop. Lifecycle
+probes for separately scheduled simultaneous shutdown and for app-only
+crash recovery are documented with the implementation evidence. [TER lifecycle evidence](../../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#coordinated-shutdown-and-app-crash-probe).

@@ -73,9 +73,10 @@ expiry at the absolute deadline of 4 s. The probe is in
 
 The [selector fixture](../../../../../tests/protocol/maritime/multi-bearer-gateway.md)
 adds a concrete egress policy to the existing FIFO owner and verifies
-the wired and TER egress paths. Graceful restart is scoped to a live TER
-peer. The selector rejects restart after crash or a stop timeout because
-its abandoned socket can leave the peer binding active.
+the wired and TER egress paths. Graceful shutdown needs the TER peer to
+remain available until the close confirmation. The selector rejects
+restart after crash or a stop timeout because its abandoned socket can
+leave the peer binding active.
 
 The native debug selector test passed nine configurations. In particular,
 the UDP departure at 4 s preceded the outstanding TER request's terminal
@@ -85,6 +86,82 @@ control observed one old-socket indication, one interrupted completion
 and one successful completion. The native legacy queue, UDP gateway and
 TER gateway tests also passed. Logs and raw results are under
 `/tmp/inet-u16-composition.R5sPYGWP/work`.
+
+### Coordinated shutdown and app crash probe
+
+The debug probe replayed the selector fixture's `restart` case (run 6,
+seed 0, 35 s horizon) on `64bf63415c0e2645c48ea055d1d353fb0fa417d1`.
+The application submitted an acknowledged TER request at 2 s. Each
+variant initiated shutdown or crash at 3 s while that request was
+outstanding. The fixture checks the request, close and bind sequence,
+including the new socket's request at 6 s. The scalar output checks
+completion and shore receipt separately. [Selector fixture](../../../../../tests/protocol/maritime/MarineMultiBearerGateway.test).
+
+| Lifecycle target and schedule | Observed result |
+|---|---|
+| Gateway app only, graceful shutdown, restart at 4.5 s | The running MAC interrupted the pending request, confirmed closure and accepted the replacement socket. The second request completed successfully and delivered one record to shore. |
+| Gateway app only, crash, restart at 4.5 s | Startup raised the selector's explicit abrupt-stop error. The crash did not send a TER close to the running MAC. |
+| Gateway and vessel under a single lifecycle command, restart at 4.5 s | The gateway completed application stop stage 1 after close confirmation in both child declaration orders. The operation then reached the MAC's link-layer stop stage. The replacement socket submitted at 6 s, but the request expired at 35 s and the shore received no record. |
+| Separate commands for gateway and vessel at 3 s, vessel restart at 4 s and gateway restart at 4.5 s | Failed in both command orders. The MAC was down by the time the close reached it and dropped that message. The gateway was still shutting down when its startup command ran. |
+| Separate commands with a staggered stop, gateway at 3 s and vessel at 3.001 s, same restart times | The close confirmation completed the gateway stop before vessel shutdown began. The replacement socket's request again expired at 35 s with no shore delivery. |
+
+For app-only variants, change the target in the generated `restart.xml`
+to `gateway.app[0]`. For the single-command variants, move the gateway,
+vessel and both monitors into an `@lifecycleSupport` compound. Pass the
+gateway's Ethernet gates through it, update the affected INI module paths
+and IPv4 configurator host names, and add one parent hop to the vessel's
+radio medium path. Run the same case twice with the gateway and vessel
+declared in opposite orders. The two-command variants use the original
+topology. Replay with native Cmdenv using `-r 6`,
+`--cmdenv-express-mode=false` and trace logging. The generated fixture,
+probe script and traces are under
+`/opt/workspace-opt/inet-maritime-ter-lifecycle.FAtqYh`.
+
+Both coordinated and staggered shutdown allow the gateway to complete
+the close before stopping the TER MAC. Restart then depends on the
+MAC reacquiring service before the next request expires. The vessel MAC
+clears its active bulletin on stop. All base station bulletin fragments
+in the 35 s fixture were sent before shutdown, with the last fragment
+at 2.72 s. [Lifecycle traversal](../../../../../src/inet/common/lifecycle/LifecycleController.cc) · [Selector stop and crash handling](../../../../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc) · [TER MAC lifecycle](../../../../../src/inet/linklayer/vdes/ter/VdeTerMac.cc).
+
+A matched check kept the staggered stop schedule, moved the third source
+record to 9 s and the second TER service window to `10s 11s`, and ran
+through 45 s. The second request's deadline was 39 s. With the default
+bulletin interval it expired and shore received nothing. Setting
+`*.baseStation.terMac.bulletinIntervalFrames = 2` sent a new set of
+bulletin fragments by 7.52 s. The request submitted at 10 s then reached
+shore at 15.385856 s and completed at 15.865834 s. The test-local assertions
+used the updated submission and deadline. Bound-session recovery after
+an app crash remains open.
+
+The maintained selector fixture includes the app-only, coordinated and
+matched staggered restart cases. Native debug and release each passed
+all 13 runs, including the original nine cases. Artifacts are under
+`/opt/workspace-opt/inet-maritime-lifecycle-tests.2gnvpP`. [Lifecycle cases and assertions](../../../../../tests/protocol/maritime/multi-bearer-gateway.md).
+
+### Bound application crash recovery candidate
+
+A debug test-local copy of the selector sent the old socket's normal TER
+close on app-only crash from the bound state. It retained the socket and
+kept the restart guard set until it received a successful close
+confirmation bearing that socket ID. During this interval the selector
+counted the outstanding request as aborted and discarded old completion
+indications.
+
+The running MAC processed the close after the app crashed at 3 s. The
+4.5 s restart bound a new socket, submitted at 6 s and delivered one
+record to shore. Of two submissions, one was aborted during crash and
+one completed successfully. The selector discarded two old indications,
+including the delayed replay after the fresh socket reused the request
+ID. The control that restarted at 3 s before close confirmation still
+failed with the restart guard. The probe source and traces are under
+`/opt/workspace-opt/inet-maritime-crash-probe.6wi60m`.
+
+The candidate assumes the TER MAC stays up and the app can send the
+cleanup command while entering the crashed state. Crash while binding,
+missing confirmation and simultaneous MAC shutdown remain outside the
+tested candidate scope. The production selector still rejects restart
+after an abrupt stop.
 
 ## Satellite short-data qualification
 
