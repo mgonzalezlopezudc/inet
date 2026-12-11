@@ -81,3 +81,28 @@ opp_run_protocol_tests --load . -p inet -m debug --no-build -w '^tests/protocol/
 ```
 
 Build, feature selection and fixture logs for U6-C1 are retained under `/opt/workspace-opt/inet-maritime-u6c1-check.xoUJMC/`. The [wired fixture design](../../../../../tests/protocol/maritime/udp-gateway.md) describes the production packets and assertions. Gateway crash and restart remain outside the verified lifecycle scope.
+
+## U6-C2 example verification
+
+The [gateway examples](../../../../../examples/maritimegateway/README.md) run a sensor at 150 m depth and a dual-interface buoy at the surface. Both debug configurations reached one generated observation, one gateway ingress and submission, one unique shore delivery with 11 payload bytes, and an empty gateway queue. The isolated configuration enabled `MaritimeObservationGatewayExamples` and its dependencies with JANUS and VDES disabled. The acoustic IPv4 MTU was 256 B and the initial ARP retry was 2 s.
+
+Separate isolated runs of each example set the source payload to 205 bytes and delivered one record with 205 unique payload bytes. Setting it to 206 bytes failed at source initialization with the configured IPv4 payload budget error.
+
+The isolated `AcousticToRadio` trace showed the complete set of radio departures below. The buoy acoustic app received the first observation at 3.384 s after 0.1 s propagation on the acoustic link. The shore radio completed observation reception at 3.384892501 s.
+
+| Time (s) | Frame | Transmitter | Medium |
+|---:|---|---|---|
+| 1 | ARP request | Sensor `wlan[0]` | Acoustic |
+| 1.704 | ARP reply | Buoy `wlan[0]` | Acoustic |
+| 2.408 | Observation | Sensor `wlan[0]` | Acoustic |
+| 3.384 | ARP request | Buoy `wlan[1]` | Surface radio |
+| 3.384252167 | ARP reply | Shore `wlan[0]` | Surface radio |
+| 3.384504334 | Observation | Buoy `wlan[1]` | Surface radio |
+
+With the example feature disabled, the simulation runner found zero cases under `examples/maritimegateway`. With it enabled, it found both configurations. The wired UDP control also passed in the isolated build with `AcousticNetworking` disabled and both the acoustic interface and gateway examples excluded from NED loading. Example results and traces are under `/opt/workspace-opt/inet-maritime-u4c1-check.u9Lk3I/`.
+
+The [gateway protocol fixture](../../../../../tests/protocol/maritime/acoustic-gateway.md) passed in the active and isolated debug builds. Its four successful runs observe exact record bytes and hop addresses, independent acoustic and surface losses, and scheduled FIFO service after overflow. A fifth run terminates with the expected 206-byte source validation error. A valid 206-byte record offered over wired ingress exercises the buoy's separate admission limit in the first run. The ordinary wired gateway fixture and all ten ALOHA scenarios also passed in the final active selection.
+
+```sh
+opp_run_protocol_tests --load . -p inet -m debug --no-build -w '^tests/protocol/(acoustic|maritime)$' -f '(AcousticAloha|Marine(Acoustic|Udp)Gateway)\.test$' --keep-output all
+```

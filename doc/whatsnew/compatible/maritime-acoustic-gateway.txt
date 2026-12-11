@@ -1,0 +1,3 @@
+Acoustic-to-surface observation forwarding examples
+
+The MaritimeObservationGatewayExamples feature demonstrates forwarding UDP observation records from an underwater sensor through a buoy to shore. The example configurations use either Ethernet or a separate unit-disk radio medium for the surface hop.

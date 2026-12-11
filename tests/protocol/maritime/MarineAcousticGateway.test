@@ -1,0 +1,412 @@
+%description:
+Exercise the production observation applications across a 150 m acoustic
+IPv4 link and an independent wired IPv4 link. Check the full payload boundary,
+propagation, queue overflow, acoustic loss, and surface loss.
+
+%file: observer.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+
+class OversizeIngress : public cSimpleModule, public UdpSocket::ICallback
+{
+    UdpSocket socket;
+    cMessage *timer = nullptr;
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_APPLICATION_LAYER) {
+            socket.setOutputGate(gate("socketOut"));
+            socket.setCallback(this);
+            socket.bind(L3AddressResolver().resolve("10.2.0.2"), 4000);
+            timer = new cMessage("oversize ingress");
+            if (par("send").boolValue())
+                scheduleAt(8, timer);
+        }
+    }
+    void handleMessage(cMessage *message) override
+    {
+        if (message != timer) {
+            socket.processMessage(message);
+            return;
+        }
+        std::vector<uint8_t> bytes(23 + 206, 'y');
+        std::fill(bytes.begin(), bytes.begin() + 23, 0);
+        bytes[0] = 1;
+        bytes[4] = 43;
+        bytes[22] = 206;
+        auto packet = new Packet("oversize observation");
+        packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        socket.sendTo(packet, L3AddressResolver().resolve("10.1.0.2"), 2000);
+    }
+    void socketDataArrived(UdpSocket *, Packet *packet) override { delete packet; }
+    void socketErrorArrived(UdpSocket *, Indication *indication) override { delete indication; }
+    void socketClosed(UdpSocket *) override {}
+  public:
+    ~OversizeIngress() { cancelAndDelete(timer); }
+};
+
+class AcousticGatewayObserver : public cSimpleModule, public cListener
+{
+    cModule *source = nullptr;
+    cModule *gateway = nullptr;
+    cModule *sink = nullptr;
+    cModule *sensorRadio = nullptr;
+    cModule *buoyRadio = nullptr;
+    cModule *wiredMac = nullptr;
+    cModule *buoyUdp = nullptr;
+    cMessage *surfaceLossTimer = nullptr;
+    simsignal_t sentSignal;
+    simsignal_t receivedSignal;
+    simsignal_t overflowSignal;
+    simsignal_t ingressSignal;
+    simsignal_t malformedSignal;
+    simsignal_t uniqueSignal;
+    simsignal_t transmissionStartedSignal;
+    simsignal_t transmissionEndedSignal;
+    simsignal_t receptionStartedSignal;
+    simsignal_t receptionEndedSignal;
+    std::vector<std::vector<uint8_t>> records;
+    std::vector<simtime_t> sensorTxStart;
+    std::vector<simtime_t> sensorTxEnd;
+    std::vector<simtime_t> buoyRxStart;
+    std::vector<simtime_t> buoyRxEnd;
+    int ingress = 0;
+    int accepted = 0;
+    int overflow = 0;
+    int malformed = 0;
+    int oversizeIndications = 0;
+    int forwarded = 0;
+    int delivered = 0;
+    int unique = 0;
+    int wiredFrames = 0;
+    int wiredObservationFrames = 0;
+    int buoyTransmissions = 0;
+    std::vector<simtime_t> ingressTimes;
+    std::vector<simtime_t> submissionTimes;
+    std::vector<simtime_t> deliveryTimes;
+    int scenario = 0;
+
+    void verifyRecord(Packet *packet, int index)
+    {
+        ASSERT(index >= 0 && index < (int)records.size());
+        ASSERT(packet->peekDataAsBytes()->getBytes() == records[index]);
+    }
+
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            scenario = par("scenario");
+            auto network = getParentModule();
+            auto sensor = network->getSubmodule("sensor");
+            auto buoy = network->getSubmodule("buoy");
+            auto shore = network->getSubmodule("shore");
+            source = sensor->getSubmodule("app", 0);
+            gateway = buoy->getSubmodule("app", 0);
+            sink = shore->getSubmodule("app", 0);
+            sensorRadio = sensor->getSubmodule("wlan", 0)->getSubmodule("radio");
+            buoyRadio = buoy->getSubmodule("wlan", 0)->getSubmodule("radio");
+            wiredMac = buoy->getSubmodule("eth", 0)->getSubmodule("mac");
+            buoyUdp = buoy->getSubmodule("udp");
+            sentSignal = registerSignal("packetSent");
+            receivedSignal = registerSignal("packetReceived");
+            overflowSignal = registerSignal("overflow");
+            ingressSignal = registerSignal("ingress");
+            malformedSignal = registerSignal("malformed");
+            uniqueSignal = registerSignal("unique");
+            transmissionStartedSignal = registerSignal("transmissionStarted");
+            transmissionEndedSignal = registerSignal("transmissionEnded");
+            receptionStartedSignal = registerSignal("receptionStarted");
+            receptionEndedSignal = registerSignal("receptionEnded");
+            source->subscribe(sentSignal, this);
+            gateway->subscribe(receivedSignal, this);
+            gateway->subscribe(sentSignal, this);
+            gateway->subscribe(overflowSignal, this);
+            gateway->subscribe(ingressSignal, this);
+            gateway->subscribe(malformedSignal, this);
+            sink->subscribe(receivedSignal, this);
+            sink->subscribe(uniqueSignal, this);
+            sensorRadio->subscribe(transmissionStartedSignal, this);
+            sensorRadio->subscribe(transmissionEndedSignal, this);
+            buoyRadio->subscribe(receptionStartedSignal, this);
+            buoyRadio->subscribe(receptionEndedSignal, this);
+            buoyRadio->subscribe(transmissionStartedSignal, this);
+            wiredMac->subscribe(packetSentToLowerSignal, this);
+            buoyUdp->subscribe(packetSentToUpperSignal, this);
+            surfaceLossTimer = new cMessage("surface link failure");
+            if (scenario == 2)
+                scheduleAt(SimTime(4900, SIMTIME_MS), surfaceLossTimer);
+        }
+        else if (stage == INITSTAGE_APPLICATION_LAYER) {
+            auto table = check_and_cast<IInterfaceTable *>(getParentModule()->getSubmodule("sensor")->getSubmodule("interfaceTable"));
+            auto interface = table->findInterfaceByName("wlan0");
+            ASSERT(interface && interface->getMtu() == 256);
+        }
+    }
+    void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == surfaceLossTimer && scenario == 2);
+        auto channel = getParentModule()->getSubmodule("buoy")->gate("ethg$o", 0)->getChannel();
+        channel->par("ber").setDoubleValue(1.0);
+    }
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (component == sensorRadio && signal == transmissionStartedSignal)
+            sensorTxStart.push_back(simTime());
+        else if (component == sensorRadio && signal == transmissionEndedSignal)
+            sensorTxEnd.push_back(simTime());
+        else if (component == buoyRadio && signal == receptionStartedSignal)
+            buoyRxStart.push_back(simTime());
+        else if (component == buoyRadio && signal == receptionEndedSignal)
+            buoyRxEnd.push_back(simTime());
+        else if (component == buoyRadio && signal == transmissionStartedSignal)
+            buoyTransmissions++;
+        else if (component == wiredMac && signal == packetSentToLowerSignal) {
+            wiredFrames++;
+            auto packet = check_and_cast<Packet *>(value);
+            if (strcmp(packet->getName(), "observation") == 0)
+                wiredObservationFrames++;
+        }
+        else if (component == buoyUdp && signal == packetSentToUpperSignal) {
+            auto packet = check_and_cast<Packet *>(value);
+            if (strcmp(packet->getName(), "oversize observation") == 0) {
+                auto bytes = packet->peekDataAsBytes()->getBytes();
+                ASSERT(bytes.size() == 229 && bytes[0] == 1 && bytes[4] == 43 && bytes[22] == 206);
+                oversizeIndications++;
+            }
+        }
+        else {
+            auto packet = check_and_cast<Packet *>(value);
+            if (component == source && signal == sentSignal) {
+                auto bytes = packet->peekDataAsBytes()->getBytes();
+                ASSERT(bytes.size() == 228 && bytes[0] == 1 && bytes[4] == 42);
+                ASSERT(bytes[12] == records.size() && bytes[21] == 0 && bytes[22] == 205);
+                for (int i = 23; i < 228; i++)
+                    ASSERT(bytes[i] == 'x');
+                records.push_back(bytes);
+            }
+            else if (component == gateway && signal == receivedSignal) {
+                verifyRecord(packet, accepted++);
+                ingressTimes.push_back(simTime());
+                auto addresses = packet->getTag<L3AddressInd>();
+                auto ports = packet->getTag<L4PortInd>();
+                ASSERT(addresses->getSrcAddress() == L3AddressResolver().resolve("10.1.0.1"));
+                ASSERT(addresses->getDestAddress() == L3AddressResolver().resolve("10.1.0.2"));
+                ASSERT(ports->getSrcPort() == 1000 && ports->getDestPort() == 2000);
+            }
+            else if (component == gateway && signal == sentSignal) {
+                verifyRecord(packet, forwarded++);
+                submissionTimes.push_back(simTime());
+            }
+            else if (component == sink && signal == receivedSignal) {
+                verifyRecord(packet, delivered++);
+                deliveryTimes.push_back(simTime());
+                auto addresses = packet->getTag<L3AddressInd>();
+                auto ports = packet->getTag<L4PortInd>();
+                ASSERT(addresses->getSrcAddress() == L3AddressResolver().resolve("10.2.0.1"));
+                ASSERT(addresses->getDestAddress() == L3AddressResolver().resolve("10.2.0.2"));
+                ASSERT(ports->getSrcPort() == 2001 && ports->getDestPort() == 3000);
+            }
+            else
+                throw cRuntimeError("Unexpected packet signal");
+        }
+    }
+    void receiveSignal(cComponent *component, simsignal_t signal, intval_t value, cObject *) override
+    {
+        if (component == sink && signal == uniqueSignal)
+            unique += value;
+        else if (component == gateway && signal == ingressSignal)
+            ingress += value;
+        else if (component == gateway && signal == overflowSignal)
+            overflow += value;
+        else if (component == gateway && signal == malformedSignal)
+            malformed += value;
+        else
+            throw cRuntimeError("Unexpected integer signal");
+    }
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(records.size() == (scenario == 3 ? 3 : 1));
+        ASSERT(!sensorTxStart.empty() && sensorTxStart.size() == sensorTxEnd.size());
+        if (scenario != 1) {
+            ASSERT(sensorTxStart.size() == (scenario == 3 ? 4 : 2));
+            ASSERT(buoyRxStart.size() == sensorTxStart.size() && buoyRxEnd.size() == sensorTxEnd.size());
+            for (size_t i = 0; i < sensorTxStart.size(); i++) {
+                ASSERT(buoyRxStart[i] - sensorTxStart[i] == SimTime(100, SIMTIME_MS));
+                ASSERT(buoyRxEnd[i] - sensorTxEnd[i] == SimTime(100, SIMTIME_MS));
+            }
+            ASSERT(sensorTxEnd[1] - sensorTxStart[1] == SimTime(2428, SIMTIME_MS));
+        }
+        ASSERT(ingress == (scenario == 0 ? 2 : scenario == 1 ? 0 : scenario == 3 ? 3 : 1));
+        ASSERT(malformed == (scenario == 0 ? 1 : 0));
+        ASSERT(oversizeIndications == (scenario == 0 ? 1 : 0));
+        ASSERT(accepted == (scenario == 1 ? 0 : scenario == 3 ? 2 : 1));
+        ASSERT(overflow == (scenario == 3 ? 1 : 0));
+        ASSERT(forwarded == accepted);
+        ASSERT(delivered == (scenario == 1 || scenario == 2 ? 0 : accepted));
+        ASSERT(unique == delivered);
+        ASSERT(buoyTransmissions == (scenario == 1 ? 0 : 1));
+        ASSERT(wiredFrames > 0);
+        ASSERT(wiredObservationFrames == forwarded);
+        if (scenario != 1) {
+            ASSERT(sensorTxStart[1] == SimTime(2408, SIMTIME_MS));
+            ASSERT(ingressTimes[0] == SimTime(4936, SIMTIME_MS));
+            ASSERT(submissionTimes[0] == (scenario == 3 ? SimTime(12) : ingressTimes[0]));
+            if (scenario == 3)
+                ASSERT(submissionTimes[1] == SimTime(13));
+            if (scenario != 2)
+                ASSERT(deliveryTimes[0] == submissionTimes[0] + SimTime(22610, SIMTIME_NS));
+        }
+        EV << "Acoustic observation gateway verified\n";
+    }
+  public:
+    ~AcousticGatewayObserver() { cancelAndDelete(surfaceLossTimer); unsubscribeAll(); }
+};
+
+Define_Module(AcousticGatewayObserver);
+Define_Module(OversizeIngress);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.applications.contract.IApp;
+import inet.common.SimpleModule;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple AcousticGatewayObserver
+{
+    parameters:
+        int scenario;
+        @class(::AcousticGatewayObserver);
+}
+
+simple OversizeIngress extends SimpleModule like IApp
+{
+    parameters:
+        bool send;
+        @class(::OversizeIngress);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+network MarineAcousticGatewayFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        buoy: StandardHost;
+        shore: StandardHost;
+        observer: AcousticGatewayObserver;
+    connections allowunconnected:
+        buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineAcousticGatewayFixture
+sim-time-limit = 18s
+simtime-resolution = ns
+output-scalar-file = "${resultdir}/acoustic-${runnumber}.sca"
+output-vector-file = "${resultdir}/acoustic-${runnumber}.vec"
+snapshot-file = "${resultdir}/acoustic-${runnumber}.sna"
+**.cmdenv-log-level = info
+cmdenv-stop-batch-on-error = false
+*.observer.scenario = ${scenario=0,1,2,3,4}
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='wlan0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='wlan0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='eth0' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+  <route hosts='shore' destination='10.1.0.0' netmask='255.255.255.0' gateway='10.2.0.1' interface='eth0'/> \
+ </config>")
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.sensor.numWlanInterfaces = 1
+*.buoy.numWlanInterfaces = 1
+*.sensor.mobility.typename = "StationaryMobility"
+*.buoy.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.sensor.mobility.initialX = 0m
+*.sensor.mobility.initialY = 0m
+*.sensor.mobility.initialZ = -150m
+*.buoy.mobility.initialX = 0m
+*.buoy.mobility.initialY = 0m
+*.buoy.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].queue.packetCapacity = 8
+**.wlan[0].mac.mtu = 256B
+**.wlan[0].radio.signalAnalogRepresentation = "dimensional"
+**.wlan[0].radio.sendRawBytes = true
+**.wlan[0].radio.receiver.energyDetection = -85dBm
+*.buoy.wlan[0].radio.receiver.analogModel.defaultSensitivity = ${sensitivity=-120dBm,-50dBm,-120dBm,-120dBm,-120dBm ! scenario}
+*.sensor.wlan[0].radio.receiver.analogModel.defaultSensitivity = -120dBm
+**.wlan[0].radio.transmitter.headerLength = 96b
+**.wlan[0].radio.transmitter.preambleDuration = 0.1s
+**.wlan[0].radio.transmitter.analogModel.power = 1uW
+**.checksumMode = "computed"
+**.arp.retryTimeout = 2s
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+*.shore.numApps = 3
+*.*.numApps = 1
+*.shore.app[1].typename = "UdpBasicApp"
+*.shore.app[1].destAddresses = "10.2.0.1"
+*.shore.app[1].destPort = 9999
+*.shore.app[1].messageLength = 8B
+*.shore.app[1].startTime = 0.1s
+*.shore.app[1].stopTime = 0.11s
+*.shore.app[1].sendInterval = 10s
+*.shore.app[2].typename = "OversizeIngress"
+*.shore.app[2].send = ${sendOversize=true,false,false,false,false ! scenario}
+*.sensor.app[0].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].payload = ${payload="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" ! scenario}
+*.sensor.app[0].recordCount = ${count=1,1,1,3,1 ! scenario}
+*.sensor.app[0].startTime = 1s
+*.sensor.app[0].sendInterval = 3s
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 2000
+*.sensor.app[0].maxPayloadBytes = 205B
+*.buoy.app[0].typename = "MarineObservationGateway"
+*.buoy.app[0].localAddress = "10.1.0.2"
+*.buoy.app[0].localPort = 2000
+*.buoy.app[0].outputAddress = "10.2.0.1"
+*.buoy.app[0].outputPort = 2001
+*.buoy.app[0].destAddress = "10.2.0.2"
+*.buoy.app[0].destPort = 3000
+*.buoy.app[0].maxPayloadBytes = 205B
+*.buoy.app[0].queueCapacity = 2
+*.buoy.app[0].queueByteCapacity = 456B
+*.buoy.app[0].serviceInterval = 1s
+*.buoy.app[0].availability = ${availability="","","","12s 18s","" ! scenario}
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maxPayloadBytes = 205B
+
+%extraargs: -r 0..4
+%exitcode: 1
+%contains: stdout
+Acoustic observation gateway verified
+%contains: stdout
+Run statistics: total 5, successful 4, errors 1
+%contains: stderr
+Observation payload exceeds the configured IPv4 payload budget

@@ -106,6 +106,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeObservationGatewayExamples"
+        name = "Acoustic observation gateway examples"
+        description = "Acoustic sensor observations forwarded to shore over wired and radio links."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking MaritimeObservationGateway Ethernet PhysicalLayerWiredCommon"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.examples.maritimegateway"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."
