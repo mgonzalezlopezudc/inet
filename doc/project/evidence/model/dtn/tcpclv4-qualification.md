@@ -1,0 +1,36 @@
+# TCPCLv4 and BP extension qualification
+
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U9-C6](../../../../../plan/pending/u9-delay-tolerant-networking.md#u9-c6--plan-qualify-optional-tcpclv4-and-bp-compliance-completion)
+
+The current [UDP convergence layer](../../../../../src/inet/applications/dtn/BundleUdpCla.cc)
+submits one retained bundle per datagram and applies local contact pacing.
+TCPCLv4 needs an independent session and transfer owner over INET's
+`TcpSocket`. Keep bundle identity separate from the transfer ID assigned
+within one session and direction. TCP delivery does not stand in for the
+peer's reported processing of segment data. Keep application delivery
+separate from both.
+
+| Qualification | Scope still to implement or prove |
+|---|---|
+| [RFC 9174 §§4.2–4.8, 5 and 6](https://www.rfc-editor.org/rfc/rfc9174.html) | Contact and session negotiation, directional receive limits, keepalives, transfer extensions, segmentation, cumulative acknowledgments, refusals, session termination and TLS where negotiated. An early refusal stops subsequent segments after any partially written segment finishes. Exercise partial and coalesced callbacks through INET TCP before claiming a convergence-layer implementation. |
+| [RFC 9171 §§4.2.7, 4.4.2, 5 and 6](https://www.rfc-editor.org/rfc/rfc9171.html) | Bundle age and zero creation time, forwarding and retention constraints, fragmentation and reassembly, report-to processing and administrative records. Record which behavior is mandatory or conditional for each offered profile. The restricted research codec and local agent are the control. |
+| [RFC 9758 §§5 and 6](https://www.rfc-editor.org/rfc/rfc9758.html) | Add current `ipn` syntax and wire forms with canonical endpoint identity, legacy-form equivalence and boundary vectors. |
+| [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html) and [RFC 9173](https://www.rfc-editor.org/rfc/rfc9173.html) | Treat security blocks, context processing and their interaction with bundle forwarding and CRC in a separate series. |
+
+[NASA HDTN](https://github.com/nasa/HDTN) is an Apache-2.0 candidate peer for
+BPv7 and TCPCLv4 checks. Pin a release and check its role and feature
+coverage before choosing interoperation cases. Use a second peer or an
+independently specified test fixture for clauses outside that release.
+
+For an extension-free in-session framing control, split the existing
+59-byte BP golden vector after byte 20. Use transfer ID 7, START only on
+the first segment and END only on the second. The first header occupies
+22 bytes including a zero extension length. The second occupies 18 bytes.
+An independent reader should extract two frames from a single 99-byte
+callback or from arbitrary partial callbacks. The acknowledgments carry
+the corresponding flags, the same ID and cumulative lengths 20 and 59.
+The [framing probe](verify_tcpcl_framing.py) matched both ACK byte vectors
+and reassembled the frames at all 100 two-chunk splits, including a single
+coalesced callback, and for byte-at-a-time input. This is a byte-stream
+oracle for the fixed fixture. Native TCPCLv4 setup and reference-peer
+interoperation remain open.
