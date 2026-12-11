@@ -24,6 +24,8 @@ Continuation record · 2026-12-11 · Maintainer authorized the U1-C5 closeout fo
 
 ## Programme and integration order
 
+The [U7–U16 follow-on programme](maritime-u7-u16.md) lists the ten proposed packages, their dependencies and their individual summaries. Revision 21 incorporates the plan review against `1c42ceef0f`.
+
 | Package | File | Dependencies / integration boundary |
 |---|---|---|
 | U1 | [JANUS completion](u1-janus.md) | Independent of U2–U6; uses baseline threshold PHY. Independently verify requirement groups; 2017-only extensions may proceed without revised edition. |

@@ -1,0 +1,146 @@
+# INET Maritime — U7–U16 implementation programme
+
+**Revision 21 | 11 December 2026 | Status: proposed**
+
+Repository: [`mgonzalezlopezudc/inet`, `inet-maritime`](https://github.com/mgonzalezlopezudc/inet/tree/inet-maritime). Historical review pin [`6c188f9476`](https://github.com/mgonzalezlopezudc/inet/commit/6c188f9476b2d5c58122224dd3d6d5d175d6ba30). Existing U1–U6 remain governed by their own [programme](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/plan/pending/README.md). This package adds ten prospective plans, each with a separate human summary and example/diagram. No GitHub source modifications, commits, builds or new test executions were made. Source/coverage anchors were inspected in the remote repository; resolved core contracts are specified; production API probes and unavailable evidence require C0 qualification. No empirical calibration, full BPv7 conformance or standard compatibility assumed.
+
+## Files
+
+| Package | Agent implementation plan | Human summary | Dependency boundary |
+|---|---|---|---|
+| U7 | [Acoustic modem profiles and calibration](u7-acoustic-modem-calibration.md) | [Summary](../summaries/u7-acoustic-modem-calibration-summary.md) | U2 core; empirical U2-C4b gate remains. Independent of U8–U16. |
+| U8 | [Underwater routing protocols](u8-underwater-routing.md) | [Summary](../summaries/u8-underwater-routing-summary.md) | U4 acoustic interface and U5 depth convention. Synthetic estimate comparison investigation only; U7 calibration optional. |
+| U9 | [Delay-tolerant networking and BPv7](u9-delay-tolerant-networking.md) | [Summary](../summaries/u9-delay-tolerant-networking-summary.md) | Independent of maritime. Uses existing IPv4/UDP. U16-C4 provides the proposed observation integration. |
+| U10 | [Advanced acoustic MAC protocols](u10-advanced-acoustic-mac.md) | [Summary](../summaries/u10-advanced-acoustic-mac-summary.md) | U4 core, U2 threshold; U7 optional. No dependency on routing or DTN. |
+| U11 | [Dynamic acoustic channel replay](u11-dynamic-acoustic-channels.md) | [Summary](../summaries/u11-dynamic-acoustic-channels-summary.md) | U3 fixed replay, U5 prepared mobility; U7 only for calibrated extension. |
+| U12 | [Underwater optical wireless communications](u12-underwater-optical-phy.md) | [Summary](../summaries/u12-underwater-optical-phy-summary.md) | Independent PHY; U5 orientation/coordinate reuse; U4 for hybrid showcase. |
+| U13 | [AUV mobility and civilian survey missions](u13-auv-mobility-missions.md) | [Summary](../summaries/u13-auv-mobility-missions-summary.md) | U5 core; U4 for communication showcase; U9 optional. |
+| U14 | [Acoustic ranging and underwater localization](u14-acoustic-ranging-localization.md) | [Summary](../summaries/u14-acoustic-ranging-localization-summary.md) | U5 coordinate convention. Packet-ranging work is investigation only. |
+| U15 | [Underwater sensor workloads and information freshness](u15-marine-sensor-applications.md) | [Summary](../summaries/u15-marine-sensor-applications-summary.md) | U6 observation applications; U4 acoustic optional; U9 and U16 later integration. |
+| U16 | [Integrated heterogeneous maritime networking](u16-heterogeneous-maritime-networking.md) | [Summary](../summaries/u16-heterogeneous-maritime-networking-summary.md) | U6 UDP and VDE-TER scenarios. U12, U9 and U15 are optional. U8 needs a separate observation adapter. U14 has no runtime consumer here. |
+
+## Recommended integration sequence
+
+```mermaid
+flowchart TD
+  B[U1-U6 existing foundation] --> U7[U7 modem profiles]
+  B --> U8[U8 routing]
+  IP[Existing IPv4 and UDP] --> U9[U9 DTN]
+  B --> U10[U10 advanced MAC]
+  B --> U11[U11 dynamic channels]
+  B --> U12[U12 optical]
+  B --> U13[U13 civilian survey mobility]
+  B --> U14[U14 synthetic localization]
+  B --> U15[U15 observation workloads]
+  B --> U16[U16 integrated scenarios]
+  U7 -. optional calibration .-> U11
+  U9 -. optional contact example .-> U13
+  U9 -. optional .-> U16
+  U12 -. optional .-> U16
+  U15 -. optional .-> U16
+```
+
+Solid arrows are foundation dependencies, not all-to-all prerequisites. The initial priority is U8 flooding and DBR, U10 Slotted FAMA, U15 workload/freshness, U7 documented timing and synthetic energy and evidence acquisition, and independent U9 wire/store/contact work. U11/U12/U13 can proceed in parallel when their C0 gates close. U14 is limited to synthetic civilian sensor localization. U16 core can proceed independently of all optional modalities using current U6 services. Do not wait for JANUS cargo, newer ANEP-87 text or unavailable empirical data to start unrelated work.
+
+## Cross-package ownership and conflict prevention
+
+| Owner | Contract | Consumers |
+|---|---|---|
+| U7 | Modem mode identity, timing, power and qualified error profiles | U10, U11 and research examples |
+| U8 | Routing packet identity, forwarding policy and duplicate lifetime | U8 traffic fixtures. U15 integration requires a separate application handoff. |
+| U9 | Bundle encoding, storage, convergence layer and contact policy | U16 adapter |
+| U10 | Acoustic MAC framing/access and local timers | U15 unicast workloads; U8 broadcast overlay is incompatible with initial unicast profile |
+| U11 | Trajectory-associated channel dataset and departure snapshots | U13/U16 examples |
+| U12 | Optical medium, power and interface | U16 optional bearer |
+| U13 | Civilian kinematic mission and movement energy | U11 offline preparation, U9 contacts |
+| U14 | Synthetic measurement and estimate validity | Static tank evaluation only. U8 comparison remains an investigation. |
+| U15 | Observation semantics, freshness and workload | U16 scenarios |
+| U16 | Service selection and end-to-end accounting | Integrated showcases |
+
+Use topic branches/worktrees per package; single integration owner for `.oppfeatures`, shared protocol registry and baseline pins. Re-read current rules and exact local source at start; approve each material design revision. No baseline replacement, sealed change, push or publication is authorized by this document. Keep optional feature dependencies explicit; test core with optional features disabled. C0 is a design/qualification gate, not license to make up missing protocol requirements. New files named in plans are proposed paths. Human summaries are explanatory rather than independent normative specifications. Install `plan/pending/maritime-u7-u16.md` and the ten plans at their archive-relative paths, and individual summaries under `plan/summaries/`. Add a relative link from the existing `plan/pending/README.md` to `maritime-u7-u16.md` only after approval; do not replace the U1–U6 README or repository root README. Distribution README and combined summary are not repository sources.
+
+## Release scope and approval boundaries
+
+| Package | Independently releasable core | Optional / blocked / deferred |
+|---|---|---|
+| U7 | Documented FSK Rate 0 offline timing descriptor | Production timing C1a and synthetic energy C1b optional; empirical PER and hardware power/turnaround require matched evidence; mode adaptation deferred |
+| U8 | UDP overlay flooding and DBR | VBF source qualification; native routing and other algorithms deferred |
+| U9 | Restricted BP wire/store/paced UDP contact relay | Blind replication optional; Spray and Wait, TCPCL, remaining RFC/BPSec work investigation/deferred |
+| U10 | Bounded ideal-clock Slotted FAMA profile | NACK requires corrupt-frame qualification; T-Lohi detector gate; other MACs deferred |
+| U11 | v2 moving track replay with threshold PHY | Interpolation optional; imported PER composition and empirical replay gated |
+| U12 | Analytical LOS optical power and packet interface | Empirical optical reception and hybrid policy optional |
+| U13 | Offline civilian tracks and playback | Runtime missions and propulsion accounting optional; energy-constrained control deferred |
+| U14 | Synthetic laboratory measurements and result validation | Solver qualification; packet ranging investigation only |
+| U15 | Event workload and freshness metrics | Batching optional, priority/aggregation/bulk deferred |
+| U16 | Independent UDP and VDE-TER end-to-end scenarios | Local selector optional; optical/DTN require accepted dependencies; SAT investigation only |
+
+Every C0 records concrete source paths and effective configurations, independently calculated acceptance conditions and remaining blockers. The core decisions specify the intended core; C0 may reject an infeasible composition but may not silently change the approved design. Record one outcome per gate: qualified (evidence supports proposal), revision required (material change needs approval), blocked (missing evidence/capability), or not applicable (existing implementation already satisfies requirement, with proof). Only qualified or evidenced not applicable permits dependent work under approved scope. Use per-commit reviewer artifacts and parent controls; no code approval follows from plan review alone. U7/U11 combined PER composition and U9/U16 store-admission handoff have explicit gates. Individual summaries are authoritative human explanations; `human-summaries.md` is generated for distribution, not a second maintained repository source. Keep historical pinned evidence URLs; when integrating, resolve current internal links relative to the chosen repository layout.
+
+## Feature isolation and cross-package acceptance matrix
+
+Proposed feature IDs (qualify actual `.oppfeatures` names/transitive dependencies at C0; no new shared feature solely for examples). Each package must build with unrelated features disabled, then full integration; examples/showcases in separate package roots and optional tests gated by effective discovery.
+
+| Feature proposal | Required existing or accepted feature | Must be independently disabled |
+|---|---|---|
+| U7 offline descriptor | No C++ feature | All radio features |
+| U7 runtime timing | Acoustic + GenericRadio (reuse existing feature if feasible) | Power, PER, JANUS |
+| U7 energy variant | Runtime timing if used + Power; independent synthetic fixture otherwise | PER, JANUS |
+| U7 empirical PER variant | Existing acoustic PER feature + qualified exact timing composition | VDES, AIS |
+| UnderwaterForwarding | AcousticNetworking, IPv4, UDP, Mobility | FAMA, VDES, JANUS, DTN |
+| BundleProtocolResearch | IPv4, UDP, Loopback, application infrastructure | Acoustic, optical, AIS, VDES, JANUS |
+| AcousticReservationMac | AcousticNetworking, GenericRadio, Queueing | UnderwaterForwarding, DTN |
+| MobileAcousticReplay | AcousticChannelImport, Mobility, GenericRadio | PER, JANUS, VDES |
+| OpticalNetworking | GenericRadio if qualified, Mobility, Queueing, IPv4, UDP | Acoustic, JANUS, AIS, VDES, DTN |
+| UnderwaterSurveyExamples | Mobility, existing underwater playback | Acoustic/optical/DTN/Power |
+| Survey communication / energy / DTN examples | Separate discovery groups requiring respective accepted U4, Power+C3, U9 | Other unselected variants |
+| SyntheticSensorEstimate | Mobility or offline fixture only as qualified | Real acoustic/ranging, VDES |
+| MarineSensorWorkloads | `MaritimeObservationGateway` (`Ipv4`, `Udp`) | VDES, JANUS, BPv7, optical, AcousticNetworking, Power |
+| U15-C5 comparison | Workloads and `AcousticNetworking` with the buffered U6 gateway | Power except in the energy variant, VDES, DTN |
+| Marine UDP examples | `MaritimeObservationGatewayExamples` for the existing acoustic-to-wired path | VDE, DTN, optical |
+| Marine UDP selector C2a | `MaritimeObservationGateway` for the application | VDES, DTN, optical |
+| Marine VDE examples / selector C2 | `MaritimeVdeGatewayExamples` for the existing example. C2 adds `MaritimeVdeGateway`, which already requires the UDP observation feature and `Vdes`. Include Ethernet and `PhysicalLayerWiredCommon` for the wired fixture. | DTN, optical |
+| Marine DTN / optical examples | Separate groups requiring accepted U9 / U12 and applicable U6 path | Other unselected services |
+
+| Contract | Acceptance boundary |
+|---|---|
+| U7/U10 | Fixed 256-bit timing reference not a general control/data airtime model; use synthetic generic radio until qualified. |
+| U7/U11 | Imported propagation and PER medium need a production decision-owner probe. Threshold replay is independent. A synthetic composition does not qualify the existing stationary-AWGN table for motion-conditioned empirical PER. |
+| U8/U10 | U8 one-hop broadcast uses U4 ALOHA, not initial unicast-only FAMA. |
+| U8/U15 | Existing observation applications use their own UDP payload. A separately approved adapter must carry the intact observation inside the overlay payload and count overlay bytes separately. |
+| U9/U16 | U9 owns asynchronous admission result and bundle ID; U16 accounts pending and unresolved crash separately; never final delivery. |
+| U11/U13 | Shared U5 frame/time convention and matching track digest. |
+| U12/U13 | Fixed or qualified explicit attitude, not assumed BonnMotion orientation. |
+| U14/U8 | Synthetic static observation validity only; no operational estimator-to-routing coupling in core. |
+| U15/U16 | Item vs batch identity, serialized service cap and sink freshness; no implicit fragmentation. |
+
+## Execution and integration contract
+
+
+- Use the accepted maritime branch head as each package's implementation parent. Retain the historical source-review revision `6c188f9476b2d5c58122224dd3d6d5d175d6ba30` ([commit](https://github.com/mgonzalezlopezudc/inet/commit/6c188f9476b2d5c58122224dd3d6d5d175d6ba30)); re-read the actual checkout, `AGENTS.md`, applicable rules, `.oppfeatures`, existing test fixtures and relevant U1–U6 closeout evidence. Record actual HEAD, worktree status and toolchain. Do not overwrite local changes. Proposed paths/identifiers below are not claims of existing files. C0 qualifies the resolved design against actual callers and dependencies; unresolved external evidence blocks only dependent steps. Revise and seek maintainer approval when a concrete decision changes. No production work authorized by this draft.
+- Follow [planning](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/planning.md), [plan procedure](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/guide/write-an-implementation-plan.md), [architecture](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/architecture.md), [quality](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/quality.md), [test rules](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/testing.md), [commit rules](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/pull-request.md), [documentation](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/documentation.md), [release](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/release.md) and [sealing](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/rule/sealing.md). Draft approval workflow is selected for this programme as a proposed safeguard; the current commit/test rules apply regardless. Maintain stable commit IDs. Keep this plan in `plan/pending/` and move after closeout, not duplicate old versions.
+- Model changes are opt-in. Prefer existing contracts, composition, packet chunks, registered protocol dispatch, sockets, lifecycle stages and signal/statistic facilities. No new generic interface without a real substitutable consumer. Preserve packet ownership and immutable chunk semantics; no observation signal as transfer API, no GUI-dependent outcomes. Use explicit units, finite bounds, exact SimTime handling, deterministic RNG streams, bounded state and proper cancellation/deletion. For each commit confirm seal/feature/build and actual affected consumers; avoid unrelated fixes.
+- Each numbered entry is a proposed buildable commit, not a phase to squash unrelated decisions into. Record parent SHA, exact changed paths, subject, rationale, classification, `Plan:`/`Change:` trailers as required by project rules, relevant `doc/whatsnew/` entry and feature declarations. If probe shows additional commits needed, revise the plan before implementing. For each protocol behavior commit write the named `.test` and reviewer `.md` together: requirement/source, prior gap, production path, stimulus, expected exchange/state and numerical assertions, before/after result and limits; draw sequence/state diagram when timing matters. For new protocol features create/update evidence catalog and claim coverage, not just tests. Tests listed here are proposed unless identified as existing.
+- Verification: qualify actual commands via [run-the-gates](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/guide/run-the-gates.md) and matching OMNeT++/INET toolchain. Existing integration report used OMNeT++ 6.5.0, debug and release, native `opp_test` and `opp_run_protocol_tests --load . -p inet --no-build` with matching mode and suite selection; confirm runner flags on local installation. For each entry build debug/release, run named focused unit/module/protocol tests and related parent controls, feature enabled-only and disabled builds as relevant, mechanical audits, examples in Cmdenv, Qtenv if presentation changes; run selected fingerprint/statistical/chart checks per repository mapping. Pin seeds, scenario duration, data hashes, and independent oracle; never download at test time or rerun until green. Baseline replacement and sealed edits require separate permission; no push or publish without authorization. Existing results are evidence, not newly executed here.
+- Record test commands, outcomes, raw log/artifact references, feature matrix, source/version/licence and limits in project evidence; no claim of empirical, interoperable or full-standard compliance beyond supported clauses. Every optional gate needs a specific approved design and test plan before code. The maintained scope/approval record, not this draft alone, authorizes work.
+
+
+## Implementation progress
+
+The maintainer requested implementation of Revision 21 against parent `1c42ceef0f`. This ledger records the worktree increment and its verified scope. The numbered package plans still describe the full programme.
+
+| Package | Implemented and checked in this increment | Evidence and remaining boundary |
+|---|---|---|
+| U7 | Documented timing descriptor, offline comparison and synthetic electrical profile | [Qualification](../../doc/project/evidence/model/acoustic/modem-profile-qualification.md). Production fixed-duration timing, measured PER and switching require separate qualification. |
+| U8 | Acoustic IPv4 UDP flooding, DBR and matched forwarding comparison | [Routing design and tests](../../doc/project/evidence/model/acoustic/underwater-routing-design.md). |
+| U9 | Restricted BP wire codec, bounded store, local agent, paced UDP contacts, bounded blind replication and a disconnected-collection showcase | [Coverage](../../doc/project/evidence/model/dtn/coverage.md). Full BPv7 forwarding conformance and TCPCL remain separate work. |
+| U10 | Private reservation frames, Slotted FAMA exchange and bounded retries | [Design and framing evidence](../../doc/project/evidence/model/acoustic/slotted-fama-design.md) · [Matched MAC comparison](../../doc/project/evidence/model/acoustic/reservation-comparison.md) · [T-Lohi detector qualification](../../doc/project/evidence/model/acoustic/t-lohi-design.md). |
+| U11 | Offline v2 validation, verified track binding, live hold-last packet replay and matched analysis | [Dataset and live replay evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md). |
+| U12 | Optical LOS model, packet radio and UDP interface, with mobile and matched-bearer showcases | [Optical design and tests](../../doc/project/evidence/model/optical/optical-link-design.md). |
+| U13 | Survey and current track generation, propulsion accounting, mobility and acoustic collection showcases | [Mission design and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md). Event-driven mission changes and co-simulation remain separate. |
+| U14 | Offline trace, static laboratory estimate and comparison | [Measurement and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The simulation consumer and packet-ranging investigation remain separate. |
+| U15 | Numeric workload, freshness analysis, bounded batching and reporting comparison | [Workload evidence and forwarding investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md). |
+| U16 | Independent UDP and VDE-TER showcase configurations, UDP admission bounds, a UDP/VDE selector, dual-interface source selection, DTN handoff and matched workload benchmarks | [Composition evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md). The UDP/VDE selector has qualified graceful restart. The DTN fixture covers app-only stop and crash accounting. [DTN protocol evidence](../../tests/protocol/maritime/marine-dtn-gateway.md). Whole-node TER ordering and recovery of a bound TER session after abrupt app crash remain outside the qualified scope. |
+
+## Review notes
+
+Revisions 5–7 incorporate the review against `1c42ceef0f`. They resolve the VDE expiry and final sink admission contract, departure geometry and track binding, optical interface controls, FAMA deferral and receive windows, socket interface selection, BP pacing and identity lifetime, and the measurement fixtures. Revision 7 also pins DBR cancellation independent of relay eligibility, BP parsing and no-fragmentation behavior, FAMA overhearing, replay bounds, numeric optical limits, and restart and deadline boundary tests. Revision 8 adds exact synthetic PER counts, DBR range and ingress checks, UDP contact ingress and FAMA deferral controls, concrete v2 replay schema names, narrow-cone geometry, runtime energy termination, synthetic result validity, gateway pacing, and observation admission and horizon checks. Revision 9 adds BPv7 payload and CRC cases, unambiguous per-peer contact windows, a FAMA first-attempt age check, BonnMotion tick round-trip qualification, and testable batch admission and flush order. Revision 10 makes the limited-broadcast ingress and jitter rules explicit, adds independent optical and synthetic-estimator fixtures, and aligns batching and queue-expiry accounting with the planned and existing application paths. Revision 11 corrects the moving-channel receive-order fixture, resolves optical showcase and selector ownership, defines the UDP CLA send disposition, and aligns the sensor workload comparison with its numeric inputs. Revision 12 specifies reproducible calibration bins, ties FAMA receive admission to actual transmission events, and defines mission completion and timeout arbitration. Revision 13 rejects empirical interpolation across unqualified bin gaps, specifies BPv7 admission at exact expiry, identifies the limits of trajectory binding checks, and defines freshness capture validity and batch generation accounting. Revision 14 defines the receive-side UDP bundle size limit, the zero-power optical threshold boundary, and empty-cohort freshness metrics. Revision 15 checks the moving-channel arrival and retention horizons separately, keeps replay within the parent radio-lifetime contract, and verifies raw BPv7 forwarding bytes for unrecognized flag bits. Revision 16 specifies the private FAMA frame checksum and address validation, uses the IPv4 forwarding minimum in the routing MTU test, and gives the optical/acoustic source selector a checked byte limit and no-fragmentation fixture. Revision 17 fixes the DBR budget when a duplicate advances a timer, specifies how local UDP refusals affect contact scheduling, defines optical comparison windows, and separates the freshness and deadline fixtures with source-to-sink identity checks. Revision 18 verifies calibration knot coordinates, distinguishes unsupported BPv7 flags from prohibited combinations, separates the IPv4 and MAC size checks in the Slotted FAMA fixture, clarifies departure-time lookup for replay, and bounds the gateway’s UDP fixture. Revision 19 defers the unavailable OLSR comparison, qualifies AODV timers for acoustic links, aligns package dependencies with the actual feature groups, separates bundle age from observation freshness, and checks selector ingress, VDE handoff and final shore delivery independently. Revision 20 checks per-phase reception eligibility, requires track validation before BonnMotion reads the file, specifies survey time rounding and drift endpoints, and evaluates stale laboratory observations during input gaps. Revision 21 specifies the blind replication peer set and diamond test, counts reservation attempts and backoff draws, and defines batch timer precision and shutdown behavior. The plans remain proposed and implementation requires the applicable approvals. The core DBR and Slotted FAMA source mappings and BPv7 subset are now specified. Independently qualified calibration data, remaining research-paper variants, optional TCPCL/BPSec and SAT service remain gated. No clause-by-clause conformance certification or test execution is claimed. IEEE optical compliance, full BPv7 compliance and empirical underwater localization claims are not made. Verify relative paths after relocating documents. All examples are synthetic civilian environmental research scenarios.
