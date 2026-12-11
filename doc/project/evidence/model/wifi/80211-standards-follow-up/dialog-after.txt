@@ -1,0 +1,13 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: changed ADDBA response token 1 to 2
+CONTROL: selected ADDBA response token 2, request token 1
+PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: FAIL
+  reason: assertion failed for step 3 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='has(Ieee80211AddbaResponse)' within=0.1 -> asserts a predicate on the event]: the predicate does not hold

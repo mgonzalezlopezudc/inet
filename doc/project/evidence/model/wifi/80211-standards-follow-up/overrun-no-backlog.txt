@@ -1,0 +1,12 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: opening DATA 974 at 1.00346 ends 1.00493 deadline 1.004906
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts_overrun: FAIL
+  reason: deadline missed for step 10 [on sta1.wlan[0].mac signal=packetReceivedFromUpper expr='udp.destPort == 5000' within=0.001 -> asserts a predicate on the event]

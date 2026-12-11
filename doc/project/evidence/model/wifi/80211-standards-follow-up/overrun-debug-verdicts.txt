@@ -1,0 +1,5 @@
+PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: PASS
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts_overrun: PASS

@@ -1,0 +1,14 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: PASS
+========================================
+========================================
+PASS: 1   FAIL: 0   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: PASS
+
+Runner exit: 0
+CONTROL: opening DATA 977 at 1.00346 ends 1.00493 deadline 1.004906
+CONTROL: DATA 1088 reaches MAC at 1.004
+CONTROL: DATA 1088 in pending queue at 1.004
+CONTROL: DATA 1088 transmits at 1.005405 in grant 1.005315
+PROTOCOLTEST wifi_11n_compressed_ba_opening_rts_overrun: PASS

@@ -1,0 +1,14 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: selected ADDBA response token 1, request token 1
+CONTROL: CTS to 0A-AA-00-00-00-02 original tree 985, replacement 999
+CONTROL: selected CTS tree 999, AP CTS tree 985
+PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: FAIL
+  reason: assertion failed for step 7 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='ieee80211mac.type == 28' within=0.001 -> asserts packet 'ieee80211mac.receiverAddress.getInt() == {originator}', a predicate on the event]: the predicate does not hold

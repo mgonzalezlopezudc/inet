@@ -1,0 +1,13 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: changed ADDBA response token 1 to 2
+CONTROL: selected ADDBA response token 2
+PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: FAIL
+  reason: deadline missed for step 2 [on sta1.wlan[0].mac signal=packetSentToLower expr='ieee80211mac.type == 27' within=0.01 -> asserts a predicate on the event]
