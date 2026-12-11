@@ -1,0 +1,7 @@
+{
+  "frameId": "synthetic-east-south-up",
+  "simulationTimeScaleExponent": -9,
+  "startTime_s": "0",
+  "surfaceZ": 0,
+  "extentM": {"minX": 0, "maxX": 300, "minY": 0, "maxY": 300}
+}

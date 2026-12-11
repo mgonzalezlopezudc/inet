@@ -1,0 +1,138 @@
+%description:
+Check direct acoustic propagation from stationary and moving underwater
+sources to a surface receiver. Movement is sampled by the transmitter at the
+start of transmission.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class UnderwaterPropagationChecks : public cSimpleModule, public cListener
+{
+    bool moving = false;
+    int transmissions = 0;
+    int receptions = 0;
+    int deliveries = 0;
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            moving = par("moving");
+            auto source = getParentModule()->getSubmodule("source");
+            auto sink = getParentModule()->getSubmodule("sink");
+            source->getSubmodule("wlan", 0)->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+            sink->getSubmodule("wlan", 0)->getSubmodule("radio")->subscribe(receptionStartedSignal, this);
+            sink->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+        }
+    }
+    void handleMessage(cMessage *) override { throw cRuntimeError("Unexpected event"); }
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto transmission = check_and_cast<const ITransmission *>(value);
+            ASSERT(transmission->getStartTime() == SimTime(1));
+            ASSERT(std::abs(transmission->getStartPosition().z - (moving ? -140 : -150)) < 1e-8);
+            transmissions++;
+        }
+        else if (signal == receptionStartedSignal) {
+            auto reception = check_and_cast<const IReception *>(value);
+            auto shift = reception->getStartTime() - reception->getTransmission()->getStartTime();
+            ASSERT(shift == (moving ? SimTime(93333333, SIMTIME_NS) : SimTime(100, SIMTIME_MS)));
+            receptions++;
+        }
+        else if (signal == packetReceivedSignal) {
+            auto packet = check_and_cast<Packet *>(value);
+            ASSERT(packet->getDataLength() == B(16));
+            deliveries++;
+        }
+    }
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(transmissions == 1 && receptions == 1 && deliveries == 1);
+        EV << "Underwater track acoustic propagation verified\n";
+    }
+  public:
+    ~UnderwaterPropagationChecks() { unsubscribeAll(); }
+};
+Define_Module(UnderwaterPropagationChecks);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+simple UnderwaterPropagationChecks
+{
+    parameters:
+        bool moving;
+        @class(::UnderwaterPropagationChecks);
+}
+network UnderwaterTrackPropagationFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        sink: StandardHost;
+        checks: UnderwaterPropagationChecks;
+}
+
+%file: moving.trace
+0 0 0 -150 10 0 0 -50
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterTrackPropagationFixture
+simtime-resolution = ns
+sim-time-limit = 5s
+cmdenv-express-mode = false
+*.checks.moving = ${moving=false,true}
+*.source.numWlanInterfaces = 1
+*.sink.numWlanInterfaces = 1
+*.source.mobility.typename = ${mobilityType="StationaryMobility","BonnMotionMobility" ! moving}
+*.source.mobility.nodeId = 0
+*.source.mobility.traceFile = "moving.trace"
+*.source.mobility.is3D = true
+*.source.mobility.updateInterval = 0s
+*.source.mobility.updateDisplayString = false
+*.source.mobility.initialX = 0m
+*.source.mobility.initialY = 0m
+*.source.mobility.initialZ = -150m
+*.source.mobility.constraintAreaMinZ = -200m
+*.source.mobility.constraintAreaMaxZ = 100m
+*.sink.mobility.typename = "StationaryMobility"
+*.sink.mobility.initialX = 0m
+*.sink.mobility.initialY = 0m
+*.sink.mobility.initialZ = 0m
+**.mobility.initFromDisplayString = false
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].radio.sendRawBytes = true
+**.checksumMode = "computed"
+**.arp.typename = "GlobalArp"
+*.source.numApps = 1
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[0].destAddresses = "sink"
+*.source.app[0].destPort = 5000
+*.source.app[0].messageLength = 16B
+*.source.app[0].startTime = 1s
+*.source.app[0].stopTime = 1.01s
+*.source.app[0].sendInterval = 10s
+*.sink.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.sink.app[0].localPort = 5000
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
+%contains: stdout
+Underwater track acoustic propagation verified

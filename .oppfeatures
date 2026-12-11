@@ -236,6 +236,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "UnderwaterMobilityExamples"
+        name = "Underwater mobility examples and showcase"
+        description = "Synthetic bathymetry and prepared three-dimensional mobility tracks."
+        initiallyEnabled = "true"
+        requires = "Mobility Ipv4 Udp Loopback"
+        recommended = ""
+        labels = "mobility"
+        nedPackages = "inet.examples.underwatermobility inet.showcases.underwatermobility"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."

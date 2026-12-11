@@ -1,0 +1,22 @@
+{
+  "frameId": "gebco2025-40n-9w-east-south-up",
+  "anchor": {"latitudeDeg": 40, "longitudeDeg": -9, "ellipsoidalAltitudeM": 0},
+  "originX": -600,
+  "originY": -600,
+  "dx": 300,
+  "dy": 300,
+  "nx": 5,
+  "ny": 5,
+  "surfaceZ": 0,
+  "sourceSurfaceElevationM": 0,
+  "verticalDatum": "GEBCO_2025 source elevation zero",
+  "verticalConversion": "Define the modeled flat surface as zero in the source grid's own elevation reference; depth=0-source elevation. This does not establish a physical local sea level or resolve source-specific datum differences.",
+  "verticalUncertainty": "Unknown source-datum inconsistency and local physical sea-surface variability; no absolute depth accuracy claim.",
+  "source": {
+    "dataset": "GEBCO Compilation Group (2025), GEBCO 2025 Grid, doi:10.5285/37c52e96-24ea-67ce-e063-7086abc05f29",
+    "version": "2025",
+    "license": "GEBCO public domain terms; attribution required",
+    "sha256": "3ab0f9c3988f78cb9f0032c0d1e09e74a79fd9df5b6631f2e22b0e16d2cb9867",
+    "preprocessing": "12x12 source-pixel crop from GEBCO_2025 cloud GeoTIFF; nearest-neighbour sampling"
+  }
+}

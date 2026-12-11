@@ -1,0 +1,19 @@
+{
+  "frameId": "synthetic-east-south-up",
+  "originX": 50,
+  "originY": 50,
+  "dx": 100,
+  "dy": 100,
+  "nx": 3,
+  "ny": 3,
+  "surfaceZ": 0,
+  "nodata": "-9999",
+  "verticalDatum": "synthetic local surface",
+  "source": {
+    "dataset": "synthetic underwater example",
+    "version": "1",
+    "license": "CC0-1.0",
+    "sha256": "1e7a4ff033fd061658fefa80579c40c1ff23d6e5b8c8bf6df20c28d08132eb4f",
+    "preprocessing": "hand-authored synthetic grid"
+  }
+}

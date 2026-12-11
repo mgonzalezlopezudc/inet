@@ -1,0 +1,3 @@
+Prepare and play depth-aware underwater tracks
+
+The underwater mobility examples validate prepared tracks against a local bathymetry grid and display the planned path. BonnMotion playback initializes the first segment consistently, holds position before a delayed first waypoint, and holds the last waypoint without scheduling a terminal move.

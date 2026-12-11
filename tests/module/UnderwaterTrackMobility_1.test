@@ -1,0 +1,87 @@
+%description:
+Run a prepared depth track through the production BonnMotionMobility module.
+Sample positions and velocities between updates, at knots, and after the
+track ends.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/mobility/contract/IMobility.h"
+
+using namespace inet;
+
+class UnderwaterTrackChecks : public cSimpleModule
+{
+    IMobility *mobility = nullptr;
+    std::vector<simtime_t> times = {SIMTIME_ZERO, SimTime(5), SimTime(10),
+                                   SimTime(15), SimTime(20), SimTime(25), SimTime(26)};
+    std::vector<Coord> positions = {Coord(0,0,-10), Coord(0,0,-10), Coord(0,0,-20),
+                                    Coord(0,0,-30), Coord(50,0,-30), Coord(100,0,-30), Coord(100,0,-30)};
+    std::vector<Coord> velocities = {Coord::ZERO, Coord(0,0,-2), Coord(0,0,-2),
+                                     Coord(10,0,0), Coord(10,0,0), Coord::ZERO, Coord::ZERO};
+    size_t index = 0;
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LAST) {
+            mobility = check_and_cast<IMobility *>(getParentModule()->getSubmodule("mobility"));
+            auto event = new cMessage("sample");
+            event->setSchedulingPriority(1);
+            scheduleAt(times[0], event);
+        }
+    }
+    void handleMessage(cMessage *event) override
+    {
+        ASSERT(mobility->getCurrentPosition().distance(positions[index]) < 1e-8);
+        ASSERT(mobility->getCurrentVelocity().distance(velocities[index]) < 1e-8);
+        if (++index < times.size())
+            scheduleAt(times[index], event);
+        else
+            delete event;
+    }
+    void finish() override
+    {
+        ASSERT(index == times.size());
+        EV << "Prepared underwater track playback verified\n";
+    }
+};
+Define_Module(UnderwaterTrackChecks);
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+simple UnderwaterTrackChecks
+{
+    parameters:
+        @class(::UnderwaterTrackChecks);
+}
+network UnderwaterTrackMobilityFixture
+{
+    submodules:
+        mobility: BonnMotionMobility;
+        checks: UnderwaterTrackChecks;
+}
+
+%file: track.trace
+0.000000000 0.0 0.0 -10.0 5.000000000 0.0 0.0 -10.0 15.000000000 0.0 0.0 -30.0 25.000000000 100.0 0.0 -30.0
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterTrackMobilityFixture
+simtime-resolution = ns
+sim-time-limit = 27s
+cmdenv-express-mode = false
+*.mobility.is3D = true
+*.mobility.traceFile = "track.trace"
+*.mobility.nodeId = 0
+*.mobility.subjectModule = ""
+*.mobility.updateInterval = 0s
+*.mobility.updateDisplayString = false
+*.mobility.constraintAreaMinX = -200m
+*.mobility.constraintAreaMaxX = 200m
+*.mobility.constraintAreaMinY = -200m
+*.mobility.constraintAreaMaxY = 200m
+*.mobility.constraintAreaMinZ = -200m
+*.mobility.constraintAreaMaxZ = 200m
+
+%contains: stdout
+Prepared underwater track playback verified
