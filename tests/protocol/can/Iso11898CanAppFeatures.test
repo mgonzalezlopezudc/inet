@@ -1,6 +1,6 @@
 %description:
 
-ISO 11898-1:2024 CanApp enhancements and bugfixes (PR 8):
+INET CanApp enhancements and bugfixes (PR 8):
 1. ecuDisabled (startTime=-1s, sendCount=5) never transmits.
 2. ecuA uses OscillatorBasedClock + ConstantDriftOscillator (driftRate=10000ppm)
    with non-accumulating releaseJitter: clock-time 10ms/20ms/30ms occur ~1% earlier

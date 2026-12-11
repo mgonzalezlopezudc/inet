@@ -18,11 +18,11 @@ The [INET Framework](https://inet.omnetpp.org) is an open-source communication n
 
 This section provides a human-readable overview of the **Controller Area Network (CAN)** and **ISO-TP (ISO 15765-2)** implementation in INET. It covers the layered architecture, class structure, runtime interactions, ready-to-run examples, and all seven quantitative showcases—complete with Qtenv topology captures and performance charts.
 
-> **Standards coverage:** ISO 11898-1:2024 (**Classical CAN** `CBFF`/`CEFF`, **CAN FD** `FBFF`/`FEFF` with Bit Rate Switch `BRS` and Error State Indicator `ESI`, and **CAN XL** with up to 2048 B payloads, `VCID`, `SDT`, and `AF`), **ISO 15765-2:2024** (ISO-TP segmentation, reassembly, and Flow Control), and **SocketCAN PCAP** (`LINKTYPE_CAN_SOCKETCAN`, DLT 227).
+> **Standards coverage:** [ISO 11898-1:2024](https://www.iso.org/standard/86384.html) (**Classical CAN** `CBFF`/`CEFF`, **CAN FD** `FBFF`/`FEFF` with Bit Rate Switch `BRS` and Error State Indicator `ESI`, and **CAN XL** with up to 2048 B payloads, `VCID`, `SDT`, and `AF`), **ISO 15765-2:2024** (ISO-TP segmentation, reassembly, and Flow Control), and **SocketCAN PCAP** (`LINKTYPE_CAN_SOCKETCAN`, DLT 227).
 
 ## 1. At a Glance
 
-INET models a shared CAN bus at **frame-event granularity** rather than scheduling a simulation event per bit. A central `CanBus` module arbitrates simultaneous bids using exact ISO 11898-1 MSB-first bit priority, detects post-arbitration collisions among tied co-winners, aggregates wired-AND acknowledgements, and enforces error/overload superposition—while `CanPhy` computes exact dynamic and fixed bit-stuffed frame durations.
+INET models a shared CAN bus at **frame-event granularity** rather than scheduling a simulation event per bit. A central `CanBus` module arbitrates simultaneous bids using exact ISO 11898-1:2024 MSB-first bit priority, detects post-arbitration collisions among tied co-winners, aggregates wired-AND acknowledgements, and enforces error/overload superposition—while `CanPhy` computes exact dynamic and fixed bit-stuffed frame durations.
 
 | Protocol Generation | Formats | Max Payload | Arbitration / Data Bitrate (Typical) | Data-Phase Stuffing | Key Features in INET |
 | :--- | :--- | :---: | :---: | :--- | :--- |
@@ -41,7 +41,7 @@ INET models a shared CAN bus at **frame-event granularity** rather than scheduli
 | **Link Layer & MAC** | `src/inet/linklayer/can/` | `CanInterface`, `CanMac`, `CanAcceptanceFilter`, `CanBitTiming`, `CanIdPacketComparator`, `CanLatestValueQueue`, `CanFrameHeader`, `CanReq`/`CanInd`, `CanSocketCanPcapRecorderHelper` |
 | **Physical Layer & Bus** | `src/inet/physicallayer/wired/can/` | `CanPhy`, `CanBus`, `CanSignal` |
 | **Examples & Showcases** | `examples/can/`, `showcases/can/` | `CanBusExample` (5 configs) and 7 showcases |
-| **Verification Tests** | `tests/protocol/can/`, `tests/module/can_*.test` | ISO 11898 protocol suites, lifecycle, and SocketCAN PCAP tests |
+| **Verification Tests** | `tests/protocol/can/`, `tests/module/can_*.test` | ISO 11898-1:2024 protocol suites, lifecycle, and SocketCAN PCAP tests |
 
 ---
 
@@ -327,7 +327,7 @@ classDiagram
 
 ### 3.3 Key Algorithmic Details
 
-- **Cross-format MSB-first arbitration (`CanBitTiming::compareArbitrationPriority`)**: Both `CanIdPacketComparator` (in `PacketQueue`) and `CanBus::resolveArbitration` compare actual on-wire arbitration bit sequences (`0` = dominant wins over `1` = recessive) per ISO 11898-1:2024 Clause 10.4.2.6. For frames sharing base ID `0x100`, wire priority is strictly:
+- **Cross-format MSB-first arbitration (`CanBitTiming::compareArbitrationPriority`)**: Both `CanIdPacketComparator` (in `PacketQueue`) and `CanBus::resolveArbitration` compare actual on-wire arbitration bit sequences (`0` = dominant wins over `1` = recessive) per ISO 11898-1:2024 Clauses 6.6.17.4 and 6.6.17.5. For frames sharing base ID `0x100`, wire priority is strictly:
   1. `CBFF` Data (`RTR=0, IDE=0, r0=0`)
   2. `FBFF` (`RRS=0, IDE=0, FDF=1, res=0`)
   3. `CAN XL` (`RRS=0, IDE=0, FDF=1, XLF=1`)
@@ -494,7 +494,7 @@ Five configurations in [examples/can/omnetpp.ini](examples/can/omnetpp.ini) exer
 | `ClassicalCanArbitration` | Classical CAN (`CBFF` + `CEFF`) CSMA/CR | Three ECUs (`0x100`, `0x200`, `0x10000001`) contend simultaneously every 10 ms on a 500 kbps bus |
 | `CanFdMixedRate` | CAN FD + Bit Rate Switch (`FBFF`, `BRS=1`) | 64-byte payloads at 500 kbps arbitration / 2 Mbps data phase every 5 ms |
 | `CanXlHighPayload` | CAN XL high-payload backbone | 2048-byte payloads at 500 kbps / 10 Mbps with `vcid=0x2A`, `sdt=0x03`, `af=0x11223344` |
-| `ErrorConfinementAndBusOff` | Clause 12 fault confinement & recovery | 32 scheduled TX errors push `powertrainEcu` through Error Passive → Bus-Off → recovery while `bodyEcu` keeps communicating |
+| `ErrorConfinementAndBusOff` | Clause 8.1.4 fault confinement & recovery | 32 scheduled TX errors push `powertrainEcu` through Error Passive → Bus-Off → recovery while `bodyEcu` keeps communicating |
 | `IsoTpDiagnostics` | ISO 15765-2 over CAN FD + SocketCAN PCAP | 512-byte diagnostic transfer (`0x7E0`/`0x7E8`, `BS=4`, `STmin=2 ms`) recorded by `bodyEcu` to `results/isotp_diag.pcap` |
 
 Run any example configuration in Cmdenv or interactively in Qtenv:
@@ -547,7 +547,7 @@ Keeping nominal arbitration fixed at 500 kbps while scaling payload size and dat
 
 ### 6.2 Error Confinement & Bus-Off Recovery (`showcases/can/errorconfinement`)
 
-Three ECUs (`faultyEcu`, `healthyEcu`, and `observerEcu`) validate ISO 11898-1 Clause 12 TEC/REC dynamics.
+Three ECUs (`faultyEcu`, `healthyEcu`, and `observerEcu`) validate ISO 11898-1:2024 Clause 8.1.4 TEC/REC dynamics.
 
 ![CanErrorConfinementShowcase Qtenv topology](showcases/can/errorconfinement/doc/media/topology.png)
 

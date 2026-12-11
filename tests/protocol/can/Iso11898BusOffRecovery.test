@@ -1,6 +1,6 @@
 %description:
 
-ISO 11898-1:2024 Clause 12.1.4.4 -- Bus-Off entry (TEC > 255) and automatic recovery
+ISO 11898-1:2024 Clauses 6.6.7.5 and 8.1.4.4 -- Bus-Off entry (TEC > 255) and the model's automatic recovery
 after 128 occurrences of 11 consecutive recessive bits (2.816 ms at 500 kbps), while
 peer ECUs continue communicating uninterrupted.
 

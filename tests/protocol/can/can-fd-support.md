@@ -1,13 +1,13 @@
 # CAN FD Dual-Bitrate (BRS) and 64-Byte Payloads: tests for C3
 
-Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C3`, `Can: add CAN FD dual-bitrate (BRS) and 64-byte payload support`.
+Plan and commit: [can-bus-protocol.md](../../../plan/done/can-bus-protocol.md), `C3`, `Can: add CAN FD dual-bitrate (BRS) and 64-byte payload support`.
 Included tests:
 - [Iso11898CanFdBrs.test](Iso11898CanFdBrs.test) (`iso11898_can_fd_brs`)
 - [Iso11898CanFdDlcAndEsi.test](Iso11898CanFdDlcAndEsi.test) (`iso11898_can_fd_dlc_and_arb`)
 
 ## Protocol requirement and current gap
 
-ISO 11898-1:2024 defines CAN FD frames (FBFF/FEFF) with payloads up to 64 bytes (DLC 0..15), Bit Rate Switch (BRS) switching from nominal bitrate to data bitrate for ESI..CRC, and arbitration precedence where CBFF (`r0=0`) beats FBFF (`FDF=1`) on the same 11-bit ID. Before `C3`, `CanMac` rejected CAN FD formats.
+ISO 11898-1:2024 Clauses 6.6.11 and 6.6.17.5 define CAN FD frames (FBFF/FEFF) with payloads up to 64 bytes (DLC 0..15), Bit Rate Switch (BRS) switching from nominal bitrate to data bitrate for ESI..CRC, and arbitration precedence where CBFF (`r0=0`) beats FBFF (`FDF=1`) on the same 11-bit ID. Before `C3`, `CanMac` rejected CAN FD formats.
 
 ## Code correction and protocol result
 

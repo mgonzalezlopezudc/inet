@@ -959,9 +959,9 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
         return;
 
     if (isOverload) {
-        // ISO 11898-1:2024 Clause 10.4.5.2: Overload Frames are only valid at start of / during
-        // Intermission (or delimiter superposition), never during DATA or ARBITRATION, and at
-        // most 2 consecutive Overload Frames may be generated.
+        // ISO 11898-1:2024 Clause 6.6.21.3.2 distinguishes LLC-requested overload
+        // frames from reactive overload frames. The model uses bus phase and
+        // superposition to approximate those cases.
         if (phase == BusPhase::ERROR_OVERLOAD && currentErrorIsOverload) {
             if (activeFlag && simTime() <= errorDominantEndTime) {
                 simtime_t bitTime = SimTime(1.0 / rate.get());

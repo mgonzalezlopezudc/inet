@@ -101,7 +101,7 @@ uint16_t CanBitTiming::lengthToDlc(CanFrameFormat format, uint16_t payloadLength
                 if (FD_DLC_TO_LEN[dlc] == payloadLength)
                     return dlc;
             }
-            throw cRuntimeError("Invalid CAN FD payload length %u (not in ISO 11898-1 FD DLC table)", payloadLength);
+            throw cRuntimeError("Invalid CAN FD payload length %u (not in ISO 11898-1:2024 Table 5)", payloadLength);
         case CAN_XL:
             if (payloadLength < 1 || payloadLength > 2048)
                 throw cRuntimeError("Invalid CAN XL payload length %u (expected 1..2048)", payloadLength);
@@ -133,7 +133,7 @@ bool CanBitTiming::isValidPayloadLength(CanFrameFormat format, uint16_t payloadL
 
 std::vector<uint8_t> CanBitTiming::buildArbitrationBits(const CanArbitrationKey& key)
 {
-    // Exact ISO 11898-1:2024 Clause 10.4.2.6 on-wire arbitration bit sequence (MSB-first):
+    // Exact ISO 11898-1:2024 Clauses 6.6.17.4 and 6.6.17.5 on-wire arbitration bit sequence (MSB-first):
     // Dominant = 0, Recessive = 1.
     std::vector<uint8_t> bits;
     bits.reserve(35);
@@ -225,33 +225,33 @@ int CanBitTiming::countDynamicStuffBits(const std::vector<uint8_t>& bits)
 
 uint16_t CanBitTiming::computeCrc15(const std::vector<uint8_t>& bits)
 {
-    // Bosch CAN 2.0 Part B Section 3.2.5 / ISO 11898-1: x^15+x^14+x^10+x^8+x^7+x^4+x^3+1
+    // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.10.5 specify CRC-15 for Classical CAN.
     return static_cast<uint16_t>(computeBitwiseCrc(bits, 15, 0x4599U, 0x0000U));
 }
 
 uint32_t CanBitTiming::computeCrc17(const std::vector<uint8_t>& bits)
 {
-    // ISO 11898-1:2015/2024 CAN FD (<= 16 B): x^17+x^16+x^14+x^13+x^11+x^6+x^4+x^3+x+1, init 0x10000
+    // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.11.5 (<= 16 B): x^17+x^16+x^14+x^13+x^11+x^6+x^4+x^3+x+1, init 0x10000
     return computeBitwiseCrc(bits, 17, 0x1685BU, 0x10000U);
 }
 
 uint32_t CanBitTiming::computeCrc21(const std::vector<uint8_t>& bits)
 {
-    // ISO 11898-1:2015/2024 CAN FD (> 16 B): x^21+x^20+x^13+x^11+x^7+x^4+x^3+1, init 0x100000
+    // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.11.5 (> 16 B): x^21+x^20+x^13+x^11+x^7+x^4+x^3+1, init 0x100000
     return computeBitwiseCrc(bits, 21, 0x102899U, 0x100000U);
 }
 
 uint16_t CanBitTiming::computePcrc13(const std::vector<uint8_t>& bits)
 {
-    // CAN XL preface CRC (CiA 610-1 / ISO 11898-1:2024):
-    // x^13+x^12+x^11+x^8+x^7+x^6+x^5+x^2+x+1. The register starts at zero; the
-    // standardized initialization vector was not available for verification.
+    // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.12.3 specify the CAN XL preface CRC.
+    // This model uses a zero seed. Clause 6.6.4.4 specifies 0x0001.
     return static_cast<uint16_t>(computeBitwiseCrc(bits, 13, 0x19E7U, 0x0000U));
 }
 
 uint32_t CanBitTiming::computeFcrc32(const std::vector<uint8_t>& bits)
 {
-    // ISO 11898-1:2024 CAN XL frame FCRC-32
+    // ISO 11898-1:2024 Clauses 6.6.4.4 and 6.6.12.5 specify the CAN XL frame CRC.
+    // This model uses a zero seed. Clause 6.6.4.4 specifies 0x00000001.
     return computeBitwiseCrc(bits, 32, 0xF4ACFB13U, 0x00000000U);
 }
 
@@ -351,7 +351,8 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
     }
 
     if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
-        // ISO 11898-1: dynamic stuffing and CRC-15 cover SOF..data; stuffing also covers the CRC sequence
+        // ISO 11898-1:2024 Clauses 6.6.10.5 and 6.6.13.2: CRC-15 covers SOF through data.
+        // Dynamic stuffing covers that region and the CRC sequence.
         if (hasData)
             appendBytesMsb(raw, normalizedPayload);
         res.crc = computeCrc15(raw);
@@ -364,7 +365,7 @@ CanFrameBitstream CanBitTiming::buildFrameBitstream(const CanFrameHeader& header
     }
 
     if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
-        // ISO 11898-1:2015/2024 CAN FD: dynamic stuffing continues across BRS up to the end
+        // ISO 11898-1:2024 Clauses 6.6.11.5 and 6.6.13: dynamic stuffing continues across BRS up to the end
         // of the data field. CRC-17/21 covers the dynamically stuffed SOF..data bits and the
         // stuff count; fixed stuff bits precede the stuff count and follow every 4 bits.
         const int brsRawIndex = (fmt == CAN_FBFF) ? 16 : 35;
@@ -593,7 +594,7 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
     }
 
     if (fmt == CAN_CBFF || fmt == CAN_CEFF) {
-        // Bosch CAN 2.0 Part B / ISO 11898-1:
+        // Model bit counts based on ISO 11898-1:2024 Clauses 6.6.7, 6.6.10, and 6.6.13:
         // CBFF: 47 base bits + 8*L + dynamic stuff bits
         // CEFF: 67 base bits + 8*L + dynamic stuff bits
         const int baseBits = (fmt == CAN_CBFF) ? 47 : 67;
@@ -606,7 +607,7 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
     }
 
     if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
-        // ISO 11898-1:2024 CAN FD:
+        // Model CAN FD timing based on ISO 11898-1:2024 Clauses 6.6.7, 6.6.11, 6.6.13, and 7.3.2:
         // Nominal bits (BRS=1): 30 (FBFF: 17 before BRS + 13 after CRC) or 49 (FEFF: 36 + 13) + N_stuff_arb
         // Data bits: ESI(1) + DLC(4) + 8*L + StuffCount(4) + CRC(17 or 21) + fixed stuff bits (6 or 7) + N_stuff_data
         const int nomFixed = (fmt == CAN_FBFF) ? 30 : 49;
@@ -645,7 +646,7 @@ CanFrameDuration CanBitTiming::computeFrameDuration(
     if (fmt == CAN_XL) {
         if (xlDataBitrate <= bps(0))
             throw cRuntimeError("CAN XL xlDataBitrate must be > 0");
-        // ISO 11898-1:2024 CAN XL:
+        // Model CAN XL timing based on ISO 11898-1:2024 Clauses 6.6.7, 6.6.12, 6.6.13, and 7.3.2:
         // Nominal bits: 18 (SOF..ADH) + N_stuff_arb + 14 (DAS nominal + ACK + EOF + IFS)
         // Data bits: 117 + 8*L raw bits + floor((117 + 8*L) / 10) fixed stuff bits (no dynamic stuffing in XL data phase)
         const int arbRawLen = 18;

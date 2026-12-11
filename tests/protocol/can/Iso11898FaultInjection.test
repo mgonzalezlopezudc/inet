@@ -1,6 +1,6 @@
 %description:
 
-ISO 11898-1:2024 fault injection, BER scaling, burst errors, and error positions (PR 6):
+INET CAN fault injection, BER scaling, burst errors, and error positions (PR 6):
 1. ecuA (injectedErrorType="crc") aborts at exact CRC delimiter (txTime - 9 nominal bits = 198 us).
 2. ecuB (injectedErrorType="ack") aborts at exact ACK slot (txTime - 7 nominal bits = 202 us).
 3. Under faultModel="ber" (BER = 5e-4), 0 B CBFF frames (44 bits) suffer low loss

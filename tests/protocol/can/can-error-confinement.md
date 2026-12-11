@@ -1,6 +1,6 @@
-# ISO 11898-1 Error Confinement, Bus-Off Recovery, and Lifecycle: tests for C5
+# ISO 11898-1:2024 Error Confinement, Bus-Off Recovery, and Lifecycle: tests for C5
 
-Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C5`, `Can: add ISO 11898-1 error confinement (TEC/REC), Error/Overload frames, and Bus-Off recovery`.
+Plan and commit: [can-bus-protocol.md](../../../plan/done/can-bus-protocol.md), `C5`, `Can: add ISO 11898-1 error confinement (TEC/REC), Error/Overload frames, and Bus-Off recovery`.
 Included tests:
 - [Iso11898ErrorConfinement.test](Iso11898ErrorConfinement.test) (`iso11898_error_confinement`)
 - [Iso11898BusOffRecovery.test](Iso11898BusOffRecovery.test) (`iso11898_bus_off_recovery`)
@@ -9,7 +9,7 @@ Included tests:
 
 ## Protocol requirement and current gap
 
-ISO 11898-1:2024 Clause 12 (and Bosch CAN 2.0 Part B Section 7) defines TEC/REC counters, Error Active (`TEC < 128 && REC < 128`), Error Passive (`TEC >= 128 || REC >= 128`, FD `ESI=1`, 8-bit Suspend Transmission), Bus Off (`TEC > 255`, recovery after 128 × 11 recessive bits), and Clause 12.1.4.2 Exception 1 (an Error Passive transmitter does not increment TEC on ACK errors). Before `C5`, `CanMac` did not track TEC/REC or error confinement states.
+ISO 11898-1:2024 Clauses 8.1.4.2–8.1.4.4 cover error counting and state transitions. Clause 8.1.4.2 c), Exception 1 leaves TEC unchanged for an error-passive transmitter that detects an ACK error and sees no dominant bit during its passive error flag. Clause 6.6.7.4 defines Suspend Transmission, and Clauses 6.6.7.5 and 8.1.4.4 cover re-integration after a restart request. The model tests automatic recovery. Before `C5`, `CanMac` did not track TEC/REC or fault-confinement states.
 
 ## Code correction and protocol result
 

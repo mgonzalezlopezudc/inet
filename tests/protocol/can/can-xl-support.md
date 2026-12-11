@@ -1,13 +1,13 @@
 # CAN XL 2048-Byte Payloads and SDT/VCID/AF: tests for C4
 
-Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C4`, `Can: add CAN XL 2048-byte payload and SDT/VCID/AF support`.
+Plan and commit: [can-bus-protocol.md](../../../plan/done/can-bus-protocol.md), `C4`, `Can: add CAN XL 2048-byte payload and SDT/VCID/AF support`.
 Included tests:
 - [Iso11898CanXlPayload.test](Iso11898CanXlPayload.test) (`iso11898_can_xl_payload`)
 - [Iso11898CanXlPriorityAndVcid.test](Iso11898CanXlPriorityAndVcid.test) (`iso11898_can_xl_priority_and_vcid`)
 
 ## Protocol requirement and current gap
 
-ISO 11898-1:2024 defines CAN XL frames carrying 1–2048 B payloads with 11-bit Priority ID, 8-bit SDT, SEC, 8-bit VCID, 32-bit AF, fixed stuff bits in the data phase, and arbitration precedence `CBFF < FBFF < CAN XL` on identical 11-bit IDs. Before `C4`, `CanMac` supported only CC and FD up to 64 B.
+ISO 11898-1:2024 Clauses 6.6.12, 6.6.13.3.2, and 6.6.17.5 define CAN XL frames carrying 1–2048 B payloads with 11-bit Priority ID, 8-bit SDT, SEC, 8-bit VCID, 32-bit AF, fixed stuff bits in the data phase, and arbitration precedence `CBFF < FBFF < CAN XL` on identical 11-bit IDs. Before `C4`, `CanMac` supported only CC and FD up to 64 B.
 
 ## Code correction and protocol result
 

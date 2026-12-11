@@ -14,7 +14,7 @@ network CanErrorConfinementShowcase
     @display("bgb=660,290,#f8fafc");
     @figure[footerBg](type=rectangle; pos=0,246; size=660,44; fillColor=#1e293b; lineColor=#1e293b);
     @figure[footerTitle](type=text; pos=18,254; text="CAN Error Confinement & Bus-Off Recovery Showcase"; font=Sans,11,bold; color=#f8fafc);
-    @figure[footerSub](type=text; pos=18,271; text="ISO 11898-1:2024 Clause 12 · TEC/REC · Error Passive · 128×11-Bit Recovery"; font=Sans,8; color=#94a3b8);
+    @figure[footerSub](type=text; pos=18,271; text="ISO 11898-1:2024 Clause 8.1.4 · TEC/REC · Error Passive · 128×11-Bit Recovery"; font=Sans,8; color=#94a3b8);
     @figure[termLeft](type=rectangle; pos=66,187; size=32,16; fillColor=#e2e8f0; lineColor=#475569; cornerRadius=3);
     @figure[termLeftText](type=text; pos=82,195; anchor=c; text="120 Ω"; font=Sans,7,bold; color=#334155);
     @figure[termRight](type=rectangle; pos=562,187; size=32,16; fillColor=#e2e8f0; lineColor=#475569; cornerRadius=3);

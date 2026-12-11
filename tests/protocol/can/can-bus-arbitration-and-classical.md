@@ -1,6 +1,6 @@
 # CAN Bus CSMA/CR Arbitration and Classical CAN: tests for C2
 
-Plan and commit: [can-bus-protocol.md](../../../plan/pending/can-bus-protocol.md), `C2`, `Can: add shared CAN bus, PHY, Classical CAN MAC, interface, and ECU node`.
+Plan and commit: [can-bus-protocol.md](../../../plan/done/can-bus-protocol.md), `C2`, `Can: add shared CAN bus, PHY, Classical CAN MAC, interface, and ECU node`.
 Included tests:
 - [Iso11898Arbitration.test](Iso11898Arbitration.test) (`iso11898_arbitration`)
 - [Iso11898ClassicalCanExchange.test](Iso11898ClassicalCanExchange.test) (`iso11898_classical_can_exchange`)
@@ -8,7 +8,7 @@ Included tests:
 
 ## Protocol requirement and current gap
 
-ISO 11898-1:2024 Clause 10.4.2.6 (and Bosch CAN 2.0 Part B) requires non-destructive bitwise CSMA/CR arbitration on a shared wired bus, exact CBFF/CEFF frame durations, wired-AND ACK, 3-bit Intermission (IFS), and hardware ID+mask acceptance filtering. Before `C2`, INET had no CAN bus, PHY, MAC, or ECU node modules.
+ISO 11898-1:2024 Clauses 6.6.10, 6.6.14, and 6.6.17 cover Classical CAN framing, ACK, and arbitration. Clause 6.6.7.2 defines the three-bit intermission, and Clause 6.5.4 covers acceptance filtering. The model tests an ID-and-mask filter and derives frame durations from the selected stuffing mode. Before `C2`, INET had no CAN bus, PHY, MAC, or ECU node modules.
 
 ## Code correction and protocol result
 
@@ -53,4 +53,4 @@ opp_run_protocol_tests -m debug -w '^tests/protocol/can$' -f '^Iso11898(Arbitrat
 
 ## Coverage limits
 
-Covers Classical CAN (CBFF/CEFF) nominal-rate arbitration, timing, and acceptance filtering. CAN FD, CAN XL, and ISO 11898-1 error confinement are covered in `C3`–`C5`.
+Covers Classical CAN (CBFF/CEFF) nominal-rate arbitration, timing, and acceptance filtering. CAN FD, CAN XL, and ISO 11898-1:2024 error confinement are covered in `C3`–`C5`.

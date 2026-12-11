@@ -201,7 +201,7 @@ void CanMac::encapsulate(Packet *packet)
     bool isRtr = req ? req->getRtr() : false;
 
     if ((isFd || isXl) && isRtr)
-        throw cRuntimeError("ISO 11898-1 forbids Remote frames (RTR=1) with CAN FD / CAN XL");
+        throw cRuntimeError("ISO 11898-1:2024 forbids Remote frames (RTR=1) with CAN FD / CAN XL");
 
     uint16_t payloadLen = isRtr ? 0 : static_cast<uint16_t>(packet->getByteLength());
     if (!CanBitTiming::isValidPayloadLength(fmt, payloadLen))
@@ -548,7 +548,7 @@ void CanMac::handleLowerMessage(cMessage *message)
             if (pendingSuspendTransmission) {
                 pendingSuspendTransmission = false;
                 if (errorState == CAN_ERROR_PASSIVE) {
-                    // ISO 11898-1:2024 Clause 10.4.6.3: 8-bit Suspend Transmission starts AFTER 3-bit Intermission
+                    // ISO 11898-1:2024 Clause 6.6.7.4: 8-bit Suspend Transmission starts AFTER 3-bit Intermission
                     inSuspendTransmission = true;
                     cancelEvent(suspendTimer);
                     scheduleAfter(SimTime(8.0 / bitrate.get()), suspendTimer);
@@ -647,11 +647,12 @@ void CanMac::handleReceivedFrame(Packet *frame, bps rxBitrate, bool isLoopback)
 
 void CanMac::onTxError(bool isAckError, CanErrorType errorType, bool duringArbitration)
 {
-    // ISO 11898-1:2024 Clause 12.1.4.2 Exception 1: Error Passive transmitter
-    // does NOT increment TEC on an ACK error.
+    // ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1: an error-passive transmitter
+    // leaves TEC unchanged on an ACK error if it sees no dominant bit during its passive
+    // error flag. This model checks only the ACK error and the transmitter state.
     if (isAckError && errorState == CAN_ERROR_PASSIVE)
         return;
-    // ISO 11898-1:2024 Clause 12.1.4.2 Exception 2: Stuff error during arbitration
+    // ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 2: Stuff error during arbitration
     // (recessive stuff bit overridden by dominant) does NOT increment TEC.
     if (errorType == CAN_ERR_STUFF && duringArbitration)
         return;
@@ -675,7 +676,7 @@ void CanMac::onTxSuccess()
 
 void CanMac::onRxError(bool dominantAfterErrorFlag)
 {
-    // ISO 11898-1:2024 Clause 12.1.4.2: +8 if dominant bit detected as first bit
+    // ISO 11898-1:2024 Clause 8.1.4.2 a), b), and e): +8 if dominant bit detected as first bit
     // after sending Error Flag (or active error-flag bit error); otherwise +1.
     rec += dominantAfterErrorFlag ? 8 : 1;
     emit(canRecChangedSignal, static_cast<long>(rec));

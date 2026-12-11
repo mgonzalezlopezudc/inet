@@ -65,7 +65,7 @@ class INET_API CanMac : public MacProtocolBase, public IMacProtocol, public queu
     std::deque<Packet *> rxBuffer;
     cMessage *rxDrainTimer = nullptr;
 
-    // ISO 11898-1:2024 Clause 12 error confinement state
+    // ISO 11898-1:2024 Clause 8.1.4 error confinement state
     int tec = 0;
     int rec = 0;
     int busOffRecessiveSeqCount = 0;

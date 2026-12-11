@@ -1,6 +1,7 @@
 %description:
 
-ISO 11898-1:2024 Clause 12.1.4.4 Bus-Off recovery under saturated bus traffic (PR 5):
+INET's automatic Bus-Off recovery under saturated bus traffic, based on the
+re-integration conditions in ISO 11898-1:2024 Clauses 6.6.7.5 and 8.1.4.4 (PR 5):
 ecuA suffers 32 TX errors and enters BUS_OFF around t = 5.6 ms. Meanwhile ecuB
 keeps the 500 kbps bus saturated with continuous 8-byte CBFF frames (222 us each,
 starting at t = 5 ms, sendInterval = 0.2 ms).

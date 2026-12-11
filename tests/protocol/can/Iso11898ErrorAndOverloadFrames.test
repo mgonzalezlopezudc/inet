@@ -1,6 +1,6 @@
 %description:
 
-ISO 11898-1:2024 Clause 12.1.4.2 Exception 1 -- lone node ACK error confinement.
+ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1 -- lone node ACK error confinement.
 A lone node on a bus receives no ACK: TEC increments by +8 up to 128 (ERROR_PASSIVE)
 and then stops incrementing on subsequent ACK errors, so it NEVER enters BUS_OFF.
 

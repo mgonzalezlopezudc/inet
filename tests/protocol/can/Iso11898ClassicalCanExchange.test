@@ -1,6 +1,6 @@
 %description:
 
-ISO 11898-1:2024 / Bosch CAN 2.0 -- Classical CAN (CBFF & CEFF) frame duration and
+ISO 11898-1:2024 Clause 6.6.10 -- Classical CAN (CBFF & CEFF) frame duration and
 CanInd metadata verification at 500 kbps with stuffingMode = "none".
 
 At 500 kbps (2 us/bit):

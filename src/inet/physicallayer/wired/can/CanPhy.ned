@@ -35,7 +35,7 @@ simple CanPhy extends SimpleModule like ICanPhy
         string rxErrorFrameSchedule = default("");   // comma-separated 1-based RX frame indices to corrupt
         string overloadFrameSchedule = default("");  // comma-separated 1-based RX frame indices triggering Overload Frame at IFS
         int overloadBurstCount = default(1);         // number of consecutive Overload Frames to attempt per trigger
-        bool enableBitTimingCheck = default(false);  // opt-in analytical ISO 11898-1 bit-timing & tolerance check
+        bool enableBitTimingCheck = default(false);  // opt-in analytical ISO 11898-1:2024 Clauses 7.3.2–7.3.6 bit-timing & tolerance check
         int timeQuanta = default(16);                // nominal bit time in TQ
         int propSeg = default(5);                    // propagation segment in TQ
         int phaseSeg1 = default(6);                  // phase buffer segment 1 in TQ

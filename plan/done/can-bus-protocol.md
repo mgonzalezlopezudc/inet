@@ -6,9 +6,9 @@ Approval: approved by human maintainer in conversation on 2026-12-05 for commits
 
 ## 1. Problem and intended behavior
 
-INET currently has no Controller Area Network (CAN) data-link, physical-bus, or ISO-TP transport model. Users simulating automotive, industrial, or embedded networks cannot model CAN's deterministic non-destructive priority arbitration (CSMA/CR), dual-bitrate CAN FD frames, high-payload CAN XL frames, ISO 11898-1 error confinement, ISO 15765-2 segmented transfers, or Wireshark-compatible SocketCAN packet captures.
+INET currently has no Controller Area Network (CAN) data-link, physical-bus, or ISO-TP transport model. Users simulating automotive, industrial, or embedded networks cannot model CAN's deterministic non-destructive priority arbitration (CSMA/CR), dual-bitrate CAN FD frames, high-payload CAN XL frames, ISO 11898-1:2024 error confinement, ISO 15765-2 segmented transfers, or Wireshark-compatible SocketCAN packet captures.
 
-Consider a concrete three-ECU automotive bus: ECU A (powertrain, 11-bit ID `0x100`), ECU B (body control, 11-bit ID `0x200`), and ECU C (diagnostics, ISO-TP over CAN FD). When ECU A and ECU B both become ready to transmit while the bus is idle (or at the end of Intermission), both submit their frames to the shared CAN bus. Under ISO 11898-1 CSMA/CR arbitration, ECU A wins without corrupting its frame because `0x100 < 0x200`; ECU B loses arbitration, switches immediately to receive ECU A's frame, and retries automatically once the bus returns to idle after Intermission. If a node suffers repeated transmission errors (such as missing ACK or injected bus faults), its Transmit Error Counter (TEC) increments through Error Active, Error Passive (adding 8-bit Suspend Transmission), and Bus Off (disconnecting from transmission until 128 occurrences of 11 consecutive recessive bits). Meanwhile, ECU C transfers multi-kilobyte diagnostic payloads via ISO-TP (ISO 15765-2) segmented into CAN FD (or extended CAN XL) frames, and `PcapRecorder` exports all bus traffic as `LINKTYPE_CAN_SOCKETCAN` (DLT 227) readable by Wireshark and TShark.
+Consider a concrete three-ECU automotive bus: ECU A (powertrain, 11-bit ID `0x100`), ECU B (body control, 11-bit ID `0x200`), and ECU C (diagnostics, ISO-TP over CAN FD). When ECU A and ECU B both become ready to transmit while the bus is idle (or at the end of Intermission), both submit their frames to the shared CAN bus. Under ISO 11898-1:2024 CSMA/CR arbitration, ECU A wins without corrupting its frame because `0x100 < 0x200`; ECU B loses arbitration, switches immediately to receive ECU A's frame, and retries automatically once the bus returns to idle after Intermission. If a node suffers repeated transmission errors (such as missing ACK or injected bus faults), its Transmit Error Counter (TEC) increments through Error Active, Error Passive (adding 8-bit Suspend Transmission), and Bus Off (disconnecting from transmission until 128 occurrences of 11 consecutive recessive bits). Meanwhile, ECU C transfers multi-kilobyte diagnostic payloads via ISO-TP (ISO 15765-2) segmented into CAN FD (or extended CAN XL) frames, and `PcapRecorder` exports all bus traffic as `LINKTYPE_CAN_SOCKETCAN` (DLT 227) readable by Wireshark and TShark.
 
 ## 2. Current implementation and evidence
 
@@ -27,14 +27,14 @@ The plan is grounded in the following authoritative specifications downloaded in
 
 | Local file (`../inet-standards/`) | Source | Governs |
 | --- | --- | --- |
-| `bosch-can-spec-2.0.pdf` | Robert Bosch GmbH, CAN Specification Version 2.0 (Part A & B) | Classical CAN 11/29-bit framing, bitwise arbitration, bit stuffing, CRC-15, Error/Overload frames, TEC/REC fault confinement |
+| ISO 11898-1:2024 | [ISO](https://www.iso.org/standard/86384.html) | Classical CAN, CAN FD, and CAN XL data-link and physical coding rules. Bosch CAN 2.0 Parts A and B were the Classical CAN source when this plan was written. |
 | `linux-can.h` | Linux kernel `include/uapi/linux/can.h` | `struct can_frame`, `struct canfd_frame`, `struct canxl_frame`, flag bitmasks (`CAN_EFF_FLAG`, `CAN_RTR_FLAG`, `CANFD_BRS/ESI/FDF`, `CANXL_XLF/SEC/RRS`, `CANXL_VCID_OFFSET`) |
 | `linux-socketcan-can.rst` | Linux kernel `Documentation/networking/can.rst` | SocketCAN semantics, CAN CC/FD/XL MTU rules, error-message framing, acceptance filter semantics (`received_id & mask == id & mask`) |
 | `LINKTYPE_CAN_SOCKETCAN.html` | tcpdump.org / libpcap DLT 227 specification | Exact `LINKTYPE_CAN_SOCKETCAN` (227) frame detection, byte layout, mixed endianness for CAN XL, RTR length handling, padding rules |
 | `wireshark-packet-socketcan.c` | Wireshark `epan/dissectors/packet-socketcan.c` | Reference dissector for DLT 227 Classical CAN, CAN FD, and CAN XL external validation (`TR-VALIDATE-EXTERNAL`) |
 | `linux-iso15765-2.rst` & `linux-can-isotp.h` | Linux kernel `Documentation/networking/iso15765-2.rst` & `include/uapi/linux/can/isotp.h` | ISO 15765-2:2024 addressing modes (Normal, Extended, Mixed; physical vs functional), `tx_id`/`rx_id` channel pairs, padding, and CC/FD options |
 
-*Note on paywalled ISO documents:* Official ISO 11898-1:2024 (CAN FD / CAN XL normative clauses) and ISO 15765-2:2024 PDFs are paywalled and are not downloaded automatically; if licensed copies are placed in `../inet-standards/`, exact clause citations in source comments (`QR-CMT-STANDARD`) should be cross-checked against them during `C1`–`C7`.
+The shared `../inet-standards/` collection now includes the ISO 11898-1:2024 PDF. ISO 15765-2:2024 is a separate reference for ISO-TP.
 
 ## 3. Scope and acceptance criteria
 
@@ -45,7 +45,7 @@ The plan is grounded in the following authoritative specifications downloaded in
    - **CAN FD:** 11-bit (FBFF) and 29-bit (FEFF) Data frames; DLC 0–15 mapping to `{0..8, 12, 16, 20, 24, 32, 48, 64}` B; FDF, BRS (dual nominal/data bitrate), ESI; CRC-17/CRC-21 with stuff-count and fixed stuff bits.
    - **CAN XL:** 11-bit Priority ID, 8-bit SDT, SEC, 11-bit DLC (1–2048 B payload), 8-bit VCID, 32-bit AF; XLF/FDF; arbitration at nominal bitrate and data phase at XL data bitrate; 13-bit PCRC and 32-bit FCRC; fixed stuff bits in data phase.
    - **Arbitration & Timing:** Deterministic non-destructive CSMA/CR bitwise priority arbitration (no per-bit simulation events); configurable bit-stuffing duration mode (`"exact"`, `"average"`, `"worst-case"`, `"none"`); Interframe Space (3-bit Intermission, 8-bit Suspend Transmission for Error Passive, Bus Idle).
-   - **ACK & Error Confinement (ISO 11898-1:2024 Clause 12):** Wired-AND ACK slot; TEC/REC counters; Error Active, Error Passive, and Bus Off states; Active/Passive Error frames and Overload frames; 128 × 11-recessive-bit Bus-Off recovery; configurable fault injection in `CanPhy`.
+   - **ACK, error signalling, and fault confinement (ISO 11898-1:2024 Clauses 6.6.5–6.6.7, 6.6.14, and 8.1.4):** Wired-AND ACK slot; TEC/REC counters; Error Active, Error Passive, and Bus Off states; Active/Passive Error frames and Overload frames; 128 × 11-recessive-bit Bus-Off recovery; configurable fault injection in `CanPhy`.
    - **Acceptance Filtering:** Configurable ID+mask (and XL VCID+AF) hardware acceptance filters owned by `CanMac`.
 2. **INET Node, Interface, and Application Integration:**
    - Standard `INetworkInterface`-compliant `CanInterface` (`extends NetworkInterface`), lightweight ECU compound module `CanNode` (including `PcapRecorder`), and a single configurable `CanApp` supporting periodic, burst/event, Remote-frame (`RTR=1`) auto-reply, sink, and ISO-TP traffic modes, with configurable `interfaceName` (`InterfaceReq`) for multi-bus nodes.
@@ -54,7 +54,7 @@ The plan is grounded in the following authoritative specifications downloaded in
 4. **ISO-TP (ISO 15765-2:2024) Transport Layer:**
    - Segmentation and reassembly (SF, FF, CF, FC) over Classical CAN (8 B) and CAN FD (up to 64 B), with an optional `maxPayloadLength` override for experimental CAN XL payloads; Flow Control (`CTS`, `WAIT`, `OVFLW`, `BS`, `STmin`, `N_WFTmax`); observable protocol timers (`N_As`, `N_Ar`, `N_Bs`, `N_Cr`); Normal, Normal Fixed, and Extended addressing; configurable frame padding.
 5. **Packaging, Tests, and Examples:**
-   - Independent `.oppfeatures` entries (`Can`, `IsoTp`, `CanExamples`); unit tests, ISO 11898-1 and ISO 15765-2 protocol tests with per-commit reviewer documents (`TR-PLAN-PROTOCOL`), external TShark/Wireshark PCAP module test (`TR-VALIDATE-EXTERNAL`), and runnable examples under `examples/can/`.
+   - Independent `.oppfeatures` entries (`Can`, `IsoTp`, `CanExamples`); unit tests, ISO 11898-1:2024 and ISO 15765-2 protocol tests with per-commit reviewer documents (`TR-PLAN-PROTOCOL`), external TShark/Wireshark PCAP module test (`TR-VALIDATE-EXTERNAL`), and runnable examples under `examples/can/`.
 
 ### Out of scope (optional follow-ups)
 
@@ -65,8 +65,8 @@ The plan is grounded in the following authoritative specifications downloaded in
 ### Acceptance criteria
 
 - Simultaneous transmissions on `CanBus` resolve strictly by ISO 11898-1:2024 on-wire arbitration order without corrupting the winner; losers receive the winning frame and retransmit after 3-bit Intermission.
-- Frame transmission durations match the ISO 11898-1:2024 bit-count formulas in Section 4 for CBFF, CEFF, FBFF, FEFF, and CAN XL across nominal, FD data, and XL data bitrates within 1 ns tolerance.
-- Injected errors and unacknowledged frames drive TEC/REC through Error Active → Error Passive → Bus Off and back via 128 × 11 recessive bits per ISO 11898-1 Clause 12.
+- Frame transmission durations match the model bit counts derived from ISO 11898-1:2024 Clauses 6.6.7, 6.6.10–6.6.13, and 7.3.2 for CBFF, CEFF, FBFF, FEFF, and CAN XL across nominal, FD data, and XL data bitrates within 1 ns tolerance.
+- Injected errors and unacknowledged frames drive TEC/REC through Error Active → Error Passive → Bus Off and back via 128 × 11 recessive bits per ISO 11898-1:2024 Clause 8.1.4.
 - ISO-TP segments and reassembles payloads up to 4095 B (and >4095 B via 32-bit escape FF_DL) with Flow Control `BS`/`STmin`/`WAIT`/`OVFLW` and timeout handling.
 - Recorded PCAP files use DLT 227, match Linux SocketCAN byte layouts, and dissect cleanly in `tshark`.
 - Building with `Can` and `IsoTp` features disabled succeeds cleanly (`TR-CI-FEATURE-MATRIX`), and zero files under `src/inet/common/` are modified (`AR-EXT-NOCORE`, `SR-*`).
@@ -95,8 +95,8 @@ The plan is grounded in the following authoritative specifications downloaded in
 | --- | --- | --- | --- | --- |
 | `CanBus` (`ICanBus`) | Shared multidrop bus: CSMA/CR arbitration resolution, wired-AND ACK aggregation, Error/Overload frame superposition, propagation delay | `CanPhy` | `WireJunction` | `WireJunction` blindly rebroadcasts frames and cannot model non-destructive bitwise arbitration, ACK slot aggregation, or active error flags. |
 | `CanPhy` (`ICanPhy`) | Bridges `CanMac` and `CanBus`; carrier sense, `CanSignal` TX/RX timing, configurable fault injection | `CanInterface`, `CanMac` | `EthernetCsmaPhy` | `EthernetCsmaPhy` models CSMA/CD jamming/collisions and Ethernet mPackets, incompatible with non-destructive CSMA/CR and dual-bitrate BRS/XL switching. |
-| `CanMac` (`ICanMac`, extends `MacProtocolBase`) | CAN FSM: TX queue pull, arbitration retry, ACK check, hardware acceptance filter, TEC/REC error confinement, Error/Overload frames, IFS/Suspend Transmission | `CanInterface` | `MacProtocolBase` (reused as base) | Reuses INET interface registration, lifecycle, and `IPacketQueue` hooks while owning ISO 11898-1 MAC state and lightweight acceptance filtering (`QR-DESIGN-MINIMAL`). |
-| `CanIdPacketComparator` | Orders queued TX frames by strict ISO 11898-1 arbitration priority, reading `CanReq` (or `CanFrameHeader` if already encapsulated) | `PacketQueue` in `CanInterface` | `PacketQueue` + `IPacketComparatorFunction` (reused) | Avoids a custom TX queue (`D-QUEUEING`) and works directly on tagged packets arriving from upper layers before `CanMac` encapsulates `CanFrameHeader`. |
+| `CanMac` (`ICanMac`, extends `MacProtocolBase`) | CAN FSM: TX queue pull, arbitration retry, ACK check, hardware acceptance filter, TEC/REC error confinement, Error/Overload frames, IFS/Suspend Transmission | `CanInterface` | `MacProtocolBase` (reused as base) | Reuses INET interface registration, lifecycle, and `IPacketQueue` hooks while owning ISO 11898-1:2024 MAC state and lightweight acceptance filtering (`QR-DESIGN-MINIMAL`). |
+| `CanIdPacketComparator` | Orders queued TX frames by strict ISO 11898-1:2024 arbitration priority, reading `CanReq` (or `CanFrameHeader` if already encapsulated) | `PacketQueue` in `CanInterface` | `PacketQueue` + `IPacketComparatorFunction` (reused) | Avoids a custom TX queue (`D-QUEUEING`) and works directly on tagged packets arriving from upper layers before `CanMac` encapsulates `CanFrameHeader`. |
 | `CanSocketCanPcapRecorderHelper` | Maps `inet::can::protocol` to `LINKTYPE_CAN_SOCKETCAN` (227) and pads CC/FD records to 16 B / 72 B | `PcapRecorder` | `PcapRecorder::IHelper` (reused) | Avoids modifying sealed `src/inet/common/packet/recorder/PcapRecorder.cc` (`SR-*`, `AR-EXT-NOCORE`). |
 | `IsoTp` (`IIsoTp`) | ISO 15765-2 segmentation, reassembly, flow control, `N_As`/`N_Ar`/`N_Bs`/`N_Cr` timers, addressing modes | `CanNode`, `CanApp` | None in INET | No automotive CAN transport segmentation protocol exists in INET. |
 | `CanApp` | Configurable periodic, event/burst, Remote-frame auto-reply, and sink traffic generator over `can` or `isotp` (with `interfaceName` / `InterfaceReq`) | `CanNode` | `ActivePacketSource` / `PassivePacketSink` | Generic queueing sources lack CAN ID/format/DLC/RTR tagging and ISO-TP addressing; one unified `CanApp` avoids three redundant app classes. |
@@ -150,7 +150,7 @@ sequenceDiagram
 
 ### Exact ISO 11898-1:2024 arbitration order, timing formulas, and error rules
 
-1. **On-wire arbitration precedence (ISO 11898-1:2024 Clause 10.4.2.6):** `CanBitTiming::compareArbitrationPriority()` compares the exact on-wire arbitration bit sequence MSB-first (dominant `0` beats recessive `1`):
+1. **On-wire arbitration precedence (ISO 11898-1:2024 Clauses 6.6.17.4 and 6.6.17.5):** `CanBitTiming::compareArbitrationPriority()` compares the exact on-wire arbitration bit sequence MSB-first (dominant `0` beats recessive `1`):
    - Bits `0..10`: 11-bit Base ID / Priority ID.
    - Bit `11`: `RTR` (`0`=CBFF Data, `1`=CBFF Remote), `SRR` (`1` for CEFF/FEFF), `RRS` (`0` for FBFF and CAN XL).
    - Bit `12`: `IDE` (`0` for CBFF/FBFF/CAN XL; `1` for CEFF/FEFF).
@@ -167,7 +167,7 @@ sequenceDiagram
      - Nominal-rate bits: `N_nom = 18 + N_stuff_arb + 14` (SOF(1)+PrioID(11)+RRS(1)+IDE(1)+FDF(1)+XLF(1)+resXL(1)+ADH(1) = 18 with dynamic stuffing + DAS nominal bits(2)+ACK(2)+EOF(7)+IFS(3) = 14).
      - Data-rate bits: `N_xl_raw = 3(DH1/DH2/DL1) + 8(SDT) + 1(SEC) + 11(DLC) + 3(SBC) + 13(PCRC) + 8(VCID) + 32(AF) + 8*L + 32(FCRC) + 4(FCP) + 2(DAS data bits) = 117 + 8*L` (with `L ∈ [1..2048]`), plus fixed stuff bits `floor(N_xl_raw / 10)` (1 fixed stuff bit every 10 bits; no dynamic stuffing in XL data phase).
      - `T = N_nom / R_nom + (N_xl_raw + floor(N_xl_raw / 10)) / R_xl`.
-   - **Arbitration window & duplicate IDs:** `arbitrationWindow` is folded into the start of `T_frame` (not added on top of `T_frame`) so frame duration matches `CanBitTiming` even when cable propagation delay is non-zero. If two nodes submit identical arbitration keys in the same window (invalid in ISO 11898-1 when payloads differ), `CanBus` flags a bit error and triggers an Active Error Frame.
+   - **Arbitration window & duplicate IDs:** `arbitrationWindow` is folded into the start of `T_frame` (not added on top of `T_frame`) so frame duration matches `CanBitTiming` even when cable propagation delay is non-zero. If two nodes submit identical arbitration keys in the same window (invalid in ISO 11898-1:2024 when payloads differ), `CanBus` flags a bit error and triggers an Active Error Frame.
 3. **Deterministic Error/Overload superposition rule:** When an error or overload is triggered at a single bus instant (e.g., CRC/bit error or ACK error), `CanBus` schedules an Error/Overload frame of **6 dominant bits + 8 recessive delimiter bits** (`14 / R_nom`). If a second node raises an Active Error Flag at offset `Δt ∈ (0, 6 / R_nom]` during an active flag, `CanBus` extends the dominant phase by `Δt` (capped at `12 / R_nom`) before the 8-bit delimiter.
 4. **SocketCAN wire split (`AR-PKT-DUAL`, grounded in `LINKTYPE_CAN_SOCKETCAN.html` & `linux-can.h`):**
    - `CanFrameHeaderSerializer` serializes **only the header prefix** (payload remains a separate chunk in `Packet`):
@@ -221,7 +221,7 @@ Purpose and scope: Establish the CAN data model, header-prefix serialization, in
 Dependencies: `C1`.
 Purpose and scope: Implement `ICanBus`, `CanBus`, `ICanPhy`, `CanPhy`, `CanSignal` (`src/inet/physicallayer/wired/can/`), `ICanMac`, `ICanInterface`, `CanMac` (with owned `CanAcceptanceFilter`), `CanInterface` (`src/inet/linklayer/can/`), `CanNode` (with `pcapRecorder[numPcapRecorders]`, `src/inet/node/can/`), and `CanApp` (`src/inet/applications/canapp/`).
 
-**Current protocol bug or gap:** INET lacks a CAN bus and Classical CAN MAC implementing ISO 11898-1:2024 Clause 10 (CBFF/CEFF framing, non-destructive CSMA/CR arbitration, ACK slot, IFS, hardware acceptance filtering).
+**Current protocol bug or gap:** INET lacks a CAN bus and Classical CAN MAC implementing ISO 11898-1:2024 Clauses 6.5.4, 6.6.7, 6.6.10, 6.6.14, and 6.6.17 (CBFF/CEFF framing, non-destructive CSMA/CR arbitration, ACK slot, IFS, hardware acceptance filtering).
 
 **Proposed correction:** Add event-driven `CanBus` + `CanPhy` + `CanMac` + `CanInterface` + `CanNode` + `CanApp` using `C1` headers, tags, `CanBitTiming`, and `CanIdPacketComparator`.
 
@@ -229,7 +229,7 @@ Purpose and scope: Implement `ICanBus`, `CanBus`, `ICanPhy`, `CanPhy`, `CanSigna
 
 **Task: Write protocol tests.** Add `ProtocolTester` cases:
 - `tests/protocol/can/Iso11898Arbitration.test`: Three `CanNode` ECUs on a 500 kbps `CanBus` simultaneously send CBFF `0x100`, CBFF `0x200`, and CEFF `0x10000001` at `t = 1 ms` (plus Data vs Remote on `0x120`). Assert via `on("ecu*.can[0].mac").signal("packetSentToLower")` and `signal("packetReceivedFromLower")` with `filterPacket("can.canId == ...")` that `0x100` completes first, `0x200` retries after 3-bit Intermission with zero drops, and Data beats Remote on `0x120`. Fails before `C2` (modules absent); passes after `C2`.
-- `tests/protocol/can/Iso11898ClassicalCanExchange.test`: Two ECUs exchange 0 B and 8 B CBFF/CEFF frames at 500 kbps (`stuffingMode = "exact"` and `"none"`). Assert `packetReceivedFromLower` timestamps match Section 4 duration formulas within 1 ns and `CanInd` fields match.
+- `tests/protocol/can/Iso11898ClassicalCanExchange.test`: Two ECUs exchange 0 B and 8 B CBFF/CEFF frames at 500 kbps (`stuffingMode = "exact"` and `"none"`). Assert `packetReceivedFromLower` timestamps match model duration calculations based on ISO 11898-1:2024 Clauses 6.6.7, 6.6.10, 6.6.13, and 7.3.2 within 1 ns and `CanInd` fields match.
 - `tests/protocol/can/Iso11898AcceptanceFilter.test`: Receiver with filter `id=0x200, mask=0x7F0` emits `packetSentToUpper` with `CanInd::canId == 0x205` (checked via `.filterEvent(...)` on the `CanInd` tag, since `CanFrameHeader` is popped before upward delivery) and `never(on("ecuB.can[0].mac").signal("packetSentToUpper").filterEvent(... canInd->getCanId() == 0x305))` while still ACKing `0x305` on the bus.
 
 **Task: Write the reviewer document.** Add `tests/protocol/can/can-bus-arbitration-and-classical.md` associated with `C2`, including Mermaid sequence diagrams for simultaneous CSMA/CR arbitration and Classical CAN frame/IFS timing.
@@ -248,7 +248,7 @@ Purpose and scope: Extend `CanMac`, `CanPhy`, and `CanBus` for ISO 11898-1:2024 
 **Existing tests:** None exist.
 
 **Task: Write protocol tests.** Add `ProtocolTester` cases:
-- `tests/protocol/can/Iso11898CanFdBrs.test`: 500 kbps nominal / 2 Mbps data bus; send 64 B FD frame with `BRS=0` then `BRS=1`. Assert via `packetSentToLower` / `packetReceivedFromLower` timestamps that both deliver 64 B intact and `BRS=1` duration matches Section 4's dual-rate formula within 1 ns. Fails before `C3` (FD rejected / single-rate); passes after `C3`.
+- `tests/protocol/can/Iso11898CanFdBrs.test`: 500 kbps nominal / 2 Mbps data bus; send 64 B FD frame with `BRS=0` then `BRS=1`. Assert via `packetSentToLower` / `packetReceivedFromLower` timestamps that both deliver 64 B intact and `BRS=1` duration matches the model's dual-rate calculation based on ISO 11898-1:2024 Clauses 6.6.11.3 and 7.3.2 within 1 ns. Fails before `C3` (FD rejected / single-rate); passes after `C3`.
 - `tests/protocol/can/Iso11898CanFdDlcAndEsi.test`: Verify non-linear DLC lengths (12, 24, 48, 64 B), CBFF vs FBFF arbitration on identical 11-bit ID, and `can.esi` propagation.
 
 **Task: Write the reviewer document.** Add `tests/protocol/can/can-fd-support.md` associated with `C3`, including a Mermaid timing diagram contrasting `BRS=0` vs `BRS=1`.
@@ -277,7 +277,7 @@ Purpose and scope: Extend `CanMac`, `CanPhy`, `CanBus`, and `CanMac`'s acceptanc
 ### C5: Can: add ISO 11898-1 error confinement (TEC/REC), Error/Overload frames, and Bus-Off recovery
 
 Dependencies: `C4`.
-Purpose and scope: Implement ISO 11898-1:2024 Clause 12 error confinement, Active/Passive Error frames, Overload frames, Suspend Transmission, and Bus-Off recovery in `CanMac`, `CanPhy`, and `CanBus`.
+Purpose and scope: Implement ISO 11898-1:2024 Clauses 6.6.5–6.6.7 and 8.1.4 error confinement, Active/Passive Error frames, Overload frames, Suspend Transmission, and Bus-Off recovery in `CanMac`, `CanPhy`, and `CanBus`.
 
 **Current protocol bug or gap:** After `C4` (assumed parent), `CanMac` does not track TEC/REC, does not emit Error/Overload frames on bus errors or missing ACK, and never transitions to Error Passive or Bus Off.
 
@@ -288,7 +288,7 @@ Purpose and scope: Implement ISO 11898-1:2024 Clause 12 error confinement, Activ
 **Task: Write protocol tests.** Add `ProtocolTester` cases:
 - `tests/protocol/can/Iso11898ErrorConfinement.test`: Inject 16 TX errors on ECU A; assert `on("ecuA.can[0].mac").signal("canErrorStateChanged").filterValue(ERROR_PASSIVE)` at TEC = 128, subsequent FD frame carries `can.esi == true` and 8-bit Suspend Transmission delay, and successful TX decrements TEC. Fails before `C5`; passes after `C5`.
 - `tests/protocol/can/Iso11898BusOffRecovery.test`: Drive ECU A past TEC > 255; assert `canErrorStateChanged` to `BUS_OFF`, `never(on("ecuA.can[0].mac").signal("packetSentToLower"))` while ECU B and C continue exchanging frames, followed by recovery to `ERROR_ACTIVE` after 128 × 11 recessive bits.
-- `tests/protocol/can/Iso11898ErrorAndOverloadFrames.test`: Verify Active Error Flag aborts an in-flight frame for all nodes and triggers retransmission; ACK error on a lone node increments TEC up to Error Passive (`TEC = 128`) and then **stops** incrementing TEC per ISO 11898-1:2024 Clause 12.1.4.2 Exception 1 (remaining Error Passive rather than going Bus Off); and Overload Frame delays the next frame by `14 / R_nom`.
+- `tests/protocol/can/Iso11898ErrorAndOverloadFrames.test`: Verify Active Error Flag aborts an in-flight frame for all nodes and triggers retransmission; ACK error on a lone node increments TEC up to Error Passive (`TEC = 128`) and then **stops** incrementing TEC per ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1 (remaining Error Passive rather than going Bus Off); and Overload Frame delays the next frame by `14 / R_nom`.
 - `tests/module/can_lifecycle.test`: Stop and restart (and crash) an active `CanNode` via `LifecycleController` mid-transmission; assert pending timers are cancelled, `CanBus` withdraws the stopped port without hanging, no send occurs while down, and normal TX/RX resumes after restart.
 
 **Task: Write the reviewer document.** Add `tests/protocol/can/can-error-confinement.md` associated with `C5`, including a Mermaid `stateDiagram-v2` of Error Active / Error Passive / Bus Off transitions and a sequence diagram of Active Error Flag abort + retransmission.
@@ -364,7 +364,7 @@ All checks below are **planned** (no code exists yet; no tests have been execute
 ## 8. Risks, unresolved decisions, and approval scope
 
 - **Unresolved checkout SHA:** Because `.git` points to a parent worktree outside the sandbox, record the exact `git rev-parse HEAD` at the start of implementation.
-- **Paywalled ISO PDFs:** `bosch-can-spec-2.0.pdf`, `linux-can.h`, `linux-socketcan-can.rst`, `LINKTYPE_CAN_SOCKETCAN.html`, `wireshark-packet-socketcan.c`, `linux-iso15765-2.rst`, and `linux-can-isotp.h` are stored in `../inet-standards/` and directly verify Classical CAN, SocketCAN DLT 227 (including CAN XL mixed endianness), and ISO-TP API/addressing. Official ISO 11898-1:2024 and ISO 15765-2:2024 PDFs are paywalled; if licensed copies are added to `../inet-standards/`, verify exact clause numbers and CAN XL bit-stuffing edge cases against them during `C1`–`C7`.
-- **Simultaneous arbitration window:** In `CanBus`, nodes waking from the same Intermission submit bids at identical `simTime()`. Default `arbitrationWindow = maxPropagationDelay` (capped at half a nominal bit time) with a warning if configured cable delay violates the ISO 11898-1 bit-time budget.
+- **Standards sources:** Use the shared ISO 11898-1:2024 PDF to check CAN clauses and bit-field rules. The Linux headers, SocketCAN documentation, libpcap link-type specification, and Wireshark dissector provide evidence about API and capture formats.
+- **Simultaneous arbitration window:** In `CanBus`, nodes waking from the same Intermission submit bids at identical `simTime()`. Default `arbitrationWindow = maxPropagationDelay` (capped at half a nominal bit time) with a warning if configured cable delay violates the ISO 11898-1:2024 bit-time budget.
 - **Permissions and seals:** No sealed paths (`src/inet/common/packet/`) or recorded baselines are modified, so no separate seal or baseline permission is required.
 - **Approval scope:** Approving this plan authorizes implementing commits `C1` through `C8` under the scope and constraints above. Any material change to scope, public contracts, or sealed paths requires renewed approval under [PLR-REVISION](../../doc/project/rule/planning.md#plr-revision).

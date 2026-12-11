@@ -29,7 +29,7 @@ enum class CanStuffingMode {
 
 /**
  * Canonical arbitration key extracted from CanReq or CanFrameHeader for
- * ISO 11898-1:2024 Clause 10.4.2.6 on-wire CSMA/CR priority comparison.
+ * ISO 11898-1:2024 Clauses 6.6.17.4 and 6.6.17.5 on-wire CSMA/CR priority comparison.
  */
 struct INET_API CanArbitrationKey
 {
@@ -81,7 +81,7 @@ class INET_API CanBitTiming
     // 11-bit standard CAN identifier mask
     static constexpr uint32_t CAN_SFF_MASK = 0x000007FFU;
 
-    // DLC <-> payload length helpers (ISO 11898-1:2024)
+    // DLC <-> payload length helpers (ISO 11898-1:2024 Table 5 and Clause 6.6.12.3)
     static uint16_t dlcToLength(CanFrameFormat format, uint16_t dlc);
     static uint16_t lengthToDlc(CanFrameFormat format, uint16_t payloadLength);
     static bool isValidPayloadLength(CanFrameFormat format, uint16_t payloadLength);
@@ -109,7 +109,7 @@ class INET_API CanBitTiming
     // Time offset of the start of the given bitstream bit, measured from the start of SOF.
     static simtime_t computeBitOffsetTime(const CanFrameBitstream& bitstream, int bitIndex, bps nominalBitrate, bps dataBitrate);
 
-    // CRC generators per ISO 11898-1:2024 / Bosch CAN 2.0 Part B Section 3.2.5.
+    // CRC polynomials from ISO 11898-1:2024 Clause 6.6.4.4.
     static uint16_t computeCrc15(const std::vector<uint8_t>& bits);
     static uint32_t computeCrc17(const std::vector<uint8_t>& bits);
     static uint32_t computeCrc21(const std::vector<uint8_t>& bits);

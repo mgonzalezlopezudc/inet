@@ -22,7 +22,7 @@ enum CanFrameFormat
 };
 
 //
-// CAN error confinement state per ISO 11898-1:2024 Clause 12 / Bosch CAN 2.0 Part B Section 7.
+// CAN error confinement state per ISO 11898-1:2024 Clause 8.1.4.
 //
 enum CanErrorState
 {
