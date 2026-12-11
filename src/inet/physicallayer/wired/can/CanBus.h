@@ -82,6 +82,8 @@ class INET_API CanBus : public SimpleModule
     std::set<int> erroredRxPorts;
     std::vector<AckPulse> ackPulses;
     std::optional<bool> sampledAck;
+    int ackSampleIndex = 0;
+    int dominantAckSamples = 0;
     int consecutiveOverloadCount = 0;
     bool currentErrorIsOverload = false;
     int recessiveBitsAtIntermissionEnd = 11;
@@ -128,6 +130,7 @@ class INET_API CanBus : public SimpleModule
     void resolveArbitration();
     void handleRecessiveResXl();
     void handleAckSample();
+    bool isAckDominantAt(simtime_t time) const;
     void handleAckSlot();
     void deliverDataFrame();
     void finishDataFrame();

@@ -1,0 +1,108 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.11.5 and 6.6.11.6. Switched-rate FD
+receivers return to nominal timing at the CRC delimiter. The transmitter
+accepts a second recessive CRC delimiter bit or two overlapping dominant
+ACK samples, but rejects a missing ACK or three dominant samples.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto completion = [](const char *mac) { return on(mac).signal("canPayloadBytesSent").filterValue(8); };
+    auto error = [](const char *mac) { return on(mac).signal("canTecChanged").filterValue(8); };
+    auto at = [](simtime_t time) {
+        return [time](const MatchContext& c) { return c.event.time == time; };
+    };
+    return ProtocolTest("iso11898_fd_ack_timing")
+        .meanwhile(never(error("first.sender.can[0].mac").within(0.011)))
+        .meanwhile(never(error("second.sender.can[0].mac").within(0.011)))
+        .meanwhile(never(error("overlap.sender.can[0].mac").within(0.011)))
+        .meanwhile(never(reception("miss.receiver[0].can[0].mac").within(0.011)))
+        .meanwhile(never(completion("miss.sender.can[0].mac").within(0.011)))
+        .meanwhile(never(reception("tooLong.receiver[0].can[0].mac").within(0.011)))
+        .meanwhile(never(completion("tooLong.sender.can[0].mac").within(0.011)))
+        .once(reception("first.receiver[0].can[0].mac").within(0.002))
+        .once(completion("first.sender.can[0].mac").filterEvent(at(SimTime(1100500, SIMTIME_NS))).within(0.001))
+        .once(reception("second.receiver[0].can[0].mac").within(0.003))
+        .once(completion("second.sender.can[0].mac").filterEvent(at(SimTime(3102500, SIMTIME_NS))).within(0.001))
+        .once(reception("overlap.receiver[1].can[0].mac").within(0.003))
+        .once(completion("overlap.sender.can[0].mac").filterEvent(at(SimTime(5102500, SIMTIME_NS))).within(0.001))
+        .once(error("miss.sender.can[0].mac").filterEvent(at(SimTime(7086500, SIMTIME_NS))).within(0.003))
+        .once(error("tooLong.sender.can[0].mac").filterEvent(at(SimTime(9088500, SIMTIME_NS))).within(0.003));
+}
+
+%activity:
+EV << "iso11898_fd_ack_timing compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanFdAckTestLink
+{
+    parameters:
+        int receivers = default(1);
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver[receivers]: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        for i=0..receivers-1 {
+            receiver[i].cang[0] <--> bus.port++;
+        }
+}
+
+network CanFdAckTimingNet
+{
+    submodules:
+        first: CanFdAckTestLink;
+        second: CanFdAckTestLink;
+        overlap: CanFdAckTestLink { parameters: receivers = 2; }
+        miss: CanFdAckTestLink;
+        tooLong: CanFdAckTestLink { parameters: receivers = 3; }
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanFdAckTimingNet
+seed-set = 0
+sim-time-limit = 12ms
+simtime-resolution = ps
+
+*.*.bus.enableAckTiming = true
+*.first.bus.nodePositions = "0, 149"
+*.second.bus.nodePositions = "0, 151"
+*.overlap.bus.nodePositions = "0, 10, 170"
+*.miss.bus.nodePositions = "0, 351"
+*.tooLong.bus.nodePositions = "0, 10, 170, 360"
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.*.sender.app[0].frameFormat = "fbff"
+*.*.sender.app[0].canId = 0x555
+*.*.sender.app[0].brs = true
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0x55
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.first.sender.app[0].startTime = 1ms
+*.second.sender.app[0].startTime = 3ms
+*.overlap.sender.app[0].startTime = 5ms
+*.miss.sender.app[0].startTime = 7ms
+*.tooLong.sender.app[0].startTime = 9ms
+*.*.receiver[*].numApps = 1
+*.*.receiver[*].app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_fd_ack_timing: PASS

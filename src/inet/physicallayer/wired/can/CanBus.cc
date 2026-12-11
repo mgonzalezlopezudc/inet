@@ -734,9 +734,12 @@ void CanBus::resolveArbitration()
 
     const CanFrameFormat fmt = activeFrame->getFrameFormat();
     const bool isFdOrXl = (fmt == CAN_FBFF || fmt == CAN_FEFF || fmt == CAN_XL);
-    const bool timeClassicalAck = enableAckTiming && !isFdOrXl && activeWinnerPorts.size() == 1;
-    if (timeClassicalAck)
+    const bool timeAck = enableAckTiming && fmt != CAN_XL && activeWinnerPorts.size() == 1;
+    if (timeAck) {
         std::fill(ackPulses.begin(), ackPulses.end(), AckPulse{});
+        ackSampleIndex = 0;
+        dominantAckSamples = 0;
+    }
     std::vector<int> classicFormErrorPorts;
 
     if (isFdOrXl) {
@@ -844,7 +847,7 @@ void CanBus::resolveArbitration()
     }
 
     // Apply optional receiver sampling and analytical timing checks.
-    if (enablePropagationDelay || anyBitTimingCheckEnabled || timeClassicalAck) {
+    if (enablePropagationDelay || anyBitTimingCheckEnabled || timeAck) {
         int txPort = activeWinnerPorts[0];
         const auto& txCfg = portTiming[txPort];
         auto pkt = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
@@ -852,7 +855,7 @@ void CanBus::resolveArbitration()
         bps txNom = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nomRate;
         bps txData = getDataPhaseBitrate(activeFrame, *hdr);
         bool hasDataSwitch = (fmt == CAN_XL) || ((fmt == CAN_FBFF || fmt == CAN_FEFF) && hdr->getBrs());
-        const bool sampleFrame = (enableNominalSampling || timeClassicalAck) && !hasCollisionMismatch &&
+        const bool sampleFrame = (enableNominalSampling || timeAck) && !hasCollisionMismatch &&
             !bits.empty() && wireValidation.errorType == CAN_ERR_NONE && !activeFrame->getBitErrorInjected();
 
         CanFrameBitstream samplingBitstream;
@@ -867,7 +870,7 @@ void CanBus::resolveArbitration()
                 continue;
             }
             const auto& rxCfg = portTiming[i];
-            const bool sampleReceiver = sampleFrame && (rxCfg.checkEnabled || timeClassicalAck);
+            const bool sampleReceiver = sampleFrame && (rxCfg.checkEnabled || timeAck);
             bool failed = false;
             CanErrorType errT = CAN_ERR_BIT;
             simtime_t errD = SimTime(1.0 / txNom.get());
@@ -899,11 +902,11 @@ void CanBus::resolveArbitration()
                 }
                 failed = received.validation.errorType != CAN_ERR_NONE;
                 errT = received.validation.errorType;
-                const double propagation = (enablePropagationDelay || timeClassicalAck) && propagationSpeed > 0.0 ?
+                const double propagation = (enablePropagationDelay || timeAck) && propagationSpeed > 0.0 ?
                     getPairPropagationDistance(txPort, i) / propagationSpeed : 0.0;
                 const auto oneWay = SimTime(propagation);
                 errD = received.errorFlagOffset + oneWay;
-                if (!failed && timeClassicalAck) {
+                if (!failed && timeAck) {
                     // Offset from the receiver's SOF, followed by propagation back to the sender.
                     const auto start = simTime() - arbitrationWindow + received.ackStartOffset + 2 * oneWay;
                     const auto quantum = SimTime(1.0 / (rxCfg.nominalBitrate.get() * rxCfg.timeQuanta));
@@ -1057,7 +1060,7 @@ void CanBus::resolveArbitration()
         simtime_t ackDelay = txTime - 8 * nomBitTime;
         if (ackDelay < SIMTIME_ZERO)
             ackDelay = SIMTIME_ZERO;
-        if (timeClassicalAck) {
+        if (timeAck) {
             const auto& txCfg = portTiming[activeWinnerPorts.front()];
             if (txCfg.phaseSeg2 <= 0 || txCfg.phaseSeg2 >= txCfg.timeQuanta)
                 throw cRuntimeError("Invalid transmitter segment lengths for CAN ACK sampling");
@@ -1088,18 +1091,53 @@ void CanBus::handleRecessiveResXl()
     }
 }
 
+bool CanBus::isAckDominantAt(simtime_t time) const
+{
+    for (int i = 0; i < (int)ackPulses.size(); ++i) {
+        const auto& pulse = ackPulses[i];
+        if (pulse.start <= time && time < pulse.end && isEligibleAckReceiver(i))
+            return true;
+    }
+    return false;
+}
+
 void CanBus::handleAckSample()
 {
     ASSERT(activeFrame != nullptr);
-    sampledAck = false;
-    const auto now = simTime();
-    for (int i = 0; i < (int)ackPulses.size(); ++i) {
-        const auto& pulse = ackPulses[i];
-        if (pulse.start <= now && now < pulse.end && isEligibleAckReceiver(i)) {
-            sampledAck = true;
+    const bool dominant = isAckDominantAt(simTime());
+    const auto fmt = activeFrame->getFrameFormat();
+    if (fmt != CAN_FBFF && fmt != CAN_FEFF) {
+        sampledAck = dominant;
+        return;
+    }
+
+    // ISO 11898-1:2024 6.6.11.5 and 6.6.11.6 allow a second recessive
+    // CRC delimiter bit and up to two dominant ACK bits before the delimiter.
+    const auto bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
+    if (dominant) {
+        if (++dominantAckSamples > 2) {
+            pendingErrorType = CAN_ERR_BIT;
+            pendingErrorDetectorPorts = activeWinnerPorts;
+            pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
+            scheduleAt(ackSlotTimer->getArrivalTime(), errorAbortTimer);
+            cancelEvent(ackSlotTimer);
             return;
         }
     }
+    else if (dominantAckSamples > 0) {
+        sampledAck = true;
+        // The delimiter has been sampled. Any extra bits precede EOF.
+        if (ackSampleIndex > 1)
+            rescheduleAt(frameEndTimer->getArrivalTime() + (ackSampleIndex - 1) * bitTime, frameEndTimer);
+        return;
+    }
+    else if (ackSampleIndex == 1) {
+        sampledAck = false;
+        return;
+    }
+    ++ackSampleIndex;
+    rescheduleAt(ackSlotTimer->getArrivalTime() + bitTime, ackSlotTimer);
+    scheduleAfter(bitTime, ackSampleTimer);
 }
 
 void CanBus::handleAckSlot()

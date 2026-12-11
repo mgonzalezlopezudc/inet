@@ -10,4 +10,4 @@ The [protocol test](Iso11898ClassicalAckTiming.test) uses 500 kbit/s, sixteen ti
 | 151 m, timed ACK | 1,510 ns | The sample is recessive. At the end of the slot, the transmitter's TEC rises by eight and the frame is discarded. |
 | 151 m, aggregate ACK | 1,510 ns | The eligible receiver supplies aggregate ACK and the frame completes. |
 
-The test leaves the independent analytical propagation budget check off. FD, XL and Classical CAN frames sent by multiple simultaneous transmitters use aggregate ACK. Per-node ACK delimiter sampling and transmitter delay compensation remain outside this path.
+The test leaves the independent analytical propagation budget check off. [CAN FD ACK timing](can-fd-ack-timing.md) uses the same flag with FD-specific rules. XL and frames sent by multiple simultaneous transmitters use aggregate ACK. Classical CAN ACK delimiter sampling and transmitter delay compensation remain outside this path.
