@@ -251,7 +251,7 @@
         name = "Disconnected bundle collection showcase"
         description = "Wired store-carry-forward collection example using the bundle research feature."
         initiallyEnabled = "true"
-        requires = "BundleProtocolResearch Ppp"
+        requires = "BundleProtocolResearch Ppp Queueing"
         recommended = ""
         labels = "applications"
         nedPackages = "inet.showcases.dtncollection"
