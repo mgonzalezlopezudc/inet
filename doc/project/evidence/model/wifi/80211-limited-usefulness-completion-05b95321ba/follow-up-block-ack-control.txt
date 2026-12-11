@@ -1,0 +1,21 @@
+opp_test: running tests using control_dbg...
+*** 11ac/Ac_BlockAck.test: ERROR (post-run command "python3 ../../check_run_verdicts.py wifi_11ac_compressed_exchange wifi_11ac_compressed_exchange" returned nonzero exit code: 1)
+========================================
+========================================
+PASS: 0   FAIL: 0   ERROR: 1   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: ERROR
+
+Runner exit: 2
+CONTROL: received Block Ack, VHT MCS 0 and HT MCS -1
+PROTOCOLTEST wifi_11ac_compressed_exchange: FAIL
+CONTROL: received Block Ack, VHT MCS 0 and HT MCS -1
+PROTOCOLTEST wifi_11ac_compressed_exchange: FAIL
+  reason: assertion failed for step 6 [on sta1.wlan[0].mac signal=packetReceivedFromLower predicate within=0.02 -> asserts a predicate on the event]: the predicate does not hold
+  reason: assertion failed for step 6 [on sta1.wlan[0].mac signal=packetReceivedFromLower predicate within=0.02 -> asserts a predicate on the event]: the predicate does not hold
+
+Historical control at 2f24dc2da7
+CONTROL: received Block Ack, VHT MCS 0 and HT MCS -1
+PROTOCOLTEST wifi_11ac_compressed_exchange: PASS
+CONTROL: received Block Ack, VHT MCS 0 and HT MCS -1
+PROTOCOLTEST wifi_11ac_compressed_exchange: PASS

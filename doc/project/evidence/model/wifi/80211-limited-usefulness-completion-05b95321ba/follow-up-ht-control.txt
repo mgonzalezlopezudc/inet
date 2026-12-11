@@ -1,0 +1,14 @@
+opp_test: running tests using control_dbg...
+*** NewMalformed.test: FAIL (test program returned exit code 1)
+*** NewSubtype.test: FAIL (test program returned exit code 1)
+*** OldMalformed.test: PASS
+*** OldSubtype.test: PASS
+========================================
+========================================
+PASS: 2   FAIL: 2   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+work/NewMalformed/test.err:1:<!> Error: ASSERT: Condition 'rejected' does not hold in function 'operator()' at NewMalformed/test.cc:197 -- in module (NewMalformed::Test) Test (id=1), at t=0s, event #1
+work/NewSubtype/test.err:1:<!> Error: ASSERT: Condition 'rejected' does not hold in function 'operator()' at NewSubtype/test.cc:235 -- in module (NewSubtype::Test) Test (id=1), at t=0s, event #1

@@ -34,7 +34,9 @@ def wifi_review():
 def make_ledger():
     wifi = wifi_review()
     module_unit = {key(row): row for row in load_tsv(HERE / "module-unit-review.tsv")}
+    follow_up = {key(row): row for row in load_tsv(HERE / "follow-up-review.tsv")}
     assert len(module_unit) == 12
+    assert len(follow_up) == 4
     repaired = {
         ("tests/protocol/wifi/11n/N_Ampdu.test", "1"): (
             "Useful", "6743b925fb", "Qualifying mixed-flow and aggregate-first controls establish the HT probe's observation boundary."
@@ -86,9 +88,16 @@ def make_ledger():
         row["05b95321ba disposition"] = current
         row["05b95321ba model correctness"] = correctness
         row.update(basis=basis, evidence=evidence, source=source)
+        if group in follow_up:
+            assert basis == "Carried forward from the matched audit" and correctness == "Unresolved"
+            review = follow_up.pop(group)
+            correctness, current = review["correctness"], review["usefulness"]
+            row.update(basis="Targeted follow-up", evidence=review["evidence"], source=review["source"])
+        row["2f80273e17 disposition"] = current
+        row["2f80273e17 model correctness"] = correctness
         rows.append(row)
 
-    assert not wifi and not module_unit and not repaired
+    assert not wifi and not module_unit and not repaired and not follow_up
     assert len({key(row) for row in rows}) == len(rows) == 313
     assert all(row["05b95321ba disposition"] != "Awaiting review" for row in rows)
     assert sum(row["basis"] == "Shared ns-3 comparator review" for row in rows) == 14
@@ -100,10 +109,15 @@ def make_ledger():
 
 
 def make_plot(rows, columns, styles, title, filename, footnote):
-    labels = ["747fb8c98f\nInitial audit", "2f24dc2da7\nFollow-up audit", "05b95321ba\nUpdated comparison"]
+    labels = [
+        "747fb8c98f\nInitial audit",
+        "2f24dc2da7\nFollow-up audit",
+        "05b95321ba\nUpdated comparison",
+        "2f80273e17\nTargeted re-audit",
+    ]
     matplotlib.rcParams["svg.hashsalt"] = "inet-80211-limited-review-05b95321ba"
-    fig, ax = plt.subplots(figsize=(11.5, 4))
-    fig.subplots_adjust(left=0.16, right=0.965, top=0.77, bottom=0.29)
+    fig, ax = plt.subplots(figsize=(11.5, 4.7))
+    fig.subplots_adjust(left=0.16, right=0.965, top=0.78, bottom=0.24)
     fig.text(0.03, 0.925, title, fontsize=18, weight="bold")
     fig.text(0.03, 0.85, "The same 313 assertion groups rated limited in the initial audit", fontsize=11)
     for y, column in enumerate(columns):
@@ -146,7 +160,7 @@ if __name__ == "__main__":
     rows = make_ledger()
     make_plot(
         rows,
-        ["747fb8c98f usefulness", "2f24dc2da7 usefulness", "05b95321ba disposition"],
+        ["747fb8c98f usefulness", "2f24dc2da7 usefulness", "05b95321ba disposition", "2f80273e17 disposition"],
         {
             "Useful": ("#08786f", "white"),
             "Limited": ("#e9bd68", "#252525"),
@@ -156,11 +170,11 @@ if __name__ == "__main__":
         },
         "Usefulness of model-specific Wi-Fi assertions",
         "comparison",
-        "The latest row carries forward 267 historical ratings. The 14 optional ns-3 comparisons were skipped.",
+        "The latest row reassesses four groups. The 14 optional ns-3 comparisons were skipped.",
     )
     make_plot(
         rows,
-        [f"{revision} model correctness" for revision in ["747fb8c98f", "2f24dc2da7", "05b95321ba"]],
+        [f"{revision} model correctness" for revision in ["747fb8c98f", "2f24dc2da7", "05b95321ba", "2f80273e17"]],
         {
             "Correct": ("#08786f", "white"),
             "Incorrect": ("#b55045", "white"),
@@ -169,5 +183,5 @@ if __name__ == "__main__":
         },
         "Correctness of model-specific Wi-Fi assertions",
         "correctness-comparison",
-        "At the latest revision, 14 of the 18 unresolved groups are skipped ns-3 comparisons.",
+        "One cache-retention assertion and the 14 skipped ns-3 comparisons remain unresolved.",
     )
