@@ -155,6 +155,10 @@ and no socket receipt. A final shore route and gateway adapter remain open.
 
 **Review artifact and scope:** No new protocol; documentation and validation.
 
+**Executed evidence:** Three matched wired and TER workload pairs and the
+unbound-shore control reproduced their freshness reports with full debug,
+full release and Power-disabled debug builds. [Benchmark and freshness evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#matched-workload-benchmarks).
+
 ## 5. Acceptance and closeout
 
 At least two actual surface bearer alternatives carry the same civilian observation format end to end. If optional C2 is accepted, a local selector makes reproducible decisions without omniscience; queue/in-flight/delivery accounting reconciles. C1 alone closes the independent composition core. Optional modalities are enabled only with verified dependency and explicit scope.

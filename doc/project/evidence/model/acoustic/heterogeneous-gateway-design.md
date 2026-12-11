@@ -245,3 +245,33 @@ The two surface paths also ran three synthetic workloads under the same 36 s hor
 | Offshore survey VDE-TER | 2 | 32 | 0.889 | 9.265847 | 412 | 2.62 | 156400 |
 
 These are six debug runs, with wall time and peak process RSS from GNU time. The event column is the final event number printed by Cmdenv. Mean delays come from the shore observation receipt vectors. Run artifacts are in `/tmp/inet-u16-benchmarks.ssXmso`. [Configurations](../../../../../showcases/maritimegateway/SurfaceObservatory.md).
+
+## Matched workload freshness
+
+The recorded configurations capture each generated identity and each final
+shore receipt. The analysis uses the same seed-zero workloads over [0, 36] s,
+a 10 s receipt target and a 36.001 s recording horizon. Mean age is computed
+over the portion of the analysis window covered by at least one shore
+observation. Timely and late counts are disjoint subsets of unique receipts.
+
+| Workload | Backhaul | Unique | Timely | Late | Missing | Age coverage | Mean age (s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Aquaculture | Wired UDP | 4 | 4 | 0 | 0 | 77.78% | 10.281 |
+| Aquaculture | VDE-TER | 4 | 2 | 2 | 0 | 64.37% | 13.981 |
+| Observatory | Wired UDP | 3 | 3 | 0 | 0 | 77.78% | 11.889 |
+| Observatory | VDE-TER | 3 | 2 | 1 | 0 | 64.37% | 15.001 |
+| Offshore survey | Wired UDP | 2 | 2 | 0 | 0 | 77.78% | 13.576 |
+| Offshore survey | VDE-TER | 2 | 1 | 1 | 0 | 64.37% | 16.407 |
+| Observatory, unbound shore port | VDE-TER | 0 | 0 | 0 | 3 | 0% | — |
+
+The unbound-port control recorded three successful TER completions, three
+base-station handoffs, and zero final shore receipts. Each of the seven debug
+freshness reports matched its release counterpart byte for byte. All seven
+also matched in a separate debug build with Power disabled. The reduced
+build requested the `MaritimeObservationGatewayExamples` and
+`MaritimeVdeGatewayShowcases` feature roots and their required dependencies.
+Both unrecorded observatory core configurations also completed in that
+build. A rerun of the separate legacy `VdeTer` release chart at seed zero
+matched the previously accepted 1050 × 480 reference pixel for pixel. The
+PNG metadata records a different pandas version.
+[Run and analysis commands](../../../../../showcases/maritimegateway/SurfaceObservatory.md).
