@@ -55,6 +55,7 @@ All showcases:
    mobility/index
    quic/index
    routing/index
+   underwater/index
    visualizer/canvas/index
    visualizer/osg/index
    vdes/index

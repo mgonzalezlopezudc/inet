@@ -27,4 +27,5 @@ signal power in W. Delivery coordinates and motion retain the AIS integer
 encodings. Tracker coordinates are degrees. Missing values are empty fields.
 A completed run has a trailing COMPLETE record.
 
-Sources: :source:`showcases/ais/vesseltracking`
+Download the simulation configuration.
+:download:`omnetpp.ini <../omnetpp.ini>`

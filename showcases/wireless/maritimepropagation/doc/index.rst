@@ -12,4 +12,5 @@ independently calculated link budgets. Antenna gain is isotropic. The
 diffraction model uses actual slant distance for free-space spreading and
 mean-radius surface distance for the P.526 diffraction contribution.
 
-Sources: :source:`showcases/wireless/maritimepropagation`
+Download the simulation configuration.
+:download:`omnetpp.ini <../omnetpp.ini>`

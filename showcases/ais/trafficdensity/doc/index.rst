@@ -140,4 +140,5 @@ the 1,800-second measurement window. The CSV retains pre-window deliveries
 for age calculations. These longer runs are intended for independent
 replications after checking the warm-up interval and runtime budget.
 
-Sources: :source:`showcases/ais/trafficdensity`
+Download the simulation configuration.
+:download:`omnetpp.ini <../omnetpp.ini>`
