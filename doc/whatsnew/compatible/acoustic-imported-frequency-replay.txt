@@ -1,0 +1,3 @@
+Replay imported acoustic gain across the transmitted band
+
+ImportedAcousticRadioMedium supports opt-in frequency-resolved attenuation. The bounded sampler uses ten cells within the validated nominal band. Center-frequency attenuation remains the default.

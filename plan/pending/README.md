@@ -63,12 +63,28 @@ Keep separate topic branches or worktrees (suggested names `inet-maritime-u1` th
 |---|---|---|
 | U1 | [Adaptive sensing](../../doc/project/evidence/model/janus/estimator-design.md) and its [protocol checks](../../tests/protocol/janus/adaptive-access.md) | [Cargo format and vectors](../../doc/project/evidence/model/janus/cargo-design.md), [sender scheduling semantics](../../doc/project/evidence/model/janus/scheduling-design.md), [2024 edition text](../../doc/project/evidence/model/janus/edition-comparison.md) and independently comparable estimator measurements |
 | U2 | [Analytical link budget and noise](../../doc/project/evidence/model/acoustic/results.md), [generic PER receiver](../../doc/project/evidence/model/acoustic/per-receiver.md) and [synthetic JANUS PER binding](../../tests/protocol/janus/per-reception.md) | Independently matched calibration data |
-| U3 | [Normalized channel dataset and loader](../../doc/project/evidence/model/acoustic/channel-dataset-v1.md), [fixed-endpoint runtime and sampling probe](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md), [external-format qualification](../../doc/project/evidence/model/acoustic/external-channel-formats.md) and [Watermark diagnostics](../../doc/project/evidence/model/acoustic/measured-channel-diagnostic.md) | Verify bounded sampling in the dimensional reception model. Measured replay needs absolute power and timing evidence. |
+| U3 | [Normalized channel dataset and loader](../../doc/project/evidence/model/acoustic/channel-dataset-v1.md), [fixed-endpoint and frequency-resolved replay](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md), [external-format qualification](../../doc/project/evidence/model/acoustic/external-channel-formats.md) and [Watermark diagnostics](../../doc/project/evidence/model/acoustic/measured-channel-diagnostic.md) | Measured replay needs absolute power and timing evidence. |
 | U4 | [CSMA](../../tests/protocol/acoustic/csma.md), [slotted ALOHA](../../tests/protocol/acoustic/slotted-access.md), [TDMA](../../tests/protocol/acoustic/tdma.md), [electrical energy](../../examples/acousticenergy/README.md) and [MAC load comparison](../../showcases/acousticnetwork/README.md) | The planned static access and energy fixtures passed the scoped [integration checks](../../doc/project/evidence/model/acoustic/integration-verification.md). |
 | U5 | [Depth-aware track preparation, playback and environment](../../doc/project/evidence/model/acoustic/environment-results.md) | Independent physical vertical-datum evidence for real-data claims |
 | U6 | [Charted UDP gateway](../../doc/project/evidence/model/acoustic/gateway-results.md), [VDE-TER forwarding](../../tests/protocol/maritime/vde-ter-gateway.md), [baseline JANUS forwarding](../../tests/protocol/maritime/janus-gateway.md) and [synthetic imported-channel comparison](../../showcases/maritimegatewayimport/README.md) | Matching calibration evidence for the optional PER comparison |
 
 The [integration verification](../../doc/project/evidence/model/acoustic/integration-verification.md) records the scoped build, test and baseline results. Each package still applies its release gates below.
+
+The dated ANEP-87 listing points to the 2024 version. Its full text and
+the class-16/application-0 cargo vectors still need to be sourced.
+The Askö field logs are for a published class-66 consensus application.
+They report delivery and measurements from decoded packets, which do
+not establish matched SNIR and outcomes for every eligible baseline
+attempt. The public acoustic channel library normalizes its responses
+to unit average squared norm. A measured replay therefore still needs
+independent absolute power and timing evidence. The Portuguese SEAMAP
+2030 release is a candidate for checking the GEBCO crop. The source
+survey and local datum relationship for that window remain unresolved.
+[ANEP-87 listing](https://www.intertekinform.com/en-gb/standards/nato-anep-87-ed-a-ver-2-2024-737592_saig_nato_nato_3378714/) ·
+[Askö data](https://data.mendeley.com/datasets/8sbvv443wk/1) ·
+[Askö experiment report](https://www.research.unipd.it/retrieve/e2ba11af-c6a9-44df-bb07-5617f5f3171c/1-s2.0-S1389128624001774-main.pdf) ·
+[Channel library processing](https://arxiv.org/html/2609.03207v1#S3) ·
+[SEAMAP 2030 data](https://dados.gov.pt/pt/datasets/seamap-2030-mapeamento-do-mar-portugues)
 
 The approval record above defines the authorized implementation scope. **Ready** means a concrete proposed behavior can be submitted for approval; **investigation** means a probe and a design/evidence revision may be approved; **blocked** means production work awaits the stated decision. A blocked optional release never blocks an independent core release. See the package entries for executed evidence.
 

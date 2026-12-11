@@ -15,7 +15,8 @@ module ImportedAcousticRadioMedium extends AcousticRadioMedium
         propagation.channelDataModule = "^.channelData";
         pathLoss.typename = "ImportedAcousticPathLoss";
         pathLoss.channelDataModule = "^.channelData";
-        analogModel.attenuateWithCenterFrequency = true;
+        analogModel.typename = default("ImportedAcousticMediumAnalogModel");
+        analogModel.attenuateWithCenterFrequency = default(true);
         rangeFilter = "";
         neighborCache.typename = "";
         obstacleLoss.typename = "";

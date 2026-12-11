@@ -36,6 +36,15 @@ std::ostream& DimensionalMediumAnalogModel::printToStream(std::ostream& stream, 
     return stream;
 }
 
+Ptr<const IFunction<double, Domain<simsec, Hz>>> DimensionalMediumAnalogModel::approximateAttenuation(
+        Hz centerFrequency, Hz bandwidth, const Ptr<const IFunction<double, Domain<simsec, Hz>>>& attenuation) const
+{
+    Hz lower = centerFrequency - bandwidth / 2;
+    Hz upper = centerFrequency + bandwidth / 2;
+    Hz step = bandwidth / 10;
+    return makeShared<ApproximatedFunction<double, Domain<simsec, Hz>, 1, Hz>>(lower, upper, step, &AverageInterpolator<Hz, double>::singleton, attenuation);
+}
+
 const Ptr<const IFunction<WpHz, Domain<simsec, Hz>>> DimensionalMediumAnalogModel::computeReceptionPower(const IRadio *receiverRadio, const ITransmission *transmission, const IArrival *arrival) const
 {
     const IRadioMedium *radioMedium = receiverRadio->getMedium();
@@ -58,10 +67,7 @@ const Ptr<const IFunction<WpHz, Domain<simsec, Hz>>> DimensionalMediumAnalogMode
         receptionPower = propagatedTransmissionPowerFunction->multiply(constantAttenuationFunction);
     }
     else {
-        Hz lower = analogModel->getCenterFrequency() - analogModel->getBandwidth() / 2;
-        Hz upper = analogModel->getCenterFrequency() + analogModel->getBandwidth() / 2;
-        Hz step = analogModel->getBandwidth() / 10; // TODO: parameter for 10
-        const auto& approximatedAttenuationFunction = makeShared<ApproximatedFunction<double, Domain<simsec, Hz>, 1, Hz>>(lower, upper, step, &AverageInterpolator<Hz, double>::singleton, attenuationFunction);
+        const auto& approximatedAttenuationFunction = approximateAttenuation(analogModel->getCenterFrequency(), analogModel->getBandwidth(), attenuationFunction);
         receptionPower = propagatedTransmissionPowerFunction->multiply(approximatedAttenuationFunction);
     }
     EV_TRACE << "Reception power begin " << endl;

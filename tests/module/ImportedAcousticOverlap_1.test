@@ -67,12 +67,14 @@ class ImportedOverlapProbe : public cSimpleModule, public cListener
     std::vector<std::string> arrivalOrder;
     std::vector<simtime_t> arrivalStarts;
     int scenario = 0;
+    bool frequencyResolved = false;
     int wantedPackets = 0;
     int otherPackets = 0;
 
     virtual void initialize() override
     {
         scenario = par("scenario");
+        frequencyResolved = par("frequencyResolved");
         auto network = getParentModule();
         receiver = check_and_cast<const IRadio *>(network->getSubmodule("radio", 0));
         auto mediumModule = network->getSubmodule("radioMedium");
@@ -107,7 +109,7 @@ class ImportedOverlapProbe : public cSimpleModule, public cListener
                 ASSERT(arrivalStarts.at(0) == SimTime::parse("1.2"));
                 ASSERT(arrivalStarts.at(1) == SimTime::parse("1.4"));
             }
-            EV_INFO << "Imported overlap scenario " << scenario << " verified\n";
+            EV_INFO << (frequencyResolved ? "Spectral overlap scenario " : "Imported overlap scenario ") << scenario << " verified\n";
         }
         else {
             auto packet = check_and_cast<Packet *>(message);
@@ -131,9 +133,10 @@ class ImportedOverlapProbe : public cSimpleModule, public cListener
         ASSERT(reception->getEndTime() - reception->getStartTime() == SimTime::parse("0.3"));
         arrivalOrder.emplace_back(transmission->getPacket()->getName());
         arrivalStarts.push_back(reception->getStartTime());
-        double expectedSnir = scenario == 2 ? 180.0 / 181 : arrivalOrder.back() == "primary" ? 180 : 0;
+        double expectedSnir = scenario == 2 ? 180.0 / 181 : arrivalOrder.back() == "primary" ? (frequencyResolved ? 162 : 180) : 0;
         double actualSnir = medium->getSNIR(receiver, transmission)->getMin();
-        ASSERT(std::abs(actualSnir - expectedSnir) < 1e-8);
+        if (!(std::abs(actualSnir - expectedSnir) < 1e-8))
+            throw cRuntimeError("Minimum SNIR was %g, expected %g", actualSnir, expectedSnir);
         ASSERT(medium->getCommunicationCache()->getNumTransmissions() == (scenario == 0 ? 1 : 2));
     }
 
@@ -159,6 +162,7 @@ simple ImportedOverlapProbe
     parameters:
         @class(::ImportedOverlapProbe);
         int scenario;
+        bool frequencyResolved;
     gates:
         output firstOut;
         output secondOut;
@@ -186,6 +190,8 @@ network = ImportedOverlapFixture
 simtime-resolution = ns
 sim-time-limit = 2.1s
 *.probe.scenario = ${case=0..2}
+*.radioMedium.analogModel.attenuateWithCenterFrequency = ${useCenter=true,false}
+*.probe.frequencyResolved = !${useCenter}
 *.radioMedium.datasetDirectory = ${useReordered=false,false,true ! case} ? "reordered" : "../../../../examples/acousticchannels/data/synthetic-direct-path"
 *.radioMedium.endpointBindings = "sensor-a=^.^.radio[0] buoy-b=^.^.radio[1] listener-c=^.^.radio[2]"
 *.position[0].initialZ = -150m
@@ -211,10 +217,16 @@ sim-time-limit = 2.1s
 *.radioMedium.backgroundNoise.power = -90dBm
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 0.3s
 
-%extraargs: -r 0..2
+%extraargs: -r 0..5
 %contains: stdout
 Imported overlap scenario 0 verified
 %contains: stdout
 Imported overlap scenario 1 verified
 %contains: stdout
 Imported overlap scenario 2 verified
+%contains: stdout
+Spectral overlap scenario 0 verified
+%contains: stdout
+Spectral overlap scenario 1 verified
+%contains: stdout
+Spectral overlap scenario 2 verified

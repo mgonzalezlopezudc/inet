@@ -78,11 +78,13 @@ network types were absent. Enabling only the analytical example feature
 and its dependencies reversed those results. Logs are retained under
 `/opt/workspace-opt/inet-u3-importer-only.LJcRfe/example-matrix`.
 
-The frequency-resolved variant remains gated. A native debug probe of
+## Frequency-resolved replay
+
+Before the scoped repair, a native debug probe of
 the production approximation class and strict imported gain function
 accepted a point query at exactly 13600 Hz. The ten-interval partition of
 the valid nominal band [9441, 13600] Hz attempted a sample at 14015.9 Hz
-and triggered the imported range check. The replay composition pins
+and triggered the imported range check. The original replay composition used
 center-frequency attenuation. [External formats](external-channel-formats.md)
 have independent release gates. The synthetic runtime exercises
 effective-path delay, loss and receive-side occupancy.
@@ -96,6 +98,45 @@ requested 14015.9 Hz. A separate ten-cell calculation using integer cell
 indices and an explicit upper endpoint never sampled outside the dataset.
 It integrated to 831.899976 Hz, matching the analytical integral within
 `1e-10` Hz. The probe is in `sampler/ImportedSamplerFollowup.test` in the
-closeout run directory. This qualifies the bounded grid for this fixture.
-An implementation still needs to verify partition boundaries and fixed
-queries in the production two-dimensional reception model.
+closeout run directory.
+
+`ImportedAcousticRadioMedium` now defaults to the imported analog model.
+When `analogModel.attenuateWithCenterFrequency` is false, that model
+evaluates the two nominal edges and nine interior points. It uses the
+average of each adjacent pair for the corresponding half-open cell. At the
+upper edge it uses the exact sampled gain. On the tails of the attenuation
+function it uses the cached edge gains so multiplication by the zero-power
+spectrum can partition normally. The nominal signal band remains subject
+to the strict dataset range check at arrival creation. Existing dimensional
+media continue to use their existing sampler.
+
+The production [module fixture](../../../../../tests/module/ImportedAcousticSpectrum_1.test)
+sent a 204-bit GenericRadio packet on each tested band. Before the repair,
+the off-grid transmission requested 14015.9 Hz during real receive-power
+partitioning. The repaired receiver matched the independent linear-profile
+power and mean SNIR, including an exact upper-edge and fixed cell-boundary
+query. Both revisions rejected [9440, 13601] Hz at departure. The
+[overlap fixture](../../../../../tests/module/ImportedAcousticOverlap_1.test)
+passed in both center-frequency and frequency-resolved modes, covering
+arrival reordering, zero-gain interference, nonzero overlap, and purge.
+
+| Fixture | Independent gain integral (Hz) | Bounded sampler (Hz) |
+| --- | ---: | ---: |
+| Linear, 9440–13600 Hz | 832 | 832 |
+| Linear, 9441–13600 Hz | 831.899976 | 831.899976 |
+| 200 Hz triangular peak on a 0.1 base, 9440–13600 Hz | 456 | 582.4 |
+
+The last row integrates the triangle's excess gain as `200 × 0.4 / 2`.
+On the ten-cell grid it contributes `416 × 0.4`, giving about 27.7% relative
+error in received power and mean SNIR for that case. The error depends on
+the placement and width of spectral features. The cell spacing is the
+transmitted bandwidth divided by ten. The opt-in mode is suitable for the
+verified smooth spectra. Treat narrow features relative to that spacing as
+unresolved by this approximation.
+
+Both builds and eight focused module files passed per mode, including
+the existing direct-path frequency-loss and center-frequency controls.
+Three JANUS protocol files also passed per mode. In both builds the sink
+count was one for `ImportedDirectPath`, three for `TimeIndexedChannel`,
+and one for `FrequencyResolvedChannel`. The closeout directory is
+`/opt/workspace-opt/inet-maritime-spectrum.V3V4k1/`.

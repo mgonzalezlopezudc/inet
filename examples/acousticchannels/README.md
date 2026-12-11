@@ -26,6 +26,13 @@ observation. Choose `TimeIndexedChannel` for three departures at 1, 6 and
 reports two 100 ms propagation delays followed by 120 ms, and the gain at
 11520 Hz changes from `9e-5` to `4.5e-5`.
 
+Choose `FrequencyResolvedChannel` to replay the first observation over
+9441–13600 Hz. Set `*.radioMedium.analogModel.attenuateWithCenterFrequency`
+to `false` to use ten equal-width cells and the average gain at each
+cell's ends. Center-frequency attenuation is the default. Narrow spectral
+features can be overestimated or missed between samples. See the
+[production checks and approximation error](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md#frequency-resolved-replay).
+
 The medium reads the dataset once. Its binding string associates each
 endpoint ID with exactly one stationary radio, including the third
 receiver-equipped endpoint that stays off in this example. Set
