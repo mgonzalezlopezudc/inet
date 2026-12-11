@@ -1,0 +1,3 @@
+Opt-in JANUS packet error probability tables
+
+JanusPerNode can use a synthetic baseline packet error probability table with AcousticPerMedium. It retains the existing abstract JANUS framing, band and timing and evaluates one whole-frame outcome per eligible reception. JanusNode continues to use its threshold receiver.

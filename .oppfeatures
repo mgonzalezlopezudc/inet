@@ -106,6 +106,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "JanusPer"
+        name = "Synthetic JANUS packet error rate"
+        description = "Opt-in baseline JANUS radio binding for table-driven whole-frame reception."
+        initiallyEnabled = "true"
+        requires = "Janus AcousticPer"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.janusper inet.node.janusper"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "JanusTests"
         name = "JANUS tests"
         description = "Baseline JANUS format and communication tests."

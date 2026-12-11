@@ -1,0 +1,399 @@
+%description:
+Exercise the production JANUS MAC and baseline radio on the opt-in paired
+acoustic PER medium. Check the transmitted frame, receiver metadata, sampling
+boundary, and consequences of delivery or loss for JANUS reservations.
+
+%extraargs: -r 0..6 --check-signals=true
+
+%file: primary.profile
+schema=acoustic-per-v2
+profileId=synthetic-janus-primary
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=min
+centerFrequencyHz=11520
+bandwidthHz=4160
+payloadBits=64
+frameBits=64
+preambleDurationSeconds=0.2
+headerDurationSeconds=0
+dataDurationSeconds=0.9
+modulation=abstract-baseline
+encoding=abstract-baseline
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: other.profile
+schema=acoustic-per-v2
+profileId=synthetic-janus-other
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=min
+centerFrequencyHz=11520
+bandwidthHz=4160
+payloadBits=64
+frameBits=64
+preambleDurationSeconds=0.2
+headerDurationSeconds=0
+dataDurationSeconds=0.9
+modulation=abstract-baseline
+encoding=abstract-baseline
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: zero.csv
+snir_db,per
+-100,0
+100,0
+
+%file: one.csv
+snir_db,per
+-100,1
+100,1
+
+%file: half.csv
+snir_db,per
+-100,0.5
+100,0.5
+
+%file: contrast.csv
+snir_db,per
+-100,1
+5,1
+10,0
+100,0
+
+%file: fixture.cc
+#include <cmath>
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/Simsignals_m.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/linklayer/janus/JanusEmergencyReq_m.h"
+#include "inet/linklayer/janus/JanusHeaderSerializer.h"
+#include "inet/physicallayer/wireless/acousticper/AcousticPerTransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/queueing/contract/IPassivePacketSink.h"
+
+using namespace inet;
+using namespace inet::janus;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class JanusPerProtocolProbe : public cSimpleModule, public cListener
+{
+    enum TestCase { ZERO, ONE, HALF, PROFILE_MISMATCH, ABORTED, CLEAR, LATE_INTERFERENCE };
+    cModule *sourceNode = nullptr;
+    cModule *destinationNode = nullptr;
+    cModule *destinationRadioModule = nullptr;
+    IRadio *destinationRadio = nullptr;
+    IRadioMedium *medium = nullptr;
+    cRNG *perRng = nullptr;
+    uint64_t initialDraws = 0;
+    cMessage *enqueue = nullptr;
+    cMessage *stimulus = nullptr;
+    cMessage *inside = nullptr;
+    cMessage *sameTime = nullptr;
+    cMessage *queueReply = nullptr;
+    const ITransmission *wanted = nullptr;
+    int testCase = 0;
+    int invalidSender = 0;
+    int attempts = 0;
+    int arrivals = 0;
+    int received = 0;
+    int deliveries = 0;
+    int drops = 0;
+    int replies = 0;
+    bool bitError = false;
+
+    void initialize() override
+    {
+        testCase = par("testCase").intValue();
+        invalidSender = par("invalidSender").intValue();
+        auto network = getParentModule();
+        sourceNode = network->getSubmodule("source");
+        destinationNode = network->getSubmodule("destination");
+        destinationRadioModule = destinationNode->getSubmodule("radio");
+        destinationRadio = check_and_cast<IRadio *>(destinationRadioModule);
+        auto mediumModule = network->getSubmodule("radioMedium");
+        medium = check_and_cast<IRadioMedium *>(mediumModule);
+        mediumModule->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        sourceNode->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+        destinationRadioModule->subscribe(transmissionStartedSignal, this);
+        destinationRadioModule->subscribe(receptionStartedSignal, this);
+        destinationRadioModule->subscribe(receptionEndedSignal, this);
+        destinationNode->getSubmodule("mac")->subscribe(packetDroppedSignal, this);
+        destinationNode->getSubmodule("app")->subscribe("baselineReceived", this);
+        perRng = destinationRadioModule->getSubmodule("receiver")->getRNG(0);
+        initialDraws = perRng->getNumbersDrawn();
+
+        enqueue = new cMessage("queue baseline");
+        stimulus = new cMessage("interfere or switch to transmit");
+        inside = new cMessage("query during arrival");
+        sameTime = new cMessage("query before same-time reception callback");
+        queueReply = new cMessage("queue reservation witness");
+        scheduleAt(SIMTIME_ZERO, enqueue);
+        scheduleAt(SimTime(2.5), inside);
+        scheduleAt(SimTime(3.4), sameTime);
+        if (testCase == ABORTED || testCase == LATE_INTERFERENCE)
+            scheduleAt(SimTime(2.6), stimulus);
+        if (testCase == ZERO || testCase == ONE)
+            scheduleAt(SimTime(3.5), queueReply);
+    }
+
+    Packet *makeBaseline(bool reserve) const
+    {
+        if (invalidSender == 1) {
+            auto packet = new Packet("JANUS PER fixture wrong length", makeShared<BitCountChunk>(b(63)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
+            return packet;
+        }
+        auto header = makeShared<JanusHeader>();
+        header->setClassUserId(1);
+        header->setScheduleFlag(reserve);
+        header->setApplicationData(reserve ? (84ULL << 26) : 1);
+        header->setCrc(computeJanusCrc(*header));
+        auto packet = new Packet("JANUS PER fixture baseline", header);
+        packet->addTag<PacketProtocolTag>()->setProtocol(invalidSender == 2 ? &Protocol::unknown : &janusProtocol);
+        return packet;
+    }
+
+    void pushBaseline(cModule *node, bool reserve, bool emergency = false)
+    {
+        auto queue = node->getSubmodule("queue");
+        auto packet = makeBaseline(reserve);
+        if (emergency)
+            packet->addTag<JanusEmergencyReq>();
+        check_and_cast<queueing::IPassivePacketSink *>(queue)->pushPacket(packet, queue->gate("in"));
+    }
+
+    void expectUnavailable()
+    {
+        ASSERT(wanted != nullptr);
+        bool rejected = false;
+        try {
+            medium->isReceptionSuccessful(destinationRadio, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+        }
+        catch (const cRuntimeError&) {
+            rejected = true;
+        }
+        ASSERT(rejected);
+        ASSERT(perRng->getNumbersDrawn() == initialDraws);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == enqueue)
+            pushBaseline(sourceNode, true);
+        else if (message == queueReply)
+            pushBaseline(destinationNode, false);
+        else if (message == stimulus) {
+            if (testCase == ABORTED)
+                pushBaseline(destinationNode, false, true);
+            else
+                send(makeBaseline(false), "interfererOut");
+        }
+        else
+            expectUnavailable();
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto transmission = check_and_cast<const AcousticPerTransmission *>(value);
+            ASSERT(transmission->getPacket()->getDataLength() == b(64));
+            ASSERT(transmission->getPayloadLength() == b(64));
+            ASSERT(transmission->getProfileId() == "synthetic-janus-primary");
+            ASSERT(transmission->getPreambleDuration() == SimTime(0.2));
+            ASSERT(transmission->getHeaderDuration() == SIMTIME_ZERO);
+            ASSERT(transmission->getDataDuration() == SimTime(0.9));
+            ASSERT(transmission->getDuration() == SimTime(1.1));
+            if (source == destinationRadioModule) {
+                ASSERT(simTime() == SimTime(testCase == ABORTED ? 2.6 : 5.7));
+                replies++;
+            }
+            else {
+                ASSERT(wanted == nullptr && simTime() == SimTime(2.2));
+                wanted = transmission;
+            }
+        }
+        else if (signal == receptionStartedSignal || signal == receptionEndedSignal ||
+                 signal == IRadioMedium::signalArrivalEndedSignal) {
+            auto reception = check_and_cast<const IReception *>(value);
+            if (reception->getTransmission() != wanted || reception->getReceiverRadio() != destinationRadio)
+                return;
+            if (signal == receptionStartedSignal)
+                attempts++;
+            else if (signal == receptionEndedSignal) {
+                auto packet = check_and_cast<const Packet *>(details);
+                received++;
+                bitError = packet->hasBitError();
+                verifyPacket(*packet);
+            }
+            else {
+                arrivals++;
+                if (testCase == ABORTED || testCase == PROFILE_MISMATCH)
+                    expectUnavailable();
+                else {
+                    for (int i = 0; i < 2; i++)
+                        ASSERT(medium->isReceptionSuccessful(destinationRadio, wanted, IRadioSignal::SIGNAL_PART_WHOLE) == !bitError);
+                }
+            }
+        }
+        else if (signal == packetDroppedSignal) {
+            drops++;
+            ASSERT(check_and_cast<const Packet *>(value)->hasBitError());
+            ASSERT(check_and_cast<const PacketDropDetails *>(details)->getReason() == INCORRECTLY_RECEIVED);
+        }
+        else {
+            ASSERT(signal == registerSignal("baselineReceived"));
+            deliveries++;
+            verifyPacket(*check_and_cast<const Packet *>(value));
+        }
+    }
+
+    void verifyPacket(const Packet& packet) const
+    {
+        ASSERT(packet.getDataLength() == b(64));
+        ASSERT(packet.getTag<PacketProtocolTag>()->getProtocol() == &janusProtocol);
+        auto header = decodeJanusHeader(packet);
+        ASSERT(header && header->getVersion() == 3 && header->getScheduleFlag());
+        ASSERT(header->getCrc() == computeJanusCrc(*header));
+        auto timing = packet.getTag<SignalTimeInd>();
+        ASSERT(timing->getStartTime() == SimTime(2.3) && timing->getEndTime() == SimTime(3.4));
+        auto error = packet.getTag<ErrorRateInd>();
+        double expectedPer = testCase == HALF ? 0.5 : (testCase == ONE || testCase == LATE_INTERFERENCE ? 1 : 0);
+        ASSERT(error->getPacketErrorRate() == expectedPer);
+        ASSERT(std::isnan(error->getBitErrorRate()) && std::isnan(error->getSymbolErrorRate()));
+        auto snir = packet.getTag<SnirInd>();
+        if (testCase == CLEAR)
+            ASSERT(snir->getMinimumSnir() > 10);
+        if (testCase == LATE_INTERFERENCE)
+            ASSERT(snir->getMinimumSnir() < std::pow(10.0, 0.5));
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(wanted != nullptr && arrivals == 1);
+        ASSERT(attempts == (testCase == PROFILE_MISMATCH ? 0 : 1));
+        ASSERT(received == (testCase == PROFILE_MISMATCH || testCase == ABORTED ? 0 : 1));
+        ASSERT(perRng->getNumbersDrawn() - initialDraws == (testCase == HALF ? 1 : 0));
+        ASSERT(bitError == (testCase == ONE || testCase == LATE_INTERFERENCE));
+        ASSERT(drops == (bitError ? 1 : 0) && deliveries == received - drops);
+        ASSERT(replies == (testCase == ONE || testCase == ABORTED ? 1 : 0));
+        EV << "JANUS PER case " << testCase << " verified: error " << bitError << ", delivery " << deliveries
+           << ", draws " << perRng->getNumbersDrawn() - initialDraws << ", reply " << replies << "\n";
+    }
+
+  public:
+    ~JanusPerProtocolProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(enqueue);
+        cancelAndDelete(stimulus);
+        cancelAndDelete(inside);
+        cancelAndDelete(sameTime);
+        cancelAndDelete(queueReply);
+    }
+};
+
+Define_Module(JanusPerProtocolProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.node.janusper.JanusPerNode;
+import inet.physicallayer.wireless.acousticper.AcousticPerMedium;
+import inet.physicallayer.wireless.janusper.JanusPerRadio;
+
+simple JanusPerProtocolProbe
+{
+    parameters:
+        int testCase;
+        int invalidSender = default(0);
+        @class(::JanusPerProtocolProbe);
+    gates:
+        output interfererOut;
+}
+
+network JanusPerFixture
+{
+    submodules:
+        radioMedium: AcousticPerMedium;
+        source: JanusPerNode;
+        destination: JanusPerNode;
+        interfererPosition: StationaryMobility;
+        interferer: JanusPerRadio {
+            antenna.mobilityModule = "^.^.interfererPosition";
+        }
+        probe: JanusPerProtocolProbe;
+    connections allowunconnected:
+        probe.interfererOut --> interferer.upperLayerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = JanusPerFixture
+simtime-resolution = ns
+sim-time-limit = 7s
+cmdenv-express-mode = false
+seed-set = 42
+num-rngs = 2
+*.destination.radio.receiver.rng-0 = 1
+*.probe.testCase = ${case=0..6}
+*.destination.radio.profileId = ${profile="synthetic-janus-primary","synthetic-janus-primary","synthetic-janus-primary","synthetic-janus-other","synthetic-janus-primary","synthetic-janus-primary","synthetic-janus-primary" ! case}
+*.destination.radio.metadataFile = ${meta="primary.profile","primary.profile","primary.profile","other.profile","primary.profile","primary.profile","primary.profile" ! case}
+*.destination.radio.tableFile = ${table="zero.csv","one.csv","half.csv","half.csv","half.csv","contrast.csv","contrast.csv" ! case}
+**.profileId = "synthetic-janus-primary"
+**.metadataFile = "primary.profile"
+**.tableFile = "zero.csv"
+**.snirStatistic = "min"
+**.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+**.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+**.transmitter.analogModel.power = 1uW
+**.receiver.analogModel.defaultSensitivity = -90dBm
+*.interferer.initialRadioMode = "transmitter"
+*.destination.mobility.initialX = 150m
+*.interfererPosition.initialX = 155m
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.app.startTime = 20s
+
+[Config InvalidLength]
+*.probe.invalidSender = 1
+
+[Config InvalidProtocol]
+*.probe.invalidSender = 2
+
+%contains: stdout
+JANUS PER case 0 verified: error 0, delivery 1, draws 0, reply 0
+%contains: stdout
+JANUS PER case 1 verified: error 1, delivery 0, draws 0, reply 1
+%contains: stdout
+JANUS PER case 2 verified: error 0, delivery 1, draws 1, reply 0
+%contains: stdout
+JANUS PER case 3 verified: error 0, delivery 0, draws 0, reply 0
+%contains: stdout
+JANUS PER case 4 verified: error 0, delivery 0, draws 0, reply 1
+%contains: stdout
+JANUS PER case 5 verified: error 0, delivery 1, draws 0, reply 0
+%contains: stdout
+JANUS PER case 6 verified: error 1, delivery 0, draws 0, reply 0

@@ -32,11 +32,17 @@ const ITransmission *JanusTransmitter::createTransmission(const IRadio *radio, c
     const auto mobility = radio->getAntenna()->getMobility();
     const auto position = mobility->getCurrentPosition();
     const auto orientation = mobility->getCurrentAngularPosition();
-    auto analog = getAnalogModel()->createAnalogModel(preambleDuration, SIMTIME_ZERO, dataDuration,
-        Hz(NaN), Hz(NaN), W(NaN));
+    std::unique_ptr<const ITransmissionAnalogModel> analog(getAnalogModel()->createAnalogModel(
+        preambleDuration, SIMTIME_ZERO, dataDuration, Hz(NaN), Hz(NaN), W(NaN)));
+    return createBaselineTransmission(radio, packet, startTime, position, orientation, std::move(analog));
+}
+
+const ITransmission *JanusTransmitter::createBaselineTransmission(const IRadio *radio, const Packet *packet, simtime_t startTime,
+        const Coord& position, const Quaternion& orientation, std::unique_ptr<const ITransmissionAnalogModel> analog) const
+{
     return new GenericTransmission(radio, packet, startTime, startTime + preambleDuration + dataDuration,
         preambleDuration, SIMTIME_ZERO, dataDuration, position, position, orientation, orientation,
-        nullptr, nullptr, nullptr, nullptr, analog);
+        nullptr, nullptr, nullptr, nullptr, analog.release());
 }
 
 } // namespace inet::physicallayer
