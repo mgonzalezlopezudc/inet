@@ -23,6 +23,7 @@ Define_Module(JanusMac);
 simsignal_t JanusMac::channelPowerSignal = registerSignal("channelPower");
 simsignal_t JanusMac::energyBusySignal = registerSignal("energyBusy");
 simsignal_t JanusMac::accessBusySignal = registerSignal("accessBusy");
+simsignal_t JanusMac::backgroundEstimateSignal = registerSignal("backgroundEstimate");
 
 JanusMac::~JanusMac()
 {
@@ -43,6 +44,13 @@ void JanusMac::initialize(int stage)
         if (!std::isfinite(backgroundPower) || backgroundPower <= 0)
             throw cRuntimeError("JANUS backgroundPower must be finite and positive");
         busyThreshold = backgroundPower * std::pow(10, 0.3);
+        const char *mode = par("backgroundEstimationMode");
+        if (strcmp(mode, "fixed") == 0)
+            adaptiveBackground = false;
+        else if (strcmp(mode, "adaptive") == 0)
+            adaptiveBackground = true;
+        else
+            throw cRuntimeError("Unknown JANUS backgroundEstimationMode '%s'", mode);
         windowDuration = janusChipDuration(bandwidth, observationChips);
         baselineDuration = janusChipDuration(bandwidth, baselineChips);
         if (windowDuration <= SIMTIME_ZERO || 11 * windowDuration != baselineDuration)
@@ -51,6 +59,8 @@ void JanusMac::initialize(int stage)
         // Give same-time receive completion and its gate delivery priority.
         observationTimer->setSchedulingPriority(1);
         module->subscribe(transmissionEndedSignal, this);
+        if (adaptiveBackground)
+            module->subscribe(IRadio::radioModeChangedSignal, this);
     }
 }
 
@@ -94,7 +104,10 @@ void JanusMac::acquirePacket()
     observedWindows = 0;
     contentionCount = 1;
     lastBusyEnd.reset();
-    scheduleAfter(windowDuration, observationTimer);
+    if (adaptiveBackground)
+        backgroundEstimator.reset();
+    if (!adaptiveBackground || radio->getRadioMode() == IRadio::RADIO_MODE_RECEIVER)
+        scheduleAfter(windowDuration, observationTimer);
 }
 
 void JanusMac::completeObservation()
@@ -103,16 +116,32 @@ void JanusMac::completeObservation()
     simtime_t end = simTime();
     simtime_t start = end - windowDuration;
     W power = measureJanusChannelPower(*radio, start, end);
-    bool energyBusy = power.get() > busyThreshold;
+    bool initialReady = false;
+    if (adaptiveBackground && phase == INITIAL_OBSERVATION) {
+        initialReady = backgroundEstimator.addInitialSample(power.get());
+        observedWindows++;
+        if (!initialReady) {
+            emit(channelPowerSignal, power.get());
+            scheduleAfter(windowDuration, observationTimer);
+            return;
+        }
+        emit(backgroundEstimateSignal, backgroundEstimator.getEstimate());
+    }
+    bool energyBusy = adaptiveBackground ? backgroundEstimator.isBusy(power.get()) : power.get() > busyThreshold;
     bool accessBusy = energyBusy || overlapsOccupancy(start, end);
     emit(channelPowerSignal, power.get());
     emit(energyBusySignal, energyBusy);
     emit(accessBusySignal, accessBusy);
+    if (adaptiveBackground && !initialReady) {
+        backgroundEstimator.update(power.get(), energyBusy);
+        emit(backgroundEstimateSignal, backgroundEstimator.getEstimate());
+    }
     if (accessBusy)
         lastBusyEnd = end;
     removeExpiredOccupancy();
 
-    if (phase == INITIAL_OBSERVATION && ++observedWindows == initialObservationChips / observationChips) {
+    if (phase == INITIAL_OBSERVATION &&
+        (adaptiveBackground ? initialReady : ++observedWindows == initialObservationChips / observationChips)) {
         if (accessBusy)
             phase = WAITING_FOR_IDLE;
         else if (canTransmit()) {
@@ -183,6 +212,21 @@ void JanusMac::receiveSignal(cComponent *, simsignal_t signal, cObject *, cObjec
         phase = IDLE;
         acquirePacket();
     }
+}
+
+void JanusMac::receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *)
+{
+    Enter_Method("receiveSignal");
+    if (signal != IRadio::radioModeChangedSignal || phase == IDLE || phase == TRANSMITTING)
+        return;
+    cancelEvent(observationTimer);
+    phase = INITIAL_OBSERVATION;
+    observedWindows = 0;
+    contentionCount = 1;
+    slotBusy = false;
+    backgroundEstimator.reset();
+    if (value == IRadio::RADIO_MODE_RECEIVER)
+        scheduleAfter(windowDuration, observationTimer);
 }
 
 void JanusMac::handleReceivedPacket(Packet *packet)

@@ -1,0 +1,270 @@
+%description:
+Exercise fixed and adaptive JANUS background acquisition, radio interruption,
+queued transmissions and a busy initial window through the production radio.
+
+%extraargs: -r 0..8
+
+%file: observer.cc
+#include <cmath>
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/linklayer/janus/JanusHeaderSerializer.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::janus;
+using namespace inet::units::values;
+
+class JanusAdaptiveObserver : public cSimpleModule, public cListener
+{
+    IRadio *radio = nullptr;
+    cMessage *interrupt = nullptr;
+    cMessage *resume = nullptr;
+    cMessage *interference = nullptr;
+    cMessage *secondInterference = nullptr;
+    cMessage *reservation = nullptr;
+    int scenario = 0;
+    int powers = 0;
+    std::vector<simtime_t> decisions;
+    std::vector<simtime_t> departures;
+    std::vector<double> estimates;
+    std::vector<bool> busy;
+    int reservationsReceived = 0;
+    simtime_t reservationTime;
+    bool reservedAfterResume = false;
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        auto node = getParentModule()->getSubmodule("local");
+        auto mac = node->getSubmodule("mac");
+        auto radioModule = node->getSubmodule("radio");
+        radio = check_and_cast<IRadio *>(radioModule);
+        mac->subscribe("channelPower", this);
+        mac->subscribe("backgroundEstimate", this);
+        mac->subscribe("energyBusy", this);
+        mac->subscribe("accessBusy", this);
+        node->getSubmodule("app")->subscribe("baselineReceived", this);
+        radioModule->subscribe(transmissionStartedSignal, this);
+        if (scenario == 1 || scenario == 4 || scenario == 8) {
+            interrupt = new cMessage("interrupt reception");
+            resume = new cMessage("resume reception");
+            scheduleAt(scenario == 1 ? SimTime(1) : SimTime(2.5), interrupt);
+            scheduleAt(scenario == 1 ? SimTime(1.5) : SimTime(2.6), resume);
+        }
+        if (scenario == 8) {
+            reservation = new cMessage("receive reservation");
+            scheduleAt(SIMTIME_ZERO, reservation);
+        }
+        if (scenario == 7) {
+            resume = new cMessage("resume reception");
+            scheduleAt(SimTime(0.5), resume);
+        }
+        if (scenario == 4 || scenario == 5) {
+            interference = new cMessage("interference");
+            scheduleAt(scenario == 4 ? SimTime(2.1) : SimTime(2), interference);
+        }
+        if (scenario == 4) {
+            secondInterference = new cMessage("second interference");
+            scheduleAt(SimTime(2.3), secondInterference);
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == interrupt)
+            radio->setRadioMode(IRadio::RADIO_MODE_OFF);
+        else if (message == resume)
+            radio->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+        else if (message == interference || message == secondInterference) {
+            auto packet = new Packet("in-band interference", makeShared<BitCountChunk>(b(4)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "interferenceOut");
+        }
+        else if (message == reservation) {
+            auto header = makeShared<JanusHeader>();
+            header->setClassUserId(1);
+            header->setScheduleFlag(true);
+            header->setApplicationData(84ULL << 26);
+            header->setCrc(computeJanusCrc(*header));
+            auto packet = new Packet("reservation", header);
+            packet->addTag<PacketProtocolTag>()->setProtocol(&janusProtocol);
+            send(packet, "announcementOut");
+        }
+        else
+            throw cRuntimeError("Unexpected adaptive observer message");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, double value, cObject *) override
+    {
+        if (signal == registerSignal("channelPower"))
+            powers++;
+        else if (signal == registerSignal("backgroundEstimate"))
+            estimates.push_back(value);
+        else
+            throw cRuntimeError("Unexpected power signal");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, bool value, cObject *) override
+    {
+        if (signal == registerSignal("accessBusy")) {
+            if (simTime() == SimTime(4.8) && value)
+                reservedAfterResume = true;
+            return;
+        }
+        ASSERT(signal == registerSignal("energyBusy"));
+        decisions.push_back(simTime());
+        busy.push_back(value);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *, cObject *) override
+    {
+        if (signal == transmissionStartedSignal)
+            departures.push_back(simTime());
+        else {
+            ASSERT(signal == registerSignal("baselineReceived"));
+            reservationsReceived++;
+            reservationTime = simTime();
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        if (scenario == 0) {
+            ASSERT(powers == 22 && decisions.size() == 1 && estimates.size() == 1);
+            ASSERT(decisions[0] == SimTime(2.2) && departures == decisions);
+            ASSERT(!busy[0] && std::abs(estimates[0] / 1e-12 - 1) < 1e-8);
+        }
+        else if (scenario == 1) {
+            ASSERT(powers == 31 && decisions.size() == 1 && estimates.size() == 1);
+            ASSERT(decisions[0] == SimTime(3.7) && departures == decisions);
+        }
+        else if (scenario == 2) {
+            ASSERT(powers == 44 && decisions.size() == 2 && estimates.size() == 2);
+            ASSERT(decisions[0] == SimTime(2.2) && decisions[1] == SimTime(5.5));
+            ASSERT(departures == decisions);
+        }
+        else if (scenario == 3) {
+            ASSERT(powers == 22 && decisions.size() == 22 && estimates.empty());
+            ASSERT(departures.size() == 1 && departures[0] == SimTime(2.2));
+        }
+        else if (scenario == 4) {
+            ASSERT(decisions.size() == 4 && estimates.size() == 4);
+            ASSERT(decisions[0] == SimTime(2.2) && busy[0]);
+            ASSERT(decisions[1] == SimTime(2.3) && !busy[1]);
+            ASSERT(decisions[2] == SimTime(2.4) && busy[2]);
+            ASSERT(decisions[3] == SimTime(4.8) && !busy[3]);
+            ASSERT(std::abs(estimates[0] / 1e-12 - 2) < 1e-8);
+            ASSERT(std::abs(estimates[1] / 1e-12 - 1.75) < 1e-8);
+            ASSERT(std::abs(estimates[2] / 1e-12 - 2.4140625) < 1e-8);
+            ASSERT(departures.size() == 1 && departures[0] == SimTime(4.8));
+        }
+        else if (scenario == 5) {
+            ASSERT(powers == 22 && decisions.size() == 1 && estimates.size() == 1);
+            ASSERT(decisions[0] == SimTime(2.2) && !busy[0]);
+            ASSERT(std::abs(estimates[0] / 1e-12 - 24.0 / 22) < 1e-8);
+            ASSERT(departures.size() == 1 && departures[0] == SimTime(2.2));
+        }
+        else if (scenario == 6) {
+            ASSERT(powers == 22 && decisions.size() == 1 && estimates.size() == 1);
+            ASSERT(estimates[0] == 0 && !busy[0]);
+            ASSERT(departures.size() == 1 && departures[0] == SimTime(2.2));
+        }
+        else if (scenario == 7) {
+            ASSERT(powers == 22 && decisions.size() == 1 && estimates.size() == 1);
+            ASSERT(decisions[0] == SimTime(2.7) && departures == decisions);
+        }
+        else {
+            ASSERT(reservationsReceived == 1 && reservationTime == SimTime(1.1));
+            ASSERT(reservedAfterResume);
+            ASSERT(departures.size() == 1 && departures[0] >= SimTime(12.2));
+            ASSERT(decisions.size() > 3);
+            ASSERT(decisions[0] == SimTime(2.2));
+            ASSERT(decisions[3] == SimTime(4.8) && !busy[3]);
+        }
+        EV << "JANUS adaptive access verified\n";
+    }
+
+  public:
+    ~JanusAdaptiveObserver() { unsubscribeAll(); cancelAndDelete(interrupt); cancelAndDelete(resume); cancelAndDelete(interference); cancelAndDelete(secondInterference); cancelAndDelete(reservation); }
+};
+
+Define_Module(JanusAdaptiveObserver);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.node.janus.JanusNode;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+import inet.physicallayer.wireless.janus.JanusRadio;
+
+simple JanusAdaptiveObserver
+{
+    parameters:
+        int scenario;
+        @class(::JanusAdaptiveObserver);
+    gates:
+        output interferenceOut;
+        output announcementOut;
+}
+
+network JanusAdaptiveFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        local: JanusNode;
+        sourcePosition: StationaryMobility;
+        interferer: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        announcer: JanusRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        observer: JanusAdaptiveObserver;
+    connections allowunconnected:
+        observer.interferenceOut --> interferer.upperLayerIn;
+        observer.announcementOut --> announcer.upperLayerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = JanusAdaptiveFixture
+simtime-resolution = ns
+*.observer.scenario = ${scenario=0..8}
+sim-time-limit = ${limit=3.5s,5s,6.6s,3.5s,6s,3.5s,3.5s,4s,14s ! scenario}
+*.local.mac.backgroundEstimationMode = ${mode="adaptive","adaptive","adaptive","fixed","adaptive","adaptive","adaptive","adaptive","adaptive" ! scenario}
+*.local.app.startTime = 0s
+*.local.app.sendInterval = ${interval=30s,30s,3s,30s,30s,30s,30s,30s,30s ! scenario}
+*.local.radio.initialRadioMode = ${radioMode="receiver","receiver","receiver","receiver","receiver","receiver","receiver","off","receiver" ! scenario}
+*.radioMedium.backgroundNoise.power = ${noise=-90dBm,-90dBm,-90dBm,-90dBm,-90dBm,-90dBm,-inf dBm,-90dBm,-90dBm ! scenario}
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.interferer.initialRadioMode = "transmitter"
+*.interferer.signalAnalogRepresentation = "dimensional"
+*.interferer.transmitter.bitrate = 1000bps
+*.interferer.transmitter.headerLength = 96b
+*.interferer.transmitter.preambleDuration = 0s
+*.interferer.transmitter.analogModel.centerFrequency = 11520Hz
+*.interferer.transmitter.analogModel.bandwidth = 4160Hz
+*.interferer.transmitter.analogModel.power = ${power=22pW,22pW,22pW,22pW,22pW,2pW,22pW,22pW,22pW ! scenario}
+*.interferer.receiver.analogModel.defaultCenterFrequency = 11520Hz
+*.interferer.receiver.analogModel.defaultBandwidth = 4160Hz
+*.interferer.receiver.analogModel.defaultSensitivity = -90dBm
+*.announcer.initialRadioMode = "transmitter"
+*.announcer.transmitter.analogModel.power = 0.1pW
+*.local.radio.transmitter.analogModel.power = 100pW
+*.local.radio.receiver.analogModel.defaultSensitivity = -110dBm
+*.local.radio.receiver.snirThreshold = -20dB
+
+%contains: stdout
+Run statistics: total 9, successful 9

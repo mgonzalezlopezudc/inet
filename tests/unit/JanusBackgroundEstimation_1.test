@@ -1,0 +1,65 @@
+%description:
+Check acquisition, threshold comparison, paired step responses and reset of
+the adaptive JANUS background estimate in linear in-band power.
+
+%includes:
+#include <cmath>
+#include <limits>
+#include "inet/linklayer/janus/JanusBackgroundEstimator.h"
+
+%activity:
+using namespace inet;
+using namespace inet::janus;
+
+JanusBackgroundEstimator estimator;
+for (int i = 0; i < 21; i++)
+    ASSERT(!estimator.addInitialSample(1));
+ASSERT(estimator.addInitialSample(1));
+ASSERT(estimator.getEstimate() == 1);
+double boundary = std::pow(10, 0.3);
+ASSERT(!estimator.isBusy(std::nextafter(boundary, 0)));
+ASSERT(!estimator.isBusy(boundary));
+ASSERT(estimator.isBusy(std::nextafter(boundary, INFINITY)));
+
+ASSERT(!estimator.isBusy(1.5));
+estimator.update(1.5, false);
+ASSERT(estimator.getEstimate() == 1.125);
+estimator.update(1.5, false);
+ASSERT(estimator.getEstimate() == 1.21875);
+
+estimator.reset();
+for (int i = 0; i < 22; i++)
+    estimator.addInitialSample(1);
+ASSERT(estimator.isBusy(3));
+estimator.update(3, true);
+ASSERT(estimator.getEstimate() == 1.0625);
+estimator.update(3, true);
+ASSERT(estimator.getEstimate() == 1.123046875);
+estimator.reset();
+ASSERT(!estimator.addInitialSample(0));
+ASSERT(estimator.getEstimate() == 0);
+for (int i = 1; i < 22; i++)
+    estimator.addInitialSample(0);
+ASSERT(!estimator.isBusy(0));
+ASSERT(estimator.isBusy(1));
+estimator.reset();
+for (int i = 0; i < 21; i++)
+    estimator.addInitialSample(1);
+ASSERT(estimator.addInitialSample(2));
+ASSERT(std::abs(estimator.getEstimate() - 23.0 / 22) < 1e-14);
+ASSERT(!estimator.isBusy(2));
+estimator.reset();
+for (int i = 0; i < 20; i++)
+    estimator.addInitialSample(1);
+ASSERT(!estimator.addInitialSample(3));
+ASSERT(estimator.addInitialSample(1));
+ASSERT(std::abs(estimator.getEstimate() - 24.0 / 22) < 1e-14);
+ASSERT(estimator.isBusy(3) && !estimator.isBusy(1));
+bool rejected = false;
+try { estimator.addInitialSample(std::numeric_limits<double>::quiet_NaN()); }
+catch (const cRuntimeError&) { rejected = true; }
+ASSERT(rejected);
+EV << "JANUS background estimator verified\n";
+
+%contains: stdout
+JANUS background estimator verified

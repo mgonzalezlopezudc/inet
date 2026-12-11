@@ -1,0 +1,3 @@
+Adaptive JANUS background estimation
+
+JanusMac can estimate in-band background power from consecutive observation windows with the opt-in adaptive mode. The existing fixed background mode remains the default.

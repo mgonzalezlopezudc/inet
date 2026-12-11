@@ -8,6 +8,7 @@
 
 #include "inet/common/SimpleModule.h"
 #include "inet/common/Simsignals_m.h"
+#include "inet/linklayer/janus/JanusBackgroundEstimator.h"
 #include "inet/linklayer/janus/JanusHeader_m.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/queueing/common/PassivePacketSourceRef.h"
@@ -37,15 +38,19 @@ class INET_API JanusMac : public SimpleModule, public queueing::IActivePacketSin
     simtime_t windowDuration;
     simtime_t baselineDuration;
     double busyThreshold = 0;
+    bool adaptiveBackground = false;
+    JanusBackgroundEstimator backgroundEstimator;
 
     static simsignal_t channelPowerSignal;
     static simsignal_t energyBusySignal;
     static simsignal_t accessBusySignal;
+    static simsignal_t backgroundEstimateSignal;
 
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int stage) override;
     virtual void handleMessage(cMessage *message) override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override;
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, intval_t value, cObject *details) override;
 
     void acquirePacket();
     void completeObservation();
