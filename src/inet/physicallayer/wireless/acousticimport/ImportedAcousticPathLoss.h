@@ -3,15 +3,26 @@
 #ifndef __INET_IMPORTEDACOUSTICPATHLOSS_H
 #define __INET_IMPORTEDACOUSTICPATHLOSS_H
 
+#include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
 #include "inet/physicallayer/wireless/common/base/packetlevel/PathLossBase.h"
 
 namespace inet {
 namespace physicallayer {
 
-class AcousticChannelData;
-
 class INET_API ImportedAcousticPathLoss : public PathLossBase
 {
+  public:
+    class INET_API ReceptionPathLoss : public IReceptionPathLoss
+    {
+        const AcousticChannelData::Snapshot snapshot;
+
+      public:
+        explicit ReceptionPathLoss(const AcousticChannelData::Snapshot& snapshot) : snapshot(snapshot) {}
+        const std::vector<AcousticChannelData::FrequencySample>& getSamples() const { return snapshot.samples; }
+        double computePathLoss(Hz frequency) const override { return snapshot.interpolateGain(frequency.get()); }
+        std::ostream& printToStream(std::ostream& stream, int level, int evFlags) const override;
+    };
+
   protected:
     const AcousticChannelData *channelData = nullptr;
 

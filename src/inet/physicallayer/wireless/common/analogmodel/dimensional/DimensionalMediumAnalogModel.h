@@ -26,7 +26,8 @@ class INET_API DimensionalMediumAnalogModel : public AnalogModelBase
   protected:
     virtual void initialize(int stage) override;
     virtual Ptr<const IFunction<double, Domain<simsec, Hz>>> approximateAttenuation(
-            Hz centerFrequency, Hz bandwidth, const Ptr<const IFunction<double, Domain<simsec, Hz>>>& attenuation) const;
+            Hz centerFrequency, Hz bandwidth, const IReceptionPathLoss& pathLoss,
+            const Ptr<const IFunction<double, Domain<simsec, Hz>>>& attenuation) const;
 
   public:
     virtual std::ostream& printToStream(std::ostream& stream, int level, int evFlags = 0) const override;

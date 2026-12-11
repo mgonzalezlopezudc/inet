@@ -5,6 +5,7 @@
 #include <iterator>
 
 #include "inet/common/math/Functions.h"
+#include "inet/physicallayer/wireless/acousticimport/ImportedAcousticPathLoss.h"
 #include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalMediumAnalogModel.h"
 
 namespace inet {
@@ -27,17 +28,35 @@ class BoundedAttenuationFunction : public FunctionBase<double, SpectralDomain>
     std::array<Cell, NUM_CELLS + 2> cells;
 
   public:
-    BoundedAttenuationFunction(Hz lower, Hz upper, const AttenuationFunction& attenuation)
+    BoundedAttenuationFunction(Hz lower, Hz upper, const std::vector<AcousticChannelData::FrequencySample>& samples,
+            const AttenuationFunction& attenuation)
     {
-        double leftGain = attenuation.getValue(Point<simsec, Hz>(simsec(0), lower));
+        auto getGain = [&](Hz frequency) { return attenuation.getValue(Point<simsec, Hz>(simsec(0), frequency)); };
+        auto knot = std::upper_bound(samples.begin(), samples.end(), lower.get(),
+                [](double frequency, const AcousticChannelData::FrequencySample& sample) { return frequency < sample.frequencyHz; });
+        double leftGain = getGain(lower);
         cells.front() = {getLowerBound<Hz>(), leftGain};
         Hz left = lower;
         for (int i = 1; i <= NUM_CELLS; ++i) {
             Hz right = i == NUM_CELLS ? upper : lower + (upper - lower) * i / NUM_CELLS;
             if (right <= left)
                 throw cRuntimeError("The imported acoustic band is too narrow to sample");
-            double rightGain = attenuation.getValue(Point<simsec, Hz>(simsec(0), right));
-            cells[i] = {left, (leftGain + rightGain) / 2};
+            double rightGain = getGain(right);
+            // Integrate each linear segment of the imported gain within this cell.
+            double integral = 0;
+            Hz segmentStart = left;
+            double startGain = leftGain;
+            for (; knot != samples.end() && Hz(knot->frequencyHz) < right; ++knot) {
+                Hz segmentEnd(knot->frequencyHz);
+                double endGain = getGain(segmentEnd);
+                integral += (segmentEnd - segmentStart).get() * (startGain + endGain) / 2;
+                segmentStart = segmentEnd;
+                startGain = endGain;
+            }
+            integral += (right - segmentStart).get() * (startGain + rightGain) / 2;
+            cells[i] = {left, integral / (right - left).get()};
+            if (knot != samples.end() && Hz(knot->frequencyHz) == right)
+                ++knot;
             left = right;
             leftGain = rightGain;
         }
@@ -82,10 +101,14 @@ class BoundedAttenuationFunction : public FunctionBase<double, SpectralDomain>
 class ImportedAcousticMediumAnalogModel : public DimensionalMediumAnalogModel
 {
   protected:
-    Ptr<const AttenuationFunction> approximateAttenuation(Hz centerFrequency, Hz bandwidth,
+    Ptr<const AttenuationFunction> approximateAttenuation(Hz centerFrequency, Hz bandwidth, const IReceptionPathLoss& pathLoss,
             const Ptr<const AttenuationFunction>& attenuation) const override
     {
-        return makeShared<BoundedAttenuationFunction>(centerFrequency - bandwidth / 2, centerFrequency + bandwidth / 2, *attenuation);
+        auto imported = dynamic_cast<const ImportedAcousticPathLoss::ReceptionPathLoss *>(&pathLoss);
+        if (imported == nullptr)
+            throw cRuntimeError("Frequency-resolved imported attenuation requires ImportedAcousticPathLoss");
+        return makeShared<BoundedAttenuationFunction>(centerFrequency - bandwidth / 2, centerFrequency + bandwidth / 2,
+                imported->getSamples(), *attenuation);
     }
 };
 

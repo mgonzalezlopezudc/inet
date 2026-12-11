@@ -37,7 +37,8 @@ std::ostream& DimensionalMediumAnalogModel::printToStream(std::ostream& stream, 
 }
 
 Ptr<const IFunction<double, Domain<simsec, Hz>>> DimensionalMediumAnalogModel::approximateAttenuation(
-        Hz centerFrequency, Hz bandwidth, const Ptr<const IFunction<double, Domain<simsec, Hz>>>& attenuation) const
+        Hz centerFrequency, Hz bandwidth, const IReceptionPathLoss&,
+        const Ptr<const IFunction<double, Domain<simsec, Hz>>>& attenuation) const
 {
     Hz lower = centerFrequency - bandwidth / 2;
     Hz upper = centerFrequency + bandwidth / 2;
@@ -67,7 +68,8 @@ const Ptr<const IFunction<WpHz, Domain<simsec, Hz>>> DimensionalMediumAnalogMode
         receptionPower = propagatedTransmissionPowerFunction->multiply(constantAttenuationFunction);
     }
     else {
-        const auto& approximatedAttenuationFunction = approximateAttenuation(analogModel->getCenterFrequency(), analogModel->getBandwidth(), attenuationFunction);
+        const auto& approximatedAttenuationFunction = approximateAttenuation(
+                analogModel->getCenterFrequency(), analogModel->getBandwidth(), *receptionPathLoss, attenuationFunction);
         receptionPower = propagatedTransmissionPowerFunction->multiply(approximatedAttenuationFunction);
     }
     EV_TRACE << "Reception power begin " << endl;

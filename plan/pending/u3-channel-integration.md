@@ -120,7 +120,8 @@ Depends C2; C1 only for actual tool example. Use Mobility for the stationary end
 The frequency-resolved follow-up qualified and enabled the opt-in bounded
 sampler. The [runtime evidence](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md#frequency-resolved-replay)
 records fixed and band-edge queries, arrival and interference controls,
-and the measured approximation error on the sharp synthetic profile.
+and the peak and notch checks with gain integrated at dataset breakpoints.
+Integrated power and minimum cell SNIR have separate assertions.
 
 ### U3-C5 — `acoustic: document imported channel limits and reproducible examples`
 

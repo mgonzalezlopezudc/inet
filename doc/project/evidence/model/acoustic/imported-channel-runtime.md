@@ -102,11 +102,12 @@ closeout run directory.
 
 `ImportedAcousticRadioMedium` now defaults to the imported analog model.
 When `analogModel.attenuateWithCenterFrequency` is false, that model
-evaluates the two nominal edges and nine interior points. It uses the
-average of each adjacent pair for the corresponding half-open cell. At the
-upper edge it uses the exact sampled gain. On the tails of the attenuation
-function it uses the cached edge gains so multiplication by the zero-power
-spectrum can partition normally. The nominal signal band remains subject
+divides the validated band into ten equal-width, half-open cells. It
+integrates the piecewise-linear gain from the selected reception snapshot
+at its breakpoints within each cell and divides the result by the cell
+width. At the upper edge it uses the exact sampled gain. Outside the band
+it uses the cached edge gains so multiplication by the zero-power spectrum
+can partition normally. The nominal signal band remains subject
 to the strict dataset range check at arrival creation. Existing dimensional
 media continue to use their existing sampler.
 
@@ -120,19 +121,21 @@ query. Both revisions rejected [9440, 13601] Hz at departure. The
 passed in both center-frequency and frequency-resolved modes, covering
 arrival reordering, zero-gain interference, nonzero overlap, and purge.
 
-| Fixture | Independent gain integral (Hz) | Bounded sampler (Hz) |
-| --- | ---: | ---: |
-| Linear, 9440–13600 Hz | 832 | 832 |
-| Linear, 9441–13600 Hz | 831.899976 | 831.899976 |
-| 200 Hz triangular peak on a 0.1 base, 9440–13600 Hz | 456 | 582.4 |
+| Fixture | Independent gain integral (Hz) | Cell-end average (Hz) | Integrated cell mean (Hz) |
+| --- | ---: | ---: | ---: |
+| Linear, 9440–13600 Hz | 832 | 832 | 832 |
+| Linear, 9441–13600 Hz | 831.899976 | 831.899976 | 831.899976 |
+| 200 Hz triangular peak on a 0.1 base, 9440–13600 Hz | 456 | 582.4 | 456 |
+| 100 Hz triangular notch on a 0.1 base, 9441–13600 Hz | 411.4 | 415.9 | 411.4 |
 
-The last row integrates the triangle's excess gain as `200 × 0.4 / 2`.
-On the ten-cell grid it contributes `416 × 0.4`, giving about 27.7% relative
-error in received power and mean SNIR for that case. The error depends on
-the placement and width of spectral features. The cell spacing is the
-transmitted bandwidth divided by ten. The opt-in mode is suitable for the
-verified smooth spectra. Treat narrow features relative to that spacing as
-unresolved by this approximation.
+The peak adds `200 × 0.4 / 2` and the notch subtracts `100 × 0.09 / 2`
+from their respective baseline integrals. The production fixture verified
+received power and mean SNIR against these integrals for a flat
+transmitted spectrum. Minimum SNIR is computed from the cell means. In the
+notch case the minimum cell gain was about `0.08918`, compared with the
+point minimum of `0.01`. The model preserves band-integrated power for a
+flat spectrum while averaging narrow frequency-local changes across the
+cell. A non-flat spectrum can weight the variations within a cell.
 
 Both builds and eight focused module files passed per mode, including
 the existing direct-path frequency-loss and center-frequency controls.
@@ -140,3 +143,9 @@ Three JANUS protocol files also passed per mode. In both builds the sink
 count was one for `ImportedDirectPath`, three for `TimeIndexedChannel`,
 and one for `FrequencyResolvedChannel`. The closeout directory is
 `/opt/workspace-opt/inet-maritime-spectrum.V3V4k1/`.
+The integrated-cell follow-up passed the same eight module files, three
+JANUS files and three examples in both modes. It also passed the strict
+dataset, time bounds and dimensional math unit fixtures. The checkpoint
+run reproduced both the peak and notch power errors using the new fixture.
+Reproduction and follow-up logs are in
+`/opt/workspace-opt/inet-maritime-cell-mean.H3ih1w/`.
