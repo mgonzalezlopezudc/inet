@@ -1,0 +1,154 @@
+%description:
+
+Two CAN transmitters send an identical frame and a third node provides ACK.
+The aggregate control accepts both transmissions. Timed ACK also accepts
+both when the pulse reaches their sample points. When only one samples
+dominant, the other reports an ACK error and its active error flag aborts
+the shared frame. An XL pair with error signalling disabled continues on
+the transmitter that sampled dominant.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/physicallayer/wired/can/CanPhy.h"
+#include "inet/physicallayer/wired/can/CanSignal_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+class CanCoWinnerAckTestPhy : public CanPhy
+{
+  protected:
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg->arrivedOn("phys$i")) {
+            const auto sig = check_and_cast<CanSignal *>(msg);
+            if (sig->getSignalType() == CAN_SIG_ACK_ERROR || sig->getSignalType() == CAN_SIG_ERROR_FRAME)
+                emit(registerSignal("observedTxError"),
+                    sig->isErrorDetector() ? long(sig->getSignalType()) : -long(sig->getSignalType()));
+        }
+        CanPhy::handleMessage(msg);
+    }
+};
+
+Define_Module(CanCoWinnerAckTestPhy);
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto completion = [](const char *mac) { return on(mac).signal("canPayloadBytesSent").filterValue(8); };
+    auto txError = [](const char *phy, long type) { return on(phy).signal("observedTxError").filterValue(type); };
+    auto at = [](int64_t ns) {
+        return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
+    };
+    return ProtocolTest("iso11898_co_winner_ack_timing")
+        .meanwhile(never(completion("active.txA.can[0].mac").within(0.009)))
+        .meanwhile(never(completion("active.txB.can[0].mac").within(0.009)))
+        .meanwhile(never(reception("active.receiver.can[0].mac").within(0.009)))
+        .meanwhile(never(completion("xl.txB.can[0].mac").within(0.009)))
+        .meanwhile(never(reception("xl.txB.can[0].mac").within(0.009)))
+        .unordered({
+            reception("aggregate.receiver.can[0].mac").within(0.002),
+            completion("aggregate.txA.can[0].mac").within(0.002),
+            completion("aggregate.txB.can[0].mac").within(0.002)})
+        .unordered({
+            reception("both.receiver.can[0].mac").within(0.003),
+            completion("both.txA.can[0].mac").within(0.003),
+            completion("both.txB.can[0].mac").within(0.003)})
+        .unordered({
+            reception("fd.receiver.can[0].mac").within(0.002),
+            completion("fd.txA.can[0].mac").filterEvent(at(4102500)).within(0.002),
+            completion("fd.txB.can[0].mac").filterEvent(at(4102500)).within(0.002)})
+        .unordered({
+            txError("active.txA.can[0].phy", -CAN_SIG_ERROR_FRAME).filterEvent(at(5232000)).within(0.003),
+            txError("active.txB.can[0].phy", CAN_SIG_ACK_ERROR).filterEvent(at(5232000)).within(0.003)})
+        .unordered({
+            txError("xl.txB.can[0].phy", CAN_SIG_ACK_ERROR).filterEvent(at(7065600)).within(0.003),
+            reception("xl.receiver.can[0].mac").within(0.003),
+            completion("xl.txA.can[0].mac").filterEvent(at(7081600)).within(0.003)});
+}
+
+%activity:
+EV << "iso11898_co_winner_ack_timing compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanCoWinnerAckTestPhy extends CanPhy
+{
+    parameters:
+        @class(CanCoWinnerAckTestPhy);
+}
+
+module CanCoWinnerAckTestLink
+{
+    submodules:
+        bus: CanBus;
+        txA: CanNode;
+        txB: CanNode;
+        receiver: CanNode;
+    connections:
+        txA.cang[0] <--> bus.port++;
+        txB.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanCoWinnerAckTimingNet
+{
+    submodules:
+        aggregate: CanCoWinnerAckTestLink;
+        both: CanCoWinnerAckTestLink;
+        fd: CanCoWinnerAckTestLink;
+        active: CanCoWinnerAckTestLink;
+        xl: CanCoWinnerAckTestLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanCoWinnerAckTimingNet
+seed-set = 0
+sim-time-limit = 10ms
+simtime-resolution = ps
+
+*.aggregate.bus.enableAckTiming = false
+*.*.bus.enableAckTiming = true
+*.both.bus.nodePositions = "0, 5, 149"
+*.active.bus.nodePositions = "0, 0, 149"
+*.*.bus.nodePositions = "0, -5, 149"
+*.both.txB.can[0].phy.phaseSeg1 = 7
+*.both.txB.can[0].phy.phaseSeg2 = 3
+*.active.txB.can[0].phy.phaseSeg1 = 5
+*.active.txB.can[0].phy.phaseSeg2 = 5
+*.xl.**.mac.errorSignalling = false
+*.*.tx*.can[0].phy.typename = "CanCoWinnerAckTestPhy"
+*.*.tx*.can[0].mac.oneShotMode = true
+*.*.tx*.numApps = 1
+*.xl.tx*.app[0].frameFormat = "xl"
+*.xl.tx*.app[0].canId = 0x555
+*.xl.tx*.app[0].fillByte = 0x55
+*.fd.tx*.app[0].frameFormat = "fbff"
+*.fd.tx*.app[0].canId = 0x555
+*.fd.tx*.app[0].fillByte = 0x55
+*.fd.tx*.app[0].brs = true
+*.*.tx*.app[0].frameFormat = "cbff"
+*.*.tx*.app[0].canId = 0x10
+*.*.tx*.app[0].payloadLength = 8B
+*.*.tx*.app[0].fillByte = 0
+*.*.tx*.app[0].sendCount = 1
+*.*.tx*.app[0].receiveEnabled = false
+*.aggregate.tx*.app[0].startTime = 1ms
+*.both.tx*.app[0].startTime = 3ms
+*.fd.tx*.app[0].startTime = 4ms
+*.active.tx*.app[0].startTime = 5ms
+*.xl.tx*.app[0].startTime = 7ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_co_winner_ack_timing: PASS

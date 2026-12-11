@@ -50,6 +50,14 @@ class INET_API CanBus : public SimpleModule
         simtime_t end;
     };
 
+    struct AckObservation {
+        int port;
+        simtime_t sampleTime;
+        int sampleIndex = 0;
+        int dominantSamples = 0;
+        std::optional<can::CanErrorType> result;
+    };
+
     enum class ReceiverTrailerAction { DELIVER, FORM_ERROR, OVERLOAD, PROTOCOL_EXCEPTION };
 
     struct ReceiverTrailerEvent {
@@ -91,12 +99,12 @@ class INET_API CanBus : public SimpleModule
     std::map<int, CanSignal *> pendingBids;
 
     std::vector<int> activeWinnerPorts;
+    std::set<int> failedTransmitterPorts;
     std::set<int> erroredRxPorts;
     std::vector<AckPulse> ackPulses;
     std::map<cMessage *, ReceiverTrailerEvent> receiverTrailerEvents;
-    std::optional<bool> sampledAck;
-    int ackSampleIndex = 0;
-    int dominantAckSamples = 0;
+    std::vector<AckObservation> ackObservations;
+    bool sampleReceiverTrailer = false;
     int consecutiveOverloadCount = 0;
     bool currentErrorIsOverload = false;
     int recessiveBitsAtIntermissionEnd = 11;
@@ -144,9 +152,11 @@ class INET_API CanBus : public SimpleModule
     void resolveArbitration();
     void handleRecessiveResXl();
     void handleAckSample();
-    void scheduleAckDelimiterError();
+    void scheduleNextAckSample();
+    bool handleTimedAckDecisions(bps rate, simtime_t bitTime);
     bool isAckDominantAt(simtime_t time, int observer) const;
     void handleAckSlot();
+    void finishUnacknowledgedFrame(simtime_t bitTime);
     void scheduleXlAckValidation(simtime_t eofEnd);
     void scheduleReceiverTrailer(bool acknowledged, simtime_t eofEnd, simtime_t nominalBitTime);
     void scheduleReceiverTrailerEvent(int port, ReceiverTrailerAction action, simtime_t at, simtime_t eofEnd);
@@ -158,7 +168,8 @@ class INET_API CanBus : public SimpleModule
         can::CanErrorType errorType = can::CAN_ERR_NONE,
         const std::vector<int>& detectors = {},
         bool duringArbitration = false,
-        bool dominantAfterErrorFlag = false);
+        bool dominantAfterErrorFlag = false,
+        const std::vector<int>& ackErrorPorts = {});
     void finishErrorOrOverload();
     void startIfs(simtime_t ifsDuration);
     void finishIfs();

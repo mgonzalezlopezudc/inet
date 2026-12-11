@@ -667,6 +667,7 @@ void CanBus::resolveArbitration()
     pendingErrorActiveFlag = true;
 
     bool hasCollisionMismatch = false;
+    bool commonWinnerTiming = true;
     simtime_t collisionDelay = SIMTIME_ZERO;
 
     if (winners.size() > 1) {
@@ -682,6 +683,17 @@ void CanBus::resolveArbitration()
             auto payload = extractPayloadBytes(pkt, *hdr);
             bitstreams.push_back(CanBitTiming::buildFrameBitstream(*hdr, payload, true));
             dataRates.push_back(getDataPhaseBitrate(s, *hdr));
+            if (enableAckTiming) {
+                commonWinnerTiming &= s->getFrameFormat() == activeFrame->getFrameFormat() &&
+                    s->getNominalBitrate() == activeFrame->getNominalBitrate() &&
+                    s->getFrameDuration() == activeFrame->getFrameDuration() &&
+                    s->getIfsDuration() == activeFrame->getIfsDuration() && dataRates.back() == dataRates.front();
+                if (bitstreams.back().fdRateSwitch) {
+                    commonWinnerTiming &= s->getSampleAlignedBrs() == activeFrame->getSampleAlignedBrs() &&
+                        s->getNominalSamplePoint() == activeFrame->getNominalSamplePoint() &&
+                        s->getFdDataSamplePoint() == activeFrame->getFdDataSamplePoint();
+                }
+            }
         }
 
         size_t maxLen = 0;
@@ -733,7 +745,9 @@ void CanBus::resolveArbitration()
     setPhase(BusPhase::DATA);
     lastFinishedFrameId = -1;
     erroredRxPorts.clear();
-    sampledAck.reset();
+    failedTransmitterPorts.clear();
+    ackObservations.clear();
+    sampleReceiverTrailer = false;
     recessiveBitsAtIntermissionEnd = 11;
     consecutiveOverloadCount = 0;
     for (int port : activeWinnerPorts)
@@ -749,12 +763,9 @@ void CanBus::resolveArbitration()
 
     const CanFrameFormat fmt = activeFrame->getFrameFormat();
     const bool isFdOrXl = (fmt == CAN_FBFF || fmt == CAN_FEFF || fmt == CAN_XL);
-    const bool timeAck = enableAckTiming && activeWinnerPorts.size() == 1;
-    if (timeAck) {
+    const bool timeAck = enableAckTiming && commonWinnerTiming;
+    if (timeAck)
         std::fill(ackPulses.begin(), ackPulses.end(), AckPulse{});
-        ackSampleIndex = 0;
-        dominantAckSamples = 0;
-    }
     std::vector<int> classicFormErrorPorts;
 
     if (isFdOrXl) {
@@ -1094,17 +1105,21 @@ void CanBus::resolveArbitration()
         if (ackDelay < SIMTIME_ZERO)
             ackDelay = SIMTIME_ZERO;
         if (timeAck) {
-            const auto& txCfg = portTiming[activeWinnerPorts.front()];
-            if (txCfg.phaseSeg2 <= 0 || txCfg.phaseSeg2 >= txCfg.timeQuanta)
-                throw cRuntimeError("Invalid transmitter segment lengths for CAN ACK sampling");
-            const auto phaseSeg2 = SimTime(static_cast<double>(txCfg.phaseSeg2) / (nomRate.get() * txCfg.timeQuanta));
-            if (phaseSeg2 <= SIMTIME_ZERO)
-                throw cRuntimeError("Simulation time resolution is too coarse for CAN ACK sampling");
-            scheduleAfter(std::max(SIMTIME_ZERO, ackDelay - phaseSeg2), ackSampleTimer);
+            for (int port : activeWinnerPorts) {
+                const auto& txCfg = portTiming[port];
+                if (txCfg.phaseSeg2 <= 0 || txCfg.phaseSeg2 >= txCfg.timeQuanta)
+                    throw cRuntimeError("Invalid transmitter segment lengths for CAN ACK sampling");
+                const auto phaseSeg2 = SimTime(static_cast<double>(txCfg.phaseSeg2) / (nomRate.get() * txCfg.timeQuanta));
+                if (phaseSeg2 <= SIMTIME_ZERO)
+                    throw cRuntimeError("Simulation time resolution is too coarse for CAN ACK sampling");
+                ackObservations.push_back({port, simTime() + std::max(SIMTIME_ZERO, ackDelay - phaseSeg2), 0, 0, {}});
+            }
+            scheduleNextAckSample();
+            sampleReceiverTrailer = enableReceiverTrailerSampling && activeWinnerPorts.size() == 1;
         }
         scheduleAfter(ackDelay, ackSlotTimer);
         scheduleAfter(txTime, frameEndTimer);
-        if (timeAck && enableReceiverTrailerSampling && fmt == CAN_XL)
+        if (sampleReceiverTrailer && fmt == CAN_XL)
             scheduleXlAckValidation(frameEndTimer->getArrivalTime());
     }
 }
@@ -1140,97 +1155,162 @@ bool CanBus::isAckDominantAt(simtime_t time, int observer) const
     return false;
 }
 
+void CanBus::scheduleNextAckSample()
+{
+    auto next = SimTime::getMaxTime();
+    for (const auto& observation : ackObservations)
+        if (!observation.result && isActiveWinner(observation.port))
+            next = std::min(next, observation.sampleTime);
+    if (next != SimTime::getMaxTime())
+        scheduleAt(next, ackSampleTimer);
+}
+
 void CanBus::handleAckSample()
 {
     ASSERT(activeFrame != nullptr);
-    const bool dominant = isAckDominantAt(simTime(), activeWinnerPorts.front());
     const auto fmt = activeFrame->getFrameFormat();
     const auto bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
-    if (fmt != CAN_FBFF && fmt != CAN_FEFF) {
-        if (sampledAck.has_value()) {
-            if (dominant)
-                scheduleAckDelimiterError();
-        }
-        else {
-            sampledAck = dominant;
-            // XL validates at the ACK slot when error signalling is disabled.
-            if (fmt == CAN_XL && dominant && portErrorSignalling[activeWinnerPorts.front()]) {
-                rescheduleAt(ackSlotTimer->getArrivalTime() + bitTime, ackSlotTimer);
-                scheduleAfter(bitTime, ackSampleTimer);
-            }
-        }
-        return;
-    }
+    for (auto& observation : ackObservations) {
+        const int port = observation.port;
+        if (observation.result || !isActiveWinner(port) || observation.sampleTime != simTime())
+            continue;
 
-    // ISO 11898-1:2024 6.6.11.5 and 6.6.11.6 allow a second recessive
-    // CRC delimiter bit and up to two dominant ACK bits before the delimiter.
-    if (dominant) {
-        if (++dominantAckSamples > 2) {
-            scheduleAckDelimiterError();
-            return;
+        const bool dominant = isAckDominantAt(simTime(), port);
+        if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
+            // FD accepts a second recessive CRC delimiter bit and two
+            // dominant ACK bits before the recessive ACK delimiter.
+            if (dominant) {
+                if (++observation.dominantSamples > 2)
+                    observation.result = CAN_ERR_BIT;
+            }
+            else if (observation.dominantSamples > 0)
+                observation.result = CAN_ERR_NONE;
+            else if (observation.sampleIndex == 1)
+                observation.result = CAN_ERR_ACK;
+        }
+        else if (observation.sampleIndex == 1)
+            observation.result = dominant ? CAN_ERR_BIT : CAN_ERR_NONE;
+        else if (!dominant)
+            observation.result = CAN_ERR_ACK;
+        else if (fmt != CAN_XL || !portErrorSignalling[port])
+            observation.result = CAN_ERR_NONE;
+
+        if (!observation.result) {
+            ++observation.sampleIndex;
+            observation.sampleTime += bitTime;
         }
     }
-    else if (dominantAckSamples > 0) {
-        sampledAck = true;
-        // The delimiter has been sampled. Any extra bits precede EOF.
-        if (ackSampleIndex > 1)
-            rescheduleAt(frameEndTimer->getArrivalTime() + (ackSampleIndex - 1) * bitTime, frameEndTimer);
-        return;
-    }
-    else if (ackSampleIndex == 1) {
-        sampledAck = false;
-        return;
-    }
-    ++ackSampleIndex;
-    rescheduleAt(ackSlotTimer->getArrivalTime() + bitTime, ackSlotTimer);
-    scheduleAfter(bitTime, ackSampleTimer);
+    scheduleNextAckSample();
 }
 
-void CanBus::scheduleAckDelimiterError()
+bool CanBus::handleTimedAckDecisions(bps rate, simtime_t bitTime)
 {
-    pendingErrorType = CAN_ERR_BIT;
-    pendingErrorDetectorPorts = activeWinnerPorts;
-    pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
-    scheduleAt(ackSlotTimer->getArrivalTime(), errorAbortTimer);
-    cancelEvent(ackSlotTimer);
+    std::vector<int> failed;
+    std::vector<int> missingAck;
+    bool activeFlag = false;
+    bool pending = false;
+    int extraBits = 0;
+    for (const auto& observation : ackObservations) {
+        const int port = observation.port;
+        if (!isActiveWinner(port))
+            continue;
+        if (!observation.result)
+            pending = true;
+        else if (*observation.result != CAN_ERR_NONE) {
+            failed.push_back(port);
+            if (*observation.result == CAN_ERR_ACK)
+                missingAck.push_back(port);
+            activeFlag |= portErrorSignalling[port] && portErrorState[port] == CAN_ERROR_ACTIVE;
+        }
+        else
+            extraBits = std::max(extraBits, observation.sampleIndex - 1);
+    }
+
+    const bool allFailed = failed.size() == activeWinnerPorts.size();
+    if (allFailed && failed.size() == missingAck.size()) {
+        finishUnacknowledgedFrame(bitTime);
+        return false;
+    }
+    if (activeFlag || allFailed) {
+        cancelEvent(ackSampleTimer);
+        cancelEvent(frameEndTimer);
+        cancelEvent(resXlErrorTimer);
+        cancelReceiverTrailerEvents();
+        startErrorOrOverload(false, activeFlag, rate, CAN_ERR_BIT, failed, false, false, missingAck);
+        delete activeFrame;
+        activeFrame = nullptr;
+        activeWinnerPorts.clear();
+        erroredRxPorts.clear();
+        return false;
+    }
+
+    // A recessive error flag, or an XL failure with signalling disabled,
+    // leaves other transmitters free to complete the shared frame.
+    for (int port : failed) {
+        const bool ackError = std::find(missingAck.begin(), missingAck.end(), port) != missingAck.end();
+        sendErrorControlToPort(port, ackError ? CAN_SIG_ACK_ERROR : CAN_SIG_ERROR_FRAME,
+            ackError ? CAN_ERR_ACK : CAN_ERR_BIT, true, false);
+        activeWinnerPorts.erase(std::find(activeWinnerPorts.begin(), activeWinnerPorts.end(), port));
+        erroredRxPorts.insert(port);
+        failedTransmitterPorts.insert(port);
+    }
+    if (pending) {
+        scheduleAfter(bitTime, ackSlotTimer);
+        return false;
+    }
+    if (extraBits > 0)
+        rescheduleAt(frameEndTimer->getArrivalTime() + extraBits * bitTime, frameEndTimer);
+    return true;
 }
 
 void CanBus::handleAckSlot()
 {
     ASSERT(activeFrame != nullptr);
-    const bool injectedAckError = activeFrame->getBitErrorInjected() && activeFrame->getErrorType() == CAN_ERR_ACK;
-    const bool acknowledged = !injectedAckError && (sampledAck ? *sampledAck : hasEligibleAckReceiver());
-    const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
     bps rate = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nominalBitrate;
     simtime_t bitTime = SimTime(1.0 / rate.get());
-    const bool timedReceivers = enableReceiverTrailerSampling && sampledAck.has_value();
-    if (acknowledged) {
-        const auto eofEnd = frameEndTimer->getArrivalTime();
-        if (signalling && activeFrame->getDominantPenultimateEofBit()) {
-            pendingErrorType = CAN_ERR_BIT;
-            pendingErrorDetectorPorts = activeWinnerPorts;
-            pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
-            scheduleAt(eofEnd - bitTime, errorAbortTimer);
-        }
-        if (timedReceivers)
-            scheduleReceiverTrailer(true, eofEnd, bitTime);
-        else if (signalling)
-            scheduleAt(frameEndTimer->getArrivalTime() - bitTime, receiveValidTimer);
-        else
-            deliverDataFrame();
+    if (!ackObservations.empty()) {
+        if (!handleTimedAckDecisions(rate, bitTime))
+            return;
+    }
+    else if ((activeFrame->getBitErrorInjected() && activeFrame->getErrorType() == CAN_ERR_ACK) ||
+             !hasEligibleAckReceiver()) {
+        finishUnacknowledgedFrame(bitTime);
         return;
     }
 
-    if (timedReceivers && !signalling)
+    const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
+    const auto eofEnd = frameEndTimer->getArrivalTime();
+    if (signalling && activeFrame->getDominantPenultimateEofBit()) {
+        pendingErrorType = CAN_ERR_BIT;
+        pendingErrorDetectorPorts = activeWinnerPorts;
+        pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
+        scheduleAt(eofEnd - bitTime, errorAbortTimer);
+    }
+    if (sampleReceiverTrailer)
+        scheduleReceiverTrailer(true, eofEnd, bitTime);
+    else if (signalling)
+        scheduleAt(eofEnd - bitTime, receiveValidTimer);
+    else
+        deliverDataFrame();
+}
+
+void CanBus::finishUnacknowledgedFrame(simtime_t bitTime)
+{
+    const bool timed = !ackObservations.empty();
+    const bool signalling = timed ?
+        std::any_of(activeWinnerPorts.begin(), activeWinnerPorts.end(), [this](int port) { return portErrorSignalling[port]; }) :
+        portErrorSignalling[activeWinnerPorts.front()];
+    if (sampleReceiverTrailer && !signalling)
         scheduleReceiverTrailer(false, simTime() + 6 * bitTime, bitTime);
+    cancelEvent(ackSampleTimer);
     cancelEvent(frameEndTimer);
     cancelEvent(resXlErrorTimer);
     bool activeFlag = false;
     for (int port : activeWinnerPorts)
-        activeFlag |= portErrorState[port] == CAN_ERROR_ACTIVE;
+        activeFlag |= (timed ? portErrorSignalling[port] : signalling) && portErrorState[port] == CAN_ERROR_ACTIVE;
     for (int port : activeWinnerPorts)
-        sendErrorControlToPort(port, CAN_SIG_ACK_ERROR, CAN_ERR_ACK, true, signalling && activeFlag,
-            false, signalling && activeFlag && portErrorState[port] == CAN_ERROR_PASSIVE);
+        sendErrorControlToPort(port, CAN_SIG_ACK_ERROR, CAN_ERR_ACK, true, activeFlag,
+            false, activeFlag && portErrorState[port] == CAN_ERROR_PASSIVE);
     setPhase(BusPhase::ERROR_OVERLOAD);
     currentErrorIsOverload = false;
     delete activeFrame;
@@ -1238,7 +1318,7 @@ void CanBus::handleAckSlot()
     activeWinnerPorts.clear();
     erroredRxPorts.clear();
     errorFlagStartTime = simTime();
-    errorDominantEndTime = simTime() + (signalling && activeFlag ? 6 * bitTime : SIMTIME_ZERO);
+    errorDominantEndTime = simTime() + (activeFlag ? 6 * bitTime : SIMTIME_ZERO);
     // With error signalling disabled, finish ACK delimiter and the five-bit EOF.
     recessiveBitsAtIntermissionEnd = signalling ? 11 : 9;
     scheduleAfter((signalling ? 14 : 6) * bitTime, errorEndTimer);
@@ -1468,8 +1548,7 @@ void CanBus::finishDataFrame()
         for (int port : activeWinnerPorts)
             activeError |= portErrorState[port] == CAN_ERROR_ACTIVE;
         setPhase(BusPhase::ERROR_OVERLOAD);
-        currentErrorIsOverload = !activeFrame->getLocalFaultOnly() &&
-            !(enableReceiverTrailerSampling && sampledAck.has_value());
+        currentErrorIsOverload = !activeFrame->getLocalFaultOnly() && !sampleReceiverTrailer;
         const simtime_t bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
         errorFlagStartTime = simTime();
         errorDominantEndTime = simTime() + ((currentErrorIsOverload || activeError) ? 6 * bitTime : SIMTIME_ZERO);
@@ -1485,7 +1564,7 @@ void CanBus::finishDataFrame()
     else {
         for (int port : activeWinnerPorts) {
             sendControlToPort(port, CAN_SIG_TX_ACKED);
-            if (enableReceiverTrailerSampling && sampledAck.has_value() && !portErrorSignalling[port] &&
+            if (sampleReceiverTrailer && !portErrorSignalling[port] &&
                 (activeFrame->getDominantFinalEofBit() || activeFrame->getDominantPenultimateEofBit()))
                 startPortIntegration(port);
         }
@@ -1592,7 +1671,8 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
     startErrorOrOverload(false, activeFlag, rate, errType, { portIdx }, duringArb, domAfterErr);
 }
 
-void CanBus::startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate, CanErrorType errorType, const std::vector<int>& detectors, bool duringArbitration, bool dominantAfterErrorFlag)
+void CanBus::startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate, CanErrorType errorType,
+    const std::vector<int>& detectors, bool duringArbitration, bool dominantAfterErrorFlag, const std::vector<int>& ackErrorPorts)
 {
     setPhase(BusPhase::ERROR_OVERLOAD);
     currentErrorIsOverload = isOverload;
@@ -1605,12 +1685,17 @@ void CanBus::startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate,
     for (int i = 0; i < (int)portActive.size(); ++i) {
         if (!portActive[i] || portErrorState[i] == CAN_BUS_OFF || !gate("port$o", i)->isConnected())
             continue;
+        if (!isOverload && activeFrame && failedTransmitterPorts.count(i))
+            continue;
         if (!isOverload && portInProtocolException[i]) {
             sendControlToPort(i, CAN_SIG_BUS_BUSY);
             continue;
         }
         bool isDet = std::find(detectors.begin(), detectors.end(), i) != detectors.end();
-        sendErrorControlToPort(i, isOverload ? CAN_SIG_OVERLOAD_FRAME : CAN_SIG_ERROR_FRAME, errorType, isDet, activeFlag, duringArbitration, dominantAfterErrorFlag);
+        const bool ackError = std::find(ackErrorPorts.begin(), ackErrorPorts.end(), i) != ackErrorPorts.end();
+        const auto signalType = isOverload ? CAN_SIG_OVERLOAD_FRAME : ackError ? CAN_SIG_ACK_ERROR : CAN_SIG_ERROR_FRAME;
+        sendErrorControlToPort(i, signalType, ackError ? CAN_ERR_ACK : errorType, isDet, activeFlag,
+            duringArbitration, dominantAfterErrorFlag || (ackError && activeFlag && portErrorState[i] == CAN_ERROR_PASSIVE));
     }
 }
 
