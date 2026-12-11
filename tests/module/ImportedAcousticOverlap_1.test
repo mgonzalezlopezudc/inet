@@ -1,0 +1,220 @@
+%description:
+Check the shifted interference intervals through actual receptions. A later
+departure can arrive earlier, and a cached zero-gain overlap must leave
+the wanted packet with the same SNIR and delivery as the valid-only control.
+
+%file: reordered/manifest.json
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-reordered",
+  "sources": [{"name": "source.txt", "sha256": "0b5290dffb4249338e2ea29a890a2e1c69a06a63359c886999b298b8e620c497", "license": "LGPL-3.0-or-later"}],
+  "coordinateFrame": {"type": "scene-local-m", "frameId": "test", "axes": ["east","south","up"], "units": "m", "surfaceZ": 0},
+  "validTimeS": ["0", "3"],
+  "endpoints": [{"id": "sensor-a", "positionM": [0,0,-150]}, {"id": "buoy-b", "positionM": [0,0,0]}, {"id": "listener-c", "positionM": [100,0,-50]}],
+  "positionToleranceM": 0.001,
+  "linksSha256": "4b8866c0f9c2ede5177ef20877b623a3c612367955b9b3c295e1f2245f9b956b",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [9440,13600],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.4"
+}
+
+%file: reordered/source.txt
+Synthetic reordered-arrival control.
+%file: reordered/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+buoy-b,listener-c,0,9440,0.00018,0.1,0
+buoy-b,listener-c,0,13600,0.00018,0.1,0
+buoy-b,sensor-a,0,9440,0.00018,0.4,0
+buoy-b,sensor-a,0,13600,0.00018,0.4,0
+listener-c,buoy-b,0,9440,0.00018,0.1,0
+listener-c,buoy-b,0,13600,0.00018,0.1,0
+listener-c,sensor-a,0,9440,0.00018,0.4,0
+listener-c,sensor-a,0,13600,0.00018,0.4,0
+listener-c,sensor-a,1.1,9440,0.00018,0.1,0
+listener-c,sensor-a,1.1,13600,0.00018,0.1,0
+sensor-a,buoy-b,0,9440,0.00018,0.1,0
+sensor-a,buoy-b,0,13600,0.00018,0.1,0
+sensor-a,listener-c,0,9440,0.00018,0.1,0
+sensor-a,listener-c,0,13600,0.00018,0.1,0
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ICommunicationCache.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ImportedOverlapProbe : public cSimpleModule, public cListener
+{
+    const IRadioMedium *medium = nullptr;
+    const IRadio *receiver = nullptr;
+    cMessage *primary = nullptr;
+    cMessage *secondary = nullptr;
+    cMessage *checkPurge = nullptr;
+    std::vector<std::string> arrivalOrder;
+    std::vector<simtime_t> arrivalStarts;
+    int scenario = 0;
+    int wantedPackets = 0;
+    int otherPackets = 0;
+
+    virtual void initialize() override
+    {
+        scenario = par("scenario");
+        auto network = getParentModule();
+        receiver = check_and_cast<const IRadio *>(network->getSubmodule("radio", 0));
+        auto mediumModule = network->getSubmodule("radioMedium");
+        medium = check_and_cast<const IRadioMedium *>(mediumModule);
+        mediumModule->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        primary = new cMessage("Transmit first");
+        secondary = new cMessage("Transmit second");
+        checkPurge = new cMessage("Check cache purge");
+        scheduleAt(1, primary);
+        if (scenario != 0)
+            scheduleAt(SimTime::parse("1.1"), secondary);
+        scheduleAt(SimTime(2) + SimTime::fromRaw(1), checkPurge);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == primary || message == secondary) {
+            bool wanted = message == primary;
+            auto packet = new Packet(wanted ? "primary" : "secondary", makeShared<BitCountChunk>(b(204)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, wanted ? "firstOut" : "secondOut");
+        }
+        else if (message == checkPurge) {
+            ASSERT(medium->getCommunicationCache()->getNumTransmissions() == 0);
+            ASSERT(wantedPackets == (scenario == 2 ? 0 : 1));
+            ASSERT(otherPackets == (scenario == 2 ? 1 : 0));
+            std::vector<std::string> expected = scenario == 0 ? std::vector<std::string>{"primary"} :
+                scenario == 1 ? std::vector<std::string>{"primary", "secondary"} :
+                std::vector<std::string>{"secondary", "primary"};
+            ASSERT(arrivalOrder == expected);
+            if (scenario == 2) {
+                ASSERT(arrivalStarts.at(0) == SimTime::parse("1.2"));
+                ASSERT(arrivalStarts.at(1) == SimTime::parse("1.4"));
+            }
+            EV_INFO << "Imported overlap scenario " << scenario << " verified\n";
+        }
+        else {
+            auto packet = check_and_cast<Packet *>(message);
+            if (!packet->hasBitError()) {
+                if (!strcmp(packet->getName(), "primary"))
+                    wantedPackets++;
+                else
+                    otherPackets++;
+            }
+            delete packet;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto reception = check_and_cast<const IReception *>(value);
+        if (reception->getReceiverRadio() != receiver)
+            return;
+        auto transmission = reception->getTransmission();
+        ASSERT(reception->getEndTime() == simTime());
+        ASSERT(reception->getEndTime() - reception->getStartTime() == SimTime::parse("0.3"));
+        arrivalOrder.emplace_back(transmission->getPacket()->getName());
+        arrivalStarts.push_back(reception->getStartTime());
+        double expectedSnir = scenario == 2 ? 180.0 / 181 : arrivalOrder.back() == "primary" ? 180 : 0;
+        double actualSnir = medium->getSNIR(receiver, transmission)->getMin();
+        ASSERT(std::abs(actualSnir - expectedSnir) < 1e-8);
+        ASSERT(medium->getCommunicationCache()->getNumTransmissions() == (scenario == 0 ? 1 : 2));
+    }
+
+  public:
+    virtual ~ImportedOverlapProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(primary);
+        cancelAndDelete(secondary);
+        cancelAndDelete(checkPurge);
+    }
+};
+
+Define_Module(ImportedOverlapProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple ImportedOverlapProbe
+{
+    parameters:
+        @class(::ImportedOverlapProbe);
+        int scenario;
+    gates:
+        output firstOut;
+        output secondOut;
+        input in;
+}
+
+network ImportedOverlapFixture
+{
+    submodules:
+        radioMedium: ImportedAcousticRadioMedium;
+        position[3]: StationaryMobility;
+        radio[3]: GenericRadio {
+            antenna.mobilityModule = "^.^.position[" + string(index) + "]";
+        }
+        probe: ImportedOverlapProbe;
+    connections allowunconnected:
+        radio[0].upperLayerOut --> probe.in;
+        probe.firstOut --> radio[1].upperLayerIn;
+        probe.secondOut --> radio[2].upperLayerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedOverlapFixture
+simtime-resolution = ns
+sim-time-limit = 2.1s
+*.probe.scenario = ${case=0..2}
+*.radioMedium.datasetDirectory = ${useReordered=false,false,true ! case} ? "reordered" : "../../../../examples/acousticchannels/data/synthetic-direct-path"
+*.radioMedium.endpointBindings = "sensor-a=^.^.radio[0] buoy-b=^.^.radio[1] listener-c=^.^.radio[2]"
+*.position[0].initialZ = -150m
+*.position[2].initialX = 100m
+*.position[2].initialZ = -50m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+**.subjectModule = ""
+*.radio[0].initialRadioMode = "receiver"
+*.radio[*].initialRadioMode = "transmitter"
+*.radio[*].signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.radioModeFilter = true
+*.radioMedium.backgroundNoise.power = -90dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 0.3s
+
+%extraargs: -r 0..2
+%contains: stdout
+Imported overlap scenario 0 verified
+%contains: stdout
+Imported overlap scenario 1 verified
+%contains: stdout
+Imported overlap scenario 2 verified

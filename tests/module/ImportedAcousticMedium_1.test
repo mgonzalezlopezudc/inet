@@ -1,0 +1,241 @@
+%description:
+Exercise the imported propagation and attenuation slots with real GenericRadio
+departures, arrivals, cached receptions, delivery and purge. Contrast the
+direct-path medium, different departure snapshots and explicit zero gain.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalReceptionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ICommunicationCache.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IMediumLimitCache.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/physicallayer/wireless/generic/GenericRadio.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ImportedAcousticMediumProbe : public cSimpleModule, public cListener
+{
+    const IRadioMedium *medium = nullptr;
+    const IRadio *radios[3] = {};
+    cMessage *first = nullptr;
+    cMessage *second = nullptr;
+    cMessage *verify = nullptr;
+    Ptr<const IReceptionPathLoss> savedLoss;
+    int arrivalsVerified = 0;
+    int packets = 0;
+    int scenario = 0;
+
+    virtual void initialize() override
+    {
+        auto network = getParentModule();
+        auto mediumModule = network->getSubmodule("radioMedium");
+        medium = check_and_cast<const IRadioMedium *>(mediumModule);
+        for (int i = 0; i < 3; i++)
+            radios[i] = check_and_cast<const IRadio *>(network->getSubmodule("radio", i));
+        mediumModule->subscribe(IRadioMedium::signalAddedSignal, this);
+        scenario = par("scenario");
+        first = new cMessage("First transmission");
+        second = new cMessage("Second transmission");
+        verify = new cMessage("Check the reception after cache purge");
+        scheduleAt(scenario == 1 ? SimTime::parse("9.699") : scenario == 5 ? SimTime(20) : SimTime(1), first);
+        if (scenario == 1)
+            scheduleAt(10, second);
+        scheduleAt(scenario == 1 ? 11 : scenario == 5 ? 21 : 2, verify);
+    }
+
+    int sourceIndex() const { return scenario == 2 ? 1 : scenario == 3 || scenario == 6 ? 2 : 0; }
+    int targetIndex() const { return sourceIndex() == 0 ? 1 : 0; }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == first || message == second) {
+            EV_INFO << "Sending scenario " << scenario << " at " << simTime() << endl;
+            auto packet = new Packet("Acoustic payload");
+            packet->insertAtBack(makeShared<BitCountChunk>(b(scenario == 7 ? 205 : 204)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "out", sourceIndex());
+        }
+        else if (message == verify) {
+            int cached = 0;
+            medium->getCommunicationCache()->mapTransmissions([&](const ITransmission *) { cached++; });
+            ASSERT(cached == 0);
+            ASSERT(arrivalsVerified == (scenario == 1 ? 2 : 1));
+            ASSERT(packets == (scenario == 3 ? 0 : scenario == 1 ? 2 : 1));
+            if (savedLoss)
+                ASSERT(std::abs(savedLoss->computePathLoss(Hz(11520)) - 9e-5) < 1e-14);
+            EV_INFO << "Imported medium scenario " << scenario << " verified\n";
+        }
+        else {
+            auto packet = check_and_cast<Packet *>(message);
+            if (packet->getArrivalGate()->getIndex() == targetIndex() && !packet->hasBitError()) {
+                auto times = packet->getTag<SignalTimeInd>();
+                ASSERT(times->getEndTime() == simTime());
+                ASSERT(times->getEndTime() - times->getStartTime() == SimTime::parse("0.3"));
+                ASSERT(packet->getDataLength() == b(204));
+                packets++;
+            }
+            delete packet;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        ASSERT(scenario == 0 || scenario == 1 || scenario == 2 || scenario == 3 || scenario == 9);
+        auto transmission = check_and_cast<const ITransmission *>(value);
+        auto target = radios[targetIndex()];
+        ASSERT(transmission->getTransmitterRadio() == radios[sourceIndex()]);
+        double expectedGain = scenario == 2 ? 1.8e-4 : scenario == 3 ? 0 :
+            scenario == 9 ? 0.0005165263911518516 : simTime() == 10 ? 4.5e-5 : 9e-5;
+        auto delay = simTime() == 10 ? SimTime::parse("0.12") : SimTime::parse("0.1");
+        auto arrival = medium->getArrival(target, transmission);
+        ASSERT(arrival->getStartTime() == simTime() + delay);
+        ASSERT(arrival->getEndTime() == transmission->getEndTime() + delay);
+        ASSERT(arrival->getEndTime() - arrival->getStartTime() == SimTime::parse("0.3"));
+        if (scenario != 9) {
+            ASSERT(std::isnan(medium->getPathLoss()->computeDistancePathLoss(mps(1500), Hz(11520), m(150))));
+            ASSERT(std::isnan(medium->getMediumLimitCache()->getMaxInterferenceRange().get()));
+            ASSERT(check_and_cast<const cModule *>(medium)->getSubmodule("neighborCache") == nullptr);
+        }
+        auto reception = medium->getReception(target, transmission);
+        auto analog = check_and_cast<const DimensionalReceptionAnalogModel *>(reception->getAnalogModel());
+        auto time = simsec(arrival->getStartTime() + SimTime::parse("0.05"));
+        double integrated = analog->getPower()->getValue(Point<simsec, Hz>(time, Hz(11520))).get() * 4160;
+        ASSERT(std::abs(integrated - 1e-6 * expectedGain) < 1e-18);
+        if (scenario == 0)
+            savedLoss = medium->getPathLoss()->computeReceptionPathLoss(target, transmission, arrival);
+        arrivalsVerified++;
+    }
+
+  public:
+    virtual ~ImportedAcousticMediumProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(first);
+        cancelAndDelete(second);
+        cancelAndDelete(verify);
+    }
+};
+
+Define_Module(ImportedAcousticMediumProbe);
+
+class ReceiverlessFixtureRadio : public GenericRadio
+{
+    bool exposeReceiver = true;
+
+    virtual void initialize(int stage) override
+    {
+        GenericRadio::initialize(stage);
+        if (stage == INITSTAGE_PHYSICAL_LAYER)
+            exposeReceiver = false;
+    }
+
+  public:
+    virtual const IReceiver *getReceiver() const override { return exposeReceiver ? GenericRadio::getReceiver() : nullptr; }
+};
+
+Define_Module(ReceiverlessFixtureRadio);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
+import inet.physicallayer.wireless.common.contract.packetlevel.IRadioMedium;
+import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+module ReceiverlessFixtureRadio extends GenericRadio
+{
+    parameters:
+        @class(::ReceiverlessFixtureRadio);
+}
+
+simple ImportedAcousticMediumProbe
+{
+    parameters:
+        @class(::ImportedAcousticMediumProbe);
+        int scenario;
+    gates:
+        output out[3];
+        input in[3];
+}
+
+network ImportedAcousticMediumFixture
+{
+    submodules:
+        radioMedium: <default("ImportedAcousticRadioMedium")> like IRadioMedium;
+        position[3]: StationaryMobility;
+        radio[3]: <default("GenericRadio")> like IRadio {
+            antenna.mobilityModule = "^.^.position[" + string(index) + "]";
+        }
+        probe: ImportedAcousticMediumProbe;
+    connections allowunconnected:
+        for i=0..2 {
+            probe.out[i] --> radio[i].upperLayerIn;
+            radio[i].upperLayerOut --> probe.in[i];
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedAcousticMediumFixture
+simtime-resolution = ns
+sim-time-limit = 21s
+cmdenv-stop-batch-on-error = false
+*.probe.scenario = ${case=0..9}
+*.radioMedium.typename = ${medium="ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","ImportedAcousticRadioMedium","AcousticRadioMedium" ! case}
+*.radioMedium.datasetDirectory = "../../../../examples/acousticchannels/data/synthetic-direct-path"
+*.radioMedium.endpointBindings = "sensor-a=^.^.radio[0] buoy-b=^.^.radio[1] listener-c=^.^.radio[2]"
+*.radioMedium.radioModeFilter = true
+*.position[0].initialZ = -150m
+*.position[2].initialX = 100m
+*.position[2].initialZ = -50m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+**.subjectModule = ""
+*.radio[1].initialRadioMode = ${peer="transceiver","transceiver","transceiver","transceiver","off","off","off","transceiver","transceiver","transceiver" ! case}
+*.radio[2].initialRadioMode = ${listener="off","off","off","transmitter","off","off","transmitter","off","off","off" ! case}
+*.radio[2].typename = ${receiver="GenericRadio","GenericRadio","GenericRadio","GenericRadio","GenericRadio","GenericRadio","GenericRadio","GenericRadio","ReceiverlessFixtureRadio","GenericRadio" ! case}
+*.radio[*].initialRadioMode = "transceiver"
+*.radio[*].signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = ${width=4160,4160,4160,4160,5000,4160,5000,4160,4160,4160 ! case}Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 0.3s
+
+%extraargs: -r 0..9
+%exitcode: 1
+%contains: stdout
+Run statistics: total 10, successful 5, errors 5
+%contains: stdout
+Imported medium scenario 0 verified
+%contains: stdout
+Imported medium scenario 1 verified
+%contains: stdout
+Imported medium scenario 2 verified
+%contains: stdout
+Imported medium scenario 3 verified
+%contains: stdout
+Imported medium scenario 9 verified
+%contains: stderr
+link sensor-a to buoy-b at 1 has nominal band [9020,14020] Hz outside [9440,13600] Hz
+%contains: stderr
+missing link sensor-a to buoy-b at 20
+%contains: stderr
+link listener-c to sensor-a at 1 has nominal band [9020,14020] Hz outside [9440,13600] Hz
+%contains: stderr
+Maximum transmission duration is exceeded
+%contains: stderr
+invalid or duplicate radio binding

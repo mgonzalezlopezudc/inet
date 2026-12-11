@@ -1,0 +1,33 @@
+{
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat",
+  "dataset": {
+    "datasetId": "synthetic-bellhop-replay",
+    "frameId": "synthetic-bellhop",
+    "surfaceZ": 0,
+    "endpoints": [
+      {"id": "sensor-a", "positionM": [0, 0, -10]},
+      {"id": "sensor-b", "positionM": [150, 0, -12]}
+    ],
+    "positionToleranceM": 0.001,
+    "validTimeS": ["0", "10"],
+    "simulationTimeScaleExponent": -9,
+    "frequencyRangeHz": [9440, 13600],
+    "referenceFrequencyHz": 11520,
+    "maxDelayS": "0.2"
+  },
+  "inputs": [
+    {"file": "forward-9440.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-a", "rxId": "sensor-b", "timeS": "0", "frequencyHz": 9440,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0},
+    {"file": "forward-11520.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-a", "rxId": "sensor-b", "timeS": "0", "frequencyHz": 11520,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0},
+    {"file": "forward-13600.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-a", "rxId": "sensor-b", "timeS": "0", "frequencyHz": 13600,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0},
+    {"file": "reverse-9440.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-b", "rxId": "sensor-a", "timeS": "0", "frequencyHz": 9440,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0},
+    {"file": "reverse-11520.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-b", "rxId": "sensor-a", "timeS": "0", "frequencyHz": 11520,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0},
+    {"file": "reverse-13600.arr", "license": "LGPL-3.0-or-later", "txId": "sensor-b", "rxId": "sensor-a", "timeS": "0", "frequencyHz": 13600,
+      "sourceDepthIndex": 0, "receiverDepthIndex": 0, "receiverRangeIndex": 0}
+  ]
+}

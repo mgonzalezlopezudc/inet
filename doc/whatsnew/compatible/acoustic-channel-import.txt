@@ -1,0 +1,3 @@
+Replay imported acoustic channels
+
+ImportedAcousticRadioMedium replays time-indexed delay and power gain for stationary underwater links. The importer loads normalized local files, and the examples include a synthetic dataset and a comparison with the analytical medium.

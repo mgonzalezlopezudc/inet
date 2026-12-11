@@ -1,0 +1,15 @@
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+buoy-b,listener-c,0,9440,0.0002,0.1,0
+buoy-b,listener-c,0,13600,0.00016,0.1,0
+buoy-b,sensor-a,0,9440,0.0002,0.1,0
+buoy-b,sensor-a,0,13600,0.00016,0.1,0
+listener-c,buoy-b,0,9440,0.0002,0.1,0
+listener-c,buoy-b,0,13600,0.00016,0.1,0
+listener-c,sensor-a,0,9440,0,0.1,
+listener-c,sensor-a,0,13600,0,0.1,
+sensor-a,buoy-b,0,9440,0.0001,0.1,0
+sensor-a,buoy-b,0,13600,0.00008,0.1,0
+sensor-a,buoy-b,10,9440,0.00005,0.12,0.002
+sensor-a,buoy-b,10,13600,0.00004,0.12,0.002
+sensor-a,listener-c,0,9440,0.0001,0.1,0
+sensor-a,listener-c,0,13600,0.00008,0.1,0

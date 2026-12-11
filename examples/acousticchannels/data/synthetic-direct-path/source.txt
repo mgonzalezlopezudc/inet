@@ -1,0 +1,2 @@
+Synthetic fixed-endpoint channel fixture, version 1.
+The numerical values are illustrative and do not represent measurements.

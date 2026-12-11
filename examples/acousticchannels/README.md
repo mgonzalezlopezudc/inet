@@ -1,0 +1,79 @@
+# Synthetic acoustic channel data
+
+The [synthetic direct-path dataset](data/synthetic-direct-path/manifest.json)
+contains three stationary endpoints and six ordered links. Its link values are
+illustrative. They are stored in the normalized v1 format described by the
+[channel dataset specification](../../doc/project/evidence/model/acoustic/channel-dataset-v1.md).
+
+Run the offline validation from the repository root.
+
+```sh
+python3 examples/acousticchannels/scripts/validate_channel_dataset.py \
+    examples/acousticchannels/data/synthetic-direct-path
+python3 -m unittest discover -s examples/acousticchannels/scripts \
+    -p 'test_channel_dataset.py' -v
+```
+
+The validator checks both the manifest and CSV against their contents and
+verifies hashes of the normalized links and the included raw source fixture.
+The synthetic local frame does not require geographic data or GIS libraries.
+
+## Run fixed-endpoint replay
+
+Open `omnetpp.ini` and choose `ImportedDirectPath` for one 204-bit
+observation. Choose `TimeIndexedChannel` for three departures at 1, 6 and
+11 s. The last departure uses the dataset's 10 s snapshot. The receiver
+reports two 100 ms propagation delays followed by 120 ms, and the gain at
+11520 Hz changes from `9e-5` to `4.5e-5`.
+
+The medium reads the dataset once. Its binding string associates each
+endpoint ID with exactly one stationary radio, including the third
+receiver-equipped endpoint that stays off in this example. Set
+`initFromDisplayString` and `updateFromDisplayString` to false and use
+unity-gain antennas. The transmitter uses the rectangular dimensional
+waveform and the receiver has positive finite sensitivity with in-band
+background noise. For replay, choose a dataset validity interval and a
+maximum frame duration that fit the [time bounds](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md).
+
+The [showcase](../../showcases/acousticchannels/README.md) compares these
+replays with an analytical direct-path model at the same endpoint positions.
+
+## Convert BELLHOP arrivals offline
+
+The converter accepts the qualified lossless 2D ASCII point-source
+geometric-hat output from the pinned OALIB version. The
+[synthetic mapping](data/bellhop/mapping.json) supplies both directed
+links for three frequencies at 150 m horizontal range.
+
+```sh
+out="$(mktemp -d)"
+python3 examples/acousticchannels/scripts/convert_bellhop.py \
+    examples/acousticchannels/data/bellhop/mapping.json "$out/dataset"
+python3 examples/acousticchannels/scripts/validate_channel_dataset.py "$out/dataset"
+```
+
+In the mapping, `producerRevision` and `profile` declare the verified
+producer and run type. The arrivals export identifies the 2D format
+and grid but carries no proof of the beam, source or transducer choices.
+Use only files whose environment settings match the declared profile.
+Each input entry names a local `.arr` file, its license, ordered
+endpoint IDs, raw departure time as a decimal string, frequency in
+hertz, and zero-based source-depth, receiver-depth and receiver-range
+indices. The converter checks the selected grid cell against the
+scene coordinates and the stated position tolerance. BELLHOP depths
+increase downwards from `surfaceZ`; exported ranges are in metres.
+
+Each snapshot needs coverage of both declared band edges and an
+explicit export at the reference frequency. The converter derives one
+delay and RMS spread at the reference frequency and computes
+incoherent power gain independently at each mapped frequency.
+For an all-zero snapshot, set `zeroDelayS` on its reference-frequency
+entry to the intended placeholder delay. The converter rounds decimal
+times with ties to even at the declared resolution and rejects
+distinct snapshot times that collapse.
+
+The output directory must be new. It includes the normalized manifest
+and CSV, exact copies and hashes of the selected exports, and
+`bellhop-provenance.json` with the original selections and their
+normalized times. Check the source licenses before sharing the
+resulting directory. [Format and validation evidence](../../doc/project/evidence/model/acoustic/external-channel-formats.md)

@@ -1,0 +1,118 @@
+%description:
+Bind a three-endpoint imported channel to stationary radio mobility and
+reject duplicate, missing, displaced, display-controlled and moving endpoints.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
+#include "inet/mobility/contract/IMobility.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class AcousticChannelBindingProbe : public cSimpleModule
+{
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override {
+        if (stage == INITSTAGE_LAST) {
+            auto channel = check_and_cast<AcousticChannelData *>(getParentModule()->getSubmodule("dataset"));
+            auto source = check_and_cast<IMobility *>(getParentModule()->getSubmodule("sourcePosition"));
+            ASSERT(channel->getEndpoint(source) == "sensor-a");
+            ASSERT(channel->getDataset().lookup("sensor-a", "buoy-b", SimTime(1)).delay == SimTime(100, SIMTIME_MS));
+            EV << "Channel endpoints verified\n";
+        }
+    }
+    virtual void handleMessage(cMessage *) override { throw cRuntimeError("Unexpected message"); }
+};
+
+Define_Module(AcousticChannelBindingProbe);
+
+%file: test.ned
+import inet.mobility.contract.IMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acousticimport.AcousticChannelData;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticChannelBindingProbe
+{
+    parameters:
+        @class(::AcousticChannelBindingProbe);
+}
+
+network AcousticChannelBindingFixture
+{
+    parameters:
+        bool addExtraRadio = default(false);
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: <default("StationaryMobility")> like IMobility;
+        buoyPosition: <default("StationaryMobility")> like IMobility;
+        listenerPosition: <default("StationaryMobility")> like IMobility;
+        source: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        buoy: GenericRadio {
+            antenna.mobilityModule = "^.^.buoyPosition";
+        }
+        listener: GenericRadio {
+            antenna.mobilityModule = "^.^.listenerPosition";
+        }
+        extra: GenericRadio if addExtraRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+        }
+        dataset: AcousticChannelData;
+        probe: AcousticChannelBindingProbe;
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticChannelBindingFixture
+simtime-resolution = ns
+sim-time-limit = 0.1s
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${resultdir}/binding-${runnumber}.sca"
+output-vector-file = "${resultdir}/binding-${runnumber}.vec"
+snapshot-file = "${resultdir}/binding-${runnumber}.sna"
+*.dataset.datasetDirectory = "../../../../examples/acousticchannels/data/synthetic-direct-path"
+*.dataset.endpointBindings = ${binding="sensor-a=^.source buoy-b=^.buoy listener-c=^.listener","sensor-a=^.source buoy-b=^.buoy listener-c=^.source","sensor-a=^.source buoy-b=^.buoy","sensor-a=^.source buoy-b=^.buoy listener-c=^.listener","sensor-a=^.source buoy-b=^.buoy listener-c=^.listener","sensor-a=^.source buoy-b=^.buoy listener-c=^.listener","sensor-a=^.source buoy-b=^.buoy listener-c=^.listener"}
+*.addExtraRadio = ${extra=false,false,false,false,false,false,true ! binding}
+*.sourcePosition.typename = ${mobility="StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","LinearMobility","StationaryMobility","StationaryMobility" ! binding}
+*.sourcePosition.initialX = 0m
+*.sourcePosition.initialY = 0m
+*.sourcePosition.initialZ = -150m
+*.buoyPosition.initialX = ${buoyX=0m,0m,0m,2m,0m,0m,0m ! binding}
+*.buoyPosition.initialY = 0m
+*.buoyPosition.initialZ = 0m
+*.listenerPosition.initialX = 100m
+*.listenerPosition.initialY = 0m
+*.listenerPosition.initialZ = -50m
+**.initFromDisplayString = false
+*.sourcePosition.updateFromDisplayString = ${display=false,false,false,false,false,true,false ! binding}
+**.updateFromDisplayString = false
+**.subjectModule = ""
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -100dBm
+
+%extraargs: -r 0..6
+%exitcode: 1
+%contains: stdout
+Channel endpoints verified
+%contains: stdout
+Run statistics: total 7, successful 1, errors 6
+%contains: stderr
+invalid or duplicate radio binding
+%contains: stderr
+endpoint bindings do not match the manifest
+%contains: stderr
+invalid stationary endpoint
+%contains: stderr
+registered radios do not match the endpoint bindings

@@ -1,0 +1,105 @@
+%description:
+Qualify the OMNeT++ readJSON entry point against representative version-1
+channel manifest grammar. The permissive parser accepts non-JSON syntax, so
+these observations prevent it from being mistaken for the strict reader.
+
+%file: valid.json
+{"outer":{"name":1}}
+
+%file: unquoted.json
+{outer:1}
+
+%file: units.json
+{"outer":1s}
+
+%file: nonfinite.json
+{"outer":nan}
+
+%file: comment.json
+{"outer":1 /* comment */}
+
+%file: line-comment.json
+{"outer":1 // comment
+}
+
+%file: trailing.json
+{"outer":1,}
+
+%file: duplicate.json
+{"outer":{"name":1,"name":2}}
+
+%file: escaped.json
+{"outer":{"name":1,"\u006eame":2}}
+
+%file: escaped-valid.json
+{"outer":{"\u006eame":2}}
+
+%includes:
+#include <fstream>
+#include <set>
+#include "inet/physicallayer/wireless/acousticimport/vendor/nlohmann/json.hpp"
+
+%activity:
+for (auto file : {"valid", "unquoted", "units", "nonfinite", "comment", "line-comment", "trailing", "duplicate", "escaped", "escaped-valid"}) {
+    try {
+        cDynamicExpression expression;
+        std::string text = std::string("readJSON(\"") + file + ".json\")";
+        expression.parse(text.c_str());
+        cValue value = expression.evaluate();
+        delete value.objectValue();
+        EV << file << ": accepted\n";
+    }
+    catch (const std::exception&) {
+        EV << file << ": rejected\n";
+    }
+}
+{
+    std::ofstream output("malformed-utf8.json", std::ios::binary);
+    output << "{\"key\":\"";
+    output.put(static_cast<char>(0xff));
+    output << "\"}";
+}
+using Json = nlohmann::json;
+for (auto file : {"valid", "unquoted", "units", "nonfinite", "comment", "line-comment", "trailing", "duplicate", "escaped", "escaped-valid", "malformed-utf8"}) {
+    try {
+        std::ifstream input(std::string(file) + ".json", std::ios::binary);
+        std::vector<std::set<std::string>> names;
+        auto callback = [&names](int, Json::parse_event_t event, Json& value) {
+            if (event == Json::parse_event_t::object_start)
+                names.emplace_back();
+            else if (event == Json::parse_event_t::object_end)
+                names.pop_back();
+            else if (event == Json::parse_event_t::key && !names.back().insert(value.get<std::string>()).second)
+                throw std::runtime_error("duplicate member");
+            return true;
+        };
+        auto parsed = Json::parse(input, callback);
+        EV << "strict " << file << ": accepted\n";
+    }
+    catch (const std::exception&) {
+        EV << "strict " << file << ": rejected\n";
+    }
+}
+
+%contains: stdout
+valid: accepted
+unquoted: accepted
+units: accepted
+nonfinite: accepted
+comment: rejected
+line-comment: accepted
+trailing: accepted
+duplicate: rejected
+escaped: rejected
+escaped-valid: rejected
+strict valid: accepted
+strict unquoted: rejected
+strict units: rejected
+strict nonfinite: rejected
+strict comment: rejected
+strict line-comment: rejected
+strict trailing: rejected
+strict duplicate: rejected
+strict escaped: rejected
+strict escaped-valid: accepted
+strict malformed-utf8: rejected

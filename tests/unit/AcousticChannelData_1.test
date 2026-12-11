@@ -1,0 +1,152 @@
+%description:
+Read directed fixed-endpoint channel snapshots from the shared synthetic
+fixture and reject malformed schemas, rows and lookup domains.
+
+%file: manifest.json
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-direct-path-v1",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "5a48f2e79da16f7b3ebe25d262b0c8e011b4a59abbc3c375811cc8d2498753e6",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-v1",
+    "axes": ["east", "south", "up"],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": ["0", "20"],
+  "endpoints": [
+    {"id": "sensor-a", "positionM": [0, 0, -150]},
+    {"id": "buoy-b", "positionM": [0, 0, 0]},
+    {"id": "listener-c", "positionM": [100, 0, -50]}
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "52aca3355b9feccead3bb24e052bd1b57e12fbc8dee690d8fb39ab2b6bf2fc8e",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [9440, 13600],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.4"
+}
+
+%file: links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+buoy-b,listener-c,0,9440,0.0002,0.1,0
+buoy-b,listener-c,0,13600,0.00016,0.1,0
+buoy-b,sensor-a,0,9440,0.0002,0.1,0
+buoy-b,sensor-a,0,13600,0.00016,0.1,0
+listener-c,buoy-b,0,9440,0.0002,0.1,0
+listener-c,buoy-b,0,13600,0.00016,0.1,0
+listener-c,sensor-a,0,9440,0,0.1,
+listener-c,sensor-a,0,13600,0,0.1,
+sensor-a,buoy-b,0,9440,0.0001,0.1,0
+sensor-a,buoy-b,0,13600,0.00008,0.1,0
+sensor-a,buoy-b,10,9440,0.00005,0.12,0.002
+sensor-a,buoy-b,10,13600,0.00004,0.12,0.002
+sensor-a,listener-c,0,9440,0.0001,0.1,0
+sensor-a,listener-c,0,13600,0.00008,0.1,0
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = ns
+
+%includes:
+#include <cmath>
+#include <fstream>
+#include <functional>
+#include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
+
+%global:
+std::string readText(const char *path)
+{
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), {});
+}
+
+void writeText(const char *path, const std::string& value)
+{
+    std::ofstream output(path, std::ios::binary);
+    output << value;
+}
+
+std::string replaceOnce(std::string text, const std::string& from, const std::string& to)
+{
+    auto position = text.find(from);
+    ASSERT(position != std::string::npos);
+    text.replace(position, from.size(), to);
+    return text;
+}
+
+bool rejects(const std::function<void()>& operation)
+{
+    try {
+        operation();
+        return false;
+    }
+    catch (const std::exception&) {
+        return true;
+    }
+}
+
+%activity:
+using namespace inet;
+using namespace inet::physicallayer;
+using Data = AcousticChannelData;
+const auto manifest = readText("manifest.json");
+const auto links = readText("links.csv");
+auto data = Data::readDataset(".");
+ASSERT(data.endpoints.size() == 3 && data.links.size() == 6);
+auto first = data.lookup("sensor-a", "buoy-b", SimTime(1));
+ASSERT(std::abs(data.gainAt(first, 11520) - 0.00009) < 1e-15);
+ASSERT(first.delay == SimTime(100, SIMTIME_MS));
+ASSERT(data.lookup("sensor-a", "buoy-b", SimTime(10) - SimTime::fromRaw(1)).delay == first.delay);
+auto second = data.lookup("sensor-a", "buoy-b", SimTime(10));
+ASSERT(std::abs(data.gainAt(second, 11520) - 0.000045) < 1e-15);
+ASSERT(second.delay == SimTime(120, SIMTIME_MS));
+auto reverse = data.lookup("buoy-b", "sensor-a", SimTime(10));
+ASSERT(std::abs(data.gainAt(reverse, 11520) - 0.00018) < 1e-15);
+auto zero = data.lookup("listener-c", "sensor-a", SimTime(19));
+ASSERT(data.gainAt(zero, 11520) == 0 && !zero.delaySpread);
+ASSERT(rejects([&] { data.lookup("sensor-a", "buoy-b", SimTime(20)); }));
+ASSERT(rejects([&] { data.lookup("sensor-a", "unknown", SimTime(1)); }));
+ASSERT(rejects([&] { data.gainAt(first, 9439); }));
+for (auto invalid : {
+    replaceOnce(manifest, "\"schemaVersion\": 1", "\"schemaVersion\": 2"),
+    replaceOnce(manifest, "\"schemaVersion\": 1", "\"schemaVersion\": 1, \"\\u0073chemaVersion\": 1"),
+    replaceOnce(manifest, "\"type\": \"scene-local-m\"", "\"type\": \"scene-local-m\", \"unknown\": 1"),
+    replaceOnce(manifest, "\"maxDelayS\": \"0.4\"", "\"maxDelayS\": \"0.05\""),
+    replaceOnce(manifest, "\"validTimeS\": [\"0\", \"20\"]", "\"validTimeS\": [\"0\", \"0.0000000001\"]"),
+    replaceOnce(manifest, "\"referenceFrequencyHz\": 11520", "\"referenceFrequencyHz\": 14000")}) {
+    writeText("manifest.json", invalid);
+    ASSERT(rejects([&] { Data::readDataset("."); }));
+}
+writeText("manifest.json", manifest);
+for (auto invalid : {
+    links + links.substr(links.rfind("sensor-a,listener-c,0,13600")),
+    replaceOnce(links, "0.0001,0.1,0", "1.1,0.1,0"),
+    replaceOnce(links, "0.0001,0.1,0", "1e-999,0.1,0"),
+    replaceOnce(links, "buoy-b,listener-c,0,9440", "buoy-b,listener-c,0,9441"),
+    replaceOnce(links, "listener-c,sensor-a,0,9440,0,0.1,", "listener-c,sensor-a,0,9440,0,0.1,0"),
+    replaceOnce(links, "sensor-a,buoy-b,10,9440", "sensor-a,buoy-b,10.0000000001,9440"),
+    replaceOnce(links, "sensor-a,listener-c", "sensor-a,unknown")}) {
+    writeText("links.csv", invalid);
+    ASSERT(rejects([&] { Data::readDataset("."); }));
+}
+writeText("links.csv", links);
+EV << "Acoustic channel dataset verified\n";
+
+%contains: stdout
+Acoustic channel dataset verified

@@ -65,6 +65,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticChannelImport"
+        name = "Offline acoustic channel import"
+        description = "Strict loading and endpoint binding for normalized acoustic channel datasets."
+        initiallyEnabled = "true"
+        requires = "Acoustic Mobility"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acousticimport"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "AcousticChannelImportExamples"
+        name = "Imported acoustic channel examples and showcase"
+        description = "Synthetic delay and gain replay with fixed acoustic endpoints."
+        initiallyEnabled = "true"
+        requires = "AcousticChannelImport GenericRadio Queueing"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.examples.acousticchannels inet.showcases.acousticchannels"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticNetworking"
         name = "Underwater acoustic networking"
         description = "Packet-oriented half-duplex acoustic interface for IPv4 networking."

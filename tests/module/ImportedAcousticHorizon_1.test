@@ -1,0 +1,219 @@
+%description:
+Run a real rectangular dimensional GenericRadio frame at the last admissible
+arrival-end tick. An otherwise identical configuration whose declared horizon
+includes the dimensional ceiling must fail at startup.
+
+%file: safe/manifest.json
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-horizon-safe",
+  "sources": [{"name": "source.txt", "sha256": "d5dd328b7c2c1b810f4a3449d66217faee4f32bd324306edd89e6ce0c78fd874", "license": "LGPL-3.0-or-later"}],
+  "coordinateFrame": {"type": "scene-local-m", "frameId": "test", "axes": ["east","south","up"], "units": "m", "surfaceZ": 0},
+  "validTimeS": ["0", "4.236686018427387903"],
+  "endpoints": [{"id": "a", "positionM": [0,0,0]}, {"id": "b", "positionM": [0,0,-10]}],
+  "positionToleranceM": 0.001,
+  "linksSha256": "e23a656a2859714f79efa3096552e98abb33b397cfaded2a230e0d0206d7553c",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -18,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [9440,13600],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.125"
+}
+
+%file: unsafe/manifest.json
+{
+  "schemaVersion": 1,
+  "datasetId": "synthetic-horizon-unsafe",
+  "sources": [{"name": "source.txt", "sha256": "d5dd328b7c2c1b810f4a3449d66217faee4f32bd324306edd89e6ce0c78fd874", "license": "LGPL-3.0-or-later"}],
+  "coordinateFrame": {"type": "scene-local-m", "frameId": "test", "axes": ["east","south","up"], "units": "m", "surfaceZ": 0},
+  "validTimeS": ["0", "4.236686018427387904"],
+  "endpoints": [{"id": "a", "positionM": [0,0,0]}, {"id": "b", "positionM": [0,0,-10]}],
+  "positionToleranceM": 0.001,
+  "linksSha256": "e23a656a2859714f79efa3096552e98abb33b397cfaded2a230e0d0206d7553c",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -18,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [9440,13600],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.125"
+}
+
+%file: safe/source.txt
+Synthetic fixed-endpoint boundary control.
+%file: unsafe/source.txt
+Synthetic fixed-endpoint boundary control.
+%file: safe/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,0.001,0.125,0
+a,b,0,13600,0.001,0.125,0
+b,a,0,9440,0.001,0.125,0
+b,a,0,13600,0.001,0.125,0
+%file: unsafe/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,0.001,0.125,0
+a,b,0,13600,0.001,0.125,0
+b,a,0,9440,0.001,0.125,0
+b,a,0,13600,0.001,0.125,0
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ICommunicationCache.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ImportedHorizonProbe : public cSimpleModule, public cListener
+{
+    const IRadioMedium *medium = nullptr;
+    cMessage *stimulus = nullptr;
+    int arrivals = 0;
+    int removals = 0;
+    simtime_t limit = SimTime::fromRaw(4611686018427387903);
+
+    virtual void initialize() override
+    {
+        ASSERT(SimTime::getScaleExp() == -18);
+        auto module = getParentModule()->getSubmodule("radioMedium");
+        medium = check_and_cast<const IRadioMedium *>(module);
+        module->subscribe(IRadioMedium::signalRemovedSignal, this);
+        stimulus = new cMessage("Transmit at last admissible departure");
+        scheduleAt(SimTime::fromRaw(4236686018427387902), stimulus);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == stimulus) {
+            EV_INFO << "Transmitting at the live horizon\n";
+            auto packet = new Packet("Boundary frame");
+            packet->insertAtBack(makeShared<BitCountChunk>(b(128)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "out");
+        }
+        else {
+            auto packet = check_and_cast<Packet *>(message);
+            auto times = packet->getTag<SignalTimeInd>();
+            ASSERT(!packet->hasBitError());
+            ASSERT(packet->getDataLength() == b(128));
+            ASSERT(times->getEndTime() == simTime());
+            ASSERT(simTime() == limit - SimTime::fromRaw(1));
+            ASSERT(times->getEndTime() - times->getStartTime() == SimTime::fromRaw(250000000000000000));
+            arrivals++;
+            delete packet;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto transmission = check_and_cast<const ITransmission *>(value);
+        ASSERT(transmission->getDuration() == SimTime::fromRaw(250000000000000000));
+        ASSERT(simTime() == limit - SimTime::fromRaw(1) + SimTime::fromRaw(250000000000000000));
+        removals++;
+    }
+
+    using cListener::finish;
+
+    virtual void finish() override
+    {
+        ASSERT(arrivals == 1 && removals == 1);
+        ASSERT(medium->getCommunicationCache()->getNumTransmissions() == 0);
+        EV_INFO << "Exact live horizon arrival and purge verified\n";
+    }
+
+  public:
+    virtual ~ImportedHorizonProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(stimulus);
+    }
+};
+
+Define_Module(ImportedHorizonProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple ImportedHorizonProbe
+{
+    parameters:
+        @class(::ImportedHorizonProbe);
+    gates:
+        output out;
+        input in;
+}
+
+network ImportedAcousticHorizonFixture
+{
+    submodules:
+        radioMedium: ImportedAcousticRadioMedium;
+        position[2]: StationaryMobility;
+        radio[2]: GenericRadio {
+            antenna.mobilityModule = "^.^.position[" + string(index) + "]";
+        }
+        probe: ImportedHorizonProbe;
+    connections allowunconnected:
+        probe.out --> radio[0].upperLayerIn;
+        radio[1].upperLayerOut --> probe.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedAcousticHorizonFixture
+simtime-resolution = as
+sim-time-limit = 5s
+*.radio[*].cmdenv-log-level = warn
+**.cmdenv-log-level = info
+cmdenv-stop-batch-on-error = false
+*.radioMedium.datasetDirectory = ${dataset="safe","unsafe"}
+*.radioMedium.endpointBindings = "a=^.^.radio[0] b=^.^.radio[1]"
+*.position[1].initialZ = -10m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+**.subjectModule = ""
+*.radio[0].initialRadioMode = "transmitter"
+*.radio[1].initialRadioMode = "receiver"
+*.radio[*].signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1024bps
+**.transmitter.headerLength = 128b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.transmitter.analogModel.timeGains = "left s 0dB either e 0dB right"
+**.transmitter.analogModel.frequencyGains = "left s 0dB either e 0dB right"
+**.transmitter.analogModel.frequencyGainsNormalization = "integral"
+**.transmitter.analogModel.gainFunctionCacheLimit = 0
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 0.25s
+
+%extraargs: -r 0..1
+%exitcode: 1
+%contains: stdout
+Exact live horizon arrival and purge verified
+%contains: stdout
+Run statistics: total 2, successful 1, errors 1
+%contains: stderr
+Dataset 'synthetic-horizon-unsafe': Latest arrival must end below the rectangular dimensional time limit

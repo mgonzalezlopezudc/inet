@@ -1,0 +1,45 @@
+%description:
+Check the arithmetic bound used before imported acoustic replay can transmit.
+The cache retention bound is inclusive and separate from the dimensional PSD
+domain used by live transmissions.
+
+%inifile: omnetpp.ini
+[General]
+simtime-resolution = as
+
+%includes:
+#include "inet/physicallayer/wireless/acousticimport/ImportedAcousticPropagation.h"
+
+%activity:
+using inet::physicallayer::ImportedAcousticPropagation;
+using omnetpp::SimTime;
+ASSERT(SimTime::getScaleExp() == -18);
+auto duration = SimTime::fromRaw(300000000000000000);
+auto delay = SimTime::fromRaw(100000000000000000);
+auto tick = SimTime::fromRaw(1);
+auto maximum = SimTime::getMaxTime();
+auto lastDeparture = maximum - duration - delay - duration;
+auto lastArrival = ImportedAcousticPropagation::computeLatestArrivalEnd(lastDeparture + tick, duration, delay);
+ASSERT(lastArrival + duration == maximum);
+bool rejected = false;
+try {
+    ImportedAcousticPropagation::computeLatestArrivalEnd(lastDeparture + tick + tick, duration, delay);
+}
+catch (const omnetpp::cRuntimeError& error) {
+    rejected = std::string(error.what()).find("Latest cache retention time") != std::string::npos;
+}
+ASSERT(rejected);
+auto earlierDeparture = SimTime::fromRaw(8700000000000000000);
+ASSERT(earlierDeparture + duration + delay == SimTime::fromRaw(9100000000000000000));
+rejected = false;
+try {
+    ImportedAcousticPropagation::computeLatestArrivalEnd(earlierDeparture + tick, duration, delay);
+}
+catch (const omnetpp::cRuntimeError& error) {
+    rejected = std::string(error.what()).find("Latest cache retention time") != std::string::npos;
+}
+ASSERT(rejected);
+EV << "Exact imported time bounds verified\n";
+
+%contains: stdout
+Exact imported time bounds verified
