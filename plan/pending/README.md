@@ -6,6 +6,10 @@ Repository: `mgonzalezlopezudc/inet`, branch `inet-maritime`, reviewed base [`6e
 
 Approval record · 2026-12-11 · Maintainer instruction “Start implementation” following the proposed first batch. Scope is U2-T and U6-C0.
 
+Continuation record · 2026-12-11 · Maintainer instruction “continue” following the completed first batch. Scope is U4-C0 and U6-C1.
+
+Continuation record · 2026-12-11 · Maintainer instruction “proceed” following the U4-C0 and U6-C1 results. Scope is U4-C1 and its dependent U6-C2.
+
 ## Programme and integration order
 
 | Package | File | Dependencies / integration boundary |
@@ -37,7 +41,7 @@ flowchart LR
     U3 -. optional channel variant .-> U6
 ```
 
-The first end-to-end milestone forwards an underwater sensor observation through the buoy to shore. Implement U2-T and U6-C0 first, then join the acoustic interface and wired observation gateway.
+The first end-to-end milestone has been verified. A sensor sends a UDP observation over the direct-path acoustic link to a buoy, which forwards it over wired UDP to shore. U6-C2 joins the U4-C1 acoustic IP interface and the U6-C1 wired gateway. The [examples](../../examples/maritimegateway/README.md) also demonstrate an independent surface radio hop.
 
 U2 analytical noise and attenuation (C0 → C1 → C2 → C5) are a separate milestone. U1 standards investigation, U3 synthetic schema work and U5 coordinate work can start independently. Reconcile U1 timing and packet changes with U2 on a common integration checkout before finalizing the optional JANUS calibration.
 

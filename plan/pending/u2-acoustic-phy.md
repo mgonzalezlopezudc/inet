@@ -1,6 +1,6 @@
 # U2 — Reusable acoustic PHY and calibrated reception
 
-Revision 21 · U2-T approved · `mgonzalezlopezudc/inet`, `inet-maritime` pin `6e6b1a48fca53759d58172ec5a28666baebd36f4`. Follow [programme execution rules](README.md). Later U2 stages are pending. Independent of U1 until statistical JANUS profile integration; provides power convention to U3 and optional modem reception to U4.
+Revision 21 · U2-T approved · `mgonzalezlopezudc/inet`, `inet-maritime` pin `6e6b1a48fca53759d58172ec5a28666baebd36f4`. Follow [programme execution rules](README.md). U2-T implementation and verification are recorded below. Later U2 stages are pending. Independent of U1 until statistical JANUS profile integration; provides power convention to U3 and optional modem reception to U4.
 
 **Execution contract:** read `AGENTS.md` and `doc/project/guide/write-an-implementation-plan.md`, `rule/planning.md`, `rule/pull-request.md`, `rule/testing.md`, `rule/architecture.md` under `doc/project/` before implementation. Apply the programme guide. Unresolved gates require a concrete reviewed revision; the plan-writing request does not authorize implementation, baseline replacement or sealed edits; explicit implementation approval of this revision is required. Existing test results are repository records, proposed tests are not executed.
 
@@ -81,6 +81,12 @@ Calibration match key: one explicitly configured modem profile ID, whose documen
 ### U2-T — `AcousticReceiver: expose configurable acoustic threshold reception`
 
 No dependency. Implement and verify the NED-only receiver in the preceding section. Run module filter `AcousticThresholdReceiver_1\.test$` and existing dimensional and JANUS controls; build with JANUS off. Parent default generic receiver has fixed permissive threshold; child provides an opt-in configurable receiver without changing that default.
+
+**Implementation result, 2026-12-11.** [AcousticReceiver](../../src/inet/physicallayer/wireless/acousticthreshold/AcousticReceiver.ned) is available under `AcousticThreshold`. GenericRadio configurations select it through `receiver.typename`. The [module fixture](../../tests/module/AcousticThresholdReceiver_1.test) ran seven deterministic debug scenarios at nanosecond resolution. It covered isolated reception, partial equal-power overlap, equality at 0 dB and acceptance with a lower threshold, two energy-detection levels below decoding sensitivity, and half-duplex interruption and recovery.
+
+OMNeT++ 6.5.0 and opp_repl were used from the checkout root with `--load . -p inet -m debug --no-build`. Six module test files, six unit test files, and both JANUS protocol files passed. The file selectors were `(AcousticThresholdReceiver|AcousticMedium(DurationInvalid)?|JanusNode(InvalidApplication)?|JanusMacDestruction)_1\.test$`, `(AcousticPathLoss|Dimensional.*|JanusBaselineFormat|JanusIntervals|JanusContentionProbability)_1\.test$`, and the protocol suite `^tests/protocol/janus$`.
+
+The detached validation worktree at the pinned base plus the U2-T NED, feature and test changes built in debug with just AcousticThreshold, Mobility and their dependencies enabled. The three acoustic module files passed there through native `opp_test` against its debug library. The opp_repl module wrapper's shared support library requires IGMP headers, which were unavailable in that reduced build. With AcousticThreshold disabled, the new receiver type was excluded and the existing AcousticMedium test still passed. A second debug build with GenericRadio disabled initialized an AcousticRadioMedium smoke network. The build, test and isolation logs are in `/opt/workspace-opt/inet-maritime-u2t-check.Gsec3m/`.
 
 ### U2-C0 — `acoustic: specify reference-domain link budget and calibration evidence`
 
