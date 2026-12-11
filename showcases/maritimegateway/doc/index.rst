@@ -6,6 +6,14 @@ queues and forwards them over Ethernet. The configurations isolate the
 effects of acoustic contention, a closed shore service window, and
 mobility along a prepared track.
 
+.. figure:: media/qtenv-maritimegateway.png
+   :align: center
+   :width: 580px
+   :alt: Survey track, fixed sensor and buoy with an Ethernet link to shore.
+
+   ``ChartedMobility`` at initialization in Qtenv. The black line is
+   the wired shore link. The orange line traces the survey route.
+
 Running the Showcase
 --------------------
 
@@ -27,6 +35,14 @@ sensor-to-survey-vehicle collection scenario.
 
 Results
 -------
+
+.. figure:: media/comparison.png
+   :align: center
+   :width: 100%
+   :alt: Contention prevents delivery and buffering adds about 12 s of queueing.
+
+   Five runs per configuration. Only delivered records contribute
+   to the delay breakdown. The wired hop is too short to see at this scale.
 
 The direct-path, buffered, and mobile cases each deliver all eight
 offered observations. In the contention case, the equal-power frames

@@ -1,10 +1,19 @@
 Underwater Forwarding at a Coastal Observatory
 ==============================================
 
-A seabed sensor sends three observations to a surface sink. Flooding
-forwards the first copy at each relay after seeded jitter. Depth-based
-routing (DBR) prefers progress toward the surface and can cancel a
+A sensor at 200 m depth sends three observations to a sink 20 m below
+the surface. Flooding forwards the first copy at each relay after
+seeded jitter. Depth-based routing (DBR) prefers progress toward the
+surface and can cancel a
 transmission after hearing an eligible forwarder.
+
+.. figure:: media/dense-forwarding.svg
+   :align: center
+   :width: 100%
+   :alt: Both relays forward under flooding. Only relay A forwards under DBR.
+
+   Forwarding paths for the three records in the dense runs. Horizontal
+   spacing is exaggerated. The frame counts include the source transmissions.
 
 Running the Showcase
 --------------------

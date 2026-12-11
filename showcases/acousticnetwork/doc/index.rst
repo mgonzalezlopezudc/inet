@@ -20,6 +20,15 @@ Enable ``AcousticNetworkingShowcases`` and run from
 Results
 -------
 
+.. figure:: media/csma-delivery.svg
+   :align: center
+   :width: 100%
+   :alt: CSMA delivers a larger share of packets at all three offer intervals.
+
+   Means and 95% Student-t intervals across ten runs per setting.
+   The two widest intervals extend below zero because the symmetric
+   calculation does not constrain the bounds to the range of a ratio.
+
 At the 5 s offer interval, the mean delivery ratio was 0.30 for ALOHA
 and 1.00 for CSMA across ten runs per MAC. At 2 s it was approximately
 0.004 and 0.682 respectively. The summary reports 95% Student-t

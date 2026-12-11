@@ -5,6 +5,14 @@ Two stationary sensors and a buoy run the same traffic and receiver
 settings with two media. The direct-path control computes loss and
 delay. The imported channel uses a synthetic fixed-endpoint table.
 
+.. figure:: media/fixed-links.svg
+   :align: center
+   :width: 100%
+   :alt: The two imported sensor-to-buoy links have equal delay and gain.
+
+   The imported table assigns each uplink the same propagation delay.
+   The Ethernet segment is outside the acoustic channel model.
+
 Running the Showcase
 --------------------
 

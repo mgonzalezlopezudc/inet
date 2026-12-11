@@ -24,6 +24,14 @@ environment that provides the OMNeT++ result API and Matplotlib.
 Results
 -------
 
+.. figure:: media/comparison.png
+   :align: center
+   :width: 100%
+   :alt: Imported delay and loss increase at the third departure.
+
+   The dashed line marks the snapshot change. At 1 s and 6 s, the two
+   delay markers coincide even though the power losses differ.
+
 All six observations arrived. Analytical delay remained 100 ms. Imported
 delay changed from 100 ms to 120 ms for the third departure after the
 10 s snapshot change. Imported loss rose from 40.458 dB to 43.468 dB.

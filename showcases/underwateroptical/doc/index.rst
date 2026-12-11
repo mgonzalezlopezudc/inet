@@ -5,6 +5,14 @@ A survey vehicle sends three 16-byte observations to a logger at 1, 4 and
 7 s. Both runs follow the same track. Static routes select either the
 optical or acoustic interface for every observation.
 
+.. figure:: media/optical-alignment.svg
+   :align: center
+   :width: 100%
+   :alt: The logger lies inside the optical beam at 1 and 7 s and outside it at 4 s.
+
+   Top view of the 20° half-angle beam. The vehicle moves sideways
+   without turning. At 4 s the dashed orange line points to the logger.
+
 Running the Showcase
 --------------------
 

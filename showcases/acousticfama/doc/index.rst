@@ -22,6 +22,14 @@ Enable ``AcousticReservationMacShowcases`` and run from
 Results
 -------
 
+.. figure:: media/fama-delay.svg
+   :align: center
+   :width: 100%
+   :alt: Slotted FAMA increases delivery and delay for each range and interval.
+
+   Each row pairs the same three source phases. Delivery includes all
+   runs. Mean delay excludes the ALOHA run with no deliveries in each pair.
+
 At 150 m with 2 s between offers, delivery averaged 37% for ALOHA and
 85% for Slotted FAMA. Mean delay among runs with deliveries was 0.893 s
 and 72.054 s respectively. FAMA trades extra reservation traffic and

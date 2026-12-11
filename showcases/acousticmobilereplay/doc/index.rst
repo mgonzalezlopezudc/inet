@@ -7,6 +7,14 @@ medium selects delay and gain using the declared tracks and departure
 time. The analytical medium computes those values from the same
 trajectory and direct-path model.
 
+.. figure:: media/mobile-departures.svg
+   :align: center
+   :width: 100%
+   :alt: Both endpoints move east at 1 m/s and remain 150 m apart.
+
+   Each row shows both positions at departure. The dotted lines follow
+   the moving endpoints. The arrows give the propagation delay in both runs.
+
 Running the Showcase
 --------------------
 

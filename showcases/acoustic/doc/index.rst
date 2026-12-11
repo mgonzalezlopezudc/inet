@@ -20,6 +20,14 @@ Enable ``AcousticAnalyticalExamples`` and run from ``showcases/acoustic``.
 Results
 -------
 
+.. figure:: media/mean-snir.svg
+   :align: center
+   :width: 100%
+   :alt: Mean SNIR rises in both the noise and attenuation comparisons.
+
+   Compare the two 12 kHz noise settings above the line and the two
+   45 kHz attenuation calculations below it. Each bar represents one packet.
+
 The spectrum change raised the measured signal-to-noise-and-interference
 ratio from 33.36 dB to 38.74 dB in the noise pair. Resolving attenuation
 across the band raised it from −8.34 dB to −5.20 dB in the attenuation pair.

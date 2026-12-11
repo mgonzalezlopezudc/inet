@@ -5,6 +5,14 @@ A sensor 150 m below the surface sends JANUS baseline packets. The
 buoy maps each validated receipt to a timestamped observation, hands it
 to the gateway over UDP loopback, and forwards it over Ethernet.
 
+.. figure:: media/janus-path.svg
+   :align: center
+   :width: 100%
+   :alt: The buoy timestamps a JANUS receipt and queues it for Ethernet delivery.
+
+   The inset shows the local UDP handoff at the buoy. The shore delay
+   measurement starts here, after the acoustic transmission.
+
 Running the Showcase
 --------------------
 

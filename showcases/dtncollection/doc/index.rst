@@ -6,6 +6,14 @@ relay retains the bundle until its contact with the sink opens at 25 s.
 The contacts control when the agents can submit data over the wired PPP
 links.
 
+.. figure:: media/contact-windows.svg
+   :align: center
+   :width: 100%
+   :alt: The short-lived bundle expires at 16 s, before the second contact.
+
+   Shading marks the two submission windows. Each line follows the
+   bundle to its next hop. The relay waits nearly 20 s in ``Delivered``.
+
 Running the Showcase
 --------------------
 
