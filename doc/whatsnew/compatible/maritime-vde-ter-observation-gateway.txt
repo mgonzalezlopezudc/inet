@@ -1,0 +1,3 @@
+Maritime observation forwarding over VDE-TER
+
+A stationary buoy can forward acoustic IPv4 observations using the acknowledged terrestrial VDE short-data service. The TER gateway limits observation payloads to 194 bytes and tracks socket request results independently of shore UDP delivery.

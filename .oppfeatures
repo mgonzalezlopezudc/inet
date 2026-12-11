@@ -301,6 +301,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeVdeGateway"
+        name = "VDE-TER observation gateway"
+        description = "Stationary observation forwarding with acknowledged terrestrial VDE Message 92."
+        initiallyEnabled = "true"
+        requires = "MaritimeObservationGateway Vdes"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.maritimevde"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "MaritimeVdeGatewayExamples"
+        name = "VDE-TER observation gateway example"
+        description = "Acoustic observations delivered over a terrestrial VDE service."
+        initiallyEnabled = "true"
+        requires = "MaritimeVdeGateway AcousticNetworking Ethernet PhysicalLayerWiredCommon"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.examples.maritimegatewayvde"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."

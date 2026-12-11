@@ -1,0 +1,396 @@
+%description:
+Observe the production stationary acoustic-to-VDE-TER gateway on the actual
+IPv4, RAC/ASC and shore UDP paths.
+
+%file: observer.cc
+#include <algorithm>
+
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/vdes/VdesSlotClock.h"
+#include "inet/linklayer/vdes/ter/VdeServiceRequest_m.h"
+#include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
+#include "inet/linklayer/vdes/ter/VdeTerSlotMap.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::vdes;
+using namespace inet::vdes::ter;
+
+class MarineVdeTerObserver : public cSimpleModule, public cListener
+{
+    cModule *source = nullptr;
+    cModule *ingress = nullptr;
+    cModule *gateway = nullptr;
+    cModule *receiver = nullptr;
+    cModule *sink = nullptr;
+    IRadio *shipAckRadio = nullptr;
+    cMessage *action = nullptr;
+    int scenario = 0;
+    int incoming = 0;
+    int malformed = 0;
+    int overflow = 0;
+    int expiredOnArrival = 0;
+    int expiredInQueue = 0;
+    int unique = 0;
+    int outstanding = 0;
+    int boardTraffic = 0;
+    int acknowledgmentTraffic = 0;
+    std::vector<std::vector<uint8_t>> sentBytes;
+    std::vector<int> submitted;
+    std::vector<int> onAir;
+    std::vector<int> shoreReceives;
+    std::vector<int> delivered;
+    std::vector<int> results;
+    std::vector<simtime_t> admissionTimes;
+    std::vector<simtime_t> submissionTimes;
+    std::vector<simtime_t> completionTimes;
+    std::vector<simtime_t> ackEnds;
+
+    void require(bool condition, const char *description)
+    {
+        if (!condition)
+            throw cRuntimeError("Scenario %d: %s", scenario, description);
+    }
+
+    int identify(const std::vector<uint8_t>& bytes)
+    {
+        auto match = std::find(sentBytes.begin(), sentBytes.end(), bytes);
+        require(match != sentBytes.end(), "Observation bytes differ from the acoustic source");
+        return match - sentBytes.begin();
+    }
+
+  protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_LOCAL)
+            return;
+        auto network = getParentModule();
+        scenario = par("scenario");
+        source = network->getSubmodule("sensor")->getSubmodule("app", 0);
+        ingress = network->getSubmodule("buoy")->getSubmodule("app", 0);
+        auto ship = network->getSubmodule("ship");
+        gateway = ship->getSubmodule("terApp");
+        receiver = network->getSubmodule("baseStation")->getSubmodule("terApp");
+        sink = network->getSubmodule("shore")->getSubmodule("app", 0);
+        shipAckRadio = check_and_cast<IRadio *>(ship->getSubmodule("terRadio")->getSubmodule("receiver", 2));
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
+        source->subscribe(packetSentSignal, this);
+        ingress->subscribe(packetReceivedSignal, this);
+        gateway->subscribe(packetReceivedSignal, this);
+        gateway->subscribe(packetSentSignal, this);
+        receiver->subscribe(packetReceivedSignal, this);
+        sink->subscribe(packetReceivedSignal, this);
+        sink->subscribe("unique", this);
+        for (auto signal : {"malformed", "overflow", "expiredOnArrival", "expiredInQueue", "outstanding", "completionResult"})
+            gateway->subscribe(signal, this);
+        action = new cMessage("inject downstream loss");
+        if (scenario == 4)
+            scheduleAt(SimTime(1), action);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        require(message == action, "Unexpected observer timer");
+        if (scenario == 4)
+            getParentModule()->getSubmodule("shoreBridge")->gate("ethg$o", 0)->getChannel()->par("ber").setDoubleValue(1);
+        else if (scenario == 6)
+            shipAckRadio->setRadioMode(IRadio::RADIO_MODE_SLEEP);
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == IRadioMedium::signalAddedSignal) {
+            VdesSlotClock clock;
+            auto tx = check_and_cast<const ITransmission *>(value);
+            auto packet = tx->getPacket();
+            auto frame = decodeVdeTerFrame(*packet);
+            if (frame == nullptr)
+                return;
+            auto slot = clock.slotAt(tx->getStartTime());
+            auto function = getVdeTerOpportunity(VdeTerMap::CONTROLLED_SIMPLEX, slot).function;
+            if (frame->getMessageType() == 20)
+                boardTraffic++;
+            else if (auto data = dynamicPtrCast<const VdeTerShortData>(frame)) {
+                require(data->getMessageType() == 92 && data->getSourceId() == 244001001 &&
+                    data->getDestinationId() == 244000001 && function == VdeTerSlotFunction::RAC,
+                    "Expected acknowledged ship-to-shore Message 92 on RAC");
+                std::vector<uint8_t> bytes(data->getPayloadArraySize());
+                for (size_t i = 0; i < bytes.size(); i++)
+                    bytes[i] = data->getPayload(i);
+                require(bytes.size() == 217, "On-air record must use all 217 application bytes");
+                onAir.push_back(identify(bytes));
+                if (scenario == 6 && onAir.size() == 1) {
+                    // The initial bulletin and first data launch have already happened.
+                    Enter_Method_Silent();
+                    scheduleAt(simTime(), action);
+                }
+            }
+            else if (auto ack = dynamicPtrCast<const VdeTerAcknowledgment>(frame)) {
+                require(ack->getSourceId() == 244000001 && ack->getDestinationId() == 244001001 &&
+                    function == VdeTerSlotFunction::ASC, "Expected matching Message 13 on ASC");
+                acknowledgmentTraffic++;
+                ackEnds.push_back(tx->getEndTime());
+            }
+            return;
+        }
+
+        auto packet = check_and_cast<Packet *>(value);
+        auto bytes = packet->peekDataAsBytes()->getBytes();
+        if (component == source) {
+            int length = scenario == 1 ? 195 : 194;
+            require(bytes.size() == 23 + length && bytes.at(0) == 1 && bytes.at(4) == 42 &&
+                bytes.at(12) == sentBytes.size() && bytes.at(22) == length &&
+                std::all_of(bytes.begin() + 23, bytes.end(), [](auto byte) { return byte == 'x'; }),
+                "Source record does not exercise the requested wire boundary");
+            sentBytes.push_back(bytes);
+        }
+        else if (component == ingress) {
+            require(identify(bytes) == incoming, "UDP datagrams reached the bridge out of order");
+            incoming++;
+        }
+        else if (component == gateway && signal == packetReceivedSignal) {
+            identify(bytes);
+            admissionTimes.push_back(simTime());
+        }
+        else if (component == gateway && signal == packetSentSignal) {
+            require(outstanding == 1, "Submission was not correlated with an outstanding VDE request");
+            submitted.push_back(identify(bytes));
+            submissionTimes.push_back(simTime());
+        }
+        else if (component == receiver)
+            shoreReceives.push_back(identify(bytes));
+        else if (component == sink)
+            delivered.push_back(identify(bytes));
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
+    {
+        if (signal == registerSignal("outstanding")) {
+            require(value == 1 - outstanding, "Gateway violated single outstanding request ownership");
+            outstanding = value;
+        }
+        else if (signal == registerSignal("malformed"))
+            malformed += value;
+        else if (signal == registerSignal("overflow"))
+            overflow += value;
+        else if (signal == registerSignal("expiredOnArrival"))
+            expiredOnArrival += value;
+        else if (signal == registerSignal("expiredInQueue"))
+            expiredInQueue += value;
+        else if (signal == registerSignal("completionResult")) {
+            results.push_back(value);
+            completionTimes.push_back(simTime());
+        }
+        else if (signal == registerSignal("unique"))
+            unique += value;
+    }
+
+    void finish() override
+    {
+        const std::vector<int> none;
+        const std::vector<int> first{0};
+        const std::vector<int> pair{0, 1};
+        const std::vector<int> success{VDE_SUCCESS};
+        require(boardTraffic > 0 && outstanding == 0, "Missing bulletin or unfinished VDE service");
+        require(sentBytes.size() == (scenario == 0 ? 3 : scenario == 2 ? 2 : 1) &&
+            incoming == sentBytes.size(), "Missing real acoustic UDP ingress");
+        require(malformed == (scenario == 1 ? 1 : 0) && overflow == (scenario == 0 ? 1 : 0) &&
+            expiredOnArrival == (scenario == 5 ? 1 : 0) && expiredInQueue == (scenario == 3 ? 1 : 0),
+            "Wrong mutually exclusive ingress or queue outcome");
+        require(admissionTimes.size() == (scenario == 0 || scenario == 2 ? 2 :
+            scenario == 1 || scenario == 5 ? 0 : 1), "Wrong admitted record count");
+        if (scenario == 0) {
+            require(submitted == pair && onAir == pair && shoreReceives == pair && delivered == pair &&
+                results == std::vector<int>({VDE_SUCCESS, VDE_SUCCESS}), "FIFO or shore delivery mismatch");
+            require(admissionTimes[1] < completionTimes[0] && completionTimes[0] < submissionTimes[1] &&
+                submissionTimes[1] == submissionTimes[0] + SimTime(8), "Outstanding or service interval did not hold the second record");
+        }
+        else if (scenario == 2) {
+            require(submitted == pair && results == std::vector<int>({VDE_EXPIRED, VDE_SUCCESS}) &&
+                onAir == std::vector<int>({1}) && delivered == onAir && shoreReceives == onAir,
+                "Absolute-expiry failure did not release the second record");
+            require(completionTimes[0] == SimTime(10) && completionTimes[0] < submissionTimes[1],
+                "Expiry was not nine seconds after record creation");
+        }
+        else if (scenario == 4)
+            require(submitted == first && onAir == first && shoreReceives == first &&
+                results == success && delivered.empty(), "Wired loss did not separate VDE success from sink delivery");
+        else if (scenario == 6)
+            require(submitted == first && onAir == std::vector<int>({0, 0, 0, 0}) && shoreReceives == onAir &&
+                results == std::vector<int>({VDE_NO_ACK}) && delivered == onAir &&
+                acknowledgmentTraffic == 4 && completionTimes[0] > ackEnds.back(),
+                "Reverse ACK loss failed to distinguish sender completion from shore reception or deduplication");
+        else
+            require(submitted == none && onAir == none && results == none && shoreReceives == none &&
+                delivered == none, "Rejected or queued-expired record reached VDE service");
+        if (scenario == 0 || scenario == 2 || scenario == 4)
+            require(ackEnds.size() == onAir.size() && completionTimes.back() > ackEnds.back(),
+                "Successful request must follow the matching on-air acknowledgment");
+        require(unique == (scenario == 0 ? 2 : scenario == 2 || scenario == 6 ? 1 : 0), "Wrong sink unique count");
+        EV_WARN << "Marine VDE-TER gateway verified scenario " << scenario << "\n";
+    }
+
+  public:
+    ~MarineVdeTerObserver() { cancelAndDelete(action); unsubscribeAll(); }
+};
+
+Define_Module(MarineVdeTerObserver);
+
+%file: test.ned
+import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.vdes.VdesRadioMedium;
+
+simple MarineVdeTerObserver
+{
+    parameters:
+        int scenario;
+        @class(::MarineVdeTerObserver);
+}
+
+network MarineVdeTerGatewayFixture
+{
+    parameters:
+        **.terMac.reuseFreeDataForRac = false;
+    submodules:
+        geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
+            sceneLatitude = 52deg;
+            sceneLongitude = 4.5deg;
+        }
+        acousticMedium: AcousticRadioMedium {
+        }
+        radioMedium: VdesRadioMedium {
+        }
+        observer: MarineVdeTerObserver;
+        configurator: Ipv4NetworkConfigurator {
+        }
+        sensor: StandardHost {
+        }
+        buoy: StandardHost {
+        }
+        ship: VdesVessel {
+            mmsi = 244001001;
+            utcEpochSeconds = 946684800;
+            enableTer = true;
+            hasTerApp = true;
+        }
+        baseStation: VdesBaseStation {
+            mmsi = 244000001;
+            utcEpochSeconds = 946684800;
+            enableTer = true;
+            hasTerApp = true;
+        }
+        shoreBridge: StandardHost {
+        }
+        shore: StandardHost {
+        }
+    connections:
+        shoreBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+
+%inifile: omnetpp.ini
+[General]
+network = MarineVdeTerGatewayFixture
+sim-time-limit = 50s
+simtime-resolution = ps
+seed-set = 0
+output-scalar-file = "${resultdir}/ter-gateway-${runnumber}.sca"
+output-vector-file = "${resultdir}/ter-gateway-${runnumber}.vec"
+snapshot-file = "${resultdir}/ter-gateway-${runnumber}.sna"
+cmdenv-stop-batch-on-error = false
+cmdenv-event-banners = false
+*.observer.scenario = ${scenario=0,1,2,3,4,5,6}
+**.cmdenv-log-level = warn
+
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='wlan0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='wlan0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='shoreBridge' names='eth0' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+ </config>")
+
+*.sensor.mobility.typename = "StationaryMobility"
+*.buoy.mobility.typename = "StationaryMobility"
+*.shoreBridge.mobility.typename = "StationaryMobility"
+*.shore.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+*.sensor.mobility.initialX = 200m
+*.sensor.mobility.initialZ = -150m
+*.buoy.mobility.initialX = 200m
+*.ship.mobility.initialX = 200m
+*.shore.mobility.initialX = 0m
+*.shoreBridge.mobility.initialX = 0m
+*.baseStation.mobility.initialX = 0m
+**.mobility.initialZ = 0m
+
+*.sensor.numWlanInterfaces = 1
+*.buoy.numWlanInterfaces = 1
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].radio.radioMediumModule = "acousticMedium"
+**.wlan[0].radio.sendRawBytes = true
+**.wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 4s
+**.arp.retryTimeout = 2s
+**.checksumMode = "computed"
+
+*.*.numApps = 1
+*.sensor.app[0].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${payloadLength=194,195,194,194,194,194,194 ! scenario})
+*.sensor.app[0].startTime = 1s
+*.sensor.app[0].recordCount = ${count=3,1,2,1,1,1,1 ! scenario}
+*.sensor.app[0].sendInterval = ${interval=3s,3s,9s,3s,3s,3s,3s ! scenario}
+*.sensor.app[0].maxPayloadBytes = 205B
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 2000
+*.buoy.app[0].typename = "MarineVdeUdpIngress"
+*.buoy.app[0].localAddress = "10.1.0.2"
+*.buoy.app[0].localPort = 2000
+*.buoy.app[0].terGatewayModule = "^.^.ship.terApp"
+*.ship.terApp.typename = "MarineVdeTerGateway"
+*.ship.terApp.shoreStationId = 244000001
+*.ship.terApp.maxRecordAge = ${age=-1s,-1s,9s,8s,-1s,1s,-1s ! scenario}
+*.ship.terApp.availability = ${availability="","","","10s 50s","","","" ! scenario}
+*.ship.terApp.queueCapacity = 1
+*.ship.terApp.queueByteCapacity = 217B
+*.ship.terApp.serviceInterval = ${service=8s,0.1s,0.1s,0.1s,0.1s,0.1s,0.1s ! scenario}
+*.baseStation.terApp.typename = "MarineVdeTerReceiver"
+*.baseStation.terApp.shipStationId = 244001001
+*.baseStation.terApp.udpEgressModule = "^.^.shoreBridge.app[0]"
+*.shoreBridge.app[0].typename = "MarineVdeUdpEgress"
+*.shoreBridge.app[0].outputAddress = "10.2.0.1"
+*.shoreBridge.app[0].outputPort = 2001
+*.shoreBridge.app[0].destAddress = "10.2.0.2"
+*.shoreBridge.app[0].destPort = 3000
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].localAddress = "10.2.0.2"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maxPayloadBytes = 194B
+
+
+%extraargs: -r 0..6
+%contains: stdout
+Marine VDE-TER gateway verified scenario 6
+%contains: stdout
+Run statistics: total 7, successful 7
