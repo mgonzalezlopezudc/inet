@@ -1,0 +1,3 @@
+Configurable acoustic threshold reception
+
+Generic acoustic radio configurations can select AcousticReceiver to set the decoding SNIR threshold and the energy-detection level independently. The receiver uses minimum SNIR by default and rejects reception at equality.

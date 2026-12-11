@@ -13,6 +13,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticThreshold"
+        name = "Underwater acoustic threshold receiver"
+        description = "Configurable SNIR threshold and energy detection for generic acoustic radios."
+        initiallyEnabled = "true"
+        requires = "Acoustic GenericRadio"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acousticthreshold"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AckingMac"
         name = "Acking MAC"
         description = "Hypothetical wireless MAC protocol that provides ACK frames."

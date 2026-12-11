@@ -1,0 +1,249 @@
+%description:
+Exercise the acoustic receiver through GenericRadio and AcousticRadioMedium.
+Observe attempted receptions and delivered frames independently of arrivals.
+Compare isolated and overlapping frames, exact SNIR equality and an overridden
+threshold, energy detection below sensitivity, and reception after half-duplex TX.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AcousticThresholdProbe : public cSimpleModule, public cListener
+{
+    enum Event { WANTED, INTERFERER, TURN_TO_TX, TURN_TO_RX, RECOVERY };
+    cMessage *stimulus = nullptr;
+    IRadio *receiver = nullptr;
+    int arrivals = 0;
+    int attempts = 0;
+    int goodFrames = 0;
+    int badFrames = 0;
+    int localTransmissions = 0;
+    bool sawBusyEnergy = false;
+
+    void transmit(const char *name, const char *gateName)
+    {
+        auto packet = new Packet(name);
+        packet->insertAtBack(makeShared<BitCountChunk>(b(40)));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+        send(packet, gateName);
+    }
+
+    void scheduleNext(Event event, simtime_t time)
+    {
+        stimulus->setKind(event);
+        scheduleAt(time, stimulus);
+    }
+
+    void initialize() override
+    {
+        auto network = getParentModule();
+        auto receiverModule = network->getSubmodule("receiver");
+        receiver = check_and_cast<IRadio *>(receiverModule);
+        receiverModule->subscribe(receptionStartedSignal, this);
+        receiverModule->subscribe(IRadio::receptionStateChangedSignal, this);
+        receiverModule->subscribe(IRadio::transmissionStateChangedSignal, this);
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        stimulus = new cMessage("Acoustic test stimulus");
+        scheduleNext(WANTED, 1);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == stimulus) {
+            switch (stimulus->getKind()) {
+                case WANTED:
+                    transmit("wanted", "sourceOut");
+                    if (par("interference").boolValue())
+                        scheduleNext(INTERFERER, SimTime(1.25));
+                    else if (par("halfDuplex").boolValue())
+                        scheduleNext(TURN_TO_TX, SimTime(1.2));
+                    break;
+                case INTERFERER:
+                    transmit("interferer", "interfererOut");
+                    break;
+                case TURN_TO_TX:
+                    receiver->setRadioMode(IRadio::RADIO_MODE_TRANSMITTER);
+                    transmit("local", "receiverOut");
+                    scheduleNext(TURN_TO_RX, SimTime(2.2));
+                    break;
+                case TURN_TO_RX:
+                    receiver->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+                    scheduleNext(RECOVERY, SimTime(2.3));
+                    break;
+                case RECOVERY:
+                    transmit("recovery", "sourceOut");
+                    break;
+            }
+        }
+        else {
+            std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            ASSERT(packet->getDataLength() == b(40));
+            ASSERT(!strcmp(packet->getName(), par("halfDuplex").boolValue() ? "recovery" : "wanted"));
+            if (par("exactUnitySnir").boolValue())
+                ASSERT(packet->getTag<SnirInd>()->getMinimumSnir() == 1.0);
+            if (packet->hasBitError())
+                badFrames++;
+            else
+                goodFrames++;
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        auto reception = check_and_cast<const IReception *>(value);
+        if (reception->getReceiverRadio() == receiver) {
+            if (signal == IRadioMedium::signalArrivalEndedSignal)
+                arrivals++;
+            else if (signal == receptionStartedSignal)
+                attempts++;
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t state, cObject *) override
+    {
+        if (signal == IRadio::receptionStateChangedSignal && state == IRadio::RECEPTION_STATE_BUSY)
+            sawBusyEnergy = true;
+        if (signal == IRadio::transmissionStateChangedSignal && state == IRadio::TRANSMISSION_STATE_TRANSMITTING)
+            localTransmissions++;
+    }
+
+    using cListener::finish;
+
+    void finish() override
+    {
+        ASSERT(arrivals == par("expectedArrivals").intValue());
+        ASSERT(attempts == par("expectedAttempts").intValue());
+        ASSERT(goodFrames == par("expectedGoodFrames").intValue());
+        ASSERT(badFrames == par("expectedBadFrames").intValue());
+        ASSERT(localTransmissions == (par("halfDuplex").boolValue() ? 1 : 0));
+        if (par("checkEnergy").boolValue())
+            ASSERT(sawBusyEnergy == par("expectedBusyEnergy").boolValue());
+        EV << "Acoustic threshold receiver case " << getEnvir()->getConfigEx()->getActiveRunNumber() << " verified\n";
+    }
+
+  public:
+    ~AcousticThresholdProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(stimulus);
+    }
+};
+
+Define_Module(AcousticThresholdProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acousticthreshold.AcousticReceiver;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticThresholdProbe
+{
+    parameters:
+        @class(::AcousticThresholdProbe);
+        bool interference;
+        bool exactUnitySnir;
+        bool halfDuplex;
+        bool checkEnergy;
+        bool expectedBusyEnergy;
+        int expectedArrivals;
+        int expectedAttempts;
+        int expectedGoodFrames;
+        int expectedBadFrames;
+    gates:
+        output sourceOut;
+        output interfererOut;
+        output receiverOut;
+        input receiverIn;
+}
+
+network AcousticThresholdFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+                initialRadioMode = "transmitter";
+        }
+        interferer: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+                initialRadioMode = "transmitter";
+        }
+        receiver: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.receiverPosition";
+                receiver.typename = "AcousticReceiver";
+                initialRadioMode = "receiver";
+        }
+        probe: AcousticThresholdProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        probe.interfererOut --> interferer.upperLayerIn;
+        probe.receiverOut --> receiver.upperLayerIn;
+        receiver.upperLayerOut --> probe.receiverIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticThresholdFixture
+simtime-resolution = ns
+sim-time-limit = 4s
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = 150m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 400bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = ${noise=-90dBm,-90dBm,0W,0W,-90dBm,-90dBm,-90dBm ! scenario}
+
+# Isolated, equal-power partial overlap, exact unity SNIR, unity with a
+# lower threshold, below sensitivity (energy busy, then idle), half-duplex.
+*.probe.interference = ${scenario=false,true,true,true,false,false,false}
+*.probe.exactUnitySnir = ${unity=false,false,true,true,false,false,false ! scenario}
+*.probe.halfDuplex = ${half=false,false,false,false,false,false,true ! scenario}
+*.probe.checkEnergy = ${check=false,false,false,false,true,true,false ! scenario}
+*.probe.expectedBusyEnergy = ${busy=false,false,false,false,true,false,false ! scenario}
+*.probe.expectedArrivals = ${arrivals=1,2,2,2,1,1,2 ! scenario}
+*.probe.expectedAttempts = ${attempts=1,1,1,1,0,0,2 ! scenario}
+*.probe.expectedGoodFrames = ${good=1,0,0,1,0,0,1 ! scenario}
+*.probe.expectedBadFrames = ${bad=0,1,1,0,0,0,0 ! scenario}
+*.receiver.receiver.snirThreshold = ${snir=default,default,0dB,-1dB,default,default,default ! scenario}
+*.receiver.receiver.energyDetection = ${energy=default,default,default,default,-80dBm,-50dBm,default ! scenario}
+*.receiver.receiver.analogModel.defaultSensitivity = ${sensitivity=-140dBm,-140dBm,-140dBm,-140dBm,-60dBm,-60dBm,-140dBm ! scenario}
+**.receiver.analogModel.defaultSensitivity = -140dBm
+
+%extraargs: -r 0..6
+%contains: stdout
+Acoustic threshold receiver case 0 verified
+%contains: stdout
+Acoustic threshold receiver case 1 verified
+%contains: stdout
+Acoustic threshold receiver case 2 verified
+%contains: stdout
+Acoustic threshold receiver case 3 verified
+%contains: stdout
+Acoustic threshold receiver case 4 verified
+%contains: stdout
+Acoustic threshold receiver case 5 verified
+%contains: stdout
+Acoustic threshold receiver case 6 verified
