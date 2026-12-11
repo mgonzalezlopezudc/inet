@@ -6,6 +6,8 @@ U4-C0 examined the existing wireless composition at repository HEAD `6e6b1a48fca
 
 The temporary fixture and logs are retained at `/tmp/inet-u4c0.x8xIir/`. From that directory, `bash replay.sh` loads `/home/miguel/omnetpp/setenv` and this checkout's `setenv`, runs the named Cmdenv scenarios and their expected failures, then checks the recorded scalars, bytes, timing and trace messages with `python3 verify.py`. The script exited 0. The evidence is from the active feature configuration. The fixture is a probe, not the planned protocol test suite.
 
+The same replay passed against the integrated U6-C1 debug build with the gateway feature enabled. The second fixture and logs are in `/opt/workspace-opt/inet-maritime-u6c1-check.xoUJMC/acoustic-replay/`. The rebuilt library SHA-256 was `e57969aaaea530475083c31b2251b43faaf7c0463f0e984284353745dc98d417`.
+
 ## Composition and parameters
 
 Each `StandardHost` uses `wlan[0]` as a `WirelessInterface` with its existing classifier, `DropTailQueue`, `AckingMac` or `CsmaCaMac`, and `GenericRadio` bound to the shared `AcousticRadioMedium`. The radio uses the dimensional analog model and U2-T `AcousticReceiver`. The inherited `LinkLayerNodeBase` assignment binds the antenna to the host's `mobility` through `^.^.^.mobility`. Configure the two host mobility types by their exact host paths. A broad `**.mobility.typename` pattern also instantiates the antenna's optional local mobility and is not equivalent to the host binding.
@@ -40,3 +42,13 @@ The `CsmaBusy` and `CsmaEnergy` runs use seed set 3, the default single RNG mapp
 The sensor stops its backoff after one completed slot and retains 0.2 s. The local signal ends at 1.886 s; the sensor resumes and transmits at 2.086 s. The buoy receives the sensor's packet at 2.902 s. The sink receives all three datagrams. In the energy-only control the sensor's sensitivity is −20 dBm, above the 1 µW received signal, while energy detection remains −85 dBm. The signal cannot be decoded, yet the radio reports BUSY from 1.17 to 1.886 s and the same two-slot remainder and departure time occur. The traces demonstrate local rather than remote-global sensing.
 
 The electrical control uses `hasStatus=true` for the two finite-storage hosts. The planned U4-C4 energy state-transition tests and acoustic lifecycle coverage are pending.
+
+## U4-C1 interface verification
+
+`AcousticInterface` binds the default AckingMac and GenericRadio to one bitrate and the transmitter and receiver analog models to one band. It inherits the classifier, queue, gates, host mobility binding and interface registration from existing INET types. The interface defaults match the reference ALOHA profile above. Scenarios that exercise full serialization set `sendRawBytes=true` and enable computed IPv4 and UDP checksums.
+
+The debug `AcousticInterface_1.test` checks the real interface table and queue, MAC and radio connections. Its 256-byte IPv4 datagram contains a 228-byte UDP payload. With the 23-byte MAC header and 96-bit generic PHY header, the radio transmits 291 bytes and spends 2.428 s on air including the preamble. The fixture checks the serialized headers, their addresses and successful delivery. `AcousticInterfaceSerialization_1.test` checks the independent PHY and MAC byte vector, its decoding and the 16-byte undersized-header error.
+
+The isolated debug build selected the gateway examples and their required features using `opp_featuretool enable -r` after disabling all features. The transitive requirements include `AcousticNetworking AcousticThreshold Acoustic AckingMac GenericRadio Mobility Queueing Ipv4 Udp Loopback`. The two interface fixtures and the threshold receiver passed with JANUS, VDES, CsmaCaMac and Power disabled. The isolated library SHA-256 was `0b220f8591814e51f2b23bf2a9d210f1569494de34cc920900d54b702a94f601`; the build and fixtures are recorded under `/opt/workspace-opt/inet-maritime-u4c1-check.u9Lk3I/`.
+
+All ten [ALOHA protocol scenarios](../../../../../tests/protocol/acoustic/aloha.md) passed against both the active and isolated debug libraries. The active INET runner also passed the selected IPv4 fragment reassembly and DF, ARP address resolution, and JANUS baseline format and idle access controls. The eight selected module files passed, including the two new interface fixtures, existing acoustic medium and threshold tests, the gateway queue and configuration tests, and an IPv4 routing control.

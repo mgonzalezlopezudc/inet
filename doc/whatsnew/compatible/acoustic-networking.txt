@@ -1,0 +1,3 @@
+Packet-oriented acoustic interface
+
+The AcousticNetworking feature adds a configurable half-duplex network interface for IPv4 over the acoustic medium. Its default profile uses unslotted access without carrier sensing or acknowledgements.

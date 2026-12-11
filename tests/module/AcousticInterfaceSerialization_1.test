@@ -1,0 +1,62 @@
+%description:
+Check the ALOHA header and generic PHY framing through registered serializers.
+The negative control checks the actual undersized AckingMac header failure.
+
+%includes:
+#include "inet/common/Protocol.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/acking/AckingMacHeader_m.h"
+#include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
+
+%activity:
+using namespace inet;
+using namespace inet::units::values;
+
+auto mac = makeShared<AckingMacHeader>();
+mac->setChunkLength(B(23));
+mac->setSrc(MacAddress("02:00:00:00:00:01"));
+mac->setDest(MacAddress("02:00:00:00:00:02"));
+mac->setNetworkProtocol(0x0800);
+mac->setSrcModuleId(42);
+auto phy = makeShared<GenericPhyHeader>();
+phy->setChunkLength(B(12));
+phy->setPayloadProtocol(&Protocol::ackingMac);
+Packet frame("complete frame");
+frame.insertAtBack(phy);
+frame.insertAtBack(mac);
+frame.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+const std::vector<uint8_t> expected = {
+    0x00, 0x60, 0x03, 0xf4, 0, 0, 0, 0, 0, 0, 0, 0,
+    0x17, 0x02, 0, 0, 0, 0, 0x01, 0x02, 0, 0, 0, 0, 0x02,
+    0x08, 0x00, 0, 0, 0, 0, 0, 0, 0, 0x2a, 0xaa, 0xbb, 0xcc
+};
+auto bytes = frame.peekDataAsBytes()->getBytes();
+ASSERT(bytes == expected);
+Packet decoded("decoded");
+decoded.insertAtBack(makeShared<BytesChunk>(bytes));
+auto receivedPhy = decoded.popAtFront<GenericPhyHeader>(B(12));
+ASSERT(receivedPhy->getPayloadProtocol() == &Protocol::ackingMac);
+auto receivedMac = decoded.popAtFront<AckingMacHeader>(B(23));
+ASSERT(receivedMac->getSrc() == mac->getSrc());
+ASSERT(receivedMac->getDest() == mac->getDest());
+ASSERT(receivedMac->getNetworkProtocol() == 0x0800);
+ASSERT(receivedMac->getSrcModuleId() == 42);
+ASSERT(decoded.peekDataAsBytes()->getBytes() == std::vector<uint8_t>({0xaa, 0xbb, 0xcc}));
+
+auto shortMac = makeShared<AckingMacHeader>();
+shortMac->setChunkLength(B(16));
+Packet invalid("short header");
+invalid.insertAtBack(shortMac);
+bool rejected = false;
+try {
+    invalid.peekDataAsBytes();
+}
+catch (const cRuntimeError& error) {
+    rejected = strstr(error.what(), "smaller than required 23 bytes") != nullptr;
+}
+ASSERT(rejected);
+EV << "Acoustic framing serialization verified\n";
+
+%contains: stdout
+Acoustic framing serialization verified

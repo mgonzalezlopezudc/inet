@@ -26,6 +26,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticNetworking"
+        name = "Underwater acoustic networking"
+        description = "Packet-oriented half-duplex acoustic interface for IPv4 networking."
+        initiallyEnabled = "true"
+        requires = "AcousticThreshold AckingMac Mobility Queueing Ipv4 Udp Loopback"
+        recommended = ""
+        labels = "wireless nic"
+        nedPackages = "inet.linklayer.acoustic"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AckingMac"
         name = "Acking MAC"
         description = "Hypothetical wireless MAC protocol that provides ACK frames."

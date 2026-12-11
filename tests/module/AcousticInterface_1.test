@@ -1,0 +1,171 @@
+%description:
+Build two standard hosts with the acoustic interface. Verify the registered
+IPv4 MTU, queue and radio bindings, maximum unfragmented frame airtime, and
+delivery of its application payload through the acoustic medium.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/acking/AckingMacHeader_m.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AcousticInterfaceProbe : public cSimpleModule, public cListener
+{
+    int transmissions = 0;
+    int deliveries = 0;
+    simtime_t start;
+    simtime_t end;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            auto network = getParentModule();
+            auto source = network->getSubmodule("source");
+            auto sink = network->getSubmodule("sink");
+            source->getSubmodule("wlan", 0)->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+            sink->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+            scheduleAt(SIMTIME_ZERO, new cMessage("check interface"));
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        delete message;
+        auto source = getParentModule()->getSubmodule("source");
+        auto interface = check_and_cast<NetworkInterface *>(source->getSubmodule("wlan", 0));
+        auto table = check_and_cast<IInterfaceTable *>(source->getSubmodule("interfaceTable"));
+        ASSERT(interface->getInterfaceId() >= 0);
+        ASSERT(table->getInterfaceById(interface->getInterfaceId()) == interface);
+        ASSERT(interface->getMtu() == 256);
+        ASSERT(interface->getSubmodule("queue") != nullptr);
+        ASSERT(interface->getSubmodule("mac") != nullptr);
+        ASSERT(interface->getSubmodule("radio") != nullptr);
+        auto mac = interface->getSubmodule("mac");
+        auto radio = interface->getSubmodule("radio");
+        ASSERT(mac->getNedTypeName() == std::string("inet.linklayer.acking.AckingMac"));
+        ASSERT(radio->getNedTypeName() == std::string("inet.physicallayer.wireless.generic.GenericRadio"));
+        ASSERT(!mac->par("useAck").boolValue());
+        ASSERT(!mac->par("fullDuplex").boolValue());
+        ASSERT(mac->par("headerLength").intValue() == 23);
+        ASSERT(interface->getSubmodule("queue")->par("packetCapacity").intValue() == 8);
+        ASSERT(interface->getSubmodule("queue")->gate("out")->getNextGate() ==
+               interface->getSubmodule("mac")->gate("upperLayerIn"));
+        ASSERT(interface->getSubmodule("mac")->gate("lowerLayerOut")->getNextGate() ==
+               interface->getSubmodule("radio")->gate("upperLayerIn"));
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == transmissionStartedSignal) {
+            auto tx = check_and_cast<const ITransmission *>(value);
+            transmissions++;
+            start = tx->getStartTime();
+            end = tx->getEndTime();
+            ASSERT(tx->getPacket()->getDataLength() == B(291));
+            Packet wire("wire");
+            wire.insertAtBack(tx->getPacket()->peekDataAsBytes());
+            auto phyHeader = wire.popAtFront<GenericPhyHeader>(B(12));
+            ASSERT(phyHeader->getPayloadProtocol() == &Protocol::ackingMac);
+            auto macHeader = wire.popAtFront<AckingMacHeader>(B(23));
+            auto source = check_and_cast<NetworkInterface *>(getParentModule()->getSubmodule("source")->getSubmodule("wlan", 0));
+            auto sink = check_and_cast<NetworkInterface *>(getParentModule()->getSubmodule("sink")->getSubmodule("wlan", 0));
+            ASSERT(macHeader->getSrc() == source->getMacAddress());
+            ASSERT(macHeader->getDest() == sink->getMacAddress());
+            ASSERT(macHeader->getNetworkProtocol() == 0x0800);
+            ASSERT(wire.getDataLength() == B(256));
+        }
+        else if (signal == packetReceivedSignal) {
+            auto packet = check_and_cast<Packet *>(value);
+            ASSERT(packet->getDataLength() == B(228));
+            auto bytes = packet->peekDataAsBytes()->getBytes();
+            ASSERT(bytes.size() == 228);
+            ASSERT(bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 228);
+            for (size_t i = 8; i < bytes.size(); i++)
+                ASSERT(bytes[i] == 63);
+            deliveries++;
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(transmissions == 1);
+        ASSERT(deliveries == 1);
+        ASSERT(start == SimTime(1));
+        ASSERT(end - start == SimTime(2428, SIMTIME_MS));
+        EV << "Acoustic interface maximum frame verified\n";
+    }
+
+  public:
+    ~AcousticInterfaceProbe() { unsubscribeAll(); }
+};
+
+Define_Module(AcousticInterfaceProbe);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple AcousticInterfaceProbe
+{
+    parameters:
+        @class(::AcousticInterfaceProbe);
+}
+
+network AcousticInterfaceFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        sink: StandardHost;
+        probe: AcousticInterfaceProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticInterfaceFixture
+simtime-resolution = ns
+sim-time-limit = 5s
+**.numWlanInterfaces = 1
+*.source.numApps = 1
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[0].destAddresses = "sink"
+*.source.app[0].destPort = 5000
+*.source.app[0].messageLength = 228B
+*.source.app[0].startTime = 1s
+*.source.app[0].stopTime = 1.01s
+*.source.app[0].sendInterval = 10s
+*.sink.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.sink.app[0].localPort = 5000
+*.source.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.sink.mobility.initialX = 150m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].radio.sendRawBytes = true
+**.wlan[0].radio.receiver.energyDetection = -85dBm
+**.checksumMode = "computed"
+**.arp.typename = "GlobalArp"
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+
+%contains: stdout
+Acoustic interface maximum frame verified
