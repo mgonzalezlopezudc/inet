@@ -1,0 +1,29 @@
+# Static laboratory range measurements
+
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U14 plan](../../../../../plan/pending/u14-acoustic-ranging-localization.md), [underwater scene coordinates](environment-coordinates.md)
+
+The fixture uses the U5 local Cartesian convention in metres, with x east, y south and z up. The origin is a surveyed corner of a synthetic tank whose water surface is at z=5 m. The reference coordinates are `origin=(0,0,0)`, `east=(4,0,0)`, `south=(0,4,0)` and `up=(0,0,4)`. The synthetic sensor truth is (1,1,1) and belongs to fixture generation and independent error evaluation. Replay exposes observations alone. Any later solver supplies its own reference configuration.
+
+## Input and replay
+
+The [offline reader](../../../../../examples/syntheticacousticranging/range_trace.py) validates a UTF-8 CSV with the header `frameId,referenceId,timeNs,valueM,valid`. The caller supplies the frame and valid reference IDs. Times are unsigned decimal nanoseconds in the nonnegative signed 64-bit range at 1 ns resolution. Times must increase strictly within each reference stream. The reader rejects missing or extra fields, mixed frames, unknown references, nonfinite or negative values, distances that underflow to zero, invalid flags, and duplicate or reversed time for a reference. An unavailable observation has flag 0 and a zero placeholder. The reader limits input to 1 MiB and 10,000 rows and validates the entire file before returning immutable records.
+
+Replay sorts by timestamp and reference ID and emits one group per observed tick. A consumer can iterate the same loaded trace repeatedly without changing it. It sees missing references as absent rows and receives explicit unavailable rows at their declared ticks. The estimator keeps the latest observation per reference, applies incoming rows before evaluating any expiry at that tick, and publishes one result per evaluation tick. At 1 ns resolution the sample remains eligible through equality with the configured age limit and expires one tick later. The replay evaluates without new input when a sample crosses that boundary.
+
+## Independent numerical controls
+
+The exact distances from the sensor to the four references are √3, √11, √11 and √11 m. The axis-aligned fixture permits an independent calculation by subtracting the first squared distance equation from each of the other three. For example, the x coordinate is `(16 + r_origin² − r_east²) / 8`. These equations fix the unique position (1,1,1). Direct distance substitution gave an RMS residual of 0 m in binary64.
+
+Replacing the first two distances by 1 m makes them inconsistent with the 4 m separation between the first two references. Their signed residuals sum to at least 2 m by the triangle inequality. The RMS over all four references is therefore at least √0.5 m. The same fixture-specific calculation produced a finite candidate (2,0.75,0.75) with an RMS residual of 0.9810761316 m. A 0.1 m tolerance distinguishes these two synthetic controls. Collinear references lack three independent difference equations. A missing reference leaves fewer than the four observations required by this fixture.
+
+The [offline estimator](../../../../../examples/syntheticacousticranging/estimate_static_position.py) uses the fixture-specific equations with the fixed reference arrangement above. Its statuses distinguish input errors, too few usable ranges, unsupported reference geometry, failed or nonfinite computation and a residual above the 0.1 m fixture tolerance. An estimator for other lab geometries requires its own solver and qualification.
+
+## Verification
+
+`python3 -B -m unittest discover -s examples/syntheticacousticranging -v` passed thirteen tests. The reader tests exercise exact and seeded biased traces, missing and unavailable observations, equivalent same-tick order, repeat traversal without random draws, malformed input, UTF-8 and resource limits. Estimator checks include the exact position, inconsistent residual lower bound, invalid and degenerate inputs, exception and nonfinite solver controls, immediate invalidation by an unavailable sample and age boundaries. With the oldest sample at tick 0 and three others at tick 5, an age limit of 10 ns gives a valid result through tick 10 and an insufficient result at tick 11. At tick 16 the result has no observation time. Supplying a replacement at tick 11 publishes one valid result. The proposed OMNeT++ test targets are pending a simulation consumer.
+
+The [documented offline workflow](../../../../../examples/syntheticacousticranging/README.md) generates two CSV traces, then reads and estimates them together. For the seed 7 comparison the valid position errors were 0.012743 and 0.009417 m at ticks 0 and 5, with RMS fit residuals 0.018085 and 0.019166 m. Both quantities were zero at those ticks for the exact trace. At tick 16 both estimates were insufficient with no numeric residual or error. The CLI test checks all three outcomes and leaves truth out of the estimator API.
+
+## Packet timestamp investigation
+
+The generic packet-level receiver copies the simulated arrival start and end into the local `SignalTimeInd` tag. The separate FAMA radio framing fixture confirms those values at the MAC boundary. This establishes visibility on successful packet reception for that composition. The tag supplies no clock calibration, remote transmit timestamp or reply processing delay. The laboratory estimator continues to consume pre-generated observations. [Receiver tag creation](../../../../../src/inet/physicallayer/wireless/common/base/packetlevel/ReceiverBase.cc#L102) · [Framing fixture](../../../../../tests/module/AcousticFamaPhyFraming_1.test).
