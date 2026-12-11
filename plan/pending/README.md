@@ -10,6 +10,14 @@ Continuation record · 2026-12-11 · Maintainer instruction “continue” follo
 
 Continuation record · 2026-12-11 · Maintainer instruction “proceed” following the U4-C0 and U6-C1 results. Scope is U4-C1 and its dependent U6-C2.
 
+Continuation record · 2026-12-11 · Maintainer instruction “proceed with all the steps in the plans.” Begin independent investigations and implementation where the stated prerequisites are met. The package plans identify the decisions that require evidence and a separate approval before dependent implementation.
+
+Approval record · 2026-12-11 · Maintainer approved the U1-C1 opt-in JANUS estimator, the U3 scoped JSON dependency, the U5-M3 BonnMotion-only repair, and the U4-C3/C3b slotted ALOHA and TDMA design. The subsequent “yes” approves the proposed stationary U6-C3 VDE-TER Message 92 adapter and the U6-C4 single baseline JANUS observation mapping, within their respective handoffs.
+
+Approval record · 2026-12-11 · Maintainer approved the generic U2-C3 table receiver with the paired radio and medium, the U3-C1 pinned BELLHOP ASCII conversion and the U3-C4 Watermark NOF1 relative-delay diagnostic. The same approval covers the single `MobileNodes` `tplx` fingerprint replacement. A separate approval covers one local first reference for the VDE gateway chart in an isolated media checkout.
+
+Approval record · 2026-12-11 · Maintainer approved the U2-C4 opt-in synthetic JANUS baseline PER binding, including the narrowly scoped transmitter factory hook and explicit framing phases. Empirical reception remains gated by matching reference data.
+
 ## Programme and integration order
 
 | Package | File | Dependencies / integration boundary |
@@ -48,6 +56,19 @@ U2 analytical noise and attenuation (C0 → C1 → C2 → C5) are a separate mil
 Keep separate topic branches or worktrees (suggested names `inet-maritime-u1` through `inet-maritime-u6`). Coordinate changes to shared baselines and `.oppfeatures` entries with the integration owner. Record the actual parent SHA for each integrated package and re-review affected tests after rebasing. Published history and pushes require separate instruction.
 
 ## Release gates and contract ownership
+
+### Execution evidence
+
+| Package | Implementation and evidence | Remaining dependency |
+|---|---|---|
+| U1 | [Adaptive sensing](../../doc/project/evidence/model/janus/estimator-design.md) and its [protocol checks](../../tests/protocol/janus/adaptive-access.md) | [Cargo format and vectors](../../doc/project/evidence/model/janus/cargo-design.md), [sender scheduling semantics](../../doc/project/evidence/model/janus/scheduling-design.md), [2024 edition text](../../doc/project/evidence/model/janus/edition-comparison.md) and independently comparable estimator measurements |
+| U2 | [Analytical link budget and noise](../../doc/project/evidence/model/acoustic/results.md), [generic PER receiver](../../doc/project/evidence/model/acoustic/per-receiver.md) and [synthetic JANUS PER binding](../../tests/protocol/janus/per-reception.md) | Independently matched calibration data |
+| U3 | [Normalized channel dataset and loader](../../doc/project/evidence/model/acoustic/channel-dataset-v1.md), [fixed-endpoint runtime](../../doc/project/evidence/model/acoustic/imported-channel-runtime.md), [external-format qualification](../../doc/project/evidence/model/acoustic/external-channel-formats.md) and [Watermark diagnostics](../../doc/project/evidence/model/acoustic/measured-channel-diagnostic.md) | Absolute-scale evidence for measured runtime replay |
+| U4 | [CSMA](../../tests/protocol/acoustic/csma.md), [slotted ALOHA](../../tests/protocol/acoustic/slotted-access.md), [TDMA](../../tests/protocol/acoustic/tdma.md), [electrical energy](../../examples/acousticenergy/README.md) and [MAC load comparison](../../showcases/acousticnetwork/README.md) | Per-stage release and isolation gates |
+| U5 | [Depth-aware track preparation, playback and environment](../../doc/project/evidence/model/acoustic/environment-results.md) | Independent physical vertical-datum evidence for real-data claims |
+| U6 | [Charted UDP gateway](../../doc/project/evidence/model/acoustic/gateway-results.md), [VDE-TER forwarding](../../tests/protocol/maritime/vde-ter-gateway.md), [baseline JANUS forwarding](../../tests/protocol/maritime/janus-gateway.md) and [synthetic imported-channel comparison](../../showcases/maritimegatewayimport/README.md) | Matching calibration evidence for the optional PER comparison |
+
+The [integration verification](../../doc/project/evidence/model/acoustic/integration-verification.md) records the scoped build, test and baseline results. Each package still applies its release gates below.
 
 The approval record above defines the authorized implementation scope. **Ready** means a concrete proposed behavior can be submitted for approval; **investigation** means a probe and a design/evidence revision may be approved; **blocked** means production work awaits the stated decision. A blocked optional release never blocks an independent core release. See the package entries for executed evidence.
 
