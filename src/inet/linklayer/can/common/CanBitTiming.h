@@ -86,6 +86,7 @@ struct INET_API CanSampledReception
 {
     CanFrameValidation validation;
     simtime_t errorFlagOffset = SIMTIME_ZERO; // receiver time since its observation of SOF
+    simtime_t ackStartOffset = SIMTIME_ZERO; // receiver time since its observation of SOF
 };
 
 struct INET_API CanReceiverTiming

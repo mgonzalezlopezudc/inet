@@ -60,6 +60,7 @@ simsignal_t CanBus::canBusDataRateTimeSignal = registerSignal("canBusDataRateTim
 CanBus::~CanBus()
 {
     cancelAndDelete(arbTimer);
+    cancelAndDelete(ackSampleTimer);
     cancelAndDelete(ackSlotTimer);
     cancelAndDelete(frameEndTimer);
     cancelAndDelete(receiveValidTimer);
@@ -79,8 +80,11 @@ void CanBus::initialize()
     nominalBitrate = bps(par("nominalBitrate"));
     enablePropagationDelay = par("enablePropagationDelay");
     enableNominalSampling = par("enableNominalSampling");
+    enableAckTiming = par("enableAckTiming");
     busLength = par("busLength");
     propagationSpeed = par("propagationSpeed");
+    if (enableAckTiming && (!(propagationSpeed > 0) || !(busLength >= 0)))
+        throw cRuntimeError("CAN ACK timing requires positive propagationSpeed and nonnegative busLength");
     reportArbitrationLossAtBitTime = par("reportArbitrationLossAtBitTime");
 
     double halfBitTime = 0.5 / nominalBitrate.get();
@@ -100,12 +104,15 @@ void CanBus::initialize()
     portInProtocolException.assign(numPorts, false);
     portRecessiveSince.assign(numPorts, SIMTIME_ZERO);
     portTiming.assign(numPorts, PortTimingConfig{});
+    if (enableAckTiming)
+        ackPulses.resize(numPorts);
     portPositions.clear();
     cStringTokenizer posTok(par("nodePositions"), ", ");
     while (posTok.hasMoreTokens())
         portPositions.push_back(std::atof(posTok.nextToken()));
 
     arbTimer = new cMessage("canArbResolve");
+    ackSampleTimer = new cMessage("canAckSample");
     ackSlotTimer = new cMessage("canAckSlot");
     frameEndTimer = new cMessage("canFrameEnd");
     receiveValidTimer = new cMessage("canReceiveValid");
@@ -252,24 +259,27 @@ bool CanBus::isFormatCompatible(int capability, CanFrameFormat fmt) const
     }
 }
 
-int CanBus::countEligibleAckReceivers() const
+bool CanBus::isEligibleAckReceiver(int port) const
 {
-    int count = 0;
-    const CanFrameFormat fmt = activeFrame ? activeFrame->getFrameFormat() : CAN_CBFF;
+    const CanFrameFormat fmt = activeFrame->getFrameFormat();
+    return !isActiveWinner(port)
+        && erroredRxPorts.count(port) == 0
+        && portActive[port]
+        && !portListenOnly[port]
+        && !portInProtocolException[port]
+        && portErrorState[port] != CAN_BUS_OFF
+        && (portErrorSignalling[port] || fmt == CAN_XL)
+        && isFormatCompatible(portCapability[port], fmt)
+        && gate("port$o", port)->isConnected();
+}
+
+bool CanBus::hasEligibleAckReceiver() const
+{
     for (int i = 0; i < (int)portActive.size(); ++i) {
-        if (!isActiveWinner(i)
-                && erroredRxPorts.count(i) == 0
-                && portActive[i]
-                && !portListenOnly[i]
-                && !portInProtocolException[i]
-                && portErrorState[i] != CAN_BUS_OFF
-                && (portErrorSignalling[i] || fmt == CAN_XL)
-                && isFormatCompatible(portCapability[i], fmt)
-                && gate("port$o", i)->isConnected()) {
-            ++count;
-        }
+        if (isEligibleAckReceiver(i))
+            return true;
     }
-    return count;
+    return false;
 }
 
 void CanBus::sendControlToPort(int portIdx, CanSignalType type)
@@ -349,6 +359,10 @@ void CanBus::handleMessage(cMessage *msg)
         resolveArbitration();
         return;
     }
+    if (msg == ackSampleTimer) {
+        handleAckSample();
+        return;
+    }
     if (msg == ackSlotTimer) {
         handleAckSlot();
         return;
@@ -368,6 +382,7 @@ void CanBus::handleMessage(cMessage *msg)
     if (msg == errorAbortTimer) {
         // Injected/detected bit, stuff, form, CRC, or ACK error aborts the in-flight frame
         bps rate = activeFrame ? activeFrame->getNominalBitrate() : nominalBitrate;
+        cancelEvent(ackSampleTimer);
         cancelEvent(ackSlotTimer);
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);
@@ -440,6 +455,7 @@ void CanBus::handleMessage(cMessage *msg)
                     std::remove(activeWinnerPorts.begin(), activeWinnerPorts.end(), portIdx),
                     activeWinnerPorts.end());
                 if (activeWinnerPorts.empty()) {
+                    cancelEvent(ackSampleTimer);
                     cancelEvent(ackSlotTimer);
                     cancelEvent(frameEndTimer);
                     cancelEvent(receiveValidTimer);
@@ -493,10 +509,10 @@ void CanBus::handlePortConfig(int portIdx, CanSignal *sig)
         portErrorState[portIdx] = sig->getErrorState();
         if (portErrorState[portIdx] == CAN_BUS_OFF)
             portInProtocolException[portIdx] = false;
-        if (sig->getBitTimingCheckEnabled()) {
-            anyBitTimingCheckEnabled = true;
+        if (sig->getBitTimingCheckEnabled() || enableAckTiming) {
+            anyBitTimingCheckEnabled |= sig->getBitTimingCheckEnabled();
             auto& cfg = portTiming[portIdx];
-            cfg.checkEnabled = true;
+            cfg.checkEnabled |= sig->getBitTimingCheckEnabled();
             cfg.nominalBitrate = sig->getNominalBitrate();
             cfg.fdDataBitrate = sig->getFdDataBitrate();
             cfg.xlDataBitrate = sig->getXlDataBitrate();
@@ -702,6 +718,7 @@ void CanBus::resolveArbitration()
 
     setPhase(BusPhase::DATA);
     erroredRxPorts.clear();
+    sampledAck.reset();
     recessiveBitsAtIntermissionEnd = 11;
     consecutiveOverloadCount = 0;
     for (int port : activeWinnerPorts)
@@ -717,6 +734,9 @@ void CanBus::resolveArbitration()
 
     const CanFrameFormat fmt = activeFrame->getFrameFormat();
     const bool isFdOrXl = (fmt == CAN_FBFF || fmt == CAN_FEFF || fmt == CAN_XL);
+    const bool timeClassicalAck = enableAckTiming && !isFdOrXl && activeWinnerPorts.size() == 1;
+    if (timeClassicalAck)
+        std::fill(ackPulses.begin(), ackPulses.end(), AckPulse{});
     std::vector<int> classicFormErrorPorts;
 
     if (isFdOrXl) {
@@ -823,8 +843,8 @@ void CanBus::resolveArbitration()
         }
     }
 
-    // Opt-in analytical propagation-delay, bitrate-mismatch, and oscillator-tolerance checks (PR 10)
-    if (enablePropagationDelay || anyBitTimingCheckEnabled) {
+    // Apply optional receiver sampling and analytical timing checks.
+    if (enablePropagationDelay || anyBitTimingCheckEnabled || timeClassicalAck) {
         int txPort = activeWinnerPorts[0];
         const auto& txCfg = portTiming[txPort];
         auto pkt = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
@@ -832,7 +852,7 @@ void CanBus::resolveArbitration()
         bps txNom = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nomRate;
         bps txData = getDataPhaseBitrate(activeFrame, *hdr);
         bool hasDataSwitch = (fmt == CAN_XL) || ((fmt == CAN_FBFF || fmt == CAN_FEFF) && hdr->getBrs());
-        const bool sampleFrame = enableNominalSampling && !hasCollisionMismatch &&
+        const bool sampleFrame = (enableNominalSampling || timeClassicalAck) && !hasCollisionMismatch &&
             !bits.empty() && wireValidation.errorType == CAN_ERR_NONE && !activeFrame->getBitErrorInjected();
 
         CanFrameBitstream samplingBitstream;
@@ -847,11 +867,12 @@ void CanBus::resolveArbitration()
                 continue;
             }
             const auto& rxCfg = portTiming[i];
+            const bool sampleReceiver = sampleFrame && (rxCfg.checkEnabled || timeClassicalAck);
             bool failed = false;
             CanErrorType errT = CAN_ERR_BIT;
             simtime_t errD = SimTime(1.0 / txNom.get());
 
-            if (sampleFrame && rxCfg.checkEnabled) {
+            if (sampleReceiver) {
                 if (samplingBitstream.bits.empty()) {
                     samplingBitstream = CanBitTiming::buildFrameBitstream(*hdr, extractPayloadBytes(pkt, *hdr), true);
                     if (samplingBitstream.fdRateSwitch && !activeFrame->getSampleAlignedBrs())
@@ -878,9 +899,16 @@ void CanBus::resolveArbitration()
                 }
                 failed = received.validation.errorType != CAN_ERR_NONE;
                 errT = received.validation.errorType;
-                const double propagation = enablePropagationDelay && propagationSpeed > 0.0 ?
+                const double propagation = (enablePropagationDelay || timeClassicalAck) && propagationSpeed > 0.0 ?
                     getPairPropagationDistance(txPort, i) / propagationSpeed : 0.0;
-                errD = received.errorFlagOffset + SimTime(propagation);
+                const auto oneWay = SimTime(propagation);
+                errD = received.errorFlagOffset + oneWay;
+                if (!failed && timeClassicalAck) {
+                    // Offset from the receiver's SOF, followed by propagation back to the sender.
+                    const auto start = simTime() - arbitrationWindow + received.ackStartOffset + 2 * oneWay;
+                    const auto quantum = SimTime(1.0 / (rxCfg.nominalBitrate.get() * rxCfg.timeQuanta));
+                    ackPulses[i] = {start, start + quantum * rxCfg.timeQuanta};
+                }
             }
             else if (rxCfg.checkEnabled && rxCfg.nominalBitrate != txNom) {
                 failed = true;
@@ -911,10 +939,12 @@ void CanBus::resolveArbitration()
                 }
             }
 
-            if (!failed && !(sampleFrame && rxCfg.checkEnabled) && (txCfg.checkEnabled || rxCfg.checkEnabled)) {
-                double totalTol = txCfg.oscillatorTolerance + rxCfg.oscillatorTolerance;
-                int effSjw = std::min(txCfg.sjw, rxCfg.sjw);
-                int effTq = std::max(txCfg.timeQuanta, rxCfg.timeQuanta);
+            if (!failed && !sampleReceiver && (txCfg.checkEnabled || rxCfg.checkEnabled)) {
+                const auto txCheck = txCfg.checkEnabled ? txCfg : PortTimingConfig{};
+                const auto rxCheck = rxCfg.checkEnabled ? rxCfg : PortTimingConfig{};
+                double totalTol = txCheck.oscillatorTolerance + rxCheck.oscillatorTolerance;
+                int effSjw = std::min(txCheck.sjw, rxCheck.sjw);
+                int effTq = std::max(txCheck.timeQuanta, rxCheck.timeQuanta);
                 if (totalTol > 0.0 && 10.0 * totalTol * effTq > static_cast<double>(effSjw)) {
                     failed = true;
                     errT = CAN_ERR_BIT;
@@ -1027,6 +1057,15 @@ void CanBus::resolveArbitration()
         simtime_t ackDelay = txTime - 8 * nomBitTime;
         if (ackDelay < SIMTIME_ZERO)
             ackDelay = SIMTIME_ZERO;
+        if (timeClassicalAck) {
+            const auto& txCfg = portTiming[activeWinnerPorts.front()];
+            if (txCfg.phaseSeg2 <= 0 || txCfg.phaseSeg2 >= txCfg.timeQuanta)
+                throw cRuntimeError("Invalid transmitter segment lengths for CAN ACK sampling");
+            const auto phaseSeg2 = SimTime(static_cast<double>(txCfg.phaseSeg2) / (nomRate.get() * txCfg.timeQuanta));
+            if (phaseSeg2 <= SIMTIME_ZERO)
+                throw cRuntimeError("Simulation time resolution is too coarse for CAN ACK sampling");
+            scheduleAfter(std::max(SIMTIME_ZERO, ackDelay - phaseSeg2), ackSampleTimer);
+        }
         scheduleAfter(ackDelay, ackSlotTimer);
         scheduleAfter(txTime, frameEndTimer);
     }
@@ -1049,15 +1088,29 @@ void CanBus::handleRecessiveResXl()
     }
 }
 
+void CanBus::handleAckSample()
+{
+    ASSERT(activeFrame != nullptr);
+    sampledAck = false;
+    const auto now = simTime();
+    for (int i = 0; i < (int)ackPulses.size(); ++i) {
+        const auto& pulse = ackPulses[i];
+        if (pulse.start <= now && now < pulse.end && isEligibleAckReceiver(i)) {
+            sampledAck = true;
+            return;
+        }
+    }
+}
+
 void CanBus::handleAckSlot()
 {
     ASSERT(activeFrame != nullptr);
-    int peers = activeFrame->getBitErrorInjected() && activeFrame->getErrorType() == CAN_ERR_ACK ?
-        0 : countEligibleAckReceivers();
+    const bool injectedAckError = activeFrame->getBitErrorInjected() && activeFrame->getErrorType() == CAN_ERR_ACK;
+    const bool acknowledged = !injectedAckError && (sampledAck ? *sampledAck : hasEligibleAckReceiver());
     const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
     bps rate = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nominalBitrate;
     simtime_t bitTime = SimTime(1.0 / rate.get());
-    if (peers > 0) {
+    if (acknowledged) {
         if (signalling)
             scheduleAt(frameEndTimer->getArrivalTime() - bitTime, receiveValidTimer);
         else
@@ -1216,6 +1269,7 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
 
     if (phase == BusPhase::DATA || phase == BusPhase::ARBITRATION) {
         cancelEvent(arbTimer);
+        cancelEvent(ackSampleTimer);
         cancelEvent(ackSlotTimer);
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);

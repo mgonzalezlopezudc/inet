@@ -245,16 +245,14 @@ void CanPhy::handleMessage(cMessage *msg)
             if (sig->getSignalType() == CAN_SIG_PORT_CONFIG) {
                 if (!rxErrorFrameIndices.empty() || (localFaultOnly && faultModel != FaultModel::NONE))
                     sig->setHasRxFaultSchedule(true);
-                if (enableBitTimingCheck) {
-                    sig->setBitTimingCheckEnabled(true);
-                    sig->setFdDataSamplePoint(fdDataSamplePoint);
-                    sig->setTimeQuanta(timeQuanta);
-                    sig->setPropSeg(propSeg);
-                    sig->setPhaseSeg1(phaseSeg1);
-                    sig->setPhaseSeg2(phaseSeg2);
-                    sig->setSjw(sjw);
-                    sig->setOscillatorTolerance(oscillatorTolerance);
-                }
+                sig->setBitTimingCheckEnabled(enableBitTimingCheck);
+                sig->setFdDataSamplePoint(fdDataSamplePoint);
+                sig->setTimeQuanta(timeQuanta);
+                sig->setPropSeg(propSeg);
+                sig->setPhaseSeg1(phaseSeg1);
+                sig->setPhaseSeg2(phaseSeg2);
+                sig->setSjw(sjw);
+                sig->setOscillatorTolerance(oscillatorTolerance);
             }
             else if (sig->getSignalType() == CAN_SIG_ARB_BID) {
                 auto pkt = check_and_cast<Packet *>(sig->getEncapsulatedPacket());

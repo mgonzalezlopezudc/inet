@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -41,6 +42,12 @@ class INET_API CanBus : public SimpleModule
     bool reportArbitrationLossAtBitTime = false;
     bool anyBitTimingCheckEnabled = false;
     bool enableNominalSampling = false;
+    bool enableAckTiming = false;
+
+    struct AckPulse {
+        simtime_t start;
+        simtime_t end;
+    };
 
     struct PortTimingConfig {
         bool checkEnabled = false;
@@ -73,6 +80,8 @@ class INET_API CanBus : public SimpleModule
 
     std::vector<int> activeWinnerPorts;
     std::set<int> erroredRxPorts;
+    std::vector<AckPulse> ackPulses;
+    std::optional<bool> sampledAck;
     int consecutiveOverloadCount = 0;
     bool currentErrorIsOverload = false;
     int recessiveBitsAtIntermissionEnd = 11;
@@ -84,6 +93,7 @@ class INET_API CanBus : public SimpleModule
     simtime_t errorDominantEndTime = SIMTIME_ZERO;
 
     cMessage *arbTimer = nullptr;
+    cMessage *ackSampleTimer = nullptr;
     cMessage *ackSlotTimer = nullptr;
     cMessage *frameEndTimer = nullptr;
     cMessage *receiveValidTimer = nullptr;
@@ -117,6 +127,7 @@ class INET_API CanBus : public SimpleModule
     void handleErrorOrOverloadSignal(int portIdx, CanSignal *sig);
     void resolveArbitration();
     void handleRecessiveResXl();
+    void handleAckSample();
     void handleAckSlot();
     void deliverDataFrame();
     void finishDataFrame();
@@ -131,7 +142,8 @@ class INET_API CanBus : public SimpleModule
     void sendControlToPort(int portIdx, CanSignalType type);
     void sendErrorControlToPort(int portIdx, CanSignalType type, can::CanErrorType errorType, bool isDetector, bool activeFlag, bool duringArbitration = false, bool dominantAfterErrorFlag = false);
     void broadcastControl(CanSignalType type, int excludePort = -1);
-    int countEligibleAckReceivers() const;
+    bool isEligibleAckReceiver(int port) const;
+    bool hasEligibleAckReceiver() const;
     bool isFormatCompatible(int capability, can::CanFrameFormat fmt) const;
     bool isActiveWinner(int portIdx) const;
     bool isIntegratingPort(int port) const;

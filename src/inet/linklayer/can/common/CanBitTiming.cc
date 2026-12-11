@@ -747,7 +747,7 @@ CanSampledReception CanBitTiming::sampleFrame(const CanFrameHeader& header, cons
     }
 
     if (validation.errorType == CAN_ERR_NONE)
-        return {};
+        return {validation, SIMTIME_ZERO, sampler.bitStart};
     sampler.read(nominal); // ACK slot
     sampler.read(nominal); // ACK delimiter
     if (header.getFrameFormat() == CAN_FBFF || header.getFrameFormat() == CAN_FEFF)
