@@ -1,0 +1,12 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_CompressedBaPreparedRts.test: PASS
+========================================
+========================================
+PASS: 1   FAIL: 0   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: PASS
+
+Runner exit: 0
+CONTROL: changed BA TID 6 to 7
+CONTROL: selected BA TID 7, agreement TID 6
+PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: PASS

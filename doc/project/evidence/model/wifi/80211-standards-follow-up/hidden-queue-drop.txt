@@ -1,0 +1,45 @@
+opp_test: running tests using control_dbg...
+*** common/WifiBlockAckSameApReassociation.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+Agreement roles before replacement at 1.008: 4.
+CONTROL: withholding drop observation for queued DATA tree 1357
+CONTROL: withholding drop observation for queued DATA tree 1391
+CONTROL: withholding drop observation for queued DATA tree 1425
+CONTROL: withholding drop observation for queued DATA tree 1459
+CONTROL: withholding drop observation for queued DATA tree 1493
+CONTROL: withholding drop observation for queued DATA tree 1527
+CONTROL: withholding drop observation for queued DATA tree 1561
+CONTROL: withholding drop observation for queued DATA tree 1595
+CONTROL: withholding drop observation for queued DATA tree 912
+CONTROL: withholding drop observation for queued DATA tree 914
+CONTROL: withholding drop observation for queued DATA tree 916
+CONTROL: withholding drop observation for queued DATA tree 918
+CONTROL: withholding drop observation for queued DATA tree 920
+CONTROL: withholding drop observation for queued DATA tree 922
+CONTROL: withholding drop observation for queued DATA tree 924
+CONTROL: withholding drop observation for queued DATA tree 926
+CONTROL: withholding drop observation for queued DATA tree 928
+CONTROL: withholding drop observation for queued DATA tree 946
+CONTROL: withholding drop observation for queued DATA tree 953
+CONTROL: withholding drop observation for queued DATA tree 955
+CONTROL: withholding drop observation for queued DATA tree 970
+CONTROL: withholding drop observation for queued DATA tree 972
+CONTROL: withholding drop observation for queued DATA tree 991
+CONTROL: withholding drop observation for queued DATA tree 1010
+CONTROL: withholding drop observation for queued DATA tree 1012
+CONTROL: withholding drop observation for queued DATA tree 1031
+CONTROL: withholding drop observation for queued DATA tree 1050
+CONTROL: withholding drop observation for queued DATA tree 1052
+CONTROL: withholding drop observation for queued DATA tree 1054
+CONTROL: withholding drop observation for queued DATA tree 1090
+CONTROL: withholding drop observation for queued DATA tree 1092
+CONTROL: withholding drop observation for queued DATA tree 1094
+Agreement roles after replacement at 1.018774436352: 0; equal peer parameters=1.
+PROTOCOLTEST wifi_block_ack_same_ap_reassociation: FAIL
+  reason: assertion failed for step 4 [on sta1.wlan[0].agent signal=queuedDataDiscarded within=0.001 -> asserts value == 2]: the value is 0, and it must be equal to 2

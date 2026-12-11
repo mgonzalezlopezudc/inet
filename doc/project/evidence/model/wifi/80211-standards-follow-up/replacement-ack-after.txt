@@ -1,0 +1,12 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_TxopFragments.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: ACK to 0A-AA-00-00-00-02 original tree 820, replacement 834
+PROTOCOLTEST wifi_qos_txop_fragments: FAIL
+  reason: assertion failed for step 4 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='ieee80211mac.type == 29' within=0.003 -> asserts packet 'ieee80211mac.receiverAddress.getInt() == {transmitter}', a predicate on the event, a predicate on the event]: the predicate does not hold

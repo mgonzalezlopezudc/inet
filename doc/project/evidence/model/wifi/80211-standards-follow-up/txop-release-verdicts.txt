@@ -1,0 +1,7 @@
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+PROTOCOLTEST wifi_qos_txop_fragments: PASS

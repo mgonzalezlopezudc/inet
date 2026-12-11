@@ -1,0 +1,15 @@
+tests/protocol/wifi/work/WifiBlockAckSameApReassociation/test.out:Agreement roles before replacement at 1.008: 4.
+tests/protocol/wifi/work/WifiBlockAckSameApReassociation/test.out:Agreement roles after replacement at 1.018774436352: 0; equal peer parameters=1.
+tests/protocol/wifi/work/WifiBlockAckSameApReassociation/test.out:PROTOCOLTEST wifi_block_ack_same_ap_reassociation: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_TxopFragments/test.out:PROTOCOLTEST wifi_qos_txop_fragments: PASS
+tests/protocol/wifi/work/N_CompressedBaPreparedRts/test.out:PROTOCOLTEST wifi_11n_compressed_ba_prepared_rts: PASS
+tests/protocol/wifi/work/N_CompressedBaPreparedRts/test.out:PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+tests/protocol/wifi/work/N_CompressedBaPreparedRts/test.out:PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+tests/protocol/wifi/work/N_CompressedBaPreparedRts/test.out:PROTOCOLTEST wifi_11n_compressed_ba_opening_rts: PASS
+tests/protocol/wifi/work/N_CompressedBaPreparedRts/test.out:PROTOCOLTEST wifi_11n_compressed_ba_opening_rts_overrun: PASS
