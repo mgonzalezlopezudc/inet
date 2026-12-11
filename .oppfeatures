@@ -91,6 +91,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticReservationMac"
+        name = "Underwater acoustic reservation MAC"
+        description = "Optional Slotted FAMA research interface and its private frame representation."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.linklayer.acousticfama"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_ACOUSTICRESERVATIONMAC"
+        linkerFlags = ""
+        />
+    <feature
+        id = "AcousticReservationMacShowcases"
+        name = "Acoustic reservation MAC comparison"
+        description = "Matched synthetic Slotted FAMA and ALOHA observation workloads."
+        initiallyEnabled = "true"
+        requires = "AcousticReservationMac Power"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.showcases.acousticfama"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticNetworking"
         name = "Underwater acoustic networking"
         description = "Packet-oriented half-duplex acoustic interface for IPv4 networking."

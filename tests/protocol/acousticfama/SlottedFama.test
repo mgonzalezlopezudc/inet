@@ -1,0 +1,332 @@
+%description:
+Exercise a single-attempt reservation through the acoustic radio and UDP.
+Observe actual RTS, CTS, DATA and ACK departures, including an ACK scheduled
+at the DATA completion tick. Distinguish oversize IPv4, CTS collision, ACK
+collision, slot-boundary displacement, foreign control and undecodable
+carrier deferral in independent runs.
+
+%file: probe.cc
+#include <array>
+
+#include "inet/common/InitStages.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class SlottedFamaProbe : public cSimpleModule, public cListener
+{
+    struct Departure {
+        int type;
+        simtime_t start;
+    };
+
+    cMessage *interferenceTimer = nullptr;
+    cMessage *radioModeTimer = nullptr;
+    std::vector<Departure> departures;
+    int successes = 0;
+    int failures = 0;
+    int tooBigDrops = 0;
+    int deliveries = 0;
+    int injectedReceptions = 0;
+    simtime_t failureTime;
+    simsignal_t successSignal = registerSignal("reservationSucceeded");
+    simsignal_t failureSignal = registerSignal("reservationFailed");
+
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    IRadio *nodeRadio(const char *node) const
+    {
+        return check_and_cast<IRadio *>(getParentModule()->getSubmodule(node)->
+                                      getSubmodule("wlan", 0)->getSubmodule("radio"));
+    }
+
+    int startSlot(int scenario) const
+    {
+        switch (scenario) {
+            case 4: return 4;
+            case 7: return 7;
+            case 8: return 6;
+            default: return 1;
+        }
+    }
+
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            for (auto nodeName : {"source", "sink"}) {
+                auto host = getParentModule()->getSubmodule(nodeName);
+                auto nic = host->getSubmodule("wlan", 0);
+                nic->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+                nic->getSubmodule("radio")->subscribe(packetSentToUpperSignal, this);
+                nic->getSubmodule("mac")->subscribe(successSignal, this);
+                nic->getSubmodule("mac")->subscribe(failureSignal, this);
+            }
+            auto source = getParentModule()->getSubmodule("source");
+            source->getSubmodule("ipv4")->getSubmodule("ip")->subscribe(packetDroppedSignal, this);
+            auto sink = getParentModule()->getSubmodule("sink");
+            sink->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+            const int scenario = par("scenario");
+            if ((scenario >= 2 && scenario <= 4) || scenario >= 7) {
+                interferenceTimer = new cMessage("inject in-band control");
+                scheduleAt(SimTime(scenario == 4 ? 1 : scenario == 9 || scenario >= 11 ? 3 :
+                                   scenario == 3 || scenario == 10 ? 4 : 2), interferenceTimer);
+            }
+            if (scenario >= 9) {
+                radioModeTimer = new cMessage("force missed departure");
+                scheduleAt(SimTime(scenario == 9 ? 1990 : 2990, SIMTIME_MS), radioModeTimer);
+            }
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        const int scenario = par("scenario");
+        if (message == radioModeTimer) {
+            auto radio = nodeRadio(scenario == 9 ? "sink" : "source");
+            if (message->getKind() == 0) {
+                radio->setRadioMode(IRadio::RADIO_MODE_OFF);
+                message->setKind(1);
+                scheduleAt(SimTime(scenario == 9 ? 2100 : 3100, SIMTIME_MS), message);
+            }
+            else
+                radio->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+            return;
+        }
+        ASSERT(message == interferenceTimer);
+        auto header = makeShared<AcousticFamaHeader>();
+        if (scenario == 8)
+            header->setFrameType(ACOUSTIC_FAMA_CTS);
+        header->setSourceAddress(MacAddress("02:00:00:00:00:03"));
+        header->setDestinationAddress(MacAddress("02:00:00:00:00:04"));
+        header->setExchangeSequence(55);
+        auto control = new Packet(scenario >= 9 ? "injected FAMA frame" : "foreign FAMA frame");
+        if (scenario == 9 || scenario >= 11) {
+            const int length = scenario == 11 || scenario == 12 ? 221 : 220;
+            header->setFrameType(ACOUSTIC_FAMA_DATA);
+            header->setSourceAddress(MacAddress("02:00:00:00:00:01"));
+            header->setDestinationAddress(MacAddress("02:00:00:00:00:02"));
+            header->setExchangeSequence(0);
+            header->setPayloadLength(length);
+            header->setEtherType(0x0800);
+            control->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(length, 0x5a)));
+        }
+        else if (scenario == 10) {
+            header->setFrameType(ACOUSTIC_FAMA_ACK);
+            header->setSourceAddress(MacAddress("02:00:00:00:00:02"));
+            header->setDestinationAddress(MacAddress("02:00:00:00:00:01"));
+            header->setExchangeSequence(0);
+        }
+        control->insertAtFront(header);
+        appendAcousticFamaFcs(*control);
+        if (scenario == 12 || scenario == 13) {
+            const auto bitrate = scenario == 12 ? bps(3212.4031007751937) : bps(3199.9999950387596);
+            control->addTag<SignalBitrateReq>()->setDataBitrate(bitrate);
+        }
+        if (scenario == 7) {
+            const auto original = control->popAtBack<AcousticFamaTrailer>(B(4));
+            auto damaged = makeShared<AcousticFamaTrailer>();
+            damaged->setFcs(original->getFcs() ^ 1);
+            control->insertAtBack(damaged);
+        }
+        control->addTag<PacketProtocolTag>()->setProtocol(&acousticFamaProtocol);
+        send(control, "interfererOut");
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t id, cObject *object, cObject *details) override
+    {
+        if (id == transmissionStartedSignal) {
+            const auto tx = check_and_cast<const ITransmission *>(object);
+            Packet frame("serialized departure", tx->getPacket()->peekDataAsBytes());
+            const auto phy = frame.popAtFront<GenericPhyHeader>(B(12));
+            ASSERT(phy->getPayloadProtocol() == &acousticFamaProtocol);
+            const auto header = readAcousticFamaFrame(frame);
+            ASSERT(header != nullptr);
+            const bool data = header->getFrameType() == ACOUSTIC_FAMA_DATA;
+            ASSERT(tx->getDuration() == SimTime(data ? 800 : 250, SIMTIME_MS));
+            ASSERT(tx->getPacket()->getDataLength() == B(data ? 258 : 38));
+            ASSERT(header->getExchangeSequence() == 0);
+            departures.push_back({header->getFrameType(), tx->getStartTime()});
+        }
+        else if (id == successSignal)
+            successes++;
+        else if (id == failureSignal) {
+            failures++;
+            failureTime = simTime();
+        }
+        else if (id == packetDroppedSignal) {
+            const auto drop = check_and_cast<const PacketDropDetails *>(details);
+            if (drop->getReason() == PACKET_TOO_BIG)
+                tooBigDrops++;
+        }
+        else if (id == packetSentToUpperSignal && par("scenario").intValue() >= 9) {
+            const auto packet = check_and_cast<const Packet *>(object);
+            const int scenario = par("scenario");
+            if (strcmp(packet->getName(), "injected FAMA frame") == 0 &&
+                dynamic_cast<IRadio *>(component) == nodeRadio(scenario == 10 ? "source" : "sink")) {
+                ASSERT(readAcousticFamaFrame(*packet) != nullptr);
+                if (scenario == 12 || scenario == 13) {
+                    const auto time = packet->getTag<SignalTimeInd>();
+                    ASSERT(time->getStartTime() == SimTime(3010, SIMTIME_MS));
+                    ASSERT(time->getEndTime() - time->getStartTime() ==
+                           SimTime(scenario == 12 ? 800000000 : 800000001, SIMTIME_NS));
+                }
+                injectedReceptions++;
+            }
+        }
+        else if (id == packetReceivedSignal) {
+            const auto packet = check_and_cast<const Packet *>(object);
+            const int scenario = par("scenario");
+            const int delta = scenario == 5 ? -1 : scenario == 6 ? 1 : 0;
+            ASSERT(packet->getDataLength() == B(192));
+            ASSERT(simTime() == SimTime(startSlot(scenario) + 3) + SimTime(delta, SIMTIME_NS));
+            deliveries++;
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        const int scenario = par("scenario");
+        const bool succeeded = scenario == 0 || (scenario >= 4 && scenario <= 8);
+        ASSERT(successes == (succeeded ? 1 : 0));
+        ASSERT(failures == (scenario == 2 || scenario == 3 || scenario >= 9 ? 1 : 0));
+        ASSERT(deliveries == (succeeded || scenario == 3 ? 1 : 0));
+        ASSERT(tooBigDrops == (scenario == 1 ? 1 : 0));
+        if (scenario == 1)
+            ASSERT(departures.empty());
+        else if (scenario >= 9) {
+            ASSERT(departures.size() == (scenario == 9 ? 1 : 2));
+            ASSERT(departures[0].type == ACOUSTIC_FAMA_RTS && departures[0].start == SimTime(1));
+            if (scenario != 9)
+                ASSERT(departures[1].type == ACOUSTIC_FAMA_CTS && departures[1].start == SimTime(2));
+            ASSERT(injectedReceptions == 1);
+            ASSERT(failureTime == SimTime(scenario == 9 ? 3 : 6));
+        }
+        else if (scenario == 2) {
+            ASSERT(departures.size() == 2);
+            ASSERT(departures[0].type == ACOUSTIC_FAMA_RTS && departures[0].start == SimTime(1));
+            ASSERT(departures[1].type == ACOUSTIC_FAMA_CTS && departures[1].start == SimTime(2));
+            ASSERT(failureTime == SimTime(3));
+        }
+        else {
+            ASSERT(departures.size() == 4);
+            const std::array<int, 4> expected = {ACOUSTIC_FAMA_RTS, ACOUSTIC_FAMA_CTS, ACOUSTIC_FAMA_DATA, ACOUSTIC_FAMA_ACK};
+            for (size_t i = 0; i < departures.size(); i++) {
+                ASSERT(departures[i].type == expected[i]);
+                const int ackSlip = scenario == 6 && i == 3 ? 1 : 0;
+                ASSERT(departures[i].start == SimTime(static_cast<int>(i) + startSlot(scenario) + ackSlip));
+            }
+            if (scenario == 3)
+                ASSERT(failureTime == SimTime(6));
+        }
+        EV << "Slotted FAMA reservation case " << scenario << " verified\n";
+    }
+
+  public:
+    ~SlottedFamaProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(interferenceTimer);
+        cancelAndDelete(radioModeTimer);
+    }
+};
+
+Define_Module(SlottedFamaProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple SlottedFamaProbe
+{
+    parameters:
+        int scenario;
+        @class(::SlottedFamaProbe);
+    gates:
+        output interfererOut;
+}
+
+network SlottedFamaFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        sink: StandardHost;
+        interfererPosition: StationaryMobility;
+        interferer: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.interfererPosition";
+                initialRadioMode = "transmitter";
+        }
+        probe: SlottedFamaProbe;
+    connections allowunconnected:
+        probe.interfererOut --> interferer.upperLayerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SlottedFamaFixture
+simtime-resolution = ns
+sim-time-limit = 11s
+**.numWlanInterfaces = 1
+*.source.numApps = 1
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[0].destAddresses = "sink"
+*.source.app[0].destPort = 5000
+*.source.app[0].dontFragment = true
+*.source.app[0].messageLength = ${size=192B,193B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B ! scenario}
+*.source.app[0].startTime = ${start=1s,1s,1s,1s,2s,1s,1s,2.3s,2.3s,1s,1s,1s,1s,1s ! scenario}
+*.source.app[0].sendInterval = 20s
+*.sink.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.sink.app[0].localPort = 5000
+*.source.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+**.subjectModule = ""
+*.source.mobility.initialX = 0m
+*.sink.mobility.initialX = ${distance=300m,300m,300m,300m,300m,299.9999985m,300.0000015m,300m,300m,300m,300m,300m,300m,300m ! scenario}
+*.interfererPosition.initialX = ${interfererX=315m,315m,315m,315m,315m,315m,315m,300m,300m,315m,315m,315m,315m,315m ! scenario}
+**.initialY = 0m
+**.initialZ = 0m
+**.wlan[0].typename = "AcousticFamaInterface"
+**.wlan[0].mac.maxRetries = 0
+*.source.wlan[0].mac.address = "02:00:00:00:00:01"
+*.sink.wlan[0].mac.address = "02:00:00:00:00:02"
+**.wlan[0].radio.sendRawBytes = true
+*.interferer.signalAnalogRepresentation = "dimensional"
+*.interferer.transmitter.bitrate = 3200bps
+*.interferer.transmitter.headerLength = 96b
+*.interferer.transmitter.preambleDuration = 0.155s
+*.interferer.transmitter.analogModel.power = 1uW
+*.interferer.transmitter.analogModel.centerFrequency = 11520Hz
+*.interferer.transmitter.analogModel.bandwidth = 4160Hz
+*.interferer.receiver.analogModel.defaultCenterFrequency = 11520Hz
+*.interferer.receiver.analogModel.defaultBandwidth = 4160Hz
+*.interferer.receiver.analogModel.defaultSensitivity = -140dBm
+**.checksumMode = "computed"
+**.arp.typename = "GlobalArp"
+*.radioMedium.macAddressFilter = false
+*.radioMedium.backgroundNoise.power = -120dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.probe.scenario = ${scenario=0,1,2,3,4,5,6,7,8,9,10,11,12,13}
+seed-set = 0
+
+%extraargs: -r 0..13
+%contains: stdout
+Run statistics: total 14, successful 14
+%contains: stdout
+Slotted FAMA reservation case 13 verified

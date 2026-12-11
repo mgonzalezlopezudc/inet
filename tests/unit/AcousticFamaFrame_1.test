@@ -1,0 +1,139 @@
+%description:
+Check the private Slotted FAMA MAC frame bytes, CRC, and admission checks.
+
+%includes:
+#include "inet/features.h"
+
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+#include <algorithm>
+
+#include "inet/common/checksum/Checksum.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+#include "inet/physicallayer/wireless/generic/GenericPhyHeader_m.h"
+#endif
+
+%activity:
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+using namespace inet;
+
+const std::vector<uint8_t> rtsBytes = {
+    0x01, 0x01, 0x02, 0, 0, 0, 0, 1, 0x02, 0, 0, 0, 0, 2,
+    0, 0, 0, 1, 0, 0, 0, 0, 0xa1, 0x16, 0x3e, 0x41
+};
+const std::vector<uint8_t> dataBytes = {
+    0x01, 0x03, 0x02, 0, 0, 0, 0, 1, 0x02, 0, 0, 0, 0, 2,
+    0x12, 0x34, 0x56, 0x78, 0, 2, 0x08, 0, 0xde, 0xad, 0x36, 0xdb, 0xe0, 0x16
+};
+ASSERT(Protocol::getProtocol("acousticFama") == &acousticFamaProtocol);
+
+auto header = makeShared<AcousticFamaHeader>();
+header->setSourceAddress(MacAddress("02:00:00:00:00:01"));
+header->setDestinationAddress(MacAddress("02:00:00:00:00:02"));
+header->setExchangeSequence(1);
+Packet rts("RTS", header);
+appendAcousticFamaFcs(rts);
+ASSERT(rts.peekDataAsBytes()->getBytes() == rtsBytes);
+ASSERT(rts.peekAtBack<AcousticFamaTrailer>(B(4))->getFcs() == 0xa1163e41);
+
+auto phyHeader = makeShared<GenericPhyHeader>();
+phyHeader->setChunkLength(B(12));
+phyHeader->setPayloadProtocol(&acousticFamaProtocol);
+Packet phyFrame(rts);
+phyFrame.insertAtFront(phyHeader);
+Packet receivePhyFrame("PHY wire bytes", phyFrame.peekDataAsBytes());
+ASSERT(receivePhyFrame.popAtFront<GenericPhyHeader>(B(12))->getPayloadProtocol() == &acousticFamaProtocol);
+ASSERT(receivePhyFrame.peekDataAsBytes()->getBytes() == rtsBytes);
+ASSERT(readAcousticFamaFrame(receivePhyFrame) != nullptr);
+
+auto receiveRts = Packet("serialized RTS", makeShared<BytesChunk>(rtsBytes));
+const auto rtsHeader = readAcousticFamaFrame(receiveRts);
+ASSERT(rtsHeader != nullptr);
+ASSERT(rtsHeader->getFrameType() == ACOUSTIC_FAMA_RTS);
+ASSERT(rtsHeader->getSourceAddress() == MacAddress("02:00:00:00:00:01"));
+ASSERT(rtsHeader->getDestinationAddress() == MacAddress("02:00:00:00:00:02"));
+ASSERT(rtsHeader->getExchangeSequence() == 1);
+ASSERT(receiveRts.getDataLength() == B(26));
+
+Packet data("DATA", makeShared<BytesChunk>(std::vector<uint8_t>{0xde, 0xad}));
+auto dataHeader = makeShared<AcousticFamaHeader>();
+dataHeader->setFrameType(ACOUSTIC_FAMA_DATA);
+dataHeader->setSourceAddress(rtsHeader->getSourceAddress());
+dataHeader->setDestinationAddress(rtsHeader->getDestinationAddress());
+dataHeader->setExchangeSequence(0x12345678);
+dataHeader->setPayloadLength(2);
+dataHeader->setEtherType(0x0800);
+data.insertAtFront(dataHeader);
+appendAcousticFamaFcs(data);
+ASSERT(data.peekDataAsBytes()->getBytes() == dataBytes);
+Packet receiveData("serialized DATA", makeShared<BytesChunk>(dataBytes));
+const auto decoded = readAcousticFamaFrame(receiveData);
+ASSERT(decoded != nullptr);
+ASSERT(decoded->getFrameType() == ACOUSTIC_FAMA_DATA);
+ASSERT(decoded->getPayloadLength() == 2);
+ASSERT(decoded->getEtherType() == 0x0800);
+ASSERT(decoded->getExchangeSequence() == 0x12345678);
+
+auto reject = [](const std::vector<uint8_t>& bytes) {
+    Packet invalid("rejected frame", makeShared<BytesChunk>(bytes));
+    ASSERT(readAcousticFamaFrame(invalid) == nullptr);
+};
+auto rewriteFcs = [](std::vector<uint8_t>& bytes) {
+    const auto bodySize = bytes.size() - 4;
+    const auto crc = crc32_iso_hdlc_bitwise(bytes.data(), bodySize);
+    for (size_t i = 0; i < 4; i++)
+        bytes[bodySize + i] = uint8_t(crc >> (8 * (3 - i)));
+};
+
+auto bad = rtsBytes;
+bad.pop_back();
+reject(bad);
+bad = rtsBytes;
+std::reverse(bad.end() - 4, bad.end());
+reject(bad);
+bad = rtsBytes;
+bad[17] ^= 1;
+reject(bad);
+bad = dataBytes;
+bad[22] ^= 1;
+reject(bad);
+
+for (auto [offset, value] : {std::pair{0, 2}, std::pair{1, 0xff}, std::pair{19, 1}, std::pair{21, 1}}) {
+    bad = rtsBytes;
+    bad[offset] = value;
+    rewriteFcs(bad);
+    reject(bad);
+}
+bad = rtsBytes;
+std::fill_n(bad.begin() + 2, 6, 0);
+rewriteFcs(bad);
+reject(bad);
+bad = rtsBytes;
+std::copy_n(bad.begin() + 2, 6, bad.begin() + 8);
+rewriteFcs(bad);
+reject(bad);
+bad = rtsBytes;
+std::fill_n(bad.begin() + 8, 6, 0xff);
+rewriteFcs(bad);
+reject(bad);
+bad = dataBytes;
+bad[20] = 0;
+rewriteFcs(bad);
+reject(bad);
+
+for (auto frameType : {ACOUSTIC_FAMA_CTS, ACOUSTIC_FAMA_ACK}) {
+    bad = rtsBytes;
+    bad[1] = frameType;
+    rewriteFcs(bad);
+    Packet received("serialized control", makeShared<BytesChunk>(bad));
+    const auto control = readAcousticFamaFrame(received);
+    ASSERT(control != nullptr);
+    ASSERT(control->getFrameType() == frameType);
+}
+EV << "Acoustic FAMA framing verified\n";
+#else
+EV << "Acoustic FAMA framing feature disabled\n";
+#endif
+
+%contains-regex: stdout
+Acoustic FAMA framing (verified|feature disabled)

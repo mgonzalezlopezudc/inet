@@ -1,0 +1,196 @@
+%description:
+Check private acoustic MAC frame airtime and arrival tags through GenericRadio.
+An equal-power overlapping RTS provides the negative reception control.
+
+%file: probe.cc
+#include "inet/common/Simsignals.h"
+#include "inet/features.h"
+
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+#endif
+
+using namespace inet;
+
+class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
+{
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+    cMessage *stimulus = nullptr;
+    int transmissions = 0;
+    int goodFrames = 0;
+    int badFrames = 0;
+
+    void transmit(bool data, const char *output)
+    {
+        auto packet = new Packet(data ? "DATA" : "RTS");
+        auto header = makeShared<AcousticFamaHeader>();
+        header->setSourceAddress(MacAddress("02:00:00:00:00:01"));
+        header->setDestinationAddress(MacAddress("02:00:00:00:00:02"));
+        header->setExchangeSequence(1);
+        if (data) {
+            header->setFrameType(ACOUSTIC_FAMA_DATA);
+            header->setPayloadLength(220);
+            header->setEtherType(0x0800);
+            packet->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(220, 0x5a)));
+        }
+        packet->insertAtFront(header);
+        appendAcousticFamaFcs(*packet);
+        packet->addTag<PacketProtocolTag>()->setProtocol(&acousticFamaProtocol);
+        send(packet, output);
+    }
+
+    void initialize() override
+    {
+        getParentModule()->getSubmodule("source")->subscribe(transmissionStartedSignal, this);
+        stimulus = new cMessage("send frame");
+        scheduleAt(SimTime(1), stimulus);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == stimulus) {
+            if (simTime() == SimTime(1)) {
+                transmit(false, "sourceOut");
+                if (par("interference").boolValue())
+                    transmit(false, "interfererOut");
+                scheduleAt(SimTime(3), stimulus);
+            }
+            else
+                transmit(true, "sourceOut");
+        }
+        else {
+            std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            const auto time = packet->getTag<SignalTimeInd>();
+            const bool data = simTime() == SimTime(4);
+            ASSERT(time->getStartTime() == SimTime(data ? 3200 : 1200, SIMTIME_MS));
+            ASSERT(time->getEndTime() == SimTime(data ? 4000 : 1450, SIMTIME_MS));
+            ASSERT(time->getEndTime() == simTime());
+            ASSERT(packet->getTag<PacketProtocolTag>()->getProtocol() == &acousticFamaProtocol);
+            if (packet->hasBitError()) {
+                ASSERT(readAcousticFamaFrame(*packet) == nullptr);
+                badFrames++;
+            }
+            else {
+                const auto header = readAcousticFamaFrame(*packet);
+                ASSERT(header != nullptr);
+                ASSERT(header->getFrameType() == (data ? ACOUSTIC_FAMA_DATA : ACOUSTIC_FAMA_RTS));
+                ASSERT(header->getPayloadLength() == (data ? 220 : 0));
+                goodFrames++;
+            }
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto tx = check_and_cast<const physicallayer::ITransmission *>(value);
+        const bool data = transmissions++ == 1;
+        ASSERT(tx->getStartTime() == SimTime(data ? 3 : 1));
+        ASSERT(tx->getDuration() == SimTime(data ? 800 : 250, SIMTIME_MS));
+        ASSERT(tx->getPacket()->getDataLength() == B(data ? 258 : 38));
+        ASSERT(tx->getPacket()->peekDataAsBytes()->getBytes().size() == (data ? 258 : 38));
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(transmissions == 2);
+        const bool overlap = par("interference").boolValue();
+        ASSERT(goodFrames == (overlap ? 1 : 2));
+        ASSERT(badFrames == (overlap ? 1 : 0));
+        EV << "Acoustic FAMA radio framing verified\n";
+    }
+
+  public:
+    ~AcousticFamaPhyFramingProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(stimulus);
+    }
+#else
+    void initialize() override { EV << "Acoustic FAMA radio framing feature disabled\n"; }
+#endif
+};
+
+Define_Module(AcousticFamaPhyFramingProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticFamaPhyFramingProbe
+{
+    parameters:
+        bool interference;
+        @class(::AcousticFamaPhyFramingProbe);
+    gates:
+        output sourceOut;
+        output interfererOut;
+        input receiverIn;
+}
+
+network AcousticFamaPhyFramingFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+                initialRadioMode = "transmitter";
+        }
+        interferer: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.sourcePosition";
+                initialRadioMode = "transmitter";
+        }
+        receiver: GenericRadio {
+            parameters:
+                antenna.mobilityModule = "^.^.receiverPosition";
+                receiver.typename = "AcousticReceiver";
+                initialRadioMode = "receiver";
+        }
+        probe: AcousticFamaPhyFramingProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        probe.interfererOut --> interferer.upperLayerIn;
+        receiver.upperLayerOut --> probe.receiverIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticFamaPhyFramingFixture
+simtime-resolution = ns
+sim-time-limit = 5s
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = 300m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 3200bps
+**.transmitter.headerLength = 96b
+**.transmitter.preambleDuration = 0.155s
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.receiver.receiver.snirThreshold = 3dB
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+*.probe.interference = ${overlap=false,true}
+seed-set = 0
+
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
+%contains-regex: stdout
+Acoustic FAMA radio framing (verified|feature disabled)

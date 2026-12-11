@@ -1,0 +1,3 @@
+Add Slotted FAMA reservation and retry behavior
+
+Reserve acoustic airtime using typed RTS, CTS, DATA and ACK frames. Verify slot boundaries, deferral, loss, retry limits and lifecycle with real acoustic UDP exchanges and compare against ALOHA.

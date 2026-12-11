@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+
+#include <limits>
+
+#include "inet/common/ProtocolGroup.h"
+#include "inet/common/checksum/Checksum.h"
+#include "inet/common/packet/serializer/ChunkSerializerRegistry.h"
+#include "inet/common/packet/serializer/FieldsChunkSerializer.h"
+
+namespace inet {
+
+const Protocol acousticFamaProtocol("acousticFama", "Acoustic Slotted FAMA research frame");
+
+namespace {
+
+const B HEADER_LENGTH(22);
+const B TRAILER_LENGTH(4);
+const B MAX_PAYLOAD_LENGTH(std::numeric_limits<uint16_t>::max());
+constexpr int GENERIC_PHY_FAMA_PROTOCOL_NUMBER = 1016;
+
+class AcousticFamaHeaderSerializer : public FieldsChunkSerializer
+{
+  protected:
+    void serializeFields(MemoryOutputStream& stream, const Ptr<const Chunk>& chunk) const override
+    {
+        const auto header = staticPtrCast<const AcousticFamaHeader>(chunk);
+        stream.writeUint8(header->getVersion());
+        stream.writeUint8(header->getFrameType());
+        stream.writeMacAddress(header->getSourceAddress());
+        stream.writeMacAddress(header->getDestinationAddress());
+        stream.writeUint32Be(header->getExchangeSequence());
+        stream.writeUint16Be(header->getPayloadLength());
+        stream.writeUint16Be(header->getEtherType());
+    }
+
+    const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info&) const override
+    {
+        auto header = makeShared<AcousticFamaHeader>();
+        header->setVersion(stream.readUint8());
+        header->setFrameType(stream.readUint8());
+        header->setSourceAddress(stream.readMacAddress());
+        header->setDestinationAddress(stream.readMacAddress());
+        header->setExchangeSequence(stream.readUint32Be());
+        header->setPayloadLength(stream.readUint16Be());
+        header->setEtherType(stream.readUint16Be());
+        return header;
+    }
+};
+
+class AcousticFamaTrailerSerializer : public FieldsChunkSerializer
+{
+  protected:
+    void serializeFields(MemoryOutputStream& stream, const Ptr<const Chunk>& chunk) const override
+    {
+        stream.writeUint32Be(staticPtrCast<const AcousticFamaTrailer>(chunk)->getFcs());
+    }
+
+    const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info&) const override
+    {
+        auto trailer = makeShared<AcousticFamaTrailer>();
+        trailer->setFcs(stream.readUint32Be());
+        return trailer;
+    }
+};
+
+bool validBodyLength(b length)
+{
+    return length >= HEADER_LENGTH && length <= HEADER_LENGTH + MAX_PAYLOAD_LENGTH &&
+           length.get<b>() % 8 == 0;
+}
+
+bool validHeader(const AcousticFamaHeader& header, b payloadLength)
+{
+    const auto& source = header.getSourceAddress();
+    const auto& destination = header.getDestinationAddress();
+    if (header.getVersion() != 1 || source.isUnspecified() || destination.isUnspecified() ||
+        source.isMulticast() || destination.isMulticast() || source == destination ||
+        payloadLength != B(header.getPayloadLength()))
+        return false;
+    switch (header.getFrameType()) {
+        case ACOUSTIC_FAMA_RTS:
+        case ACOUSTIC_FAMA_CTS:
+        case ACOUSTIC_FAMA_ACK:
+            return payloadLength == B(0) && header.getEtherType() == 0;
+        case ACOUSTIC_FAMA_DATA:
+            return ProtocolGroup::getEthertypeProtocolGroup()->findProtocol(header.getEtherType()) != nullptr;
+        default:
+            return false;
+    }
+}
+
+} // namespace
+
+Register_Serializer(AcousticFamaHeader, AcousticFamaHeaderSerializer);
+Register_Serializer(AcousticFamaTrailer, AcousticFamaTrailerSerializer);
+EXECUTE_PRE_NETWORK_SETUP(
+    auto group = ProtocolGroup::getInetPhyProtocolGroup();
+    if (group->findProtocol(GENERIC_PHY_FAMA_PROTOCOL_NUMBER) != nullptr)
+        throw cRuntimeError("INET PHY protocol number %d already registered", GENERIC_PHY_FAMA_PROTOCOL_NUMBER);
+    group->addProtocol(GENERIC_PHY_FAMA_PROTOCOL_NUMBER, &acousticFamaProtocol);
+);
+
+void appendAcousticFamaFcs(Packet& packet)
+{
+    const auto length = packet.getDataLength();
+    if (packet.hasBitError() || !validBodyLength(length) ||
+        !validHeader(*packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH), length - HEADER_LENGTH))
+        throw cRuntimeError("Invalid acoustic FAMA frame body");
+    const auto body = packet.peekDataAsBytes();
+    auto trailer = makeShared<AcousticFamaTrailer>();
+    trailer->setFcs(crc32_iso_hdlc(body->getBytes()));
+    packet.insertAtBack(trailer);
+}
+
+Ptr<const AcousticFamaHeader> readAcousticFamaFrame(const Packet& packet)
+{
+    const auto bodyLength = packet.getDataLength() - TRAILER_LENGTH;
+    if (packet.hasBitError() || !validBodyLength(bodyLength))
+        return nullptr;
+    try {
+        const auto header = packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+        const auto trailer = packet.peekAtBack<AcousticFamaTrailer>(TRAILER_LENGTH);
+        const auto frame = packet.peekDataAsBytes();
+        if (trailer->getFcs() != crc32_iso_hdlc(frame->getBytes().data(), bodyLength.get<B>()) ||
+            !validHeader(*header, bodyLength - HEADER_LENGTH))
+            return nullptr;
+        return header;
+    }
+    catch (const cRuntimeError&) {
+        return nullptr;
+    }
+}
+
+} // namespace inet
