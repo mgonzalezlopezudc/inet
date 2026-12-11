@@ -26,6 +26,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticPer"
+        name = "Table-driven acoustic packet reception"
+        description = "Opt-in paired acoustic radios and medium with scoped whole-frame reception decisions."
+        initiallyEnabled = "true"
+        requires = "Acoustic GenericRadio"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acousticper"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "AcousticPerValidation"
+        name = "Synthetic acoustic PER validation"
+        description = "Independent acceptance intervals for table-driven acoustic packet loss sampling."
+        initiallyEnabled = "true"
+        requires = "AcousticPer Mobility Queueing"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.validation.acoustic"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticAnalyticalExamples"
         name = "Analytical acoustic PHY examples and showcase"
         description = "Reference link budgets, ambient noise and frequency-resolved loss."

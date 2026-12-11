@@ -18,6 +18,7 @@ from functools import partial
 
 from omnetpp.scave.results import *
 
+from opp_repl.common.util import matches_filter
 from opp_repl.simulation.task import get_simulation_tasks
 from opp_repl.simulation.workspace import get_default_simulation_project
 from opp_repl.test.task import MultipleTestTasks, TaskTestTask, TestTask, TestTaskResult
@@ -513,6 +514,34 @@ def get_maritime_propagation_validation_test_task(config, expected_dbm, toleranc
     check = partial(check_maritime_received_power, config, expected_dbm, tolerance_db)
     return ValidationTestTask(name=f"Maritime propagation {config}", tested_task=simulation_task, check_function=check, **kwargs)
 
+def check_acoustic_per_sampling(config, lower, upper, **kwargs):
+    results = _get_full_path(f"tests/validation/acoustic/results/{config}-#0.sca", **kwargs)
+    counters = get_scalars(read_result_files(
+        results, filter_expression='type =~ scalar AND (name =~ "PER attempts" OR name =~ "PER failures")'))
+    if counters.empty:
+        return TestTaskResult(task=TestTask(), bool_result=False)
+    attempts = counters[(counters.name == "PER attempts") & (counters.value > 0)]
+    passed = False
+    if len(attempts) == 1 and attempts.value.iloc[0] == 10_000:
+        failures = counters[(counters.module == attempts.module.iloc[0]) & (counters.name == "PER failures")]
+        if len(failures) == 1:
+            count = failures.value.iloc[0]
+            passed = lower <= count <= upper and count == int(count)
+            _logger.info("%s: %g failures in 10,000 attempts, accepted interval [%d, %d]",
+                         config, count, lower, upper)
+    return TestTaskResult(task=TestTask(), bool_result=passed)
+
+def get_acoustic_per_validation_test_task(config, lower, upper, **kwargs):
+    simulations = get_simulation_tasks(working_directory_filter="^tests/validation/acoustic$",
+                                       config_filter=f"^{config}$", **kwargs)
+    if not simulations.tasks:
+        return None
+    simulations.build = False
+    simulations.simulation_config = simulations.tasks[0].simulation_config
+    check = partial(check_acoustic_per_sampling, config, lower, upper)
+    return ValidationTestTask(name=f"Acoustic PER sampling {config}", tested_task=simulations,
+                              check_function=check, **kwargs)
+
 ###########################
 # Multiple validation tests
 
@@ -529,23 +558,38 @@ def get_validation_test_tasks(**kwargs):
         an object that contains a list of :py:class:`ValidationTestTask` objects matching the provided filter criteria.
         The result can be run (and re-run) without providing additional parameters.
     """
-    validation_test_task_functions = [get_tsn_framereplication_simulation_test_task,
-                                      get_tsn_trafficshaping_creditbasedshaper_validation_test_task,
-                                      get_tsn_trafficshaping_asynchronousshaper_core4inet_validation_test_task,
-                                      get_tsn_trafficshaping_asynchronousshaper_icct_simulation_test_task,
-                                      get_quic_link_utilization_validation_test_task,
-                                      get_quic_throughput_packet_loss_validation_test_task,
-                                      get_quic_shared_link_validation_test_task,
-                                      get_quic_flow_control_validation_test_task,
-                                      partial(get_maritime_propagation_validation_test_task, "FreeSpace", -46.6391, 0.01),
-                                      partial(get_maritime_propagation_validation_test_task, "LossyFlatSea", -51.5982, 0.1),
-                                      partial(get_maritime_propagation_validation_test_task, "SphericalEarth", -119.660, 0.1)]
+    validation_test_task_functions = [
+        ("tests/validation/tsn/framereplication", get_tsn_framereplication_simulation_test_task),
+        ("tests/validation/tsn/trafficshaping/creditbasedshaper", get_tsn_trafficshaping_creditbasedshaper_validation_test_task),
+        ("tests/validation/tsn/trafficshaping/asynchronousshaper/core4inet", get_tsn_trafficshaping_asynchronousshaper_core4inet_validation_test_task),
+        ("tests/validation/tsn/trafficshaping/asynchronousshaper/icct", get_tsn_trafficshaping_asynchronousshaper_icct_simulation_test_task),
+        ("examples/quic/link_utilization", get_quic_link_utilization_validation_test_task),
+        ("examples/quic/throughput_packet_loss", get_quic_throughput_packet_loss_validation_test_task),
+        ("examples/quic/shared_link", get_quic_shared_link_validation_test_task),
+        ("examples/quic/flow_control_limited", get_quic_flow_control_validation_test_task),
+        *[("tests/validation/wireless/maritimepropagation",
+           partial(get_maritime_propagation_validation_test_task, config, expected_dbm, tolerance_db))
+          for config, expected_dbm, tolerance_db in [
+              ("FreeSpace", -46.6391, 0.01), ("LossyFlatSea", -51.5982, 0.1), ("SphericalEarth", -119.660, 0.1),
+          ]],
+        # Exact binomial quantiles for 10,000 attempts and tail probability 0.01 / 6.
+        *[("tests/validation/acoustic", partial(get_acoustic_per_validation_test_task, config, lower, upper))
+          for config, lower, upper in [
+              ("SyntheticPer01", 913, 1089), ("SyntheticPer05", 4853, 5147), ("SyntheticPer09", 8911, 9087),
+          ]],
+    ]
     validation_test_tasks = []
-    for validation_test_task_function in validation_test_task_functions:
+    for directory, validation_test_task_function in validation_test_task_functions:
+        # Skip unrelated task factories before they look up simulations that may be disabled.
+        if not matches_filter(directory, kwargs.get("working_directory_filter"),
+                              kwargs.get("exclude_working_directory_filter"), kwargs.get("full_match", False)):
+            continue
         validation_test_task_function_kwargs = kwargs.copy()
         for key in ["filter", "working_directory_filter", "ini_file_filter", "config_filter", "run_filter"]:
             validation_test_task_function_kwargs.pop(key, None)
         validation_test_task = validation_test_task_function(**validation_test_task_function_kwargs)
+        if validation_test_task is None:
+            continue
         simulation_config = validation_test_task.tested_task.simulation_config
         if simulation_config.matches_filter(**kwargs):
             validation_test_tasks.append(validation_test_task)

@@ -1,0 +1,310 @@
+%description:
+Exercise paired PER production modules, decision timing, prediction metadata,
+profile mismatch and an aborted reception with deterministic RNG.
+
+%file: profile.txt
+schema=acoustic-per-v1
+profileId=synthetic-a
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=400
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: profile-b.txt
+schema=acoustic-per-v1
+profileId=synthetic-b
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=400
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: zero.csv
+snir_db,per
+-100,0
+100,0
+
+%file: one.csv
+snir_db,per
+-100,1
+100,1
+
+%file: half.csv
+snir_db,per
+-100,0.5
+100,0.5
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/acousticper/AcousticPerRadio.h"
+#include "inet/physicallayer/wireless/acousticper/AcousticPerReceiver.h"
+#include "inet/physicallayer/wireless/acoustic/AcousticPathLoss.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ZeroAcousticPathLoss : public AcousticPathLoss
+{
+  public:
+    virtual double computeDistancePathLoss(mps, Hz, m) const override { return 0; }
+};
+Define_Module(ZeroAcousticPathLoss);
+
+class AcousticPerReceiverProbe : public cSimpleModule, public cListener
+{
+    cMessage *sendTimer = nullptr;
+    cMessage *queryTimer = nullptr;
+    cMessage *tieTimer = nullptr;
+    cMessage *abortTimer = nullptr;
+    const ITransmission *wanted = nullptr;
+    IRadio *receiver = nullptr;
+    IRadioMedium *medium = nullptr;
+    int arrivals = 0;
+    int packets = 0;
+    bool aborting = false;
+    bool mismatch = false;
+    bool ineligible = false;
+    uint64_t initialDraws = 0;
+
+    void initialize() override
+    {
+        auto network = getParentModule();
+        receiver = check_and_cast<IRadio *>(network->getSubmodule("receiver"));
+        initialDraws = check_and_cast<const AcousticPerReceiver *>(receiver->getReceiver())->getRNG(0)->getNumbersDrawn();
+        medium = check_and_cast<IRadioMedium *>(network->getSubmodule("radioMedium"));
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
+        network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        aborting = par("aborting").boolValue();
+        mismatch = par("mismatch").boolValue();
+        ineligible = par("ineligible").boolValue();
+        sendTimer = new cMessage("send");
+        queryTimer = new cMessage("early query");
+        tieTimer = new cMessage("same-time query");
+        abortTimer = new cMessage("abort");
+        scheduleAt(1, sendTimer);
+        scheduleAt(SimTime(1.25), queryTimer);
+        scheduleAt(SimTime(1.44), tieTimer);
+        if (aborting) scheduleAt(SimTime(1.2), abortTimer);
+    }
+
+    void expectUnavailable()
+    {
+        ASSERT(wanted != nullptr);
+        bool rejected = false;
+        try { medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE); }
+        catch (const cRuntimeError&) { rejected = true; }
+        ASSERT(rejected);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == sendTimer) {
+            auto packet = new Packet("wanted");
+            packet->insertAtBack(makeShared<BitCountChunk>(b(par("invalidLength").boolValue() ? 41 : 40)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "sourceOut");
+        }
+        else if (message == abortTimer)
+            receiver->setRadioMode(IRadio::RADIO_MODE_TRANSMITTER);
+        else if (message == queryTimer || message == tieTimer)
+            expectUnavailable();
+        else {
+            std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            packets++;
+            ASSERT(packet->getDataLength() == b(40));
+            ASSERT(packet->hasBitError() == par("expectedError").boolValue());
+            ASSERT(packet->getTag<ErrorRateInd>()->getPacketErrorRate() == par("expectedPer").doubleValue());
+            ASSERT(std::isnan(packet->getTag<ErrorRateInd>()->getBitErrorRate()));
+            if (par("expectInfinite").boolValue())
+                ASSERT(std::isinf(packet->getTag<SnirInd>()->getAverageSnir()));
+            if (par("expectZero").boolValue())
+                ASSERT(packet->getTag<SnirInd>()->getAverageSnir() == 0);
+            EV << "PER packet prediction " << par("expectedPer").doubleValue() << " error " << packet->hasBitError() << "\n";
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t id, cObject *value, cObject *) override
+    {
+        if (id == IRadioMedium::signalAddedSignal && !wanted)
+            wanted = check_and_cast<const ITransmission *>(value);
+        else if (id == IRadioMedium::signalArrivalEndedSignal) {
+            auto reception = check_and_cast<const IReception *>(value);
+            if (reception->getReceiverRadio() == receiver && reception->getTransmission() == wanted) {
+                arrivals++;
+                if (par("zeroPower").boolValue()) {
+                    auto analog = check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
+                    ASSERT(analog->computeMinPower(reception->getStartTime(), reception->getEndTime()) == W(0));
+                    EV << "Zero received power observed\n";
+                }
+                if (aborting || mismatch || ineligible)
+                    expectUnavailable();
+                else {
+                    bool one = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+                    bool two = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+                    ASSERT(one == two && one != par("expectedError").boolValue());
+                    auto per = check_and_cast<const AcousticPerReceiver *>(receiver->getReceiver());
+                    auto before = per->getRNG(0)->getNumbersDrawn();
+                    bool rejected = false;
+                    try { per->computeReceptionDecision(nullptr, nullptr, IRadioSignal::SIGNAL_PART_WHOLE, nullptr, nullptr); }
+                    catch (const cRuntimeError&) { rejected = true; }
+                    ASSERT(rejected && before == per->getRNG(0)->getNumbersDrawn());
+                }
+            }
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        ASSERT(arrivals == 1 && packets == (aborting || mismatch || ineligible ? 0 : 1));
+        auto per = check_and_cast<const AcousticPerReceiver *>(receiver->getReceiver());
+        auto expectedDraws = !aborting && !mismatch && !ineligible && par("expectedPer").doubleValue() == 0.5 ? 1 : 0;
+        ASSERT(per->getRNG(0)->getNumbersDrawn() - initialDraws == expectedDraws);
+        EV << "Acoustic PER receiver verified\n";
+    }
+
+  public:
+    ~AcousticPerReceiverProbe() { unsubscribeAll(); cancelAndDelete(sendTimer); cancelAndDelete(queryTimer); cancelAndDelete(tieTimer); cancelAndDelete(abortTimer); }
+};
+Define_Module(AcousticPerReceiverProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acousticper.AcousticPerMedium;
+import inet.physicallayer.wireless.acousticper.AcousticPerRadio;
+import inet.physicallayer.wireless.acoustic.AcousticPathLoss;
+
+module ZeroAcousticPathLoss extends AcousticPathLoss
+{
+    parameters:
+        @class(::ZeroAcousticPathLoss);
+}
+
+simple AcousticPerReceiverProbe
+{
+    parameters:
+        bool aborting;
+        bool mismatch;
+        bool ineligible;
+        bool invalidLength = default(false);
+        bool expectInfinite;
+        bool expectZero;
+        bool zeroPower;
+        bool expectedError;
+        double expectedPer;
+        @class(::AcousticPerReceiverProbe);
+    gates:
+        output sourceOut;
+        input receiverIn;
+}
+
+network AcousticPerFixture
+{
+    submodules:
+        radioMedium: AcousticPerMedium;
+        sourcePosition: StationaryMobility;
+        receiverPosition: StationaryMobility;
+        source: AcousticPerRadio { antenna.mobilityModule = "^.^.sourcePosition"; }
+        receiver: AcousticPerRadio { antenna.mobilityModule = "^.^.receiverPosition"; }
+        probe: AcousticPerReceiverProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        receiver.upperLayerOut --> probe.receiverIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticPerFixture
+simtime-resolution = ns
+sim-time-limit = 2s
+output-vector-file = "results/run-${runnumber}.vec"
+output-scalar-file = "results/run-${runnumber}.sca"
+snapshot-file = "results/run-${runnumber}.sna"
+seed-set = 42
+num-rngs = 2
+*.receiver.receiver.rng-0 = 1
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.receiverPosition.initialX = 150m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.source.initialRadioMode = "transmitter"
+*.receiver.initialRadioMode = "receiver"
+*.source.profileId = ${sourceProfile="synthetic-a","synthetic-a","synthetic-a","synthetic-a","synthetic-b","synthetic-a","synthetic-a","synthetic-a","synthetic-a" ! table}
+*.receiver.profileId = "synthetic-a"
+*.source.payloadLength = 40b
+*.receiver.payloadLength = 40b
+*.source.profileBitrate = 400bps
+*.receiver.profileBitrate = 400bps
+*.source.metadataFile = ${sourceMetadata="profile.txt","profile.txt","profile.txt","profile.txt","profile-b.txt","profile.txt","profile.txt","profile.txt","profile.txt" ! table}
+*.receiver.metadataFile = "profile.txt"
+*.source.tableFile = "half.csv"
+*.receiver.tableFile = ${table="zero.csv","one.csv","half.csv","half.csv","half.csv","half.csv","half.csv","half.csv","half.csv"}
+*.probe.expectedPer = ${prob=0,1,0.5,0.5,0.5,0.5,0.5,0.5,0.5 ! table}
+*.probe.expectedError = ${error=false,true,false,false,false,false,false,false,false ! table}
+*.probe.aborting = ${abort=false,false,false,true,false,false,false,false,false ! table}
+*.probe.mismatch = ${mismatch=false,false,false,false,true,false,false,false,false ! table}
+*.probe.ineligible = ${ineligible=false,false,false,false,false,true,false,false,true ! table}
+*.probe.expectInfinite = ${infinite=false,false,false,false,false,false,true,false,false ! table}
+*.probe.expectZero = ${zero=false,false,false,false,false,false,false,true,false ! table}
+*.probe.zeroPower = ${zeroPower=false,false,false,false,false,false,false,false,true ! table}
+**.transmitter.bitrate = 400bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+*.receiver.receiver.analogModel.defaultSensitivity = ${sensitivity=-140dBm,-140dBm,-140dBm,-140dBm,-140dBm,0dBm,-140dBm,-140dBm,-140dBm ! table}
+*.source.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = ${noise=-90dBm,-90dBm,-90dBm,-90dBm,-90dBm,-90dBm,-4000dBm,4000dBm,-90dBm ! table}
+**.receiver.energyDetection = ${energy=-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,-85dBm,4000dBm,-85dBm ! table}
+*.radioMedium.pathLoss.typename = ${loss="AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","AcousticPathLoss","ZeroAcousticPathLoss" ! table}
+
+%extraargs: -r 0..8 --check-signals=true
+%contains: stdout
+Acoustic PER receiver verified
+%contains: stdout
+PER packet prediction 0 error 0
+%contains: stdout
+PER packet prediction 1 error 1
+%contains: stdout
+PER packet prediction 0.5 error 0
+%contains: stdout
+Zero received power observed

@@ -1,0 +1,110 @@
+%description:
+Validate bounded PER interpolation and invalid table/input handling.
+
+%file: table.csv
+snir_db,per
+-10,0.9
+0,0.5
+10,0.1
+
+%file: invalid.csv
+snir_db,per
+0,0.5
+0,0.7
+
+%file: invalid-probability.csv
+snir_db,per
+-10,1.1
+10,0.2
+
+%file: invalid-order.csv
+snir_db,per
+10,0.5
+-10,0.7
+
+%file: profile.txt
+schema=acoustic-per-v1
+profileId=synthetic-a
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=400
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=0
+trials=1
+uncertainty=not-calibrated
+
+%file: probe.cc
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include "inet/physicallayer/wireless/acousticper/AcousticPerProfile.h"
+#include "inet/physicallayer/wireless/acousticper/AcousticPerTable.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class AcousticPerTableProbe : public cSimpleModule
+{
+    void initialize() override
+    {
+        AcousticPerTable table("table.csv");
+        ASSERT(table.lookup(0).first == 0.9 && table.lookup(0).second);
+        ASSERT(table.lookup(INFINITY).first == 0.1 && table.lookup(INFINITY).second);
+        ASSERT(table.lookup(1).first == 0.5 && !table.lookup(1).second);
+        ASSERT(std::abs(table.lookup(std::sqrt(10.0)).first - 0.3) < 1e-12);
+        for (double invalid : {-1.0, -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+            bool rejected = false;
+            try { table.lookup(invalid); } catch (const cRuntimeError&) { rejected = true; }
+            ASSERT(rejected);
+        }
+        for (const char *name : {"invalid.csv", "invalid-probability.csv", "invalid-order.csv"}) {
+            bool rejected = false;
+            try { AcousticPerTable invalid(name); } catch (const cRuntimeError&) { rejected = true; }
+            ASSERT(rejected);
+        }
+        AcousticPerProfile profile("profile.txt");
+        ASSERT(profile.profileId == "synthetic-a");
+        std::ifstream input("profile.txt");
+        std::stringstream buffer;
+        buffer << input.rdbuf();
+        for (const auto& test : {std::pair<const char *, const char *>("seed=0", "seed=-1"),
+                                  {"seed=0", "seed=1.5"}, {"seed=0", "seed=18446744073709551616"},
+                                  {"trials=1", "trials=0"}, {"trials=1", "trials=-1"},
+                                  {"trials=1", "trials=abc"}}) {
+            auto text = buffer.str();
+            auto position = text.find(test.first);
+            ASSERT(position != std::string::npos);
+            text.replace(position, strlen(test.first), test.second);
+            { std::ofstream output("bad-profile.txt"); output << text; }
+            bool rejected = false;
+            try { AcousticPerProfile invalid("bad-profile.txt"); } catch (const cRuntimeError&) { rejected = true; }
+            ASSERT(rejected);
+        }
+        EV << "Acoustic PER table verified\n";
+    }
+};
+Define_Module(AcousticPerTableProbe);
+
+%file: test.ned
+simple AcousticPerTableProbe { parameters: @class(::AcousticPerTableProbe); }
+network Test { submodules: probe: AcousticPerTableProbe; }
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+
+%contains: stdout
+Acoustic PER table verified

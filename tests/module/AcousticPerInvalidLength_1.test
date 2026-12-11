@@ -1,0 +1,82 @@
+%description:
+Reject a locally generated packet whose size is not in the acoustic PER profile.
+
+%file: profile.txt
+schema=acoustic-per-v1
+profileId=synthetic-a
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=400
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: per.csv
+snir_db,per
+-100,0.5
+100,0.5
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acousticper.AcousticPerMedium;
+import inet.physicallayer.wireless.acousticper.AcousticPerRadio;
+import inet.queueing.source.ActivePacketSource;
+
+network AcousticPerInvalidLength
+{
+    submodules:
+        radioMedium: AcousticPerMedium;
+        position: StationaryMobility;
+        source: AcousticPerRadio { antenna.mobilityModule = "^.^.position"; }
+        generator: ActivePacketSource;
+    connections allowunconnected:
+        generator.out --> source.upperLayerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticPerInvalidLength
+sim-time-limit = 2s
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.source.initialRadioMode = "transmitter"
+*.source.profileId = "synthetic-a"
+*.source.payloadLength = 40b
+*.source.profileBitrate = 400bps
+*.source.metadataFile = "profile.txt"
+*.source.tableFile = "per.csv"
+*.source.transmitter.bitrate = 400bps
+*.source.transmitter.analogModel.power = 1uW
+*.source.transmitter.analogModel.centerFrequency = 11520Hz
+*.source.transmitter.analogModel.bandwidth = 4160Hz
+*.source.receiver.analogModel.defaultCenterFrequency = 11520Hz
+*.source.receiver.analogModel.defaultBandwidth = 4160Hz
+*.source.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -90dBm
+*.generator.initialProductionOffset = 1s
+*.generator.productionInterval = 10s
+*.generator.packetLength = 41b
+*.generator.packetRepresentation = "bitCount"
+
+%exitcode: 1
+%contains: stderr
+Packet length does not match the configured acoustic PER profile
+%not-contains: stdout
+Transmission started:
