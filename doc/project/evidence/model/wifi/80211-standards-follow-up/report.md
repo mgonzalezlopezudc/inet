@@ -1,12 +1,12 @@
 # IEEE 802.11 standards-facing test follow-up
 
-This report follows 14 historical assertion groups from the initial follow-up at `ae5daf9d24`. The count rated correct within the observed scope rose from **6 to 9** at `4400938309`, then to **11** with the ADDBA and CTS repair at `a3723af68a`. The overrun backlog check brings it to **12 correct**, with **2 remaining observation gaps**. The backlog results use fixture blob `1105fee9c7e72e16aa8a3591094559512e938ada` on top of `a3723af68a`. [Assertion comparison](comparison.tsv) · [Initial stock results](original-stock-results.json) · [Initial stock verdicts](original-stock-verdicts.txt)
+This report follows 14 historical assertion groups from the initial follow-up at `ae5daf9d24`. The count rated correct within the observed scope rose from **6 to 9** at `4400938309`, then to **11** with the ADDBA and CTS repair at `a3723af68a`, and to **12** with the overrun backlog check at `30c80ad596`. The final Duration/ID follow-up verifies the two remaining assertions, bringing the cohort to **14 correct**. It uses fixture blob `d56f8f6af62f8e22cd5b8aeb8a1e6c15f979586f` on top of `c59d4231b7`. [Assertion comparison](comparison.tsv) · [Initial stock results](original-stock-results.json) · [Initial stock verdicts](original-stock-verdicts.txt)
 
-| Fixture | Correct after the backlog check | Insufficient observation |
-| --- | --- | --- |
-| [N_CompressedBaPreparedRts](../../../../../../tests/protocol/wifi/11n/N_CompressedBaPreparedRts.test) | 1, 2, 5, 6, 8, 9 | |
-| [N_TxopFragments](../../../../../../tests/protocol/wifi/11n/N_TxopFragments.test) | 1, 3, 7 | 4, 5 |
-| [WifiBlockAckSameApReassociation](../../../../../../tests/protocol/wifi/common/WifiBlockAckSameApReassociation.test) | 1, 2, 6 | |
+| Fixture | Correct assertion groups |
+| --- | --- |
+| [N_CompressedBaPreparedRts](../../../../../../tests/protocol/wifi/11n/N_CompressedBaPreparedRts.test) | 1, 2, 5, 6, 8, 9 |
+| [N_TxopFragments](../../../../../../tests/protocol/wifi/11n/N_TxopFragments.test) | 1, 3, 4, 5, 7 |
+| [WifiBlockAckSameApReassociation](../../../../../../tests/protocol/wifi/common/WifiBlockAckSameApReassociation.test) | 1, 2, 6 |
 
 ## Verified repairs
 
@@ -16,9 +16,13 @@ This report follows 14 historical assertion groups from the initial follow-up at
 - **Prepared-RTS ADDBA and CTS, groups 1 and 2.** The fixture matches the ADDBA request and response by peer, TID, and dialog token. It observes the selected RTS at the AP and requires the STA to receive the same CTS tree that the AP started after SIFS. The STA's resulting DATA must start after SIFS from that CTS. The parent selected a wrong-token response and later timed out waiting for an RTS. The repaired fixture rejects it at the ADDBA response. The parent accepted the same-address replacement CTS, and the repaired fixture rejects it at the CTS assertion. [ADDBA and CTS repair](https://github.com/mgonzalezlopezudc/inet/commit/a3723af68a2647306f686e7d6e4bdbc34231f662) · [Parent token control](dialog-before.txt) · [Repaired token control](dialog-after.txt) · [Parent CTS control](cts-before.txt) · [Repaired CTS control](cts-after.txt)
 - **Prepared-RTS overrun backlog, group 6.** A second datagram enters the STA pending DATA queue at 1.004 s. The opening DATA ends at 1.004930 s, which is 24 µs after the grant deadline. Exactly one DATA or management frame uses that opening grant. The queued packet then transmits in a fresh grant beginning at 1.005315 s and reaches the AP. Disabling only the second source preserves the opening stimulus and fails the required arrival of a waiting packet. All five configurations passed in debug and release. [Backlog present](overrun-backlog-present.txt) · [No backlog](overrun-no-backlog.txt) · [Debug results](overrun-debug.json) · [Release results](overrun-release.json) · [Debug verdicts](overrun-debug-verdicts.txt) · [Release verdicts](overrun-release-verdicts.txt)
 
-## Remaining observation gaps
+## Zero-limit Duration/ID follow-up
 
-- The fragment fixture now uses the matching ACKs. The multiple-protection opening check still does not establish the entire estimate or the governing reservation in RTS-protected cases (group 4). The final Duration/ID lower bound checks response coverage but leaves over-reservation possible, including in the fallback case (group 5).
+**Opening reservation, group 4.** For multiple protection, the test derives the opening Duration/ID from the three observed DATA and ACK airtimes, five SIFS intervals, and the configured round-trip allowance for each ACK. When the opening frame is RTS, the estimate also includes its CTS exchange. The test follows that RTS to the AP and its CTS back to the STA. It then verifies the remaining reservation on each continuation DATA using the endpoint established by the TXOP holder. In run 3, the parent accepted an RTS Duration/ID increased from 1416 to 1417 µs. The repaired test rejects it. [Parent opening control](duration-opening-before.txt) · [Repaired opening control](duration-opening-after.txt)
+
+**Final fragment, group 5.** Under single protection, the last DATA must reserve one SIFS plus the matching ACK airtime. Under multiple protection in the same grant, its field must carry the remaining reservation. A fresh grant uses a new estimate for its remaining exchange. In the fallback run, the parent accepted a final Duration/ID increased from 60 to 61 µs. The repaired test rejects it. [Parent final control](duration-final-before.txt) · [Repaired final control](duration-final-after.txt)
+
+All seven stock configurations passed in debug and release. The before-change trace matched the independently derived opening and final fields in each configuration. In run 6, the configured round-trip allowance is zero and the simulated round trip is 2 µs. The final field correctly encodes the configured 60 µs estimate, and the ACK arrives 2 µs after that advertised endpoint. This case verifies the fresh-grant estimate under the deliberately shorter allowance. [Seven-run comparison](duration-comparison.tsv) · [Before-change trace](duration-stock-trace.txt) · [Debug results](duration-debug.json) · [Release results](duration-release.json) · [Debug verdicts](duration-debug-verdicts.txt) · [Release verdicts](duration-release-verdicts.txt)
 
 ## Standards basis
 

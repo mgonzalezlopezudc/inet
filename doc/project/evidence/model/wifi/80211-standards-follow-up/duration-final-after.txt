@@ -1,0 +1,13 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_TxopFragments.test: FAIL (stdout fails %contains(1) rule)
+========================================
+========================================
+PASS: 0   FAIL: 1   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: FAIL
+
+Runner exit: 2
+CONTROL: final DATA Duration/ID increased from 0.00006 to 0.000061 s
+Fresh-grant final DATA: Duration/ID is 0.000061 s, expected 0.00006 s
+PROTOCOLTEST wifi_qos_txop_fragments: FAIL
+  reason: assertion failed for step 12 [on sta1.wlan[0].mac signal=packetReceivedFromLower expr='ieee80211mac.type == 29' within=0.003 -> asserts packet 'ieee80211mac.receiverAddress.getInt() == {transmitter}', a predicate on the event, a predicate on the event]: the predicate does not hold

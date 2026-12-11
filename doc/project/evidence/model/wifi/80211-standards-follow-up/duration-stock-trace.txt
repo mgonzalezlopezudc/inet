@@ -1,0 +1,141 @@
+CASE 0
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=798 type=40 start=1 airtime=0.000418 duration=0.000548 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=798 start=1 end=1.000418
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=820 type=29 start=1.000428 airtime=0.00005 duration=0.000488
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=820 start=1.000428 end=1.000478
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=799 type=40 start=1.000488 airtime=0.000418 duration=0.000456 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=799 start=1.000488 end=1.000906
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=852 type=29 start=1.000916 airtime=0.00005 duration=0.000396
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=852 start=1.000916 end=1.000966
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=800 type=40 start=1.000976 airtime=0.000326 duration=0.00006 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=800 start=1.000976 end=1.001302
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=883 type=29 start=1.001312 airtime=0.00005 duration=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=883 start=1.001312 end=1.001362
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=886 type=40 start=1.001492 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=886 start=1.001492 end=1.00163
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=901 type=40 start=1.001844 airtime=0.000418 duration=0.000548 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 1
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=1738 type=40 start=1 airtime=0.000418 duration=0.000944 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=1738 start=1 end=1.000418
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=1761 type=29 start=1.000428 airtime=0.00005 duration=0.000884
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=1761 start=1.000428 end=1.000478
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=1739 type=40 start=1.000488 airtime=0.000418 duration=0.000456 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=1739 start=1.000488 end=1.000906
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=1792 type=29 start=1.000916 airtime=0.00005 duration=0.000396
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=1792 start=1.000916 end=1.000966
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=1740 type=40 start=1.000976 airtime=0.000326 duration=0.00006 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=1740 start=1.000976 end=1.001302
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=1823 type=29 start=1.001312 airtime=0.00005 duration=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=1823 start=1.001312 end=1.001362
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=1826 type=40 start=1.001492 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=1826 start=1.001492 end=1.00163
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=1841 type=40 start=1.001844 airtime=0.000418 duration=0.000944 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 2
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2682 type=27 start=1 airtime=0.000034 duration=0.000532
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=2682 start=1 end=1.000034
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2701 type=28 start=1.000044 airtime=0.000034 duration=0.000488
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2701 start=1.000044 end=1.000078
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2679 type=40 start=1.000088 airtime=0.000418 duration=0.000548 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=2679 start=1.000088 end=1.000506
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2733 type=29 start=1.000516 airtime=0.00005 duration=0.000488
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2733 start=1.000516 end=1.000566
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2680 type=40 start=1.000576 airtime=0.000418 duration=0.000456 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=2680 start=1.000576 end=1.000994
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2765 type=29 start=1.001004 airtime=0.00005 duration=0.000396
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2765 start=1.001004 end=1.001054
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2681 type=40 start=1.001064 airtime=0.000326 duration=0.00006 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=2681 start=1.001064 end=1.00139
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2796 type=29 start=1.0014 airtime=0.00005 duration=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2796 start=1.0014 end=1.00145
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2799 type=40 start=1.00158 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2799 start=1.00158 end=1.001718
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2848 type=27 start=1.001932 airtime=0.000034 duration=0.000532
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=2848 start=1.001932 end=1.001966
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=2864 type=28 start=1.001976 airtime=0.000034 duration=0.000488
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=2864 start=1.001976 end=1.00201
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=2814 type=40 start=1.00202 airtime=0.000418 duration=0.000548 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 3
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3686 type=27 start=1 airtime=0.000034 duration=0.001416
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=3686 start=1 end=1.000034
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3708 type=28 start=1.000044 airtime=0.000034 duration=0.001372
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3708 start=1.000044 end=1.000078
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3683 type=40 start=1.000088 airtime=0.000418 duration=0.000944 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=3683 start=1.000088 end=1.000506
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3739 type=29 start=1.000516 airtime=0.00005 duration=0.000884
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3739 start=1.000516 end=1.000566
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3684 type=40 start=1.000576 airtime=0.000418 duration=0.000456 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=3684 start=1.000576 end=1.000994
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3770 type=29 start=1.001004 airtime=0.00005 duration=0.000396
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3770 start=1.001004 end=1.001054
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3685 type=40 start=1.001064 airtime=0.000326 duration=0.00006 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=3685 start=1.001064 end=1.00139
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3801 type=29 start=1.0014 airtime=0.00005 duration=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3801 start=1.0014 end=1.00145
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3804 type=40 start=1.00158 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3804 start=1.00158 end=1.001718
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3853 type=27 start=1.001932 airtime=0.000034 duration=0.001416
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=3853 start=1.001932 end=1.001966
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=3872 type=28 start=1.001976 airtime=0.000034 duration=0.001372
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=3872 start=1.001976 end=1.00201
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=3819 type=40 start=1.00202 airtime=0.000418 duration=0.000944 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 4
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=4690 type=40 start=1 airtime=0.000418 duration=0.00095 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=4690 start=1 end=1.000418
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=4713 type=29 start=1.000429 airtime=0.00005 duration=0.00089
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=4713 start=1.000429 end=1.000479
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=4691 type=40 start=1.00049 airtime=0.000418 duration=0.00046 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=4691 start=1.00049 end=1.000908
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=4744 type=29 start=1.000919 airtime=0.00005 duration=0.0004
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=4744 start=1.000919 end=1.000969
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=4692 type=40 start=1.00098 airtime=0.000326 duration=0.000062 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=4692 start=1.00098 end=1.001306
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=4775 type=29 start=1.001317 airtime=0.00005 duration=0.000002
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=4775 start=1.001317 end=1.001367
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=4778 type=40 start=1.001497 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=4778 start=1.001497 end=1.001635
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=4793 type=40 start=1.001851 airtime=0.000418 duration=0.00095 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 5
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5634 type=27 start=1 airtime=0.000034 duration=0.001424
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=5634 start=1 end=1.000034
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5656 type=28 start=1.000045 airtime=0.000034 duration=0.00138
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5656 start=1.000045 end=1.000079
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5631 type=40 start=1.00009 airtime=0.000418 duration=0.00095 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=5631 start=1.00009 end=1.000508
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5687 type=29 start=1.000519 airtime=0.00005 duration=0.00089
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5687 start=1.000519 end=1.000569
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5632 type=40 start=1.00058 airtime=0.000418 duration=0.00046 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=5632 start=1.00058 end=1.000998
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5718 type=29 start=1.001009 airtime=0.00005 duration=0.0004
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5718 start=1.001009 end=1.001059
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5633 type=40 start=1.00107 airtime=0.000326 duration=0.000062 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=5633 start=1.00107 end=1.001396
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5749 type=29 start=1.001407 airtime=0.00005 duration=0.000002
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5749 start=1.001407 end=1.001457
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5752 type=40 start=1.001587 airtime=0.000138 duration=0.000044 seq=0 frag=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5752 start=1.001587 end=1.001725
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5801 type=27 start=1.001941 airtime=0.000034 duration=0.001424
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=5801 start=1.001941 end=1.001975
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=5820 type=28 start=1.001986 airtime=0.000034 duration=0.00138
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=5820 start=1.001986 end=1.00202
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=5767 type=40 start=1.002031 airtime=0.000418 duration=0.00095 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS
+CASE 6
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=6638 type=40 start=1 airtime=0.000418 duration=0.000944 seq=0 frag=0
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=6638 start=1 end=1.000418
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=6661 type=29 start=1.000429 airtime=0.00005 duration=0.000884
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=6661 start=1.000429 end=1.000479
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=6639 type=40 start=1.00049 airtime=0.000418 duration=0.000454 seq=0 frag=1
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=6639 start=1.00049 end=1.000908
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=6692 type=29 start=1.000919 airtime=0.00005 duration=0.000394
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=6692 start=1.000919 end=1.000969
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=6640 type=40 start=1.001492 airtime=0.000326 duration=0.00006 seq=0 frag=2
+PHY WifiInfraNetwork.sta1.wlan[0].radio tree=6640 start=1.001492 end=1.001818
+MAC WifiInfraNetwork.ap.wlan[0].mac tree=6723 type=29 start=1.001829 airtime=0.00005 duration=0
+PHY WifiInfraNetwork.ap.wlan[0].radio tree=6723 start=1.001829 end=1.001879
+MAC WifiInfraNetwork.sta1.wlan[0].mac tree=6741 type=40 start=1.00197 airtime=0.000418 duration=0.000944 seq=1 frag=0
+PROTOCOLTEST wifi_qos_txop_fragments: PASS

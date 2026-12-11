@@ -1,0 +1,11 @@
+opp_test: running tests using control_dbg...
+*** 11n/N_TxopFragments.test: PASS
+========================================
+========================================
+PASS: 1   FAIL: 0   ERROR: 0   EXPECTEDFAIL: 0   SKIPPED: 0
+
+Aggregate result: PASS
+
+Runner exit: 0
+CONTROL: opening RTS Duration/ID increased from 0.001416 to 0.001417 s
+PROTOCOLTEST wifi_qos_txop_fragments: PASS

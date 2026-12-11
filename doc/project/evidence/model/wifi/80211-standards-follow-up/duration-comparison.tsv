@@ -1,0 +1,8 @@
+run	protection	RTS used	configured round trip (us)	opening frame	observed opening (us)	derived opening (us)	observed final DATA (us)	derived final DATA (us)	final ACK receipt after reservation end (us)
+0	Single	no	0	DATA	548	548	60	60	0
+1	Multiple	no	0	DATA	944	944	60	60	0
+2	Single	yes	0	RTS	532	532	60	60	0
+3	Multiple	yes	0	RTS	1416	1416	60	60	0
+4	Multiple	no	2	DATA	950	950	62	62	0
+5	Multiple	yes	2	RTS	1424	1424	62	62	0
+6	Multiple	no	0	DATA	944	944	60	60	2
