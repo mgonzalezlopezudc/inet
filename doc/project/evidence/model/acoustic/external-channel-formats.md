@@ -156,3 +156,10 @@ diagnostic separate from the runtime reader. An absolute replay
 requires documented pressure scale and transmit-time calibration.
 The implemented diagnostic and its checks are recorded in
 [measured-channel-diagnostic.md](measured-channel-diagnostic.md).
+
+The public [Underwater Acoustic Channel Library](https://uwa-channels.github.io/channels/)
+also includes moored deployments. Its [processing paper](https://arxiv.org/html/2609.03207v1#S3)
+states that the compressed responses are normalized to unit average
+squared norm. The published responses can preserve relative variation
+within a record, while an absolute runtime gain still requires an
+independent calibration for the chosen link.

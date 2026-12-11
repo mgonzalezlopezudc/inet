@@ -86,3 +86,16 @@ and triggered the imported range check. The replay composition pins
 center-frequency attenuation. [External formats](external-channel-formats.md)
 have independent release gates. The synthetic runtime exercises
 effective-path delay, loss and receive-side occupancy.
+
+A follow-up debug probe used the same production approximation and imported
+gain lookup with a linear gain from 0.1 at 9440 Hz to 0.3 at 13600 Hz. The
+aligned control [9440, 13600] Hz produced ten intervals, stayed within the
+dataset, and integrated to 832 Hz in linear gain units. On [9441, 13600] Hz,
+the lookup at the upper endpoint still returned 0.3, and partitioning
+requested 14015.9 Hz. A separate ten-cell calculation using integer cell
+indices and an explicit upper endpoint never sampled outside the dataset.
+It integrated to 831.899976 Hz, matching the analytical integral within
+`1e-10` Hz. The probe is in `sampler/ImportedSamplerFollowup.test` in the
+closeout run directory. This qualifies the bounded grid for this fixture.
+An implementation still needs to verify partition boundaries and fixed
+queries in the production two-dimensional reception model.
