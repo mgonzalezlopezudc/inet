@@ -1,0 +1,245 @@
+%description:
+
+ISO 11898-1:2024 controller mode regression on isolated two-node buses.
+Restricted operation (6.6.19) is the sender's sole source of ACK and
+suppresses a local transmit request. With error signalling disabled
+(6.6.15.3 and 6.6.21.4), an XL preface error withholds ACK without changing
+the error counters, and a later valid XL frame is delivered at the ACK
+boundary. Two FD receivers exercise both configured reactions to XL
+(6.6.11.3 and 6.6.17.2). A bus-off controller (6.6.7.5 and 8.1.4.4)
+stays silent until an explicit restart and 128 idle sequences.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+#include "inet/queueing/contract/IPacketQueue.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    // At 500 kbit/s / 10 Mbit/s, the one-byte XL frame has 23 nominal
+    // bit times and 134 data bit times up to the end of the ACK slot.
+    static const simtime_t xlAckOffset = SimTime(59400, SIMTIME_NS);
+    // At 500 kbit/s, 128 sequences of 11 recessive bits take 2816 us.
+    static const simtime_t manualRecoveryTime = SimTime(25, SIMTIME_MS) + SimTime(2816, SIMTIME_US);
+
+    return ProtocolTest("iso11898_controller_modes")
+        .meanwhile(never(on("restricted.receiver.can[0].mac").signal("packetSentToLower").within(0.004)))
+        .meanwhile(never(on("restricted.receiver.can[0].mac").signal("canRecChanged").within(0.004)))
+        .meanwhile(never(on("xlOnly.sender.can[0].mac").signal("canTecChanged").within(0.009)))
+        .meanwhile(never(on("xlOnly.receiver.can[0].mac").signal("canRecChanged").within(0.009)))
+        .meanwhile(never(on("xlOnly.receiver.can[0].mac").signal("packetReceivedFromLower")
+                            .filterEvent([](const MatchContext& c) {
+                                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300;
+                            })
+                            .describe("the bad preface never reaches the receiver")
+                            .within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xlOnly.sender.can[0].mac").signal("canPayloadBytesSent")
+                                       .describe("only the uncorrupted XL frame completes")
+                                       .within(0.009)))
+        .meanwhile(never(on("fdException.receiver.can[0].mac").signal("canRecChanged").within(0.015)))
+        .meanwhile(exactlyTimes(1, on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
+                                       .filterValue(CAN_BUS_OFF)
+                                       .describe("the injected errors drive the sender bus-off")
+                                       .within(0.010)))
+        .meanwhile(never(on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
+                            .filterValue(CAN_ERROR_ACTIVE)
+                            .describe("bus-off recovery cannot precede explicit restart and 128 idle sequences")
+                            .within(0.027815)))
+        .meanwhile(never(on("manualRestart.sender.can[0].mac").signal("packetSentToLower")
+                            .filterEvent([](const MatchContext& c) {
+                                return c.event.time >= SimTime(10, SIMTIME_MS) &&
+                                       c.event.time < manualRecoveryTime;
+                            })
+                            .describe("a queued frame cannot transmit while bus-off")
+                            .within(0.028)))
+        .once(on("restricted.receiver.can[0].mac").signal("packetReceivedFromLower")
+                  .describe("the restricted controller receives the valid frame")
+                  .within(0.002))
+        .once(on("restricted.sender.can[0].mac").signal("canPayloadBytesSent")
+                  .filterValue(8)
+                  .describe("the sole peer in restricted operation ACKs the valid frame")
+                  .within(0.001))
+        .act(action()
+                 .at(0.0031)
+                 .run("restricted.receiver.can[0].queue", [](cModule *module) {
+                     ASSERT(check_and_cast<inet::queueing::IPacketQueue *>(module)->getNumPackets() == 1);
+                 })
+                 .describe("the submitted local frame is still queued in restricted operation"))
+        .once(on("xlOnly.sender.can[0].mac").signal("packetDropped")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300 &&
+                             c.event.time == SimTime(5, SIMTIME_MS) + xlAckOffset;
+                  })
+                  .describe("bad PCRC withholds ACK and exhausts the zero-retry budget at ACK")
+                  .within(0.004))
+        .once(on("xlOnly.receiver.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x555 &&
+                             c.event.time == SimTime(7, SIMTIME_MS) + xlAckOffset;
+                  })
+                  .describe("valid XL delivers at the ACK boundary after reintegration")
+                  .within(0.004))
+        .once(on("fdException.sender.can[0].mac").signal("canTecChanged")
+                  .filterValue(8)
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.time == SimTime(8, SIMTIME_MS) + xlAckOffset;
+                  })
+                  .describe("with exception handling enabled the FD peer stays silent until the ACK failure")
+                  .within(0.003))
+        .once(on("fdFormError.receiver.can[0].mac").signal("canRecChanged")
+                  .filterValue(1)
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.time == SimTime(9032, SIMTIME_US);
+                  })
+                  .describe("with exception handling disabled the FD peer flags XLF before ACK")
+                  .within(0.003))
+        .once(on("fdException.receiver.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;
+                  })
+                  .describe("the FD peer accepts a Classical frame after reintegration")
+                  .within(0.005))
+        .act(action()
+                 .at(0.0121)
+                 .run("manualRestart.sender.can[0].queue", [](cModule *module) {
+                     ASSERT(check_and_cast<inet::queueing::IPacketQueue *>(module)->getNumPackets() == 1);
+                 })
+                 .describe("the local frame stays queued while the sender is bus-off"))
+        .once(on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_ACTIVE)
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.time == manualRecoveryTime;
+                  })
+                  .describe("the explicit restart at 25 ms completes after 128 × 11 recessive bits")
+                  .within(0.020))
+        .once(on("manualRestart.receiver.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x411;
+                  })
+                  .describe("transmission succeeds after recovery")
+                  .within(0.004));
+}
+
+%activity:
+EV << "iso11898_controller_modes compiled\n";
+
+%file: test.ned
+
+import inet.common.scenario.ScenarioManager;
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanControllerModeLink
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanControllerModeNet
+{
+    submodules:
+        scenarioManager: ScenarioManager;
+        restricted: CanControllerModeLink;
+        xlOnly: CanControllerModeLink;
+        fdException: CanControllerModeLink;
+        fdFormError: CanControllerModeLink;
+        manualRestart: CanControllerModeLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanControllerModeNet
+sim-time-limit = 35ms
+seed-set = 0
+
+**.bus.nominalBitrate = 500kbps
+**.can[0].bitrate = 500kbps
+**.can[0].phy.xlDataBitrate = 10Mbps
+**.can[0].phy.stuffingMode = "none"
+
+*.restricted.receiver.can[0].mac.restrictedOperation = true
+*.restricted.sender.numApps = 1
+*.restricted.sender.app[0].canId = 0x100
+*.restricted.sender.app[0].payloadLength = 8B
+*.restricted.sender.app[0].startTime = 1ms
+*.restricted.sender.app[0].sendCount = 1
+*.restricted.receiver.numApps = 1
+*.restricted.receiver.app[0].canId = 0x101
+*.restricted.receiver.app[0].payloadLength = 8B
+*.restricted.receiver.app[0].startTime = 3ms
+*.restricted.receiver.app[0].sendCount = 1
+
+*.xlOnly.**.mac.errorSignalling = false
+*.xlOnly.sender.can[0].mac.retransmissionLimit = 0
+*.xlOnly.sender.can[0].phy.errorFrameSchedule = "1"
+*.xlOnly.sender.can[0].phy.injectedErrorType = "pcrc"
+*.xlOnly.sender.numApps = 2
+*.xlOnly.sender.app[0].canId = 0x300
+*.xlOnly.sender.app[0].startTime = 5ms
+*.xlOnly.sender.app[1].canId = 0x555
+*.xlOnly.sender.app[1].startTime = 7ms
+*.xlOnly.sender.app[*].frameFormat = "xl"
+*.xlOnly.sender.app[*].payloadLength = 1B
+*.xlOnly.sender.app[*].sendCount = 1
+*.xlOnly.sender.app[*].receiveEnabled = false
+*.xlOnly.receiver.numApps = 1
+*.xlOnly.receiver.app[0].sendCount = 0
+
+*.fdException.receiver.can[0].mac.controllerCapability = "canFd"
+*.fdException.receiver.can[0].mac.protocolExceptionHandling = true
+*.fdException.sender.can[0].mac.retransmissionLimit = 0
+*.fdException.sender.numApps = 2
+*.fdException.sender.app[0].frameFormat = "xl"
+*.fdException.sender.app[0].canId = 0x555
+*.fdException.sender.app[0].payloadLength = 1B
+*.fdException.sender.app[0].startTime = 8ms
+*.fdException.sender.app[1].canId = 0x120
+*.fdException.sender.app[1].payloadLength = 8B
+*.fdException.sender.app[1].startTime = 11ms
+*.fdException.sender.app[*].sendCount = 1
+*.fdException.sender.app[*].receiveEnabled = false
+*.fdException.receiver.numApps = 1
+*.fdException.receiver.app[0].sendCount = 0
+
+*.fdFormError.receiver.can[0].mac.controllerCapability = "canFd"
+*.fdFormError.receiver.can[0].mac.protocolExceptionHandling = false
+*.fdFormError.sender.can[0].mac.retransmissionLimit = 0
+*.fdFormError.sender.numApps = 1
+*.fdFormError.sender.app[0].frameFormat = "xl"
+*.fdFormError.sender.app[0].canId = 0x555
+*.fdFormError.sender.app[0].payloadLength = 1B
+*.fdFormError.sender.app[0].startTime = 9ms
+*.fdFormError.sender.app[0].sendCount = 1
+
+*.manualRestart.sender.hasStatus = true
+*.manualRestart.sender.can[0].mac.automaticBusOffRestart = false
+*.manualRestart.sender.can[0].phy.errorFrameSchedule = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32"
+*.manualRestart.sender.numApps = 3
+*.manualRestart.sender.app[0].canId = 0x410
+*.manualRestart.sender.app[0].startTime = 1ms
+*.manualRestart.sender.app[1].canId = 0x412
+*.manualRestart.sender.app[1].startTime = 12ms
+*.manualRestart.sender.app[2].canId = 0x411
+*.manualRestart.sender.app[2].startTime = 29ms
+*.manualRestart.sender.app[*].payloadLength = 8B
+*.manualRestart.sender.app[*].sendCount = 1
+*.manualRestart.sender.app[*].receiveEnabled = false
+*.manualRestart.receiver.numApps = 1
+*.manualRestart.receiver.app[0].sendCount = 0
+*.scenarioManager.script = xml("<scenario><at t='20ms'><shutdown module='manualRestart.sender'/></at><at t='25ms'><startup module='manualRestart.sender'/></at></scenario>")
+
+%contains: stdout
+PROTOCOLTEST iso11898_controller_modes: PASS
