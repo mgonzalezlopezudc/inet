@@ -1,0 +1,93 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#ifndef __INET_BUNDLEPROTOCOLAGENT_H
+#define __INET_BUNDLEPROTOCOLAGENT_H
+
+#include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/applications/dtn/BundleStore.h"
+
+namespace inet {
+class Packet;
+}
+
+namespace inet::dtn {
+
+class BundleUdpCla;
+
+class INET_API BundleProtocolAgent : public ApplicationBase
+{
+  public:
+    struct ForwardingRecord
+    {
+        std::string destination;
+        simtime_t admissionTime;
+    };
+
+  private:
+    struct Service
+    {
+        int gateIndex;
+        bool active = false;
+    };
+
+    std::string sourceEid;
+    uint64_t epochOffsetMs = 0;
+    uint64_t ticksPerMs = 0;
+    std::vector<std::string> producerIds;
+    std::map<std::string, Service> services;
+    std::optional<BundleStore> store;
+    std::map<BundleIdentity, std::string> pendingLocalDelivery;
+    std::map<BundleIdentity, ForwardingRecord> forwardingRecords;
+    BundleUdpCla *udpCla = nullptr;
+    cMessage *expiryTimer = nullptr;
+
+    std::optional<uint64_t> lastCreationMs;
+    uint64_t lastSequence = 0;
+    size_t accepted = 0;
+    size_t refused = 0;
+    size_t duplicates = 0;
+    size_t conflicts = 0;
+    size_t delivered = 0;
+    size_t expired = 0;
+    size_t expiredBytes = 0;
+    size_t peakStoredBytes = 0;
+    size_t stoppedDiscards = 0;
+    size_t udpSubmitted = 0;
+    size_t udpRefused = 0;
+
+    uint64_t getCurrentDtnTime() const;
+    bool isRepresentableExpiry(const BundlePrimaryBlock& primary) const;
+    bool isUnknownLocalService(const std::string& destination) const;
+    void purgeExpired(uint64_t nowMs);
+    void scheduleExpiry();
+    void clearVolatileState();
+    void notifyForwardingChange();
+    void sendResult(const BundleRequest& request, BundleRequestOutcome outcome, const BundleIdentity *identity = nullptr);
+    void handleRequest(const BundleRequest& request, uint64_t nowMs);
+    void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
+    void handleIncoming(Packet& packet, uint64_t nowMs);
+    void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs);
+    void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
+
+  protected:
+    void initialize(int stage) override;
+    void handleMessageWhenUp(cMessage *msg) override;
+    void handleMessageWhenDown(cMessage *msg) override;
+    void handleStartOperation(LifecycleOperation *operation) override;
+    void handleStopOperation(LifecycleOperation *operation) override;
+    void handleCrashOperation(LifecycleOperation *operation) override;
+    void finish() override;
+
+  public:
+    const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
+    const std::vector<uint8_t> *findForwardingWire(const BundleIdentity& identity) const;
+    void recordUdpDisposition(bool submitted);
+    ~BundleProtocolAgent() override;
+};
+
+} // namespace inet::dtn
+
+#endif

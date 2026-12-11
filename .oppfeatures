@@ -104,6 +104,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "BundleProtocolResearch"
+        name = "Delay-tolerant bundle research"
+        description = "Restricted BPv7 wire encoding, bounded local bundle agent and configured UDP contacts."
+        initiallyEnabled = "true"
+        requires = "Ipv4 Udp Loopback"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.dtn"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "DtnCollectionShowcase"
+        name = "Disconnected bundle collection showcase"
+        description = "Wired store-carry-forward collection example using the bundle research feature."
+        initiallyEnabled = "true"
+        requires = "BundleProtocolResearch Ppp"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.showcases.dtncollection"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "UnderwaterForwarding"
         name = "Underwater observation forwarding"
         description = "Private one-hop IPv4 UDP broadcast overlay for acoustic observation forwarding."

@@ -1,0 +1,3 @@
+Add a bounded BPv7 research model
+
+Encode a restricted BPv7 profile and retain immutable bundle bytes through a bounded store and paced UDP contacts. Test wire vectors, expiry, contact ordering, relay admission and blind replication.

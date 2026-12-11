@@ -1,0 +1,116 @@
+%description:
+Check the restricted BPv7 wire encoding, CRC coverage and rejection dispositions.
+
+%includes:
+#include <limits>
+#include <stdexcept>
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/common/checksum/Checksum.h"
+
+%activity:
+using namespace inet;
+using namespace inet::dtn;
+
+const auto fromHex = [](std::string_view hex) {
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+};
+const auto golden = fromHex("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee542860101000241aa446c831d64ff");
+const auto ignoredFlags = fromHex("9f89071a002000040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044cd6d19cb86010118800241aa44b8a6d9cfff");
+const auto unsupportedFlags = fromHex("9f890718240282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d04499bea203860101000241aa446c831d64ff");
+const auto prohibitedFlags = fromHex("9f89071940060282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044399b5a82860101000241aa446c831d64ff");
+const auto missingBib = fromHex("9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d0860101000241aa446c831d64ff");
+const auto indefinitePayload = fromHex("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee54286010100025f41aaff443bbf0752ff");
+const auto validIndefiniteBlock = fromHex("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee5429f0101000241aa44e988179fffff");
+const auto missingAge = fromHex("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e1860101000241aa446c831d64ff");
+const std::string checkValue = "123456789";
+ASSERT(crc32c(reinterpret_cast<const uint8_t *>(checkValue.data()), checkValue.size()) == 0xe3069283);
+
+const BundlePrimaryBlock primary{"dtn://sink/app", "dtn://sensor/", 1000, 0, 2000};
+const auto wire = BundleEncoding::encode(primary, {0xaa});
+ASSERT(wire == golden);
+ASSERT(BundleEncoding::getEncodedSize(primary, 1) == golden.size());
+const auto decoded = BundleEncoding::decode(golden, 1000);
+ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
+ASSERT(decoded.primary.source == primary.source && decoded.primary.destination == primary.destination);
+ASSERT(decoded.primary.creationMs == 1000 && decoded.primary.sequence == 0 && decoded.primary.lifetimeMs == 2000);
+ASSERT(decoded.payloadLength == 1 && golden.at(decoded.payloadOffset) == 0xaa);
+const auto ignored = BundleEncoding::decode(ignoredFlags, 1000);
+ASSERT(ignored.status == BundleDecodeStatus::ACCEPTED);
+ASSERT(ignored.rawPrimaryFlags == 0x200004 && ignored.rawPayloadFlags == 0x80);
+ASSERT(ignored.payloadLength == 1 && ignoredFlags.at(ignored.payloadOffset) == 0xaa);
+ASSERT(BundleEncoding::decode(unsupportedFlags, 1000).status == BundleDecodeStatus::UNSUPPORTED);
+ASSERT(BundleEncoding::decode(prohibitedFlags, 1000).status == BundleDecodeStatus::MALFORMED);
+ASSERT(BundleEncoding::decode(missingBib, 1000).status == BundleDecodeStatus::MALFORMED);
+ASSERT(BundleEncoding::decode(missingAge, 1000).status == BundleDecodeStatus::MALFORMED);
+const auto ageBlock = fromHex("86070200024100446bf35568");
+auto withAge = missingAge;
+withAge.insert(withAge.end() - 13, ageBlock.begin(), ageBlock.end());
+ASSERT(BundleEncoding::decode(withAge, 1000).status == BundleDecodeStatus::UNSUPPORTED_UNVALIDATED);
+withAge.insert(withAge.end() - 13, ageBlock.begin(), ageBlock.end());
+ASSERT(BundleEncoding::decode(withAge, 1000).status == BundleDecodeStatus::MALFORMED);
+ASSERT(BundleEncoding::decode(indefinitePayload, 1000).status == BundleDecodeStatus::MALFORMED);
+ASSERT(BundleEncoding::decode(validIndefiniteBlock, 1000).status == BundleDecodeStatus::UNSUPPORTED);
+
+auto malformed = golden;
+malformed[decoded.payloadOffset] ^= 0x01;
+ASSERT(BundleEncoding::decode(malformed, 1000).status == BundleDecodeStatus::BAD_CRC);
+malformed = golden;
+malformed[0] = 0x82;
+ASSERT(BundleEncoding::decode(malformed, 1000).status == BundleDecodeStatus::MALFORMED);
+malformed = golden;
+malformed[2] = 0x18;
+malformed.insert(malformed.begin() + 3, 7);
+ASSERT(BundleEncoding::decode(malformed, 1000).status == BundleDecodeStatus::MALFORMED);
+malformed = golden;
+malformed.push_back(0);
+ASSERT(BundleEncoding::decode(malformed, 1000).status == BundleDecodeStatus::MALFORMED);
+malformed = golden;
+malformed.insert(malformed.end() - 1, golden.end() - 13, golden.end() - 1);
+ASSERT(BundleEncoding::decode(malformed, 1000).status == BundleDecodeStatus::MALFORMED);
+for (size_t i = 0; i < golden.size(); ++i)
+    ASSERT(BundleEncoding::decode({golden.begin(), golden.begin() + i}, 1000).status == BundleDecodeStatus::MALFORMED);
+ASSERT(BundleEncoding::decode(golden, 1000, 58).status == BundleDecodeStatus::OVERSIZE);
+ASSERT(BundleEncoding::decode(golden, 1000, 59).status == BundleDecodeStatus::ACCEPTED);
+ASSERT(BundleEncoding::decode(golden, 999).status == BundleDecodeStatus::INVALID_TIME);
+ASSERT(BundleEncoding::decode(golden, 3000).status == BundleDecodeStatus::ACCEPTED);
+ASSERT(BundleEncoding::decode(golden, 3001).status == BundleDecodeStatus::EXPIRED);
+
+auto later = primary;
+later.creationMs = 0x100000000ULL;
+later.lifetimeMs = 0;
+later.sequence = std::numeric_limits<uint64_t>::max();
+for (const size_t length : {0, 23, 24, 255, 256}) {
+    const auto bytes = BundleEncoding::encode(later, std::vector<uint8_t>(length, 0xba));
+    ASSERT(BundleEncoding::getEncodedSize(later, length) == bytes.size());
+    const auto roundtrip = BundleEncoding::decode(bytes, later.creationMs);
+    ASSERT(roundtrip.status == BundleDecodeStatus::ACCEPTED);
+    ASSERT(roundtrip.primary.creationMs == later.creationMs && roundtrip.primary.sequence == later.sequence && roundtrip.payloadLength == length);
+}
+const auto maximumPayload = BundleEncoding::MAX_BUNDLE_BYTES - BundleEncoding::getEncodedSize(primary, 256) + 256;
+ASSERT(BundleEncoding::getEncodedSize(primary, maximumPayload) == BundleEncoding::MAX_BUNDLE_BYTES);
+const auto maximumWire = BundleEncoding::encode(primary, std::vector<uint8_t>(maximumPayload));
+ASSERT(BundleEncoding::decode(maximumWire, 1000).payloadLength == maximumPayload);
+bool overLimit = false;
+try {
+    BundleEncoding::getEncodedSize(primary, maximumPayload + 1);
+}
+catch (const std::length_error&) {
+    overLimit = true;
+}
+ASSERT(overLimit);
+later.lifetimeMs = std::numeric_limits<uint64_t>::max() - later.creationMs;
+bool invalid = false;
+try {
+    BundleEncoding::getEncodedSize(later, 0);
+}
+catch (const std::invalid_argument&) {
+    invalid = true;
+}
+ASSERT(invalid);
+EV << "Bundle codec checks passed\n";
+
+%contains: stdout
+Bundle codec checks passed

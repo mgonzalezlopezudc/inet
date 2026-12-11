@@ -1,0 +1,258 @@
+%description:
+Exercise bounded blind replication in the real IPv4 UDP CLA across disconnected diamond contacts.
+
+%file: BundleReplicationProbe.cc
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class BundleReplicationProbe : public cSimpleModule, public cListener
+{
+  private:
+    cMessage *action = nullptr;
+    int role = 0;
+    int scenario = 0;
+    int deliveries = 0;
+    int accepted = 0;
+    std::vector<simtime_t> submissions;
+
+  protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    void initialize() override
+    {
+        role = par("role");
+        scenario = par("scenario");
+        getParentModule()->getSubmodule("cla")->subscribe("bundleSubmitted", this);
+        action = new cMessage("fixture action");
+        if (role == 0 || role == 3 || (role == 1 && scenario == 2))
+            scheduleAt(SIMTIME_ZERO, action);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == action) {
+            if (role == 3) {
+                auto registration = new BundleRegistration("report consumer");
+                registration->setEndpoint("dtn://sink/app");
+                registration->setActive(true);
+                send(registration, "registrationOut");
+            }
+            else {
+                auto request = new BundleRequest("measurement");
+                request->setProducerId("probe");
+                request->setDestination(role == 0 ? "dtn://sink/app" : "dtn://b/app");
+                request->setRequestId(1);
+                request->setLifetimeMs(role == 0 ? 2000 : 10000);
+                request->setAduArraySize(1);
+                request->setAdu(0, 0xaa);
+                send(request, "requestOut");
+            }
+        }
+        else {
+            const std::unique_ptr<cMessage> owner(msg);
+            if (auto result = dynamic_cast<BundleRequestResult *>(msg)) {
+                ASSERT(result->getOutcome() == BUNDLE_ACCEPTED && result->getCreationMs() == 1000 && result->getSequence() == 0);
+                ++accepted;
+            }
+            else if (auto result = dynamic_cast<BundleRegistrationResult *>(msg))
+                ASSERT(result->getAccepted());
+            else {
+                const auto delivery = check_and_cast<BundleDelivery *>(msg);
+                const auto expectedTime = scenario == 2 ? SimTime(1301752, SIMTIME_US) : SimTime(1001752, SIMTIME_US);
+                ASSERT(role == 3 && simTime() == expectedTime);
+                ASSERT(std::string(delivery->getSource()) == "dtn://sensor/");
+                ASSERT(delivery->getCreationMs() == 1000 && delivery->getSequence() == 0);
+                ASSERT(delivery->getAduArraySize() == 1 && delivery->getAdu(0) == 0xaa);
+                ++deliveries;
+            }
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    {
+        static const std::vector<uint8_t> expected = {
+            0x9f, 0x89, 0x07, 0x04, 0x02, 0x82, 0x01, 0x6a, 0x2f, 0x2f, 0x73, 0x69,
+            0x6e, 0x6b, 0x2f, 0x61, 0x70, 0x70, 0x82, 0x01, 0x69, 0x2f, 0x2f, 0x73,
+            0x65, 0x6e, 0x73, 0x6f, 0x72, 0x2f, 0x82, 0x01, 0x00, 0x82, 0x19, 0x03,
+            0xe8, 0x00, 0x19, 0x07, 0xd0, 0x44, 0xc1, 0xde, 0xe5, 0x42, 0x86, 0x01,
+            0x01, 0x00, 0x02, 0x41, 0xaa, 0x44, 0x6c, 0x83, 0x1d, 0x64, 0xff
+        };
+        ASSERT(check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes() == expected);
+        submissions.push_back(simTime());
+    }
+
+    void finish() override
+    {
+        ASSERT(accepted == (role == 0 || (role == 1 && scenario == 2) ? 1 : 0));
+        ASSERT(deliveries == (role == 3 ? 1 : 0));
+        if (role == 0)
+            ASSERT(submissions == (std::vector<simtime_t>{SimTime(0.2), SimTime(0.3), SimTime(0.6)}));
+        else if (role == 1) {
+            if (scenario == 0)
+                ASSERT(submissions == (std::vector<simtime_t>{SimTime(1)}));
+            else if (scenario == 1)
+                ASSERT(submissions == (std::vector<simtime_t>{SimTime(0.35), SimTime(1)}));
+            else
+                ASSERT(submissions.empty());
+        }
+        else if (role == 2)
+            ASSERT(submissions == (std::vector<simtime_t>{SimTime(1.3)}));
+        else {
+            ASSERT(submissions.empty());
+            EV << "Replication checks passed for scenario " << scenario << "\n";
+        }
+    }
+
+  public:
+    ~BundleReplicationProbe() override { cancelAndDelete(action); }
+};
+
+Define_Module(BundleReplicationProbe);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple BundleReplicationProbe
+{
+    parameters:
+        @class(::BundleReplicationProbe);
+        int scenario;
+        int role;
+    gates:
+        output requestOut;
+        input resultIn;
+        output registrationOut;
+        input consumerIn;
+}
+
+module BundleReplicationApp like IApp
+{
+    parameters:
+        int scenario;
+        int role;
+        string sourceEid;
+        string serviceEid;
+        string peers;
+        string contacts;
+        int localPort;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sourceEid;
+            epochOffsetMs = 1000;
+            producerIds = "probe";
+            localServiceEids = parent.serviceEid;
+            udpClaModule = "^.cla";
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            peers = parent.peers;
+            contacts = parent.contacts;
+            localPort = parent.localPort;
+            blindReplication = true;
+            pacingSeconds = "0.1";
+        }
+        probe: BundleReplicationProbe {
+            role = parent.role;
+            scenario = parent.scenario;
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        probe.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> probe.resultIn;
+        probe.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> probe.consumerIn;
+}
+
+network BundleReplicationFixture
+{
+    types:
+        channel Wire extends ned.DatarateChannel
+        {
+            datarate = 1Mbps;
+            delay = 1ms;
+        }
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        relayB: StandardHost;
+        relayC: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> Wire <--> relayB.pppg++;
+        sensor.pppg++ <--> Wire <--> relayC.pppg++;
+        relayB.pppg++ <--> Wire <--> receiver.pppg++;
+        relayC.pppg++ <--> Wire <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleReplicationFixture
+sim-time-limit = 2.2s
+simtime-resolution = ns
+cmdenv-express-mode = false
+**.app[0].probe.cmdenv-log-level = INFO
+**.cmdenv-log-level = WARN
+**.numApps = 1
+**.app[0].typename = "BundleReplicationApp"
+**.app[0].scenario = ${case=0,1,2}
+*.sensor.app[0].role = 0
+*.relayB.app[0].role = 1
+*.relayC.app[0].role = 2
+*.receiver.app[0].role = 3
+*.sensor.app[0].sourceEid = "dtn://sensor/"
+*.relayB.app[0].sourceEid = "dtn://b/"
+*.relayC.app[0].sourceEid = "dtn://c/"
+*.receiver.app[0].sourceEid = "dtn://sink/"
+*.sensor.app[0].serviceEid = "dtn://sensor/app"
+*.relayB.app[0].serviceEid = "dtn://b/app"
+*.relayC.app[0].serviceEid = "dtn://c/app"
+*.receiver.app[0].serviceEid = "dtn://sink/app"
+*.sensor.app[0].localPort = 9010
+*.relayB.app[0].localPort = 9020
+*.relayC.app[0].localPort = 9030
+*.receiver.app[0].localPort = 9040
+*.sensor.app[0].peers = "relayB%ppp0 9020 93 relayC%ppp0 9030 93"
+*.relayB.app[0].peers = "receiver%ppp0 9040 93 sensor%ppp0 9010 93"
+*.relayC.app[0].peers = "receiver%ppp1 9040 93 sensor%ppp1 9010 93"
+*.receiver.app[0].peers = "relayB%ppp1 9020 93 relayC%ppp1 9030 93"
+*.sensor.app[0].contacts = "0 0.2 0.5 1 0.2 0.5 0 0.6 0.8 1 2.001 2.2"
+*.relayB.app[0].contacts = ${case} == 1 ? "0 1 1.2 1 0.35 0.4" : "0 1 1.2"
+*.relayC.app[0].contacts = "0 1.3 1.5"
+*.receiver.app[0].contacts = ""
+*.relayB.app[0].agent.maxRecords = ${case} == 2 ? 1 : 128
+**.ppp[*].ppp.mtu = 93B
+
+%extraargs: -r 0..2
+
+%contains-regex: stdout
+Replication checks passed for scenario 0
+.*
+Replication checks passed for scenario 1
+.*
+Replication checks passed for scenario 2
+
+%contains: results/General-case=0-#0.sca
+scalar BundleReplicationFixture.relayB.app[0].agent duplicates 1
+
+%contains: results/General-case=0-#0.sca
+scalar BundleReplicationFixture.receiver.app[0].agent duplicates 1
+
+%contains: results/General-case=1-#0.sca
+scalar BundleReplicationFixture.sensor.app[0].agent duplicates 1
+
+%contains: results/General-case=2-#0.sca
+scalar BundleReplicationFixture.relayB.app[0].agent refused 2

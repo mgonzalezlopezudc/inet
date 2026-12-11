@@ -1,0 +1,52 @@
+%description:
+Check bounded volatile bundle storage, tombstone retention and exact expiry.
+
+%includes:
+#include "inet/applications/dtn/BundleStore.h"
+
+%activity:
+using namespace inet::dtn;
+using Admission = BundleStore::Admission;
+
+const BundlePrimaryBlock first{"dtn://sink/app", "dtn://sensor/", 1000, 0, 2000};
+const BundlePrimaryBlock second{"dtn://sink/app", "dtn://sensor/", 1000, 1, 2001};
+const auto wire = BundleEncoding::encode(first, {0xaa});
+auto admitFirst = [&](BundleStore& store, uint64_t now) {
+    return store.admit(BundleEncoding::encode(first, {0xaa}), now);
+};
+auto admitSecond = [&](BundleStore& store, uint64_t now) {
+    return store.admit(BundleEncoding::encode(second, {0xbb}), now);
+};
+
+BundleStore store(1, 1, wire.size());
+auto admitted = admitFirst(store, 1000);
+ASSERT(admitted.outcome == Admission::ACCEPTED && admitted.acceptedIdentity);
+ASSERT(store.getRecordCount() == 1 && store.getTombstoneCount() == 1 && store.getByteCount() == wire.size());
+ASSERT(store.getNextExpiry() == 3001);
+ASSERT(admitFirst(store, 1000).outcome == Admission::DUPLICATE);
+ASSERT(store.admit(BundleEncoding::encode(first, {0xab}), 1000).outcome == Admission::CONFLICT);
+ASSERT(admitSecond(store, 3000).outcome == Admission::FULL);
+ASSERT(admitSecond(store, 3001).outcome == Admission::ACCEPTED);
+ASSERT(store.getRecordCount() == 1 && store.getTombstoneCount() == 1 && store.getNextExpiry() == 3002);
+
+store.clear();
+ASSERT(admitFirst(store, 1000).outcome == Admission::ACCEPTED);
+ASSERT(store.release(*admitted.acceptedIdentity, 1000) == wire);
+ASSERT(store.getRecordCount() == 0 && store.getTombstoneCount() == 1 && store.getByteCount() == 0);
+ASSERT(store.admit(BundleEncoding::encode(first, {0xab}), 1000).outcome == Admission::DUPLICATE);
+ASSERT(admitSecond(store, 3000).outcome == Admission::FULL);
+ASSERT(admitSecond(store, 3001).outcome == Admission::ACCEPTED);
+ASSERT(store.expire(3002) == 1 && !store.getNextExpiry());
+ASSERT(admitFirst(store, 3002).wireStatus == BundleDecodeStatus::EXPIRED);
+
+BundleStore byteLimited(2, 2, wire.size() - 1);
+ASSERT(admitFirst(byteLimited, 1000).outcome == Admission::FULL);
+ASSERT(byteLimited.getTombstoneCount() == 0);
+BundleStore recordLimited(1, 2, 2 * wire.size());
+ASSERT(admitFirst(recordLimited, 1000).outcome == Admission::ACCEPTED);
+ASSERT(admitSecond(recordLimited, 1000).outcome == Admission::FULL);
+ASSERT(recordLimited.getTombstoneCount() == 1);
+EV << "Bundle store bounds and expiry verified\n";
+
+%contains: stdout
+Bundle store bounds and expiry verified

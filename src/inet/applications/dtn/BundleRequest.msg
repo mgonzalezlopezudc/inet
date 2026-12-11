@@ -1,0 +1,55 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+import inet.common.INETDefs;
+
+namespace inet::dtn;
+
+enum BundleRequestOutcome
+{
+    BUNDLE_ACCEPTED = 0;
+    BUNDLE_INVALID = 1;
+    BUNDLE_UNSUPPORTED = 2;
+    BUNDLE_FULL = 3;
+    BUNDLE_DOWN = 4;
+}
+
+message BundleRequest
+{
+    string producerId;
+    string destination;
+    uint64_t requestId;
+    uint64_t lifetimeMs;
+    uint8_t adu[];
+}
+
+message BundleRequestResult
+{
+    uint64_t requestId;
+    BundleRequestOutcome outcome;
+    string source;
+    uint64_t creationMs;
+    uint64_t sequence;
+}
+
+message BundleRegistration
+{
+    string endpoint;
+    bool active;
+}
+
+message BundleRegistrationResult
+{
+    string endpoint;
+    bool accepted;
+}
+
+message BundleDelivery
+{
+    string source;
+    string destination;
+    uint64_t creationMs;
+    uint64_t sequence;
+    uint8_t adu[];
+}

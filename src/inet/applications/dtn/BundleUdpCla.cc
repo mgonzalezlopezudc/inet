@@ -1,0 +1,320 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#include "inet/applications/dtn/BundleUdpCla.h"
+
+#include <algorithm>
+#include <charconv>
+#include <string_view>
+
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/FragmentationTag_m.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
+
+namespace inet::dtn {
+
+Define_Module(BundleUdpCla);
+
+namespace {
+
+constexpr size_t IPV4_UDP_HEADER_BYTES = 28;
+constexpr size_t MIN_IPV4_MTU = 68;
+constexpr size_t MAX_IPV4_MTU = 65535;
+
+simsignal_t bundleSubmittedSignal = cComponent::registerSignal("bundleSubmitted");
+simsignal_t bundleReceivedSignal = cComponent::registerSignal("bundleReceived");
+
+uint64_t parseUnsigned(std::string_view text, const char *description)
+{
+    uint64_t value;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size())
+        throw cRuntimeError("Invalid %s: %.*s", description, static_cast<int>(text.size()), text.data());
+    return value;
+}
+
+simtime_t parseSeconds(std::string_view text)
+{
+    const auto dot = text.find('.');
+    const auto whole = parseUnsigned(text.substr(0, dot), "contact time");
+    const auto ticksPerSecond = SimTime(1).raw();
+    const auto maxTicks = SimTime::getMaxTime().raw();
+    if (whole > static_cast<uint64_t>(maxTicks / ticksPerSecond))
+        throw cRuntimeError("Contact time exceeds simulation range");
+    auto ticks = static_cast<int64_t>(whole) * ticksPerSecond;
+    if (dot != std::string_view::npos) {
+        auto fraction = text.substr(dot + 1);
+        if (fraction.empty())
+            throw cRuntimeError("Missing fractional part in contact time");
+        while (!fraction.empty() && fraction.back() == '0')
+            fraction.remove_suffix(1);
+        if (fraction.size() > static_cast<size_t>(-SimTime::getScaleExp()))
+            throw cRuntimeError("Contact time is not exactly representable");
+        int64_t scale = ticksPerSecond;
+        for (size_t i = 0; i < fraction.size(); ++i)
+            scale /= 10;
+        if (!fraction.empty()) {
+            const auto part = static_cast<int64_t>(parseUnsigned(fraction, "contact time fraction")) * scale;
+            if (part > maxTicks - ticks)
+                throw cRuntimeError("Contact time exceeds simulation range");
+            ticks += part;
+        }
+    }
+    return SimTime::fromRaw(ticks);
+}
+
+L3Address resolveIpv4(const char *text)
+{
+    const auto address = L3AddressResolver().resolve(text, L3AddressResolver::ADDR_IPv4);
+    if (address.getType() != L3Address::IPv4 || address.isUnspecified() || address.isMulticast() || address.isBroadcast())
+        throw cRuntimeError("Expected unicast IPv4 address: %s", text);
+    return address;
+}
+
+} // namespace
+
+BundleUdpCla::~BundleUdpCla()
+{
+    cancelAndDelete(contactTimer);
+}
+
+void BundleUdpCla::initialize(int stage)
+{
+    ApplicationBase::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
+        contactTimer = new cMessage("bundle contact");
+        contactTimer->setSchedulingPriority(2);
+    }
+}
+
+void BundleUdpCla::loadConfiguration()
+{
+    const auto port = par("localPort").intValue();
+    const auto bytes = par("maxBundleBytes").intValue();
+    pacing = parseSeconds(par("pacingSeconds").stringValue());
+    if (port <= 0 || port > 65535 || bytes <= 0 || bytes > BundleEncoding::MAX_BUNDLE_BYTES || pacing <= SIMTIME_ZERO)
+        throw cRuntimeError("Invalid UDP convergence-layer configuration");
+    localPort = port;
+    maxBundleBytes = bytes;
+    blindReplication = par("blindReplication");
+    const auto peerFields = cStringTokenizer(par("peers").stringValue()).asVector();
+    const auto routeFields = cStringTokenizer(par("routes").stringValue()).asVector();
+    const auto contactFields = cStringTokenizer(par("contacts").stringValue()).asVector();
+    if (peerFields.size() % 3 || routeFields.size() % 2 || contactFields.size() % 3)
+        throw cRuntimeError("Incomplete peer, route or contact configuration");
+    peers.clear();
+    for (size_t i = 0; i < peerFields.size(); i += 3) {
+        const auto address = resolveIpv4(peerFields[i].c_str());
+        const auto peerPort = parseUnsigned(peerFields[i + 1], "peer port");
+        const auto mtu = parseUnsigned(peerFields[i + 2], "path MTU");
+        if (peerPort == 0 || peerPort > 65535 || mtu < MIN_IPV4_MTU || mtu > MAX_IPV4_MTU)
+            throw cRuntimeError("Invalid peer port or IPv4 path MTU");
+        if (std::any_of(peers.begin(), peers.end(), [&](const Peer& peer) { return peer.address == address && peer.port == peerPort; }))
+            throw cRuntimeError("Duplicate UDP peer tuple");
+        peers.push_back({address, static_cast<int>(peerPort), static_cast<size_t>(mtu)});
+    }
+    routes.clear();
+    for (size_t i = 0; i < routeFields.size(); i += 2) {
+        const auto peerIndex = parseUnsigned(routeFields[i + 1], "route peer index");
+        if (peerIndex >= peers.size() || !BundleEncoding::isSupportedDestination(routeFields[i]) ||
+            !routes.emplace(routeFields[i], peerIndex).second)
+            throw cRuntimeError("Invalid or duplicate bundle route");
+    }
+    contacts.clear();
+    for (size_t i = 0; i < contactFields.size(); i += 3) {
+        const auto peerIndex = parseUnsigned(contactFields[i], "contact peer index");
+        const auto open = parseSeconds(contactFields[i + 1]);
+        const auto close = parseSeconds(contactFields[i + 2]);
+        if (peerIndex >= peers.size() || open >= close)
+            throw cRuntimeError("Invalid contact window");
+        for (const auto& other : contacts) {
+            if (other.peerIndex == peerIndex && other.open < close && open < other.close)
+                throw cRuntimeError("Overlapping contact windows for one peer");
+        }
+        contacts.push_back({static_cast<size_t>(peerIndex), open, close});
+    }
+}
+
+void BundleUdpCla::handleStartOperation(LifecycleOperation *)
+{
+    if (gate("bundleOut")->getPathEndGate() != agent->gate("bundleIn"))
+        throw cRuntimeError("Bundle ingress gate does not lead to the configured agent");
+    loadConfiguration();
+    socket = std::make_unique<UdpSocket>();
+    socket->setOutputGate(gate("socketOut"));
+    socket->setCallback(this);
+    const char *address = par("localAddress").stringValue();
+    socket->bind(*address ? resolveIpv4(address) : L3Address(), localPort);
+    scheduleContact();
+}
+
+void BundleUdpCla::clearContactState()
+{
+    cancelEvent(contactTimer);
+    submissions.clear();
+    refusals.clear();
+    nextAllowed = SIMTIME_ZERO;
+}
+
+void BundleUdpCla::handleStopOperation(LifecycleOperation *)
+{
+    clearContactState();
+    socket->close();
+    socket.reset();
+}
+
+void BundleUdpCla::handleCrashOperation(LifecycleOperation *operation)
+{
+    clearContactState();
+    if (operation->getRootModule() == this)
+        socket->destroy();
+    socket.reset();
+}
+
+void BundleUdpCla::forwardingRecordsChanged()
+{
+    Enter_Method_Silent();
+    if (socket)
+        scheduleContact();
+}
+
+std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
+{
+    const auto& records = agent->getForwardingRecords();
+    for (auto *markers : {&submissions, &refusals}) {
+        for (auto marker = markers->begin(); marker != markers->end();) {
+            if (records.find(marker->first) == records.end())
+                marker = markers->erase(marker);
+            else
+                ++marker;
+        }
+    }
+    std::optional<Candidate> best;
+    if (!nextAllowed)
+        return best;
+    const auto earliest = std::max(*nextAllowed, simTime());
+    const auto order = [&](const Candidate& item) {
+        return std::tuple(item.readyTime, item.admissionTime, item.identity, contacts[item.contactIndex].peerIndex);
+    };
+    for (const auto& [identity, record] : records) {
+        auto route = routes.find(record.destination);
+        if (!blindReplication && route == routes.end())
+            continue;
+        for (size_t i = 0; i < contacts.size(); ++i) {
+            const auto& contact = contacts[i];
+            const auto readyTime = std::max(earliest, contact.open);
+            if ((!blindReplication && contact.peerIndex != route->second) || readyTime >= contact.close ||
+                submissions.count({identity, i}) || refusals.count({identity, i}))
+                continue;
+            Candidate candidate{identity, record.admissionTime, i, readyTime};
+            if (!best || order(candidate) < order(*best))
+                best = std::move(candidate);
+        }
+    }
+    return best;
+}
+
+void BundleUdpCla::scheduleContact()
+{
+    if (auto candidate = findCandidate()) {
+        if (!contactTimer->isScheduled() || contactTimer->getArrivalTime() != candidate->readyTime)
+            rescheduleAt(candidate->readyTime, contactTimer);
+    }
+    else
+        cancelEvent(contactTimer);
+}
+
+void BundleUdpCla::serviceContact()
+{
+    while (auto candidate = findCandidate()) {
+        if (candidate->readyTime > simTime())
+            break;
+        const auto& peer = peers[contacts[candidate->contactIndex].peerIndex];
+        const auto wire = agent->findForwardingWire(candidate->identity);
+        ASSERT(wire != nullptr);
+        const auto limit = std::min(maxBundleBytes, peer.pathMtu - IPV4_UDP_HEADER_BYTES);
+        const Marker marker{candidate->identity, candidate->contactIndex};
+        if (wire->size() > limit) {
+            refusals.insert(marker);
+            ++refusedSize;
+            agent->recordUdpDisposition(false);
+            continue;
+        }
+        auto packet = new Packet("bundle", makeShared<BytesChunk>(*wire));
+        packet->addTag<FragmentationReq>()->setDontFragment(true);
+        emit(bundleSubmittedSignal, packet);
+        socket->sendTo(packet, peer.address, peer.port);
+        submissions.insert(marker);
+        ++submitted;
+        submittedBytes += wire->size();
+        agent->recordUdpDisposition(true);
+        if (pacing > SimTime::getMaxTime() - simTime())
+            nextAllowed.reset();
+        else
+            nextAllowed = simTime() + pacing;
+        break;
+    }
+    scheduleContact();
+}
+
+void BundleUdpCla::handleMessageWhenUp(cMessage *msg)
+{
+    if (msg == contactTimer)
+        serviceContact();
+    else if (socket && socket->belongsToSocket(msg))
+        socket->processMessage(msg);
+    else
+        delete msg;
+}
+
+void BundleUdpCla::handleMessageWhenDown(cMessage *msg)
+{
+    delete msg;
+}
+
+void BundleUdpCla::socketDataArrived(UdpSocket *, Packet *packet)
+{
+    std::unique_ptr<Packet> owner(packet);
+    const auto address = packet->findTag<L3AddressInd>();
+    const auto port = packet->findTag<L4PortInd>();
+    if (!address || !port || !std::any_of(peers.begin(), peers.end(), [&](const Peer& peer) {
+            return address->getSrcAddress() == peer.address && port->getSrcPort() == peer.port;
+        })) {
+        ++refusedTuple;
+        return;
+    }
+    if (packet->getDataLength().get<b>() % 8 || packet->getByteLength() > maxBundleBytes) {
+        ++refusedIngressSize;
+        return;
+    }
+    ++received;
+    emit(bundleReceivedSignal, packet);
+    send(owner.release(), "bundleOut");
+}
+
+void BundleUdpCla::socketErrorArrived(UdpSocket *, Indication *indication)
+{
+    ++socketErrors;
+    delete indication;
+}
+
+void BundleUdpCla::finish()
+{
+    recordScalar("submitted", submitted);
+    recordScalar("submittedBytes", submittedBytes);
+    recordScalar("refusedSize", refusedSize);
+    recordScalar("refusedTuple", refusedTuple);
+    recordScalar("refusedIngressSize", refusedIngressSize);
+    recordScalar("received", received);
+    recordScalar("socketErrors", socketErrors);
+    recordScalar("submissionMarkers", submissions.size());
+    recordScalar("refusalMarkers", refusals.size());
+}
+
+} // namespace inet::dtn

@@ -1,0 +1,191 @@
+%description:
+Verify local bundle admission, registration, duplicate handling, expiry and lifecycle through connected gates.
+
+%file: BundleAgentProbe.cc
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class BundleAgentProbe : public cSimpleModule, public LifecycleController
+{
+  private:
+    uint64_t requestId = 0;
+
+    void submit(int producer, const char *destination, uint64_t lifetimeMs, const char *identity = nullptr)
+    {
+        auto request = new BundleRequest("test request");
+        request->setProducerId(identity ? identity : producer == 0 ? "alpha" : "bravo");
+        request->setDestination(destination);
+        request->setRequestId(++requestId);
+        request->setLifetimeMs(lifetimeMs);
+        request->setAduArraySize(1);
+        request->setAdu(0, 0xaa);
+        send(request, "requests", producer);
+    }
+
+    void expectResult(uint64_t id, BundleRequestOutcome outcome, uint64_t creation = 0, uint64_t sequence = 0)
+    {
+        std::unique_ptr<BundleRequestResult> result(check_and_cast<BundleRequestResult *>(receive()));
+        ASSERT(result->getRequestId() == id && result->getOutcome() == outcome);
+        ASSERT(result->getCreationMs() == creation && result->getSequence() == sequence);
+        ASSERT(std::string(result->getSource()) == (outcome == BUNDLE_ACCEPTED ? "dtn://node/" : ""));
+    }
+
+    void registerService(bool active, bool expected)
+    {
+        auto request = new BundleRegistration("test registration");
+        request->setActive(active);
+        request->setEndpoint("dtn://node/service");
+        send(request, "registration");
+        std::unique_ptr<BundleRegistrationResult> result(check_and_cast<BundleRegistrationResult *>(receive()));
+        ASSERT(result->getAccepted() == expected);
+    }
+
+    void expectDelivery(uint64_t creation, uint64_t sequence)
+    {
+        std::unique_ptr<BundleDelivery> result(check_and_cast<BundleDelivery *>(receive()));
+        ASSERT(std::string(result->getDestination()) == "dtn://node/service");
+        ASSERT(result->getCreationMs() == creation && result->getSequence() == sequence);
+        ASSERT(result->getAduArraySize() == 1 && result->getAdu(0) == 0xaa);
+    }
+
+    void inject(uint64_t sequence, uint8_t value)
+    {
+        const BundlePrimaryBlock primary{"dtn://node/service", "dtn://node/", 2000, sequence, 2000};
+        const auto wire = BundleEncoding::encode(primary, {value});
+        send(new Packet("incoming bundle", makeShared<BytesChunk>(wire)), "ingress");
+    }
+
+    void lifecycle(LifecycleOperation *operation)
+    {
+        LifecycleOperation::StringMap parameters;
+        operation->initialize(getParentModule()->getSubmodule("agent"), parameters);
+        const bool completed = initiateOperation(operation);
+        ASSERT(completed);
+    }
+
+  protected:
+    void activity() override
+    {
+        registerService(true, true);
+        registerService(true, false);
+        registerService(false, true);
+        wait(SimTime(1));
+        submit(0, "dtn://node/service", 2000);
+        submit(1, "dtn://node/service", 2000);
+        expectResult(1, BUNDLE_ACCEPTED, 2000, 0);
+        expectResult(2, BUNDLE_ACCEPTED, 2000, 1);
+        submit(0, "dtn://node/missing", 1000);
+        expectResult(3, BUNDLE_INVALID);
+        submit(1, "dtn://node/service", 1000, "alpha");
+        expectResult(4, BUNDLE_INVALID);
+        submit(0, "dtn://node/service", 1000);
+        expectResult(5, BUNDLE_FULL);
+        inject(0, 0xaa);
+        inject(0, 0xbb);
+        registerService(true, true);
+        expectDelivery(2000, 0);
+        expectDelivery(2000, 1);
+        registerService(false, true);
+        inject(0, 0xbb); // The tombstone suppresses this without comparing freed bytes.
+        wait(SimTime(1999, SIMTIME_MS));
+        submit(0, "dtn://node/service", 1000);
+        expectResult(6, BUNDLE_FULL);
+        wait(SimTime(1, SIMTIME_MS));
+        submit(0, "dtn://node/service", 1000);
+        expectResult(7, BUNDLE_FULL);
+        wait(SimTime(1, SIMTIME_MS));
+        submit(0, "dtn://node/service", 0);
+        expectResult(8, BUNDLE_ACCEPTED, 4001, 0);
+        wait(SimTime(1, SIMTIME_MS));
+        submit(0, "dtn://node/service", 1000);
+        expectResult(9, BUNDLE_ACCEPTED, 4002, 0);
+        lifecycle(new ModuleStopOperation());
+        submit(0, "dtn://node/service", 1000);
+        expectResult(10, BUNDLE_DOWN);
+        lifecycle(new ModuleStartOperation());
+        registerService(true, true);
+        submit(1, "dtn://node/service", 1000);
+        expectResult(11, BUNDLE_ACCEPTED, 4002, 1);
+        expectDelivery(4002, 1);
+        lifecycle(new ModuleCrashOperation());
+        lifecycle(new ModuleStartOperation());
+        registerService(true, true);
+        submit(1, "dtn://node/service", 1000);
+        expectResult(12, BUNDLE_ACCEPTED, 4002, 2);
+        expectDelivery(4002, 2);
+        EV << "Bundle agent lifecycle checks passed\n";
+        endSimulation();
+    }
+
+  public:
+    BundleAgentProbe() : cSimpleModule(64 * 1024) {}
+};
+
+Define_Module(BundleAgentProbe);
+
+%file: fixture.ned
+import inet.applications.dtn.BundleProtocolAgent;
+
+simple BundleAgentProbe
+{
+    parameters:
+        @class(::BundleAgentProbe);
+    gates:
+        output requests[2];
+        input results[2];
+        output registration;
+        input consumer;
+        output ingress;
+}
+
+network BundleAgentFixture
+{
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "dtn://node/";
+            epochOffsetMs = 1000;
+            producerIds = "alpha bravo";
+            localServiceEids = "dtn://node/service";
+            maxRecords = 2;
+            maxTombstones = 2;
+        }
+        peer: BundleAgentProbe;
+    connections:
+        for i=0..1 {
+            peer.requests[i] --> agent.producerIn++;
+            agent.producerOut++ --> peer.results[i];
+        }
+        peer.registration --> agent.registrationIn++;
+        agent.consumerOut++ --> peer.consumer;
+        peer.ingress --> agent.bundleIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleAgentFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+cmdenv-express-mode = false
+output-scalar-file = evidence.sca
+
+%contains: stdout
+Bundle agent lifecycle checks passed
+
+%contains-regex: evidence.sca
+scalar\s+BundleAgentFixture\.agent\s+accepted\s+6
+scalar\s+BundleAgentFixture\.agent\s+refused\s+6
+scalar\s+BundleAgentFixture\.agent\s+duplicates\s+2
+scalar\s+BundleAgentFixture\.agent\s+conflicts\s+1
+scalar\s+BundleAgentFixture\.agent\s+delivered\s+4
+scalar\s+BundleAgentFixture\.agent\s+expired\s+1
+scalar\s+BundleAgentFixture\.agent\s+expiredBytes\s+59
+scalar\s+BundleAgentFixture\.agent\s+peakStoredBytes\s+122
+scalar\s+BundleAgentFixture\.agent\s+stoppedDiscards\s+1
+scalar\s+BundleAgentFixture\.agent\s+storedRecords\s+0

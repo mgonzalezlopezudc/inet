@@ -1,0 +1,62 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#ifndef __INET_BUNDLEENCODING_H
+#define __INET_BUNDLEENCODING_H
+
+#include <string>
+#include <vector>
+
+#include "inet/common/INETDefs.h"
+
+namespace inet::dtn {
+
+struct BundlePrimaryBlock
+{
+    std::string destination;
+    std::string source;
+    uint64_t creationMs = 0;
+    uint64_t sequence = 0;
+    uint64_t lifetimeMs = 0;
+};
+
+enum class BundleDecodeStatus
+{
+    ACCEPTED,
+    MALFORMED,
+    BAD_CRC,
+    UNSUPPORTED,
+    UNSUPPORTED_UNVALIDATED,
+    OVERSIZE,
+    INVALID_TIME,
+    EXPIRED
+};
+
+struct BundleDecodeResult
+{
+    BundleDecodeStatus status = BundleDecodeStatus::MALFORMED;
+    BundlePrimaryBlock primary;
+    uint64_t rawPrimaryFlags = 0;
+    uint64_t rawPayloadFlags = 0;
+    size_t payloadOffset = 0;
+    size_t payloadLength = 0;
+};
+
+class INET_API BundleEncoding
+{
+  public:
+    static constexpr size_t MAX_BUNDLE_BYTES = 65507;
+
+    static bool isSupportedSource(const std::string& eid);
+    static bool isSupportedDestination(const std::string& eid);
+    static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength);
+    static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload);
+    // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
+    static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
+                                     size_t maxBytes = MAX_BUNDLE_BYTES);
+};
+
+} // namespace inet::dtn
+
+#endif

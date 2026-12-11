@@ -1,0 +1,380 @@
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/applications/dtn/BundleUdpCla.h"
+
+#include <limits>
+#include <memory>
+#include <set>
+#include <stdexcept>
+
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+namespace inet::dtn {
+
+Define_Module(BundleProtocolAgent);
+
+BundleProtocolAgent::~BundleProtocolAgent()
+{
+    cancelAndDelete(expiryTimer);
+}
+
+void BundleProtocolAgent::initialize(int stage)
+{
+    ApplicationBase::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        sourceEid = par("sourceEid").stringValue();
+        const auto offset = par("epochOffsetMs").intValue();
+        const auto maxRecords = par("maxRecords").intValue();
+        const auto maxTombstones = par("maxTombstones").intValue();
+        const auto maxStoredBytes = par("maxStoredBytes").intValue();
+        if (!BundleEncoding::isSupportedSource(sourceEid) || offset <= 0 ||
+            maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0)
+            throw cRuntimeError("Invalid bundle agent configuration");
+        if (SimTime::getScaleExp() > -3)
+            throw cRuntimeError("Simulation resolution cannot represent one millisecond");
+        epochOffsetMs = offset;
+        ticksPerMs = SimTime(1, SIMTIME_MS).raw();
+        if (epochOffsetMs > std::numeric_limits<uint64_t>::max() - SimTime::getMaxTime().raw() / ticksPerMs)
+            throw cRuntimeError("DTN epoch exceeds the time domain");
+        store.emplace(maxRecords, maxTombstones, maxStoredBytes);
+        const char *claPath = par("udpClaModule").stringValue();
+        if (*claPath != 0)
+            udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
+        expiryTimer = new cMessage("bundle expiry");
+        expiryTimer->setSchedulingPriority(1);
+
+        producerIds = cStringTokenizer(par("producerIds").stringValue()).asVector();
+        const auto serviceEids = cStringTokenizer(par("localServiceEids").stringValue()).asVector();
+        if (gateSize("producerIn") != gateSize("producerOut") || gateSize("registrationIn") != gateSize("consumerOut") ||
+            producerIds.size() != static_cast<size_t>(gateSize("producerIn")) ||
+            serviceEids.size() != static_cast<size_t>(gateSize("registrationIn")))
+            throw cRuntimeError("Bundle agent gate arrays do not match configured producers and services");
+        if (std::set<std::string>(producerIds.begin(), producerIds.end()).size() != producerIds.size())
+            throw cRuntimeError("Duplicate bundle producer ID");
+        for (size_t i = 0; i < serviceEids.size(); ++i) {
+            const auto& eid = serviceEids[i];
+            if (!BundleEncoding::isSupportedDestination(eid) || eid.compare(0, sourceEid.size(), sourceEid) != 0 ||
+                !services.emplace(eid, Service{static_cast<int>(i)}).second)
+                throw cRuntimeError("Invalid or duplicate local service EID: %s", eid.c_str());
+        }
+    }
+}
+
+uint64_t BundleProtocolAgent::getCurrentDtnTime() const
+{
+    return epochOffsetMs + simTime().raw() / ticksPerMs;
+}
+
+bool BundleProtocolAgent::isRepresentableExpiry(const BundlePrimaryBlock& primary) const
+{
+    if (primary.lifetimeMs >= std::numeric_limits<uint64_t>::max() - primary.creationMs)
+        return false;
+    const auto expiryMs = primary.creationMs + primary.lifetimeMs + 1;
+    return expiryMs >= epochOffsetMs && expiryMs - epochOffsetMs <= SimTime::getMaxTime().raw() / ticksPerMs;
+}
+
+bool BundleProtocolAgent::isUnknownLocalService(const std::string& destination) const
+{
+    return destination.compare(0, sourceEid.size(), sourceEid) == 0 && services.find(destination) == services.end();
+}
+
+void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
+{
+    if (auto next = store->getNextExpiry(); next && *next <= nowMs) {
+        const auto bytesBefore = store->getByteCount();
+        expired += store->expire(nowMs);
+        expiredBytes += bytesBefore - store->getByteCount();
+        for (auto entry = pendingLocalDelivery.begin(); entry != pendingLocalDelivery.end();) {
+            if (!store->containsRecord(entry->first))
+                entry = pendingLocalDelivery.erase(entry);
+            else
+                ++entry;
+        }
+        for (auto entry = forwardingRecords.begin(); entry != forwardingRecords.end();) {
+            if (!store->containsRecord(entry->first))
+                entry = forwardingRecords.erase(entry);
+            else
+                ++entry;
+        }
+    }
+}
+
+void BundleProtocolAgent::scheduleExpiry()
+{
+    auto next = store->getNextExpiry();
+    if (!next) {
+        cancelEvent(expiryTimer);
+        return;
+    }
+    const auto raw = (*next - epochOffsetMs) * ticksPerMs;
+    const auto expiry = SimTime::fromRaw(raw);
+    if (!expiryTimer->isScheduled() || expiryTimer->getArrivalTime() != expiry)
+        rescheduleAt(expiry, expiryTimer);
+}
+
+void BundleProtocolAgent::clearVolatileState()
+{
+    purgeExpired(getCurrentDtnTime());
+    stoppedDiscards += store->getRecordCount();
+    store->clear();
+    pendingLocalDelivery.clear();
+    forwardingRecords.clear();
+    for (auto& service : services)
+        service.second.active = false;
+    cancelEvent(expiryTimer);
+    notifyForwardingChange();
+}
+
+void BundleProtocolAgent::notifyForwardingChange()
+{
+    if (udpCla)
+        udpCla->forwardingRecordsChanged();
+}
+
+const std::map<BundleIdentity, BundleProtocolAgent::ForwardingRecord>& BundleProtocolAgent::getForwardingRecords()
+{
+    Enter_Method_Silent();
+    if (isUp()) {
+        purgeExpired(getCurrentDtnTime());
+        scheduleExpiry();
+    }
+    return forwardingRecords;
+}
+
+const std::vector<uint8_t> *BundleProtocolAgent::findForwardingWire(const BundleIdentity& identity) const
+{
+    return store->findWire(identity);
+}
+
+void BundleProtocolAgent::recordUdpDisposition(bool submitted)
+{
+    Enter_Method_Silent();
+    if (submitted)
+        ++udpSubmitted;
+    else
+        ++udpRefused;
+}
+
+void BundleProtocolAgent::sendResult(const BundleRequest& request, BundleRequestOutcome outcome, const BundleIdentity *identity)
+{
+    auto result = new BundleRequestResult("bundle request result");
+    result->setRequestId(request.getRequestId());
+    result->setOutcome(outcome);
+    if (identity) {
+        result->setSource(identity->source.c_str());
+        result->setCreationMs(identity->creationMs);
+        result->setSequence(identity->sequence);
+    }
+    else
+        ++refused;
+    send(result, "producerOut", request.getArrivalGate()->getIndex());
+}
+
+void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t nowMs)
+{
+    const auto index = request.getArrivalGate()->getIndex();
+    if (producerIds.at(index) != request.getProducerId()) {
+        sendResult(request, BUNDLE_INVALID);
+        return;
+    }
+    if (lastCreationMs == nowMs && lastSequence == std::numeric_limits<uint64_t>::max()) {
+        sendResult(request, BUNDLE_INVALID);
+        return;
+    }
+    const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
+    const BundlePrimaryBlock primary{request.getDestination(), sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    if (!BundleEncoding::isSupportedDestination(primary.destination) || isUnknownLocalService(primary.destination) ||
+        !isRepresentableExpiry(primary)) {
+        sendResult(request, BUNDLE_INVALID);
+        return;
+    }
+    const size_t length = request.getAduArraySize();
+    size_t wireBytes;
+    try {
+        wireBytes = BundleEncoding::getEncodedSize(primary, length);
+    }
+    catch (const std::length_error&) {
+        sendResult(request, BUNDLE_UNSUPPORTED);
+        return;
+    }
+    if (!store->hasCapacity(wireBytes)) {
+        sendResult(request, BUNDLE_FULL);
+        return;
+    }
+    std::vector<uint8_t> adu(length);
+    for (size_t i = 0; i < length; ++i)
+        adu[i] = request.getAdu(i);
+    const auto result = store->admit(BundleEncoding::encode(primary, adu), nowMs);
+    if (!result.acceptedIdentity) {
+        sendResult(request, result.outcome == BundleStore::Admission::FULL ? BUNDLE_FULL : BUNDLE_INVALID);
+        return;
+    }
+    lastCreationMs = nowMs;
+    lastSequence = sequence;
+    sendResult(request, BUNDLE_ACCEPTED, &*result.acceptedIdentity);
+    handleAccepted(*result.acceptedIdentity, primary.destination, nowMs);
+}
+
+void BundleProtocolAgent::handleRegistration(const BundleRegistration& registration, uint64_t nowMs)
+{
+    const auto index = registration.getArrivalGate()->getIndex();
+    auto service = services.find(registration.getEndpoint());
+    const bool ok = service != services.end() && service->second.gateIndex == index &&
+                    service->second.active != registration.getActive();
+    auto result = new BundleRegistrationResult("bundle registration result");
+    result->setEndpoint(registration.getEndpoint());
+    result->setAccepted(ok);
+    send(result, "consumerOut", index);
+    if (!ok)
+        return;
+    service->second.active = registration.getActive();
+    if (service->second.active) {
+        for (auto entry = pendingLocalDelivery.begin(); entry != pendingLocalDelivery.end();) {
+            if (entry->second == service->first) {
+                deliver(entry->first, index, nowMs);
+                entry = pendingLocalDelivery.erase(entry);
+            }
+            else
+                ++entry;
+        }
+    }
+}
+
+void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
+{
+    if (packet.hasBitError() || packet.getDataLength().get<b>() % 8 != 0 ||
+        packet.getByteLength() > BundleEncoding::MAX_BUNDLE_BYTES) {
+        ++refused;
+        return;
+    }
+    Ptr<const BytesChunk> bytes;
+    try {
+        bytes = packet.peekDataAsBytes();
+    }
+    catch (const cRuntimeError&) {
+        ++refused;
+        return;
+    }
+    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.primary) ||
+        isUnknownLocalService(decoded.primary.destination)) {
+        ++refused;
+        return;
+    }
+    auto wire = bytes->getBytes();
+    const auto result = store->admit(std::move(wire), nowMs);
+    if (result.outcome == BundleStore::Admission::DUPLICATE)
+        ++duplicates;
+    else if (result.outcome == BundleStore::Admission::CONFLICT)
+        ++conflicts;
+    else if (result.acceptedIdentity)
+        handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs);
+    else
+        ++refused;
+}
+
+void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs)
+{
+    ++accepted;
+    peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
+    const auto service = services.find(destination);
+    if (service == services.end()) {
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime()});
+        return;
+    }
+    if (service->second.active)
+        deliver(identity, service->second.gateIndex, nowMs);
+    else
+        pendingLocalDelivery.emplace(identity, destination);
+}
+
+void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs)
+{
+    const auto wire = store->release(identity, nowMs);
+    if (!wire)
+        throw cRuntimeError("Pending bundle is no longer in storage");
+    const auto decoded = BundleEncoding::decode(*wire, nowMs);
+    ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
+    auto delivery = new BundleDelivery("bundle delivery");
+    delivery->setSource(identity.source.c_str());
+    delivery->setDestination(decoded.primary.destination.c_str());
+    delivery->setCreationMs(identity.creationMs);
+    delivery->setSequence(identity.sequence);
+    delivery->setAduArraySize(decoded.payloadLength);
+    for (size_t i = 0; i < decoded.payloadLength; ++i)
+        delivery->setAdu(i, wire->at(decoded.payloadOffset + i));
+    ++delivered;
+    send(delivery, "consumerOut", gateIndex);
+}
+
+void BundleProtocolAgent::handleMessageWhenUp(cMessage *msg)
+{
+    const auto nowMs = getCurrentDtnTime();
+    purgeExpired(nowMs);
+    if (msg != expiryTimer) {
+        const std::unique_ptr<cMessage> owner(msg);
+        if (msg->arrivedOn("producerIn"))
+            handleRequest(*check_and_cast<BundleRequest *>(msg), nowMs);
+        else if (msg->arrivedOn("registrationIn"))
+            handleRegistration(*check_and_cast<BundleRegistration *>(msg), nowMs);
+        else if (msg->arrivedOn("bundleIn"))
+            handleIncoming(*check_and_cast<Packet *>(msg), nowMs);
+        else
+            throw cRuntimeError("Unexpected bundle agent message");
+    }
+    scheduleExpiry();
+    notifyForwardingChange();
+}
+
+void BundleProtocolAgent::handleMessageWhenDown(cMessage *msg)
+{
+    if (msg->arrivedOn("producerIn")) {
+        const std::unique_ptr<cMessage> owner(msg);
+        sendResult(*check_and_cast<BundleRequest *>(msg), BUNDLE_DOWN);
+    }
+    else if (msg->arrivedOn("bundleIn")) {
+        ++refused;
+        delete msg;
+    }
+    else
+        ApplicationBase::handleMessageWhenDown(msg);
+}
+
+void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
+{
+}
+
+void BundleProtocolAgent::handleStopOperation(LifecycleOperation *)
+{
+    clearVolatileState();
+}
+
+void BundleProtocolAgent::handleCrashOperation(LifecycleOperation *)
+{
+    clearVolatileState();
+}
+
+void BundleProtocolAgent::finish()
+{
+    recordScalar("accepted", accepted);
+    recordScalar("refused", refused);
+    recordScalar("duplicates", duplicates);
+    recordScalar("conflicts", conflicts);
+    recordScalar("delivered", delivered);
+    recordScalar("expired", expired);
+    recordScalar("expiredBytes", expiredBytes);
+    recordScalar("peakStoredBytes", peakStoredBytes);
+    recordScalar("stoppedDiscards", stoppedDiscards);
+    recordScalar("storedRecords", store->getRecordCount());
+    recordScalar("storedBytes", store->getByteCount());
+    recordScalar("tombstones", store->getTombstoneCount());
+    recordScalar("udpSubmitted", udpSubmitted);
+    recordScalar("udpRefused", udpRefused);
+    ASSERT(accepted == delivered + expired + stoppedDiscards + store->getRecordCount());
+}
+
+} // namespace inet::dtn
