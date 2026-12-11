@@ -1,0 +1,3 @@
+Wired maritime observation gateway
+
+The MaritimeObservationGateway feature adds a UDP source, sink and bounded forwarding application for timestamped observation records. The gateway can buffer records while forwarding is unavailable and expire them by age.

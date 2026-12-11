@@ -1,0 +1,36 @@
+%description:
+Reject zero and invalid negative maximum age, unrepresentable age, service
+interval and availability times, and overlapping availability intervals.
+
+%file: test.ned
+import inet.applications.maritime.MarineObservationGateway;
+
+network MarineGatewayInvalidConfigurationFixture
+{
+    submodules:
+        gateway: MarineObservationGateway;
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineGatewayInvalidConfigurationFixture
+simtime-resolution = ns
+sim-time-limit = 1s
+cmdenv-stop-batch-on-error = false
+*.gateway.localAddress = "10.1.0.2"
+*.gateway.localPort = 2000
+*.gateway.outputAddress = "10.2.0.1"
+*.gateway.outputPort = 2001
+*.gateway.destAddress = "10.2.0.2"
+*.gateway.destPort = 3000
+*.gateway.maxRecordAge = ${age=0s,-2s,-1s,-1s,1.5ns,-1s}
+*.gateway.availability = ${availability="","","0.5ns 2s","1s 3s 2s 4s","","" ! age}
+*.gateway.serviceInterval = ${interval=1s,1s,1s,1s,1s,1.5ns ! age}
+
+%extraargs: -r 0..5
+%exitcode: 1
+%contains: stdout
+Run statistics: total 6, errors 6
+%contains-regex: stderr
+(?s)(?:.*?Invalid observation queue, service interval or record age){2}.*?Invalid or unrepresentable availability time '0.5ns'.*?Availability intervals must be sorted, disjoint and nonempty.*?maxRecordAge is not representable.*?serviceInterval is not representable

@@ -1,0 +1,308 @@
+%description:
+Exercise the production observation gateway with a controlled UDP peer.
+Check admission and service at the same tick, non-head expiry, both queue
+limits, disabled expiry, a service-time overflow, and graceful shutdown.
+
+%file: probe.cc
+#include <map>
+#include <vector>
+
+#include "inet/common/InitStages.h"
+#include "inet/common/packet/Message.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/common/socket/SocketTag_m.h"
+#include "inet/transportlayer/contract/udp/UdpCommand_m.h"
+
+using namespace inet;
+
+class MarineGatewayQueueProbe : public cSimpleModule, public cListener
+{
+    int scenario = -1;
+    int inputSocket = -1;
+    int outputSocket = -1;
+    int closes = 0;
+    std::map<simsignal_t, std::string> signalNames;
+    std::map<std::string, long> totals;
+    std::vector<std::pair<simtime_t, uint64_t>> sent;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    void scheduleInput(simtime_t time, int sequence, int creationSeconds, short priority = 0)
+    {
+        auto event = new cMessage("inject", sequence);
+        event->setContextPointer(reinterpret_cast<void *>(static_cast<intptr_t>(creationSeconds)));
+        event->setSchedulingPriority(priority);
+        scheduleAt(time, event);
+    }
+
+    virtual void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_LOCAL)
+            return;
+        scenario = par("scenario");
+        auto gateway = getParentModule()->getSubmodule("gateway");
+        for (auto name : {"ingress", "accepted", "malformed", "overflow", "expiredOnArrival",
+                          "expiredInQueue", "discardedOnStop", "discardedAfterStop", "submitted", "localDrop"}) {
+            auto signal = cComponent::registerSignal(name);
+            signalNames[signal] = name;
+            gateway->subscribe(signal, this);
+        }
+
+        switch (scenario) {
+            case 0:
+                // The second arrival expires before the FIFO head.
+                scheduleInput(2, 1, 2);
+                scheduleInput(3, 2, 1);
+                scheduleInput(5, 3, 5);
+                break;
+            case 1:
+                // One byte over the cap is rejected before an exact-fit record.
+                scheduleInput(1, 1, 1);
+                scheduleInput(2, 2, 2);
+                scheduleInput(3, 3, 3);
+                break;
+            case 2:
+                // A later same-tick enqueue must wait for the next service.
+                scheduleInput(1, 1, 1);
+                scheduleInput(1, 2, 1);
+                scheduleInput(1, 3, 1);
+                scheduleInput(1, 4, 1, 2);
+                break;
+            case 3:
+                // SimTime scale -18 cannot represent the next service at t=10.
+                scheduleInput(4, 1, 4);
+                scheduleInput(SimTime(4600, SIMTIME_MS), 2, 0);
+                break;
+            case 4:
+                // Stop at t=5 with a non-head expiry and a late UDP indication.
+                scheduleInput(2, 1, 2);
+                scheduleInput(3, 2, 1);
+                scheduleInput(SimTime(5100, SIMTIME_MS), 3, 5);
+                break;
+            case 5:
+                // Explicit future and expired-on-arrival controls.
+                scheduleInput(1, 1, 2);
+                scheduleInput(4, 2, 0);
+                scheduleInput(4, 3, 4);
+                break;
+            case 6:
+                // Expiry consumes no service at the opening boundary.
+                scheduleInput(2, 1, 1);
+                scheduleInput(5, 2, 5, 2);
+                break;
+            case 7:
+                // No future availability and disabled age leave one record queued.
+                scheduleInput(3, 1, 3);
+                break;
+            default:
+                throw cRuntimeError("Unknown scenario");
+        }
+    }
+
+    Packet *makeRecord(int sequence, int creationSeconds)
+    {
+        uint64_t creationNs = static_cast<uint64_t>(creationSeconds) * 1000000000ULL;
+        // Scenario 3 uses a 4.5-second timestamp.
+        if (scenario == 3 && sequence == 2)
+            creationNs = 4500000000ULL;
+        const int payloadLength = scenario == 1 && sequence == 2 ? 4 : 3;
+        std::vector<uint8_t> bytes(23 + payloadLength, 0);
+        bytes[0] = 1;
+        bytes[4] = 42;
+        bytes[12] = sequence;
+        for (int i = 0; i < 8; i++)
+            bytes[13 + i] = (creationNs >> (56 - 8 * i)) & 0xff;
+        bytes[22] = payloadLength;
+        bytes[23] = 0xaa;
+        bytes[24] = 0xbb;
+        bytes[25] = 0xcc;
+        if (payloadLength == 4)
+            bytes[26] = 0xdd;
+        auto packet = new Packet("observation", makeShared<BytesChunk>(bytes));
+        packet->setKind(UDP_I_DATA);
+        packet->addTag<SocketInd>()->setSocketId(inputSocket);
+        return packet;
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message->isSelfMessage()) {
+            auto sequence = message->getKind();
+            auto creation = static_cast<int>(reinterpret_cast<intptr_t>(message->getContextPointer()));
+            ASSERT(inputSocket >= 0);
+            send(makeRecord(sequence, creation), "out");
+            delete message;
+            return;
+        }
+
+        auto tagged = check_and_cast<ITaggedObject *>(message);
+        auto socket = tagged->getTags().getTag<SocketReq>()->getSocketId();
+        if (message->getKind() == UDP_C_BIND) {
+            auto request = check_and_cast<Request *>(message);
+            auto bind = check_and_cast<UdpBindCommand *>(request->getControlInfo());
+            if (bind->getLocalPort() == 2000)
+                inputSocket = socket;
+            else {
+                ASSERT(bind->getLocalPort() == 2001);
+                outputSocket = socket;
+            }
+        }
+        else if (message->getKind() == UDP_C_DATA) {
+            ASSERT(socket == outputSocket);
+            auto packet = check_and_cast<Packet *>(message);
+            auto bytes = packet->peekDataAsBytes()->getBytes();
+            ASSERT(bytes.size() == 26 && bytes[0] == 1 && bytes[4] == 42);
+            sent.emplace_back(simTime(), bytes[12]);
+        }
+        else if (message->getKind() == UDP_C_CLOSE) {
+            closes++;
+            auto indication = new Indication("closed", UDP_I_SOCKET_CLOSED);
+            indication->addTag<SocketInd>()->setSocketId(socket);
+            // Hold both socket closes open long enough to inject a late packet.
+            sendDelayed(indication, SimTime(200, SIMTIME_MS), "out");
+        }
+        else
+            throw cRuntimeError("Unexpected UDP command %d", message->getKind());
+        delete message;
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
+    {
+        totals[signalNames.at(signal)] += value;
+    }
+
+    using cListener::finish;
+
+    virtual void finish() override
+    {
+        ASSERT(inputSocket >= 0 && outputSocket >= 0 && inputSocket != outputSocket);
+        ASSERT(totals["localDrop"] == 0);
+        switch (scenario) {
+            case 0:
+                ASSERT(totals["ingress"] == 3 && totals["accepted"] == 3);
+                ASSERT(totals["expiredInQueue"] == 1 && totals["overflow"] == 0);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{5, 1}, {6, 3}}));
+                break;
+            case 1:
+                ASSERT(totals["ingress"] == 3 && totals["accepted"] == 2 && totals["overflow"] == 1);
+                ASSERT(totals["expiredInQueue"] == 0);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{5, 1}, {6, 3}}));
+                break;
+            case 2:
+                ASSERT(totals["ingress"] == 4 && totals["accepted"] == 3 && totals["overflow"] == 1);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{1, 1}, {2, 2}, {3, 4}}));
+                break;
+            case 3:
+                ASSERT(totals["ingress"] == 2 && totals["accepted"] == 2);
+                ASSERT(totals["expiredInQueue"] == 1);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{5, 1}}));
+                break;
+            case 4:
+                ASSERT(totals["ingress"] == 3 && totals["accepted"] == 2);
+                ASSERT(totals["expiredInQueue"] == 1 && totals["discardedOnStop"] == 1);
+                ASSERT(totals["discardedAfterStop"] == 1 && sent.empty() && closes == 2);
+                break;
+            case 5:
+                ASSERT(totals["ingress"] == 3 && totals["accepted"] == 1);
+                ASSERT(totals["malformed"] == 1 && totals["expiredOnArrival"] == 1);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{5, 3}}));
+                break;
+            case 6:
+                ASSERT(totals["ingress"] == 2 && totals["accepted"] == 2);
+                ASSERT(totals["expiredInQueue"] == 1);
+                ASSERT((sent == std::vector<std::pair<simtime_t, uint64_t>>{{5, 2}}));
+                break;
+            case 7:
+                ASSERT(totals["ingress"] == 1 && totals["accepted"] == 1);
+                ASSERT(totals["expiredInQueue"] == 0 && sent.empty());
+                break;
+        }
+        ASSERT(totals["submitted"] == static_cast<long>(sent.size()));
+        ASSERT(totals["accepted"] == totals["submitted"] + totals["expiredInQueue"] +
+               totals["discardedOnStop"] + totals["localDrop"] + (scenario == 7 ? 1 : 0));
+        ASSERT(totals["ingress"] == totals["accepted"] + totals["malformed"] +
+               totals["overflow"] + totals["expiredOnArrival"] + totals["discardedAfterStop"]);
+        EV << "Marine gateway queue scenario " << scenario << " verified\n";
+    }
+
+  public:
+    virtual ~MarineGatewayQueueProbe() { unsubscribeAll(); }
+};
+
+Define_Module(MarineGatewayQueueProbe);
+
+%file: test.ned
+import inet.applications.maritime.MarineObservationGateway;
+import inet.common.scenario.ScenarioManager;
+
+simple MarineGatewayQueueProbe
+{
+    parameters:
+        @class(::MarineGatewayQueueProbe);
+        int scenario;
+    gates:
+        input in;
+        output out;
+}
+
+network MarineGatewayQueueFixture
+{
+    submodules:
+        gateway: MarineObservationGateway;
+        peer: MarineGatewayQueueProbe;
+        scenarioManager: ScenarioManager;
+    connections:
+        gateway.socketOut --> peer.in;
+        peer.out --> gateway.socketIn;
+}
+
+%file: empty.xml
+<scenario/>
+
+%file: stop.xml
+<scenario><shutdown t="5s" module="gateway"/></scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineGatewayQueueFixture
+simtime-resolution = as
+sim-time-limit = 8.9s
+**.cmdenv-log-level = info
+*.peer.scenario = ${scenario=0..7}
+*.scenarioManager.script = xmldoc(${script="empty.xml","empty.xml","empty.xml","empty.xml","stop.xml","empty.xml","empty.xml","empty.xml" ! scenario})
+*.gateway.localAddress = "10.1.0.2"
+*.gateway.localPort = 2000
+*.gateway.outputAddress = "10.2.0.1"
+*.gateway.outputPort = 2001
+*.gateway.destAddress = "10.2.0.2"
+*.gateway.destPort = 3000
+*.gateway.maxPayloadBytes = 4B
+*.gateway.queueCapacity = ${capacity=2,3,2,2,2,2,2,2 ! scenario}
+*.gateway.queueByteCapacity = ${bytes=52B,52B,100B,100B,100B,100B,100B,100B ! scenario}
+*.gateway.serviceInterval = ${interval=1s,1s,1s,5s,1s,1s,1s,1s ! scenario}
+*.gateway.maxRecordAge = ${age=4s,-1s,-1s,4s,4s,4s,4s,-1s ! scenario}
+*.gateway.availability = ${availability="5s 8s","5s 8s","","5s 8s","8s 8.5s","5s 8s","5s 8s","1s 2s" ! scenario}
+*.gateway.stopOperationTimeout = 1s
+
+%extraargs: -r 0..7
+%contains: stdout
+Marine gateway queue scenario 0 verified
+%contains: stdout
+Marine gateway queue scenario 1 verified
+%contains: stdout
+Marine gateway queue scenario 2 verified
+%contains: stdout
+Marine gateway queue scenario 3 verified
+%contains: stdout
+Marine gateway queue scenario 4 verified
+%contains: stdout
+Marine gateway queue scenario 5 verified
+%contains: stdout
+Marine gateway queue scenario 6 verified
+%contains: stdout
+Marine gateway queue scenario 7 verified
+
+%postrun-command: grep "undisposed object:" test.out > test_undisposed.out || true
+%not-contains: test_undisposed.out
+undisposed object: (

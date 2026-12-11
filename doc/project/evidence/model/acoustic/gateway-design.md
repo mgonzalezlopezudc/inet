@@ -46,3 +46,38 @@ The temporary fixture is retained in `/tmp/inet-u6c0-NA5bnUd1/`. It contains `pr
 The fixture was built and run in its temporary directory with `source /home/miguel/omnetpp/setenv -q`. For debug, `opp_makemake -f --make-so -o GatewayProbe -I/opt/workspace-opt/inet-maritime/src -L/opt/workspace-opt/inet-maritime/src -lINET_dbg` was followed by `make MODE=debug -j2` and `opp_run_dbg -u Cmdenv -l ./out/clang-debug/GatewayProbe -n .:/opt/workspace-opt/inet-maritime/src -f omnetpp.ini -c General -r 0`. Release used `-lINET`, `make MODE=release -j2`, `opp_run_release` and `-l ./out/clang-release/GatewayProbe`. The `.oppfeaturestate` SHA-256 was `e6159067133aa4af33bb2278a01ab8fb94d4adb0bd055604ec869d1c7463dd05`; this was the active feature configuration, with JANUS and VDES enabled. The probe did not perform feature-off builds.
 
 The first debug launch failed during initialization because the probe library linked the release INET library together with debug OMNeT++. Linking the probe against `libINET_dbg.so` fixed the mismatch. A forced rebuild regenerated unchanged message outputs in the checkout. The final successful debug and release logs are the evidence for the two modes above.
+
+## U6-C1 production verification
+
+The production code is in `src/inet/applications/maritime/` on top of `6e6b1a48fca53759d58172ec5a28666baebd36f4`. The OMNeT++ 6.5.0 debug build in an isolated checkout used the following feature selection and commands from the repository root.
+
+```sh
+opp_featuretool disable -f all
+opp_featuretool enable -r MaritimeObservationGateway Ethernet Loopback PhysicalLayerWiredCommon
+make makefiles
+make -C src MODE=debug
+```
+
+The dependencies enabled were `Ieee8022 Ipv4 PhysicalLayerCommon ProtocolElement Queueing Udp`. JANUS and VDES were disabled. Native `opp_test` generated and ran these exact fixtures with the isolated `libINET_dbg.so`, the generated `.nedexclusions`, and `--check-signals=true`.
+
+| Fixture | Result |
+|---|---|
+| `tests/unit/MarineObservationFormat_1.test` | Golden wire format passed. Separate runs with `--simtime-resolution` set to `1us`, `1ns`, `1ps` and `1as` passed the applicable timestamp checks |
+| `tests/module/MarineGatewayQueue_1.test` | Runs 0–7 passed, including deadline and service ties, byte capacity, normal stop and teardown |
+| `tests/module/MarineGatewayConfigurationInvalid_1.test` | Runs 0–5 rejected the invalid configurations as expected, including 1.5 ns age and service intervals at 1 ns resolution |
+| `tests/protocol/maritime/MarineUdpGateway.test` | Runs 0–3 passed over two real wired subnets |
+
+The queue owns immutable serialized record bytes independently of the ingress packet. Availability text is parsed into exact ticks. Service interval and age validation allow one adjacent double value for NED unit conversion before using the corresponding tick count for scheduling.
+
+With `opp_featuretool disable MaritimeObservationGateway` followed by the same build commands, the feature package appeared in `.nedexclusions` and the linked library had no `MarineObservation` symbols. The existing `tests/module/Ipv4_route_cidr_notation.test` passed against this library. Its relative NED path assumes the repository runner layout, so the isolated native run supplied the checkout's absolute `--ned-path`.
+
+The active checkout rebuilt the debug library with `make makefiles` and `make -C src -j4 MODE=debug`. The library SHA-256 was `e57969aaaea530475083c31b2251b43faaf7c0463f0e984284353745dc98d417`. All nine selected files passed in the INET runners. The commands below use the active configuration with AcousticThreshold, MaritimeObservationGateway, JANUS, AIS and VDES enabled.
+
+```sh
+opp_run_unit_tests --load . -p inet -m debug --no-build -f 'MarineObservationFormat_1\.test$' --keep-output all
+opp_run_module_tests --load . -p inet -m debug --no-build -f '(MarineGateway(Queue|ConfigurationInvalid)|AcousticThresholdReceiver)_1\.test$' --keep-output all
+opp_run_protocol_tests --load . -p inet -m debug --no-build -w '^tests/protocol/maritime$' -f 'MarineUdpGateway\.test$' --keep-output all
+opp_run_protocol_tests --load . -p inet -m debug --no-build -w '^tests/protocol/(janus|ais|vdes)$' -f '(JanusBaselineFormat|JanusIdleAccess|M13716AisGmskRetune|M20922VdeTerModeSignaling)\.test$' --keep-output all
+```
+
+Build, feature selection and fixture logs for U6-C1 are retained under `/opt/workspace-opt/inet-maritime-u6c1-check.xoUJMC/`. The [wired fixture design](../../../../../tests/protocol/maritime/udp-gateway.md) describes the production packets and assertions. Gateway crash and restart remain outside the verified lifecycle scope.

@@ -1,0 +1,368 @@
+%description:
+Exercise the production observation gateway and sink through two independent
+wired IPv4 networks. Check record bytes, hop addresses, the availability
+boundary, invalid input, duplicate identity accounting, and a record generated
+by the production source.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+
+static const std::vector<uint8_t> referenceRecord = {
+    0x01, 0x00, 0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x3b,
+    0x9a, 0xca, 0x00, 0x00, 0x03, 0xaa, 0xbb, 0xcc
+};
+
+class ObservationSource : public cSimpleModule, public UdpSocket::ICallback
+{
+    UdpSocket socket;
+    cMessage *timer = nullptr;
+    int sent = 0;
+
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_APPLICATION_LAYER) {
+            if (par("boundary").boolValue()) {
+                auto table = check_and_cast<IInterfaceTable *>(getParentModule()->getSubmodule("interfaceTable"));
+                auto interface = table->findInterfaceByName("eth0");
+                ASSERT(interface != nullptr && interface->getMtu() == 1500);
+            }
+            socket.setOutputGate(gate("socketOut"));
+            socket.setCallback(this);
+            socket.bind(L3AddressResolver().resolve("10.1.0.1"), 1000);
+            timer = new cMessage("send observation");
+            scheduleAt(1, timer);
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message != timer) {
+            socket.processMessage(message);
+            return;
+        }
+
+        auto bytes = referenceRecord;
+        if (par("boundary").boolValue()) {
+            int payloadLength = sent == 0 ? 1449 : 1450;
+            bytes.resize(23);
+            bytes[21] = payloadLength >> 8;
+            bytes[22] = payloadLength & 0xff;
+            bytes.insert(bytes.end(), payloadLength, 0x5a);
+        }
+        else if (sent == 2)
+            bytes.back() = 0xdd; // Same identity, different payload.
+        else if (sent == 3)
+            bytes[0] = 2; // Unsupported wire version.
+        else if (sent == 4) {
+            bytes[22] = 4;
+            bytes.push_back(0xee); // Valid length, above the configured limit.
+        }
+        auto packet = new Packet("observation");
+        packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        socket.sendTo(packet, L3AddressResolver().resolve("10.1.0.2"), 2000);
+        sent++;
+        if (sent < par("packetCount").intValue())
+            scheduleAt(simTime() + SimTime(100, SIMTIME_MS), timer);
+    }
+
+    void socketDataArrived(UdpSocket *, Packet *packet) override { delete packet; }
+    void socketErrorArrived(UdpSocket *, Indication *indication) override
+    {
+        throw cRuntimeError("Unexpected UDP error: %s", indication->getName());
+    }
+    void socketClosed(UdpSocket *) override {}
+
+    void finish() override { ASSERT(sent == par("packetCount").intValue()); }
+
+  public:
+    ~ObservationSource() { cancelAndDelete(timer); }
+};
+
+class GatewayObserver : public cSimpleModule, public cListener, public LifecycleController, public IDoneCallback
+{
+    cModule *gateway = nullptr;
+    cModule *sink = nullptr;
+    cModule *buoyUdp = nullptr;
+    simsignal_t receivedSignal;
+    simsignal_t sentSignal;
+    simsignal_t ingressSignal;
+    simsignal_t malformedSignal;
+    simsignal_t uniqueSignal;
+    simsignal_t duplicatesSignal;
+    simsignal_t conflictsSignal;
+    simsignal_t discardedAfterStopSignal;
+    int gatewayReceived = 0;
+    int ingress = 0;
+    int malformed = 0;
+    int forwarded = 0;
+    int sinkReceived = 0;
+    int unique = 0;
+    int duplicates = 0;
+    int conflicts = 0;
+    int discardedAfterStop = 0;
+    bool productionSource = false;
+    bool lateStop = false;
+    bool boundary = false;
+    bool stopStarted = false;
+    bool stopCompleted = false;
+
+    void checkBytes(const Packet *packet, int index) const
+    {
+        auto expected = referenceRecord;
+        if (boundary) {
+            expected.resize(23);
+            expected[21] = 1449 >> 8;
+            expected[22] = 1449 & 0xff;
+            expected.insert(expected.end(), 1449, 0x5a);
+        }
+        else if (productionSource) {
+            expected[12] = 0; // The source starts its sequence at zero.
+            expected[23] = 'a';
+            expected[24] = 'b';
+            expected[25] = 'c';
+        }
+        else if (index == 2)
+            expected.back() = 0xdd;
+        ASSERT(packet->peekDataAsBytes()->getBytes() == expected);
+    }
+
+  protected:
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_LOCAL)
+            return;
+        productionSource = par("productionSource");
+        lateStop = par("lateStop");
+        boundary = par("boundary");
+        auto network = getParentModule();
+        gateway = network->getSubmodule("buoy")->getSubmodule("app", 0);
+        buoyUdp = network->getSubmodule("buoy")->getSubmodule("udp");
+        sink = network->getSubmodule("shore")->getSubmodule("app", 0);
+        receivedSignal = cComponent::registerSignal("packetReceived");
+        sentSignal = cComponent::registerSignal("packetSent");
+        ingressSignal = cComponent::registerSignal("ingress");
+        malformedSignal = cComponent::registerSignal("malformed");
+        uniqueSignal = cComponent::registerSignal("unique");
+        duplicatesSignal = cComponent::registerSignal("duplicates");
+        conflictsSignal = cComponent::registerSignal("conflicts");
+        discardedAfterStopSignal = cComponent::registerSignal("discardedAfterStop");
+        gateway->subscribe(receivedSignal, this);
+        gateway->subscribe(sentSignal, this);
+        gateway->subscribe(ingressSignal, this);
+        gateway->subscribe(malformedSignal, this);
+        gateway->subscribe(discardedAfterStopSignal, this);
+        if (lateStop)
+            buoyUdp->subscribe(packetSentToUpperSignal, this);
+        sink->subscribe(receivedSignal, this);
+        sink->subscribe(uniqueSignal, this);
+        sink->subscribe(duplicatesSignal, this);
+        sink->subscribe(conflictsSignal, this);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        throw cRuntimeError("Unexpected message %s", message->getName());
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override
+    {
+        auto packet = check_and_cast<Packet *>(value);
+        if (source == buoyUdp && signal == packetSentToUpperSignal) {
+            ASSERT(lateStop && !stopStarted && !stopCompleted);
+            checkBytes(packet, 0);
+            stopStarted = true;
+            cMethodCallContextSwitcher context(this);
+            context.methodCall("stop gateway before UDP indication");
+            auto operation = new ModuleStopOperation();
+            LifecycleOperation::StringMap parameters;
+            operation->initialize(gateway, parameters);
+            bool completed = initiateOperation(operation, this);
+            ASSERT(!completed);
+        }
+        else if (source == gateway && signal == receivedSignal) {
+            ASSERT(gatewayReceived < 3);
+            checkBytes(packet, gatewayReceived++);
+            const auto addresses = packet->getTag<L3AddressInd>();
+            const auto ports = packet->getTag<L4PortInd>();
+            ASSERT(addresses->getSrcAddress() == L3AddressResolver().resolve("10.1.0.1"));
+            ASSERT(addresses->getDestAddress() == L3AddressResolver().resolve("10.1.0.2"));
+            ASSERT(ports->getSrcPort() == 1000 && ports->getDestPort() == 2000);
+            ASSERT(simTime() < 2);
+        }
+        else if (source == gateway && signal == sentSignal) {
+            ASSERT(forwarded < 3);
+            checkBytes(packet, forwarded);
+            ASSERT(simTime() == SimTime(2) + SimTime(100 * forwarded, SIMTIME_MS));
+            forwarded++;
+        }
+        else if (source == sink && signal == receivedSignal) {
+            ASSERT(sinkReceived < 3);
+            checkBytes(packet, sinkReceived++);
+            const auto addresses = packet->getTag<L3AddressInd>();
+            const auto ports = packet->getTag<L4PortInd>();
+            ASSERT(addresses->getSrcAddress() == L3AddressResolver().resolve("10.2.0.1"));
+            ASSERT(addresses->getDestAddress() == L3AddressResolver().resolve("10.2.0.2"));
+            ASSERT(ports->getSrcPort() == 2001 && ports->getDestPort() == 3000);
+            ASSERT(simTime() >= 2);
+        }
+        else
+            throw cRuntimeError("Unexpected packet signal");
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, intval_t, cObject *) override
+    {
+        if (source == gateway && signal == ingressSignal)
+            ingress++;
+        else if (source == gateway && signal == malformedSignal)
+            malformed++;
+        else if (source == gateway && signal == discardedAfterStopSignal) {
+            ASSERT(lateStop && stopStarted && !stopCompleted);
+            discardedAfterStop++;
+        }
+        else if (source == sink && signal == uniqueSignal)
+            unique++;
+        else if (source == sink && signal == duplicatesSignal)
+            duplicates++;
+        else if (source == sink && signal == conflictsSignal)
+            conflicts++;
+        else
+            throw cRuntimeError("Unexpected counter signal");
+    }
+
+    using cListener::finish;
+    void invoke() override
+    {
+        ASSERT(lateStop && stopStarted && discardedAfterStop == 1);
+        stopCompleted = true;
+    }
+
+    void finish() override
+    {
+        ASSERT(ingress == (boundary ? 2 : productionSource || lateStop ? 1 : 5));
+        ASSERT(malformed == (boundary ? 1 : productionSource || lateStop ? 0 : 2));
+        ASSERT(gatewayReceived == (lateStop ? 0 : productionSource || boundary ? 1 : 3));
+        ASSERT(forwarded == gatewayReceived && sinkReceived == gatewayReceived);
+        ASSERT(unique == (lateStop ? 0 : 1));
+        ASSERT(duplicates == (productionSource || lateStop || boundary ? 0 : 2));
+        ASSERT(conflicts == (productionSource || lateStop || boundary ? 0 : 1));
+        ASSERT(discardedAfterStop == (lateStop ? 1 : 0));
+        ASSERT(!lateStop || (stopStarted && stopCompleted));
+        EV << "Wired observation gateway verified\n";
+    }
+
+  public:
+    ~GatewayObserver() { unsubscribeAll(); }
+};
+
+Define_Module(ObservationSource);
+Define_Module(GatewayObserver);
+
+%file: test.ned
+import inet.applications.contract.IApp;
+import inet.common.SimpleModule;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.node.ethernet.EthernetLink;
+
+simple ObservationSource extends SimpleModule like IApp
+{
+    parameters:
+        int packetCount = default(5);
+        bool boundary = default(false);
+        @class(::ObservationSource);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+simple GatewayObserver
+{
+    parameters:
+        bool productionSource;
+        bool lateStop;
+        bool boundary;
+        @class(::GatewayObserver);
+}
+
+network MarineUdpGatewayFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        buoy: StandardHost;
+        shore: StandardHost;
+        observer: GatewayObserver;
+    connections allowunconnected:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> buoy.ethg++;
+        buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineUdpGatewayFixture
+sim-time-limit = 4s
+simtime-resolution = ns
+**.cmdenv-log-level = info
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+ </config>")
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.*.numApps = 1
+*.sensor.app[0].typename = ${source="ObservationSource","MarineObservationSource","ObservationSource","ObservationSource"}
+*.observer.productionSource = ${generated=false,true,false,false ! source}
+*.observer.lateStop = ${stopping=false,false,true,false ! source}
+*.observer.boundary = ${boundary=false,false,false,true ! source}
+*.sensor.app[0].boundary = ${boundary}
+*.sensor.app[0].packetCount = ${packets=5,1,1,2 ! source}
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].payload = "abc"
+*.sensor.app[0].recordCount = 1
+*.sensor.app[0].startTime = 1s
+*.sensor.app[0].sendInterval = 1s
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 2000
+*.sensor.app[0].maxPayloadBytes = 3B
+*.buoy.app[0].typename = "MarineObservationGateway"
+*.buoy.app[0].localAddress = "10.1.0.2"
+*.buoy.app[0].localPort = 2000
+*.buoy.app[0].outputAddress = "10.2.0.1"
+*.buoy.app[0].outputPort = 2001
+*.buoy.app[0].destAddress = "10.2.0.2"
+*.buoy.app[0].destPort = 3000
+*.buoy.app[0].maxPayloadBytes = ${limit=3B,3B,3B,1449B ! source}
+*.buoy.app[0].queueCapacity = 8
+*.buoy.app[0].queueByteCapacity = ${capacity=208B,208B,208B,3000B ! source}
+*.buoy.app[0].serviceInterval = 0.1s
+*.buoy.app[0].availability = "2s 10s"
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maxPayloadBytes = ${limit}
+
+%extraargs: -r 0..3
+%contains: stdout
+Wired observation gateway verified

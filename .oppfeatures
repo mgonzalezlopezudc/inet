@@ -80,6 +80,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeObservationGateway"
+        name = "Maritime observation gateway"
+        description = "Observation records and bounded forwarding between UDP networks."
+        initiallyEnabled = "true"
+        requires = "Ipv4 Udp"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.maritime"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."

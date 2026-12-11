@@ -1,0 +1,116 @@
+%description:
+Verify version-1 observation wire bytes, typed and raw parsing, and exact
+timestamp conversion at nanosecond, finer and coarser simulation resolutions.
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = 1ns
+cmdenv-express-mode = false
+cmdenv-log-prefix = ""
+
+%includes:
+#include <limits>
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+%activity:
+using namespace inet;
+using namespace inet::units::values;
+
+const std::vector<uint8_t> expected = {
+    0x01, 0x00, 0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x3b,
+    0x9a, 0xca, 0x00, 0x00, 0x03, 0xaa, 0xbb, 0xcc
+};
+auto header = makeShared<MarineObservationHeader>();
+header->setSourceId(42);
+header->setSequence(1);
+header->setCreationTimeNs(1000000000);
+header->setPayloadLength(3);
+Packet typed("typed");
+typed.insertAtBack(header);
+typed.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+ASSERT(typed.peekDataAsBytes()->getBytes() == expected);
+
+simtime_t creationTime;
+auto decoded = MarineObservationCodec::readHeader(typed, 3, SimTime(1), creationTime);
+ASSERT(decoded && creationTime == SimTime(1));
+ASSERT(decoded->getVersion() == 1 && decoded->getSourceId() == 42);
+ASSERT(decoded->getSequence() == 1 && decoded->getPayloadLength() == 3);
+ASSERT(!MarineObservationCodec::readHeader(typed, 2, SimTime(1), creationTime));
+ASSERT(!MarineObservationCodec::readHeader(typed, 3, SimTime(0), creationTime));
+
+Packet raw("raw", makeShared<BytesChunk>(expected));
+decoded = MarineObservationCodec::readHeader(raw, 3, SimTime(1), creationTime);
+ASSERT(decoded && decoded->getCreationTimeNs() == 1000000000 && creationTime == SimTime(1));
+Packet roundtrip("roundtrip");
+roundtrip.insertAtBack(decoded);
+roundtrip.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{0xaa, 0xbb, 0xcc}));
+ASSERT(roundtrip.peekDataAsBytes()->getBytes() == expected);
+
+auto malformed = expected;
+malformed[0] = 2;
+Packet invalidVersion("invalid version", makeShared<BytesChunk>(malformed));
+ASSERT(!MarineObservationCodec::readHeader(invalidVersion, 3, SimTime(1), creationTime));
+malformed = expected;
+malformed[4] = 0;
+Packet invalidSource("invalid source", makeShared<BytesChunk>(malformed));
+ASSERT(!MarineObservationCodec::readHeader(invalidSource, 3, SimTime(1), creationTime));
+malformed = expected;
+malformed[22] = 4;
+Packet invalidLength("invalid length", makeShared<BytesChunk>(malformed));
+ASSERT(!MarineObservationCodec::readHeader(invalidLength, 4, SimTime(1), creationTime));
+malformed = expected;
+malformed.resize(22);
+Packet truncated("truncated", makeShared<BytesChunk>(malformed));
+ASSERT(!MarineObservationCodec::readHeader(truncated, 3, SimTime(1), creationTime));
+Packet misaligned("misaligned");
+misaligned.insertAtBack(makeShared<BytesChunk>(expected));
+misaligned.insertAtBack(makeShared<BitCountChunk>(b(1)));
+ASSERT(!MarineObservationCodec::readHeader(misaligned, 3, SimTime(1), creationTime));
+Packet corrupt("corrupt", makeShared<BytesChunk>(expected));
+corrupt.setBitError(true);
+ASSERT(!MarineObservationCodec::readHeader(corrupt, 3, SimTime(1), creationTime));
+
+auto emptyHeader = makeShared<MarineObservationHeader>();
+emptyHeader->setSourceId(1);
+Packet emptyPayload("empty payload", emptyHeader);
+ASSERT(MarineObservationCodec::readHeader(emptyPayload, 0, SimTime(0), creationTime));
+
+auto maximumHeader = makeShared<MarineObservationHeader>();
+maximumHeader->setSourceId(std::numeric_limits<uint32_t>::max());
+maximumHeader->setSequence(std::numeric_limits<uint64_t>::max());
+maximumHeader->setPayloadLength(std::numeric_limits<uint16_t>::max());
+Packet maximumPayload("maximum payload");
+maximumPayload.insertAtBack(maximumHeader);
+maximumPayload.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(65535, 0xa5)));
+decoded = MarineObservationCodec::readHeader(maximumPayload, 65535, SimTime(0), creationTime);
+ASSERT(decoded && decoded->getSourceId() == std::numeric_limits<uint32_t>::max());
+ASSERT(decoded->getSequence() == std::numeric_limits<uint64_t>::max());
+ASSERT(!MarineObservationCodec::readHeader(maximumPayload, 65534, SimTime(0), creationTime));
+
+ASSERT(!MarineObservationCodec::encodeTimestamp(SimTime(-1)));
+ASSERT(MarineObservationCodec::encodeTimestamp(SimTime(1)).value() == 1000000000);
+ASSERT(MarineObservationCodec::decodeTimestamp(1000000000).value() == SimTime(1));
+ASSERT(!MarineObservationCodec::decodeTimestamp(std::numeric_limits<uint64_t>::max()));
+if (SimTime::getScaleExp() < -9) {
+    ASSERT(!MarineObservationCodec::encodeTimestamp(SimTime::fromRaw(1)));
+    uint64_t ticksPerNanosecond = 1;
+    for (int exponent = SimTime::getScaleExp(); exponent < -9; exponent++)
+        ticksPerNanosecond *= 10;
+    ASSERT(MarineObservationCodec::encodeTimestamp(SimTime::fromRaw(ticksPerNanosecond)).value() == 1);
+    ASSERT(MarineObservationCodec::decodeTimestamp(1).value() == SimTime::fromRaw(ticksPerNanosecond));
+}
+if (SimTime::getScaleExp() == -6) {
+    ASSERT(!MarineObservationCodec::decodeTimestamp(1));
+    ASSERT(!MarineObservationCodec::encodeTimestamp(SimTime::getMaxTime()));
+    uint64_t maxExact = (std::numeric_limits<uint64_t>::max() / 1000) * 1000;
+    ASSERT(MarineObservationCodec::decodeTimestamp(maxExact).has_value());
+    ASSERT(MarineObservationCodec::encodeTimestamp(*MarineObservationCodec::decodeTimestamp(maxExact)) == maxExact);
+}
+EV << "Marine observation format verified\n";
+
+%contains: stdout
+Marine observation format verified
