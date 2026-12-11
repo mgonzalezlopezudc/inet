@@ -65,6 +65,7 @@ CanBus::~CanBus()
     cancelAndDelete(frameEndTimer);
     cancelAndDelete(receiveValidTimer);
     cancelAndDelete(errorAbortTimer);
+    cancelAndDelete(transmitterBitErrorTimer);
     cancelAndDelete(resXlErrorTimer);
     cancelAndDelete(errorEndTimer);
     cancelAndDelete(ifsTimer);
@@ -122,6 +123,8 @@ void CanBus::initialize()
     frameEndTimer = new cMessage("canFrameEnd");
     receiveValidTimer = new cMessage("canReceiveValid");
     errorAbortTimer = new cMessage("canErrorAbort");
+    transmitterBitErrorTimer = new cMessage("canTransmitterBitError");
+    transmitterBitErrorTimer->setSchedulingPriority(1); // process a coincident shared bus error first
     resXlErrorTimer = new cMessage("canResXlError");
     errorEndTimer = new cMessage("canErrorEnd");
     ifsTimer = new cMessage("canIfsEnd");
@@ -384,6 +387,10 @@ void CanBus::handleMessage(cMessage *msg)
         handleRecessiveResXl();
         return;
     }
+    if (msg == transmitterBitErrorTimer) {
+        handleTransmitterBitError();
+        return;
+    }
     if (msg == errorAbortTimer) {
         // Injected/detected bit, stuff, form, CRC, or ACK error aborts the in-flight frame
         bps rate = activeFrame ? activeFrame->getNominalBitrate() : nominalBitrate;
@@ -392,6 +399,7 @@ void CanBus::handleMessage(cMessage *msg)
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);
         cancelEvent(resXlErrorTimer);
+        cancelEvent(transmitterBitErrorTimer);
         cancelPendingArbLostTimers();
         cancelReceiverTrailerEvents();
         auto errType = pendingErrorType != CAN_ERR_NONE ? pendingErrorType : CAN_ERR_BIT;
@@ -473,6 +481,7 @@ void CanBus::handleMessage(cMessage *msg)
                     cancelEvent(frameEndTimer);
                     cancelEvent(receiveValidTimer);
                     cancelEvent(errorAbortTimer);
+                    cancelEvent(transmitterBitErrorTimer);
                     cancelEvent(resXlErrorTimer);
                     cancelPendingArbLostTimers();
                     cancelReceiverTrailerEvents();
@@ -683,16 +692,14 @@ void CanBus::resolveArbitration()
             auto payload = extractPayloadBytes(pkt, *hdr);
             bitstreams.push_back(CanBitTiming::buildFrameBitstream(*hdr, payload, true));
             dataRates.push_back(getDataPhaseBitrate(s, *hdr));
-            if (enableAckTiming) {
-                commonWinnerTiming &= s->getFrameFormat() == activeFrame->getFrameFormat() &&
-                    s->getNominalBitrate() == activeFrame->getNominalBitrate() &&
-                    s->getFrameDuration() == activeFrame->getFrameDuration() &&
-                    s->getIfsDuration() == activeFrame->getIfsDuration() && dataRates.back() == dataRates.front();
-                if (bitstreams.back().fdRateSwitch) {
-                    commonWinnerTiming &= s->getSampleAlignedBrs() == activeFrame->getSampleAlignedBrs() &&
-                        s->getNominalSamplePoint() == activeFrame->getNominalSamplePoint() &&
-                        s->getFdDataSamplePoint() == activeFrame->getFdDataSamplePoint();
-                }
+            commonWinnerTiming &= s->getFrameFormat() == activeFrame->getFrameFormat() &&
+                s->getNominalBitrate() == activeFrame->getNominalBitrate() &&
+                s->getFrameDuration() == activeFrame->getFrameDuration() &&
+                s->getIfsDuration() == activeFrame->getIfsDuration() && dataRates.back() == dataRates.front();
+            if (bitstreams.back().fdRateSwitch) {
+                commonWinnerTiming &= s->getSampleAlignedBrs() == activeFrame->getSampleAlignedBrs() &&
+                    s->getNominalSamplePoint() == activeFrame->getNominalSamplePoint() &&
+                    s->getFdDataSamplePoint() == activeFrame->getFdDataSamplePoint();
             }
         }
 
@@ -733,6 +740,16 @@ void CanBus::resolveArbitration()
             if (collisionDelay < SIMTIME_ZERO)
                 collisionDelay = SIMTIME_ZERO;
         }
+    }
+
+    pendingTransmitterBitErrors.clear();
+    if (commonWinnerTiming && !hasCollisionMismatch) {
+        for (int port : activeWinnerPorts) {
+            const auto offset = pendingBids.at(port)->getTxBitErrorOffset();
+            if (portErrorSignalling[port] && offset >= SIMTIME_ZERO)
+                pendingTransmitterBitErrors.emplace(simTime() + std::max(SIMTIME_ZERO, offset - arbitrationWindow), port);
+        }
+        scheduleNextTransmitterBitError();
     }
 
     // Delete remaining tied signal copies (activeFrame is pendingBids[winners[0]])
@@ -830,15 +847,6 @@ void CanBus::resolveArbitration()
 
     const int txPort = activeWinnerPorts.front();
     const bool signalling = portErrorSignalling[txPort];
-    std::optional<simtime_t> txBitErrorDelay;
-    if (activeWinnerPorts.size() == 1 && signalling && activeFrame->getTxBitErrorOffset() >= SIMTIME_ZERO)
-        txBitErrorDelay = std::max(SIMTIME_ZERO, activeFrame->getTxBitErrorOffset() - arbitrationWindow);
-    auto scheduleTxBitError = [&]() {
-        pendingErrorType = CAN_ERR_BIT;
-        pendingErrorDetectorPorts = {txPort};
-        pendingErrorActiveFlag = portErrorState[txPort] == CAN_ERROR_ACTIVE;
-        scheduleAfter(*txBitErrorDelay, errorAbortTimer);
-    };
 
     CanFrameValidation wireValidation;
     std::vector<uint8_t> bits;
@@ -1023,8 +1031,7 @@ void CanBus::resolveArbitration()
 
         if (!timingFailPorts.empty()) {
             simtime_t adjDelay = std::max(SIMTIME_ZERO, timingErrDelay - arbitrationWindow);
-            if ((!hasCollisionMismatch || adjDelay < collisionDelay) &&
-                (!txBitErrorDelay || adjDelay <= *txBitErrorDelay)) {
+            if (!hasCollisionMismatch || adjDelay < collisionDelay) {
                 pendingErrorType = timingErrType;
                 pendingErrorDetectorPorts = timingFailPorts;
                 pendingErrorActiveFlag = true;
@@ -1092,13 +1099,8 @@ void CanBus::resolveArbitration()
         else {
             abortDelay = txTime / 2;
         }
-        if (txBitErrorDelay && *txBitErrorDelay < abortDelay)
-            scheduleTxBitError();
-        else
-            scheduleAfter(abortDelay, errorAbortTimer);
+        scheduleAfter(abortDelay, errorAbortTimer);
     }
-    else if (txBitErrorDelay)
-        scheduleTxBitError();
     else {
         // End of ACK slot. The next bit is the ACK delimiter.
         simtime_t ackDelay = txTime - 8 * nomBitTime;
@@ -1232,15 +1234,7 @@ bool CanBus::handleTimedAckDecisions(bps rate, simtime_t bitTime)
         return false;
     }
     if (activeFlag || allFailed) {
-        cancelEvent(ackSampleTimer);
-        cancelEvent(frameEndTimer);
-        cancelEvent(resXlErrorTimer);
-        cancelReceiverTrailerEvents();
-        startErrorOrOverload(false, activeFlag, rate, CAN_ERR_BIT, failed, false, false, missingAck);
-        delete activeFrame;
-        activeFrame = nullptr;
-        activeWinnerPorts.clear();
-        erroredRxPorts.clear();
+        abortTimedTransmission(rate, activeFlag, failed, missingAck);
         return false;
     }
 
@@ -1248,11 +1242,7 @@ bool CanBus::handleTimedAckDecisions(bps rate, simtime_t bitTime)
     // leaves other transmitters free to complete the shared frame.
     for (int port : failed) {
         const bool ackError = std::find(missingAck.begin(), missingAck.end(), port) != missingAck.end();
-        sendErrorControlToPort(port, ackError ? CAN_SIG_ACK_ERROR : CAN_SIG_ERROR_FRAME,
-            ackError ? CAN_ERR_ACK : CAN_ERR_BIT, true, false);
-        activeWinnerPorts.erase(std::find(activeWinnerPorts.begin(), activeWinnerPorts.end(), port));
-        erroredRxPorts.insert(port);
-        failedTransmitterPorts.insert(port);
+        retireTransmitter(port, ackError ? CAN_ERR_ACK : CAN_ERR_BIT);
     }
     if (pending) {
         scheduleAfter(bitTime, ackSlotTimer);
@@ -1261,6 +1251,66 @@ bool CanBus::handleTimedAckDecisions(bps rate, simtime_t bitTime)
     if (extraBits > 0)
         rescheduleAt(frameEndTimer->getArrivalTime() + extraBits * bitTime, frameEndTimer);
     return true;
+}
+
+void CanBus::scheduleNextTransmitterBitError()
+{
+    while (!pendingTransmitterBitErrors.empty() && !isActiveWinner(pendingTransmitterBitErrors.begin()->second))
+        pendingTransmitterBitErrors.erase(pendingTransmitterBitErrors.begin());
+    if (!pendingTransmitterBitErrors.empty())
+        scheduleAt(pendingTransmitterBitErrors.begin()->first, transmitterBitErrorTimer);
+}
+
+void CanBus::handleTransmitterBitError()
+{
+    ASSERT(activeFrame != nullptr);
+    std::vector<int> detectors;
+    bool activeFlag = false;
+    const auto next = pendingTransmitterBitErrors.upper_bound(simTime());
+    for (auto it = pendingTransmitterBitErrors.begin(); it != next; ++it) {
+        const int port = it->second;
+        if (isActiveWinner(port) && portErrorSignalling[port]) {
+            detectors.push_back(port);
+            activeFlag |= portErrorState[port] == CAN_ERROR_ACTIVE;
+        }
+    }
+    pendingTransmitterBitErrors.erase(pendingTransmitterBitErrors.begin(), next);
+
+    if (activeFlag || detectors.size() == activeWinnerPorts.size()) {
+        abortTimedTransmission(activeFrame->getNominalBitrate(), activeFlag, detectors);
+        return;
+    }
+    for (int port : detectors)
+        retireTransmitter(port, CAN_ERR_BIT);
+    scheduleNextTransmitterBitError();
+}
+
+void CanBus::retireTransmitter(int port, CanErrorType errorType)
+{
+    sendErrorControlToPort(port, errorType == CAN_ERR_ACK ? CAN_SIG_ACK_ERROR : CAN_SIG_ERROR_FRAME,
+        errorType, true, false);
+    activeWinnerPorts.erase(std::find(activeWinnerPorts.begin(), activeWinnerPorts.end(), port));
+    erroredRxPorts.insert(port);
+    failedTransmitterPorts.insert(port);
+}
+
+void CanBus::abortTimedTransmission(bps rate, bool activeFlag, const std::vector<int>& detectors,
+    const std::vector<int>& ackErrors)
+{
+    cancelEvent(ackSampleTimer);
+    cancelEvent(ackSlotTimer);
+    cancelEvent(frameEndTimer);
+    cancelEvent(receiveValidTimer);
+    cancelEvent(errorAbortTimer);
+    cancelEvent(transmitterBitErrorTimer);
+    cancelEvent(resXlErrorTimer);
+    cancelPendingArbLostTimers();
+    cancelReceiverTrailerEvents();
+    startErrorOrOverload(false, activeFlag, rate, CAN_ERR_BIT, detectors, false, false, ackErrors);
+    delete activeFrame;
+    activeFrame = nullptr;
+    activeWinnerPorts.clear();
+    erroredRxPorts.clear();
 }
 
 void CanBus::handleAckSlot()
@@ -1305,6 +1355,7 @@ void CanBus::finishUnacknowledgedFrame(simtime_t bitTime)
     cancelEvent(ackSampleTimer);
     cancelEvent(frameEndTimer);
     cancelEvent(resXlErrorTimer);
+    cancelEvent(transmitterBitErrorTimer);
     bool activeFlag = false;
     for (int port : activeWinnerPorts)
         activeFlag |= (timed ? portErrorSignalling[port] : signalling) && portErrorState[port] == CAN_ERROR_ACTIVE;
@@ -1541,6 +1592,7 @@ void CanBus::finishDataFrame()
     ASSERT(activeFrame != nullptr);
     lastFinishedFrameId = activeFrame->getId();
     cancelEvent(resXlErrorTimer);
+    cancelEvent(transmitterBitErrorTimer);
     if (activeFrame->getDominantFinalEofBit() && portErrorSignalling[activeWinnerPorts.front()]) {
         // The receivers have validated the frame at the preceding bit and
         // treat the dominant EOF bit as overload. The transmitter retries.
@@ -1651,6 +1703,7 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
         cancelEvent(frameEndTimer);
         cancelEvent(receiveValidTimer);
         cancelEvent(errorAbortTimer);
+        cancelEvent(transmitterBitErrorTimer);
         cancelEvent(resXlErrorTimer);
         cancelPendingArbLostTimers();
         cancelReceiverTrailerEvents();

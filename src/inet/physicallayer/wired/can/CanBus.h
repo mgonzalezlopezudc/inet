@@ -100,6 +100,7 @@ class INET_API CanBus : public SimpleModule
 
     std::vector<int> activeWinnerPorts;
     std::set<int> failedTransmitterPorts;
+    std::multimap<simtime_t, int> pendingTransmitterBitErrors;
     std::set<int> erroredRxPorts;
     std::vector<AckPulse> ackPulses;
     std::map<cMessage *, ReceiverTrailerEvent> receiverTrailerEvents;
@@ -122,6 +123,7 @@ class INET_API CanBus : public SimpleModule
     cMessage *frameEndTimer = nullptr;
     cMessage *receiveValidTimer = nullptr;
     cMessage *errorAbortTimer = nullptr;
+    cMessage *transmitterBitErrorTimer = nullptr;
     cMessage *resXlErrorTimer = nullptr;
     cMessage *errorEndTimer = nullptr;
     cMessage *ifsTimer = nullptr;
@@ -154,6 +156,11 @@ class INET_API CanBus : public SimpleModule
     void handleAckSample();
     void scheduleNextAckSample();
     bool handleTimedAckDecisions(bps rate, simtime_t bitTime);
+    void scheduleNextTransmitterBitError();
+    void handleTransmitterBitError();
+    void retireTransmitter(int port, can::CanErrorType errorType);
+    void abortTimedTransmission(bps rate, bool activeFlag, const std::vector<int>& detectors,
+        const std::vector<int>& ackErrors = {});
     bool isAckDominantAt(simtime_t time, int observer) const;
     void handleAckSlot();
     void finishUnacknowledgedFrame(simtime_t bitTime);
