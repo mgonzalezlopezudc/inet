@@ -1,0 +1,27 @@
+Run 1 · delayed DATA after CTS
+parent · stock
+PROTOCOLTEST wifi_basic_opening_rts_threshold: PASS
+parent · injected
+CONTROL: DATA 766 B at grant 1.020908005 changes IFS from 0.00001 to 0.000011
+PROTOCOLTEST wifi_basic_opening_rts_threshold: PASS
+repaired · stock
+PROTOCOLTEST wifi_basic_opening_rts_threshold: PASS
+repaired · injected
+CONTROL: DATA 766 B at grant 1.020908005 changes IFS from 0.00001 to 0.000011
+Opening DATA PPDU starts at 1.020997007, CTS ended at 1.020986007, SIFS is 0.00001
+PROTOCOLTEST wifi_basic_opening_rts_threshold: FAIL
+  reason: assertion failed for step 8 [on sta1.wlan[0].radio signal=transmissionStateChanged value=2 within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
+
+Run 5 · over-budget direct A-MSDU
+parent · stock
+PROTOCOLTEST wifi_basic_opening_aggregate_rts_threshold_boundary: PASS
+parent · injected
+CONTROL: direct aggregate 2132 B sent at 24 Mb/s with PPDU duration 0.000738
+PROTOCOLTEST wifi_basic_opening_aggregate_rts_threshold_boundary: PASS
+repaired · stock
+PROTOCOLTEST wifi_basic_opening_aggregate_rts_threshold_boundary: PASS
+repaired · injected
+CONTROL: direct aggregate 2132 B sent at 24 Mb/s with PPDU duration 0.000738
+Direct opening DATA PPDU ends at 1.02113494369 (TXOP deadline 1.02094694369)
+PROTOCOLTEST wifi_basic_opening_aggregate_rts_threshold_boundary: FAIL
+  reason: assertion failed for step 5 [on sta1.wlan[0].radio signal=transmissionStateChanged value=2 within=0.001 -> asserts a predicate on the event, a predicate on the event]: the predicate does not hold
