@@ -1,6 +1,7 @@
 %description:
 Check private acoustic MAC frame airtime and arrival tags through GenericRadio.
-An equal-power overlapping RTS provides the negative reception control.
+Equal-power overlaps separately corrupt an RTS and a DATA frame. The
+corrupted DATA outcome has arrival timing but no validated frame identity.
 
 %file: probe.cc
 #include "inet/common/Simsignals.h"
@@ -55,12 +56,15 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         if (message == stimulus) {
             if (simTime() == SimTime(1)) {
                 transmit(false, "sourceOut");
-                if (par("interference").boolValue())
+                if (par("overlapFrame").intValue() == 1)
                     transmit(false, "interfererOut");
                 scheduleAt(SimTime(3), stimulus);
             }
-            else
+            else {
                 transmit(true, "sourceOut");
+                if (par("overlapFrame").intValue() == 2)
+                    transmit(true, "interfererOut");
+            }
         }
         else {
             std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
@@ -72,6 +76,9 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
             ASSERT(packet->getTag<PacketProtocolTag>()->getProtocol() == &acousticFamaProtocol);
             if (packet->hasBitError()) {
                 ASSERT(readAcousticFamaFrame(*packet) == nullptr);
+                ASSERT(par("overlapFrame").intValue() == (data ? 2 : 1));
+                if (data)
+                    EV << "Corrupted acoustic FAMA DATA carries no validated identity\n";
                 badFrames++;
             }
             else {
@@ -98,7 +105,7 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
     void finish() override
     {
         ASSERT(transmissions == 2);
-        const bool overlap = par("interference").boolValue();
+        const bool overlap = par("overlapFrame").intValue() != 0;
         ASSERT(goodFrames == (overlap ? 1 : 2));
         ASSERT(badFrames == (overlap ? 1 : 0));
         EV << "Acoustic FAMA radio framing verified\n";
@@ -125,7 +132,7 @@ import inet.physicallayer.wireless.generic.GenericRadio;
 simple AcousticFamaPhyFramingProbe
 {
     parameters:
-        bool interference;
+        int overlapFrame;
         @class(::AcousticFamaPhyFramingProbe);
     gates:
         output sourceOut;
@@ -186,11 +193,13 @@ sim-time-limit = 5s
 *.receiver.receiver.snirThreshold = 3dB
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
-*.probe.interference = ${overlap=false,true}
+*.probe.overlapFrame = ${overlap=0,1,2}
 seed-set = 0
 
-%extraargs: -r 0..1
+%extraargs: -r 0..2
 %contains: stdout
-Run statistics: total 2, successful 2
+Run statistics: total 3, successful 3
 %contains-regex: stdout
 Acoustic FAMA radio framing (verified|feature disabled)
+%contains-regex: stdout
+(Corrupted acoustic FAMA DATA carries no validated identity|Acoustic FAMA radio framing feature disabled)

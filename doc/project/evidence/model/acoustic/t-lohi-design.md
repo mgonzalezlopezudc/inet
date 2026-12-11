@@ -7,3 +7,32 @@ The synchronized variant is the candidate for a first simulation because the com
 The U4 generic receive path supplies a listening decision and packet reception outcomes. A received-energy threshold cannot distinguish a coincident pair of equal-power tones from one tone with the same aggregate power. The half-duplex radio's packet receive path also does not produce observations while transmitting. The existing FAMA tests qualify local busy episodes and decoded frames only. [Generic listening decision](../../../../../src/inet/physicallayer/wireless/generic/GenericReceiver.cc#L50) · [FAMA evidence](slotted-fama-design.md).
 
 C4 and C5 remain gated on a detector that can independently observe the intended tones, with a stated receive band, resolution, behavior during own transmission and electrical power. The first detector probe must drive two and three synthetic arrivals, compare separated and unresolved coincident arrivals, and preserve the distinct unresolved outcome. The medium's list of transmitter identities is simulation truth and would bypass the receiver observation. The numerical count and MAC experience depend on the qualified detector.
+
+## Receiver observability and corrupt DATA controls
+
+The synchronized round needs a contender count. For a numerical
+qualification, put the receiver 150 m from colocated synthetic sources,
+with 100 ms maximum propagation and a 5 ms detection interval. These
+inputs give a 105 ms synchronized round. A
+separate detector-only trace can use arrivals at 100, 110 and 120 ms
+to exercise resolved two- and three-tone cases. Those deliberately
+offset arrivals test the detector, outside that synchronized round
+configuration. Two simultaneous 1 µW rectangular tones and one 2 µW
+tone produce the same additive received-power trace when their gains,
+band and timing agree. Both produce the same threshold result for any
+threshold. Even exposing the time-varying sum would leave their
+multiplicity unresolved. The current generic listening result reports
+only one threshold decision for its queried interval. A concrete
+T-Lohi detector still needs a qualified sensing model before implementing
+the counting MAC. [Synchronized round and detector assumptions](https://ant.isi.edu/~johnh/PAPERS/Syed08a.pdf#page=4)
+
+The independent FAMA NACK gate now has a real-radio DATA control.
+Equal-power overlapping transmissions yield a packet marked with a
+bit error. It carries the protocol tag and the expected 3.2–4.0 s
+reception times, but the FAMA frame reader rejects it. A protocol tag
+and arrival interval do not validate the sender, recipient or exchange
+identifier. One defensible follow-on would need a separately validated
+header or a grant-only failure indication with explicitly different
+semantics. The existing timeout and retry path handles the tested
+failure. The clean, RTS-overlap and DATA-overlap cases passed in debug.
+[Frame probe](../../../../../tests/module/AcousticFamaPhyFraming_1.test)
