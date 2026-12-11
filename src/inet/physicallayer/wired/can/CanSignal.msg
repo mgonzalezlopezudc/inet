@@ -77,4 +77,5 @@ packet CanSignal
     bool sampleAlignedBrs = false;
     double nominalSamplePoint = 0.75;
     double fdDataSamplePoint = 0.75;
+    simtime_t txBitErrorOffset = -1; // local data-phase bit error flag start, measured from SOF
 }

@@ -104,7 +104,14 @@ void CanPhy::initialize()
     oscillatorTolerance = par("oscillatorTolerance");
     sampleAlignedBrs = par("sampleAlignedBrs");
     fdDataSamplePoint = par("fdDataSamplePoint");
-    if (sampleAlignedBrs && (timeQuanta <= 0 || phaseSeg2 <= 0 || phaseSeg2 >= timeQuanta ||
+    transceiverLoopDelay = par("transceiverLoopDelay");
+    enableTransmitterDelayCompensation = par("enableTransmitterDelayCompensation");
+    fdSspOffset = par("fdSspOffset");
+    xlSspOffset = par("xlSspOffset");
+    if (transceiverLoopDelay < SIMTIME_ZERO || fdSspOffset < -1 || xlSspOffset < -1)
+        throw cRuntimeError("Invalid CAN transceiver loop delay or secondary sample offset");
+    if ((sampleAlignedBrs || enableTransmitterDelayCompensation || transceiverLoopDelay > SIMTIME_ZERO) &&
+        (timeQuanta <= 0 || phaseSeg2 <= 0 || phaseSeg2 >= timeQuanta ||
         fdDataSamplePoint <= 0 || fdDataSamplePoint >= 1))
         throw cRuntimeError("CAN nominal and FD data sample points must be inside the bit time");
 
@@ -131,6 +138,68 @@ void CanPhy::initialize()
         cfg->setOscillatorTolerance(oscillatorTolerance);
         send(cfg, "phys$o");
     }
+}
+
+simtime_t CanPhy::getTxBitErrorOffset(const CanFrameBitstream& wire, bool xl) const
+{
+    const bps dataRate = xl ? xlDataBitrate : fdDataBitrate;
+    const double nominalSamplePoint = 1.0 - static_cast<double>(phaseSeg2) / timeQuanta;
+    const double dataSamplePoint = xl ? nominalSamplePoint : fdDataSamplePoint;
+    const auto normalOffset = SimTime(dataSamplePoint / dataRate.get());
+    const int end = static_cast<int>(wire.bits.size());
+    std::vector<simtime_t> bitStarts;
+    bitStarts.reserve(end + 1);
+    for (int i = 0; i <= end; ++i)
+        bitStarts.push_back(CanBitTiming::computeBitOffsetTime(wire, i, nominalBitrate, dataRate,
+            sampleAlignedBrs, nominalSamplePoint, fdDataSamplePoint));
+
+    simtime_t sampleOffset = normalOffset;
+    if (enableTransmitterDelayCompensation) {
+        // The local loop is a pure delay. The dominant res or resXL edge
+        // reaches the input at the first minimum time quantum at or after the delay.
+        const auto quantum = SimTime(1.0 / (dataRate.get() * timeQuanta)); // data prescaler m = 1
+        if (quantum <= SIMTIME_ZERO)
+            throw cRuntimeError("Simulation time resolution is too coarse for CAN transmitter delay compensation");
+        const auto delay = transceiverLoopDelay.raw();
+        const auto tq = quantum.raw();
+        const auto measuredQuanta = delay / tq + (delay % tq > 0);
+        const int offsetQuanta = xl ? xlSspOffset : fdSspOffset;
+        const auto configuredOffset = offsetQuanta < 0 ? normalOffset : quantum * offsetQuanta;
+        sampleOffset = quantum * measuredQuanta + configuredOffset;
+    }
+
+    // The CRC delimiter sample still belongs to the FD data phase.
+    const auto dataEnd = bitStarts.back() + (xl ? SIMTIME_ZERO : normalOffset);
+    for (int i = wire.dataPhaseStart; i < end; ++i) {
+        const auto sample = bitStarts[i] + sampleOffset;
+        if (sample > dataEnd || (xl && sample == dataEnd))
+            break;
+        const auto inputTime = sample - transceiverLoopDelay;
+        const auto after = std::upper_bound(bitStarts.begin(), bitStarts.end(), inputTime);
+        const auto received = after == bitStarts.begin() || after == bitStarts.end() ? 1 :
+            wire.bits[after - bitStarts.begin() - 1];
+        if (received == wire.bits[i])
+            continue;
+
+        int detectionBit = i;
+        if (enableTransmitterDelayCompensation) {
+            // A mismatch at the SSP is detected at the next normal sample.
+            while (detectionBit <= end && bitStarts[detectionBit] + normalOffset <= sample)
+                ++detectionBit;
+        }
+        if (xl) {
+            if (detectionBit < end)
+                return bitStarts[detectionBit + 1]; // switch rates at the end of the detection bit
+            return bitStarts.back() + SimTime(1.0 / nominalBitrate.get()); // detected at DAH
+        }
+        if (detectionBit <= end) {
+            const auto nominalPhaseSeg2 = SimTime((1.0 - nominalSamplePoint) / nominalBitrate.get());
+            return bitStarts[detectionBit] + normalOffset + nominalPhaseSeg2;
+        }
+        return CanBitTiming::computeBitOffsetTime(wire, end + 2, nominalBitrate, dataRate,
+            sampleAlignedBrs, nominalSamplePoint, fdDataSamplePoint);
+    }
+    return SimTime(-1);
 }
 
 void CanPhy::sendOverloadSignal()
@@ -243,6 +312,7 @@ void CanPhy::handleMessage(cMessage *msg)
             sig->setFdDataBitrate(fdDataBitrate);
             sig->setXlDataBitrate(xlDataBitrate);
             if (sig->getSignalType() == CAN_SIG_PORT_CONFIG) {
+                errorSignalling = sig->getErrorSignalling();
                 if (!rxErrorFrameIndices.empty() || (localFaultOnly && faultModel != FaultModel::NONE))
                     sig->setHasRxFaultSchedule(true);
                 sig->setBitTimingCheckEnabled(enableBitTimingCheck);
@@ -272,6 +342,12 @@ void CanPhy::handleMessage(cMessage *msg)
                     sig->setSampleAlignedBrs(true);
                     sig->setNominalSamplePoint(1.0 - static_cast<double>(phaseSeg2) / timeQuanta);
                     sig->setFdDataSamplePoint(fdDataSamplePoint);
+                }
+                if (errorSignalling && (wire.fdRateSwitch || hdr->getXlf()) &&
+                    (enableTransmitterDelayCompensation || transceiverLoopDelay > SIMTIME_ZERO)) {
+                    if (stuffingMode != CanStuffingMode::EXACT || (wire.fdRateSwitch && !sampleAlignedBrs))
+                        throw cRuntimeError("CAN transmitter data-phase monitoring requires exact frame timing and sample-aligned BRS");
+                    sig->setTxBitErrorOffset(getTxBitErrorOffset(wire, hdr->getXlf()));
                 }
                 int dynStuff = timing.stuffBitsNominal + (hdr->getXlf() ? 0 : timing.stuffBitsData);
                 emit(canDynamicStuffBitsSignal, static_cast<long>(dynStuff));

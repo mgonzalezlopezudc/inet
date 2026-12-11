@@ -57,6 +57,11 @@ class INET_API CanPhy : public SimpleModule
     double oscillatorTolerance = 0.0;
     bool sampleAlignedBrs = false;
     double fdDataSamplePoint = 0.75;
+    simtime_t transceiverLoopDelay = SIMTIME_ZERO;
+    bool enableTransmitterDelayCompensation = false;
+    int fdSspOffset = -1;
+    int xlSspOffset = -1;
+    bool errorSignalling = true;
     bool injectFinalEofBit = false;
     cMessage *overloadBurstTimer = nullptr;
 
@@ -73,6 +78,7 @@ class INET_API CanPhy : public SimpleModule
     int sampleBurstFirstError(int totalBits);
     static FaultModel parseFaultModel(const char *str);
     static can::CanErrorType parseErrorType(const char *str);
+    simtime_t getTxBitErrorOffset(const can::CanFrameBitstream& wire, bool xl) const;
     void sendOverloadSignal();
 };
 

@@ -1,0 +1,121 @@
+%description:
+
+ISO 11898-1:2024 Clauses 7.3.4 and 6.6.21.3.1. A transmitter
+compares its data bits against its local delayed input. An FD or XL
+loop delay can defeat the normal sample point while the secondary
+sample point still reads the intended bit. An XL offset beyond the
+intended bit triggers an error. FD with BRS clear and XL with error
+signalling disabled bypass the data-phase compensation path. The
+latter still accepts a timed receiver ACK despite a local bit fault.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto completion = [](const char *mac) { return on(mac).signal("canPayloadBytesSent").filterValue(8); };
+    auto error = [](const char *mac) { return on(mac).signal("canTecChanged").filterValue(8); };
+    auto at = [](simtime_t time) {
+        return [time](const MatchContext& c) { return c.event.time == time; };
+    };
+    return ProtocolTest("iso11898_transmitter_delay_compensation")
+        .meanwhile(never(reception("fdUncompensated.receiver.can[0].mac").within(0.014)))
+        .meanwhile(never(reception("xlUncompensated.receiver.can[0].mac").within(0.014)))
+        .meanwhile(never(reception("xlBadOffset.receiver.can[0].mac").within(0.014)))
+        .meanwhile(never(error("fdCompensated.sender.can[0].mac").within(0.014)))
+        .meanwhile(never(error("xlCompensated.sender.can[0].mac").within(0.014)))
+        .meanwhile(never(error("fdNoBrs.sender.can[0].mac").within(0.014)))
+        .once(error("fdUncompensated.sender.can[0].mac").filterEvent(at(SimTime(1034500, SIMTIME_NS))).within(0.002))
+        .once(reception("fdCompensated.receiver.can[0].mac").within(0.003))
+        .once(completion("fdCompensated.sender.can[0].mac").within(0.001))
+        .once(error("xlUncompensated.sender.can[0].mac").filterEvent(at(SimTime(5036300, SIMTIME_NS))).within(0.003))
+        .once(reception("xlCompensated.receiver.can[0].mac").within(0.003))
+        .once(completion("xlCompensated.sender.can[0].mac").within(0.001))
+        .once(error("xlBadOffset.sender.can[0].mac").filterEvent(at(SimTime(9036500, SIMTIME_NS))).within(0.003))
+        .once(reception("fdNoBrs.receiver.can[0].mac").within(0.003))
+        .once(completion("fdNoBrs.sender.can[0].mac").within(0.001))
+        .once(reception("xlNoErrorSignalling.receiver.can[0].mac").within(0.003))
+        .once(completion("xlNoErrorSignalling.sender.can[0].mac").within(0.001));
+}
+
+%activity:
+EV << "iso11898_transmitter_delay_compensation compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanTransmitterDelayTestLink
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanTransmitterDelayCompensationNet
+{
+    submodules:
+        fdUncompensated: CanTransmitterDelayTestLink;
+        fdCompensated: CanTransmitterDelayTestLink;
+        xlUncompensated: CanTransmitterDelayTestLink;
+        xlCompensated: CanTransmitterDelayTestLink;
+        xlBadOffset: CanTransmitterDelayTestLink;
+        fdNoBrs: CanTransmitterDelayTestLink;
+        xlNoErrorSignalling: CanTransmitterDelayTestLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanTransmitterDelayCompensationNet
+seed-set = 0
+sim-time-limit = 15ms
+simtime-resolution = ps
+
+*.fd*.sender.can[0].phy.transceiverLoopDelay = 625ns
+*.xl*.sender.can[0].phy.transceiverLoopDelay = 187.5ns
+*.fdUncompensated.sender.can[0].phy.enableTransmitterDelayCompensation = false
+*.xlUncompensated.sender.can[0].phy.enableTransmitterDelayCompensation = false
+*.*.sender.can[0].phy.enableTransmitterDelayCompensation = true
+*.xlBadOffset.sender.can[0].phy.xlSspOffset = 20
+*.xlNoErrorSignalling.sender.can[0].phy.xlSspOffset = 20
+*.xlNoErrorSignalling.sender.can[0].phy.faultScope = "local"
+*.xlNoErrorSignalling.sender.can[0].phy.errorFrameSchedule = "1"
+*.xlNoErrorSignalling.**.mac.errorSignalling = false
+*.xlNoErrorSignalling.bus.enableAckTiming = true
+*.fdCompensated.sender.can[0].phy.fdSspOffset = 12
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.fd*.sender.app[0].frameFormat = "fbff"
+*.xl*.sender.app[0].frameFormat = "xl"
+*.fdNoBrs.sender.app[0].brs = false
+*.fd*.sender.app[0].brs = true
+*.*.sender.app[0].canId = 0x555
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0x55
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.fdUncompensated.sender.app[0].startTime = 1ms
+*.fdCompensated.sender.app[0].startTime = 3ms
+*.xlUncompensated.sender.app[0].startTime = 5ms
+*.xlCompensated.sender.app[0].startTime = 7ms
+*.xlBadOffset.sender.app[0].startTime = 9ms
+*.fdNoBrs.sender.app[0].startTime = 11ms
+*.xlNoErrorSignalling.sender.app[0].startTime = 13ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_transmitter_delay_compensation: PASS

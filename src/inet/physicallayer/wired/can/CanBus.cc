@@ -802,6 +802,18 @@ void CanBus::resolveArbitration()
     if (txTime < SIMTIME_ZERO)
         txTime = SIMTIME_ZERO;
 
+    const int txPort = activeWinnerPorts.front();
+    const bool signalling = portErrorSignalling[txPort];
+    std::optional<simtime_t> txBitErrorDelay;
+    if (activeWinnerPorts.size() == 1 && signalling && activeFrame->getTxBitErrorOffset() >= SIMTIME_ZERO)
+        txBitErrorDelay = std::max(SIMTIME_ZERO, activeFrame->getTxBitErrorOffset() - arbitrationWindow);
+    auto scheduleTxBitError = [&]() {
+        pendingErrorType = CAN_ERR_BIT;
+        pendingErrorDetectorPorts = {txPort};
+        pendingErrorActiveFlag = portErrorState[txPort] == CAN_ERROR_ACTIVE;
+        scheduleAfter(*txBitErrorDelay, errorAbortTimer);
+    };
+
     CanFrameValidation wireValidation;
     std::vector<uint8_t> bits;
     if (activeFrame->getWireBitsArraySize() != 0) {
@@ -848,15 +860,16 @@ void CanBus::resolveArbitration()
 
     // Apply optional receiver sampling and analytical timing checks.
     if (enablePropagationDelay || anyBitTimingCheckEnabled || timeAck) {
-        int txPort = activeWinnerPorts[0];
         const auto& txCfg = portTiming[txPort];
         auto pkt = check_and_cast<Packet *>(activeFrame->getEncapsulatedPacket());
         const auto& hdr = pkt->peekAtFront<CanFrameHeader>();
         bps txNom = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nomRate;
         bps txData = getDataPhaseBitrate(activeFrame, *hdr);
         bool hasDataSwitch = (fmt == CAN_XL) || ((fmt == CAN_FBFF || fmt == CAN_FEFF) && hdr->getBrs());
+        const bool injectedErrorAffectsSampling = activeFrame->getBitErrorInjected() &&
+            (signalling || !activeFrame->getLocalFaultOnly());
         const bool sampleFrame = (enableNominalSampling || timeAck) && !hasCollisionMismatch &&
-            !bits.empty() && wireValidation.errorType == CAN_ERR_NONE && !activeFrame->getBitErrorInjected();
+            !bits.empty() && wireValidation.errorType == CAN_ERR_NONE && !injectedErrorAffectsSampling;
 
         CanFrameBitstream samplingBitstream;
         std::vector<int> timingFailPorts;
@@ -984,7 +997,8 @@ void CanBus::resolveArbitration()
 
         if (!timingFailPorts.empty()) {
             simtime_t adjDelay = std::max(SIMTIME_ZERO, timingErrDelay - arbitrationWindow);
-            if (!hasCollisionMismatch || adjDelay < collisionDelay) {
+            if ((!hasCollisionMismatch || adjDelay < collisionDelay) &&
+                (!txBitErrorDelay || adjDelay <= *txBitErrorDelay)) {
                 pendingErrorType = timingErrType;
                 pendingErrorDetectorPorts = timingFailPorts;
                 pendingErrorActiveFlag = true;
@@ -994,7 +1008,6 @@ void CanBus::resolveArbitration()
         }
     }
 
-    const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
     const bool detectedWireError = wireValidation.errorType != CAN_ERR_NONE && !wireValidation.recessiveResXl;
     const bool injectedError = activeFrame->getBitErrorInjected();
     if (!signalling && (hasCollisionMismatch || detectedWireError ||
@@ -1053,8 +1066,13 @@ void CanBus::resolveArbitration()
         else {
             abortDelay = txTime / 2;
         }
-        scheduleAfter(abortDelay, errorAbortTimer);
+        if (txBitErrorDelay && *txBitErrorDelay < abortDelay)
+            scheduleTxBitError();
+        else
+            scheduleAfter(abortDelay, errorAbortTimer);
     }
+    else if (txBitErrorDelay)
+        scheduleTxBitError();
     else {
         // End of ACK slot. The next bit is the ACK delimiter.
         simtime_t ackDelay = txTime - 8 * nomBitTime;

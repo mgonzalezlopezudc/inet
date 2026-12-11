@@ -44,6 +44,10 @@ simple CanPhy extends SimpleModule like ICanPhy
         double oscillatorTolerance = default(0);     // fractional oscillator frequency tolerance (e.g., 0.005 = 0.5%)
         bool sampleAlignedBrs = default(true);       // CAN FD BRS and CRC delimiter switch at their sample points
         double fdDataSamplePoint = default(0.75);   // FD data-phase sample point as a fraction of bit time
+        double transceiverLoopDelay @unit(s) = default(0s); // delay from local transmit output to local receive input
+        bool enableTransmitterDelayCompensation = default(false);
+        int fdSspOffset = default(-1);              // secondary sample offset in minimum data time quanta, -1 uses the normal data sample offset
+        int xlSspOffset = default(-1);              // secondary sample offset in minimum data time quanta, -1 uses the normal data sample offset
         @signal[canDynamicStuffBits](type=long);
         @signal[canFixedStuffBits](type=long);
         @signal[canInjectedErrorType](type=long);
