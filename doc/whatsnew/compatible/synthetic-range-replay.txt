@@ -1,0 +1,3 @@
+Replay synthetic laboratory ranges in OMNeT++
+
+SyntheticRangeReplay provides typed groups of precomputed range observations at their recorded nanosecond ticks. Each group distinguishes unavailable references from absent records.

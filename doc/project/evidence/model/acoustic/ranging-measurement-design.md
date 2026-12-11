@@ -20,9 +20,38 @@ The [offline estimator](../../../../../examples/syntheticacousticranging/estimat
 
 ## Verification
 
-`python3 -B -m unittest discover -s examples/syntheticacousticranging -v` passed thirteen tests. The reader tests exercise exact and seeded biased traces, missing and unavailable observations, equivalent same-tick order, repeat traversal without random draws, malformed input, UTF-8 and resource limits. Estimator checks include the exact position, inconsistent residual lower bound, invalid and degenerate inputs, exception and nonfinite solver controls, immediate invalidation by an unavailable sample and age boundaries. With the oldest sample at tick 0 and three others at tick 5, an age limit of 10 ns gives a valid result through tick 10 and an insufficient result at tick 11. At tick 16 the result has no observation time. Supplying a replacement at tick 11 publishes one valid result. The proposed OMNeT++ test targets are pending a simulation consumer.
+`python3 -B -m unittest discover -s examples/syntheticacousticranging -v` passed thirteen original tests. The reader tests exercise exact and seeded biased traces, missing and unavailable observations, equivalent same-tick order, repeat traversal without random draws, malformed input, UTF-8 and resource limits. Estimator checks include the exact position, inconsistent residual lower bound, invalid and degenerate inputs, exception and nonfinite solver controls, immediate invalidation by an unavailable sample and age boundaries. With the oldest sample at tick 0 and three others at tick 5, an age limit of 10 ns gives a valid result through tick 10 and an insufficient result at tick 11. At tick 16 the result has no observation time. Supplying a replacement at tick 11 publishes one valid result.
 
 The [documented offline workflow](../../../../../examples/syntheticacousticranging/README.md) generates two CSV traces, then reads and estimates them together. For the seed 7 comparison the valid position errors were 0.012743 and 0.009417 m at ticks 0 and 5, with RMS fit residuals 0.018085 and 0.019166 m. Both quantities were zero at those ticks for the exact trace. At tick 16 both estimates were insufficient with no numeric residual or error. The CLI test checks all three outcomes and leaves truth out of the estimator API.
+
+## Native trace replay
+
+C1 uses the existing CSV validator as the offline input reader. The
+exporter groups typed records by timestamp in an XML file that OMNeT++
+can load with `xmldoc()`. The native source checks the configured frame,
+reference set, exact nanosecond tick order, finite range values, validity
+flags and duplicate keys before it schedules its first event. This uses
+the existing XML reader and avoids a second CSV parser or interpreter
+dependency in the model. The signal exposes an entire immutable observation
+group, including explicit unavailable rows. The listener can copy the
+group if it needs to keep the result beyond the callback. The native
+replay does no evaluation or timestamp conversion at reception.
+
+The [module test](../../../../../tests/module/SyntheticAcousticRange_1.test)
+checked two groups at 0 and 5 ns, exact ranges, the generated seed-7 input,
+reference ordering and absent versus unavailable observations. A duplicate
+reference in the second group was refused during initialization. The
+sixteen Python tests passed together. The
+`SyntheticRangeLab` example reported two groups in both exact and biased
+debug runs and in the exact release run. A 1 ps simulation was refused
+during initialization. An isolated debug build with
+`SyntheticAcousticRanging` as its only enabled feature also ran the exact
+example. Logs and results are under `/tmp/inet-range-replay.6dz963/`.
+
+The simulation source is supplied by the independent
+`SyntheticAcousticRanging` feature. The position solution and expiry
+analysis remain the qualified offline C2 path. It uses no application
+packet exchange, radio, mobility state or simulator ground truth.
 
 ## Packet timestamp investigation
 

@@ -78,6 +78,12 @@ Apply the [programme execution and integration contract](maritime-u7-u16.md#exec
 
 **Review artifact and scope:** Module/numerical check; no new wire protocol.
 
+**Executed:** The `SyntheticAcousticRanging` feature supplies a native replay
+source for the validated static laboratory trace. It emits one typed group
+per nanosecond tick. CSV validation and XML export run offline. The
+[replay evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#native-trace-replay)
+records the tested input and feature boundaries.
+
 ### U14-C2 — `sensing: estimate static sensor position from synthetic measurements`
 
 **Depends on:** C1. **Change / ownership:** Add local estimator or offline analysis module with known fixed reference geometry, residual and validity; no dependency on simulator truth in estimator.

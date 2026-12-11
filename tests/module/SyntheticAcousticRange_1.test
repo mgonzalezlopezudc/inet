@@ -1,0 +1,133 @@
+%description:
+Exercise the native synthetic range source with exact and seeded offline
+inputs. Check group timestamps, canonical order, and explicit unavailable
+and absent observations. Refuse a malformed later group during setup.
+
+%includes:
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+
+%global:
+using namespace inet;
+
+class RangeReplayListener : public cListener
+{
+  public:
+    std::vector<SyntheticRangeObservationGroup> groups;
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+        ASSERT(group->getFrameId() == "static-lab");
+        ASSERT(group->getObservationTime() == simTime());
+        groups.push_back(*group);
+    }
+};
+
+%file: fixture.ned
+import inet.applications.ranging.SyntheticRangeReplay;
+
+network RangeReplayFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        replay: SyntheticRangeReplay {
+            frameId = "static-lab";
+            referenceIds = ["origin", "east", "south", "up"];
+        }
+        test: Test;
+}
+
+%file: exact.xml
+<rangeTrace frameId="static-lab">
+  <group timeNs="0">
+    <observation referenceId="up" valueM="3.3166247903554" valid="1"/>
+    <observation referenceId="south" valueM="3.3166247903554" valid="1"/>
+    <observation referenceId="origin" valueM="1.7320508075688772" valid="1"/>
+    <observation referenceId="east" valueM="3.3166247903554" valid="1"/>
+  </group>
+  <group timeNs="5">
+    <observation referenceId="origin" valueM="0.0" valid="0"/>
+  </group>
+</rangeTrace>
+
+%file: biased.xml
+<rangeTrace frameId="static-lab">
+  <group timeNs="0">
+    <observation referenceId="east" valueM="3.32964177383389" valid="1"/>
+    <observation referenceId="origin" valueM="1.7485274628655405" valid="1"/>
+    <observation referenceId="south" valueM="3.3396434798161967" valid="1"/>
+    <observation referenceId="up" valueM="3.3280735160887507" valid="1"/>
+  </group>
+  <group timeNs="5">
+    <observation referenceId="east" valueM="3.3339385686936516" valid="1"/>
+    <observation referenceId="origin" valueM="1.752768447655011" valid="1"/>
+    <observation referenceId="south" valueM="3.327784768850894" valid="1"/>
+    <observation referenceId="up" valueM="3.3367735050191882" valid="1"/>
+  </group>
+</rangeTrace>
+
+%file: invalid.xml
+<rangeTrace frameId="static-lab">
+  <group timeNs="0">
+    <observation referenceId="east" valueM="3.3166247903554" valid="1"/>
+  </group>
+  <group timeNs="5">
+    <observation referenceId="origin" valueM="0" valid="0"/>
+    <observation referenceId="origin" valueM="1.7320508075688772" valid="1"/>
+  </group>
+</rangeTrace>
+
+%inifile: omnetpp.ini
+[General]
+network = RangeReplayFixture
+simtime-resolution = ns
+cmdenv-stop-batch-on-error = false
+*.scenario = ${case=0..2}
+*.replay.trace = xmldoc(${source="exact.xml","biased.xml","invalid.xml" ! case})
+
+%activity:
+auto replay = getParentModule()->getSubmodule("replay");
+// Subscribe before the source's ordinary-priority tick-zero message.
+RangeReplayListener listener;
+replay->subscribe("observationGroup", &listener);
+wait(SimTime::fromRaw(16));
+replay->unsubscribe("observationGroup", &listener);
+ASSERT(listener.groups.size() == 2);
+ASSERT(listener.groups[0].getObservationTime() == SIMTIME_ZERO);
+ASSERT(listener.groups[1].getObservationTime() == SimTime::fromRaw(5));
+const std::vector<std::string> references {"east", "origin", "south", "up"};
+const auto scenario = getParentModule()->par("scenario").intValue();
+const auto& first = listener.groups[0].getObservations();
+const auto& second = listener.groups[1].getObservations();
+ASSERT(first.size() == references.size());
+for (size_t i = 0; i < references.size(); ++i) {
+    ASSERT(first[i].valid && first[i].referenceId == references[i]);
+    if (scenario == 0)
+        ASSERT(std::abs(first[i].valueM - std::sqrt(i == 1 ? 3.0 : 11.0)) < 1e-14);
+}
+if (scenario == 0) {
+    ASSERT(second.size() == 1);
+    ASSERT(second[0].referenceId == "origin" && !second[0].valid && second[0].valueM == 0);
+}
+else {
+    ASSERT(second.size() == references.size());
+    const double expectedFirst[] {3.32964177383389, 1.7485274628655405, 3.3396434798161967, 3.3280735160887507};
+    const double expectedSecond[] {3.3339385686936516, 1.752768447655011, 3.327784768850894, 3.3367735050191882};
+    for (size_t i = 0; i < references.size(); ++i) {
+        ASSERT(first[i].valueM == expectedFirst[i]);
+        ASSERT(second[i].valid && second[i].referenceId == references[i] && second[i].valueM == expectedSecond[i]);
+    }
+}
+EV << "Exact tick and immutable observation groups passed for scenario " << scenario << endl;
+
+%extraargs: -r 0..2
+%exitcode: 1
+%contains: stdout
+Exact tick and immutable observation groups passed for scenario 0
+%contains: stdout
+Exact tick and immutable observation groups passed for scenario 1
+%contains: stdout
+Run statistics: total 3, successful 2, errors 1
+%contains: stderr
+Invalid synthetic range observation

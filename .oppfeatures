@@ -13,6 +13,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "SyntheticAcousticRanging"
+        name = "Synthetic static range replay"
+        description = "Precomputed synthetic range observations for static laboratory fixtures."
+        initiallyEnabled = "true"
+        requires = ""
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.ranging inet.examples.syntheticacousticranging"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "OpticalAcousticComparison"
         name = "Optical and acoustic survey comparison"
         description = "Matched survey workloads on fixed optical and acoustic routes."

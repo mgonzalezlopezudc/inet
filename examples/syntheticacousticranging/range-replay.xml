@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rangeTrace frameId="static-lab">
+  <group timeNs="0">
+    <observation referenceId="east" valueM="3.3166247903554" valid="1" />
+    <observation referenceId="origin" valueM="1.7320508075688772" valid="1" />
+    <observation referenceId="south" valueM="3.3166247903554" valid="1" />
+    <observation referenceId="up" valueM="3.3166247903554" valid="1" />
+  </group>
+  <group timeNs="5">
+    <observation referenceId="east" valueM="3.3166247903554" valid="1" />
+    <observation referenceId="origin" valueM="1.7320508075688772" valid="1" />
+    <observation referenceId="south" valueM="3.3166247903554" valid="1" />
+    <observation referenceId="up" valueM="3.3166247903554" valid="1" />
+  </group>
+</rangeTrace>

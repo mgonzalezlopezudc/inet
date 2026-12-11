@@ -16,3 +16,27 @@ Use the frame ID `static-lab` and reference IDs `origin`, `east`, `south` and `u
 Pass the same validated observations to `estimate_static_position.replay_estimates` to evaluate the four-reference fixture. Supply an inclusive horizon and a positive age limit in nanoseconds. The estimator reports status, the newest usable observation time and, for a valid result, the estimated position. It reports the RMS fit residual when available. Run with an age limit of 10 ns and horizon of 16 ns to see the estimate age out after the last input.
 
 The comparison command uses that age limit and horizon. Its CSV reports one row per evaluation, including the distance error evaluated against the fixture position after estimation. The exact trace gives zero error and residual at 0 and 5 ns. With seed 7 the two biased estimates remain valid and show nonzero error and residual. Both traces become insufficient at 16 ns and leave the residual and error fields blank.
+
+## Replay in OMNeT++
+
+With the `SyntheticAcousticRanging` feature enabled, run
+`inet -u Cmdenv` from this directory. The supplied XML replays the
+exact fixture and records two observation groups. To replay a new trace,
+validate and convert it with the exporter, then select the generated XML.
+
+```sh
+run_dir=$(mktemp -d)
+python3 generate_range_fixture.py "$run_dir/biased.csv" --seed 7
+python3 export_range_replay.py "$run_dir/biased.csv" "$run_dir/biased.xml"
+inet -u Cmdenv --result-dir="$run_dir" \
+    "--*.replay.trace=xmldoc(\"$run_dir/biased.xml\")"
+```
+
+`SyntheticRangeReplay` emits one `observationGroup` signal at each
+recorded nanosecond tick. A listener receives a
+`SyntheticRangeObservationGroup` with the frame, timestamp and all
+present observations ordered by reference ID. An observation with
+`valid=false` explicitly marks an unavailable reference. A missing
+reference has no entry in that group. The module validates every group
+before scheduling replay and exposes neither solver truth nor a radio.
+The position estimator and age analysis are the offline commands above.
