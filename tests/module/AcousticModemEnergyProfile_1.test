@@ -1,0 +1,132 @@
+%description:
+Check a synthetic half-duplex electrical profile independently of modem timing qualification.
+
+%file: observer.cc
+#include <cmath>
+#include "inet/common/InitStages.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/power/contract/IEpEnergyStorage.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::power;
+
+class ModemEnergyProfileObserver : public cSimpleModule, public cListener
+{
+    cModule *modem = nullptr;
+    cModule *radio = nullptr;
+    cMessage *check = nullptr;
+    simtime_t txStart = -1, txEnd = -1, rxStart = -1, rxEnd = -1;
+
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            modem = getParentModule()->getSubmodule("modem");
+            radio = modem->getSubmodule("wlan", 0)->getSubmodule("radio");
+            radio->subscribe(IRadio::transmissionStateChangedSignal, this);
+            radio->subscribe(IRadio::receptionStateChangedSignal, this);
+            check = new cMessage("check profile");
+            scheduleAt(SimTime(10), check);
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t state, cObject *) override
+    {
+        if (signal == IRadio::transmissionStateChangedSignal) {
+            if (state == IRadio::TRANSMISSION_STATE_TRANSMITTING)
+                txStart = simTime();
+            else if (txStart >= SIMTIME_ZERO && txEnd < SIMTIME_ZERO)
+                txEnd = simTime();
+        }
+        else if (signal == IRadio::receptionStateChangedSignal) {
+            if (state == IRadio::RECEPTION_STATE_RECEIVING)
+                rxStart = simTime();
+            else if (rxStart >= SIMTIME_ZERO && rxEnd < SIMTIME_ZERO)
+                rxEnd = simTime();
+        }
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        ASSERT(message == check);
+        ASSERT(txStart == SimTime(1) && txEnd == SimTime(4900, SIMTIME_MS));
+        ASSERT(rxStart == SimTime(6100, SIMTIME_MS) && rxEnd == SimTime(8100, SIMTIME_MS));
+        auto storage = check_and_cast<IEpEnergyStorage *>(modem->getSubmodule("energyStorage"));
+        ASSERT(std::abs(storage->getResidualEnergyCapacity().get() - par("expectedResidual").doubleValue()) < 1e-8);
+        EV << "Synthetic modem state energy verified\n";
+    }
+
+  public:
+    ~ModemEnergyProfileObserver() override { cancelAndDelete(check); unsubscribeAll(); }
+};
+
+Define_Module(ModemEnergyProfileObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple ModemEnergyProfileObserver
+{
+    parameters:
+        double expectedResidual @unit(J);
+        @class(::ModemEnergyProfileObserver);
+}
+
+network ModemEnergyProfileFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        modem: StandardHost;
+        peer: StandardHost;
+        observer: ModemEnergyProfileObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ModemEnergyProfileFixture
+sim-time-limit = 10.1s
+simtime-resolution = ns
+*.*.numWlanInterfaces = 1
+*.*.numApps = 2
+*.*.app[0].typename = "UdpBasicApp"
+*.*.app[0].destPort = 5000
+*.*.app[0].sendInterval = 20s
+*.*.app[1].typename = "UdpSink"
+*.*.app[1].localPort = 5000
+*.modem.app[0].destAddresses = "peer"
+*.modem.app[0].messageLength = 412B
+*.modem.app[0].startTime = 1s
+*.peer.app[0].destAddresses = "modem"
+*.peer.app[0].messageLength = 174B
+*.peer.app[0].startTime = 6s
+*.peer.wlan[0].radio.transmitter.preambleDuration = 0.104s
+*.*.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.modem.mobility.initialX = 0m
+*.peer.mobility.initialX = 150m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].mac.mtu = 512B
+**.wlan[0].radio.sendRawBytes = true
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.radioMedium.backgroundNoise.power = -100dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+*.modem.hasStatus = true
+*.modem.energyStorage.typename = "SimpleEpEnergyStorage"
+*.modem.energyStorage.nominalCapacity = 100J
+*.modem.wlan[0].radio.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+*.modem.wlan[0].radio.energyConsumer.receiverIdlePowerConsumption = ${idle=0.1W,0W}
+*.modem.wlan[0].radio.energyConsumer.receiverBusyPowerConsumption = 0.5W
+*.modem.wlan[0].radio.energyConsumer.receiverReceivingPowerConsumption = 0.5W
+*.modem.wlan[0].radio.energyConsumer.transmitterTransmittingPowerConsumption = 8W
+*.observer.expectedResidual = ${capacity=67.39J,67.8J ! idle}
+
+%contains: stdout
+Synthetic modem state energy verified

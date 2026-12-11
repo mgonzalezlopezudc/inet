@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "modeId": "whoi-micromodem2-fsk-rate0",
+  "serviceBits": 256,
+  "bandwidthHz": 4000,
+  "packetDurationSeconds": "3.9",
+  "ciIncluded": false,
+  "sourceUrl": "https://acomms.whoi.edu/micro-modem/installation-testing-troubleshooting/",
+  "sourceRevisionOrRetrievedDate": "Retrieved 2026-12-11 UTC. Packet Burst Rates, FSK Rate 0 (4 kHz). The timing table does not identify a firmware revision. The separate standard legacy power configuration specifies Micromodem 2 DSP 201005d or newer with firmware 25949 or older, a coprocessor, power amplifier and multi-channel analog board.",
+  "sourceSha256": "105efbffdb30774c8d0d8a364abafe56073a9b6ee39224f158cee781d3952a71",
+  "licenceOrAccessTerms": "Publicly readable WHOI page, copyright all rights reserved. The raw HTML is retained locally for verification."
+}
