@@ -327,6 +327,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeVdeGatewayShowcases"
+        name = "VDE-TER observation gateway showcase"
+        description = "Delivery and acknowledgement outcomes for the stationary observation gateway."
+        initiallyEnabled = "true"
+        requires = "MaritimeVdeGatewayExamples"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.maritimegatewayvde"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Ais"
         name = "Maritime Automatic Identification System"
         description = "Terrestrial maritime AIS using ITU-R M.1371-6."

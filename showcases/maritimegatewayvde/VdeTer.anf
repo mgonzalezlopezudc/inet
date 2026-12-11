@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<analysis version="2">
+    <inputs>
+        <input pattern="results/VdeTer-*.sca"/>
+    </inputs>
+    <charts>
+        <chart id="1" name="TER and shore accounting" template="" type="MATPLOTLIB">
+            <script><![CDATA[from matplotlib import pyplot as plt
+from omnetpp.scave import chart, results, utils
+
+series = [
+    ("ship.terApp", "submitted", "Submitted"),
+    ("ship.terApp", "completedSuccess", "Acknowledged"),
+    ("ship.terApp", "completedFailure", "Failed"),
+    ("ship.terApp", "outstanding", "Outstanding"),
+    ("baseStation.terApp", "handedOff", "Shore TER received"),
+    ("shore.app[0]", "unique", "Shore sink unique"),
+]
+scalars = results.get_scalars('runattr:configname =~ VdeTer')
+run_count = scalars["runID"].nunique()
+if not run_count:
+    raise chart.ChartScriptError("Run the VdeTer configuration to produce scalars.")
+
+values = []
+for suffix, name, label in series:
+    component = "VdeTerGateway." + suffix
+    counts = scalars.loc[(scalars["module"] == component) & (scalars["name"] == name)]
+    if len(counts) != run_count or counts["runID"].nunique() != run_count:
+        raise chart.ChartScriptError("Missing or repeated scalar " + component + "." + name)
+    values.append(counts["value"].mean())
+
+fig, ax = plt.subplots(layout="constrained")
+bars = ax.barh([label for suffix, name, label in series], values,
+              color=["#24668c"] * 4 + ["#4c7962"] * 2)
+ax.bar_label(bars, fmt="%g", padding=5)
+ax.invert_yaxis()
+ax.set_xlim(0, max(1, max(values)) * 1.18)
+ax.set_xlabel("Mean count per run")
+ax.set_title("TER service and shore delivery")
+ax.grid(axis="x", color="#dddddd", linewidth=0.6)
+ax.set_axisbelow(True)
+utils.export_image_if_needed(chart.get_properties())
+]]></script>
+            <property name="image_export_filename" value="VdeTerAccounting"/>
+            <property name="image_export_width" value="7"/>
+            <property name="image_export_height" value="3.2"/>
+        </chart>
+    </charts>
+</analysis>
