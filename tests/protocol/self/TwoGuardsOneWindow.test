@@ -22,7 +22,12 @@ port 9999, and host A never receives a datagram on port 5000, so both guards hol
 datagram host A sends is the event the ordered step reads, and the first guard sees the same
 event and lets it pass, because that guard forbids a different port.
 
-Expected result: PASS.
+Run the same exchange with two simulation limits. With the 1 s limit the
+datagram is delivered but neither 2 s guard has finished, so the engine must
+report FAIL for an unfinished guard. With the 3 s limit both guards finish and
+the engine must report PASS.
+
+%extraargs: -r 0..1
 
 %includes:
 #include "ProtocolTest.h"
@@ -85,7 +90,7 @@ network TwoGuardsNet
 
 [General]
 network = TwoGuardsNet
-sim-time-limit = 3s
+sim-time-limit = ${limit=1s,3s}
 seed-set = 0
 
 **.ipv4.arp.typename = "GlobalArp"
@@ -103,3 +108,7 @@ seed-set = 0
 
 %contains: stdout
 PROTOCOLTEST two_guards_one_window: PASS
+
+%contains: stdout
+PROTOCOLTEST two_guards_one_window: FAIL
+  reason: simulation ended with guard of step 0 still pending

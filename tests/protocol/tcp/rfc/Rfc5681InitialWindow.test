@@ -75,11 +75,10 @@ static bool withinTheInitialWindowBound(const MatchContext& context)
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("rfc5681_initial_window")
-        // Count what host A puts in flight from the start of the transfer.
+        // Count what host A puts in flight until the first acknowledgment ends the test.
         .meanwhile(never(on("host1.tcp").signal("packetSentToLower")
                              .filterEvent(countSentData)
-                             .describe("every data segment host A sends")
-                             .within(20.0)))
+                             .describe("every data segment host A sends")))
         // The first acknowledgment closes the initial window. What went out before it is
         // that window, and RFC 5681 bounds it by the table of section 3.1.
         .once(on("host1.tcp").signal("packetReceivedFromLower")

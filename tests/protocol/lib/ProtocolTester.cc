@@ -293,8 +293,18 @@ void ProtocolTester::finish()
         cardCount = 0;
     }
 
-    if (currentStep >= program->steps.size())
+    if (currentStep >= program->steps.size()) {
+        for (const auto& guard : guards) {
+            if (guard.timer != nullptr) {
+                const Step& step = program->steps[guard.stepIndex];
+                decide(false, "simulation ended with guard of step " + std::to_string(guard.stepIndex) +
+                              " still pending until t=" + guard.timer->getArrivalTime().str() +
+                              " [" + step.pattern.str() + "]");
+                return;
+            }
+        }
         decide(true, "all steps satisfied at end of simulation");
+    }
     else {
         Step& step = program->steps[currentStep];
         std::string what = step.type == StepType::Unordered

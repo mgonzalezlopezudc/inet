@@ -122,7 +122,7 @@ network RipngPair
 
 [General]
 network = RipngPair
-sim-time-limit = 380s
+sim-time-limit = 400s
 seed-set = 0
 **.hasStatus = true
 

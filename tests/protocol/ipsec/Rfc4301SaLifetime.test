@@ -72,7 +72,7 @@ network IpsecLink
 
 [General]
 network = IpsecLink
-sim-time-limit = 11s
+sim-time-limit = 13s
 seed-set = 0
 *.host*.ipv4.hasIpsec = true
 *.hostA.numApps = 2

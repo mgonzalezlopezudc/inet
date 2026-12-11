@@ -127,7 +127,7 @@ network RipChain
 
 [General]
 network = RipChain
-sim-time-limit = 470s
+sim-time-limit = 500s
 seed-set = 0
 **.hasStatus = true
 

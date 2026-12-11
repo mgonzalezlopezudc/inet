@@ -190,7 +190,7 @@ network MldSource
 
 [General]
 network = MldSource
-sim-time-limit = 32s
+sim-time-limit = 35s
 seed-set = 0
 **.mld.unsolicitedReportInterval = 1s
 

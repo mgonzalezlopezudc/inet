@@ -243,9 +243,11 @@ running step rather than only the first:
 ```
 
 `never`, `atMostTimes`, `atLeastTimes`, `exactlyTimes` and `anyNumberOfTimes` exist as free
-builders for this, and they return a step rather than adding one. `anyNumberOfTimes` cannot
-fail: it is the guard for aggregate captures. A guard carries its own window and its own anchor, so a
-`notBefore` inside it is measured from when the guard started.
+builders for this, and they return a step rather than adding one. `anyNumberOfTimes` accepts
+every match count and is used for aggregate captures. A guard carries its own window and
+anchor, so a `notBefore` inside it is measured from when the guard started.
+If the simulation stops before a timed guard's window closes, the run fails even when every
+ordered step has matched.
 
 ---
 
