@@ -1,0 +1,29 @@
+# Mobile acoustic channel replay
+
+Two survey nodes travel east at 1 m/s on parallel tracks, 150 m apart and 10 m below the local surface. The surveyor sends a synthetic 16-byte UDP observation at 1, 6 and 11 s. Both configurations use the same positions, radios, source workload and 10 ms frame duration.
+
+The Imported configuration binds the two version 2 tracks and replays the declared effective gain at departure. The Analytical configuration uses BonnMotion playback of those same tracks, direct propagation at 1500 m/s and the analytical acoustic loss model. The checked dataset uses a local east/south/up frame with a surface elevation of zero. Its fixture generator records the synthetic source and hashes the prepared playback bytes.
+
+```sh
+mkdir -p results
+inet -u Cmdenv -c Imported omnetpp.ini
+inet -u Cmdenv -c Analytical omnetpp.ini
+python3 check_replay.py results
+```
+
+The verifier joins transmission and reception logs by packet name, checks the UDP sink count, and compares the recorded per-frame minimum SNIR with the independent gain and noise budget. The imported profile uses a gain of 0.00004. The analytical reference applies the configured spreading and Thorp absorption to 150 m at 11.52 kHz. Both use a 1 µW transmitter and 1 pW in-band noise.
+
+| Model | UDP records delivered | Propagation delay | Independent power gain | Minimum and mean SNIR, linear | Offered departures above threshold |
+|---|---:|---:|---:|---:|---:|
+| Imported | 3/3 | 0.100 s | 0.0000400000 | 40.0 | 3/3 |
+| Analytical | 3/3 | 0.100 s | 0.0005165264 | 516.5264 | 3/3 |
+
+SNIR is constant during each isolated flat-band frame, so its frame mean equals its minimum. The reported availability covers the three offered departures. The gain difference is intentional because the imported value is synthetic. A single native debug invocation took 0.91 s for Imported and 0.95 s for Analytical, including startup and NED loading.
+
+From the repository root, reproduce the committed input bytes in a fresh directory.
+
+```sh
+fixture_parent="$(mktemp -d)"
+python3 examples/acousticchannels/scripts/generate_mobile_channel_fixture.py "$fixture_parent/dataset"
+diff -r "$fixture_parent/dataset" showcases/acousticmobilereplay/dataset
+```

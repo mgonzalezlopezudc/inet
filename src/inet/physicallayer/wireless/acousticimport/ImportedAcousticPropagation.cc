@@ -23,16 +23,24 @@ Define_Module(ImportedAcousticPropagation);
 simtime_t ImportedAcousticPropagation::computeLatestArrivalEnd(simtime_t exclusiveDepartureEnd,
         simtime_t maxDuration, simtime_t maxDelay)
 {
+    return computeTimeBounds(exclusiveDepartureEnd, maxDuration, maxDelay, maxDuration).latestArrivalEnd;
+}
+
+ImportedAcousticPropagation::TimeBounds ImportedAcousticPropagation::computeTimeBounds(simtime_t exclusiveDepartureEnd,
+        simtime_t maxDuration, simtime_t maxDelay, simtime_t cacheDuration)
+{
     if (exclusiveDepartureEnd <= SIMTIME_ZERO || maxDuration <= SIMTIME_ZERO || maxDelay < SIMTIME_ZERO)
         throw cRuntimeError("Invalid departure, duration, or delay limit");
+    if (cacheDuration < maxDuration)
+        throw cRuntimeError("Medium cache duration is below the dataset packet duration");
     auto latestDeparture = exclusiveDepartureEnd - SimTime::fromRaw(1);
     auto maximum = SimTime::getMaxTime();
     if (maxDuration > maximum - latestDeparture || maxDelay > maximum - latestDeparture - maxDuration)
         throw cRuntimeError("Latest arrival exceeds the simulation time limit");
     auto latestArrivalEnd = latestDeparture + maxDuration + maxDelay;
-    if (maxDuration > maximum - latestArrivalEnd)
+    if (cacheDuration > maximum - latestArrivalEnd)
         throw cRuntimeError("Latest cache retention time exceeds the simulation time limit");
-    return latestArrivalEnd;
+    return {latestArrivalEnd, latestArrivalEnd + cacheDuration};
 }
 
 void ImportedAcousticPropagation::initialize(int stage)
@@ -46,10 +54,11 @@ void ImportedAcousticPropagation::initialize(int stage)
     else if (stage == INITSTAGE_LAST) {
         const auto& dataset = channelData->getDataset();
         auto medium = check_and_cast<const IRadioMedium *>(getParentModule());
-        auto maxDuration = medium->getMediumLimitCache()->getMaxTransmissionDuration();
+        const auto cacheDuration = medium->getMediumLimitCache()->getMaxTransmissionDuration();
+        const auto maxDuration = dataset.mobileTracks.empty() ? cacheDuration : dataset.maxPacketDuration;
         try {
-            auto latestArrivalEnd = computeLatestArrivalEnd(dataset.end, maxDuration, dataset.maxDelay);
-            if (latestArrivalEnd >= getUpperBound<simtime_t>())
+            const auto bounds = computeTimeBounds(dataset.end, maxDuration, dataset.maxDelay, cacheDuration);
+            if (bounds.latestArrivalEnd >= getUpperBound<simtime_t>())
                 throw cRuntimeError("Latest arrival must end below the rectangular dimensional time limit");
         }
         catch (const cRuntimeError& error) {
@@ -73,8 +82,12 @@ void ImportedAcousticPropagation::initialize(int stage)
 
 const IArrival *ImportedAcousticPropagation::computeArrival(const ITransmission *transmission, IMobility *mobility) const
 {
+    const auto& dataset = channelData->getDataset();
+    if (!dataset.mobileTracks.empty() && transmission->getDuration() > dataset.maxPacketDuration)
+        throw cRuntimeError("Dataset '%s': transmission exceeds the declared packet duration", dataset.id.c_str());
     const auto& sample = channelData->lookup(transmission, mobility);
     const auto& position = mobility->getCurrentPosition();
+    channelData->validateDepartureGeometry(transmission, mobility, position);
     const auto& orientation = mobility->getCurrentAngularPosition();
     arrivalComputationCount++;
     return new Arrival(sample.delay, sample.delay, transmission->getStartTime() + sample.delay,

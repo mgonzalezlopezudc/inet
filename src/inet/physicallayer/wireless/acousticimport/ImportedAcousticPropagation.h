@@ -19,7 +19,14 @@ class INET_API ImportedAcousticPropagation : public PropagationBase
     virtual void initialize(int stage) override;
 
   public:
+    struct TimeBounds {
+        simtime_t latestArrivalEnd;
+        simtime_t latestRetention;
+    };
+
     static simtime_t computeLatestArrivalEnd(simtime_t exclusiveDepartureEnd, simtime_t maxDuration, simtime_t maxDelay);
+    static TimeBounds computeTimeBounds(simtime_t exclusiveDepartureEnd, simtime_t maxDuration, simtime_t maxDelay,
+            simtime_t cacheDuration);
     virtual const IArrival *computeArrival(const ITransmission *transmission, IMobility *mobility) const override;
 };
 

@@ -1,5 +1,18 @@
 <features cppSourceRoots = "src" definesFile = "src/inet/features.h">
     <feature
+        id = "MobileAcousticReplayShowcase"
+        name = "Mobile acoustic channel replay showcase"
+        description = "Matched trajectory-bound imported and analytical acoustic survey links."
+        initiallyEnabled = "true"
+        requires = "AcousticChannelImport AcousticNetworking"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.acousticmobilereplay"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Acoustic"
         name = "Underwater acoustic propagation"
         description = "Acoustic propagation and transmission loss models for underwater links."

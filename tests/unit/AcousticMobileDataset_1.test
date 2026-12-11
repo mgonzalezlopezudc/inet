@@ -1,0 +1,213 @@
+%description:
+Validate the version 2 acoustic dataset, check bounded file parsing and distinguish SHA-256 mismatch from validly hashed malformed tracks.
+
+%includes:
+#include <fstream>
+#include <functional>
+#include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
+#include "inet/physicallayer/wireless/acousticimport/ChannelSha256.h"
+#include "inet/physicallayer/wireless/acousticimport/ImportedAcousticPropagation.h"
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = ns
+
+%file: dataset/a.trace
+0 0 0 -10 12 12 0 -10
+%file: dataset/b.trace
+0 0 0 -10 12 0 12 -10
+%file: dataset/source.txt
+Synthetic mobile reader fixture.
+%file: dataset/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,0.00004,0.1,0
+a,b,0,13600,0.00004,0.1,0
+a,b,5,9440,0.00004,0.1,0
+a,b,5,13600,0.00004,0.1,0
+a,b,10,9440,0.00004,0.1,0
+a,b,10,13600,0.00004,0.1,0
+b,a,0,9440,0.00004,0.1,0
+b,a,0,13600,0.00004,0.1,0
+b,a,5,9440,0.00004,0.1,0
+b,a,5,13600,0.00004,0.1,0
+b,a,10,9440,0.00004,0.1,0
+b,a,10,13600,0.00004,0.1,0
+%file: dataset/manifest.json
+{
+  "schemaVersion": 2,
+  "datasetId": "synthetic-binding",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "7b077cf41283fa938a0909a80da8a189ce671673428e70785151626c09d84c5f",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-v1",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "relativeTrackPath": "a.trace",
+      "sha256": "8267fdd5ce1a6cf2dc9aefed516a3f73886948861719f7936552e9c06ee58de2"
+    },
+    {
+      "id": "b",
+      "relativeTrackPath": "b.trace",
+      "sha256": "223d1e10b9fd920c60b80c8142b59ffc00bb420581a44116bedca96d8952d500"
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "f5235e208dcfb7e3410bada38f80ea0a5abb3681fcbcdd520acd8364254c96cd",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.12",
+  "maxPacketDurationSeconds": "0.02",
+  "maxSnapshotAgeSeconds": "5"
+}
+%activity:
+using namespace inet;
+using namespace inet::physicallayer;
+using channelimport::sha256;
+
+ASSERT(sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+ASSERT(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+ASSERT(sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+       "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+std::string binary;
+for (int value = 0; value < 256; ++value)
+    binary.push_back(static_cast<char>(value));
+ASSERT(sha256(binary) == "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880");
+
+const auto read = [](const char *name) {
+    std::ifstream input(name, std::ios::binary);
+    ASSERT(input.good());
+    return std::string(std::istreambuf_iterator<char>(input), {});
+};
+const auto write = [](const char *name, const std::string& contents) {
+    std::ofstream output(name, std::ios::binary);
+    ASSERT(output.write(contents.data(), contents.size()).good());
+};
+const auto replace = [](std::string text, const std::string& oldText, const std::string& value) {
+    const auto at = text.find(oldText);
+    ASSERT(at != std::string::npos);
+    text.replace(at, oldText.size(), value);
+    return text;
+};
+const auto rejects = [](const std::function<void()>& test, const char *reason) {
+    try {
+        test();
+    }
+    catch (const cRuntimeError& error) {
+        ASSERT(std::string(error.what()).find(reason) != std::string::npos);
+        return;
+    }
+    throw cRuntimeError("Expected failure for %s", reason);
+};
+
+using Data = AcousticChannelData;
+const auto manifest = read("dataset/manifest.json");
+const auto links = read("dataset/links.csv");
+const auto a = read("dataset/a.trace");
+const auto load = []() { return Data::readMobileDataset("dataset", {}); };
+const auto dataset = load();
+const auto packetLimit = SimTime(20, SIMTIME_MS);
+const auto delayLimit = SimTime(120, SIMTIME_MS);
+const auto cacheLimit = SimTime(30, SIMTIME_MS);
+const auto tick = SimTime::fromRaw(1);
+const auto bounds = ImportedAcousticPropagation::computeTimeBounds(SimTime(12), packetLimit, delayLimit, cacheLimit);
+ASSERT(bounds.latestArrivalEnd == SimTime(12140, SIMTIME_MS) - tick);
+ASSERT(bounds.latestRetention == SimTime(12170, SIMTIME_MS) - tick);
+const auto latestSafeDeparture = SimTime::getMaxTime() - packetLimit - delayLimit - cacheLimit;
+ASSERT(ImportedAcousticPropagation::computeTimeBounds(latestSafeDeparture + tick, packetLimit, delayLimit,
+        cacheLimit).latestRetention == SimTime::getMaxTime());
+rejects([&]() { ImportedAcousticPropagation::computeTimeBounds(latestSafeDeparture + tick + tick,
+        packetLimit, delayLimit, cacheLimit); }, "Latest cache retention");
+ASSERT(dataset.mobileTracks.size() == 2 && dataset.links.size() == 2);
+ASSERT(dataset.mobileTracks.at("a").playback == std::vector<double>({0, 0, 0, -10, 12, 12, 0, -10}));
+ASSERT(dataset.mobileTracks.at("a").times.back() == SimTime(12));
+ASSERT(dataset.lookup("a", "b", SimTime(5) - SimTime::fromRaw(1)).time == SIMTIME_ZERO);
+ASSERT(dataset.lookup("a", "b", SimTime(5)).time == SimTime(5));
+rejects([]() { Data::readDataset("dataset"); }, "Unknown member");
+
+Data::LoadLimits limits;
+limits.bytes = 8;
+rejects([&]() { Data::readMobileDataset("dataset", limits); }, "input byte limit");
+limits = {};
+limits.rows = 11;
+rejects([&]() { Data::readMobileDataset("dataset", limits); }, "frequency row limit");
+limits = {};
+limits.links = 1;
+rejects([&]() { Data::readMobileDataset("dataset", limits); }, "link count");
+
+write("dataset/a.trace", a + " ");
+rejects(load, "Track SHA-256 mismatch");
+const auto invalidTrack = [&](const std::string& text, const char *reason) {
+    write("dataset/a.trace", text);
+    write("dataset/manifest.json", replace(manifest, sha256(a), sha256(text)));
+    rejects(load, reason);
+};
+invalidTrack("0 0 0 -10 12 12 0\n", "complete time/x/y/z quadruples");
+invalidTrack("0 0 0 -10 12 12 0 -10 broken\n", "complete time/x/y/z quadruples");
+invalidTrack("1 0 0 -10 12 12 0 -10\n", "start at zero");
+invalidTrack("0 0 0 -10 16777216.000000000 12 0 -10 16777216.000000001 13 0 -10\n",
+             "BonnMotion changes or collapses a timestamp");
+write("dataset/a.trace", a);
+write("dataset/manifest.json", manifest);
+
+write("dataset/links.csv", links + "\n");
+rejects(load, "links.csv SHA-256 mismatch");
+auto shifted = links;
+for (size_t position = shifted.find(",5,"); position != std::string::npos;
+     position = shifted.find(",5,", position + 1))
+    shifted.replace(position, 3, ",5.000000001,");
+write("dataset/links.csv", shifted);
+write("dataset/manifest.json", replace(manifest, sha256(links), sha256(shifted)));
+ASSERT(load().lookup("a", "b", SimTime(5)).time == SIMTIME_ZERO);
+const auto tooLate = replace(shifted, "a,b,5.000000001,9440", "a,b,5.000000002,9440");
+write("dataset/links.csv", tooLate);
+write("dataset/manifest.json", replace(manifest, sha256(links), sha256(tooLate)));
+rejects(load, "Duplicate or unordered link row");
+
+auto uncovered = shifted;
+for (size_t position = uncovered.find(",5.000000001,"); position != std::string::npos;
+     position = uncovered.find(",5.000000001,", position + 1))
+    uncovered.replace(position, 13, ",5.000000002,");
+write("dataset/links.csv", uncovered);
+write("dataset/manifest.json", replace(manifest, sha256(links), sha256(uncovered)));
+rejects(load, "uncovered interior departure");
+
+write("dataset/links.csv", links);
+write("dataset/manifest.json", "{\"schemaVersion\":2," + manifest.substr(1));
+rejects(load, "Duplicate JSON member");
+write("dataset/manifest.json", manifest);
+EV << "Mobile acoustic dataset checks passed\n";
+
+%contains: stdout
+Mobile acoustic dataset checks passed

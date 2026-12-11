@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 2,
+  "datasetId": "synthetic-parallel-tracks",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "dc164cee01e730b64bf1bfbf190bbffa06ba8c6cc273a233e7964037d6b9c0e2",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-tank",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "relativeTrackPath": "a.trace",
+      "sha256": "8267fdd5ce1a6cf2dc9aefed516a3f73886948861719f7936552e9c06ee58de2"
+    },
+    {
+      "id": "b",
+      "relativeTrackPath": "b.trace",
+      "sha256": "369b5f7d28e7199e4e48f881ee3aab8dc5b933315fb465418275ff90313ecc74"
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "f5235e208dcfb7e3410bada38f80ea0a5abb3681fcbcdd520acd8364254c96cd",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.12",
+  "maxPacketDurationSeconds": "0.02",
+  "maxSnapshotAgeSeconds": "5"
+}

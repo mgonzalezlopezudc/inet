@@ -1,0 +1,2 @@
+Synthetic parallel tracks, 150 m apart. Sound speed 1500 m/s.
+Gain 0.00004 is a synthetic fixture parameter. Frame z equals negative depth.

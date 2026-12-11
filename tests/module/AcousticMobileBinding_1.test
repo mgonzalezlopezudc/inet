@@ -1,0 +1,189 @@
+%description:
+Bind exactly the declared v2 mobility instances after radio registration, then sample the validated tracks through BonnMotion.
+
+%includes:
+#include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
+#include "inet/physicallayer/wireless/acousticimport/MobileAcousticMobility.h"
+
+%file: dataset/a.trace
+0 0 0 -10 12 12 0 -10
+%file: dataset/b.trace
+0 0 0 -10 12 0 12 -10
+%file: dataset/source.txt
+Synthetic mobile reader fixture.
+%file: dataset/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,0.00004,0.1,0
+a,b,0,13600,0.00004,0.1,0
+a,b,5,9440,0.00004,0.1,0
+a,b,5,13600,0.00004,0.1,0
+a,b,10,9440,0.00004,0.1,0
+a,b,10,13600,0.00004,0.1,0
+b,a,0,9440,0.00004,0.1,0
+b,a,0,13600,0.00004,0.1,0
+b,a,5,9440,0.00004,0.1,0
+b,a,5,13600,0.00004,0.1,0
+b,a,10,9440,0.00004,0.1,0
+b,a,10,13600,0.00004,0.1,0
+%file: dataset/manifest.json
+{
+  "schemaVersion": 2,
+  "datasetId": "synthetic-binding",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "7b077cf41283fa938a0909a80da8a189ce671673428e70785151626c09d84c5f",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-v1",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "relativeTrackPath": "a.trace",
+      "sha256": "8267fdd5ce1a6cf2dc9aefed516a3f73886948861719f7936552e9c06ee58de2"
+    },
+    {
+      "id": "b",
+      "relativeTrackPath": "b.trace",
+      "sha256": "223d1e10b9fd920c60b80c8142b59ffc00bb420581a44116bedca96d8952d500"
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "f5235e208dcfb7e3410bada38f80ea0a5abb3681fcbcdd520acd8364254c96cd",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.12",
+  "maxPacketDurationSeconds": "0.02",
+  "maxSnapshotAgeSeconds": "5"
+}
+%file: TestNetwork.ned
+import inet.physicallayer.wireless.acousticimport.AcousticChannelData;
+import inet.physicallayer.wireless.acousticimport.MobileAcousticMobility;
+import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+network MobilityFirst
+{
+    submodules:
+        txPose: MobileAcousticMobility;
+        rxPose: MobileAcousticMobility;
+        owner: AcousticChannelData;
+        medium: ScalarRadioMedium;
+        tx: GenericRadio {
+            antenna.mobilityModule = "^.^.txPose";
+            radioMediumModule = "medium";
+        }
+        rx: GenericRadio {
+            antenna.mobilityModule = "^.^.rxPose";
+            radioMediumModule = "medium";
+        }
+        test: Test;
+    connections allowunconnected:
+}
+
+network OwnerFirst
+{
+    submodules:
+        owner: AcousticChannelData;
+        txPose: MobileAcousticMobility;
+        rxPose: MobileAcousticMobility;
+        medium: ScalarRadioMedium;
+        tx: GenericRadio {
+            antenna.mobilityModule = "^.^.txPose";
+            radioMediumModule = "medium";
+        }
+        rx: GenericRadio {
+            antenna.mobilityModule = "^.^.rxPose";
+            radioMediumModule = "medium";
+        }
+        test: Test;
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MobilityFirst
+simtime-resolution = ns
+*.owner.datasetDirectory = "dataset"
+*.owner.preloadMobileTracks = true
+*.owner.endpointBindings = "a=^.tx b=^.rx"
+*.txPose.endpointId = "a"
+*.rxPose.endpointId = "b"
+*.txPose.traceFile = "dataset/a.trace"
+*.rxPose.traceFile = "dataset/b.trace"
+*.*Pose.channelDataModule = "^.owner"
+*.*Pose.subjectModule = ""
+*.*Pose.constraintAreaMinZ = -100m
+*.*Pose.constraintAreaMaxZ = 0m
+*.*Pose.faceForward = false
+*.medium.backgroundNoise.typename = ""
+**.transmitter.bitrate = 1Mbps
+**.transmitter.analogModel.centerFrequency = 12000Hz
+**.transmitter.analogModel.bandwidth = 1000Hz
+**.transmitter.analogModel.power = 1W
+**.receiver.analogModel.defaultCenterFrequency = 12000Hz
+**.receiver.analogModel.defaultBandwidth = 1000Hz
+
+[Config OwnerFirst]
+network = OwnerFirst
+
+[Config SwappedTracks]
+*.txPose.traceFile = "dataset/b.trace"
+*.rxPose.traceFile = "dataset/a.trace"
+
+[Config WrongLine]
+*.txPose.nodeId = 1
+
+%activity:
+using namespace inet;
+using namespace inet::physicallayer;
+auto owner = check_and_cast<AcousticChannelData *>(getParentModule()->getSubmodule("owner"));
+auto tx = check_and_cast<MobileAcousticMobility *>(getParentModule()->getSubmodule("txPose"));
+auto rx = check_and_cast<MobileAcousticMobility *>(getParentModule()->getSubmodule("rxPose"));
+ASSERT(owner->getEndpoint(tx) == "a");
+ASSERT(owner->getEndpoint(rx) == "b");
+ASSERT(tx->getCurrentPosition() == Coord(0, 0, -10));
+ASSERT(rx->getCurrentPosition() == Coord(0, 0, -10));
+wait(0.5);
+ASSERT(tx->getCurrentPosition() == Coord(0.5, 0, -10));
+ASSERT(rx->getCurrentPosition() == Coord(0, 0.5, -10));
+for (int tick = 6; tick <= 10; ++tick) {
+    wait(SimTime(100, SIMTIME_MS));
+    const auto expected = tick / 10.0;
+    ASSERT(tx->getCurrentPosition().distance(Coord(expected, 0, -10)) < 1e-14);
+    ASSERT(rx->getCurrentPosition().distance(Coord(0, expected, -10)) < 1e-14);
+}
+ASSERT(tx->getCurrentPosition() == Coord(1, 0, -10));
+ASSERT(rx->getCurrentPosition() == Coord(0, 1, -10));
+ASSERT(tx->getMaxSpeed() == 1 && rx->getMaxSpeed() == 1);
+EV << "Validated mobile endpoints bound\n";
+
+%contains: stdout
+Validated mobile endpoints bound

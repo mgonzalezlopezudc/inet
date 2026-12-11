@@ -43,9 +43,26 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
         double interpolateGain(double frequencyHz) const;
     };
 
+    struct Track {
+        std::string path; // Canonical filename, after containment validation
+        std::vector<double> playback; // BonnMotion time/x/y/z quadruples
+        std::vector<simtime_t> times;
+
+        Coord positionAt(simtime_t time) const;
+    };
+
+    struct LoadLimits {
+        size_t bytes = 64 * 1024 * 1024;
+        size_t rows = 1000000;
+        size_t endpoints = 128;
+        size_t links = 16384;
+    };
+
     struct Dataset {
         std::string id;
+        std::string frameId;
         std::map<std::string, Coord> endpoints;
+        std::map<std::string, Track> mobileTracks;
         double positionToleranceM;
         double lowFrequencyHz;
         double highFrequencyHz;
@@ -53,6 +70,8 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
         simtime_t start;
         simtime_t end;
         simtime_t maxDelay;
+        simtime_t maxPacketDuration;
+        simtime_t maxSnapshotAge;
         std::map<std::pair<std::string, std::string>, std::vector<Snapshot>> links;
 
         const Snapshot& lookup(const std::string& tx, const std::string& rx, simtime_t departure) const;
@@ -61,9 +80,12 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
 
   protected:
     Dataset dataset;
+    bool datasetLoaded = false;
     std::map<const IMobility *, std::string> endpointByMobility;
     std::set<const IRadio *> boundRadios;
     const IRadioMedium *medium = nullptr;
+
+    void ensureDatasetLoaded();
 
   protected:
     virtual int numInitStages() const override;
@@ -74,8 +96,12 @@ class INET_API AcousticChannelData : public cSimpleModule, public cListener
   public:
     virtual ~AcousticChannelData() { unsubscribeAll(); }
     static Dataset readDataset(const std::string& directory);
+    static Dataset readMobileDataset(const std::string& directory, const LoadLimits& limits);
+    const Track& requireMobileTrack(const char *id);
     const Dataset& getDataset() const { return dataset; }
     const Snapshot& lookup(const ITransmission *transmission, const IMobility *receiverMobility) const;
+    void validateDepartureGeometry(const ITransmission *transmission, const IMobility *receiverMobility,
+            const Coord& receiverPosition) const;
     void validateRadios() const;
     const std::string& getEndpoint(const IMobility *mobility) const;
 };

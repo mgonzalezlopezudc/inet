@@ -142,10 +142,7 @@ class ChannelDataset:
 
     def __init__(self, directory, runtime_exponent=None, verify_hashes=True):
         self.directory = Path(directory)
-        manifest = _read_json(self.directory / "manifest.json")
-        _keys(manifest, MANIFEST_KEYS, "manifest", {"description"})
-        if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] != 1:
-            raise DatasetError("unsupported schema version")
+        manifest = self._manifest()
         if "description" in manifest and not isinstance(manifest["description"], str):
             raise DatasetError("description must be a string")
         self.dataset_id = _identifier(manifest["datasetId"], "datasetId")
@@ -185,9 +182,7 @@ class ChannelDataset:
             raise DatasetError("at least two endpoints are required")
         self.endpoints = {}
         for endpoint in endpoints:
-            _keys(endpoint, {"id", "positionM"}, "endpoint")
-            endpoint_id = _identifier(endpoint["id"], "endpoint id")
-            position = endpoint["positionM"]
+            endpoint_id, position = self._endpoint(endpoint)
             if endpoint_id in self.endpoints or not isinstance(position, list) or len(position) != 3:
                 raise DatasetError("duplicate endpoint or invalid position")
             self.endpoints[endpoint_id] = tuple(_number(value, "positionM") for value in position)
@@ -228,10 +223,10 @@ class ChannelDataset:
             raise DatasetError("invalid frequency range or reference")
 
         path = self.directory / "links.csv"
-        if verify_hashes and _sha256(path) != manifest["linksSha256"]:
-            raise DatasetError("links.csv hash mismatch")
         try:
             raw = path.read_bytes()
+            if verify_hashes and hashlib.sha256(raw).hexdigest() != manifest["linksSha256"]:
+                raise DatasetError("links.csv hash mismatch")
             if b"\r" in raw or not raw.endswith(b"\n"):
                 raise DatasetError("links.csv must use LF and end with a newline")
             reader = csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True)
@@ -240,6 +235,7 @@ class ChannelDataset:
             grouped = defaultdict(list)
             previous = None
             for line, row in enumerate(reader, 2):
+                self._check_row_count(line - 1)
                 if len(row) != len(CSV_HEADER) or any(value != value.strip() for value in row):
                     raise DatasetError(f"invalid CSV row {line}")
                 tx, rx, timestamp, frequency, gain, delay, spread = row
@@ -285,6 +281,21 @@ class ChannelDataset:
             for rx in self.endpoints:
                 if tx != rx and (not self.links[(tx, rx)] or self.links[(tx, rx)][0][0] != self.start):
                     raise DatasetError(f"missing initial directed link {tx}->{rx}")
+
+    def _manifest(self):
+        manifest = _read_json(self.directory / "manifest.json")
+        _keys(manifest, MANIFEST_KEYS, "manifest", {"description"})
+        if type(manifest["schemaVersion"]) is not int or manifest["schemaVersion"] != 1:
+            raise DatasetError("unsupported schema version")
+        return manifest
+
+    @staticmethod
+    def _endpoint(endpoint):
+        _keys(endpoint, {"id", "positionM"}, "endpoint")
+        return _identifier(endpoint["id"], "endpoint id"), endpoint["positionM"]
+
+    def _check_row_count(self, count):
+        pass
 
     @staticmethod
     def _interpolate(samples, frequencies, frequency):

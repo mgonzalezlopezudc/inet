@@ -86,3 +86,15 @@ and CSV, exact copies and hashes of the selected exports, and
 `bellhop-provenance.json` with the original selections and their
 normalized times. Check the source licenses before sharing the
 resulting directory. [Format and validation evidence](../../doc/project/evidence/model/acoustic/external-channel-formats.md)
+
+## Version 2 offline replay fixture
+
+The version 2 tools validate trajectory-associated hold-last datasets with a 1 ns time scale. Generate the synthetic data into a new directory.
+
+```sh
+fixture_parent="$(mktemp -d)"
+python3 scripts/generate_mobile_channel_fixture.py "$fixture_parent/dataset"
+python3 scripts/validate_mobile_channel_dataset.py "$fixture_parent/dataset"
+```
+
+The generated dataset contains two parallel BonnMotion tracks, a directed channel table and a manifest with the file hashes. Each path is 150 m at departure and the fixture delay is 0.1 s. The simulator replay path uses version 1 while the version 2 runtime binding is under development.

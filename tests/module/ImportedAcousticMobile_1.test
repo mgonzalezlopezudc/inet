@@ -1,0 +1,355 @@
+%description:
+Replay moving acoustic endpoints through real radios. Check reversed arrival order, lazy gain lookup, zero gain, and independent duration, band, position and departure limits.
+
+%includes:
+#include <cmath>
+#include <string>
+#include <vector>
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/math/Point.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/acousticimport/MobileAcousticMobility.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalReceptionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ICommunicationCache.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+%global:
+using namespace inet;
+using namespace inet::math;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class ShiftedAcousticMobility : public MobileAcousticMobility
+{
+    Coord position;
+  public:
+    virtual const Coord& getCurrentPosition() override {
+        const auto& current = MobileAcousticMobility::getCurrentPosition();
+        if (simTime() < 1 || !par("shift").boolValue())
+            return current;
+        position = current + Coord(0, 1, 0);
+        return position;
+    }
+};
+Define_Module(ShiftedAcousticMobility);
+
+class MobileAcousticSink : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override { delete message; }
+};
+Define_Module(MobileAcousticSink);
+
+class MobileAcousticProbe : public cListener
+{
+  public:
+    std::vector<std::string> frames;
+    std::vector<simtime_t> arrivalEnds;
+    std::vector<simtime_t> arrivalStarts;
+    std::vector<std::pair<simtime_t, double>> powers;
+    std::vector<Coord> savedPositions, livePositions;
+    std::vector<simtime_t> retentionEnds;
+
+    virtual void receiveSignal(cComponent *component, simsignal_t id, cObject *value, cObject *) override {
+        if (id == packetSentToUpperSignal) {
+            const auto packet = check_and_cast<const Packet *>(value);
+            if (!packet->hasBitError()) {
+                const auto time = packet->getTag<SignalTimeInd>();
+                frames.push_back(packet->getName());
+                arrivalStarts.push_back(time->getStartTime());
+                arrivalEnds.push_back(time->getEndTime());
+            }
+        }
+        else if (id == IRadioMedium::signalAddedSignal) {
+            const auto medium = check_and_cast<const IRadioMedium *>(component);
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto cache = medium->getCommunicationCache();
+            retentionEnds.push_back(const_cast<ICommunicationCache *>(cache)->getCachedInterferenceEndTime(transmission));
+        }
+        else if (id == receptionStartedSignal) {
+            const auto reception = check_and_cast<const IReception *>(value);
+            const auto analog = check_and_cast<const DimensionalReceptionAnalogModel *>(reception->getAnalogModel());
+            const double watts = analog->getPower()->getValue(Point<simsec, Hz>(
+                    simsec(reception->getStartTime() + SimTime(1, SIMTIME_MS)), Hz(11520))).get() * 4160;
+            powers.emplace_back(reception->getStartTime(), watts);
+            savedPositions.push_back(reception->getStartPosition());
+            livePositions.push_back(reception->getReceiverRadio()->getAntenna()->getMobility()->getCurrentPosition());
+        }
+    }
+
+    virtual ~MobileAcousticProbe() { unsubscribeAll(); }
+};
+
+%file: dataset/a.trace
+0 0 0 -10 12 12 0 -10
+%file: dataset/b.trace
+0 150 0 -10 12 162 0 -10
+%file: dataset/source.txt
+Synthetic moving radio timing fixture. Asymmetric effective links.
+%file: dataset/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,.0001,.10,0
+a,b,0,13600,.0001,.10,0
+a,b,5,9440,.00004,.12,0
+a,b,5,13600,.00004,.12,0
+a,b,10,9440,.00008,.08,0
+a,b,10,13600,.00008,.08,0
+b,a,0,9440,.00005,.11,0
+b,a,0,13600,.00005,.11,0
+b,a,5,9440,0,.11,
+b,a,5,13600,0,.11,
+b,a,10,9440,.00005,.11,0
+b,a,10,13600,.00005,.11,0
+%file: dataset/manifest.json
+{
+  "schemaVersion": 2,
+  "datasetId": "synthetic-reversed-arrival",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "82214221c2a057484d34e0ce5a86352e9be40e5077955124a69aecb34f7f05db",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-v1",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "relativeTrackPath": "a.trace",
+      "sha256": "8267fdd5ce1a6cf2dc9aefed516a3f73886948861719f7936552e9c06ee58de2"
+    },
+    {
+      "id": "b",
+      "relativeTrackPath": "b.trace",
+      "sha256": "369b5f7d28e7199e4e48f881ee3aab8dc5b933315fb465418275ff90313ecc74"
+    }
+  ],
+  "positionToleranceM": 0,
+  "linksSha256": "caa6cef4a30edf1077b2362c643679627dc981b116fc971abd373e31e4b24015",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.12",
+  "maxPacketDurationSeconds": "0.02",
+  "maxSnapshotAgeSeconds": "5"
+}
+%file: TestNetwork.ned
+import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
+import inet.physicallayer.wireless.acousticimport.MobileAcousticMobility;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple ShiftedAcousticMobility extends MobileAcousticMobility
+{
+    parameters:
+        bool shift = default(false);
+        @class(ShiftedAcousticMobility);
+}
+
+simple MobileAcousticSink
+{
+    gates:
+        input in;
+}
+
+network ImportedAcousticMobileFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        txPose: ShiftedAcousticMobility;
+        rxPose: ShiftedAcousticMobility;
+        radioMedium: ImportedAcousticRadioMedium;
+        tx: GenericRadio {
+            antenna.mobilityModule = "^.^.txPose";
+        }
+        rx: GenericRadio {
+            antenna.mobilityModule = "^.^.rxPose";
+        }
+        test: Test;
+        txSink: MobileAcousticSink;
+        rxSink: MobileAcousticSink;
+    connections allowunconnected:
+        tx.upperLayerOut --> txSink.in;
+        rx.upperLayerOut --> rxSink.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedAcousticMobileFixture
+simtime-resolution = ns
+sim-time-limit = 13s
+cmdenv-stop-batch-on-error = false
+*.scenario = ${case=0..11}
+*.radioMedium.datasetDirectory = "dataset"
+*.radioMedium.mobileReplay = true
+*.radioMedium.endpointBindings = "a=^.^.tx b=^.^.rx"
+*.txPose.endpointId = "a"
+*.rxPose.endpointId = "b"
+*.txPose.traceFile = "dataset/a.trace"
+*.rxPose.traceFile = "dataset/b.trace"
+*.rxPose.shift = ${shift=false,false,false,false,false,true,false,false,false,false,false,false ! case}
+*.*Pose.channelDataModule = "^.radioMedium.channelData"
+*.*Pose.subjectModule = ""
+*.*Pose.constraintAreaMinZ = -100m
+*.*Pose.constraintAreaMaxZ = 0m
+*.*Pose.faceForward = false
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = ${cache=0.03,0.03,0.03,0.019999999,0.03,0.03,0.03,0.03,0.03,0.03,0.03,0.03 ! case}s
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 102400bps
+**.transmitter.preambleDuration = ${preamble=0,0,1,0,0,0,0,0,0,0,0,0 ! case}ns
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = ${band=4160,4160,4160,4160,4160,4160,5000,4160,4160,4160,4160,4160 ! case}Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+
+%activity:
+const auto network = getParentModule();
+auto tx = network->getSubmodule("tx");
+auto rx = network->getSubmodule("rx");
+auto medium = check_and_cast<IRadioMedium *>(network->getSubmodule("radioMedium"));
+const int scenario = network->par("scenario").intValue();
+MobileAcousticProbe probe;
+tx->subscribe("packetSentToUpper", &probe);
+rx->subscribe("packetSentToUpper", &probe);
+tx->subscribe(receptionStartedSignal, &probe);
+rx->subscribe(receptionStartedSignal, &probe);
+network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalAddedSignal, &probe);
+
+const auto offer = [&](cModule *target, simtime_t departure, int payloadBytes, const char *name) {
+    auto packet = new Packet(name, makeShared<BitCountChunk>(B(payloadBytes)));
+    packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+    sendDirect(packet, departure, SIMTIME_ZERO, target->gate("upperLayerIn"));
+};
+switch (scenario) {
+    case 0:
+        offer(tx, SimTime(9980, SIMTIME_MS), 116, "first");
+        offer(tx, SimTime(10), 116, "second");
+        break;
+    case 1:
+    case 2:
+        offer(tx, SimTime(1), 244, "duration-limit");
+        break;
+    case 4:
+        offer(tx, SimTime(12), 116, "outside-domain");
+        break;
+    case 7:
+        offer(tx, SimTime(12) - SimTime::fromRaw(1), 244, "last-departure");
+        break;
+    case 8:
+        offer(rx, SimTime(6), 116, "zero-gain");
+        break;
+    case 9:
+        offer(rx, SimTime(1), 116, "reverse");
+        break;
+    case 10:
+        offer(tx, SimTime(5) - SimTime::fromRaw(1), 116, "before-knot");
+        break;
+    case 11:
+        offer(tx, SimTime(5), 116, "at-knot");
+        break;
+    default:
+        offer(tx, SimTime(1), 116, "invalid");
+        break;
+}
+wait(12.5);
+ASSERT(medium->getCommunicationCache()->getNumTransmissions() == 0);
+if (scenario == 0) {
+    const std::vector<std::string> names {"second", "first"};
+    const std::vector<simtime_t> starts {SimTime(10080, SIMTIME_MS), SimTime(10100, SIMTIME_MS)};
+    const std::vector<simtime_t> ends {SimTime(10090, SIMTIME_MS), SimTime(10110, SIMTIME_MS)};
+    const std::vector<simtime_t> retention {SimTime(10140, SIMTIME_MS), SimTime(10120, SIMTIME_MS)};
+    ASSERT(probe.frames == names && probe.arrivalStarts == starts && probe.arrivalEnds == ends);
+    ASSERT(probe.retentionEnds == retention);
+    ASSERT(probe.powers.size() == 2);
+    ASSERT(std::abs(probe.powers[0].second - 8e-11) < 1e-18);
+    ASSERT(std::abs(probe.powers[1].second - 4e-11) < 1e-18);
+    ASSERT(std::abs(probe.savedPositions[0].x - 160) < 1e-10);
+    ASSERT(std::abs(probe.savedPositions[1].x - 159.98) < 1e-10);
+    ASSERT(std::abs(probe.livePositions[0].x - 160.08) < 1e-10);
+    ASSERT(std::abs(probe.livePositions[1].x - 160.1) < 1e-10);
+}
+else if (scenario == 8) {
+    ASSERT(probe.frames.empty() && probe.powers.empty());
+    ASSERT(probe.retentionEnds.size() == 1);
+}
+else {
+    ASSERT(probe.frames.size() == 1 && probe.retentionEnds.size() == 1);
+    const auto duration = SimTime(scenario >= 9 ? 10 : 20, SIMTIME_MS);
+    ASSERT(probe.arrivalEnds.front() - probe.arrivalStarts.front() == duration);
+    ASSERT(probe.retentionEnds.front() == probe.arrivalEnds.front() + SimTime(30, SIMTIME_MS));
+    if (scenario == 7)
+        ASSERT(probe.arrivalStarts.front() == SimTime(12080, SIMTIME_MS) - SimTime::fromRaw(1));
+    if (scenario == 9)
+        ASSERT(probe.arrivalStarts.front() == SimTime(1110, SIMTIME_MS));
+    if (scenario == 10) {
+        ASSERT(probe.arrivalStarts.front() == SimTime(5100, SIMTIME_MS) - SimTime::fromRaw(1));
+        ASSERT(std::abs(probe.powers.front().second - 1e-10) < 1e-18);
+    }
+    if (scenario == 11) {
+        ASSERT(probe.arrivalStarts.front() == SimTime(5120, SIMTIME_MS));
+        ASSERT(std::abs(probe.powers.front().second - 4e-11) < 1e-18);
+    }
+}
+EV << "Mobile acoustic scenario " << scenario << " passed\n";
+
+%extraargs: -r 0..11
+%exitcode: 1
+%contains: stdout
+Run statistics: total 12, successful 7, errors 5
+%contains: stdout
+Mobile acoustic scenario 0 passed
+%contains: stdout
+Mobile acoustic scenario 1 passed
+%contains: stdout
+Mobile acoustic scenario 7 passed
+%contains: stdout
+Mobile acoustic scenario 8 passed
+%contains: stdout
+Mobile acoustic scenario 9 passed
+%contains: stdout
+Mobile acoustic scenario 10 passed
+%contains: stdout
+Mobile acoustic scenario 11 passed
+%contains: stderr
+transmission exceeds the declared packet duration
+%contains: stderr
+Medium cache duration is below the dataset packet duration
+%contains: stderr
+missing link a to b at 12
+%contains: stderr
+mobile endpoint 'b' disagrees with its track at departure 1
+%contains: stderr
+link a to b at 1 has nominal band [9020,14020] Hz outside [9440,13600] Hz

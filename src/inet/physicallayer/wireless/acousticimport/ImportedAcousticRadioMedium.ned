@@ -4,13 +4,14 @@ package inet.physicallayer.wireless.acousticimport;
 
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 
-// Dimensional medium for a fixed set of stationary radios. The dataset
+// Dimensional medium for a fixed set of radios. The dataset
 // supplies both delay and environmental power gain at departure.
 module ImportedAcousticRadioMedium extends AcousticRadioMedium
 {
     parameters:
         string datasetDirectory;
         string endpointBindings;
+        bool mobileReplay = default(false); // Use the time-indexed v2 dataset and validated mobile endpoints
         propagation.typename = "ImportedAcousticPropagation";
         propagation.channelDataModule = "^.channelData";
         pathLoss.typename = "ImportedAcousticPathLoss";
@@ -26,6 +27,8 @@ module ImportedAcousticRadioMedium extends AcousticRadioMedium
             parameters:
                 datasetDirectory = parent.datasetDirectory;
                 endpointBindings = parent.endpointBindings;
+                preloadMobileTracks = parent.mobileReplay;
+                mobileReplayEnabled = parent.mobileReplay;
                 @display("p=300,200");
         }
 }

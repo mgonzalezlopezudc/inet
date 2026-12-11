@@ -1,0 +1,3 @@
+Replay mobile acoustic channels from validated tracks
+
+Validate hashed tracks before playback and bind arrivals to the snapshot at departure. Exercise exact sample boundaries, reversed arrival order, cache retention, and fixed-endpoint compatibility.
