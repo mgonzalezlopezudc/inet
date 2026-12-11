@@ -43,10 +43,22 @@ class INET_API CanBus : public SimpleModule
     bool anyBitTimingCheckEnabled = false;
     bool enableNominalSampling = false;
     bool enableAckTiming = false;
+    bool enableReceiverTrailerSampling = false;
 
     struct AckPulse {
         simtime_t start;
         simtime_t end;
+    };
+
+    enum class ReceiverTrailerAction { DELIVER, FORM_ERROR, OVERLOAD, PROTOCOL_EXCEPTION };
+
+    struct ReceiverTrailerEvent {
+        ReceiverTrailerAction action;
+        int port;
+        int64_t frameId;
+        bps rate;
+        CanSignal *delivery;
+        bool reportDelivery;
     };
 
     struct PortTimingConfig {
@@ -81,6 +93,7 @@ class INET_API CanBus : public SimpleModule
     std::vector<int> activeWinnerPorts;
     std::set<int> erroredRxPorts;
     std::vector<AckPulse> ackPulses;
+    std::map<cMessage *, ReceiverTrailerEvent> receiverTrailerEvents;
     std::optional<bool> sampledAck;
     int ackSampleIndex = 0;
     int dominantAckSamples = 0;
@@ -88,6 +101,7 @@ class INET_API CanBus : public SimpleModule
     bool currentErrorIsOverload = false;
     int recessiveBitsAtIntermissionEnd = 11;
     CanSignal *activeFrame = nullptr;
+    int64_t lastFinishedFrameId = -1;
     std::vector<int> pendingErrorDetectorPorts;
     can::CanErrorType pendingErrorType = can::CAN_ERR_NONE;
     bool pendingErrorActiveFlag = true;
@@ -131,8 +145,13 @@ class INET_API CanBus : public SimpleModule
     void handleRecessiveResXl();
     void handleAckSample();
     void scheduleAckDelimiterError();
-    bool isAckDominantAt(simtime_t time) const;
+    bool isAckDominantAt(simtime_t time, int observer) const;
     void handleAckSlot();
+    void scheduleXlAckValidation(simtime_t eofEnd);
+    void scheduleReceiverTrailer(bool acknowledged, simtime_t eofEnd, simtime_t nominalBitTime);
+    void scheduleReceiverTrailerEvent(int port, ReceiverTrailerAction action, simtime_t at, simtime_t eofEnd);
+    void handleReceiverTrailerEvent(cMessage *timer, const ReceiverTrailerEvent& event);
+    void cancelReceiverTrailerEvents(int port = -1);
     void deliverDataFrame();
     void finishDataFrame();
     void startErrorOrOverload(bool isOverload, bool activeFlag, bps bitrate,

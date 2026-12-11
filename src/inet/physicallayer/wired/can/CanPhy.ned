@@ -29,7 +29,7 @@ simple CanPhy extends SimpleModule like ICanPhy
         double burstBadToGoodProb = default(0.1);    // Gilbert-Elliott P(B -> G) per bit
         double burstGoodBitErrorRate = default(0);   // BER while in Good state
         double burstBadBitErrorRate = default(0.1);  // BER while in Bad state
-        string injectedErrorType @enum("bit","stuff","crc","pcrc","form","ack","eof") = default("bit");
+        string injectedErrorType @enum("bit","stuff","crc","pcrc","form","ack","eof","eofPenultimate") = default("bit");
         string faultScope @enum("bus","local") = default("bus");
         string errorFrameSchedule = default("");     // comma-separated 1-based TX frame indices to corrupt
         string rxErrorFrameSchedule = default("");   // comma-separated 1-based RX frame indices to corrupt

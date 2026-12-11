@@ -63,6 +63,7 @@ class INET_API CanPhy : public SimpleModule
     int xlSspOffset = -1;
     bool errorSignalling = true;
     bool injectFinalEofBit = false;
+    bool injectPenultimateEofBit = false;
     cMessage *overloadBurstTimer = nullptr;
 
     static simsignal_t canDynamicStuffBitsSignal;

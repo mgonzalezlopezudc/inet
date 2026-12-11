@@ -23,6 +23,7 @@ simple CanBus extends SimpleModule like ICanBus
         bool enablePropagationDelay = default(false);    // opt-in analytical propagation-delay check
         bool enableNominalSampling = default(false);     // opt-in receiver sampling through nominal and data phases
         bool enableAckTiming = default(false);           // sample propagated ACK pulses for single-transmitter frames with exact timing
+        bool enableReceiverTrailerSampling = default(false); // sample ACK and EOF on receiver clocks, implies ACK timing
         double busLength @unit(m) = default(0m);         // cable length used when nodePositions is empty
         double propagationSpeed @unit(mps) = default(2e8mps);
         string nodePositions = default("");              // optional comma-separated per-port meter offsets

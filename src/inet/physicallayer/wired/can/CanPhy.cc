@@ -55,7 +55,7 @@ CanPhy::FaultModel CanPhy::parseFaultModel(const char *str)
 
 CanErrorType CanPhy::parseErrorType(const char *str)
 {
-    if (strcmp(str, "bit") == 0 || strcmp(str, "eof") == 0)
+    if (strcmp(str, "bit") == 0 || strcmp(str, "eof") == 0 || strcmp(str, "eofPenultimate") == 0)
         return CAN_ERR_BIT;
     if (strcmp(str, "stuff") == 0)
         return CAN_ERR_STUFF;
@@ -86,6 +86,7 @@ void CanPhy::initialize()
     burstBadBitErrorRate = par("burstBadBitErrorRate");
     injectedErrorType = parseErrorType(par("injectedErrorType"));
     injectFinalEofBit = strcmp(par("injectedErrorType").stringValue(), "eof") == 0;
+    injectPenultimateEofBit = strcmp(par("injectedErrorType").stringValue(), "eofPenultimate") == 0;
     const char *scopeStr = par("faultScope");
     if (strcmp(scopeStr, "bus") == 0)
         localFaultOnly = false;
@@ -360,6 +361,8 @@ void CanPhy::handleMessage(cMessage *msg)
                         wire.bits[wire.dataPhaseStart + 3] ^= 1U; // SDT MSB, before the first fixed stuff bit
                     else if (injectFinalEofBit)
                         sig->setDominantFinalEofBit(true);
+                    else if (injectPenultimateEofBit)
+                        sig->setDominantPenultimateEofBit(true);
                     else
                         sig->setBitErrorInjected(true);
                     sig->setErrorType(injectedErrorType);

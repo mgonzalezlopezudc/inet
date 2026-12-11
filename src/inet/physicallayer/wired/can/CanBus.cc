@@ -70,6 +70,10 @@ CanBus::~CanBus()
     cancelAndDelete(ifsTimer);
     cancelAndDelete(idleRecessiveTimer);
     cancelPendingArbLostTimers();
+    for (const auto& [timer, event] : receiverTrailerEvents) {
+        cancelAndDelete(timer);
+        delete event.delivery;
+    }
     delete activeFrame;
     clearPendingBids();
 }
@@ -80,7 +84,8 @@ void CanBus::initialize()
     nominalBitrate = bps(par("nominalBitrate"));
     enablePropagationDelay = par("enablePropagationDelay");
     enableNominalSampling = par("enableNominalSampling");
-    enableAckTiming = par("enableAckTiming");
+    enableReceiverTrailerSampling = par("enableReceiverTrailerSampling");
+    enableAckTiming = par("enableAckTiming").boolValue() || enableReceiverTrailerSampling;
     busLength = par("busLength");
     propagationSpeed = par("propagationSpeed");
     if (enableAckTiming && (!(propagationSpeed > 0) || !(busLength >= 0)))
@@ -388,6 +393,7 @@ void CanBus::handleMessage(cMessage *msg)
         cancelEvent(receiveValidTimer);
         cancelEvent(resXlErrorTimer);
         cancelPendingArbLostTimers();
+        cancelReceiverTrailerEvents();
         auto errType = pendingErrorType != CAN_ERR_NONE ? pendingErrorType : CAN_ERR_BIT;
         auto detectors = std::move(pendingErrorDetectorPorts);
         pendingErrorDetectorPorts.clear();
@@ -421,6 +427,12 @@ void CanBus::handleMessage(cMessage *msg)
         return;
     }
     if (msg->isSelfMessage()) {
+        if (auto it = receiverTrailerEvents.find(msg); it != receiverTrailerEvents.end()) {
+            const auto event = it->second;
+            receiverTrailerEvents.erase(it);
+            handleReceiverTrailerEvent(msg, event);
+            return;
+        }
         auto it = std::find(arbLostTimers.begin(), arbLostTimers.end(), msg);
         if (it != arbLostTimers.end()) {
             int lostPort = msg->getKind();
@@ -445,6 +457,7 @@ void CanBus::handleMessage(cMessage *msg)
             break;
         case CAN_SIG_WITHDRAW:
             portActive[portIdx] = false;
+            cancelReceiverTrailerEvents(portIdx);
             armIdleRecessiveTimerIfNeeded();
             if (auto it = pendingBids.find(portIdx); it != pendingBids.end()) {
                 delete it->second;
@@ -462,6 +475,7 @@ void CanBus::handleMessage(cMessage *msg)
                     cancelEvent(errorAbortTimer);
                     cancelEvent(resXlErrorTimer);
                     cancelPendingArbLostTimers();
+                    cancelReceiverTrailerEvents();
                     setPhase(BusPhase::IDLE);
                     delete activeFrame;
                     activeFrame = nullptr;
@@ -717,6 +731,7 @@ void CanBus::resolveArbitration()
     pendingBids.clear();
 
     setPhase(BusPhase::DATA);
+    lastFinishedFrameId = -1;
     erroredRxPorts.clear();
     sampledAck.reset();
     recessiveBitsAtIntermissionEnd = 11;
@@ -920,8 +935,8 @@ void CanBus::resolveArbitration()
                 const auto oneWay = SimTime(propagation);
                 errD = received.errorFlagOffset + oneWay;
                 if (!failed && timeAck) {
-                    // Offset from the receiver's SOF, followed by propagation back to the sender.
-                    const auto start = simTime() - arbitrationWindow + received.ackStartOffset + 2 * oneWay;
+                    // Store the interval at its source so every observer can apply its own propagation delay.
+                    const auto start = simTime() - arbitrationWindow + received.ackStartOffset + oneWay;
                     const auto quantum = SimTime(1.0 / (rxCfg.nominalBitrate.get() * rxCfg.timeQuanta));
                     ackPulses[i] = {start, start + quantum * rxCfg.timeQuanta};
                 }
@@ -1089,6 +1104,8 @@ void CanBus::resolveArbitration()
         }
         scheduleAfter(ackDelay, ackSlotTimer);
         scheduleAfter(txTime, frameEndTimer);
+        if (timeAck && enableReceiverTrailerSampling && fmt == CAN_XL)
+            scheduleXlAckValidation(frameEndTimer->getArrivalTime());
     }
 }
 
@@ -1109,11 +1126,15 @@ void CanBus::handleRecessiveResXl()
     }
 }
 
-bool CanBus::isAckDominantAt(simtime_t time) const
+bool CanBus::isAckDominantAt(simtime_t time, int observer) const
 {
     for (int i = 0; i < (int)ackPulses.size(); ++i) {
         const auto& pulse = ackPulses[i];
-        if (pulse.start <= time && time < pulse.end && isEligibleAckReceiver(i))
+        if (pulse.start == pulse.end || !isEligibleAckReceiver(i))
+            continue;
+        const auto delay = i == observer ? SIMTIME_ZERO :
+            SimTime(getPairPropagationDistance(i, observer) / propagationSpeed);
+        if (pulse.start <= time - delay && time - delay < pulse.end)
             return true;
     }
     return false;
@@ -1122,7 +1143,7 @@ bool CanBus::isAckDominantAt(simtime_t time) const
 void CanBus::handleAckSample()
 {
     ASSERT(activeFrame != nullptr);
-    const bool dominant = isAckDominantAt(simTime());
+    const bool dominant = isAckDominantAt(simTime(), activeWinnerPorts.front());
     const auto fmt = activeFrame->getFrameFormat();
     const auto bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
     if (fmt != CAN_FBFF && fmt != CAN_FEFF) {
@@ -1182,14 +1203,26 @@ void CanBus::handleAckSlot()
     const bool signalling = portErrorSignalling[activeWinnerPorts.front()];
     bps rate = activeFrame->getNominalBitrate() > bps(0) ? activeFrame->getNominalBitrate() : nominalBitrate;
     simtime_t bitTime = SimTime(1.0 / rate.get());
+    const bool timedReceivers = enableReceiverTrailerSampling && sampledAck.has_value();
     if (acknowledged) {
-        if (signalling)
+        const auto eofEnd = frameEndTimer->getArrivalTime();
+        if (signalling && activeFrame->getDominantPenultimateEofBit()) {
+            pendingErrorType = CAN_ERR_BIT;
+            pendingErrorDetectorPorts = activeWinnerPorts;
+            pendingErrorActiveFlag = portErrorState[activeWinnerPorts.front()] == CAN_ERROR_ACTIVE;
+            scheduleAt(eofEnd - bitTime, errorAbortTimer);
+        }
+        if (timedReceivers)
+            scheduleReceiverTrailer(true, eofEnd, bitTime);
+        else if (signalling)
             scheduleAt(frameEndTimer->getArrivalTime() - bitTime, receiveValidTimer);
         else
             deliverDataFrame();
         return;
     }
 
+    if (timedReceivers && !signalling)
+        scheduleReceiverTrailer(false, simTime() + 6 * bitTime, bitTime);
     cancelEvent(frameEndTimer);
     cancelEvent(resXlErrorTimer);
     bool activeFlag = false;
@@ -1209,6 +1242,193 @@ void CanBus::handleAckSlot()
     // With error signalling disabled, finish ACK delimiter and the five-bit EOF.
     recessiveBitsAtIntermissionEnd = signalling ? 11 : 9;
     scheduleAfter((signalling ? 14 : 6) * bitTime, errorEndTimer);
+}
+
+void CanBus::scheduleXlAckValidation(simtime_t eofEnd)
+{
+    // Frame validity at a receiver with error signalling disabled depends on
+    // its local ACK sample, which can occur before the transmitter's decision.
+    for (int port = 0; port < (int)ackPulses.size(); ++port) {
+        const auto& pulse = ackPulses[port];
+        if (portErrorSignalling[port] || pulse.start == pulse.end ||
+            erroredRxPorts.count(port) || portInProtocolException[port])
+            continue;
+        const auto& timing = portTiming[port];
+        const auto phaseSeg2 = ((pulse.end - pulse.start) / timing.timeQuanta) * timing.phaseSeg2;
+        if (isAckDominantAt(pulse.end - phaseSeg2, port))
+            scheduleReceiverTrailerEvent(port, ReceiverTrailerAction::DELIVER, pulse.end, eofEnd);
+    }
+}
+
+void CanBus::scheduleReceiverTrailer(bool acknowledged, simtime_t eofEnd, simtime_t nominalBitTime)
+{
+    const int tx = activeWinnerPorts.front();
+    const auto fmt = activeFrame->getFrameFormat();
+    const bool fd = fmt == CAN_FBFF || fmt == CAN_FEFF;
+    const int eofBits = acknowledged ? 7 : 5;
+    const bool globalFault = !activeFrame->getLocalFaultOnly();
+    for (int port = 0; port < (int)ackPulses.size(); ++port) {
+        const auto& pulse = ackPulses[port];
+        const bool signalling = portErrorSignalling[port];
+        if (pulse.start == pulse.end || erroredRxPorts.count(port) || portInProtocolException[port] ||
+            (signalling && !acknowledged))
+            continue;
+
+        const auto period = pulse.end - pulse.start;
+        const auto& timing = portTiming[port];
+        const auto phaseSeg2 = (period / timing.timeQuanta) * timing.phaseSeg2;
+        const auto propagation = SimTime(getPairPropagationDistance(tx, port) / propagationSpeed);
+        simtime_t bitEnd = pulse.start;
+        auto readAck = [&]() {
+            bitEnd += period;
+            return isAckDominantAt(bitEnd - phaseSeg2, port);
+        };
+        auto fail = [&]() {
+            const auto action = !signalling || portRestrictedOperation[port] ?
+                ReceiverTrailerAction::PROTOCOL_EXCEPTION : ReceiverTrailerAction::FORM_ERROR;
+            scheduleReceiverTrailerEvent(port, action, bitEnd, eofEnd);
+        };
+
+        bool dominant = readAck();
+        if (fd) {
+            if (!dominant)
+                dominant = readAck(); // a second recessive CRC delimiter bit
+            if (!dominant)
+                continue;
+            dominant = readAck();
+            if (dominant)
+                dominant = readAck(); // a second dominant ACK bit
+        }
+        else
+            dominant = readAck();
+        if (dominant) {
+            fail();
+            continue;
+        }
+
+        // The sender's injected bit and every receiver's ACK pulse propagate independently.
+        for (int remaining = eofBits; remaining > 0; --remaining) {
+            bitEnd += period;
+            const auto sample = bitEnd - phaseSeg2;
+            const auto senderTime = sample - propagation;
+            const bool finalBit = senderTime >= eofEnd - nominalBitTime && senderTime < eofEnd;
+            const bool penultimateBit = senderTime >= eofEnd - 2 * nominalBitTime && senderTime < eofEnd - nominalBitTime;
+            const bool fault = globalFault && ((finalBit && activeFrame->getDominantFinalEofBit()) ||
+                (penultimateBit && activeFrame->getDominantPenultimateEofBit()));
+            if (fault || isAckDominantAt(sample, port)) {
+                if (remaining > 1 || !signalling)
+                    fail();
+                else {
+                    const auto action = portRestrictedOperation[port] ?
+                        ReceiverTrailerAction::PROTOCOL_EXCEPTION : ReceiverTrailerAction::OVERLOAD;
+                    scheduleReceiverTrailerEvent(port, action, std::max(bitEnd, eofEnd), eofEnd);
+                }
+                break;
+            }
+            if (signalling && remaining == 2)
+                scheduleReceiverTrailerEvent(port, ReceiverTrailerAction::DELIVER, bitEnd, eofEnd);
+        }
+    }
+}
+
+void CanBus::scheduleReceiverTrailerEvent(int port, ReceiverTrailerAction action, simtime_t at, simtime_t eofEnd)
+{
+    const auto eventTime = std::max(simTime(), at);
+    auto timer = new cMessage("canReceiverTrailer");
+    // Let the sender enter intermission (or begin an error flag) at the same time first.
+    timer->setSchedulingPriority(1);
+    CanSignal *copy = nullptr;
+    if (action == ReceiverTrailerAction::DELIVER) {
+        copy = activeFrame->dup();
+        copy->setSignalType(CAN_SIG_DATA_FRAME);
+        copy->setRemainingFrameDuration(std::max(SIMTIME_ZERO, eofEnd - eventTime));
+    }
+    receiverTrailerEvents.emplace(timer, ReceiverTrailerEvent{
+        action, port, activeFrame->getId(), activeFrame->getNominalBitrate(), copy, copy != nullptr});
+    scheduleAt(eventTime, timer);
+}
+
+void CanBus::handleReceiverTrailerEvent(cMessage *timer, const ReceiverTrailerEvent& event)
+{
+    delete timer;
+    const int port = event.port;
+    const bool currentFrame = activeFrame && activeFrame->getId() == event.frameId;
+    if (!portActive[port] || portErrorState[port] == CAN_BUS_OFF || portInProtocolException[port] ||
+        (currentFrame && erroredRxPorts.count(port)) || !gate("port$o", port)->isConnected()) {
+        delete event.delivery;
+        return;
+    }
+
+    switch (event.action) {
+        case ReceiverTrailerAction::DELIVER:
+            if (event.reportDelivery) {
+                emit(packetReceivedSignal, event.delivery);
+                for (auto& [pendingTimer, pending] : receiverTrailerEvents)
+                    if (pending.frameId == event.frameId)
+                        pending.reportDelivery = false;
+            }
+            send(event.delivery, "port$o", port);
+            return;
+
+        case ReceiverTrailerAction::PROTOCOL_EXCEPTION:
+            if (!portListenOnly[port]) {
+                startPortIntegration(port);
+                armIdleRecessiveTimerIfNeeded();
+            }
+            return;
+
+        case ReceiverTrailerAction::FORM_ERROR:
+            if (portListenOnly[port] || (!currentFrame && lastFinishedFrameId != event.frameId))
+                return;
+            if (currentFrame && portErrorState[port] == CAN_ERROR_PASSIVE) {
+                erroredRxPorts.insert(port);
+                sendErrorControlToPort(port, CAN_SIG_ERROR_FRAME, CAN_ERR_FORM, true, false);
+                return;
+            }
+            break;
+
+        case ReceiverTrailerAction::OVERLOAD:
+            if (portListenOnly[port] || lastFinishedFrameId != event.frameId)
+                return;
+            if (portRestrictedOperation[port] || !portErrorSignalling[port]) {
+                startPortIntegration(port);
+                armIdleRecessiveTimerIfNeeded();
+                return;
+            }
+            if (phase == BusPhase::ERROR_OVERLOAD && !currentErrorIsOverload) {
+                setPhase(BusPhase::ERROR_OVERLOAD);
+                currentErrorIsOverload = true;
+                broadcastControl(CAN_SIG_OVERLOAD_FRAME);
+            }
+            break;
+    }
+
+    if (!currentFrame && activeFrame != nullptr)
+        return;
+    const bool overload = event.action == ReceiverTrailerAction::OVERLOAD;
+    if (!overload && portErrorState[port] != CAN_ERROR_ACTIVE)
+        return;
+    auto signal = new CanSignal();
+    signal->setSignalType(overload ? CAN_SIG_OVERLOAD_FRAME : CAN_SIG_ERROR_FRAME);
+    signal->setErrorType(overload ? CAN_ERR_NONE : CAN_ERR_FORM);
+    signal->setNominalBitrate(event.rate);
+    signal->setActiveErrorFlag(true);
+    handleErrorOrOverloadSignal(port, signal);
+}
+
+void CanBus::cancelReceiverTrailerEvents(int port)
+{
+    for (auto it = receiverTrailerEvents.begin(); it != receiverTrailerEvents.end(); ) {
+        const auto& event = it->second;
+        const bool remove = port < 0 ? activeFrame && event.frameId == activeFrame->getId() : event.port == port;
+        if (remove) {
+            cancelAndDelete(it->first);
+            delete event.delivery;
+            it = receiverTrailerEvents.erase(it);
+        }
+        else
+            ++it;
+    }
 }
 
 void CanBus::deliverDataFrame()
@@ -1239,6 +1459,7 @@ void CanBus::deliverDataFrame()
 void CanBus::finishDataFrame()
 {
     ASSERT(activeFrame != nullptr);
+    lastFinishedFrameId = activeFrame->getId();
     cancelEvent(resXlErrorTimer);
     if (activeFrame->getDominantFinalEofBit() && portErrorSignalling[activeWinnerPorts.front()]) {
         // The receivers have validated the frame at the preceding bit and
@@ -1247,7 +1468,8 @@ void CanBus::finishDataFrame()
         for (int port : activeWinnerPorts)
             activeError |= portErrorState[port] == CAN_ERROR_ACTIVE;
         setPhase(BusPhase::ERROR_OVERLOAD);
-        currentErrorIsOverload = !activeFrame->getLocalFaultOnly();
+        currentErrorIsOverload = !activeFrame->getLocalFaultOnly() &&
+            !(enableReceiverTrailerSampling && sampledAck.has_value());
         const simtime_t bitTime = SimTime(1.0 / activeFrame->getNominalBitrate().get());
         errorFlagStartTime = simTime();
         errorDominantEndTime = simTime() + ((currentErrorIsOverload || activeError) ? 6 * bitTime : SIMTIME_ZERO);
@@ -1261,8 +1483,12 @@ void CanBus::finishDataFrame()
         }
     }
     else {
-        for (int port : activeWinnerPorts)
+        for (int port : activeWinnerPorts) {
             sendControlToPort(port, CAN_SIG_TX_ACKED);
+            if (enableReceiverTrailerSampling && sampledAck.has_value() && !portErrorSignalling[port] &&
+                (activeFrame->getDominantFinalEofBit() || activeFrame->getDominantPenultimateEofBit()))
+                startPortIntegration(port);
+        }
         startIfs(activeFrame->getIfsDuration());
     }
     delete activeFrame;
@@ -1348,6 +1574,7 @@ void CanBus::handleErrorOrOverloadSignal(int portIdx, CanSignal *sig)
         cancelEvent(errorAbortTimer);
         cancelEvent(resXlErrorTimer);
         cancelPendingArbLostTimers();
+        cancelReceiverTrailerEvents();
         clearPendingBids();
         startErrorOrOverload(false, activeFlag, rate, errType, { portIdx }, duringArb, domAfterErr);
         delete activeFrame;

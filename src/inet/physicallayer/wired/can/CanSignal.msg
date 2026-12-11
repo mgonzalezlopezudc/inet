@@ -50,6 +50,7 @@ packet CanSignal
     bool activeErrorFlag = false;
     bool bitErrorInjected = false;
     bool dominantFinalEofBit = false;
+    bool dominantPenultimateEofBit = false;
     inet::can::CanErrorType errorType = inet::can::CAN_ERR_NONE;
     bool isErrorDetector = false;
     bool dominantAfterErrorFlag = false;

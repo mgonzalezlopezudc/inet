@@ -9,4 +9,4 @@ The [protocol test](Iso11898XlAckTiming.test) exercises ISO 11898-1:2024 Clauses
 | One restricted receiver at 2 Mbit/s on a 10 Mbit/s XL data phase | The receiver rejects the frame and withholds ACK. The transmitter raises an ACK error at the slot boundary. |
 | Two receivers at 10 m and 170 m, error signalling enabled | The ACK sample is dominant and the later pulse also dominates the delimiter sample. The transmitter raises a bit error after the delimiter. |
 
-The test uses 500 kbit/s nominal timing and 200 million meters per second propagation speed. Individual receiver ACK delimiter checks and protocol exceptions on post-ACK bits with error signalling disabled remain outside this path.
+The test uses 500 kbit/s nominal timing and 200 million meters per second propagation speed. [Receiver trailer sampling](can-receiver-trailer-sampling.md) additionally checks each receiver's ACK delimiter and EOF, including receiver protocol exceptions after a valid ACK with error signalling disabled.
