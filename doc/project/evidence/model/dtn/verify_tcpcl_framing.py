@@ -6,6 +6,7 @@ import argparse
 import re
 import socket
 import struct
+import time
 from pathlib import Path
 
 
@@ -72,12 +73,13 @@ def receive_exact(stream, expected_bytes, chunk_size):
         yield chunk
 
 
+def session_init(keepalive, segment_mru, transfer_mru, node):
+    return struct.pack("!BHQQH", 7, keepalive, segment_mru, transfer_mru, len(node)) + node + bytes(4)
+
+
 def check_loopback(messages, acknowledgments, expected):
     """Exercise the fixture bytes over a real local TCP stream."""
     contact = b"dtn!\x04\x00"
-
-    def session_init(keepalive, segment_mru, transfer_mru, node):
-        return struct.pack("!BHQQH", 7, keepalive, segment_mru, transfer_mru, len(node)) + node + bytes(4)
 
     active_init = session_init(0, 100, 1000, b"ipn:10.0")
     passive_init = session_init(15, 39, 59, b"ipn:11.0")
@@ -119,10 +121,113 @@ def check_loopback(messages, acknowledgments, expected):
     print("TCP loopback contact, session limits, coalesced transfers, ACKs and termination passed")
 
 
+def append_crc32c(block):
+    prefix = block + b"\x44"
+    crc = 0xFFFFFFFF
+    for octet in prefix + bytes(4):
+        crc ^= octet
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 if crc & 1 else 0)
+    return prefix + struct.pack("!I", crc ^ 0xFFFFFFFF)
+
+
+def check_hdtn_sink(port):
+    """Drive a local HDTN bpsink with node 11 and an advertised segment MRU below 64 B."""
+    creation_ms = time.time_ns() // 1_000_000 - 946_684_800_000
+    primary = bytes.fromhex("890704028202820b018202820a01820100821b")
+    primary += struct.pack("!Q", creation_ms) + bytes.fromhex("0019ea60")
+    payload = bytes.fromhex("86010100025820") + bytes(range(1, 33))
+    bundle = b"\x9f" + append_crc32c(primary) + append_crc32c(payload) + b"\xff"
+
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as conn:
+        def exact(length):
+            return b"".join(receive_exact(conn, length, 7))
+
+        conn.sendall(b"dtn!\x04\x00")
+        contact = exact(6)
+        assert contact[:5] == b"dtn!\x04" and contact[5] in (0, 1)
+        conn.sendall(session_init(0, 128, 4096, b"ipn:10.0"))
+        message, _, segment_mru, transfer_mru, node_length = struct.unpack("!BHQQH", exact(21))
+        node = exact(node_length)
+        extensions_length, = struct.unpack("!I", exact(4))
+        assert message == 7 and node == b"ipn:11.0" and extensions_length == 0
+        assert 0 < segment_mru < len(bundle) and len(bundle) <= transfer_mru
+
+        for offset in range(0, len(bundle), segment_mru):
+            segment = bundle[offset:offset + segment_mru]
+            flags = (2 if offset == 0 else 0) | (1 if offset + len(segment) == len(bundle) else 0)
+            header = struct.pack("!BBQ", 1, flags, 7)
+            if flags & 2:
+                header += bytes(4)
+            conn.sendall(header + struct.pack("!Q", len(segment)) + segment)
+            assert exact(18) == struct.pack("!BBQQ", 2, flags, 7, offset + len(segment))
+        conn.sendall(b"\x05\x00\x00")
+        assert exact(3) == b"\x05\x01\x00"
+
+    print(f"HDTN {node.decode()} accepted {len(bundle)} BP bytes with {segment_mru} B segments")
+
+
+def check_hdtn_source(port):
+    """Receive one BPv7 transfer from the pinned HDTN generator on loopback."""
+    import cbor2
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", port))
+        listener.listen(1)
+        listener.settimeout(8)
+        conn, _ = listener.accept()
+        with conn:
+            conn.settimeout(5)
+
+            def exact(length):
+                return b"".join(receive_exact(conn, length, 7))
+
+            assert exact(6) == b"dtn!\x04\x00"
+            conn.sendall(b"dtn!\x04\x00")
+            message, _, _, _, node_length = struct.unpack("!BHQQH", exact(21))
+            node = exact(node_length)
+            assert message == 7 and node == b"ipn:10.0" and exact(4) == bytes(4)
+            conn.sendall(session_init(0, 32, 4096, b"ipn:11.0"))
+            bundle = bytearray()
+            segment_lengths = []
+            transfer_id = None
+            transfer_length = None
+            while True:
+                kind, flags, identifier = struct.unpack("!BBQ", exact(10))
+                assert kind == 1 and flags & ~3 == 0
+                if transfer_id is None:
+                    assert flags & 2
+                    transfer_id = identifier
+                    length, = struct.unpack("!I", exact(4))
+                    assert length == 13
+                    critical, extension, size, transfer_length = struct.unpack("!BHHQ", exact(length))
+                    assert (critical, extension, size) == (1, 1, 8)
+                    assert 0 < transfer_length <= 4096
+                else:
+                    assert identifier == transfer_id and not flags & 2
+                length, = struct.unpack("!Q", exact(8))
+                assert 0 < length <= 32 and len(bundle) + length <= transfer_length
+                bundle.extend(exact(length))
+                segment_lengths.append(length)
+                conn.sendall(struct.pack("!BBQQ", 2, flags, identifier, len(bundle)))
+                if flags & 1:
+                    break
+            assert len(bundle) == transfer_length and len(segment_lengths) >= 2
+            decoded = cbor2.loads(bundle)
+            assert decoded[0][0] == 7
+            assert decoded[0][3:5] == [[2, [11, 1]], [2, [10, 1]]]
+            assert decoded[-1][:2] == [1, 1] and len(decoded[-1][4]) == 32
+            conn.sendall(b"\x05\x00\x00")
+            assert exact(3) == b"\x05\x01\x00"
+    print(f"HDTN {node.decode()} sent {len(bundle)} BP bytes with segment lengths {segment_lengths}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bespoke", action="store_true", help="also check with pinned Bespoke BPv7")
     parser.add_argument("--loopback", action="store_true", help="also exercise the fixture over local TCP")
+    parser.add_argument("--hdtn-sink", type=int, metavar="PORT", help="also use a running HDTN bpsink on localhost")
+    parser.add_argument("--hdtn-source", type=int, metavar="PORT", help="also listen for HDTN bpgen on localhost")
     args = parser.parse_args()
     test = (ROOT / "tests/unit/BundleEncoding_1.test").read_text(encoding="utf-8")
     bundle = bytes.fromhex(re.search(r'const auto golden = fromHex\("([0-9a-f]+)"', test)[1])
@@ -148,6 +253,10 @@ def main():
         check_bespoke(messages, acks, bundle)
     if args.loopback:
         check_loopback(messages, acks, expected)
+    if args.hdtn_sink is not None:
+        check_hdtn_sink(args.hdtn_sink)
+    if args.hdtn_source is not None:
+        check_hdtn_source(args.hdtn_source)
 
 
 if __name__ == "__main__":

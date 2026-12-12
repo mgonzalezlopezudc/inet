@@ -144,6 +144,15 @@ Add `tests/protocol/dtn/BundleFormat.test` and `bundle-format.md`: peer sends th
 
 **Review artifact and scope:** Investigation only; no claim that C1–C5 complete RFCs.
 
+**Executed follow-up:** The routable IPN endpoint profile implements
+both definite-length wire forms and normalized endpoint matching.
+Independent vectors and the real UDP relay fixture passed in debug
+and release. The CRC-32C Bundle Age profile accepts zero creation time,
+applies the lifetime boundary and updates local residence on actual UDP
+handoff. The native TCPCLv4 convergence layer, fragmentation, reports,
+and BPSec remain separate work.
+[BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
+
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 
 **Depends on:** C3; C4 optional; C5 investigation only. **Change / ownership:** Use a local synthetic producer and registered consumer with opaque ADUs in the wired showcase. Keep observation adaptation in U16-C4.

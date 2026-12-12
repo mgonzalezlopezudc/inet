@@ -13,8 +13,8 @@ separate from both.
 | Qualification | Scope still to implement or prove |
 |---|---|
 | [RFC 9174 §§4.2–4.8, 5 and 6](https://www.rfc-editor.org/rfc/rfc9174.html) | Contact and session negotiation, directional receive limits, keepalives, transfer extensions, segmentation, cumulative acknowledgments, refusals, session termination and TLS where negotiated. An early refusal stops subsequent segments after any partially written segment finishes. Exercise partial and coalesced callbacks through INET TCP before claiming a convergence-layer implementation. |
-| [RFC 9171 §§4.2.7, 4.4.2, 5 and 6](https://www.rfc-editor.org/rfc/rfc9171.html) | Bundle age and zero creation time, forwarding and retention constraints, fragmentation and reassembly, report-to processing and administrative records. Record which behavior is mandatory or conditional for each offered profile. The restricted research codec and local agent are the control. |
-| [RFC 9758 §§5 and 6](https://www.rfc-editor.org/rfc/rfc9758.html) | Add current `ipn` syntax and wire forms with canonical endpoint identity, legacy-form equivalence and boundary vectors. |
+| [RFC 9171 §§4.2.7, 4.4.2, 5 and 6](https://www.rfc-editor.org/rfc/rfc9171.html) | The bounded [Bundle Age profile](../../protocol/bpv7/standards.md#bundle-age-profile) is implemented. Wider forwarding and retention constraints, fragmentation and reassembly, and report-to processing and administrative records remain open. |
+| [RFC 9758 §§5 and 6](https://www.rfc-editor.org/rfc/rfc9758.html) | Native [routable IPN endpoint support](../../protocol/bpv7/standards.md#ipn-endpoint-profile) covers two wire forms and normalized addressing. |
 | [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html) and [RFC 9173](https://www.rfc-editor.org/rfc/rfc9173.html) | Treat security blocks, context processing and their interaction with bundle forwarding and CRC in a separate series. |
 
 [NASA HDTN v3.0.0](https://github.com/nasa/HDTN/tree/v3.0.0) is an Apache-2.0
@@ -26,9 +26,7 @@ allow a cleartext session and advertise 200,000-byte receive segment
 limits. Start with one transfer in each role, compare peer receipt and
 terminal application delivery, then force segmentation with a receive
 limit below the encoded bundle size. Exercise TLS and reverse traffic
-in separate cases. This checkout lacks the peer's CMake and Boost
-development prerequisites. The configurations have been inspected and
-no session with HDTN has run.
+in separate cases.
 
 For an extension-free in-session framing control, split the existing
 59-byte BP golden vector after byte 20. Use transfer ID 7, START only on
@@ -63,6 +61,37 @@ zero. The receiver decodes the coalesced transfer write using reads of
 at most seven bytes. The reverse side checks cumulative ACKs from
 single-byte reads. Termination exchanges SESS_TERM and its reply,
 followed by EOF in each TCP direction. This qualifies the byte vectors
-and stream assumptions using local test endpoints. An INET TCPCL
-session owner and the pinned external peer remain open.
+and stream assumptions using local test endpoints.
 [RFC 9174 §§4.2, 4.6–4.7, 5.2 and 6.1](https://www.rfc-editor.org/rfc/rfc9174.html).
+
+## Native TCP socket controls
+
+The [native fixture](../../../../../tests/protocol/tcp/Tcpclv4Stream.test)
+exchanges the fixed contact, session initialization, 99 B transfer
+write, 36 B acknowledgments and termination vectors over INET TCP.
+The automatic read case receives the transfer write as one callback.
+The explicit read case limits callbacks to seven bytes and reconstructs
+both segments. Both cases passed in debug and release. This qualifies
+socket behavior for a future convergence-layer session owner.
+
+## Pinned HDTN peer
+
+The cleartext active probe now connects to the pinned HDTN
+`bpsink-async` over loopback. Its modified passive configuration
+uses an ephemeral port and an advertised receive segment limit of
+32 B. The source and sink advertise `ipn:10.0` and `ipn:11.0`.
+The 82 B BPv7 bundle crosses in segments of 32, 32 and 18 B.
+The peer acknowledges cumulative lengths 32, 64 and 82, replies
+to session termination and reports one 32 B ADU with zero duplicates.
+The session is reproducible with `verify_tcpcl_framing.py --hdtn-sink PORT`.
+Build and run logs are under `/tmp/inet-hdtn-peer-build.pZ0PSN`.
+
+The reverse probe accepts an active HDTN `bpgen-async` connection
+and advertises a 32 B receive segment limit. It validates HDTN's
+critical Transfer Length extension, the 99 B declared length,
+the four segments of 32, 32, 32 and 3 B, and the decoded BPv7 endpoints
+and 32 B payload. HDTN reports one acknowledged bundle and no
+reconnects. The passive probe uses `--hdtn-source PORT` and the
+isolated Python environment with `cbor2`. These exercises use
+test endpoints over localhost. The production INET session owner
+still needs an interoperability run.
