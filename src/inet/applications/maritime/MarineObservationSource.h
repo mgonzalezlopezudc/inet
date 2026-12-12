@@ -64,6 +64,7 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     void flushBatch();
     void discardBatch();
     void sendObservation(const Ptr<const BytesChunk>& observationPayload);
+    void sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt);
     void configureBearers(const L3Address& acousticSource);
     const Bearer *chooseBearer(int datagramBytes) const;
 

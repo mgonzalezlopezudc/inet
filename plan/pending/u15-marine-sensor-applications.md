@@ -123,8 +123,11 @@ Use the independent 39-byte payload for version 1, one item with sampleSequence 
 The opt-in base UDP policy now uses `udpOldestFirstInterval` to reserve
 every Kth successful local submission for the oldest eligible admission.
 The [implementation evidence](../../doc/project/evidence/model/acoustic/sensor-workload-design.md#a-reserved-oldest-first-submission)
-gives the wait bound and counterexample. Bulk transfer remains an
-investigation.
+gives the wait bound and counterexample. A separate opt-in bulk source
+and sink use the qualified segment format through the existing wired
+UDP gateway. The bulk TER showcase reconstructs 320 B from two segments
+and includes shore expiry and unbound-port controls.
+[Bulk protocol fixture](../../tests/protocol/maritime/bulk-observation.md).
 
 ### U15-C5 — `maritime: compare sensor traffic and information freshness`
 

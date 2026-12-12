@@ -1,0 +1,229 @@
+%description:
+Send bulk observation segments through the production UDP gateway and
+reconstruct them at a dedicated UDP sink. Compare an actual bulk source
+with independent fault vectors.
+
+%file: probe.cc
+#include "inet/applications/maritime/MarineObservationSource.h"
+
+using namespace inet;
+
+class BulkObservationInjector : public MarineObservationSource
+{
+    virtual void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message != sendTimer) {
+            MarineObservationSource::handleMessageWhenUp(message);
+            return;
+        }
+        auto mode = par("scenario").intValue();
+        size_t number = nextSequence;
+        size_t index = mode == 1 ? number < 2 : mode == 2 ? number == 2 : mode == 5 ? false : number != 0;
+        uint8_t objectId = mode == 5 ? number + 7 : 7;
+        std::vector<uint8_t> bytes {
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, objectId,
+            0, 0, 0, 171, 0, static_cast<uint8_t>(index), 0, 2, 0xad, 0x9f, 0x8f, 0x49
+        };
+        bool badContent = (mode == 2 && number == 1) || (mode == 3 && index);
+        auto length = index ? (mode == 6 ? 2 : 1) : 170;
+        if (mode == 7) {
+            index = number;
+            bytes = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7,
+                0, 1, 0, 0, static_cast<uint8_t>(index >> 8), static_cast<uint8_t>(index),
+                1, 130, 0x2c, 0xb4, 0x58, 0x9a};
+            length = index == 385 ? 86 : 170;
+        }
+        bytes.insert(bytes.end(), length, badContent ? 'y' : 'x');
+        sendObservation(makeShared<BytesChunk>(std::move(bytes)), SimTime(1));
+        if (remaining > 0)
+            scheduleAfter(sendInterval, sendTimer);
+    }
+};
+
+class BulkObservationObserver : public cSimpleModule, public cListener
+{
+    int completed = 0;
+
+    virtual void initialize() override
+    {
+        getParentModule()->getSubmodule("shore")->getSubmodule("app", 0)->subscribe("objectReceived", this);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto packet = check_and_cast<Packet *>(value);
+        const auto bytes = packet->peekDataAsBytes()->getBytes();
+        if (bytes != std::vector<uint8_t>(par("scenario").intValue() == 7 ? 65536 : 171, 'x'))
+            throw cRuntimeError("Reassembly changed bulk observation bytes");
+        completed++;
+    }
+
+    using cListener::finish;
+
+    virtual void finish() override
+    {
+        auto scenario = par("scenario").intValue();
+        if (completed != (scenario <= 1 || scenario == 7 ? 1 : 0))
+            throw cRuntimeError("Unexpected complete object count");
+    }
+};
+
+Define_Module(BulkObservationInjector);
+Define_Module(BulkObservationObserver);
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+
+simple BulkObservationInjector extends MarineObservationSource
+{
+    parameters:
+        int scenario;
+        @class(::BulkObservationInjector);
+}
+
+simple BulkObservationObserver
+{
+    parameters:
+        int scenario;
+        @class(::BulkObservationObserver);
+}
+
+network MarineBulkObservationFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        buoy: StandardHost;
+        shore: StandardHost;
+        observer: BulkObservationObserver;
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> buoy.ethg++;
+        buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineBulkObservationFixture
+sim-time-limit = 7s
+simtime-resolution = ns
+seed-set = 0
+output-scalar-file = "case-${case}.sca"
+**.arp.typename = "GlobalArp"
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='buoy' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+</config>")
+**.scenario = ${case=0..7}
+*.*.numApps = 1
+*.sensor.app[0].typename = ${source="MarineBulkObservationSource","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector" ! case}
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].objectId = 7
+*.sensor.app[0].objectPayload = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+*.sensor.app[0].recordCount = ${records=0,3,3,2,2,5,2,386 ! case}
+*.sensor.app[0].startTime = 1s
+*.sensor.app[0].sendInterval = ${case} == 7 ? 1ms : 0.1s
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 2000
+*.buoy.app[0].typename = "MarineObservationGateway"
+*.buoy.app[0].localAddress = "10.1.0.2"
+*.buoy.app[0].localPort = 2000
+*.buoy.app[0].outputAddress = "10.2.0.1"
+*.buoy.app[0].outputPort = 2001
+*.buoy.app[0].destAddress = "10.2.0.2"
+*.buoy.app[0].destPort = 3000
+*.buoy.app[0].maxPayloadBytes = 194B
+*.buoy.app[0].availability = ${window="", "", "", "", "2s 3s", "", "", "" ! case}
+*.buoy.app[0].serviceInterval = ${case} == 7 ? 1ms : 0.1s
+*.shore.app[0].typename = "MarineBulkObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maximumAge = ${case} == 4 ? 1s : 3s
+
+%extraargs: -r 0..7
+%contains: stdout
+Run statistics: total 8, successful 8
+
+%contains: case-0.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
+
+%contains: case-0.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjectBytes 171
+
+%contains: case-0.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-1.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
+
+%contains: case-1.sca
+scalar MarineBulkObservationFixture.shore.app[0] duplicateSegments 1
+
+%contains: case-1.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-2.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+
+%contains: case-2.sca
+scalar MarineBulkObservationFixture.shore.app[0] conflictingSegments 1
+
+%contains: case-2.sca
+scalar MarineBulkObservationFixture.shore.app[0] duplicateSegments 1
+
+%contains: case-2.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-3.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+
+%contains: case-3.sca
+scalar MarineBulkObservationFixture.shore.app[0] checksumFailures 1
+
+%contains: case-3.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-4.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+
+%contains: case-4.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredSegments 2
+
+%contains: case-4.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-5.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+
+%contains: case-5.sca
+scalar MarineBulkObservationFixture.shore.app[0] refusedSegments 1
+
+%contains: case-5.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredObjects 4
+
+%contains: case-5.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-6.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+
+%contains: case-6.sca
+scalar MarineBulkObservationFixture.shore.app[0] malformedSegments 1
+
+%contains: case-6.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredObjects 1
+
+%contains: case-6.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-7.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
+%contains: case-7.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjectBytes 65536
+%contains: case-7.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0

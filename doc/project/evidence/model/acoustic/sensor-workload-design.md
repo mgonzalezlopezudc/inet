@@ -104,5 +104,23 @@ The header oracle for object 7 with the ASCII data `123456789` gives
 `0100000000000000000000070000000900000001cbf43926`. Independently
 calculated split boundaries are 170 bytes in one segment, 171 bytes
 in two (170 + 1), and 65,536 bytes in 386 (385 × 170 + 86). Reassembly
-coverage still needs reorder, duplicate, contradictory contents, exact
-expiry and full-capacity controls.
+coverage uses the [bounded reference receiver](verify_bulk_reassembly.py).
+It passed reversed segment order up to the 65,536-byte case, exact
+duplicates, contradictory bytes, malformed lengths, CRC mismatch,
+exclusive expiry, and independent byte and identity limits.
+
+The reference reserves one replay-ledger entry when it admits a new
+object. Its combined active and terminal identity capacity is 16. An
+active entry becomes a terminal marker on completion, contradictory
+contents or checksum failure. This transition always has space, even
+when no new object can be admitted. Active objects reserve their full
+declared payload size. Both reservations expire at the original deadline.
+The native bulk endpoints use these bounds.
+`MarineBulkObservationSource` emits paced observation records, and
+`MarineBulkObservationSink` reassembles them on a dedicated UDP port.
+The production UDP gateway carries the original opaque segment records.
+The wired fixture checks complete delivery at both 171 and 65,536 bytes,
+plus the fault cases. [Bulk protocol fixture](../../../../../tests/protocol/maritime/bulk-observation.md).
+The acoustic UDP and acknowledged TER showcase reconstructs a 320 B
+object in two segments and checks shore expiry and unbound-port controls.
+[Bulk observatory](../../../../../showcases/maritimegatewayvde/README.md#bulk-observatory).

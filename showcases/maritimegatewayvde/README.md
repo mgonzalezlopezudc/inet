@@ -24,3 +24,24 @@ reverse acknowledgment. The observation data and node positions are synthetic.
 
 Open [VdeTer.anf](VdeTer.anf) after running the configuration to chart the
 six counters. The chart averages each counter over the available runs.
+
+## Bulk observatory
+
+The [bulk configurations](bulk-observatory.ini) send a 320 B object in two
+segments over the same acoustic UDP and acknowledged TER path. Each
+segment carries the object's original generation time. The shore app
+reassembles the object and checks its CRC and age.
+
+```sh
+inet --debug -u Cmdenv -f bulk-observatory.ini -c BulkTer
+```
+
+Use the other configuration names to run the shore expiry and unbound
+port controls. The following counts matched in seed-zero debug and
+release runs.
+
+| Configuration | TER completions | Base-station handoffs | Complete objects | Expired objects |
+|---|---:|---:|---:|---:|
+| `BulkTer` | 2 | 2 | 1 | 0 |
+| `BulkTerShoreExpiry` | 2 | 2 | 0 | 1 |
+| `BulkTerUnboundShorePort` | 2 | 2 | 0 | 0 |

@@ -306,7 +306,12 @@ void MarineObservationSource::handleMessageWhenUp(cMessage *message)
 
 void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& observationPayload)
 {
-    auto creationTime = MarineObservationCodec::encodeTimestamp(simTime());
+    sendObservation(observationPayload, simTime());
+}
+
+void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt)
+{
+    auto creationTime = MarineObservationCodec::encodeTimestamp(generatedAt);
     if (!creationTime || nextSequence == std::numeric_limits<uint64_t>::max())
         throw cRuntimeError("Observation creation time or next sequence is outside the wire format");
     auto header = makeShared<MarineObservationHeader>();

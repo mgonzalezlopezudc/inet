@@ -1,0 +1,3 @@
+Send bulk marine observations through the UDP gateway
+
+MarineBulkObservationSource segments an object into paced observation records. MarineBulkObservationSink reassembles them on a dedicated UDP port and delivers the object after verifying its checksum and deadline.
