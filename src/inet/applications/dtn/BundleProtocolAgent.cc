@@ -26,14 +26,15 @@ void BundleProtocolAgent::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
-        sourceEid = par("sourceEid").stringValue();
+        const auto configuredSource = BundleEncoding::normalizeEndpoint(par("sourceEid").stringValue(), true);
         const auto offset = par("epochOffsetMs").intValue();
         const auto maxRecords = par("maxRecords").intValue();
         const auto maxTombstones = par("maxTombstones").intValue();
         const auto maxStoredBytes = par("maxStoredBytes").intValue();
-        if (!BundleEncoding::isSupportedSource(sourceEid) || offset <= 0 ||
+        if (!configuredSource || offset <= 0 ||
             maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0)
             throw cRuntimeError("Invalid bundle agent configuration");
+        sourceEid = *configuredSource;
         if (SimTime::getScaleExp() > -3)
             throw cRuntimeError("Simulation resolution cannot represent one millisecond");
         epochOffsetMs = offset;
@@ -56,10 +57,10 @@ void BundleProtocolAgent::initialize(int stage)
         if (std::set<std::string>(producerIds.begin(), producerIds.end()).size() != producerIds.size())
             throw cRuntimeError("Duplicate bundle producer ID");
         for (size_t i = 0; i < serviceEids.size(); ++i) {
-            const auto& eid = serviceEids[i];
-            if (!BundleEncoding::isSupportedDestination(eid) || eid.compare(0, sourceEid.size(), sourceEid) != 0 ||
-                !services.emplace(eid, Service{static_cast<int>(i)}).second)
-                throw cRuntimeError("Invalid or duplicate local service EID: %s", eid.c_str());
+            const auto eid = BundleEncoding::normalizeEndpoint(serviceEids[i], false);
+            if (!eid || !BundleEncoding::isSameNode(*eid, sourceEid) ||
+                !services.emplace(*eid, Service{static_cast<int>(i)}).second)
+                throw cRuntimeError("Invalid or duplicate local service EID: %s", serviceEids[i].c_str());
         }
     }
 }
@@ -79,7 +80,7 @@ bool BundleProtocolAgent::isRepresentableExpiry(const BundlePrimaryBlock& primar
 
 bool BundleProtocolAgent::isUnknownLocalService(const std::string& destination) const
 {
-    return destination.compare(0, sourceEid.size(), sourceEid) == 0 && services.find(destination) == services.end();
+    return BundleEncoding::isSameNode(destination, sourceEid) && services.find(destination) == services.end();
 }
 
 void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
@@ -186,9 +187,13 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
-    const BundlePrimaryBlock primary{request.getDestination(), sourceEid, nowMs, sequence, request.getLifetimeMs()};
-    if (!BundleEncoding::isSupportedDestination(primary.destination) || isUnknownLocalService(primary.destination) ||
-        !isRepresentableExpiry(primary)) {
+    const auto destination = BundleEncoding::normalizeEndpoint(request.getDestination(), false);
+    if (!destination || isUnknownLocalService(*destination)) {
+        sendResult(request, BUNDLE_INVALID);
+        return;
+    }
+    const BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    if (!isRepresentableExpiry(primary)) {
         sendResult(request, BUNDLE_INVALID);
         return;
     }
@@ -222,7 +227,8 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
 void BundleProtocolAgent::handleRegistration(const BundleRegistration& registration, uint64_t nowMs)
 {
     const auto index = registration.getArrivalGate()->getIndex();
-    auto service = services.find(registration.getEndpoint());
+    const auto endpoint = BundleEncoding::normalizeEndpoint(registration.getEndpoint(), false);
+    auto service = endpoint ? services.find(*endpoint) : services.end();
     const bool ok = service != services.end() && service->second.gateIndex == index &&
                     service->second.active != registration.getActive();
     auto result = new BundleRegistrationResult("bundle registration result");

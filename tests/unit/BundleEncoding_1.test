@@ -110,6 +110,33 @@ catch (const std::invalid_argument&) {
     invalid = true;
 }
 ASSERT(invalid);
+const auto ipnDefault = fromHex("9f89070402820282182a07820282182b00820100821903e8001907d044e1b41ab2860101000241aa446c831d64ff");
+const auto ipnTriple = fromHex("9f890704028202831a000ee868186401820282182b00820100821903e8001907d044b3ce8f42860101000241aa446c831d64ff");
+const auto ipnPacked = fromHex("9f890704028202821b000ee868000000640182028300182b008202820000821903e8001907d0447ec71ccc860101000241aa446c831d64ff");
+const auto ipnNull = fromHex("9f890704028202831a000ee868186401820282182b008202820002821903e8001907d044bca1f104860101000241aa446c831d64ff");
+const auto ipnLocal = fromHex("9f890704028202821affffffff01820282182b00820100821903e8001907d044aab53fbb860101000241aa446c831d64ff");
+const auto ipnOverflow = fromHex("9f890704028202831b0000000100000000186401820282182b00820100821903e8001907d044d229c1c8860101000241aa446c831d64ff");
+const BundlePrimaryBlock ipnPrimary{"ipn:977000.100.1", "IPN:0.43.0", 1000, 0, 2000};
+const BundlePrimaryBlock ipnDefaultPrimary{"ipn:42.7", "ipn:43.0", 1000, 0, 2000};
+if (BundleEncoding::encode(ipnPrimary, {0xaa}) != ipnTriple ||
+    BundleEncoding::encode(ipnDefaultPrimary, {0xaa}) != ipnDefault ||
+    BundleEncoding::getEncodedSize(ipnPrimary, 1) != ipnTriple.size() ||
+    BundleEncoding::getEncodedSize(ipnDefaultPrimary, 1) != ipnDefault.size())
+    throw cRuntimeError("IPN encoder disagrees with the independent CBOR and CRC vectors");
+for (const auto& fixture : {ipnPacked, ipnTriple, ipnNull}) {
+    const auto decodedIpn = BundleEncoding::decode(fixture, 1000);
+    if (decodedIpn.status != BundleDecodeStatus::ACCEPTED || decodedIpn.primary.source != "ipn:43.0" ||
+        decodedIpn.primary.destination != ipnPrimary.destination || decodedIpn.payloadLength != 1 ||
+        fixture[decodedIpn.payloadOffset] != 0xaa)
+        throw cRuntimeError("IPN wire forms did not resolve to the same endpoints");
+}
+if (BundleEncoding::decode(ipnLocal, 1000).status != BundleDecodeStatus::MALFORMED ||
+    BundleEncoding::decode(ipnOverflow, 1000).status != BundleDecodeStatus::MALFORMED ||
+    BundleEncoding::isSupportedSource("ipn:043.0") ||
+    BundleEncoding::isSupportedDestination("ipn:!.7") ||
+    BundleEncoding::isSupportedDestination("ipn:0.0.7") ||
+    BundleEncoding::isSupportedDestination("ipn:42.18446744073709551616"))
+    throw cRuntimeError("IPN accepted an unsupported or malformed endpoint");
 EV << "Bundle codec checks passed\n";
 
 %contains: stdout

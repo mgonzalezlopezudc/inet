@@ -47,10 +47,11 @@ void MarineDtnObservationSink::initialize(int stage)
 {
     MarineObservationSink::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
-        endpoint = par("serviceEid").stringValue();
+        const auto configuredEndpoint = BundleEncoding::normalizeEndpoint(par("serviceEid").stringValue(), false);
         maxRecordAge = marineobservation::readDuration(par("maxRecordAge"));
-        if (!BundleEncoding::isSupportedDestination(endpoint) || maxRecordAge <= SIMTIME_ZERO)
+        if (!configuredEndpoint || maxRecordAge <= SIMTIME_ZERO)
             throw cRuntimeError("A DTN observation sink needs a supported service EID and positive maxRecordAge");
+        endpoint = *configuredEndpoint;
         const auto requestGate = gate("registrationOut")->getPathEndGate();
         const auto resultGate = gate("bundleIn")->getPathStartGate();
         agent = dynamic_cast<BundleProtocolAgent *>(requestGate->getOwnerModule());

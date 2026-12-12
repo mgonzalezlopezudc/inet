@@ -25,6 +25,8 @@ std::vector<uint8_t> fromHex(std::string_view hex)
 
 std::vector<uint8_t> expectedWire(int scenario)
 {
+    if (scenario == 4)
+        return fromHex("9f890704028202821b000ee868000000640182028300182b008202820000821903e8001907d0447ec71ccc860101000241aa446c831d64ff");
     if (scenario == 1)
         return fromHex("9f89071a002000040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044cd6d19cb86010118800241aa44b8a6d9cfff");
     if (scenario == 3)
@@ -123,7 +125,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
     {
         if (msg == action) {
             auto registration = new BundleRegistration("report consumer");
-            registration->setEndpoint("dtn://sink/app");
+            registration->setEndpoint(scenario == 4 ? "ipn:977000.100.1" : "dtn://sink/app");
             registration->setActive(true);
             send(registration, "registrationOut");
         }
@@ -133,6 +135,9 @@ class BundleFormatProbe : public cSimpleModule, public cListener
                 ASSERT(result->getAccepted());
             else {
                 const auto delivery = check_and_cast<BundleDelivery *>(msg);
+                if (scenario == 4 && (std::string(delivery->getDestination()) != "ipn:977000.100.1" ||
+                                      std::string(delivery->getSource()) != "ipn:43.0"))
+                    throw cRuntimeError("Expected normalized IPN bundle endpoints at the sink");
                 ASSERT(role == 2 && delivery->getCreationMs() == 1000);
                 ASSERT(delivery->getSequence() == (scenario == 3 ? 1 : 0));
                 const auto length = scenario == 3 ? 6 : 1;
@@ -150,7 +155,8 @@ class BundleFormatProbe : public cSimpleModule, public cListener
         const auto bytes = packet->peekDataAsBytes()->getBytes();
         if (id == cComponent::registerSignal("bundleSubmitted")) {
             ASSERT(role == 1 && simTime() == SimTime(700, SIMTIME_MS));
-            ASSERT(bytes == expectedWire(scenario));
+            if (bytes != expectedWire(scenario))
+                throw cRuntimeError("Forwarding altered the original wire encoding");
             ++submissions;
         }
         else {
@@ -164,6 +170,8 @@ class BundleFormatProbe : public cSimpleModule, public cListener
     {
         ASSERT(submissions == (role == 1 ? 1 : 0));
         ASSERT(deliveries == (role == 2 ? 1 : 0));
+        if (scenario == 4 && (submissions != (role == 1 ? 1 : 0) || deliveries != (role == 2 ? 1 : 0)))
+            throw cRuntimeError("Expected one wire transfer through the configured relay");
         if (role == 2)
             EV << "Wire checks passed for scenario " << scenario << "\n";
     }
@@ -275,27 +283,27 @@ cmdenv-express-mode = false
 *.sensor.app[0].typename = "BundleFormatSender"
 *.relay.app[0].typename = "BundleFormatApp"
 *.receiver.app[0].typename = "BundleFormatApp"
-*.sensor.app[0].scenario = ${case=0,1,2,3}
+*.sensor.app[0].scenario = ${case=0,1,2,3,4}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.relay.app[0].role = 1
 *.receiver.app[0].role = 2
 *.relay.app[0].sourceEid = "dtn://relay/"
-*.receiver.app[0].sourceEid = "dtn://sink/"
+*.receiver.app[0].sourceEid = ${case} == 4 ? "ipn:977000.100.0" : "dtn://sink/"
 *.relay.app[0].serviceEid = "dtn://relay/app"
-*.receiver.app[0].serviceEid = "dtn://sink/app"
+*.receiver.app[0].serviceEid = ${case} == 4 ? "ipn:977000.100.1" : "dtn://sink/app"
 *.relay.app[0].localPort = 9020
 *.receiver.app[0].localPort = 9030
 *.relay.app[0].peers = "sensor 9010 93 receiver 9030 93"
 *.receiver.app[0].peers = "relay%ppp1 9020 93"
-*.relay.app[0].routes = "dtn://sink/app 1"
+*.relay.app[0].routes = ${case} == 4 ? "ipn:977000.100.1 1" : "dtn://sink/app 1"
 *.receiver.app[0].routes = ""
 *.relay.app[0].contacts = "1 0.7 0.9"
 *.receiver.app[0].contacts = ""
 *.relay.app[0].maxBundleBytes = ${case} == 3 ? 64B : 65507B
 **.ppp[*].ppp.mtu = ${case} == 0 ? 120B : 93B
 
-%extraargs: -r 0..3
+%extraargs: -r 0..4
 
 %contains-regex: stdout
 Wire checks passed for scenario 0
@@ -305,6 +313,8 @@ Wire checks passed for scenario 1
 Wire checks passed for scenario 2
 .*
 Wire checks passed for scenario 3
+.*
+Wire checks passed for scenario 4
 
 %contains: results/General-case=0-#0.sca
 scalar BundleFormatFixture.relay.app[0].agent refused 5

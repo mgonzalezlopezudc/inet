@@ -5,6 +5,7 @@
 #include "inet/applications/dtn/BundleEncoding.h"
 
 #include <algorithm>
+#include <charconv>
 #include <limits>
 #include <optional>
 #include <set>
@@ -27,7 +28,56 @@ constexpr uint64_t REPORT_REQUESTS = 0x74000;
 constexpr uint64_t UNSUPPORTED_PRIMARY_FLAGS = 0x74063;
 constexpr uint64_t UNSUPPORTED_CANONICAL_FLAGS = 0x17;
 
-bool validEid(std::string_view eid, bool source)
+struct IpnEndpoint
+{
+    uint32_t allocator;
+    uint32_t node;
+    uint64_t service;
+
+    bool isNull() const { return allocator == 0 && node == 0; }
+    bool isLocal() const { return allocator == 0 && node == UINT32_MAX; }
+
+    std::string toString() const
+    {
+        return "ipn:" + (allocator == 0 ? "" : std::to_string(allocator) + ".") +
+            std::to_string(node) + "." + std::to_string(service);
+    }
+};
+
+bool hasIpnScheme(std::string_view eid)
+{
+    return eid.size() >= 4 && (eid[0] == 'i' || eid[0] == 'I') &&
+        (eid[1] == 'p' || eid[1] == 'P') && (eid[2] == 'n' || eid[2] == 'N') && eid[3] == ':';
+}
+
+std::optional<IpnEndpoint> parseIpn(std::string_view eid)
+{
+    const auto parseNumber = [](std::string_view token, auto& value) {
+        if (token.empty() || (token.size() > 1 && token.front() == '0'))
+            return false;
+        const auto result = std::from_chars(token.data(), token.data() + token.size(), value);
+        return result.ec == std::errc{} && result.ptr == token.data() + token.size();
+    };
+    auto content = eid.substr(4);
+    const auto serviceDot = content.rfind('.');
+    if (serviceDot == std::string_view::npos)
+        return std::nullopt;
+    IpnEndpoint ipn{};
+    if (!parseNumber(content.substr(serviceDot + 1), ipn.service))
+        return std::nullopt;
+    content = content.substr(0, serviceDot);
+    const auto nodeDot = content.find('.');
+    if (nodeDot != std::string_view::npos) {
+        if (!parseNumber(content.substr(0, nodeDot), ipn.allocator))
+            return std::nullopt;
+        content.remove_prefix(nodeDot + 1);
+    }
+    if (!parseNumber(content, ipn.node) || ipn.isNull() || ipn.isLocal())
+        return std::nullopt;
+    return ipn;
+}
+
+bool validDtnEid(std::string_view eid, bool source)
 {
     if (eid.size() > 127 || eid.substr(0, 6) != "dtn://")
         return false;
@@ -73,6 +123,15 @@ void appendHead(std::vector<uint8_t>& wire, uint8_t major, uint64_t value)
 
 void appendEid(std::vector<uint8_t>& wire, std::string_view eid)
 {
+    if (hasIpnScheme(eid)) {
+        const auto ipn = parseIpn(eid).value();
+        wire.insert(wire.end(), {0x82, 2, static_cast<uint8_t>(ipn.allocator == 0 ? 0x82 : 0x83)});
+        if (ipn.allocator != 0)
+            appendHead(wire, 0, ipn.allocator);
+        appendHead(wire, 0, ipn.node);
+        appendHead(wire, 0, ipn.service);
+        return;
+    }
     const auto ssp = eid.substr(4);
     wire.insert(wire.end(), {0x82, 1});
     appendHead(wire, TEXT, ssp.size());
@@ -153,6 +212,24 @@ class BundleReader
     {
         const auto count = startArray();
         const auto scheme = readHead(0);
+        if (scheme == 2) {
+            const auto innerCount = startArray();
+            if (!innerCount)
+                throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
+            if (*innerCount != 2 && *innerCount != 3)
+                throw BundleDecodeStatus::MALFORMED;
+            const auto first = readHead(0);
+            const auto allocator = *innerCount == 2 ? first >> 32 : first;
+            const auto node = *innerCount == 2 ? first & UINT32_MAX : readHead(0);
+            const auto service = readHead(0);
+            finishArray(count, 2);
+            if (allocator > UINT32_MAX || node > UINT32_MAX)
+                throw BundleDecodeStatus::MALFORMED;
+            const IpnEndpoint ipn{static_cast<uint32_t>(allocator), static_cast<uint32_t>(node), service};
+            if (ipn.isLocal())
+                throw BundleDecodeStatus::MALFORMED;
+            return ipn.isNull() ? "dtn:none" : ipn.toString();
+        }
         if (scheme != 1)
             throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
         std::string eid;
@@ -238,7 +315,7 @@ class BundleReader
         if (((administrative || anonymous) && (flags & REPORT_REQUESTS)) ||
             (anonymous && !(flags & MUST_NOT_FRAGMENT)))
             throw BundleDecodeStatus::MALFORMED;
-        if (!validEid(primary.destination, false) || !validEid(primary.source, true) ||
+        if (!BundleEncoding::isSupportedDestination(primary.destination) || !BundleEncoding::isSupportedSource(primary.source) ||
             reportTo != "dtn:none" || administrative)
             unvalidated = true;
         if (flags & UNSUPPORTED_PRIMARY_FLAGS)
@@ -301,22 +378,46 @@ class BundleReader
 
 bool BundleEncoding::isSupportedSource(const std::string& eid)
 {
-    return validEid(eid, true);
+    return hasIpnScheme(eid) ? parseIpn(eid).has_value() : validDtnEid(eid, true);
 }
 
 bool BundleEncoding::isSupportedDestination(const std::string& eid)
 {
-    return validEid(eid, false);
+    return hasIpnScheme(eid) ? parseIpn(eid).has_value() : validDtnEid(eid, false);
+}
+
+std::optional<std::string> BundleEncoding::normalizeEndpoint(const std::string& eid, bool source)
+{
+    if (hasIpnScheme(eid)) {
+        const auto ipn = parseIpn(eid);
+        return ipn ? std::optional(ipn->toString()) : std::nullopt;
+    }
+    return validDtnEid(eid, source) ? std::optional(eid) : std::nullopt;
+}
+
+bool BundleEncoding::isSameNode(const std::string& first, const std::string& second)
+{
+    // Both arguments are normalized source or destination EIDs.
+    const auto nodePrefix = [](std::string_view eid) {
+        const auto separator = eid.substr(0, 4) == "ipn:" ? eid.rfind('.') : eid.find('/', 6);
+        return eid.substr(0, separator);
+    };
+    return nodePrefix(first) == nodePrefix(second);
 }
 
 size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength)
 {
-    if (!validEid(primary.destination, false) || !validEid(primary.source, true) ||
+    if (!isSupportedDestination(primary.destination) || !isSupportedSource(primary.source) ||
         !validExpiry(primary.creationMs, primary.lifetimeMs))
         throw std::invalid_argument("Invalid DTN primary block");
     if (payloadLength > MAX_BUNDLE_BYTES)
         throw std::length_error("DTN payload exceeds UDP envelope");
     const auto eidSize = [](std::string_view eid) {
+        if (hasIpnScheme(eid)) {
+            const auto ipn = parseIpn(eid).value();
+            return 5 + argumentBytes(ipn.node) + argumentBytes(ipn.service) +
+                (ipn.allocator == 0 ? 0 : 1 + argumentBytes(ipn.allocator));
+        }
         const auto length = eid.size() - 4;
         return 3 + argumentBytes(length) + length;
     };

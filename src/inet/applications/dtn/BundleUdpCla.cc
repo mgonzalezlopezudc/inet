@@ -122,8 +122,8 @@ void BundleUdpCla::loadConfiguration()
     routes.clear();
     for (size_t i = 0; i < routeFields.size(); i += 2) {
         const auto peerIndex = parseUnsigned(routeFields[i + 1], "route peer index");
-        if (peerIndex >= peers.size() || !BundleEncoding::isSupportedDestination(routeFields[i]) ||
-            !routes.emplace(routeFields[i], peerIndex).second)
+        const auto destination = BundleEncoding::normalizeEndpoint(routeFields[i], false);
+        if (peerIndex >= peers.size() || !destination || !routes.emplace(*destination, peerIndex).second)
             throw cRuntimeError("Invalid or duplicate bundle route");
     }
     contacts.clear();

@@ -5,6 +5,7 @@
 #ifndef __INET_BUNDLEENCODING_H
 #define __INET_BUNDLEENCODING_H
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,8 @@ class INET_API BundleEncoding
 
     static bool isSupportedSource(const std::string& eid);
     static bool isSupportedDestination(const std::string& eid);
+    static std::optional<std::string> normalizeEndpoint(const std::string& eid, bool source);
+    static bool isSameNode(const std::string& first, const std::string& second);
     static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength);
     static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload);
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
