@@ -52,6 +52,33 @@ the stronger relay. The new threshold is 0.15, so the weaker candidate
 suppresses its copy. A candidate at (40,10) lies on the pipe boundary.
 Moving its estimate to (40,11) makes it ineligible.
 
-This is the material geometry and wire handoff for review. The coordinate
-bound, precise numerical boundary checks and a native two-relay fixture
-still need qualification before adding a production VBF mode.
+## Exact admission boundaries
+
+The proposed profile bounds each signed coordinate to ±100,000,000 mm
+from the configured local origin. Convert once at the API boundary,
+rounding to the nearest millimetre with ties away from zero. Reject a
+nonfinite or out-of-domain input before conversion. Use exact integer
+geometry for eligibility on the resulting grid. For vectors
+`axis = T−S`, `offset = A−S`, `hop = A−F` and `toward = T−F`, require
+
+- `0 <= offset · axis <= axis · axis` and a nonzero axis.
+- `|offset × axis|² <= W² |axis|²`, including equality.
+- `|hop|² <= R²`, including equality.
+- `hop · toward > 0` for a new relay candidate.
+
+Use the same positive bound of 100,000,000 mm for the range and pipe
+radius. Signed 128-bit intermediates suffice. A component difference is
+at most 200,000,000 mm, so the sum of three squared cross-product
+components is at most `1.92e34`, below the signed 128-bit maximum.
+For a pending relay, evaluate a valid in-range duplicate's signed
+progress for its suppression score and keep the first scheduled time.
+Use floating point for the score and hold duration only after the
+exact admission checks. Compare independent timer vectors within one
+simulation tick, using a fixed tick resolution for the fixture.
+
+The implementation applies a strict score threshold and retains one
+score per IPv4 forwarder. The native fixture checks both sides of
+the receive-before-hold boundary and confirms one sink receipt under
+short airtime. It varies the configured estimate at the pipe and hop-range
+boundaries while keeping physical positions constant.
+[Implementation and fixture](../../../../../tests/protocol/underwaterrouting/vbf.md).

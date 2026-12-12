@@ -1,0 +1,53 @@
+# Fixed-pipe vector-based forwarding
+
+U8-C3 adds `UnderwaterVbf` to the acoustic UDP broadcast overlay. Configure
+a shared local Cartesian origin, one position estimate per participant and
+a fixed target at the source. Sink delivery requires the configured local
+position to match the encoded target. The 62-byte v1 overlay header carries
+the source, target and latest forwarder coordinates. Each relay changes the
+latest forwarder, decrements the hop budget and broadcasts on the configured
+acoustic interface. Flooding and DBR retain their 30-byte headers.
+
+The hold and duplicate threshold follow the fixed-pipe equations. Position
+estimates and boundaries use the millimetre grid. The candidate must be
+within the closed pipe and range, and project forward from the last sender
+toward the target. During the hold, each additional IPv4 source address
+contributes at most one score. Submit only when the minimum score is strictly
+below the reduced threshold. The pending copy's timer and budget stay fixed.
+The history capacity bounds the number of sender identities retained per
+pending record. One more distinct sender suppresses the record at its
+original deadline. Suppression enters the bounded decision history until
+normal expiry or eviction.
+[Source equations](../../../doc/project/evidence/model/acoustic/vector-forwarding-qualification.md)
+
+```mermaid
+sequenceDiagram
+    participant S as Source at 0 m
+    participant A as Relay at 45 m
+    participant B as Relay at 40 m
+    participant T as Sink at 90 m
+    S->>A: Complete first frame at 1.080 s
+    S->>B: Complete first frame at 1.076667 s
+    A->>B: Relay at 1.241447 s, received at 1.294781 s
+    A->>T: Forward the target's record
+    Note over B: Reevaluate at 1.306940 s and suppress
+```
+
+In the 50 ms frame control, the second relay's score stays 0.2 while its
+threshold drops from 0.3 to 0.15. The sink delivers one record. At 100 ms
+of frame airtime the second relay submits at 1.356940 s because the first
+relay's repeat has yet to finish arriving. With the earlier relay disabled,
+a local estimate at −10 m transverse displacement relays, and moving the
+estimate one millimetre outside the pipe suppresses forwarding. Further
+cases check equality at the score threshold, the 50 m last-hop limit, one
+millimetre beyond it, and refusal of a degenerate source configuration.
+The fixture uses seed zero and 1 ns ticks. Its wire assertions cover signed
+coordinates and the relay budget. The parent lacks the `UnderwaterVbf` NED type.
+
+Run `Vbf.test` with the same native protocol runner as `Dbr.test`,
+`DbrAdmission.test`, `Flooding.test` and `FloodingQueue.test`. The two frame
+durations come from 130 B at 26 kbps with 10 ms and 60 ms preambles.
+
+Native debug and release each passed the seven behavior cases and the
+expected refusal. All four flooding and DBR control files passed in both
+modes. Run and build logs are under `/tmp/inet-vbf-queue.B7zXCd`.

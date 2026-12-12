@@ -1,0 +1,179 @@
+%description:
+Exercise fixed-pipe VBF through real acoustic IPv4 broadcasts. Observe
+the wire coordinates, relay submission times and final sink delivery.
+
+%file: observer.cc
+#include <cstdlib>
+
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+static void require(bool condition, const char *reason)
+{
+    if (!condition)
+        throw cRuntimeError("%s", reason);
+}
+
+class UnderwaterVbfObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    std::vector<simtime_t> submissions[4];
+    int deliveries = 0;
+
+    void initialize() override
+    {
+        for (int i = 0; i < 4; i++) {
+            auto app = getParentModule()->getSubmodule("station", i)->getSubmodule("app", 0);
+            app->subscribe(packetSentSignal, this);
+            app->subscribe(packetReceivedSignal, this);
+        }
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        auto index = check_and_cast<cModule *>(component)->getParentModule()->getIndex();
+        if (signal == packetReceivedSignal) {
+            require(index == 3, "Only the configured target may deliver");
+            deliveries++;
+            return;
+        }
+        auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
+        require(bytes.size() == 67 && bytes[0] == 1 && bytes[1] == 2 && bytes[3] == (index == 0 ? 1 : 0), "Invalid VBF wire format or budget");
+        require(bytes[7] == 42 && bytes[61] == 5 && bytes.back() == 'r', "VBF record identity or payload changed");
+        auto readCoordinate = [&](int offset) {
+            uint32_t wire = 0;
+            for (int i = 0; i < 4; i++)
+                wire = (wire << 8) | bytes[offset + i];
+            return wire;
+        };
+        require(readCoordinate(24) == 0 && readCoordinate(36) == 90000, "VBF source or target changed");
+        const auto scenario = par("scenario").intValue();
+        const uint32_t expectedForwarder = index == 0 ? 0 : index == 1 ? 45000 : scenario == 5 ? 50000 : 40000;
+        require(readCoordinate(48) == expectedForwarder, "Wrong forwarder coordinate");
+        require(readCoordinate(52) == (scenario == 2 && index == 2 ? static_cast<uint32_t>(-10000) : 0u), "Wrong signed transverse coordinate");
+        submissions[index].push_back(simTime());
+    }
+
+    void checkTime(int index, int64_t tick)
+    {
+        require(submissions[index].size() == 1, "Expected exactly one submission");
+        require(std::abs(submissions[index][0].raw() - tick) <= 1, "Submission time disagrees with the hold oracle");
+    }
+
+    void finish() override
+    {
+        const auto scenario = par("scenario").intValue();
+        checkTime(0, 1000000000);
+        require(submissions[3].empty(), "The target must not relay");
+        if (scenario <= 1) {
+            checkTime(1, scenario == 0 ? 1241447216 : 1291447216);
+            if (scenario == 0) {
+                require(submissions[2].empty() && deliveries == 1, "Short frames must suppress the weaker relay and reach the target");
+            }
+            else
+                checkTime(2, 1356940131);
+        }
+        else {
+            require(submissions[1].empty() && deliveries == (scenario == 5 ? 1 : 0), "Unexpected disabled-relay or target behavior");
+            if (scenario == 2)
+                checkTime(2, 1630235187);
+            else if (scenario == 5)
+                checkTime(2, 1076666667);
+            else
+                require(submissions[2].empty(), "Invalid candidate forwarded");
+        }
+        EV << "VBF acoustic boundary case " << scenario << " passed\n";
+    }
+};
+
+Define_Module(UnderwaterVbfObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple UnderwaterVbfObserver
+{
+    parameters:
+        int scenario;
+        @class(::UnderwaterVbfObserver);
+}
+
+network VbfFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        station[4]: StandardHost;
+        observer: UnderwaterVbfObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = VbfFixture
+simtime-resolution = ns
+sim-time-limit = 3s
+seed-set = 0
+cmdenv-stop-batch-on-error = false
+*.observer.scenario = ${case=0..7}
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.station[*].numWlanInterfaces = 1
+*.station[*].numApps = 1
+*.station[*].mobility.typename = "StationaryMobility"
+*.station[*].mobility.initFromDisplayString = false
+*.station[0].mobility.initialX = 0m
+*.station[1].mobility.initialX = 45m
+*.station[2].mobility.initialX = 40m
+*.station[3].mobility.initialX = 90m
+*.station[*].mobility.initialY = 0m
+*.station[*].mobility.initialZ = 0m
+*.station[*].app[0].typename = "UnderwaterVbf"
+*.station[*].app[0].originId = parentIndex() + 42
+*.station[1].app[0].vbfX = 45m
+*.station[2].app[0].vbfX = ${case} == 4 ? 25m : ${case} == 5 ? 50m : ${case} == 6 ? 50.001m : 40m
+*.station[2].app[0].vbfY = ${case} == 2 ? -10m : ${case} == 3 ? -10.001m : 0m
+*.station[3].app[0].vbfX = 90m
+*.station[*].app[0].vbfTargetX = ${case} == 7 ? 0m : 90m
+*.station[*].app[0].vbfThreshold = ${case} <= 1 ? 0.3 : ${case} == 4 ? 0.5 : 2
+*.station[0].app[0].recordCount = 1
+*.station[0].app[0].initialHopBudget = 1
+*.station[0].app[0].payload = "water"
+*.station[1].app[0].relay = ${case} <= 1
+*.station[2].app[0].relay = true
+*.station[3].app[0].sink = true
+*.station[*].wlan[0].typename = "AcousticInterface"
+*.station[*].wlan[0].bitrate = 26000bps
+*.station[*].wlan[0].radio.transmitter.preambleDuration = ${case} == 1 ? 0.06s : 0.01s
+*.station[*].wlan[0].radio.radioMediumModule = "acousticMedium"
+*.station[*].wlan[0].radio.sendRawBytes = true
+*.station[*].wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..7
+%exitcode: 1
+%contains: stdout
+Run statistics: total 8, successful 7, errors 1
+%contains: stdout
+VBF acoustic boundary case 0 passed
+%contains: stdout
+VBF acoustic boundary case 1 passed
+%contains: stdout
+VBF acoustic boundary case 2 passed
+%contains: stdout
+VBF acoustic boundary case 3 passed
+%contains: stdout
+VBF acoustic boundary case 4 passed
+%contains: stdout
+VBF acoustic boundary case 5 passed
+%contains: stdout
+VBF acoustic boundary case 6 passed
+%contains: stderr
+VBF source and target positions must differ

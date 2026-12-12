@@ -116,6 +116,10 @@ Add the 1.6/1.8 s timer-boundary unit/module cases, 50/250 ms shared-medium comp
 
 **Review artifact and scope:** Write `vbf.md` with geometry diagram and selected paper equations; parent has no VBF.
 
+The fixed-pipe profile is implemented in the UDP overlay. The
+[protocol fixture and review artifact](../../tests/protocol/underwaterrouting/vbf.md)
+record on-wire coordinates, receiver-local timing and the boundary controls.
+
 ### U8-C4 — `underwater: compare forwarding and MANET baselines`
 
 **Depends on:** C1,C2; C3 optional. **Change / ownership:** Compare flooding and DBR on the shared medium with `Aodv` disabled. For the optional AODV comparison enable `Aodv`, bind its `interface` to the acoustic interface and disable competing static routes to the destination. Match payload, geometry, offered traffic and seeds. In a three-node line with no direct link verify RREQ and RREP traversal, installation of the relay next hop and delivery of a queued unicast datagram. Disable the relay in a fresh control and verify no delivery. Record the effective `nodeTraversalTime` and derived discovery timers. Under [RFC 3561 §10](https://www.rfc-editor.org/rfc/rfc3561.html#section-10) qualify the one-hop estimate against propagation, serialization, processing and queueing. At 150 m and 1500 m/s even propagation alone takes 100 ms, exceeding the INET default of 40 ms. Keep that default as a separate control and document the estimate used for the acoustic run. If qualification fails, publish only the overlay comparison.

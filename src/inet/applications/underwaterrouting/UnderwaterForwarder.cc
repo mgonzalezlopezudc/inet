@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <tuple>
 
 #include "inet/applications/base/ApplicationBase.h"
@@ -23,11 +25,51 @@
 
 namespace inet {
 
+namespace {
+
+using Position = std::array<int64_t, 3>;
+constexpr int64_t MAX_VBF_COORDINATE_MM = 100000000;
+
+Position difference(const Position& a, const Position& b)
+{
+    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+int64_t dot(const Position& a, const Position& b)
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+__int128_t crossNormSquared(const Position& a, const Position& b)
+{
+    const auto x = static_cast<__int128_t>(a[1] * b[2] - a[2] * b[1]);
+    const auto y = static_cast<__int128_t>(a[2] * b[0] - a[0] * b[2]);
+    const auto z = static_cast<__int128_t>(a[0] * b[1] - a[1] * b[0]);
+    return x * x + y * y + z * z;
+}
+
+bool inVbfPipe(const Position& offset, const Position& axis, int64_t radius)
+{
+    auto axisSquared = dot(axis, axis);
+    auto projection = dot(offset, axis);
+    return projection >= 0 && projection <= axisSquared &&
+           crossNormSquared(offset, axis) <= static_cast<__int128_t>(radius * radius) * axisSquared;
+}
+
+int64_t vbfCoordinate(double meters)
+{
+    if (!std::isfinite(meters) || std::abs(meters) > MAX_VBF_COORDINATE_MM / 1000)
+        throw cRuntimeError("VBF coordinate must be finite and within 100 km of the local origin");
+    return std::llround(meters * 1000);
+}
+
+} // namespace
+
 class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
 {
   private:
     using Identity = std::pair<uint32_t, uint64_t>;
-    enum Algorithm : uint8_t { FLOODING, DBR };
+    enum Algorithm : uint8_t { FLOODING, DBR, VBF };
 
     struct Record {
         Identity id;
@@ -36,14 +78,21 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
         simtime_t created;
         simtime_t expiry;
         std::vector<uint8_t> payload;
+        Position source = {};
+        Position target = {};
+        Position forwarder = {};
     };
 
     struct Pending {
         Record record;
         simtime_t due;
+        long double minimumSuitability = 0;
+        std::set<Ipv4Address> forwarders;
+        bool vbfHistoryFull = false;
     };
 
     static constexpr int HEADER_BYTES = 30;
+    static constexpr int VBF_HEADER_BYTES = 62;
     static constexpr int IPV4_UDP_BYTES = 28;
     static constexpr int IPV4_MIN_MTU = 68;
     static constexpr int UDP_MAX_BYTES = 65507;
@@ -59,6 +108,13 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     int64_t dbrRangeMm = 0;
     int64_t dbrDeltaMm = 0;
     long double dbrSoundSpeed = 0;
+    Position vbfPosition = {};
+    Position vbfTarget = {};
+    int64_t vbfPipeRadiusMm = 0;
+    int64_t vbfRangeMm = 0;
+    long double vbfSoundSpeed = 0;
+    long double vbfDelayFactor = 0;
+    long double vbfThreshold = 0;
     uint32_t originId = 0;
     uint32_t depthMm = 0;
     uint16_t initialHopBudget = 0;
@@ -101,8 +157,11 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     static void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length);
     static bool sameContent(const Record& first, const Record& second);
     static long double roundToEven(long double value);
+    int headerBytes() const { return algorithm == VBF ? VBF_HEADER_BYTES : HEADER_BYTES; }
     std::optional<Record> decode(const Packet& packet);
     simtime_t computeDbrHold(int64_t progressMm) const;
+    simtime_t computeVbfHold(long double suitability, long double distanceMm) const;
+    void rememberForwardingDecision(const Record& record);
     void submit(const Record& record, uint16_t budget);
     void expire();
     void scheduleNext();
@@ -144,6 +203,23 @@ void UnderwaterForwarder::initialize(int stage)
             throw cRuntimeError("Invalid DBR holding-time parameters");
         computeDbrHold(0);
     }
+    else if (mode == "vbf") {
+        algorithm = VBF;
+        vbfPosition = {vbfCoordinate(par("vbfX")), vbfCoordinate(par("vbfY")), vbfCoordinate(par("vbfZ"))};
+        vbfTarget = {vbfCoordinate(par("vbfTargetX")), vbfCoordinate(par("vbfTargetY")), vbfCoordinate(par("vbfTargetZ"))};
+        vbfPipeRadiusMm = par("vbfPipeRadiusMm").intValue();
+        vbfRangeMm = par("vbfRangeMm").intValue();
+        vbfSoundSpeed = par("vbfSoundSpeed").doubleValue();
+        vbfDelayFactor = par("vbfDelayFactor").doubleValue();
+        vbfThreshold = par("vbfThreshold").doubleValue();
+        if (vbfPipeRadiusMm <= 0 || vbfPipeRadiusMm > MAX_VBF_COORDINATE_MM ||
+            vbfRangeMm <= 0 || vbfRangeMm > MAX_VBF_COORDINATE_MM ||
+            !std::isfinite(vbfSoundSpeed) || vbfSoundSpeed <= 0 ||
+            !std::isfinite(vbfDelayFactor) || vbfDelayFactor <= 0 ||
+            !std::isfinite(vbfThreshold) || vbfThreshold < 0 || vbfThreshold > 3)
+            throw cRuntimeError("Invalid VBF pipe, range or holding-time parameters");
+        computeVbfHold(2, 0);
+    }
     else if (mode != "flooding")
         throw cRuntimeError("Unknown underwater forwarding algorithm");
     auto configuredBudget = par("initialHopBudget").intValue();
@@ -163,13 +239,15 @@ void UnderwaterForwarder::initialize(int stage)
         configuredDepth > std::numeric_limits<uint32_t>::max() || configuredBudget < 0 ||
         configuredBudget > std::numeric_limits<uint16_t>::max() || configuredPort <= 0 ||
         configuredPort > std::numeric_limits<uint16_t>::max() || configuredMaxPayload < 0 ||
-        configuredMaxPayload > UDP_MAX_BYTES - HEADER_BYTES || configuredJitter < 0 ||
+        configuredMaxPayload > UDP_MAX_BYTES - headerBytes() || configuredJitter < 0 ||
         (configuredJitter > 0 && static_cast<uint64_t>(configuredJitter) + 1 >= rng->intRandMax()) ||
-        (algorithm == DBR && configuredJitter != 0) || remaining < 0 ||
+        (algorithm != FLOODING && configuredJitter != 0) || remaining < 0 ||
         startTime < SIMTIME_ZERO || sendInterval <= SIMTIME_ZERO || maxAge <= SIMTIME_ZERO ||
         par("pendingCapacity").intValue() <= 0 || par("historyCapacity").intValue() <= 0 ||
         par("sinkCapacity").intValue() <= 0 || par("stopOperationTimeout").doubleValue() <= 0)
         throw cRuntimeError("Invalid underwater forwarding configuration");
+    if (algorithm == VBF && remaining > 0 && vbfTarget == vbfPosition)
+        throw cRuntimeError("VBF source and target positions must differ");
     originId = configuredOrigin;
     depthMm = configuredDepth;
     initialHopBudget = configuredBudget;
@@ -191,10 +269,11 @@ void UnderwaterForwarder::handleStartOperation(LifecycleOperation *)
 {
     auto interfaceTable = getModuleFromPar<IInterfaceTable>(par("interfaceTableModule"), this);
     acousticInterface = interfaceTable->findInterfaceByName(par("acousticInterface").stringValue());
-    if (acousticInterface == nullptr || acousticInterface->getMtu() < IPV4_MIN_MTU)
-        throw cRuntimeError("Underwater forwarding requires an IPv4 interface with at least 68 B MTU");
+    auto minimumMtu = std::max(IPV4_MIN_MTU, IPV4_UDP_BYTES + headerBytes());
+    if (acousticInterface == nullptr || acousticInterface->getMtu() < minimumMtu)
+        throw cRuntimeError("Underwater forwarding requires an IPv4 interface with at least %d B MTU", minimumMtu);
     if (remaining > 0 && sourcePayload.size() > std::min(maxPayloadBytes,
-            static_cast<size_t>(acousticInterface->getMtu() - IPV4_UDP_BYTES - HEADER_BYTES)))
+            static_cast<size_t>(acousticInterface->getMtu() - IPV4_UDP_BYTES - headerBytes())))
         throw cRuntimeError("Underwater forwarding source payload exceeds the configured IPv4 budget");
     socket.setOutputGate(gate("socketOut"));
     socket.setCallback(this);
@@ -254,7 +333,8 @@ void UnderwaterForwarder::appendUnsigned(std::vector<uint8_t>& bytes, uint64_t v
 
 bool UnderwaterForwarder::sameContent(const Record& first, const Record& second)
 {
-    return first.created == second.created && first.payload == second.payload;
+    return first.created == second.created && first.payload == second.payload &&
+           first.source == second.source && first.target == second.target;
 }
 
 long double UnderwaterForwarder::roundToEven(long double value)
@@ -274,12 +354,22 @@ simtime_t UnderwaterForwarder::computeDbrHold(int64_t progressMm) const
     return SimTime::fromRaw(static_cast<int64_t>(ticks));
 }
 
+simtime_t UnderwaterForwarder::computeVbfHold(long double suitability, long double distanceMm) const
+{
+    auto distanceHold = std::max(0.L, vbfRangeMm - distanceMm) / (1000.L * vbfSoundSpeed);
+    auto ticks = roundToEven(1e9L * (std::sqrt(suitability) * vbfDelayFactor + distanceHold));
+    if (!std::isfinite(ticks) || ticks >= 0x1p63L)
+        throw cRuntimeError("VBF holding time exceeds the simulation time range");
+    return SimTime::fromRaw(static_cast<int64_t>(ticks));
+}
+
 std::optional<UnderwaterForwarder::Record> UnderwaterForwarder::decode(const Packet& packet)
 {
+    auto header = headerBytes();
     auto bits = packet.getDataLength().get<b>();
-    auto ipv4Budget = acousticInterface->getMtu() - IPV4_UDP_BYTES - HEADER_BYTES;
-    if (packet.hasBitError() || bits < HEADER_BYTES * 8 || bits % 8 != 0 || ipv4Budget < 0 ||
-        static_cast<uint64_t>(bits / 8 - HEADER_BYTES) > std::min(maxPayloadBytes, static_cast<size_t>(ipv4Budget)))
+    auto ipv4Budget = acousticInterface->getMtu() - IPV4_UDP_BYTES - header;
+    if (packet.hasBitError() || bits < header * 8 || bits % 8 != 0 || ipv4Budget < 0 ||
+        static_cast<uint64_t>(bits / 8 - header) > std::min(maxPayloadBytes, static_cast<size_t>(ipv4Budget)))
         return std::nullopt;
     Ptr<const BytesChunk> chunk;
     try {
@@ -292,37 +382,66 @@ std::optional<UnderwaterForwarder::Record> UnderwaterForwarder::decode(const Pac
     auto origin = readUnsigned(bytes, 4, 4);
     auto created = readUnsigned(bytes, 16, 8);
     if (bytes[0] != 1 || bytes[1] != algorithm || origin == 0 || created > static_cast<uint64_t>(simTime().raw()) ||
-        readUnsigned(bytes, 28, 2) != bytes.size() - HEADER_BYTES)
+        readUnsigned(bytes, header - 2, 2) != bytes.size() - header)
         return std::nullopt;
     auto creation = SimTime::fromRaw(created);
     if (maxAge > SimTime::getMaxTime() - creation)
         return std::nullopt;
-    return Record{{static_cast<uint32_t>(origin), readUnsigned(bytes, 8, 8)},
-        static_cast<uint16_t>(readUnsigned(bytes, 2, 2)), static_cast<uint32_t>(readUnsigned(bytes, 24, 4)),
-        creation, creation + maxAge, {bytes.begin() + HEADER_BYTES, bytes.end()}};
+    Record result{{static_cast<uint32_t>(origin), readUnsigned(bytes, 8, 8)},
+        static_cast<uint16_t>(readUnsigned(bytes, 2, 2)), 0,
+        creation, creation + maxAge, {bytes.begin() + header, bytes.end()}};
+    if (algorithm == VBF) {
+        size_t offset = 24;
+        for (auto position : {&result.source, &result.target, &result.forwarder}) {
+            for (auto& coordinate : *position) {
+                auto wireValue = static_cast<int64_t>(readUnsigned(bytes, offset, 4));
+                coordinate = wireValue >= 0x80000000LL ? wireValue - 0x100000000LL : wireValue;
+                if (std::abs(coordinate) > MAX_VBF_COORDINATE_MM)
+                    return std::nullopt;
+                offset += 4;
+            }
+        }
+        if (result.source == result.target || result.forwarder == result.target ||
+            !inVbfPipe(difference(result.forwarder, result.source), difference(result.target, result.source), vbfPipeRadiusMm))
+            return std::nullopt;
+    }
+    else
+        result.previousDepthMm = readUnsigned(bytes, 24, 4);
+    return result;
+}
+
+void UnderwaterForwarder::rememberForwardingDecision(const Record& record)
+{
+    if (forwarded.size() == historyCapacity) {
+        forwarded.pop_front();
+        historyEvictions++;
+    }
+    forwarded.emplace_back(record.id, record.expiry);
 }
 
 void UnderwaterForwarder::submit(const Record& record, uint16_t budget)
 {
     std::vector<uint8_t> bytes;
-    bytes.reserve(HEADER_BYTES + record.payload.size());
+    bytes.reserve(headerBytes() + record.payload.size());
     bytes.push_back(1);
     bytes.push_back(algorithm);
     appendUnsigned(bytes, budget, 2);
     appendUnsigned(bytes, record.id.first, 4);
     appendUnsigned(bytes, record.id.second, 8);
     appendUnsigned(bytes, record.created.raw(), 8);
-    appendUnsigned(bytes, depthMm, 4);
+    if (algorithm == VBF) {
+        for (const auto position : std::array<const Position *, 3>{&record.source, &record.target, &vbfPosition})
+            for (auto coordinate : *position)
+                appendUnsigned(bytes, static_cast<uint32_t>(coordinate), 4);
+    }
+    else
+        appendUnsigned(bytes, depthMm, 4);
     appendUnsigned(bytes, record.payload.size(), 2);
     bytes.insert(bytes.end(), record.payload.begin(), record.payload.end());
     auto packet = std::make_unique<Packet>("underwater observation", makeShared<BytesChunk>(std::move(bytes)));
     packet->addTag<InterfaceReq>()->setInterfaceId(acousticInterface->getInterfaceId());
     packet->addTag<FragmentationReq>()->setDontFragment(true);
-    if (forwarded.size() == historyCapacity) {
-        forwarded.pop_front();
-        historyEvictions++;
-    }
-    forwarded.emplace_back(record.id, record.expiry);
+    rememberForwardingDecision(record);
     emit(packetSentSignal, packet.get());
     socket.sendTo(packet.release(), Ipv4Address::ALLONES_ADDRESS, port);
 }
@@ -376,6 +495,8 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
         if (nextSequence == std::numeric_limits<uint64_t>::max() || maxAge > SimTime::getMaxTime() - now)
             throw cRuntimeError("Underwater forwarding source identity or deadline overflow");
         Record record{{originId, nextSequence++}, initialHopBudget, depthMm, now, now + maxAge, sourcePayload};
+        record.source = vbfPosition;
+        record.target = vbfTarget;
         submit(record, initialHopBudget);
         sourceSubmitted++;
         remaining--;
@@ -388,9 +509,20 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
         });
         if (next == pending.end() || next->second.due > now)
             break;
-        auto record = std::move(next->second.record);
+        auto candidate = std::move(next->second);
         pending.erase(next);
-        submit(record, record.remainingHops - 1);
+        if (algorithm == VBF) {
+            auto additional = std::min(candidate.forwarders.size() - 1, static_cast<size_t>(std::numeric_limits<int>::max()));
+            auto threshold = std::ldexp(vbfThreshold, -static_cast<int>(additional));
+            // An exact zero stays below any positive threshold even if scaling underflows.
+            bool belowThreshold = candidate.minimumSuitability == 0 ? vbfThreshold > 0 : candidate.minimumSuitability < threshold;
+            if (candidate.vbfHistoryFull || !belowThreshold) {
+                rememberForwardingDecision(candidate.record);
+                cancelled++;
+                continue;
+            }
+        }
+        submit(candidate.record, candidate.record.remainingHops - 1);
         relaySubmitted++;
     }
     scheduleNext();
@@ -435,8 +567,47 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         conflict++;
         return;
     }
+    long double suitability = 0;
+    long double distanceMm = 0;
+    int64_t projectedProgress = 0;
+    Ipv4Address vbfPeer;
+    if (algorithm == VBF) {
+        const auto& peer = addresses->getSrcAddress();
+        if (peer.getType() != L3Address::IPv4 || peer.isUnspecified()) {
+            wrongIngress++;
+            return;
+        }
+        vbfPeer = peer.toIpv4();
+        const auto axis = difference(record->target, record->source);
+        const auto offset = difference(vbfPosition, record->source);
+        const auto hop = difference(vbfPosition, record->forwarder);
+        const auto toward = difference(record->target, record->forwarder);
+        auto hopSquared = dot(hop, hop);
+        if (hopSquared > vbfRangeMm * vbfRangeMm || !inVbfPipe(offset, axis, vbfPipeRadiusMm)) {
+            outOfRange++;
+            return;
+        }
+        projectedProgress = dot(hop, toward);
+        auto transverse = std::sqrt(static_cast<long double>(crossNormSquared(offset, axis)) / dot(axis, axis));
+        auto progress = projectedProgress / std::sqrt(static_cast<long double>(dot(toward, toward)));
+        suitability = transverse / vbfPipeRadiusMm + std::max(0.L, (vbfRangeMm - progress) / vbfRangeMm);
+        distanceMm = std::sqrt(static_cast<long double>(hopSquared));
+        if (pendingEntry != pending.end()) {
+            auto& candidate = pendingEntry->second;
+            if (!candidate.forwarders.count(vbfPeer)) {
+                if (candidate.forwarders.size() == historyCapacity)
+                    candidate.vbfHistoryFull = true;
+                else {
+                    candidate.forwarders.insert(vbfPeer);
+                    candidate.minimumSuitability = std::min(candidate.minimumSuitability, suitability);
+                }
+            }
+            duplicate++;
+            return;
+        }
+    }
     bool seenDelivery = deliveredEntry != delivered.end();
-    if (sink && !seenDelivery) {
+    if (sink && !seenDelivery && (algorithm != VBF || vbfPosition == record->target)) {
         if (delivered.size() == sinkCapacity) {
             sinkFull++;
             return;
@@ -460,6 +631,8 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     if (!relay)
         return;
+    if (algorithm == VBF && (projectedProgress <= 0 || vbfPosition == record->target))
+        return;
     if (record->remainingHops == 0) {
         zeroBudget++;
         return;
@@ -472,6 +645,8 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     auto delay = SIMTIME_ZERO;
     if (algorithm == DBR)
         delay = computeDbrHold(progressMm);
+    else if (algorithm == VBF)
+        delay = computeVbfHold(suitability, distanceMm);
     else if (jitterNs != 0) {
         if (jitterNs > static_cast<uint64_t>(SimTime::getMaxTime().raw() - now.raw()))
             throw cRuntimeError("Flooding jitter exceeds remaining simulation time");
@@ -479,7 +654,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         jitterDraws++;
     }
     if (delay > SimTime::getMaxTime() - now)
-        throw cRuntimeError("DBR holding time exceeds remaining simulation time");
+        throw cRuntimeError("Underwater forwarding delay exceeds remaining simulation time");
     auto due = now + delay;
     if (pendingEntry != pending.end()) {
         if (due < pendingEntry->second.due) {
@@ -490,7 +665,10 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         return;
     }
     auto id = record->id;
-    pending.emplace(id, Pending{std::move(*record), due});
+    Pending candidate{std::move(*record), due, suitability, {}, false};
+    if (algorithm == VBF)
+        candidate.forwarders.insert(vbfPeer);
+    pending.emplace(id, std::move(candidate));
     scheduleNext();
 }
 

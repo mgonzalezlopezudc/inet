@@ -1,0 +1,3 @@
+Add fixed-pipe vector-based forwarding for underwater UDP observations
+
+The UnderwaterVbf application uses configured local coordinate estimates and receiver-local hold timers to suppress redundant acoustic broadcasts toward a fixed target.
