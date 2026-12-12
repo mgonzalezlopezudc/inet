@@ -49,3 +49,26 @@ INET library from its own profile.
 
 The build logs, test outputs, effective feature lists and generated
 make options are under `/opt/workspace-opt/inet-maritime-matrix.ZBS09z`.
+
+## Bulk and allocated SAT closeout
+
+The published revision `320d22eb0a83893f403803c175632c6f151e704f`
+also builds in debug and release with only `MaritimeVdeGatewayShowcases`
+requested as a feature root. Power was disabled. The independent
+profile passed four native protocol test files in both modes.
+They cover bulk reassembly, the three-bearer selector, the SAT-to-shore
+adapter and the legacy TER gateway.
+
+The three bulk TER showcase configurations passed at seed zero in both
+modes. Both segments completed TER service and reached the shore bridge
+in every run. The ordinary run reconstructed 320 B. The expiry and
+unbound-port controls reconstructed zero objects. The [showcase
+instructions](../../../../../showcases/maritimegatewayvde/README.md#bulk-observatory)
+give the configuration names and result counters.
+
+The existing `VdeTer` release chart exported from a fresh seed-zero
+simulation matched all 1050 × 480 pixels in the reference from media
+revision `23f8fed9f34560b58da2545f2c531964ce24a604`. The rendering and
+comparison used temporary files. Native and showcase results are in
+`/tmp/inet-maritime-release-profile.1TSOnR`. Chart results are in
+`/tmp/inet-vde-release-chart.e8H4KC`.

@@ -128,6 +128,8 @@ and sink use the qualified segment format through the existing wired
 UDP gateway. The bulk TER showcase reconstructs 320 B from two segments
 and includes shore expiry and unbound-port controls.
 [Bulk protocol fixture](../../tests/protocol/maritime/bulk-observation.md).
+The published profile passed reduced-feature debug and release closeout
+with Power disabled. [Release evidence](../../doc/project/evidence/model/acoustic/maritime-feature-isolation.md#bulk-and-allocated-sat-closeout).
 
 ### U15-C5 — `maritime: compare sensor traffic and information freshness`
 

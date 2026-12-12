@@ -156,6 +156,9 @@ live identity even if a terrestrial window subsequently opens.
 [Route qualification](../../tests/protocol/maritime/sat-shore-observation.md).
 [Selector qualification](../../tests/protocol/maritime/sat-multi-bearer-gateway.md).
 [Satellite qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation).
+The published profile passed reduced-feature debug and release closeout,
+including the existing terrestrial chart reference.
+[Release evidence](../../doc/project/evidence/model/acoustic/maritime-feature-isolation.md#bulk-and-allocated-sat-closeout).
 
 ### U16-C6 — `maritime: publish integrated civilian sensor-network benchmarks`
 
@@ -173,6 +176,6 @@ full release and Power-disabled debug builds. [Benchmark and freshness evidence]
 
 At least two actual surface bearer alternatives carry the same civilian observation format end to end. If optional C2 is accepted, a local selector makes reproducible decisions without omniscience; queue/in-flight/delivery accounting reconciles. C1 alone closes the independent composition core. Optional modalities are enabled only with verified dependency and explicit scope.
 
-**Coverage limits / blockers:** No claim of complete maritime standards coverage or actual satellite availability. Optional satellite service awaits C5; JANUS cargo/edition and empirical PHY remain U1/U2 gates. Integrate only accepted packages.
+**Coverage limits / blockers:** The selected SAT service uses configured local contacts and a fixed ground feed. Actual satellite availability, JANUS cargo and edition updates, and empirical PHY require independent evidence.
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.
