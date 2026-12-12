@@ -26,6 +26,16 @@ only one threshold decision for its queried interval. A concrete
 T-Lohi detector still needs a qualified sensing model before implementing
 the counting MAC. [Synchronized round and detector assumptions](https://ant.isi.edu/~johnh/PAPERS/Syed08a.pdf#page=4)
 
+The [sampled-power control](verify_tone_observation.py) models a 1 ms local
+cadence and five-sample rectangular tones on the sensing band. A threshold
+edge detector counts two and three separated arrivals. A 1 ms overlap
+merges two above-threshold episodes. An off-band input contributes zero,
+and sensing during own transmission is unavailable. A tone that began
+during that interval cannot be counted from a subsequent high sample.
+The coincident pair and the single stronger tone produce identical
+sample vectors. These cases qualify the ambiguity of an idealized power
+detector. They leave the T-Lohi contender-count estimator open.
+
 The independent FAMA NACK gate now has a real-radio DATA control.
 Equal-power overlapping transmissions yield a packet marked with a
 bit error. It carries the protocol tag and the expected 3.2–4.0 s
