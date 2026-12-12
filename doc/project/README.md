@@ -65,6 +65,8 @@ In the order of the chain.
 | [design/ieee80211-model-architecture.md](design/ieee80211-model-architecture.md) | design | — | Who owns IEEE 802.11 catalog, capability, control, and status, and how do they change? |
 | [design/can-anatomy.md](design/can-anatomy.md) | design | — | What is the INET CAN model made of, and how do its parts communicate? |
 | [design/can-model-architecture.md](design/can-model-architecture.md) | design | — | Who owns INET CAN catalog, configuration, control, and status, and how do they change? |
+| [design/flexray-anatomy.md](design/flexray-anatomy.md) | design | — | What makes up a FlexRay cluster, and how does a host payload cross it? |
+| [design/flexray-model-architecture.md](design/flexray-model-architecture.md) | design | — | Who owns the FlexRay schedule, channel state, and clock corrections, and when do they change? |
 | [design/its-g5-anatomy.md](design/its-g5-anatomy.md) | design | — | Which modules make up an ITS-G5 station, and how do CAMs and DENMs travel through them? |
 | [design/its-g5-model-architecture.md](design/its-g5-model-architecture.md) | design | — | Who owns ITS-G5 state, and how do position, transmission, and congestion observations affect decisions? |
 | [design/sumo-anatomy.md](design/sumo-anatomy.md) | design | — | What is the SUMO integration made of, and how does it connect to INET hosts and visualizers? |

@@ -1,0 +1,61 @@
+%description:
+Send independently encoded slot frames through both taps. Compare the valid
+frame and reserved-bit control with incorrect CRC, slot, timing and flag cases.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_frame_validation")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .meanwhile(exactlyTimes(3, on("node[1].host").signal("packetReceivedFromLower").within(0.0004)))
+        .act(action().at(49e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0); }))
+        .act(action().at(84e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 0, 0, true, false, false, false, false, true); }))
+        .act(action().at(119e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 5, 0, 0); }))
+        .act(action().at(154e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 5, 0, 0, true, false, false, false, false, false, 50); }))
+        .act(action().at(216e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 6, 0, 0); }))
+        .act(action().at(259e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 8, 0, 0, true, false, true); }))
+        .act(action().at(294e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 9, 0, 0, false, false, false, true); }))
+        .act(action().at(329e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 10, 0, 0, true, false, false, false, true); }))
+        // 369.475 us + 125 ns propagation + 25.4 us encoding = 395 us at slot end.
+        .act(action().at(369.475e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 11, 0, 0); }))
+        .act(action().at(0.00037).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            const std::vector<std::string> expected = {"frame CRC", "static slot content", "coding",
+                "spanning frame", "static slot content", "static slot content"};
+            if (host.rejections != expected) {
+                for (const auto& rejection : host.rejections)
+                    EV << "Rejected: " << rejection << "\n";
+                throw cRuntimeError("Unexpected frame rejection sequence");
+            }
+        }));
+}
+
+%activity:
+EV << "flexray_frame_validation compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'></node><node name='node[1]' channels='A'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_frame_validation: PASS

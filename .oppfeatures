@@ -487,6 +487,67 @@
         linkerFlags = ""
         />
     <feature
+        id = "FlexRay"
+        name = "FlexRay"
+        description = "FlexRay communication controllers and digital wired channels."
+        initiallyEnabled = "true"
+        requires = "Clock PhysicalLayerWiredCommon"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "
+                       inet.linklayer.flexray
+                       inet.node.flexray
+                       inet.physicallayer.wired.flexray
+                      "
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_FLEXRAY"
+        linkerFlags = ""
+        />
+    <feature
+        id = "FlexRayExamples"
+        name = "FlexRay examples"
+        description = "FlexRay passive bus, active star and mixed-channel examples."
+        initiallyEnabled = "true"
+        requires = "FlexRay"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "
+                       inet.applications.flexray
+                       inet.examples.flexray
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "FlexRayShowcases"
+        name = "FlexRay showcases"
+        description = "FlexRay wakeup, startup, clock synchronization and channel scheduling studies."
+        initiallyEnabled = "true"
+        requires = "FlexRayExamples"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "
+                       inet.showcases.flexray
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "FlexRayTests"
+        name = "FlexRay tests"
+        description = "FlexRay protocol test networks."
+        initiallyEnabled = "true"
+        requires = "FlexRay"
+        recommended = ""
+        labels = "wired protocols"
+        nedPackages = "inet.tests.flexray"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "GeneralShowcases"
         name = "General showcases"
         description = "Showcases that demonstrate features which are independent of any specific

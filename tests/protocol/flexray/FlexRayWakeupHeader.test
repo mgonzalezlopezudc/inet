@@ -1,0 +1,67 @@
+%description:
+A valid header on A ends B listening before a truncated payload ends.
+Invalid header CRC and following BSS controls produce no header result.
+During B wakeup send, compare a collision header on B with activity on A.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_wakeup_header")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(20e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_RECEIVED_HEADER)
+            .assertEvent([](const MatchContext& c) { return c.event.time < SimTime(29, SIMTIME_US); }))
+        .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00002))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(50, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(70e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, true, false); }))
+        .act(action().at(90e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, true); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(715e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(800, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(915e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(1250e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 29)
+                throw cRuntimeError("Only the selected-channel collision may shorten the pattern");
+        }))
+        .act(action().at(5715e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 2, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(5915e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(5930e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.wakeupResults.size() != 4)
+                throw cRuntimeError("A repeated header one cycle later must leave the completed wakeup results intact");
+        }));
+}
+
+%activity:
+EV << "flexray_wakeup_header compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 6ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pdListenTimeout='4000'/><node name='node[1]' channels='AB' /></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_wakeup_header: PASS

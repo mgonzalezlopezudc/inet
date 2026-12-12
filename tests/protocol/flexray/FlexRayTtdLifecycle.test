@@ -1,0 +1,70 @@
+%description:
+Stop an integrated ECU across a wire start and shortening. It receives
+neither update nor payload while down. Restart it and require startup
+frames to establish a fresh schedule before host delivery resumes.
+
+%includes:
+#include "FlexRayTestSupport.h"
+#include "ProtocolTester.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto id = std::make_shared<long>(-1);
+    return ProtocolTest("flexray_ttd_lifecycle")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(70, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(80, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(90, SIMTIME_US), 3, 0, {1, 2}))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.041)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}); }))
+        .act(action().at(0.045).stopNode("node[2]"))
+        .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.034)))
+        .act(action().at(0.0453).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) {
+            *id = FlexRayTestSupport::sendFrame(phy, 6, 9, 0);
+        }))
+        .act(action().at(0.045305).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) { FlexRayTestSupport::shorten(phy, *id); }))
+        .act(action().at(0.046).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
+            LifecycleOperation::StringMap parameters;
+            auto operation = new ModuleStartOperation();
+            operation->initialize(tester.getParentModule()->getSubmodule("node", 2), parameters);
+            tester.initiateOperation(operation);
+        }))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(46001, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN))
+        .once(on("node[2].flexray.controller").signal("startupGrid").within(0.015))
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2}); }))
+        .act(action().at(0.081).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (!host.updates[0].empty())
+                throw cRuntimeError("Observed a wire update while the node was down");
+        }));
+}
+
+%activity:
+EV << "flexray_ttd_lifecycle compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 82ms
+simtime-resolution = fs
+seed-set = 0
+*.numNodes = 3
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.node[2].hasStatus = true
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='A' pDelayCompensationA='7'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_lifecycle: PASS

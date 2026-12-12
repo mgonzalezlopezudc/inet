@@ -1,0 +1,45 @@
+%description:
+A short pulse restarts the quiet interval. On a second attempt, a long pulse
+keeps the only channel busy through the noise timeout.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("wakeup_listen_interrupted")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP))
+        .act(action().at(95e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(2, SIMTIME_US));
+        }))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(110e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(198225, SIMTIME_NS); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(340e-6).assertValue(FLEXRAY_TRANSMITTED))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(600, SIMTIME_US), FLEXRAY_WAKEUP))
+        .act(action().at(620e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(230, SIMTIME_US));
+        }))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(250e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(851225, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "wakeup_listen_interrupted compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 900us
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pdListenTimeout='4000'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST wakeup_listen_interrupted: PASS

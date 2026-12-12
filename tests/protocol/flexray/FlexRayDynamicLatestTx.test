@@ -1,0 +1,40 @@
+%description:
+Move the later slot from pLatestTx to one minislot beyond it using
+alternating lengths in the earlier assignment. A third cycle permits it again.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_latest_tx")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 86, 0, {1, 2}, 2, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 86, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 2, 1))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(3, SIMTIME_US), 87, 0, {3, 4}))
+        .act(action().at(13200e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(3025, SIMTIME_US), SimTime(13025, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_latest_tx compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ><transmit slotId='86' channel='A' headerCrc='0x7f7' payloadWords='1' mode='continuous' cycleRepetition='2'/><transmit slotId='86' channel='A' headerCrc='0x266' payloadWords='5' mode='continuous' cycleRepetition='2' cycleOffset='1'/></node><node name='node[1]' channels='A' pLatestTx='5'><transmit slotId='87' channel='A' headerCrc='0x602' payloadWords='1' mode='continuous' /></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_latest_tx: PASS

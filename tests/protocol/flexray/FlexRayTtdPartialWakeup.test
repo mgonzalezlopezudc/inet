@@ -1,0 +1,57 @@
+%description:
+Integrate on A with the B driver sleeping. Keep queued static and dynamic
+single-shot payloads until the host enables B, then deliver both on B.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_partial_wakeup")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(70, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(75, SIMTIME_US), FLEXRAY_ENABLE_DRIVER, 0))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(80, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(90, SIMTIME_US), 3, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("node[2].host", SimTime(90, SIMTIME_US), 4, 1, {3, 4}))
+        .act(FlexRayTestSupport::write("node[2].host", SimTime(90, SIMTIME_US), 87, 1, {5, 6}))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.042)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}); }))
+        .act(action().at(0.044).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (!host.starts[1].empty())
+                throw cRuntimeError("The sleeping B driver started a transmission");
+        }))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(45, SIMTIME_MS), FLEXRAY_ENABLE_DRIVER, 1))
+        .once(on("node[0].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 4, 1, 9, {3, 4}); }))
+        .once(on("node[0].host").signal("packetReceivedFromLower").within(0.004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 87, 1, 9, {5, 6}, 1); }));
+}
+
+%activity:
+EV << "flexray_ttd_partial_wakeup compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 50ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[2].initiallyAwake = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'><transmit slotId='4' channel='B' headerCrc='0x19' mode='singleShot'/><transmit slotId='87' channel='B' headerCrc='0x602' payloadWords='1' mode='singleShot'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_partial_wakeup: PASS

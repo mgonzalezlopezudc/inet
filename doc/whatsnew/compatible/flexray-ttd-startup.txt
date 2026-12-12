@@ -1,0 +1,3 @@
+FlexRay distributed coldstart and integration
+
+FlexRay nodes can establish a distributed TT-D cluster with two coldstart controllers and integrate additional ECUs from startup frames. The controller handles competing coldstart attempts, retries and fresh integration after a node restart.

@@ -1,0 +1,51 @@
+%description:
+Occupy earlier minislots only on channel A. The subsequent A/B frames
+use different action points and belong to the same cycle.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_dual_channel")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 86, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(2, SIMTIME_US), 87, 0, {3, 4}))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(3, SIMTIME_US), 87, 1, {5, 6}))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.0032)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 0, {1, 2}, 1); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 87, 1, 0, {5, 6}, 1); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 87, 0, 0, {3, 4}, 1); }))
+        .act(action().at(3200e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(3025, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+            if (host.starts[1] != std::vector<simtime_t>{SimTime(2998, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_dual_channel compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' ><transmit slotId='86' channel='A' headerCrc='0x7f7' payloadWords='1' mode='continuous' /></node><node name='node[1]' channels='AB' ><transmit slotId='87' channel='A' headerCrc='0x602' payloadWords='1' mode='continuous' /><transmit slotId='87' channel='B' headerCrc='0x602' payloadWords='1' mode='continuous' /></node><node name='node[2]' channels='AB' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_dual_channel: PASS

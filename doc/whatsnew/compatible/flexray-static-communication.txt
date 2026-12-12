@@ -1,0 +1,3 @@
+FlexRay static-slot communication
+
+FlexRay can send configured static-slot frames on passive buses. The host can replace or invalidate transmit buffers, and redundant frames produce separate channel A and B indications.

@@ -1,0 +1,40 @@
+%description:
+A dual-channel coldstarter waits for its noise timeout while A is busy. It
+emits a collision avoidance symbol on idle B at the timeout.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart_one_idle_channel")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(500, SIMTIME_US));
+        }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.00021).assertValue(1)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(203, SIMTIME_US); }));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart_one_idle_channel compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 220us
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='AB'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart_one_idle_channel: PASS

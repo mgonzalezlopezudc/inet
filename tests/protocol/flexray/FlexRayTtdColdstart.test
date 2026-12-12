@@ -1,0 +1,53 @@
+%description:
+Two coldstart ECUs and an ordinary integrator start without a shared epoch.
+The leader sends CAS and startup frames, the follower joins, and the third
+ECU integrates before any ordinary host payload can be delivered to it.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(70, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(80, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(90, SIMTIME_US), 3, 0, {1, 2}))
+        .once(on("node[0].flexray.controller").signal("casSent").filterValue(0).within(0.00005))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.006))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.016))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 80ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[0].clock.oscillator.driftRate = -100ppm
+*.node[1].clock.oscillator.driftRate = 100ppm
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart: PASS

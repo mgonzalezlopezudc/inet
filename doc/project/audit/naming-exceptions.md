@@ -22,6 +22,7 @@ Ids are stable references you can cite in a commit or PR that does the rename. N
 | NS-03 | `bps`, `nW`, `Gy`, … unit typedefs; `NA`, `e0`, `mu` constants | aliases are `PascalCase`; constants are `ALL_CAPS` | `common/Units.h` | Deliberately mirror SI unit symbols and physical-constant notation; matching the science beats matching the code convention. |
 | NS-04 | `simtime_raw_t` and other `_t` scalar aliases | aliases are `PascalCase` | `common/INETDefs.h`, etc. | Follows the OMNeT++ kernel's own scalar-typedef style, which INET intentionally tracks. |
 | NS-05 | `*Exception` classes instead of `cRuntimeError` | error idiom is `throw cRuntimeError(...)` | `transportlayer/quic/exception/` | Local design choice in QUIC; the names themselves (`ConnectionClosedException`) do follow the `<Condition>Exception` rule. |
+| NS-06 | `inet::flexray::flexrayProtocol` | [NR-CPP-REG](../rule/naming.md#nr-cpp-reg) | `linklayer/flexray/FlexRayProtocol.h` | Maintainer approved the package-local identity on 2026-12-06. The feature registers its packet identity without a dependency from the core to FlexRay. |
 
 ---
 

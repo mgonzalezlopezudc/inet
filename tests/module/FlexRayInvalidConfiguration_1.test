@@ -1,0 +1,55 @@
+%description:
+Construct and initialize the real cluster configuration for invalid timing,
+mode and assignment inputs. Check the errors and load disjoint controls.
+
+%global:
+static void checkSchedule(const std::string& xml, const char *rejection = nullptr)
+{
+    auto type = cModuleType::get("inet.linklayer.flexray.FlexRayClusterConfiguration");
+    auto fixture = type->create("configuration", getSimulation()->getSystemModule());
+    fixture->par("schedule").setXMLValue(getEnvir()->getParsedXMLString(xml.c_str()));
+    fixture->finalizeParameters();
+    fixture->buildInside();
+    std::string error;
+    try {
+        fixture->callInitialize();
+    }
+    catch (const cRuntimeError& exception) {
+        error = exception.what();
+    }
+    fixture->deleteModule();
+    if (rejection == nullptr ? !error.empty() : error.find(rejection) == std::string::npos)
+        throw cRuntimeError("Unexpected configuration result for %s: %s", xml.c_str(), error.c_str());
+}
+
+%activity:
+const std::string buffer = "<transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'";
+const std::string a = "<node name='a' channels='A'>";
+const std::string b = "<node name='b' channels='A'>";
+const std::string end = "</node></cluster>";
+for (const auto& [attributes, parameter] : std::vector<std::pair<std::string, const char *>>{
+    {"gMacroPerCycle='5001'", "gMacroPerCycle"}, {"gCycleCountMax='62'", "gCycleCountMax"}, {"bitRate='5000000'", "bitRate"}
+})
+    checkSchedule("<cluster " + attributes + ">" + a + end, parameter);
+checkSchedule("<cluster gCycleCountMax='63'>" + a + end);
+checkSchedule("<cluster gPayloadLengthStatic='16'>" + a + end, "static frame duration 41400 ns exceeds the 31000 ns available");
+checkSchedule("<cluster gPayloadLengthStatic='11' gdTSSTransmitter='7'>" + a + end);
+checkSchedule("<cluster><node name='a' channels='A' pKeySlotOnlyEnabled='true'>" + end, "pKeySlotOnlyEnabled");
+checkSchedule("<cluster synchronization='TT-L'>" + a + end, "synchronization");
+checkSchedule("<cluster microtickNs='50'>" + a + end, "microtickNs");
+checkSchedule("<cluster macrotickNs='2000'>" + a + end, "macrotickNs");
+checkSchedule("<cluster gClockDeviationMax='nan'>" + a + end, "gClockDeviationMax");
+checkSchedule("<cluster pExternalSync='true'>" + a + end, "pExternalSync");
+checkSchedule("<cluster>" + a + buffer + " cycleRepetition='3'/>" + end, "cycleRepetition");
+checkSchedule("<cluster>" + a + buffer + " cycleRepetition='2' cycleOffset='2'/>" + end, "cycleOffset");
+checkSchedule("<cluster>" + a + buffer + "/></node>" + b + buffer + "/>" + end, "cycle 0: 'a repetition 1 offset 0' and 'b repetition 1 offset 0'");
+checkSchedule("<cluster>" + a + buffer + " cycleRepetition='2'/>" + buffer + " cycleRepetition='4'/>" + end,
+    "cycle 0: 'a repetition 2 offset 0' and 'a repetition 4 offset 0'");
+checkSchedule("<cluster>" + a + buffer + " cycleRepetition='2'/>" + buffer + " cycleRepetition='4' cycleOffset='1'/>" + end);
+const std::string keyA = "<node name='a' channels='A' pKeySlotID='1'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node>";
+checkSchedule("<cluster>" + keyA + "<node name='b' channels='B' pKeySlotID='1'>" + end, "pKeySlotID 1 has owners 'a' and 'b'");
+checkSchedule("<cluster>" + keyA + "<node name='b' channels='B' pKeySlotID='2'><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/>" + end);
+EV << "Validated timing, cycle filters, key slots and ownership\n";
+
+%contains: stdout
+Validated timing, cycle filters, key slots and ownership

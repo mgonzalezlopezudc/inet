@@ -1,0 +1,63 @@
+%description:
+Run a dual-channel cluster with -100, +100 and 0 ppm clocks. Compare
+wire durations and verify the three-microsecond phase bound across 16 cycles.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto starts = std::make_shared<std::array<std::vector<std::pair<int, simtime_t>>, 3>>();
+    auto lengths = std::make_shared<std::array<simtime_t, 2>>();
+    return ProtocolTest("flexray_sync_correction")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(action().at(0.158).run<FlexRayTestHost>("node[0].host", [starts, lengths](FlexRayTestHost& host) {
+            (*starts)[0] = host.cycleStarts;
+            (*lengths)[0] = host.durations[0].at(0);
+        }).run<FlexRayTestHost>("node[1].host", [starts, lengths](FlexRayTestHost& host) {
+            (*starts)[1] = host.cycleStarts;
+            (*lengths)[1] = host.durations[0].at(0);
+        }).run<FlexRayTestHost>("node[2].host", [starts, lengths](FlexRayTestHost& host) {
+            (*starts)[2] = host.cycleStarts;
+            if ((*lengths)[0] <= (*lengths)[1])
+                throw cRuntimeError("A faster oscillator must transmit the same frame in less time");
+            simtime_t maxSpread;
+            for (size_t cycle = 16; cycle < 32; cycle++) {
+                auto a = (*starts)[0].at(cycle);
+                auto b = (*starts)[1].at(cycle);
+                auto c = (*starts)[2].at(cycle);
+                if (a.first != static_cast<int>(cycle) || b.first != a.first || c.first != a.first)
+                    throw cRuntimeError("Cycle identities differ across the three controllers");
+                maxSpread = std::max(maxSpread, std::max({a.second, b.second, c.second}) - std::min({a.second, b.second, c.second}));
+            }
+            EV << "Maximum phase spread across cycles 16 to 31: " << maxSpread << "\n";
+            if (maxSpread > SimTime(3, SIMTIME_US))
+                throw cRuntimeError("Phase spread exceeds 3 us");
+        }));
+}
+
+%activity:
+EV << "flexray_sync_correction compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 160ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[0].clock.oscillator.driftRate = -100ppm
+*.node[1].clock.oscillator.driftRate = 100ppm
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_sync_correction: PASS

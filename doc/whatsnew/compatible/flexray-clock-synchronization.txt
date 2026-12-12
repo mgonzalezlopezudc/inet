@@ -1,0 +1,3 @@
+FlexRay distributed clock synchronization
+
+FlexRay controllers can align their local cycle clocks using received sync frames. Configurable rate and offset limits govern corrections and transitions to passive operation or halt when synchronization is lost.

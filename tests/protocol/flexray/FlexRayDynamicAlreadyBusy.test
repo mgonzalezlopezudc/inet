@@ -1,0 +1,37 @@
+%description:
+Hold A busy across the static-to-dynamic boundary. The first dynamic slot must
+account for the remaining channel activity before advancing its slot counter.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("dynamic_already_busy")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(action().at(2970e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(50, SIMTIME_US));
+        }))
+        .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(75e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(3039, SIMTIME_US); }));
+}
+
+%activity:
+EV << "dynamic_already_busy compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 3100us
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gdDynamicSlotIdlePhase='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST dynamic_already_busy: PASS

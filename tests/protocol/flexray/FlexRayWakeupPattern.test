@@ -1,0 +1,91 @@
+%description:
+Wake sleeping B drivers while leaving A quiet. Then classify a received
+pattern during listening, compare equal low pulses with zero and seven
+bit times of post-transmit blanking, and classify a collision with a peer pattern.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_wakeup_pattern")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(441e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (!host.lowStarts[0].empty() || host.lowStarts[1].size() != 14 ||
+                host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_TRANSMITTED}})
+                throw cRuntimeError("Expected a complete B-only pattern and the B host result");
+        }))
+        .act(action().at(442e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (!host.remoteWakeups[0].empty() ||
+                host.remoteWakeups[1] != std::vector<simtime_t>{SimTime(137250, SIMTIME_NS)})
+                throw cRuntimeError("Expected the sleeping driver to qualify B at 137.25 us");
+        }))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(450, SIMTIME_US), FLEXRAY_ENABLE_DRIVER, 1))
+        .act(action().at(0.000451).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::state(cc) != 4)
+                throw cRuntimeError("Enabling the remote driver started its controller");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(500, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(520e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
+        .act(action().at(544e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00005).assertValue(FLEXRAY_RECEIVED_WUP))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(700, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        // Arrive at the start of the local low phase on both attempts.
+        .act(action().at(799.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00012).assertValue(FLEXRAY_COLLISION_UNKNOWN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(950, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(951, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(1099.75e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
+        .once(on("node[1].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(1440e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 15)
+                throw cRuntimeError("The collision must stop the zero-blanking pattern");
+        }))
+        .act(action().at(1450e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 14)
+                throw cRuntimeError("Seven bits of blanking must preserve all symbols");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        // The two lows reach the initiator at 1710 and 1734 us, after its first low ends at 1706 us.
+        .act(action().at(1709.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
+        .act(action().at(1733.75e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_COLLISION_WUP)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(1744, SIMTIME_US); }))
+        .act(action().at(1750e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 16 || host.wakeupResults.size() != 4 ||
+                host.wakeupResults.back() != std::make_pair(1, static_cast<int>(FLEXRAY_COLLISION_WUP)))
+                throw cRuntimeError("The peer pattern must stop the local pattern and be reported on B");
+        }));
+}
+
+%activity:
+EV << "flexray_wakeup_pattern compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 5ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.node[1].initiallyAwake = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pdListenTimeout='4000' gdIgnoreAfterTx='0'/><node name='node[1]' channels='AB' pdListenTimeout='4000' gdIgnoreAfterTx='7'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_wakeup_pattern: PASS

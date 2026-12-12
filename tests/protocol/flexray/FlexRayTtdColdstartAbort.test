@@ -1,0 +1,47 @@
+%description:
+A valid header with a truncated payload aborts a leading attempt before
+the wire goes idle. A valid CAS aborts the next leading attempt.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart_abort")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.00012))
+        .act(action().at(190e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true, false, false, false, 90);
+        }))
+        .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00002)
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time < SimTime(199, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.00012))
+        .act(action().at(400e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
+        }))
+        .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00001)
+            .assertValue(9))
+        .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00005));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart_abort compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 1ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart_abort: PASS

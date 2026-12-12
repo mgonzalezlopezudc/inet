@@ -1,0 +1,158 @@
+%description:
+Completed transmissions do not accumulate at passive taps. Live and exact-finish
+updates retain the forwarded identity and revise the receiver's end time.
+
+%file: TransmissionTracking.cc
+#include "inet/physicallayer/wired/common/WireJunction.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+namespace transmissiontracking {
+
+class ObservedJunction : public WireJunction
+{
+  protected:
+    void handleMessage(cMessage *msg) override
+    {
+        WireJunction::handleMessage(msg);
+        if (txList.size() != 1)
+            throw cRuntimeError("Expected one tracked transmission, found %zu", txList.size());
+    }
+};
+
+class Source : public cSimpleModule
+{
+  protected:
+    long transmissionId = -1;
+
+    void initialize() override
+    {
+        for (int i = 0; i < 102; i++)
+            scheduleAt(SimTime(4 * i, SIMTIME_US), new cMessage("start", i));
+        auto shorten = new cMessage("shorten", 102);
+        auto extend = new cMessage("extend", 103);
+        extend->setSchedulingPriority(-1);
+        scheduleAt(SimTime(401, SIMTIME_US), shorten);
+        scheduleAt(SimTime(406, SIMTIME_US), extend);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        int kind = msg->getKind();
+        delete msg;
+        auto signal = new cPacket("transmission", kind);
+        signal->setSchedulingPriority(-1);
+        if (kind < 102) {
+            transmissionId = signal->getId();
+            send(signal, SendOptions().transmissionId(transmissionId).duration(SimTime(2, SIMTIME_US)), "out");
+        }
+        else
+            send(signal, SendOptions().updateTx(transmissionId, kind == 102 ? SIMTIME_ZERO : SimTime(1, SIMTIME_US)), "out");
+    }
+};
+
+class Sink : public cSimpleModule
+{
+  protected:
+    cMessage *endTimer = nullptr;
+    long transmissionId = -1;
+    int completed = 0;
+    int starts = 0;
+    int updates = 0;
+
+    ~Sink() { cancelAndDelete(endTimer); }
+
+    void initialize() override
+    {
+        gate("in")->setDeliverImmediately(true);
+        setTxUpdateSupport(true);
+        endTimer = new cMessage("endTimer");
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == endTimer) {
+            auto end = SimTime(completed < 100 ? 4 * completed + 2 : completed == 100 ? 401 : 407, SIMTIME_US);
+            if (simTime() != end)
+                throw cRuntimeError("Unexpected end time %s, expected %s", simTime().str().c_str(), end.str().c_str());
+            completed++;
+            return;
+        }
+        auto signal = check_and_cast<cPacket *>(msg);
+        if (signal->isUpdate()) {
+            if (!endTimer->isScheduled() || signal->getTransmissionId() != transmissionId)
+                throw cRuntimeError("Transmission update lost the outgoing identity");
+            cancelEvent(endTimer);
+            updates++;
+        }
+        else {
+            transmissionId = signal->getTransmissionId();
+            starts++;
+        }
+        scheduleAt(simTime() + signal->getRemainingDuration(), endTimer);
+        delete signal;
+    }
+
+    void finish() override
+    {
+        if (starts != 102 || updates != 2 || completed != 102)
+            throw cRuntimeError("Unexpected counts for start, update and end: %d, %d, %d", starts, updates, completed);
+        EV_INFO << "Observed 102 bounded transmissions and two identity-preserving updates\n";
+    }
+};
+
+Define_Module(ObservedJunction);
+Define_Module(Source);
+Define_Module(Sink);
+
+} // namespace transmissiontracking
+
+%file: TestNetwork.ned
+import inet.physicallayer.wired.common.WireJunction;
+
+simple ObservedJunction extends WireJunction
+{
+    @class(::transmissiontracking::ObservedJunction);
+}
+
+simple Source
+{
+    @class(::transmissiontracking::Source);
+    gates:
+        output out;
+}
+
+simple Sink
+{
+    @class(::transmissiontracking::Sink);
+    gates:
+        input in;
+}
+
+network TestNetwork
+{
+    submodules:
+        source: Source;
+        tapA: ObservedJunction {
+            gates:
+                port[2];
+        }
+        tapB: ObservedJunction {
+            gates:
+                port[2];
+        }
+        sink: Sink;
+    connections allowunconnected:
+        source.out --> ned.DatarateChannel --> tapA.port$i[0];
+        tapA.port[1] <--> ned.DatarateChannel <--> tapB.port[0];
+        tapB.port$o[1] --> ned.DatarateChannel --> sink.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TestNetwork
+ned-path = .;../../../../src
+
+%contains: stdout
+Observed 102 bounded transmissions and two identity-preserving updates

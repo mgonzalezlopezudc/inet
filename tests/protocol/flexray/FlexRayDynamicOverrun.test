@@ -1,0 +1,52 @@
+%description:
+Send two full-length single-shot buffers. The second runs out of time
+before FES, shortens on both passive taps and can retry next cycle.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_overrun")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 268, 0, std::vector<uint8_t>(254, 0)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 269, 0, std::vector<uint8_t>(254, 0)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(3, SIMTIME_US), 269, 0, {0, 0}))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.005)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 268, 0, 0, {}, 127); }))
+        .once(on("node[0].flexray.controller").signal("dynamicOverrun").filterValue(0).within(0.00009)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4942, SIMTIME_US); }))
+        .act(action().at(4950e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.updates[0] != std::vector<simtime_t>{SimTime(4942125, SIMTIME_NS)})
+                throw cRuntimeError("Shortening did not reach the receiver at the propagated cutoff");
+        }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 269, 0, 1, {}, 127); }))
+        .act(action().at(9990e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(4627, SIMTIME_US), SimTime(4915, SIMTIME_US), SimTime(9636, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+            if (host.sentIds != std::vector<int>{268, 269})
+                throw cRuntimeError("The aborted frame should only report FrameSent on its retry");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_overrun compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' pLatestTx='215'><transmit slotId='268' channel='A' headerCrc='0x72e' payloadWords='127' mode='singleShot' /><transmit slotId='269' channel='A' headerCrc='0x6db' payloadWords='127' mode='singleShot' /></node><node name='node[1]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_overrun: PASS

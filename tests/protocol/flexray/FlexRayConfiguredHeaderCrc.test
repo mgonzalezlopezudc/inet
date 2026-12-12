@@ -1,0 +1,49 @@
+%description:
+The controller sends a configured wrong header CRC with a valid frame CRC.
+The receiver rejects the first frame and delivers a control with a valid CRC.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_configured_header_crc")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}, 2, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 2, 0, {1, 2}, 2, 1))
+        .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.00008)
+            .assertPacket("flexray.frameId == 2 && flexray.headerCrc == 291")
+            .assertEvent([](const MatchContext& c) {
+                const auto& trailer = c.event.packet->peekAtBack<FlexRayTrailer>(B(3));
+                auto bytes = c.event.packet->peekAllAsBytes()->getBytes();
+                bytes.resize(bytes.size() - 3);
+                return trailer->getFrameCrc() == computeFlexRayFrameCrc(bytes, FlexRayChannel::A);
+            }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {1, 2}); }))
+        .act(action().at(0.00512).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.rejections != std::vector<std::string>{"header CRC"})
+                throw cRuntimeError("Expected one header CRC rejection");
+        }));
+}
+
+%activity:
+EV << "flexray_configured_header_crc compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' cycleRepetition='2' headerCrc='0x123' mode='continuous'/><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='1' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_configured_header_crc: PASS

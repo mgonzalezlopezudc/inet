@@ -1,0 +1,57 @@
+%description:
+Forward an enabled ingress to enabled peers with the configured delay.
+A disabled branch sends both alone and inside the setup window. Neither
+stimulus disturbs the selected frame or appears on any enabled peer.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_active_star_forwarding")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[3].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(action().at(30e-6).run<FlexRayPhy>("node[3].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .act(action().at(49e-6).run<FlexRayPhy>("node[3].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00005)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}, 8); }))
+        .act(action().at(90e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (!host.receivedStarts[0].empty())
+                throw cRuntimeError("A star must not reflect the selected ingress to its branch");
+        }))
+        .act(action().at(91e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(49250, SIMTIME_NS)})
+                throw cRuntimeError("Expected one egress after 250 ns total path delay");
+        }))
+        .act(action().at(92e-6).run<FlexRayTestHost>("node[3].host", [](FlexRayTestHost& host) {
+            if (!host.receivedStarts[0].empty())
+                throw cRuntimeError("The disabled branch must not receive egress activity");
+        }));
+}
+
+%activity:
+EV << "flexray_active_star_forwarding compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 20ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 4
+*.star.disabledBranches = "3"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous' /></node><node name='node[1]' channels='A' ></node><node name='node[2]' channels='A' ></node><node name='node[3]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_forwarding: PASS

@@ -1,0 +1,54 @@
+%description:
+Across cycle 63 and cycle 0, select disjoint transmit buffers for slot 2.
+A write after slot start leaves the assembled frame intact. Inspect the
+assembled and decoded frames using the common packet tooling.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_static_action_point")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 63, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 63, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {0x11, 0x22}, 2, 1))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 2, 0, {0x33, 0x44}, 2, 0))
+        .act(action().at(0.000046).run<FlexRayController>("node[0].flexray.controller",
+            [](FlexRayController& cc) { FlexRayTestSupport::markAssembledFrame(cc, 0); }))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(47, SIMTIME_US), 2, 0, {0x55, 0x66}, 2, 1))
+        .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(74525, SIMTIME_NS) && FlexRayTestSupport::inspectFrame(c.event.packet, 2) &&
+                    c.event.packet->findTag<DispatchProtocolReq>() == nullptr;
+            }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 63, {0x11, 0x22}); }))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.005001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {0x33, 0x44}); }))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(5100, SIMTIME_US), 2, 0, {}, 2, 0, true))
+        .once(on("node[1].host").signal("packetReceivedFromLower").within(0.005)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {0x55, 0x66}); }))
+        .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.005)
+            .assertPacket("flexray.cycleCount == 2 && !flexray.nonNull"))
+        .never(on("node[1].host").signal("packetReceivedFromLower").within(0.0001));
+}
+
+%activity:
+EV << "FlexRay static action point compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 16ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='1' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='0' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_static_action_point: PASS

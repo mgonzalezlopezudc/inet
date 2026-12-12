@@ -1,0 +1,49 @@
+%description:
+Start a live TT-D cluster with A on a passive trunk and B on an active
+star. Observe static A and dynamic B delivery only after integration.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_active_star_cluster")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(70, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::command("node[2].host", SimTime(80, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(90, SIMTIME_US), 3, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(91, SIMTIME_US), 86, 1, {3, 4}))
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.042))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.0031)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 1, 8, {3, 4}, 1); }));
+}
+
+%activity:
+EV << "flexray_active_star_cluster compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 45ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.mixed = true
+*.node[0].clock.oscillator.driftRate = -100ppm
+*.node[1].clock.oscillator.driftRate = 100ppm
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous' /><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous' /><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous' /><transmit slotId='86' channel='B' headerCrc='0x7f7' mode='continuous' payloadWords='1'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous' /><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous' /></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='10'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_cluster: PASS

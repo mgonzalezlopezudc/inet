@@ -1,0 +1,53 @@
+%description:
+Compare a later dynamic frame with the earlier slot empty and occupied.
+The later action point moves, while the cycle and segment boundaries hold.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_dynamic_minislots")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 87, 0, {3, 4}))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.0031)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 87, 0, 0, {3, 4}, 1); }))
+        .once(on("node[0].flexray.controller").signal("symbolWindowStarted").filterValue(0).within(0.002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4956, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("networkIdleStarted").filterValue(0).within(0.00005)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4996, SIMTIME_US); }))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(5000, SIMTIME_US), 86, 0, {1, 2}))
+        .once(on("node[0].flexray.controller").signal("cycleStarted").filterValue(1).within(0.000015)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.0031)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 1, {1, 2}, 1); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00006)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 87, 0, 1, {3, 4}, 1); }))
+        .act(action().at(8100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(2998, SIMTIME_US), SimTime(8025, SIMTIME_US)})
+                throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
+        }));
+}
+
+%activity:
+EV << "flexray_dynamic_minislots compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 16ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ><transmit slotId='86' channel='A' headerCrc='0x7f7' payloadWords='1' mode='continuous' /></node><node name='node[1]' channels='A' ><transmit slotId='87' channel='A' headerCrc='0x602' payloadWords='1' mode='continuous' /></node><node name='node[2]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_dynamic_minislots: PASS

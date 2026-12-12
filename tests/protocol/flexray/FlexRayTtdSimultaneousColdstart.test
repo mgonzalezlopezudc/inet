@@ -1,0 +1,55 @@
+%description:
+Both endpoints send CAS. Slot 2 aborts on the slot 1 header in cycle 0.
+The leader takes a one-cycle gap, resumes without CAS and becomes active
+before the following ECU after its startup-frame exchange.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_simultaneous_coldstart")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN, 0))
+        .meanwhile(exactlyTimes(1, on("node[0].flexray.controller").signal("casSent").within(0.076)))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("casSent").within(0.076)))
+        .once(on("node[1].flexray.controller").signal("startupAborted").filterValue(9).within(0.011))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(11).within(0.026))
+        .once(on("node[0].flexray.controller").signal("coldstartAttempts").filterValue(1).within(0.006))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.022))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
+        .act(action().at(76000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (std::find(host.starts[0].begin(), host.starts[0].end(), SimTime(35048050, SIMTIME_NS)) != host.starts[0].end() ||
+                std::find(host.starts[0].begin(), host.starts[0].end(), SimTime(40048050, SIMTIME_NS)) == host.starts[0].end())
+                throw cRuntimeError("Expected no startup frame in cycle 5 and a retry in cycle 6");
+        }))
+        .act(action().at(76001e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.starts[0].empty() || host.starts[0].front() != SimTime(60083050, SIMTIME_NS))
+                throw cRuntimeError("The follower must first transmit in cycle 10");
+        }));
+}
+
+%activity:
+EV << "flexray_ttd_simultaneous_coldstart compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 80ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster gColdstartAttempts='3'><node name='node[0]' channels='A' pKeySlotID='1' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_simultaneous_coldstart: PASS

@@ -1,0 +1,71 @@
+%description:
+Contending starts inside and at the setup limit corrupt reception.
+The longer contribution controls idle recognition, including after a
+shortening. A start just after the setup interval leaves the first frame intact.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto id = std::make_shared<long>(-1);
+    return ProtocolTest("flexray_active_star_contention")
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .meanwhile(exactlyTimes(1, on("node[2].host").signal("packetReceivedFromLower").within(0.026)))
+        .act(action().at(49e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .act(action().at(49.2e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, true, 10, 0); }))
+        .once(on("node[2].flexray.phyA").signal("channelIdle").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(80050, SIMTIME_NS); }))
+        .act(action().at(5049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .act(action().at(5049.5e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [id](FlexRayPhy& phy) { *id = FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, false, false, false, false, false, -1, true, 10, 32); }))
+        .act(action().at(5080e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [id](FlexRayPhy& phy) { FlexRayTestSupport::shorten(phy, *id); }))
+        .once(on("node[2].flexray.phyA").signal("channelIdle").within(0.00001)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5081350, SIMTIME_NS); }))
+        .act(action().at(10049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 2, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .act(action().at(10049.501e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 2, 0, true, false, false, false, false, false, -1, true, 10, 0); }))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 2, {}, 8); }))
+        .act(action().at(15049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 3, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .act(action().at(15049e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 3, 0, true, false, false, false, false, false, -1, true, 10, 0); }))
+        .once(on("node[2].flexray.phyA").signal("channelIdle").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(15079850, SIMTIME_NS); }))
+        .act(action().at(20049e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, false, false, false, false, false, -1, true, 10, 0); }))
+        .act(action().at(20049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .once(on("node[2].flexray.phyA").signal("channelIdle").within(0.00004)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20079850, SIMTIME_NS); }))
+        .act(action().at(21000e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (host.updates[0] != std::vector<simtime_t>{SimTime(5080250, SIMTIME_NS)})
+                throw cRuntimeError("The star did not delay the shortening by the same 250 ns path");
+        }));
+}
+
+%activity:
+EV << "flexray_active_star_contention compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 28ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='A' ></node><node name='node[1]' channels='A' ></node><node name='node[2]' channels='A' ></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_contention: PASS

@@ -1,0 +1,59 @@
+%description:
+Wake an active star after a dynamic frame on a different ingress has passed its
+transmission start sequence. The egress carries the suffix for its remaining
+duration. Only the next cycle's complete frame reaches the downstream host.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_active_star_wakeup_in_flight")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 86, 0, {3, 4}))
+        .act(action().at(2949e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(action().at(2973e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .once(on("node[1].flexray.phyA").signal("frameTransmissionStarted").within(18e-6).assertValue(86)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(2989, SIMTIME_US); }))
+        .once(on("star").signal("starState").within(6e-6).assertValue(1)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(2993075, SIMTIME_NS); }))
+        .act(action().at(2994e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(2993250, SIMTIME_NS)})
+                throw cRuntimeError("Expected the frame suffix at 2993.25 us");
+        }))
+        .meanwhile(never(on("node[2].flexray.phyA").signal("packetReceivedFromLower").within(50e-6)))
+        .once(on("node[2].flexray.phyA").signal("channelIdle").within(17e-6)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(3008350, SIMTIME_NS); }))
+        .never(on("node[2].host").signal("packetReceivedFromLower").within(50e-6))
+        .once(on("node[2].host").signal("packetReceivedFromLower").within(5e-3)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(8021, SIMTIME_US) && FlexRayTestSupport::isPayload(c, 86, 0, 1, {3, 4}, 1);
+            }));
+}
+
+%activity:
+EV << "flexray_active_star_wakeup_in_flight compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayStarTestNetwork
+simtime-resolution = fs
+sim-time-limit = 9ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.star.initiallyAsleep = true
+*.star.wakeupReactionTime = 10us
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'><transmit slotId='86' channel='A' headerCrc='0x7f7' payloadWords='1' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_active_star_wakeup_in_flight: PASS

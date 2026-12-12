@@ -1,0 +1,3 @@
+FlexRay frame format and serialization
+
+FlexRay frames can be represented as INET packet chunks for inspection and serialization. The codec preserves provisioned header CRCs and supports the distinct frame CRCs for channels A and B.

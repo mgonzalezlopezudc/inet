@@ -251,6 +251,14 @@ Interference, reception and errors are computed on the Signal.
 - *Costs* a baseline that must be updated deliberately, and a strict limit on what it proves: a fingerprint says *that* behavior changed, never *whether the new behavior is correct*. That is why it never replaces a test of the claim.
 - *Kept true by* [AR-QUAL-FINGERPRINT](../rule/architecture.md#ar-qual-fingerprint), [AR-QUAL-DETERMINISM](../rule/architecture.md#ar-qual-determinism), [AR-QUAL-TRACEABILITY](../rule/architecture.md#ar-qual-traceability), and [rule/testing.md](../rule/testing.md).
 
+### D-FLEXRAY-PORTS
+
+**A FlexRay interface gives one controller two independently wired channel ports.** The controller owns host buffers, the cycle clock and cross-channel synchronization decisions. Each PHY observes and drives one wire. A dedicated FlexRay node composes the interface with a host dispatcher because a single-port wired interface cannot express an A/B controller with independent physical paths.
+
+- *Serves* scheduled redundant transmission and independent channel validation. For example, a bad frame on B can disqualify an A frame for synchronization while the A payload still reaches the host.
+- *Costs* a separate node and channel interface. A shared dispatcher and clock retain the existing host and timing contracts.
+- *Kept true by* [AR-MOD-COMPOSITION](../rule/architecture.md#ar-mod-composition) and [AR-EXT-NOCORE](../rule/architecture.md#ar-ext-nocore).
+
 ## What the rules produce together
 
 The decisions above and the `AR-*` rules of [rule/architecture.md](../rule/architecture.md) are not independent style preferences. They form a network of constraints that reinforce each other, and their aggregate effect is larger than any rule alone. Seven compound properties are the real goal. Each one names the rules that produce it together, which is also a review aid: a change that weakens one rule usually attacks one of these properties, and the property says what else to check.

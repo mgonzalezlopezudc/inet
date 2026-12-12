@@ -1,0 +1,63 @@
+%description:
+Compare an exceeded even-cycle bound with halting enabled and an exceeded
+odd-cycle bound with halting disabled. The latter clips the correction,
+continues receiving sync frames, and stays passive after terms recover.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_sync_bounds")
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(action().at(15e-6).run<FlexRayPhy>("node[0].flexray.phyB", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true);
+        }))
+        .act(action().at(17.85e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true);
+        }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.0051)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US); }))
+        .act(action().at(5017.85e-6).run<FlexRayPhy>("node[0].flexray.phyB", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true);
+        }))
+        .once(on("node[2].flexray.controller").signal("offsetCorrection").within(0.005)
+            .assertValue(153))
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(2).within(0.00002))
+        .once(on("node[2].flexray.controller").signal("cycleStarted").within(0.00001)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10013825, SIMTIME_NS); }))
+        .act(action().at(10017.85e-6).run<FlexRayPhy>("node[0].flexray.phyB", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true);
+        }))
+        .once(on("node[2].flexray.controller").signal("offsetCorrection").within(0.005)
+            .assertValue(0))
+        .act(action().at(0.0151).run<FlexRayController>("node[2].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::state(cc) != 2)
+                throw cRuntimeError("A valid term must not reactivate this profile");
+        }));
+}
+
+%activity:
+EV << "flexray_sync_bounds compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+sim-time-limit = 16ms
+simtime-resolution = fs
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[1].hasChannelB = false
+*.node[2].hasChannelA = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB'/><node name='node[1]' channels='A' pAllowHaltDueToClock='true' pDelayCompensationA='5'/><node name='node[2]' channels='B' pAllowHaltDueToClock='false' pDelayCompensationB='20'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_sync_bounds: PASS
