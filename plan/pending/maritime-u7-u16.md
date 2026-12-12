@@ -153,11 +153,28 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
 
 | Stage | Checked | Remaining gate |
 |---|---|---|
-| U8-C3 | Fixed-pipe VBF equations, boundary cases, hold times and duplicate score oracle | Approve the coordinate and forwarding contracts before native routing work. [VBF qualification](../../doc/project/evidence/model/acoustic/vector-forwarding-qualification.md) |
+| U8-C3 | Native fixed-pipe VBF overlay, checked for duplicate suppression, delay, exact pipe and range boundaries, and delivery | Other routing variants remain separate. [VBF qualification](../../doc/project/evidence/model/acoustic/vector-forwarding-qualification.md) |
 | U9-C5/C6 | Spray-and-Wait lost-confirmation counterexample and TCPCLv4 stream-framing oracle | Qualify credit transfer, peer admission and restart semantics. Exercise TCPCLv4 against an independent peer and keep the remaining BP and BPSec work separate. [Replication investigation](../../doc/project/evidence/model/dtn/bundle-spray-wait.md) · [TCPCLv4 qualification](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md) |
 | U10-C3 and NACK | Tone-arrival timing controls and native corrupted-DATA handoff | A detector needs distinguishable receiver observations. NACK addressing needs protected sender and session fields. [Tone design](../../doc/project/evidence/model/acoustic/t-lohi-design.md) |
-| U15-C4 | Native FIFO and earliest-deadline probe using the same timed queues and arrivals | A production policy needs a starvation contract. A bulk service needs explicit segmentation and reassembly. [Queue investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md) |
+| U15-C4 | Opt-in UDP earliest-deadline policy with reserved oldest-first submissions, checked against FIFO and pure earliest deadline | A bulk service needs reassembly validation and separate implementation. [Queue investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md) |
 | U16-C5/C6 | Allocated SAT observation fixture and matched shore-freshness comparison, including the unbound-port control | A SAT gateway adapter requires a final shore route, expiry and contact-loss handling, and end-to-end verification. [Satellite qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation) · [Freshness measurements](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#matched-workload-freshness) |
+
+### Subsequent boundary checks
+
+- **U8-C3** implements exact grid admission and a bounded coordinate
+  domain for the fixed pipe. [VBF contract](../../doc/project/evidence/model/acoustic/vector-forwarding-qualification.md#exact-admission-boundaries).
+- **U9-C5/C6** adds a bounded credit conservation probe and an independent
+  TCPCLv4 message-body comparison. Native session interoperability is
+  still open. [Credit controls](../../doc/project/evidence/model/dtn/bundle-spray-wait.md) · [TCPCL controls](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md).
+- **U10-C3** exercises idealized sampling, off-band rejection, half-duplex
+  gaps and indistinguishable coincident arrivals. The current observable
+  remains insufficient for general contender counts. [Detector evidence](../../doc/project/evidence/model/acoustic/t-lohi-design.md).
+- **U15-C4** exposes a reserved oldest-first service opportunity on the
+  base UDP gateway and specifies a candidate bulk header and bounds.
+  [U15 evidence](../../doc/project/evidence/model/acoustic/sensor-workload-design.md).
+- **U16** repairs both orders of the separate same-tick TER shutdown.
+  A new SAT control shows that sender expiry can follow complete downlink
+  receipt. [TER restart](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#separate-same-tick-ter-shutdown) · [SAT qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation).
 
 ## Review notes
 

@@ -5,7 +5,10 @@
 This increment starts from `98e1ac6a58`. The table distinguishes executed
 diagnostics from the decisions and probes still required for runtime work.
 See the [extension qualification ledger](../../../../../plan/pending/maritime-u7-u16.md#extension-qualification)
-for the subsequent U8–U10, U15 and U16 results.
+for the subsequent U8–U10, U15 and U16 results. The
+[latest checks](../../../../../plan/pending/maritime-u7-u16.md#subsequent-boundary-checks)
+include fixed-pipe VBF, UDP deadline ordering and both orders of TER
+shutdown at the same tick.
 
 | Stage | Result and next qualification |
 |---|---|
