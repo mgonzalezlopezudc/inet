@@ -4,6 +4,11 @@
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
+mode=${1:-typed}
+case "$mode" in
+    typed|raw) ;;
+    *) echo "usage: $0 [typed|raw]" >&2; exit 2 ;;
+esac
 work=$(mktemp -d)
 pin=86db38c5b3a47e0c484afe4c96f5d2a4c5eab507
 base=https://raw.githubusercontent.com/aarizaq/inetmanet-4.x
@@ -29,9 +34,10 @@ while IFS= read -r path; do
 done <"$work/files"
 
 cd "$work"
-python3 - <<'PY'
+python3 - "$mode" <<'PY'
 from pathlib import Path
 import re
+import sys
 
 hook = (
     r"if \(msg->findTag<InterfaceInd>\(\)\)\n\s*"
@@ -46,7 +52,22 @@ for suffix in (".cc", ".h"):
     if count != 1:
         raise ValueError(f"{path}: expected one direct-injection implementation")
     path.write_text(revised)
+
+if sys.argv[1] == "raw":
+    path = Path("inet/routing/extras/olsr/Olrs.cc")
+    original = path.read_text()
+    before = "const auto &op = msg->peekAtFront<OlsrPkt>();"
+    if original.count(before) != 1 or original.count("if (op == nullptr)") != 1:
+        raise ValueError("Pinned OLSR ingress check changed")
+    path.write_text(
+        original.replace(before,
+                         "const auto &op = msg->peekAtFront<OlsrPkt>(msg->getDataLength(), Chunk::PF_ALLOW_INCORRECT);")
+                .replace("if (op == nullptr)", "if (op == nullptr || !op->isCorrect())")
+    )
 PY
+if [[ "$mode" == raw ]]; then
+    cp "$repo/doc/project/evidence/model/acoustic/OlsrIpv4WireProbe.cc" inet/routing/extras/olsr/
+fi
 cat >inet/routing/extras/package.ned <<'EOF'
 package inet.routing.extras;
 @namespace(inet::inetmanet);
@@ -96,6 +117,9 @@ extends = OlsrAcoustic
 *.relayA.mobility.nodeId = 0
 *.relayA.mobility.updateInterval = 100ms
 EOF
+if [[ "$mode" == raw ]]; then
+    sed -i -e 's/radio.sendRawBytes = false/radio.sendRawBytes = true/' -e 's/udp.checksumMode = "disabled"/udp.checksumMode = "computed"/' olsr.ini
+fi
 printf '%s\n' '0 -20 0 -100 24 -20 0 -100 24.1 1000 0 -100 45 1000 0 -100' >relay-loss.trace
 for config in OlsrAcoustic OlsrVoid AodvMatched AodvMatchedVoid OlsrLoss; do
     opp_run_dbg -u Cmdenv -l "$repo/src/INET" -l "$work/OlrsProbe" \

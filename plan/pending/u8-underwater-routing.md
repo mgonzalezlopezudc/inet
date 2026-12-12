@@ -160,7 +160,9 @@ A subsequent isolated build guarded the unavailable injection API
 and exercised the proactive UDP control path. The matched typed
 OLSR and AODV runs exercised connected and disconnected relays. A
 mobility control verified OLSR route installation and withdrawal.
-An OLSR wire serializer remains open. [Comparison evidence](../../doc/project/evidence/model/acoustic/olsr-comparison.md).
+An isolated IPv4 serializer then reproduced the comparison using
+computed UDP checksums and raw radio bytes. The wire fixture covers
+HELLO, TC and MID. [Comparison evidence](../../doc/project/evidence/model/acoustic/olsr-comparison.md).
 
 ## 5. Acceptance and closeout
 
