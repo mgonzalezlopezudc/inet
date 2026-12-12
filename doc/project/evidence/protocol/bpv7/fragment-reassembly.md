@@ -21,8 +21,29 @@ coverage bitmap accompanies each allocation. `maxReassemblies`
 bounds the combined number of active and completed entries. Expiry
 releases incomplete entries and tombstones. Lifecycle stop or crash
 discards volatile state. This profile covers reassembly at configured
-local services. Source fragmentation, forwarding fragments, and
-extension blocks on fragments require further work.
+local services.
+
+## Origination and relay
+
+`fragmentPayloadBytes` enables proactive fragmentation of locally
+produced remote bundles above that payload size. The source checks the
+record, identity and wire-byte budgets for the whole fragment set before
+admitting it. The producer receives one result for the original ADU.
+Each stored fragment uses the source and creation timestamp plus its
+offset and payload length. A relay with `forwardFragments` enabled
+validates and stores each fragment independently. Its UDP CLA paces
+fragments through regular contacts as separate, unmodified bundles.
+The source must choose a payload cap that leaves room for BP, UDP and
+IPv4 headers along the configured route. Refragmentation, extension
+blocks on fragments and credit transfer over fragments remain outside
+this profile. [RFC 9171 §§4.2.7 and 5.8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.8).
+
+The [two-contact fixture](../../../../../tests/protocol/dtn/BundleContacts.test)
+originates three one-byte fragments. It compares each forwarded wire
+image with the received bytes and checks a single ADU delivery at
+27.001768 s. Two controls exercise atomic refusal at the source's
+record limit and an incomplete ADU when only the first fragment fits
+the contact.
 
 The [native fixture](../../../../../tests/protocol/dtn/BundleReassembly.test)
 injects independent CBOR and CRC-32C vectors at the bundle ingress.

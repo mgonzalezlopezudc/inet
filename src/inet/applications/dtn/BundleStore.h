@@ -18,10 +18,14 @@ struct BundleIdentity
     std::string source;
     uint64_t creationMs;
     uint64_t sequence;
+    std::optional<std::pair<uint64_t, size_t>> fragmentExtent = std::nullopt;
+
+    static BundleIdentity fromDecoded(const BundleDecodeResult& decoded);
 
     bool operator<(const BundleIdentity& other) const
     {
-        return std::tie(source, creationMs, sequence) < std::tie(other.source, other.creationMs, other.sequence);
+        return std::tie(source, creationMs, sequence, fragmentExtent) <
+               std::tie(other.source, other.creationMs, other.sequence, other.fragmentExtent);
     }
 };
 
@@ -51,11 +55,14 @@ class INET_API BundleStore
 
   public:
     explicit BundleStore(size_t maxRecords = 128, size_t maxTombstones = 128, size_t maxBytes = 1024 * 1024);
-    bool hasCapacity(size_t wireBytes) const;
+    bool hasCapacity(size_t wireBytes, size_t count = 1) const;
     bool containsIdentity(const BundleIdentity& identity) const { return entries.count(identity) != 0; }
     bool containsRecord(const BundleIdentity& identity) const;
     const std::vector<uint8_t> *findWire(const BundleIdentity& identity) const;
-    AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt);
+    AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt,
+                          bool supportFragments = false);
+    Admission admitFragmentSet(std::vector<std::vector<uint8_t>>&& wires, uint64_t nowMs,
+                               std::vector<BundleIdentity>& identities);
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs);
     size_t expire(uint64_t nowMs);
     std::optional<uint64_t> getNextExpiry() const;

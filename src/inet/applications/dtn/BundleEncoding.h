@@ -70,8 +70,10 @@ class INET_API BundleEncoding
     static bool isSupportedDestination(const std::string& eid);
     static std::optional<std::string> normalizeEndpoint(const std::string& eid, bool source);
     static bool isSameNode(const std::string& first, const std::string& second);
-    static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength);
-    static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload);
+    static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength,
+                                 std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);
+    static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload,
+                                       std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);
     // The block offsets come from a successful decode of the same wire.
     static std::optional<std::vector<uint8_t>> advanceAge(const std::vector<uint8_t>& wire,
                                                          const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);

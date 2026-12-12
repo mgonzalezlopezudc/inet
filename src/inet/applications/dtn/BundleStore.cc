@@ -9,6 +9,15 @@
 
 namespace inet::dtn {
 
+BundleIdentity BundleIdentity::fromDecoded(const BundleDecodeResult& decoded)
+{
+    const auto& primary = decoded.primary;
+    BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
+    if (decoded.fragment)
+        identity.fragmentExtent.emplace(decoded.fragment->offset, decoded.payloadLength);
+    return identity;
+}
+
 BundleStore::BundleStore(size_t maxRecords, size_t maxTombstones, size_t maxBytes) :
     maxRecords(maxRecords), maxTombstones(maxTombstones), maxBytes(maxBytes)
 {
@@ -16,9 +25,10 @@ BundleStore::BundleStore(size_t maxRecords, size_t maxTombstones, size_t maxByte
         throw std::invalid_argument("bundle store capacities must be positive");
 }
 
-bool BundleStore::hasCapacity(size_t wireBytes) const
+bool BundleStore::hasCapacity(size_t wireBytes, size_t count) const
 {
-    return recordCount < maxRecords && entries.size() < maxTombstones && wireBytes <= maxBytes - byteCount;
+    return count <= maxRecords - recordCount && count <= maxTombstones - entries.size() &&
+           wireBytes <= maxBytes - byteCount;
 }
 
 bool BundleStore::containsRecord(const BundleIdentity& identity) const
@@ -32,17 +42,17 @@ const std::vector<uint8_t> *BundleStore::findWire(const BundleIdentity& identity
     return entry != entries.end() && entry->second.wire ? &*entry->second.wire : nullptr;
 }
 
-BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap)
+BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap,
+                                              bool supportFragments)
 {
     expire(nowMs);
-    auto decoded = BundleEncoding::decode(wire, nowMs);
+    auto decoded = BundleEncoding::decode(wire, nowMs, BundleEncoding::MAX_BUNDLE_BYTES, supportFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED)
         return {Admission::INVALID, decoded.status, std::nullopt};
     const auto expires = std::min(decoded.expiryMs, expiryCap.value_or(decoded.expiryMs));
     if (expires <= nowMs)
         return {Admission::INVALID, BundleDecodeStatus::EXPIRED, std::nullopt};
-    const auto& primary = decoded.primary;
-    BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
+    const auto identity = BundleIdentity::fromDecoded(decoded);
     auto existing = entries.find(identity);
     if (existing != entries.end()) {
         const auto& retained = existing->second.wire;
@@ -57,7 +67,52 @@ BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uin
     entries.emplace(identity, Entry{expires, std::move(wire)});
     recordCount++;
     byteCount += size;
-    return {Admission::ACCEPTED, decoded.status, std::move(identity)};
+    return {Admission::ACCEPTED, decoded.status, identity};
+}
+
+BundleStore::Admission BundleStore::admitFragmentSet(std::vector<std::vector<uint8_t>>&& wires, uint64_t nowMs,
+                                                     std::vector<BundleIdentity>& identities)
+{
+    expire(nowMs);
+    if (wires.empty())
+        return Admission::INVALID;
+    std::map<BundleIdentity, Entry> staged;
+    std::vector<BundleIdentity> stagedIdentities;
+    size_t total = 0;
+    uint64_t nextOffset = 0;
+    std::optional<BundleDecodeResult> first;
+    for (auto& wire : wires) {
+        if (wire.size() > maxBytes - total || !hasCapacity(total + wire.size(), wires.size()))
+            return Admission::FULL;
+        auto decoded = BundleEncoding::decode(wire, nowMs, BundleEncoding::MAX_BUNDLE_BYTES, true);
+        if (decoded.status != BundleDecodeStatus::ACCEPTED || !decoded.fragment || decoded.fragment->offset != nextOffset)
+            return Admission::INVALID;
+        if (first) {
+            const auto& original = first->primary;
+            const auto& current = decoded.primary;
+            if (current.source != original.source || current.destination != original.destination ||
+                current.creationMs != original.creationMs || current.sequence != original.sequence ||
+                current.lifetimeMs != original.lifetimeMs ||
+                decoded.fragment->totalAduLength != first->fragment->totalAduLength)
+                return Admission::INVALID;
+        }
+        else
+            first = decoded;
+        nextOffset += decoded.payloadLength;
+        auto identity = BundleIdentity::fromDecoded(decoded);
+        if (entries.count(identity) || staged.count(identity))
+            return Admission::CONFLICT;
+        total += wire.size();
+        staged.emplace(identity, Entry{decoded.expiryMs, std::move(wire)});
+        stagedIdentities.push_back(std::move(identity));
+    }
+    if (nextOffset != first->fragment->totalAduLength)
+        return Admission::INVALID;
+    entries.merge(staged);
+    recordCount += stagedIdentities.size();
+    byteCount += total;
+    identities = std::move(stagedIdentities);
+    return Admission::ACCEPTED;
 }
 
 std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& identity, uint64_t nowMs)

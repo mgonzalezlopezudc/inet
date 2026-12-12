@@ -61,6 +61,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t maxReassemblies = 0;
     size_t reassemblyBytes = 0;
     size_t reassembledDelivered = 0;
+    size_t fragmentPayloadBytes = 0;
+    bool forwardFragments = false;
     BundleUdpCla *udpCla = nullptr;
     uint16_t initialCredits = 0;
     bool creditAgentStarted = false;
@@ -89,6 +91,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void notifyForwardingChange();
     void sendResult(const BundleRequest& request, BundleRequestOutcome outcome, const BundleIdentity *identity = nullptr);
     void handleRequest(const BundleRequest& request, uint64_t nowMs);
+    void originateFragments(const BundleRequest& request, const BundlePrimaryBlock& primary, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
     void acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);

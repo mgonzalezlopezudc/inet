@@ -23,6 +23,7 @@ constexpr uint8_t BYTES = 2;
 constexpr uint8_t TEXT = 3;
 constexpr uint8_t BREAK = 0xff;
 constexpr uint8_t INDEFINITE_ARRAY = 0x9f;
+constexpr uint8_t IS_FRAGMENT = 1;
 constexpr uint64_t MUST_NOT_FRAGMENT = 4;
 constexpr uint64_t REPORT_REQUESTS = 0x74000;
 constexpr uint64_t UNSUPPORTED_PRIMARY_FLAGS = 0x74063;
@@ -437,7 +438,8 @@ bool BundleEncoding::isSameNode(const std::string& first, const std::string& sec
     return nodePrefix(first) == nodePrefix(second);
 }
 
-size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength)
+size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength,
+                                      std::optional<BundleDecodeResult::Fragment> fragment)
 {
     if (!isSupportedDestination(primary.destination) || !isSupportedSource(primary.source) ||
         !validExpiry(primary.creationMs, primary.lifetimeMs))
@@ -454,7 +456,14 @@ size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t 
         return 3 + argumentBytes(length) + length;
     };
     // Outer array marker and break, primary fixed fields, 2 EIDs, timestamp, lifetime, two CRCs and payload header.
-    const auto size = 29 + eidSize(primary.destination) + eidSize(primary.source) +
+    size_t fragmentFields = 0;
+    if (fragment) {
+        const auto [offset, total] = *fragment;
+        if (offset > total || !payloadLength || payloadLength > total - offset)
+            throw std::invalid_argument("Invalid DTN fragment extent");
+        fragmentFields = argumentBytes(offset) + argumentBytes(total) + 2;
+    }
+    const auto size = 29 + fragmentFields + eidSize(primary.destination) + eidSize(primary.source) +
                       argumentBytes(primary.creationMs) + argumentBytes(primary.sequence) +
                       argumentBytes(primary.lifetimeMs) + argumentBytes(payloadLength) + payloadLength;
     if (size > MAX_BUNDLE_BYTES)
@@ -462,17 +471,23 @@ size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t 
     return size;
 }
 
-std::vector<uint8_t> BundleEncoding::encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload)
+std::vector<uint8_t> BundleEncoding::encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload,
+                                            std::optional<BundleDecodeResult::Fragment> fragment)
 {
     std::vector<uint8_t> wire;
-    wire.reserve(getEncodedSize(primary, payload.size()));
-    wire.insert(wire.end(), {INDEFINITE_ARRAY, 0x89, 7, MUST_NOT_FRAGMENT, 2});
+    wire.reserve(getEncodedSize(primary, payload.size(), fragment));
+    wire.insert(wire.end(), {INDEFINITE_ARRAY, static_cast<uint8_t>(fragment ? 0x8b : 0x89), 7,
+                             fragment ? IS_FRAGMENT : static_cast<uint8_t>(MUST_NOT_FRAGMENT), 2});
     appendEid(wire, primary.destination);
     appendEid(wire, primary.source);
     wire.insert(wire.end(), {0x82, 1, 0, 0x82});
     appendHead(wire, 0, primary.creationMs);
     appendHead(wire, 0, primary.sequence);
     appendHead(wire, 0, primary.lifetimeMs);
+    if (fragment) {
+        appendHead(wire, 0, fragment->offset);
+        appendHead(wire, 0, fragment->totalAduLength);
+    }
     appendCrc(wire, 1);
     const auto blockStart = wire.size();
     wire.insert(wire.end(), {0x86, 1, 1, 0, 2});

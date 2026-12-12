@@ -34,13 +34,17 @@ void BundleProtocolAgent::initialize(int stage)
         const auto maxStoredBytes = par("maxStoredBytes").intValue();
         const auto reassemblyBudget = par("maxReassemblyBytes").intValue();
         const auto reassemblyLimit = par("maxReassemblies").intValue();
+        const auto fragmentPayload = par("fragmentPayloadBytes").intValue();
         if (!configuredSource || offset <= 0 ||
             maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0 || reassemblyBudget < 0 ||
-            (reassemblyBudget > 0 && reassemblyLimit <= 0))
+            (reassemblyBudget > 0 && reassemblyLimit <= 0) || fragmentPayload < 0 ||
+            fragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES))
             throw cRuntimeError("Invalid bundle agent configuration");
         maxReassemblyBytes = reassemblyBudget;
         if (maxReassemblyBytes)
             maxReassemblies = reassemblyLimit;
+        fragmentPayloadBytes = fragmentPayload;
+        forwardFragments = par("forwardFragments");
         sourceEid = *configuredSource;
         if (SimTime::getScaleExp() > -3)
             throw cRuntimeError("Simulation resolution cannot represent one millisecond");
@@ -57,6 +61,8 @@ void BundleProtocolAgent::initialize(int stage)
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
                 throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
             initialCredits = copies;
+            if (initialCredits && (fragmentPayloadBytes || forwardFragments))
+                throw cRuntimeError("Spray-and-Wait requires whole bundles");
         }
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
@@ -231,6 +237,10 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     const size_t length = request.getAduArraySize();
+    if (fragmentPayloadBytes && length > fragmentPayloadBytes && !services.count(primary.destination)) {
+        originateFragments(request, primary, nowMs);
+        return;
+    }
     size_t wireBytes;
     try {
         wireBytes = BundleEncoding::getEncodedSize(primary, length);
@@ -257,6 +267,54 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     const auto creditExpiry = initialCredits ?
         SimTime::fromRaw((primary.creationMs + primary.lifetimeMs + 1 - epochOffsetMs) * ticksPerMs) : SIMTIME_ZERO;
     handleAccepted(*result.acceptedIdentity, primary.destination, nowMs, std::nullopt, initialCredits, creditExpiry);
+}
+
+void BundleProtocolAgent::originateFragments(const BundleRequest& request, const BundlePrimaryBlock& primary, uint64_t nowMs)
+{
+    const size_t total = request.getAduArraySize();
+    const size_t count = (total - 1) / fragmentPayloadBytes + 1;
+    if (!store->hasCapacity(total, count)) {
+        sendResult(request, BUNDLE_FULL);
+        return;
+    }
+    size_t wireBytes = 0;
+    try {
+        for (size_t offset = 0; offset < total;) {
+            const auto length = std::min(fragmentPayloadBytes, total - offset);
+            const auto size = BundleEncoding::getEncodedSize(primary, length, BundleDecodeResult::Fragment{offset, total});
+            if (size > SIZE_MAX - wireBytes || !store->hasCapacity(wireBytes + size, count)) {
+                sendResult(request, BUNDLE_FULL);
+                return;
+            }
+            wireBytes += size;
+            offset += length;
+        }
+    }
+    catch (const std::length_error&) {
+        sendResult(request, BUNDLE_UNSUPPORTED);
+        return;
+    }
+    std::vector<std::vector<uint8_t>> wires;
+    wires.reserve(count);
+    for (size_t offset = 0; offset < total;) {
+        std::vector<uint8_t> payload(std::min(fragmentPayloadBytes, total - offset));
+        for (size_t i = 0; i < payload.size(); ++i)
+            payload[i] = request.getAdu(offset + i);
+        wires.push_back(BundleEncoding::encode(primary, payload, BundleDecodeResult::Fragment{offset, total}));
+        offset += payload.size();
+    }
+    std::vector<BundleIdentity> identities;
+    const auto admission = store->admitFragmentSet(std::move(wires), nowMs, identities);
+    if (admission != BundleStore::Admission::ACCEPTED) {
+        sendResult(request, admission == BundleStore::Admission::FULL ? BUNDLE_FULL : BUNDLE_INVALID);
+        return;
+    }
+    lastCreationMs = primary.creationMs;
+    lastSequence = primary.sequence;
+    const BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
+    sendResult(request, BUNDLE_ACCEPTED, &identity);
+    for (const auto& fragment : identities)
+        handleAccepted(fragment, primary.destination, nowMs);
 }
 
 void BundleProtocolAgent::handleRegistration(const BundleRegistration& registration, uint64_t nowMs)
@@ -303,14 +361,19 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
-    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs, BundleEncoding::MAX_BUNDLE_BYTES, maxReassemblyBytes != 0);
+    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
+                                                maxReassemblyBytes || forwardFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         isUnknownLocalService(decoded.primary.destination)) {
         ++refused;
         return;
     }
-    if (decoded.fragment) {
+    if (decoded.fragment && services.count(decoded.primary.destination)) {
         acceptFragment(bytes->getBytes(), decoded);
+        return;
+    }
+    if (decoded.fragment && !forwardFragments) {
+        ++refused;
         return;
     }
     const BundleIdentity identity{decoded.primary.source, decoded.primary.creationMs, decoded.primary.sequence};
@@ -324,7 +387,7 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         return;
     }
     auto wire = bytes->getBytes();
-    const auto result = store->admit(std::move(wire), nowMs);
+    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, forwardFragments);
     if (result.outcome == BundleStore::Admission::DUPLICATE)
         ++duplicates;
     else if (result.outcome == BundleStore::Admission::CONFLICT)
