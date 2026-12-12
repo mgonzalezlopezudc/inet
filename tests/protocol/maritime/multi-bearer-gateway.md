@@ -61,3 +61,33 @@ Four refusal runs attempt startup before close confirmation, after the
 test drops a real confirmation, after a crash with a bind still in
 flight, and after the lifecycle operation crashes both the app and the
 MAC. The fixture checks the restart error separately in each run. [Implementation evidence](../../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#bound-application-crash-recovery).
+## Separate shutdown commands at the same tick
+
+The two cases stop the vessel and gateway separately at 3 s, with the
+commands in opposite orders. In both cases the gateway's close crosses
+the application gate after the MAC has stopped. On the parent, the MAC
+dropped it and the gateway's 4.5 s startup failed because its shutdown was
+still pending.
+
+Graceful TER shutdown now reports one interrupted result for each
+outstanding application request. It releases the binding and retains
+the released socket ID through the shutdown tick so that a close already
+in flight can receive confirmation. The matching close consumes this
+allowance. Start clears it, and crash does not create it.
+
+Each case checks a single interrupted request at 3 s, a close
+confirmation, a new binding, a new request at 10 s, one successful TER
+completion and one final shore receipt. A deliberately replayed old
+indication is counted once as stale. The fixture uses a short bulletin
+interval so the vessel can reacquire before the second service window.
+The existing staggered, coordinated and crash controls exercise other
+operation orders.
+
+Verification used `MarineMultiBearerGateway.test` and
+`MarineVdeTerGateway.test` through native `opp_test`, seed zero, with
+fresh debug and release libraries. The parent release run loaded
+`21e26bdb81` and reproduced both startup failures. The same fixture on
+the updated builds passed both orders. Build and run logs are in
+`/tmp/inet-u16-same-tick.zNYdL2`. Related native debug controls
+`M20922VdeTerSessionLifecycle.test` and `M20922VdesAisAsmRestart.test`
+also passed.

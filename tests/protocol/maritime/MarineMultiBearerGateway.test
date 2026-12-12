@@ -88,7 +88,7 @@ class ObservationSelectionMonitor : public cSimpleModule, public cListener
                 if (vdeCompletions.size() != 2 || vdeCompletions[0].first != 3 || vdeCompletions[0].second != VDE_INTERRUPTED)
                     throw cRuntimeError("Expected one interruption at shutdown and one subsequent TER completion");
                 const auto& [time, result] = vdeCompletions[1];
-                bool expectDelivery = mode == 9 || mode == 12;
+                bool expectDelivery = mode == 9 || mode == 12 || mode == 18 || mode == 19;
                 bool expectedCompletion = expectDelivery ? result == VDE_SUCCESS && time > second && time < second + 29 :
                                                            result == VDE_EXPIRED && time == second + 29;
                 if (!expectedCompletion)
@@ -332,6 +332,22 @@ network MarineMultiBearerFixture
 %file: app-crash.xml
 <scenario><crash t="3s" module="gateway.app[0]"/><startup t="4.5s" module="gateway.app[0]"/></scenario>
 
+%file: same-tick-gateway-first.xml
+<scenario>
+    <shutdown t="3s" module="gateway"/>
+    <shutdown t="3s" module="ship"/>
+    <startup t="4s" module="ship"/>
+    <startup t="4.5s" module="gateway"/>
+</scenario>
+
+%file: same-tick-ship-first.xml
+<scenario>
+    <shutdown t="3s" module="ship"/>
+    <shutdown t="3s" module="gateway"/>
+    <startup t="4s" module="ship"/>
+    <startup t="4.5s" module="gateway"/>
+</scenario>
+
 %file: early-crash-restart.xml
 <scenario>
     <at t="3s">
@@ -353,17 +369,17 @@ network MarineMultiBearerFixture
 [General]
 cmdenv-stop-batch-on-error = false
 network = MarineMultiBearerFixture
-sim-time-limit = ${horizon=35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,45s,45s,35s,35s,35s,35s,35s ! case}
+sim-time-limit = ${horizon=35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,35s,45s,45s,35s,35s,35s,35s,35s,45s,45s ! case}
 simtime-resolution = ps
 seed-set = 0
 output-scalar-file = "${case}.sca"
 output-vector-file = "${case}.vec"
 snapshot-file = "${case}.sna"
-*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml","app-restart.xml","coordinated-restart.xml","staggered-restart.xml","staggered-restart.xml","app-crash.xml","early-crash-restart.xml","lost-close-crash.xml","bind-crash.xml","coordinated-crash.xml" ! case})
-**.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 ! case}
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","bind-stop.xml","steady.xml","app-restart.xml","coordinated-restart.xml","staggered-restart.xml","staggered-restart.xml","app-crash.xml","early-crash-restart.xml","lost-close-crash.xml","bind-crash.xml","coordinated-crash.xml","same-tick-gateway-first.xml","same-tick-ship-first.xml" ! case})
+**.monitor.mode = ${mode=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19 ! case}
 **.serviceMonitor.mode = ${mode}
 *.coordinated = ${mode} == 10 || ${mode} == 17
-**.monitor.secondSubmissionTime = ${secondSubmission=6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,10s,10s,6s,6s,6s,6s,6s ! case}
+**.monitor.secondSubmissionTime = ${secondSubmission=6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,6s,10s,10s,6s,6s,6s,6s,6s,10s,10s ! case}
 **.serviceMonitor.secondSubmissionTime = ${secondSubmission}
 **.cmdenv-log-level = warn
 **.mobility.initFromDisplayString = false
@@ -392,13 +408,13 @@ snapshot-file = "${case}.sna"
 *.sensor.app[1].localPort = 1001
 *.sensor.app[2].localPort = 1002
 *.sensor.app[0].startTime = 1s
-*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s ! case}
-*.sensor.app[2].startTime = ${thirdStart=5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,9s,9s,5s,5s,5s,5s,5s ! case}
+*.sensor.app[1].startTime = ${secondStart=1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,4.99997819s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s,1.5s ! case}
+*.sensor.app[2].startTime = ${thirdStart=5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,5s,9s,9s,5s,5s,5s,5s,5s,9s,9s ! case}
 *.sensor.app[0].recordCount = 1
 *.sensor.app[1].recordCount = 1
-*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0,1,1,1,1,1,1,1,1,1 ! case}
-*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194,194,194,194,194,194,194,194,194,194 ! case})
-*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195 ! case})
+*.sensor.app[2].recordCount = ${restarted=0,0,0,0,0,0,1,0,0,1,1,1,1,1,1,1,1,1,1,1 ! case}
+*.sensor.app[0].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, ${first=194,195,194,194,196,194,194,194,194,194,194,194,194,194,194,194,194,194,194,194 ! case})
+*.sensor.app[1].payload = substring("yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", 0, ${second=195,194,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195,195 ! case})
 *.sensor.app[2].payload = substring("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 0, 194)
 *.sensor.app[*].maxPayloadBytes = 196B
 *.sensor.app[*].localAddress = "10.1.0.1"
@@ -416,12 +432,12 @@ snapshot-file = "${case}.sna"
 **.gateway.app[0].maxPayloadBytes = 196B
 **.gateway.app[0].egressIpv4Mtu = 246B
 **.gateway.app[0].serviceInterval = 1s
-**.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s,30s,30s,30s,30s,30s,30s,30s,30s,30s ! case}
-**.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1,16,16,16,16,16,16,16,16,16 ! case}
-**.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s" ! case}
-**.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s" ! case}
-**.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true,true,true,true,true,true,true,true,true,true ! case}
-*.baseStation.terMac.bulletinIntervalFrames = ${bulletinInterval=25,25,25,25,25,25,25,25,25,25,25,25,2,25,25,25,25,25 ! case}
+**.gateway.app[0].maxRecordAge = ${age=30s,30s,4s,30s,30s,30s,30s,30s,4s,30s,30s,30s,30s,30s,30s,30s,30s,30s,30s,30s ! case}
+**.gateway.app[0].queueCapacity = ${cap=16,16,16,16,16,16,16,16,1,16,16,16,16,16,16,16,16,16,16,16 ! case}
+**.gateway.app[0].availability = ${udp="4s 8s","4s 8s","40s 41s","4s 8s","4s 8s","2s 8s","7s 8s","4s 8s","5s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s","7s 8s" ! case}
+**.gateway.app[0].vdeAvailability = ${ter="2s 4s","2s 4s","40s 41s","2s 4s","2s 4s","2s 4s","2s 4s 6s 7s","2s 4s","40s 41s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 6s 7s","2s 4s 10s 11s","2s 4s 10s 11s" ! case}
+**.gateway.app[0].preferVde = ${prefer=true,true,true,true,true,false,true,true,true,true,true,true,true,true,true,true,true,true,true,true ! case}
+*.baseStation.terMac.bulletinIntervalFrames = ${bulletinInterval=25,25,25,25,25,25,25,25,25,25,25,25,2,25,25,25,25,25,2,2 ! case}
 *.baseStation.terApp.typename = "MarineVdeTerReceiver"
 *.baseStation.terApp.shipStationId = 244001001
 *.baseStation.terApp.udpEgressModule = "^.^.shoreBridge.app[0]"
@@ -430,20 +446,20 @@ snapshot-file = "${case}.sna"
 *.shoreBridge.app[0].outputAddress = "10.3.0.1"
 *.shoreBridge.app[0].outputPort = 2001
 *.shoreBridge.app[0].destAddress = "10.3.0.2"
-*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000 ! case}
+*.shoreBridge.app[0].destPort = ${shorePort=3000,3000,3000,3001,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000,3000 ! case}
 *.shore.numApps = 1
 *.shore.app[0].typename = "MarineObservationSink"
 *.shore.app[0].localPort = 3000
 *.shore.app[0].maxPayloadBytes = 196B
-description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit,app-restart,coordinated-restart,staggered-restart,staggered-reacquire,app-crash,early-crash-restart,lost-close-crash,bind-crash,coordinated-crash}"
+description = "${case=normal,reverse,expire,loss,oversize,priority,restart,bind-stop,expire-admit,app-restart,coordinated-restart,staggered-restart,staggered-reacquire,app-crash,early-crash-restart,lost-close-crash,bind-crash,coordinated-crash,same-tick-gateway-first,same-tick-ship-first}"
 
-%extraargs: -r 0..17
+%extraargs: -r 0..19
 %exitcode: 1
 %contains: stdout
 Observation service selection verified for mode 13
 
 %contains: stdout
-Run statistics: total 18, successful 14, errors 4
+Run statistics: total 20, successful 16, errors 4
 
 %contains: stdout
 Dropping the crashed socket's TER close confirmation
@@ -553,6 +569,28 @@ scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
 scalar MarineMultiBearerFixture.baseStation.terApp handedOff 1
 
 %contains: staggered-reacquire.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 1
+
+%contains: same-tick-gateway-first.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
+
+%contains: same-tick-gateway-first.sca
+scalar MarineMultiBearerFixture.shore.app[0] unique 1
+
+%contains: same-tick-ship-first.sca
+scalar MarineMultiBearerFixture.gateway.app[0] vdeSubmitted 2
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeCompletedFailure 1
+scalar MarineMultiBearerFixture.gateway.app[0] vdeOutstanding 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeAborted 0
+scalar MarineMultiBearerFixture.gateway.app[0] vdeStaleIndication 1
+
+%contains: same-tick-ship-first.sca
 scalar MarineMultiBearerFixture.shore.app[0] unique 1
 
 %contains-regex: stderr

@@ -193,6 +193,22 @@ The current satellite short-data service supports vessel-to-satellite and satell
 
 Native debug `M20922VdeSatShortUplink.test` and `M20922VdeSatShortDownlink.test` passed five runs each. They inspect on-air short data and responses, receipt bytes, limits, and terminal results when a response is late or negative in the configured synthetic satellite visibility fixture. The test-local NED path was set explicitly for the temporary harness. Logs are in `/tmp/inet-u16-sat.g0fO67`. These link procedures verify the short-data path. An observation adapter would still require an allocated session or a separate payload contract and its own end-to-end coverage. [SAT short-data fixture map](../../../../../tests/protocol/vdes/vde-sat-access.md).
 
+## Separate same-tick TER shutdown
+
+The maintained selector now tests both orders of the separate gateway
+and vessel commands at 3 s. The previous MAC dropped the queued close
+after clearing its binding. The parent release fixture reached only
+14 of 20 successful runs. The two added cases both failed at gateway
+startup because the previous shutdown was still pending.
+
+Graceful MAC shutdown reports interrupted requests and acknowledges
+the released socket's close once during the same simulation tick. The
+new cases confirm a fresh binding, one successful terminal completion
+and one shore receipt after bulletin reacquisition. Debug and release
+each recorded 16 successful runs and the same four expected crash
+refusals. The legacy TER gateway fixture also passed in both modes.
+[Fixture details](../../../../../tests/protocol/maritime/multi-bearer-gateway.md#separate-shutdown-commands-at-the-same-tick).
+
 ## U16-C5 allocated satellite observation
 
 The allocated segment fixture submits a 34 B v1 observation at 64 s in each

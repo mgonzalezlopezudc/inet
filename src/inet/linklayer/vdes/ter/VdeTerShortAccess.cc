@@ -104,7 +104,7 @@ void VdeTerMac::indicate(VdeServiceOperation operation, VdeServiceResult result,
     send(indication, "appOut");
 }
 
-void VdeTerMac::closeService(bool notify)
+void VdeTerMac::closeService(bool notify, bool stopping)
 {
     if (notify) {
         if (unacknowledgedOnAir)
@@ -118,19 +118,19 @@ void VdeTerMac::closeService(bool notify)
             indicate(VDE_SEND, VDE_INTERRUPTED, awaitingGrant->request.socket, awaitingGrant->request.id);
     }
     unacknowledgedOnAir.reset();
-    shortQueue.erase(std::remove_if(shortQueue.begin(), shortQueue.end(), [notify](const ShortRequest& request) {
-        return !notify || request.socket >= 0;
+    shortQueue.erase(std::remove_if(shortQueue.begin(), shortQueue.end(), [stopping](const ShortRequest& request) {
+        return stopping || request.socket >= 0;
     }), shortQueue.end());
     awaitingAck.clear();
     awaitingGrant.reset();
     racAttempt.reset();
     for (auto it = transmitSessions.begin(); it != transmitSessions.end();) {
         const auto current = it++;
-        if (!notify || current->second.socket >= 0)
-            finishTransmitSession(current->first, VDE_INTERRUPTED, notify);
+        if (stopping || current->second.socket >= 0)
+            finishTransmitSession(current->first, VDE_INTERRUPTED, notify && current->second.socket >= 0);
     }
     socketId = -1;
-    if (notify) {
+    if (!stopping) {
         scheduleShortAccess();
         scheduleDataSession();
     }

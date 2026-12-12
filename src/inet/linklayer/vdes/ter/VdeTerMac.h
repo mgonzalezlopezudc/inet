@@ -158,6 +158,7 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     std::optional<uint32_t> accessController;
     units::values::W detectionPower;
     int socketId = -1;
+    int stoppedSocketId = -1;
     std::deque<ShortRequest> shortQueue;
     std::optional<ShortRequest> unacknowledgedOnAir;
     std::optional<RacAttempt> racAttempt;
@@ -206,7 +207,7 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     void transmitScripted(Packet *packet);
     void receiveFrame(Packet *packet);
     void start();
-    void stop();
+    void stop(bool graceful);
     void configureShore();
     void transmitBulletin();
     void processBulletin(const VdeTerMessage& message, VdeTerLeg leg, int64_t slot);
@@ -222,7 +223,7 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     bool sendFrames(const std::vector<Ptr<const VdeTerMessage>>& messages, uint8_t linkId, units::values::Hz frequency, const char *name);
     void applicationRequest(VdeServiceRequest *message);
     void indicate(VdeServiceOperation operation, VdeServiceResult result, int socket, uint64_t id = 0);
-    void closeService(bool notify);
+    void closeService(bool notify, bool stopping = false);
     void processServiceFrame(const Ptr<const VdeTerMessage>& message, const Packet& packet, VdeTerMap map);
     void processShortData(const Ptr<const VdeTerShortData>& message, const Packet& packet, int64_t slot);
     void processAck(const VdeTerAcknowledgment& message, int64_t slot, VdeTerMap map);
@@ -310,6 +311,7 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     virtual void handleStopOperation(LifecycleOperation *operation) override;
     virtual void handleCrashOperation(LifecycleOperation *operation) override;
     virtual void handleMessageWhenUp(cMessage *message) override;
+    virtual void handleMessageWhenDown(cMessage *message) override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override;
 
   public:

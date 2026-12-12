@@ -7,6 +7,7 @@
 #include "inet/applications/ais/AisReporting.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/socket/SocketTag_m.h"
 #include "inet/linklayer/vdes/VdesTransmissionCoordinator.h"
 #include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
 #include "inet/linklayer/vdes/ter/VdeTerDataFragment_m.h"
@@ -148,16 +149,17 @@ void VdeTerMac::handleStartOperation(LifecycleOperation *)
 
 void VdeTerMac::handleStopOperation(LifecycleOperation *)
 {
-    stop();
+    stop(true);
 }
 
 void VdeTerMac::handleCrashOperation(LifecycleOperation *)
 {
-    stop();
+    stop(false);
 }
 
 void VdeTerMac::start()
 {
+    stoppedSocketId = -1;
     nextSearchSlot = nextSlot();
     nextDownlinkSlot = nextSearchSlot;
     nextShoreShortSlot = nextSearchSlot;
@@ -183,8 +185,9 @@ void VdeTerMac::start()
         scheduleAt(clock.atSlot(opportunity), transmission);
 }
 
-void VdeTerMac::stop()
+void VdeTerMac::stop(bool graceful)
 {
+    stoppedSocketId = graceful ? socketId : -1;
     cancelEvent(transmission);
     cancelEvent(boardCheck);
     partialBoards.clear();
@@ -195,7 +198,7 @@ void VdeTerMac::stop()
     dataAccessInitialized = false;
     localBoard.reset();
     advertisedFragments.clear();
-    closeService(false);
+    closeService(graceful, true);
     ackReplies.clear();
     resourceReplies.clear();
     broadcastRequests.clear();
@@ -236,6 +239,24 @@ void VdeTerMac::handleMessageWhenUp(cMessage *message)
         transmitScripted(packet);
     else
         receiveFrame(packet);
+}
+
+void VdeTerMac::handleMessageWhenDown(cMessage *message)
+{
+    // Independent stop operations can leave the application's close in flight
+    // after stop() has released the binding and completed its pending sends.
+    if (stoppedSocketId >= 0 && simTime() == lastChange && message->arrivedOn("appIn")) {
+        const auto request = dynamic_cast<const VdeServiceRequest *>(message);
+        if (request && request->getOperation() == VDE_CLOSE &&
+            request->getTag<SocketReq>()->getSocketId() == stoppedSocketId)
+        {
+            indicate(VDE_CLOSE, VDE_SUCCESS, stoppedSocketId);
+            stoppedSocketId = -1;
+            delete message;
+            return;
+        }
+    }
+    OperationalBase::handleMessageWhenDown(message);
 }
 
 void VdeTerMac::transmitScripted(Packet *packet)

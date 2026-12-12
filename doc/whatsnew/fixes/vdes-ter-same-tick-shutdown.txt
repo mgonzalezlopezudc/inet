@@ -1,0 +1,3 @@
+Complete separate gateway and terrestrial VDE shutdowns at the same tick
+
+The terrestrial MAC reports interrupted requests on graceful stop and acknowledges a same-tick close for its former binding. The gateway can then restart and bind a new socket.
