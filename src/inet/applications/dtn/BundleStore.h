@@ -54,7 +54,7 @@ class INET_API BundleStore
     bool hasCapacity(size_t wireBytes) const;
     bool containsRecord(const BundleIdentity& identity) const;
     const std::vector<uint8_t> *findWire(const BundleIdentity& identity) const;
-    AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs);
+    AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt);
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs);
     size_t expire(uint64_t nowMs);
     std::optional<uint64_t> getNextExpiry() const;

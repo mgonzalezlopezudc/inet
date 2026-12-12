@@ -10,6 +10,7 @@
 
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/applications/dtn/BundleStore.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 
 namespace inet::dtn {
@@ -24,6 +25,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
         L3Address address;
         int port;
         size_t pathMtu;
+        std::string node;
     };
 
     struct Contact
@@ -39,9 +41,25 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
         simtime_t admissionTime;
         size_t contactIndex;
         simtime_t readyTime;
+        bool direct = false;
     };
 
     using Marker = std::pair<BundleIdentity, size_t>;
+
+    struct Offer
+    {
+        uint64_t sequence;
+        uint16_t credits;
+        simtime_t expires;
+        size_t attempts = 0;
+        bool acknowledged = false;
+    };
+
+    struct Admission
+    {
+        simtime_t expires;
+        std::vector<uint8_t> envelope;
+    };
 
     BundleProtocolAgent *agent = nullptr;
     std::unique_ptr<UdpSocket> socket;
@@ -51,6 +69,18 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     std::map<std::string, size_t> routes;
     std::set<Marker> submissions;
     std::set<Marker> refusals;
+    std::map<Marker, Offer> offers; // The index is a peer, independent of contact windows.
+    std::map<std::pair<size_t, uint64_t>, Admission> admissions;
+    uint64_t nextOfferSequence = 1;
+    size_t sprayCapacity = 0;
+    size_t sprayAttempts = 0;
+    bool spray = false;
+    bool started = false;
+    size_t debited = 0;
+    size_t granted = 0;
+    size_t offerReplays = 0;
+    size_t offerAcknowledgments = 0;
+    size_t refusedOffers = 0;
     std::optional<simtime_t> nextAllowed = SIMTIME_ZERO;
     simtime_t pacing;
     size_t maxBundleBytes = 0;
@@ -70,6 +100,9 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     std::optional<Candidate> findCandidate();
     void scheduleContact();
     void serviceContact();
+    void submitCreditOffer(const Candidate& candidate, const Ptr<const BytesChunk>& data);
+    void receiveCreditDatagram(size_t peer, const std::vector<uint8_t>& wire);
+    void sendDatagram(Packet *packet, const Peer& peer, bool submittedBundle = false);
 
   protected:
     void initialize(int stage) override;

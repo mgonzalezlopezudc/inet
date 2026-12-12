@@ -25,9 +25,39 @@ namespace {
 constexpr size_t IPV4_UDP_HEADER_BYTES = 28;
 constexpr size_t MIN_IPV4_MTU = 68;
 constexpr size_t MAX_IPV4_MTU = 65535;
+constexpr size_t CREDIT_HEADER_BYTES = 24;
+constexpr uint8_t CREDIT_OFFER = 1;
+constexpr uint8_t CREDIT_ACK = 2;
 
 simsignal_t bundleSubmittedSignal = cComponent::registerSignal("bundleSubmitted");
 simsignal_t bundleReceivedSignal = cComponent::registerSignal("bundleReceived");
+
+uint64_t readNetworkUnsigned(const std::vector<uint8_t>& wire, size_t offset, size_t width)
+{
+    uint64_t value = 0;
+    for (size_t i = 0; i < width; ++i)
+        value = (value << 8) | wire[offset + i];
+    return value;
+}
+
+void appendNetworkUnsigned(std::vector<uint8_t>& wire, uint64_t value, size_t width)
+{
+    for (size_t i = width; i > 0; --i)
+        wire.push_back(static_cast<uint8_t>(value >> (8 * (i - 1))));
+}
+
+std::vector<uint8_t> creditHeader(uint8_t kind, uint16_t credits, uint64_t sequence, simtime_t expires, size_t payload)
+{
+    std::vector<uint8_t> result;
+    result.reserve(CREDIT_HEADER_BYTES + payload);
+    result.push_back(1);
+    result.push_back(kind);
+    appendNetworkUnsigned(result, credits, 2);
+    appendNetworkUnsigned(result, sequence, 8);
+    appendNetworkUnsigned(result, expires.raw(), 8);
+    appendNetworkUnsigned(result, payload, 4);
+    return result;
+}
 
 uint64_t parseUnsigned(std::string_view text, const char *description)
 {
@@ -103,6 +133,7 @@ void BundleUdpCla::loadConfiguration()
     localPort = port;
     maxBundleBytes = bytes;
     blindReplication = par("blindReplication");
+    spray = par("sprayCopies").intValue() != 0;
     const auto peerFields = cStringTokenizer(par("peers").stringValue()).asVector();
     const auto routeFields = cStringTokenizer(par("routes").stringValue()).asVector();
     const auto contactFields = cStringTokenizer(par("contacts").stringValue()).asVector();
@@ -117,7 +148,28 @@ void BundleUdpCla::loadConfiguration()
             throw cRuntimeError("Invalid peer port or IPv4 path MTU");
         if (std::any_of(peers.begin(), peers.end(), [&](const Peer& peer) { return peer.address == address && peer.port == peerPort; }))
             throw cRuntimeError("Duplicate UDP peer tuple");
-        peers.push_back({address, static_cast<int>(peerPort), static_cast<size_t>(mtu)});
+        peers.push_back({address, static_cast<int>(peerPort), static_cast<size_t>(mtu), {}});
+    }
+    if (spray) {
+        const auto capacity = par("sprayLedgerCapacity").intValue();
+        const auto attempts = par("sprayAttempts").intValue();
+        const auto nodes = cStringTokenizer(par("sprayPeerNodes").stringValue()).asVector();
+        if (blindReplication || !routeFields.empty() || capacity <= 0 || attempts <= 0 ||
+            nodes.size() != peers.size() || agent->par("udpClaModule").stdstringValue().empty() ||
+            agent->getModuleByPath(agent->par("udpClaModule").stringValue()) != this)
+            throw cRuntimeError("Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers");
+        sprayCapacity = capacity;
+        sprayAttempts = attempts;
+        const auto ownNode = BundleEncoding::normalizeEndpoint(agent->par("sourceEid").stringValue(), true);
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            const auto node = BundleEncoding::normalizeEndpoint(nodes[i], true);
+            if (!node || !ownNode || BundleEncoding::isSameNode(*node, *ownNode) ||
+                std::any_of(peers.begin(), peers.begin() + i, [&](const Peer& peer) {
+                    return BundleEncoding::isSameNode(peer.node, *node);
+                }))
+                throw cRuntimeError("Invalid or repeated Spray-and-Wait peer node: %s", nodes[i].c_str());
+            peers[i].node = *node;
+        }
     }
     routes.clear();
     for (size_t i = 0; i < routeFields.size(); i += 2) {
@@ -146,6 +198,9 @@ void BundleUdpCla::handleStartOperation(LifecycleOperation *)
     if (gate("bundleOut")->getPathEndGate() != agent->gate("bundleIn"))
         throw cRuntimeError("Bundle ingress gate does not lead to the configured agent");
     loadConfiguration();
+    if (spray && started)
+        throw cRuntimeError("Spray-and-Wait CLA has volatile admissions and cannot restart");
+    started = true;
     socket = std::make_unique<UdpSocket>();
     socket->setOutputGate(gate("socketOut"));
     socket->setCallback(this);
@@ -159,6 +214,8 @@ void BundleUdpCla::clearContactState()
     cancelEvent(contactTimer);
     submissions.clear();
     refusals.clear();
+    offers.clear();
+    admissions.clear();
     nextAllowed = SIMTIME_ZERO;
 }
 
@@ -187,6 +244,12 @@ void BundleUdpCla::forwardingRecordsChanged()
 std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
 {
     const auto& records = agent->getForwardingRecords();
+    for (auto offer = offers.begin(); offer != offers.end();) {
+        if (!records.count(offer->first.first))
+            offer = offers.erase(offer);
+        else
+            ++offer;
+    }
     for (auto *markers : {&submissions, &refusals}) {
         for (auto marker = markers->begin(); marker != markers->end();) {
             if (records.find(marker->first) == records.end())
@@ -200,19 +263,29 @@ std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
         return best;
     const auto earliest = std::max(*nextAllowed, simTime());
     const auto order = [&](const Candidate& item) {
-        return std::tuple(item.readyTime, item.admissionTime, item.identity, contacts[item.contactIndex].peerIndex);
+        return std::tuple(item.readyTime, item.admissionTime, item.identity, !item.direct, contacts[item.contactIndex].peerIndex);
     };
     for (const auto& [identity, record] : records) {
         auto route = routes.find(record.destination);
-        if (!blindReplication && route == routes.end())
+        if (!spray && !blindReplication && route == routes.end())
             continue;
         for (size_t i = 0; i < contacts.size(); ++i) {
             const auto& contact = contacts[i];
             const auto readyTime = std::max(earliest, contact.open);
-            if ((!blindReplication && contact.peerIndex != route->second) || readyTime >= contact.close ||
-                submissions.count({identity, i}) || refusals.count({identity, i}))
+            if (readyTime >= contact.close || refusals.count({identity, i}))
                 continue;
-            Candidate candidate{identity, record.admissionTime, i, readyTime};
+            const bool direct = spray && BundleEncoding::isSameNode(record.destination, peers[contact.peerIndex].node);
+            if (spray) {
+                if (readyTime >= record.creditExpiry)
+                    continue;
+                const auto offer = offers.find({identity, contact.peerIndex});
+                if (offer == offers.end() ? (offers.size() >= sprayCapacity || record.credits < (direct ? 1 : 2)) :
+                                           (offer->second.acknowledged || offer->second.attempts >= sprayAttempts))
+                    continue;
+            }
+            else if ((!blindReplication && contact.peerIndex != route->second) || submissions.count({identity, i}))
+                continue;
+            Candidate candidate{identity, record.admissionTime, i, readyTime, direct};
             if (!best || order(candidate) < order(*best))
                 best = std::move(candidate);
         }
@@ -245,7 +318,7 @@ void BundleUdpCla::serviceContact()
             agent->recordUdpDisposition(false);
             continue;
         }
-        const auto wireBytes = data->getByteArraySize();
+        const auto wireBytes = data->getByteArraySize() + (spray ? CREDIT_HEADER_BYTES : 0);
         if (wireBytes > limit) {
             refusals.insert(marker);
             ++refusedSize;
@@ -253,11 +326,13 @@ void BundleUdpCla::serviceContact()
             continue;
         }
         submittedBytes += wireBytes;
-        auto packet = new Packet("bundle", data);
-        packet->addTag<FragmentationReq>()->setDontFragment(true);
-        emit(bundleSubmittedSignal, packet);
-        socket->sendTo(packet, peer.address, peer.port);
-        submissions.insert(marker);
+        if (spray)
+            submitCreditOffer(*candidate, data);
+        else {
+            auto packet = new Packet("bundle", data);
+            sendDatagram(packet, peer, true);
+            submissions.insert(marker);
+        }
         ++submitted;
         agent->recordUdpDisposition(true);
         if (pacing > SimTime::getMaxTime() - simTime())
@@ -267,6 +342,103 @@ void BundleUdpCla::serviceContact()
         break;
     }
     scheduleContact();
+}
+
+void BundleUdpCla::sendDatagram(Packet *packet, const Peer& peer, bool submittedBundle)
+{
+    packet->addTag<FragmentationReq>()->setDontFragment(true);
+    if (submittedBundle)
+        emit(bundleSubmittedSignal, packet);
+    socket->sendTo(packet, peer.address, peer.port);
+}
+
+void BundleUdpCla::submitCreditOffer(const Candidate& candidate, const Ptr<const BytesChunk>& data)
+{
+    const auto peerIndex = contacts[candidate.contactIndex].peerIndex;
+    const Marker key{candidate.identity, peerIndex};
+    auto it = offers.find(key);
+    if (it == offers.end()) {
+        if (nextOfferSequence == UINT64_MAX)
+            throw cRuntimeError("Spray-and-Wait offer sequence exhausted");
+        const auto& record = agent->getForwardingRecords().at(candidate.identity);
+        const auto credits = static_cast<uint16_t>(candidate.direct ? 1 : record.credits / 2);
+        it = offers.emplace(key, Offer{nextOfferSequence++, credits, record.creditExpiry}).first;
+        agent->debitCredits(candidate.identity, credits);
+        debited += credits;
+    }
+    auto& offer = it->second;
+    ++offer.attempts;
+    auto wire = creditHeader(CREDIT_OFFER, offer.credits, offer.sequence, offer.expires, data->getByteArraySize());
+    wire.insert(wire.end(), data->getBytes().begin(), data->getBytes().end());
+    auto packet = new Packet("bundle credit offer", makeShared<BytesChunk>(wire));
+    sendDatagram(packet, peers[peerIndex], true);
+}
+
+void BundleUdpCla::receiveCreditDatagram(size_t peer, const std::vector<uint8_t>& wire)
+{
+    if (wire.size() < CREDIT_HEADER_BYTES || wire[0] != 1) {
+        ++refusedOffers;
+        return;
+    }
+    const auto kind = wire[1];
+    const auto credits = static_cast<uint16_t>(readNetworkUnsigned(wire, 2, 2));
+    const auto sequence = readNetworkUnsigned(wire, 4, 8);
+    const auto rawExpiry = readNetworkUnsigned(wire, 12, 8);
+    const auto payload = readNetworkUnsigned(wire, 20, 4);
+    if (!credits || !sequence || rawExpiry <= static_cast<uint64_t>(simTime().raw()) ||
+        rawExpiry > static_cast<uint64_t>(SimTime::getMaxTime().raw()) || payload != wire.size() - CREDIT_HEADER_BYTES) {
+        ++refusedOffers;
+        return;
+    }
+    const auto expires = SimTime::fromRaw(rawExpiry);
+    if (kind == CREDIT_ACK && payload == 0) {
+        for (auto& [key, offer] : offers) {
+            if (key.second == peer && offer.sequence == sequence && offer.credits == credits &&
+                offer.expires == expires && !offer.acknowledged) {
+                offer.acknowledged = true;
+                ++offerAcknowledgments;
+                scheduleContact();
+                return;
+            }
+        }
+        return;
+    }
+    if (kind != CREDIT_OFFER || payload == 0) {
+        ++refusedOffers;
+        return;
+    }
+    for (auto it = admissions.begin(); it != admissions.end();) {
+        if (it->second.expires <= simTime())
+            it = admissions.erase(it);
+        else
+            ++it;
+    }
+    const auto key = std::make_pair(peer, sequence);
+    const auto previous = admissions.find(key);
+    if (previous != admissions.end()) {
+        if (previous->second.envelope != wire) {
+            ++refusedOffers;
+            return;
+        }
+        ++offerReplays;
+    }
+    else {
+        if (admissions.size() >= sprayCapacity) {
+            ++refusedOffers;
+            return;
+        }
+        const auto entry = admissions.emplace(key, Admission{expires, wire}).first;
+        const auto effective = agent->admitCreditOffer({wire.begin() + CREDIT_HEADER_BYTES, wire.end()}, credits, expires);
+        if (!effective) {
+            admissions.erase(entry);
+            ++refusedOffers;
+            return;
+        }
+        entry->second.expires = *effective;
+        granted += credits;
+    }
+    auto acknowledgment = creditHeader(CREDIT_ACK, credits, sequence, expires, 0);
+    sendDatagram(new Packet("bundle credit acceptance", makeShared<BytesChunk>(acknowledgment)), peers[peer]);
 }
 
 void BundleUdpCla::handleMessageWhenUp(cMessage *msg)
@@ -289,9 +461,10 @@ void BundleUdpCla::socketDataArrived(UdpSocket *, Packet *packet)
     std::unique_ptr<Packet> owner(packet);
     const auto address = packet->findTag<L3AddressInd>();
     const auto port = packet->findTag<L4PortInd>();
-    if (!address || !port || !std::any_of(peers.begin(), peers.end(), [&](const Peer& peer) {
-            return address->getSrcAddress() == peer.address && port->getSrcPort() == peer.port;
-        })) {
+    const auto peer = std::find_if(peers.begin(), peers.end(), [&](const Peer& item) {
+        return address && port && address->getSrcAddress() == item.address && port->getSrcPort() == item.port;
+    });
+    if (peer == peers.end()) {
         ++refusedTuple;
         return;
     }
@@ -301,7 +474,23 @@ void BundleUdpCla::socketDataArrived(UdpSocket *, Packet *packet)
     }
     ++received;
     emit(bundleReceivedSignal, packet);
-    send(owner.release(), "bundleOut");
+    if (spray) {
+        if (packet->hasBitError()) {
+            ++refusedOffers;
+            return;
+        }
+        Ptr<const BytesChunk> data;
+        try {
+            data = packet->peekDataAsBytes();
+        }
+        catch (const cRuntimeError&) {
+            ++refusedOffers;
+            return;
+        }
+        receiveCreditDatagram(peer - peers.begin(), data->getBytes());
+    }
+    else
+        send(owner.release(), "bundleOut");
 }
 
 void BundleUdpCla::socketErrorArrived(UdpSocket *, Indication *indication)
@@ -323,6 +512,13 @@ void BundleUdpCla::finish()
     recordScalar("socketErrors", socketErrors);
     recordScalar("submissionMarkers", submissions.size());
     recordScalar("refusalMarkers", refusals.size());
+    if (spray) {
+        recordScalar("creditsDebited", debited);
+        recordScalar("creditsGranted", granted);
+        recordScalar("offerReplays", offerReplays);
+        recordScalar("offerAcknowledgments", offerAcknowledgments);
+        recordScalar("refusedOffers", refusedOffers);
+    }
 }
 
 } // namespace inet::dtn

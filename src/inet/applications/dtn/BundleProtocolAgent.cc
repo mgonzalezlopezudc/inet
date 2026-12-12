@@ -5,6 +5,7 @@
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleUdpCla.h"
 
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <set>
@@ -51,6 +52,12 @@ void BundleProtocolAgent::initialize(int stage)
         producerIds = cStringTokenizer(par("producerIds").stringValue()).asVector();
         const auto serviceEids = cStringTokenizer(par("localServiceEids").stringValue()).asVector();
         if (gateSize("producerIn") != gateSize("producerOut") || gateSize("registrationIn") != gateSize("consumerOut") ||
+        if (udpCla) {
+            const auto copies = udpCla->par("sprayCopies").intValue();
+            if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
+                throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
+            initialCredits = copies;
+        }
             producerIds.size() != static_cast<size_t>(gateSize("producerIn")) ||
             serviceEids.size() != static_cast<size_t>(gateSize("registrationIn")))
             throw cRuntimeError("Bundle agent gate arrays do not match configured producers and services");
@@ -228,7 +235,9 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     lastCreationMs = nowMs;
     lastSequence = sequence;
     sendResult(request, BUNDLE_ACCEPTED, &*result.acceptedIdentity);
-    handleAccepted(*result.acceptedIdentity, primary.destination, nowMs);
+    const auto creditExpiry = initialCredits ?
+        SimTime::fromRaw((primary.creationMs + primary.lifetimeMs + 1 - epochOffsetMs) * ticksPerMs) : SIMTIME_ZERO;
+    handleAccepted(*result.acceptedIdentity, primary.destination, nowMs, std::nullopt, initialCredits, creditExpiry);
 }
 
 void BundleProtocolAgent::handleRegistration(const BundleRegistration& registration, uint64_t nowMs)
@@ -259,7 +268,7 @@ void BundleProtocolAgent::handleRegistration(const BundleRegistration& registrat
 
 void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
 {
-    if (packet.hasBitError() || packet.getDataLength().get<b>() % 8 != 0 ||
+    if (initialCredits || packet.hasBitError() || packet.getDataLength().get<b>() % 8 != 0 ||
         packet.getByteLength() > BundleEncoding::MAX_BUNDLE_BYTES) {
         ++refused;
         return;
@@ -291,13 +300,13 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
 }
 
 void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
-                                        std::optional<BundleDecodeResult::AgeBlock> age)
+                                        std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry)
 {
     ++accepted;
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto service = services.find(destination);
     if (service == services.end()) {
-        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age});
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry});
         return;
     }
     if (service->second.active)
@@ -326,6 +335,41 @@ void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex,
 }
 
 void BundleProtocolAgent::handleMessageWhenUp(cMessage *msg)
+std::optional<simtime_t> BundleProtocolAgent::admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires)
+{
+    Enter_Method_Silent();
+    if (!isUp() || credits == 0 || credits > initialCredits || expires <= simTime() || expires.raw() % ticksPerMs != 0)
+        return std::nullopt;
+    const auto nowMs = getCurrentDtnTime();
+    const auto decoded = BundleEncoding::decode(wire, nowMs);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock ||
+        isUnknownLocalService(decoded.primary.destination) || (services.count(decoded.primary.destination) && credits != 1))
+        return std::nullopt;
+    const auto effectiveExpiry = std::min(decoded.expiryMs, epochOffsetMs + expires.raw() / ticksPerMs);
+    if (!isRepresentableExpiry(effectiveExpiry))
+        return std::nullopt;
+    purgeExpired(nowMs);
+    const auto result = store->admit(std::vector<uint8_t>(wire), nowMs, effectiveExpiry);
+    if (!result.acceptedIdentity) {
+        scheduleExpiry();
+        return std::nullopt;
+    }
+    const auto creditExpiry = SimTime::fromRaw((effectiveExpiry - epochOffsetMs) * ticksPerMs);
+    handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, std::nullopt, credits, creditExpiry);
+    scheduleExpiry();
+    notifyForwardingChange();
+    return creditExpiry;
+}
+
+void BundleProtocolAgent::debitCredits(const BundleIdentity& identity, uint16_t credits)
+{
+    Enter_Method_Silent();
+    auto& record = forwardingRecords.at(identity);
+    if (credits == 0 || credits > record.credits)
+        throw cRuntimeError("Invalid bundle credit debit");
+    record.credits -= credits;
+}
+
 {
     const auto nowMs = getCurrentDtnTime();
     purgeExpired(nowMs);
@@ -392,3 +436,6 @@ void BundleProtocolAgent::finish()
 }
 
 } // namespace inet::dtn
+    if (initialCredits && creditAgentStarted)
+        throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
+    creditAgentStarted = true;

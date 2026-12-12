@@ -1,0 +1,3 @@
+Added an opt-in Spray-and-Wait profile for the research Bundle Protocol
+UDP convergence layer. Configured peers exchange bounded copy credits
+with duplicate-safe retries over scheduled contacts.

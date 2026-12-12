@@ -117,3 +117,22 @@ use two granted credits after
 one admission, even if the successful ACK never reaches A. Neither
 peer can use the two credits in the never-admitted control. Keep the
 existing bare-bundle contacts and blind replication runs as controls.
+
+## Native UDP profile
+
+Set `sprayCopies` and `sprayPeerNodes` on each participating
+`BundleUdpCla` and use dedicated UDP ports. Peer node EIDs use the same
+order as `peers`. `sprayAttempts` bounds submissions of an offer,
+including the initial submission. `sprayLedgerCapacity` bounds retained
+offer state. The profile uses a shared nanosecond clock and admits
+bundles with no Bundle Age block. The agent and convergence layer have
+volatile state and reject a second startup in this profile.
+
+The [PPP fault fixture](../../../../../tests/protocol/dtn/BundleSprayWait.test)
+drives the production modules with four initial credits. The first
+transit offer debits two. The relay can then spend one credit on the
+destination. Cases drop the first offer or acceptance, delay the
+first offer past a retry, alter a credit count, refuse an offer when
+the relay store lacks capacity, and deliver an offer exactly at expiry.
+A destination-acceptance loss exercises the retained replay record
+after the agent has released the delivered bundle.

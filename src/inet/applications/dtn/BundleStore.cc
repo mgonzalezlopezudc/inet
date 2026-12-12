@@ -4,6 +4,7 @@
 
 #include "inet/applications/dtn/BundleStore.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace inet::dtn {
@@ -31,12 +32,15 @@ const std::vector<uint8_t> *BundleStore::findWire(const BundleIdentity& identity
     return entry != entries.end() && entry->second.wire ? &*entry->second.wire : nullptr;
 }
 
-BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs)
+BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap)
 {
     expire(nowMs);
     auto decoded = BundleEncoding::decode(wire, nowMs);
     if (decoded.status != BundleDecodeStatus::ACCEPTED)
         return {Admission::INVALID, decoded.status, std::nullopt};
+    const auto expires = std::min(decoded.expiryMs, expiryCap.value_or(decoded.expiryMs));
+    if (expires <= nowMs)
+        return {Admission::INVALID, BundleDecodeStatus::EXPIRED, std::nullopt};
     const auto& primary = decoded.primary;
     BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
     auto existing = entries.find(identity);
@@ -50,7 +54,7 @@ BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uin
 
     // Both capacities share one entry. Its bytes may be released earlier than its identity.
     size_t size = wire.size();
-    entries.emplace(identity, Entry{decoded.expiryMs, std::move(wire)});
+    entries.emplace(identity, Entry{expires, std::move(wire)});
     recordCount++;
     byteCount += size;
     return {Admission::ACCEPTED, decoded.status, std::move(identity)};

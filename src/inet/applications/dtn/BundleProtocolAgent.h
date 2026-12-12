@@ -26,6 +26,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         std::string destination;
         simtime_t admissionTime;
         std::optional<BundleDecodeResult::AgeBlock> ageBlock;
+        uint16_t credits = 0;
+        simtime_t creditExpiry;
     };
 
   private:
@@ -60,6 +62,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t udpSubmitted = 0;
     size_t udpRefused = 0;
 
+    uint16_t initialCredits = 0;
+    bool creditAgentStarted = false;
     uint64_t getCurrentDtnTime() const;
     bool isRepresentableExpiry(uint64_t expiryMs) const;
     bool isUnknownLocalService(const std::string& destination) const;
@@ -72,7 +76,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
     void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
-                        std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt);
+                        std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
+                        uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
 
   protected:
@@ -94,3 +99,5 @@ class INET_API BundleProtocolAgent : public ApplicationBase
 } // namespace inet::dtn
 
 #endif
+    std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
+    void debitCredits(const BundleIdentity& identity, uint16_t credits);

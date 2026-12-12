@@ -17,6 +17,10 @@ simple BundleUdpCla extends SimpleModule like IApp
         string peers = default(""); // Space-separated IPv4 address, port and path MTU triples.
         string routes = default(""); // Space-separated destination EID and zero-based peer index pairs.
         bool blindReplication = default(false); // Consider all configured outgoing peers for each remote bundle.
+        int sprayCopies = default(0); // Positive enables the private credit service on this port.
+        string sprayPeerNodes = default(""); // BP node EIDs in configured peer order.
+        int sprayLedgerCapacity = default(64); // Each of the outgoing and incoming ledgers.
+        int sprayAttempts = default(2); // Total submissions per offer, paced like other data.
         string contacts = default(""); // Space-separated peer index, opening and closing decimal seconds triples.
         string pacingSeconds = default("1");
         int maxBundleBytes @unit(B) = default(65507B);

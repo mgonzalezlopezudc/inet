@@ -1,0 +1,228 @@
+%description:
+Exercise native Spray-and-Wait credits over routed UDP contact datagrams.
+Drop, delay and alter real offers and acknowledgments at the application socket gates.
+
+%file: fault.cc
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+class CreditFault : public cSimpleModule
+{
+    bool firstOffer = true;
+    bool firstAck = true;
+    bool firstIngress = true;
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        const auto mode = par("mode").intValue();
+        const auto sender = par("sender").boolValue();
+        const auto relay = par("relay").boolValue();
+        const std::string_view name = msg->getName();
+        if (msg->arrivedOn("inbound")) {
+            if (relay && mode == 6 && name == "bundle credit offer" && firstIngress) {
+                firstIngress = false;
+                sendDelayed(msg, SimTime(2) - simTime(), "toCla");
+            }
+            else
+                send(msg, "toCla");
+            return;
+        }
+        if (!sender && name == "bundle credit acceptance" && firstAck) {
+            firstAck = false;
+            if ((relay && mode == 2) || (!relay && mode == 7)) {
+                delete msg;
+                return;
+            }
+        }
+        if (sender && name == "bundle credit offer" && firstOffer) {
+            firstOffer = false;
+            if (mode == 1) {
+                delete msg;
+                return;
+            }
+            if (mode == 3) {
+                sendDelayed(msg, SimTime(1300, SIMTIME_MS), "toUdp");
+                return;
+            }
+            if (mode == 4) {
+                auto conflict = check_and_cast<Packet *>(msg)->dup();
+                auto bytes = conflict->peekDataAsBytes()->getBytes();
+                if (bytes.size() != 83 || bytes[3] != 2)
+                    throw cRuntimeError("Expected the independent 59-byte BP vector size and a two-credit offer");
+                bytes[3] = 3;
+                conflict->removeAtFront(conflict->getDataLength());
+                conflict->insertAtBack(makeShared<BytesChunk>(bytes));
+                sendDelayed(conflict, SimTime(10, SIMTIME_MS), "toUdp");
+            }
+        }
+        send(msg, "toUdp");
+    }
+};
+
+Define_Module(CreditFault);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleExampleEndpoint;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple CreditFault
+{
+    parameters:
+        int mode;
+        bool sender;
+        bool relay;
+        @class(::CreditFault);
+    gates:
+        input inbound;
+        input outbound;
+        output toCla;
+        output toUdp;
+}
+
+module CreditApp like IApp
+{
+    parameters:
+        string role;
+        string nodeName;
+        int mode;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "dtn://" + parent.nodeName + "/";
+            epochOffsetMs = 1000;
+            producerIds = "sample";
+            localServiceEids = "dtn://" + parent.nodeName + "/app";
+            udpClaModule = "^.cla";
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            sprayCopies = 4;
+        }
+        endpoint: BundleExampleEndpoint {
+            role = parent.role;
+            lifetimeMs = parent.mode == 6 ? 999 : 40000;
+        }
+        fault: CreditFault {
+            mode = parent.mode;
+            sender = parent.role == "produce";
+            relay = parent.role == "idle";
+        }
+    connections:
+        socketIn --> fault.inbound;
+        fault.toCla --> cla.socketIn;
+        cla.socketOut --> fault.outbound;
+        fault.toUdp --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        endpoint.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> endpoint.resultIn;
+        endpoint.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> endpoint.consumerIn;
+}
+
+network BundleCreditFixture
+{
+    types:
+        channel Wire extends ned.DatarateChannel
+        {
+            datarate = 1Mbps;
+            delay = 1ms;
+        }
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        relay: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> Wire <--> relay.pppg++;
+        relay.pppg++ <--> Wire <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleCreditFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+**.numApps = 1
+**.app[0].typename = "CreditApp"
+**.app[0].mode = ${case=0..7}
+*.sensor.app[0].role = "produce"
+*.relay.app[0].role = "idle"
+*.receiver.app[0].role = "consume"
+*.sensor.app[0].nodeName = "sensor"
+*.relay.app[0].nodeName = "relay"
+*.receiver.app[0].nodeName = "sink"
+*.sensor.app[0].cla.localPort = 9010
+*.relay.app[0].cla.localPort = 9020
+*.receiver.app[0].cla.localPort = 9030
+*.sensor.app[0].cla.peers = "relay%ppp0 9020 128"
+*.relay.app[0].cla.peers = "sensor 9010 128 receiver 9030 128"
+*.receiver.app[0].cla.peers = "relay%ppp1 9020 128"
+*.sensor.app[0].cla.sprayPeerNodes = "dtn://relay/"
+*.relay.app[0].cla.sprayPeerNodes = "dtn://sensor/ dtn://sink/"
+*.receiver.app[0].cla.sprayPeerNodes = "dtn://relay/"
+*.sensor.app[0].cla.contacts = "0 1 4"
+*.relay.app[0].cla.contacts = "1 1.4 4"
+*.relay.app[0].agent.maxStoredBytes = ${case} == 5 ? 1B : 1000B
+
+%extraargs: -r 0..7
+%contains: stdout
+Run statistics: total 8, successful 8
+%contains: case-0.sca
+scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 2
+%contains: case-0.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsGranted 2
+%contains: case-0.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 1
+%contains: case-1.sca
+scalar BundleCreditFixture.sensor.app[0].cla submitted 2
+%contains: case-1.sca
+scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 2
+%contains: case-1.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 1
+%contains: case-2.sca
+scalar BundleCreditFixture.sensor.app[0].cla offerAcknowledgments 1
+%contains: case-2.sca
+scalar BundleCreditFixture.relay.app[0].cla offerReplays 1
+%contains: case-2.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsGranted 2
+%contains: case-2.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 1
+%contains: case-3.sca
+scalar BundleCreditFixture.relay.app[0].cla offerReplays 1
+%contains: case-3.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsGranted 2
+%contains: case-4.sca
+scalar BundleCreditFixture.relay.app[0].cla refusedOffers 1
+%contains: case-4.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsGranted 2
+%contains: case-5.sca
+scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 2
+%contains: case-5.sca
+scalar BundleCreditFixture.relay.app[0].cla refusedOffers 2
+%contains: case-5.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 0
+%contains: case-6.sca
+scalar BundleCreditFixture.sensor.app[0].cla submitted 1
+%contains: case-6.sca
+scalar BundleCreditFixture.relay.app[0].cla refusedOffers 1
+%contains: case-6.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 0
+%contains: case-7.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsDebited 1
+%contains: case-7.sca
+scalar BundleCreditFixture.relay.app[0].cla offerAcknowledgments 1
+%contains: case-7.sca
+scalar BundleCreditFixture.receiver.app[0].cla creditsGranted 1
+%contains: case-7.sca
+scalar BundleCreditFixture.receiver.app[0].cla offerReplays 1
+%contains: case-7.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 1
