@@ -4,7 +4,8 @@ package inet.showcases.underwaterrouting;
 
 import inet.applications.underwaterrouting.UnderwaterForwarder;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
-import inet.node.inet.StandardHost;
+import inet.networklayer.ipv4.RoutingTableRecorder;
+import inet.node.contract.INetworkNode;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 
 simple MeasuredUnderwaterForwarder extends UnderwaterForwarder
@@ -16,11 +17,14 @@ simple MeasuredUnderwaterForwarder extends UnderwaterForwarder
 
 network UnderwaterRoutingComparison
 {
+    parameters:
+        bool recordRoutes = default(false);
     submodules:
         configurator: Ipv4NetworkConfigurator;
         acousticMedium: AcousticRadioMedium;
-        source: StandardHost;
-        relayA: StandardHost;
-        relayB: StandardHost;
-        sink: StandardHost;
+        recorder: RoutingTableRecorder if recordRoutes;
+        source: <default("StandardHost")> like INetworkNode;
+        relayA: <default("StandardHost")> like INetworkNode;
+        relayB: <default("StandardHost")> like INetworkNode;
+        sink: <default("StandardHost")> like INetworkNode;
 }

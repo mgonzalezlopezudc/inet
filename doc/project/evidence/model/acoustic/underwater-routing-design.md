@@ -51,3 +51,40 @@ The 102 m hop takes about 68 ms for propagation. Add at most 45.511 ms of contro
 With the acoustic timer, the relay and sink receive the initial RREQ at 1.116461354 and 1.220522247 s. The corresponding RREP reaches the relay and source at 1.319374540 and 1.435460347 s. The source installs 10.1.0.2 as next hop to 10.1.0.3/32 at 1.435460347 s and releases its queued record. The shore sink receives it at 1.633932220 s. The default timer expires at 1.32 s before the reply, adding an RREQ and RREP transmission on each discovery. With 68 B data frames the tuned probe sends 1088 total acoustic frame bytes. The mean generation-to-receipt delay is 0.488218 s in that run. Static sparse overlay runs use 588 frame bytes each, with their own holding and jitter policies.
 
 The temporary AODV probe source, INI files, results and trace logs are under `/tmp/inet-u8-aodv.iZrT8r`. `AcousticTimers-#0.rt` records route installation. The debug and release probes each executed these three run-0 configurations. Observations apply to this static fixture and offered workload.
+
+### AODV showcase
+
+The [runnable AODV comparison](../../../../../showcases/underwaterrouting/README.md#aodv-on-the-sparse-route)
+uses production UDP source and sink modules. It preserves the sparse
+overlay geometry, 5 B offer size, times and acoustic radio configuration.
+It uses deterministic synthetic payload bytes and disables configured
+default, static and subnet routes. The hosts retain their directly
+connected interface routes.
+
+The acoustic estimate is 200 ms, compared with the INET default of
+40 ms. The resulting first ring timeouts are 1.6 s and 0.32 s,
+respectively, from twice the traversal estimate times the sum of
+`ttlStart = 2` and `timeoutBuffer = 2`. The configured `netDiameter`
+of 35 gives network traversal times of 14 s and 2.8 s, and path
+discovery times of 28 s and 5.6 s. Both runs set the
+route lifetime advertised by the destination to 56 s, meeting the
+two-times-path-discovery lower bound for either estimate. The same
+lifetime in both controls isolates the change in traversal estimate.
+[RFC 3561 §10](https://www.rfc-editor.org/rfc/rfc3561.html#section-10)
+
+In the acoustic run, the relay and sink receive the first RREQ at
+1.116241199 s and 1.219690368 s. The RREP arrives at the relay at
+1.318542661 s and at the source at 1.433983086 s. The route recorder
+shows the new host route to `10.1.0.3/32` through `10.1.0.2` at that tick.
+The first queued datagram reaches the sink at 1.632454959 s. The source
+in the default-timer run retries at 1.320000000 s, before the first
+RREP reaches it. The two runs install the route at the same time and
+deliver packets at the same three ticks. The void run installs no
+route to the sink and delivers zero records.
+
+All three AODV CSV rows and all nine overlay CSV rows matched between
+native debug and release. The sparse DBR control also ran with the
+AODV NED packages excluded. The summary converts complete radio
+transmission intervals to frame sizes using the configured preamble and
+bitrate. The data, RREQ and RREP frames occupy 68 B, 87 B and 83 B each.
+The comparison covers one static seed and its offered workload.

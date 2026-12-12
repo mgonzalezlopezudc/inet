@@ -128,6 +128,13 @@ record on-wire coordinates, receiver-local timing and the boundary controls.
 
 **Review artifact and scope:** No new protocol change; feature isolation, analysis and user docs.
 
+**Executed evidence:** The optional AODV showcase confirms the two-hop
+discovery and queued UDP delivery. With the default traversal estimate
+the first ring times out before the original reply arrives. The acoustic
+estimate avoids the retry, and moving the relay outside acoustic range
+prevents delivery. Both timing configurations use the same advertised
+route lifetime. [Showcase evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#aodv-showcase).
+
 ## 5. Acceptance and closeout
 
 A shared-medium multihop sensor example works without static per-hop routes. Flooding terminates under a cyclic topology. DBR conforms to the documented selected algorithm, with independent holding-time and suppression oracles. Existing static routing and MAC baselines remain unchanged.
