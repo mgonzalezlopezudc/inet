@@ -120,6 +120,12 @@ Use the independent 39-byte payload for version 1, one item with sampleSequence 
 
 **Review artifact and scope:** Investigation only.
 
+The opt-in base UDP policy now uses `udpOldestFirstInterval` to reserve
+every Kth successful local submission for the oldest eligible admission.
+The [implementation evidence](../../doc/project/evidence/model/acoustic/sensor-workload-design.md#a-reserved-oldest-first-submission)
+gives the wait bound and counterexample. Bulk transfer remains an
+investigation.
+
 ### U15-C5 — `maritime: compare sensor traffic and information freshness`
 
 **Depends on:** C1, C2 and U4 acoustic networking for this comparison, C3 optional. **Change / ownership:** Add scenario with periodic and threshold reporting, shared acoustic channel and buffered gateway; compute reconstruction MAE from C1 numeric trace and report coverage separately; optional U9 adapter separate.

@@ -43,6 +43,8 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     int64_t queueByteCapacity = 0;
     int maxPayloadBytes = 0;
     int egressIpv4Mtu = 0;
+    int64_t udpOldestFirstInterval = 0;
+    int64_t submissionsUntilOldestFirst = 0;
     int64_t admissionRefused = 0;
     simtime_t serviceInterval;
     simtime_t maxRecordAge;

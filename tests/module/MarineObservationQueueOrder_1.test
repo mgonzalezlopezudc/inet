@@ -1,7 +1,7 @@
 %description:
-Compare the production FIFO queue with a test-local earliest-deadline
-selector. Stub UDP at its socket boundary to control ingress order and
-observe the actual submitted records and bookkeeping.
+Compare production FIFO and reserved oldest-first deadline ordering with
+a test-local pure earliest-deadline control. Stub UDP at its socket
+boundary to observe submissions.
 
 %file: probe.cc
 #include <algorithm>
@@ -13,11 +13,17 @@ observe the actual submitted records and bookkeeping.
 
 using namespace inet;
 
+static void require(bool condition, const char *reason)
+{
+    if (!condition)
+        throw cRuntimeError("%s", reason);
+}
+
 class ObservationQueueOrderGateway : public MarineObservationGateway
 {
     virtual void submitHead() override
     {
-        if (par("earliestDeadline").boolValue()) {
+        if (par("pureEarliestDeadline").boolValue()) {
             const auto first = std::min_element(queue.begin(), queue.end(),
                 [](const auto& a, const auto& b) { return a.deadline < b.deadline; });
             std::rotate(queue.begin(), first, std::next(first));
@@ -28,12 +34,17 @@ class ObservationQueueOrderGateway : public MarineObservationGateway
     virtual void finish() override
     {
         MarineObservationGateway::finish();
-        const auto scenario = par("scenario").intValue();
-        ASSERT(queue.empty() && queuedBytes == 0);
-        ASSERT(counters[ACCEPTED] == (scenario == 2 ? 1 : 2));
-        ASSERT(counters[SUBMITTED] == (scenario == 3 ? 0 : scenario == 1 || scenario == 4 ? 2 : 1));
-        ASSERT(counters[OVERFLOW] == (scenario == 2 ? 1 : 0));
-        ASSERT(counters[EXPIRED_IN_QUEUE] == (scenario == 3 ? 2 : scenario == 0 ? 1 : 0));
+        // Accepted, submitted, overflowed and expired in queue.
+        const int expected[][4] = {
+            {2, 1, 0, 1}, {2, 2, 0, 0}, {1, 1, 1, 0}, {2, 0, 0, 2},
+            {2, 2, 0, 0}, {3, 2, 0, 1}, {3, 2, 0, 1}
+        };
+        const auto& counts = expected[par("scenario").intValue()];
+        require(queue.empty() && queuedBytes == 0, "The observation queue was not empty");
+        require(counters[ACCEPTED] == counts[0], "Unexpected accepted count");
+        require(counters[SUBMITTED] == counts[1], "Unexpected submitted count");
+        require(counters[OVERFLOW] == counts[2], "Unexpected overflow count");
+        require(counters[EXPIRED_IN_QUEUE] == counts[3], "Unexpected expired in queue count");
     }
 };
 
@@ -57,14 +68,19 @@ class ObservationQueueOrderPeer : public cSimpleModule
         if (message == stimulus) {
             const auto scenario = par("scenario").intValue();
             const auto first = sent == 0;
-            const simtime_t created = scenario == 3 ? SimTime(1) : scenario == 4 ? SimTime(4) :
-                first ? SimTime(5) : SimTime(1500, SIMTIME_MS);
+            simtime_t created = first ? SimTime(5) : SimTime(1500, SIMTIME_MS);
+            if (scenario == 3)
+                created = SimTime(1);
+            else if (scenario == 4)
+                created = SimTime(4);
+            else if (scenario >= 5)
+                created = SimTime(sent == 0 ? 5 : sent + 2);
             const auto stamp = MarineObservationCodec::encodeTimestamp(created);
-            ASSERT(inputSocket >= 0 && stamp);
+            require(inputSocket >= 0 && stamp, "Cannot inject the observation");
             std::vector<uint8_t> bytes(23 + 18, 0);
             bytes[0] = 1;
             bytes[4] = 42;
-            bytes[12] = first ? 1 : 2;
+            bytes[12] = sent + 1;
             for (int i = 0; i < 8; ++i)
                 bytes[13 + i] = (*stamp >> (56 - 8 * i)) & 0xff;
             bytes[22] = 18;
@@ -74,6 +90,8 @@ class ObservationQueueOrderPeer : public cSimpleModule
             send(packet, "gatewayOut");
             if (++sent == 1)
                 scheduleAt(SimTime(5200, SIMTIME_MS), stimulus);
+            else if (sent == 2 && scenario >= 5)
+                scheduleAt(SimTime(7100, SIMTIME_MS), stimulus);
         }
         else {
             std::unique_ptr<cMessage> command(message);
@@ -82,7 +100,7 @@ class ObservationQueueOrderPeer : public cSimpleModule
             if (message->getKind() == UDP_C_DATA) {
                 const auto packet = check_and_cast<Packet *>(message);
                 const auto bytes = packet->peekDataAsBytes()->getBytes();
-                ASSERT(bytes.size() == 41 && bytes[4] == 42);
+                require(bytes.size() == 41 && bytes[4] == 42, "Unexpected submitted bytes");
                 submissions.emplace_back(simTime(), bytes[12]);
             }
         }
@@ -92,15 +110,17 @@ class ObservationQueueOrderPeer : public cSimpleModule
     {
         using Expected = std::vector<std::pair<simtime_t, uint64_t>>;
         const auto scenario = par("scenario").intValue();
-        ASSERT(sent == 2);
-        if (scenario == 1)
-            ASSERT(submissions == Expected({{SimTime(6), 2}, {SimTime(8), 1}}));
+        require(sent == (scenario >= 5 ? 3 : 2), "Unexpected input count");
+        if (scenario == 1 || scenario == 6)
+            require(submissions == Expected({{SimTime(6), 2}, {SimTime(8), 1}}), "Expected the urgent record followed by the oldest");
+        else if (scenario == 5)
+            require(submissions == Expected({{SimTime(6), 2}, {SimTime(8), 3}}), "Expected both urgent records");
         else if (scenario == 4)
-            ASSERT(submissions == Expected({{SimTime(6), 1}, {SimTime(8), 2}}));
+            require(submissions == Expected({{SimTime(6), 1}, {SimTime(8), 2}}), "Expected stable FIFO order for equal deadlines");
         else if (scenario == 3)
-            ASSERT(submissions.empty());
+            require(submissions.empty(), "A record at its expiry was submitted");
         else
-            ASSERT(submissions == Expected({{SimTime(6), 1}}));
+            require(submissions == Expected({{SimTime(6), 1}}), "Expected only the first observation");
         EV << "Observation queue ordering case " << scenario << " passed\n";
     }
 
@@ -116,7 +136,7 @@ import inet.applications.maritime.MarineObservationGateway;
 simple ObservationQueueOrderGateway extends MarineObservationGateway
 {
     parameters:
-        bool earliestDeadline;
+        bool pureEarliestDeadline;
         int scenario;
         @class(::ObservationQueueOrderGateway);
 }
@@ -146,8 +166,9 @@ network ObservationQueueOrderFixture
 network = ObservationQueueOrderFixture
 simtime-resolution = ns
 sim-time-limit = 11s
-**.scenario = ${case=0..4}
-*.gateway.earliestDeadline = ${case} != 0
+**.scenario = ${case=0..6}
+*.gateway.pureEarliestDeadline = ${case} == 5
+*.gateway.udpOldestFirstInterval = ${case} == 0 || ${case} == 5 ? 0 : 2
 *.gateway.localAddress = "10.1.0.1"
 *.gateway.localPort = 2000
 *.gateway.outputAddress = "10.2.0.1"
@@ -159,6 +180,6 @@ sim-time-limit = 11s
 *.gateway.serviceInterval = 2s
 *.gateway.maxRecordAge = 5s
 
-%extraargs: -r 0..4
+%extraargs: -r 0..6
 %contains: stdout
-Run statistics: total 5, successful 5
+Run statistics: total 7, successful 7

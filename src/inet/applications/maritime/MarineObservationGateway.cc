@@ -2,6 +2,8 @@
 
 #include "inet/applications/maritime/MarineObservationGateway.h"
 
+#include <algorithm>
+
 #include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
@@ -44,6 +46,9 @@ void MarineObservationGateway::initialize(int stage)
         queueByteCapacity = par("queueByteCapacity").intValue();
         serviceInterval = marineobservation::readDuration(par("serviceInterval"));
         maxRecordAge = marineobservation::readDuration(par("maxRecordAge"));
+        udpOldestFirstInterval = par("udpOldestFirstInterval").intValue();
+        if (udpOldestFirstInterval != 0 && (udpOldestFirstInterval < 2 || maxRecordAge <= SIMTIME_ZERO))
+            throw cRuntimeError("Deadline ordering requires udpOldestFirstInterval >= 2 and a finite positive maxRecordAge");
         if (queueCapacity <= 0 || queueByteCapacity <= 0 || serviceInterval <= SIMTIME_ZERO ||
             (maxRecordAge != SimTime(-1) && maxRecordAge <= SIMTIME_ZERO))
             throw cRuntimeError("Invalid observation queue, service interval or record age");
@@ -77,6 +82,7 @@ void MarineObservationGateway::handleStartOperation(LifecycleOperation *)
     outputSocket.setCallback(this);
     inputSocket.bind(inputAddress, inputPort);
     outputSocket.bind(outputAddress, outputPort);
+    submissionsUntilOldestFirst = udpOldestFirstInterval;
     accepting = true;
 }
 
@@ -213,6 +219,11 @@ void MarineObservationGateway::emitQueueWait(const QueuedRecord& record)
 
 void MarineObservationGateway::submitHead()
 {
+    if (submissionsUntilOldestFirst > 1) {
+        const auto earliest = std::min_element(queue.begin(), queue.end(),
+            [](const QueuedRecord& first, const QueuedRecord& second) { return first.deadline < second.deadline; });
+        std::rotate(queue.begin(), earliest, std::next(earliest));
+    }
     auto record = takeHeadForSubmission();
     if (!outputSocket.isOpen() || !gate("socketOut")->isPathOK())
         recordEvent(LOCAL_DROP);
@@ -222,6 +233,8 @@ void MarineObservationGateway::submitHead()
         // The socket takes ownership and the connection may discard the packet.
         std::unique_ptr<Packet> observation(hasListeners(packetSentSignal) ? packet->dup() : nullptr);
         outputSocket.sendTo(packet, destination, destinationPort);
+        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+            submissionsUntilOldestFirst = udpOldestFirstInterval;
         recordEvent(SUBMITTED);
         if (observation)
             emit(packetSentSignal, observation.get());

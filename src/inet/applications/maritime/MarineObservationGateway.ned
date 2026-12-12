@@ -23,6 +23,7 @@ simple MarineObservationGateway extends SimpleModule like IApp
         int queueByteCapacity @unit(B) = default(32768B);
         double serviceInterval @unit(s) = default(0.1s);
         double maxRecordAge @unit(s) = default(-1s);
+        int udpOldestFirstInterval = default(0); // Zero serves FIFO. K >= 2 selects the earliest deadline except on every Kth successful UDP submission.
         string availability = default(""); // Space-separated pairs of decimal times, e.g. "2s 5s 10s 12s".
         double stopOperationTimeout @unit(s) = default(2s);
         @class(MarineObservationGateway);

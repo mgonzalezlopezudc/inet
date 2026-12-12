@@ -24,13 +24,16 @@ cmdenv-stop-batch-on-error = false
 *.gateway.outputPort = 2001
 *.gateway.destAddress = "10.2.0.2"
 *.gateway.destPort = 3000
-*.gateway.maxRecordAge = ${age=0s,-2s,-1s,-1s,1.5ns,-1s}
-*.gateway.availability = ${availability="","","0.5ns 2s","1s 3s 2s 4s","","" ! age}
-*.gateway.serviceInterval = ${interval=1s,1s,1s,1s,1s,1.5ns ! age}
+*.gateway.maxRecordAge = ${age=0s,-2s,-1s,-1s,1.5ns,-1s,-1s,5s}
+*.gateway.availability = ${availability="","","0.5ns 2s","1s 3s 2s 4s","","","","" ! age}
+*.gateway.serviceInterval = ${interval=1s,1s,1s,1s,1s,1.5ns,1s,1s ! age}
+*.gateway.udpOldestFirstInterval = ${reservation=0,0,0,0,0,0,2,1 ! age}
 
-%extraargs: -r 0..5
+%extraargs: -r 0..7
 %exitcode: 1
 %contains: stdout
-Run statistics: total 6, errors 6
+Run statistics: total 8, errors 8
 %contains-regex: stderr
 (?s)(?:.*?Invalid observation queue, service interval or record age){2}.*?Invalid or unrepresentable availability time '0.5ns'.*?Availability intervals must be sorted, disjoint and nonempty.*?maxRecordAge is not representable.*?serviceInterval is not representable
+%contains-regex: stderr
+(?s)(?:.*?Deadline ordering requires udpOldestFirstInterval >= 2 and a finite positive maxRecordAge){2}
