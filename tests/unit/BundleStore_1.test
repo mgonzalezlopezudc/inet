@@ -62,6 +62,22 @@ if (ageAdmission.outcome != Admission::ACCEPTED || !ageAdmission.acceptedIdentit
 ageStore.expire(3201);
 if (ageStore.getNextExpiry() || ageStore.getTombstoneCount() != 0)
     throw cRuntimeError("An age-based tombstone must expire at the first expired millisecond");
+
+// The Hop Count block is the CRC-32C block captured from the pinned HDTN generator.
+const std::string hopHex =
+    "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee542"
+    "860a021002448218640044db675d49"
+    "860101000241aa446c831d64ff";
+std::vector<uint8_t> hopWire;
+for (size_t i = 0; i < hopHex.size(); i += 2)
+    hopWire.push_back(std::stoul(hopHex.substr(i, 2), nullptr, 16));
+const auto hop = BundleEncoding::decode(hopWire, 1000);
+if (hop.status != BundleDecodeStatus::ACCEPTED || !hop.hopCountBlock ||
+    hop.hopCountBlock->limit != 100 || hop.hopCountBlock->count != 0)
+    throw cRuntimeError("Failed to decode the independent Hop Count block");
+hopWire[hop.payloadOffset - 10] ^= 0x80;
+if (BundleEncoding::decode(hopWire, 1000).status != BundleDecodeStatus::BAD_CRC)
+    throw cRuntimeError("Failed to reject corrupt Hop Count block");
 EV << "Bundle store bounds and expiry verified\n";
 
 %contains: stdout

@@ -22,6 +22,8 @@ simple BundleProtocolAgent extends SimpleModule
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         int fragmentPayloadBytes @unit(B) = default(0B); // Maximum payload of each locally originated fragment.
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
+        bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
+        int deliveryReportLifetimeMs = default(60000);
         @class(BundleProtocolAgent);
         @lifecycleSupport;
     gates:
@@ -30,4 +32,5 @@ simple BundleProtocolAgent extends SimpleModule
         input registrationIn[];
         output consumerOut[];
         input bundleIn @loose; // Complete serialized bundle, after convergence layer validation.
+        output deliveryReportOut @loose; // Validated administrative reports for the local node.
 }

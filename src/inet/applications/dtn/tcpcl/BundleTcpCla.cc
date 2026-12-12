@@ -1,0 +1,514 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include <algorithm>
+#include <memory>
+#include <set>
+#include <stdexcept>
+
+#include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+
+namespace inet::dtn {
+
+namespace {
+
+constexpr uint8_t SEGMENT = 1, ACK = 2, REFUSE = 3, KEEPALIVE = 4, TERM = 5, REJECT = 6, INIT = 7;
+constexpr uint8_t END = 1, START = 2, REPLY = 1;
+constexpr uint8_t COMPLETED = 1, NO_RESOURCES = 2, NOT_ACCEPTABLE = 4, EXTENSION_FAILURE = 5;
+constexpr uint8_t CONTACT_FAILURE = 4;
+constexpr size_t EXTENSION_LIMIT = 1024;
+constexpr uint16_t TRANSFER_LENGTH = 1;
+constexpr uint64_t OUTBOUND_ID = 0;
+const std::vector<uint8_t> CONTACT{0x64, 0x74, 0x6e, 0x21, 4, 0};
+
+uint64_t getUnsigned(const std::vector<uint8_t>& bytes, size_t offset, size_t length)
+{
+    uint64_t value = 0;
+    for (size_t i = 0; i < length; ++i)
+        value = (value << 8) | bytes[offset + i];
+    return value;
+}
+
+void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length)
+{
+    while (length)
+        bytes.push_back(static_cast<uint8_t>(value >> (8 * --length)));
+}
+
+} // namespace
+
+class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
+{
+  private:
+    enum class Phase { CLOSED, CONTACT, SESSION, ESTABLISHED, ENDING, CLOSING };
+    Phase phase = Phase::CLOSED;
+    BundleProtocolAgent *agent = nullptr;
+    std::unique_ptr<TcpSocket> socket;
+    std::optional<Tcpclv4StreamFramer> framer;
+    cMessage *openTimer = nullptr;
+    cMessage *timeoutTimer = nullptr;
+    std::string nodeId, peerNodeId;
+    bool active = false;
+    int port = 0, readSize = 0;
+    size_t segmentMru = 0, transferMru = 0, peerSegmentMru = 0, peerTransferMru = 0;
+    simtime_t connectDelay, sessionTimeout;
+    std::vector<uint8_t> pending;
+    Ptr<const BytesChunk> outgoing;
+    size_t written = 0;
+    uint8_t lastFlags = 0;
+    std::vector<uint8_t> incoming;
+    std::optional<uint64_t> incomingId, declaredLength;
+    std::set<uint64_t> incomingIds;
+    bool discardTransfer = false;
+    size_t started = 0, terminated = 0, received = 0, acknowledged = 0, rejected = 0, failed = 0;
+    size_t sentSegments = 0, receivedSegments = 0;
+
+    void initialize(int stage) override;
+    void handleMessageWhenUp(cMessage *msg) override;
+    void handleStartOperation(LifecycleOperation *operation) override;
+    void handleStopOperation(LifecycleOperation *operation) override { reset(); }
+    void handleCrashOperation(LifecycleOperation *operation) override { reset(); }
+    void finish() override;
+
+    void sendBytes(const std::vector<uint8_t>& bytes);
+    void sendSessionInit();
+    void receiveContact(const std::vector<uint8_t>& bytes);
+    void receiveSessionInit(const std::vector<uint8_t>& bytes);
+    void receiveMessage(const std::vector<uint8_t>& bytes);
+    void startSend();
+    void sendSegment();
+    void receiveSegment(const std::vector<uint8_t>& bytes);
+    uint8_t parseExtensions(const std::vector<uint8_t>& bytes, size_t begin, size_t end, bool transfer);
+    void refuse(uint64_t id, uint8_t reason);
+    void terminate(uint8_t reason);
+    void closeSession(bool success);
+    void fail();
+    void reset();
+    void clearTransfer();
+
+    void socketAvailable(TcpSocket *listener, TcpAvailableInfo *info) override { listener->accept(info->getNewSocketId()); }
+    void socketEstablished(TcpSocket *connected) override;
+    void socketDataArrived(TcpSocket *connected, Packet *packet, bool urgent) override;
+    void socketPeerClosed(TcpSocket *) override { if (phase != Phase::CLOSING && phase != Phase::CLOSED) fail(); }
+    void socketClosed(TcpSocket *) override { if (phase != Phase::CLOSING && phase != Phase::CLOSED) fail(); }
+    void socketFailure(TcpSocket *, int) override { if (phase != Phase::CLOSED) fail(); }
+    void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    void socketDeleted(TcpSocket *) override {}
+
+  public:
+    ~BundleTcpCla() override;
+};
+
+Define_Module(BundleTcpCla);
+
+BundleTcpCla::~BundleTcpCla()
+{
+    cancelAndDelete(openTimer);
+    cancelAndDelete(timeoutTimer);
+}
+
+void BundleTcpCla::initialize(int stage)
+{
+    ApplicationBase::initialize(stage);
+    if (stage != INITSTAGE_LOCAL)
+        return;
+    agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
+    const auto own = BundleEncoding::normalizeEndpoint(agent->par("sourceEid").stringValue(), true);
+    const auto peer = BundleEncoding::normalizeEndpoint(par("peerNodeId").stringValue(), true);
+    const auto localLimit = par("transferMru").intValue();
+    const auto segmentLimit = par("segmentMru").intValue();
+    const auto readLimit = par("readSize").intValue();
+    const auto configuredPort = par("port").intValue();
+    active = par("active");
+    connectDelay = par("connectDelay");
+    sessionTimeout = par("sessionTimeout");
+    if (!own || !peer || own == peer || configuredPort < 1 || configuredPort > 65535 ||
+        localLimit < 1 || localLimit > BundleEncoding::MAX_BUNDLE_BYTES ||
+        segmentLimit < 1 || segmentLimit > localLimit || readLimit < 1 || readLimit > BundleEncoding::MAX_BUNDLE_BYTES ||
+        connectDelay < SIMTIME_ZERO || sessionTimeout <= SIMTIME_ZERO || (active && !*par("peerAddress").stringValue()))
+        throw cRuntimeError("Invalid bundle TCP convergence configuration");
+    nodeId = *own;
+    peerNodeId = *peer;
+    port = configuredPort;
+    segmentMru = segmentLimit;
+    transferMru = localLimit;
+    readSize = readLimit;
+    framer.emplace(segmentMru, EXTENSION_LIMIT);
+    openTimer = new cMessage("TCPCL connect");
+    timeoutTimer = new cMessage("TCPCL timeout");
+    timeoutTimer->setSchedulingPriority(1);
+}
+
+void BundleTcpCla::handleStartOperation(LifecycleOperation *)
+{
+    if (agent->usesCreditTransfers())
+        throw cRuntimeError("A TCPCL session cannot bypass the agent's copy-credit ledger");
+    socket = std::make_unique<TcpSocket>();
+    socket->setOutputGate(gate("socketOut"));
+    socket->setCallback(this);
+    socket->setAutoRead(false);
+    if (active)
+        scheduleAfter(connectDelay, openTimer);
+    else {
+        socket->bind(port);
+        socket->listenOnce();
+    }
+}
+
+void BundleTcpCla::handleMessageWhenUp(cMessage *msg)
+{
+    if (msg == openTimer) {
+        phase = Phase::CONTACT;
+        scheduleAfter(sessionTimeout, timeoutTimer);
+        socket->connect(L3AddressResolver().resolve(par("peerAddress").stringValue()), port);
+    }
+    else if (msg == timeoutTimer)
+        fail();
+    else if (socket && socket->belongsToSocket(msg))
+        socket->processMessage(msg);
+    else
+        delete msg;
+}
+
+void BundleTcpCla::socketEstablished(TcpSocket *connected)
+{
+    phase = Phase::CONTACT;
+    if (active)
+        sendBytes(CONTACT);
+    else
+        scheduleAfter(sessionTimeout, timeoutTimer);
+    connected->read(readSize);
+}
+
+void BundleTcpCla::sendBytes(const std::vector<uint8_t>& bytes)
+{
+    socket->send(new Packet("TCPCLv4", makeShared<BytesChunk>(bytes)));
+}
+
+void BundleTcpCla::sendSessionInit()
+{
+    std::vector<uint8_t> bytes{INIT, 0, 0}; // Keepalives disabled.
+    appendUnsigned(bytes, segmentMru, 8);
+    appendUnsigned(bytes, transferMru, 8);
+    appendUnsigned(bytes, nodeId.size(), 2);
+    bytes.insert(bytes.end(), nodeId.begin(), nodeId.end());
+    appendUnsigned(bytes, 0, 4);
+    sendBytes(bytes);
+}
+
+void BundleTcpCla::receiveContact(const std::vector<uint8_t>& bytes)
+{
+    if (!active)
+        sendBytes(CONTACT);
+    if (bytes[4] != CONTACT[4]) {
+        if (active)
+            fail();
+        else
+            terminate(2); // Version mismatch.
+        return;
+    }
+    phase = Phase::SESSION;
+    if (active)
+        sendSessionInit();
+}
+
+uint8_t BundleTcpCla::parseExtensions(const std::vector<uint8_t>& bytes, size_t begin, size_t end, bool transfer)
+{
+    while (begin < end) {
+        if (end - begin < 5)
+            return EXTENSION_FAILURE;
+        const auto critical = bytes[begin] & 1;
+        const auto type = getUnsigned(bytes, begin + 1, 2);
+        const auto length = getUnsigned(bytes, begin + 3, 2);
+        begin += 5;
+        if (length > end - begin)
+            return EXTENSION_FAILURE;
+        if (transfer && type == TRANSFER_LENGTH) {
+            if (declaredLength || length != 8)
+                return EXTENSION_FAILURE;
+            declaredLength = getUnsigned(bytes, begin, 8);
+            if (*declaredLength > transferMru)
+                return NO_RESOURCES;
+        }
+        else if (critical)
+            return EXTENSION_FAILURE;
+        begin += length;
+    }
+    return 0;
+}
+
+void BundleTcpCla::receiveSessionInit(const std::vector<uint8_t>& bytes)
+{
+    const size_t nodeLength = getUnsigned(bytes, 19, 2);
+    const std::string advertised(bytes.begin() + 21, bytes.begin() + 21 + nodeLength);
+    const auto peer = BundleEncoding::normalizeEndpoint(advertised, true);
+    const auto rxSegment = getUnsigned(bytes, 3, 8);
+    const auto rxTransfer = getUnsigned(bytes, 11, 8);
+    if (!peer || *peer != peerNodeId || !rxSegment || !rxTransfer ||
+        parseExtensions(bytes, 25 + nodeLength, bytes.size(), false)) {
+        terminate(CONTACT_FAILURE);
+        return;
+    }
+    peerSegmentMru = std::min<uint64_t>(rxSegment, segmentMru);
+    peerTransferMru = std::min<uint64_t>(rxTransfer, BundleEncoding::MAX_BUNDLE_BYTES);
+    if (!active)
+        sendSessionInit();
+    ++started;
+    phase = Phase::ESTABLISHED;
+    if (active)
+        startSend();
+}
+
+void BundleTcpCla::startSend()
+{
+    for (const auto& [identity, record] : agent->getForwardingRecords()) {
+        if (identity.fragmentExtent || !BundleEncoding::isSameNode(peerNodeId, record.destination))
+            continue;
+        const auto data = agent->prepareForwardingData(identity);
+        if (data && data->getByteArraySize() <= peerTransferMru) {
+            outgoing = data;
+            sendSegment();
+            return;
+        }
+    }
+    terminate(0);
+}
+
+void BundleTcpCla::sendSegment()
+{
+    const auto& payload = outgoing->getBytes();
+    const auto length = std::min(peerSegmentMru, payload.size() - written);
+    lastFlags = (written ? 0 : START) | (written + length == payload.size() ? END : 0);
+    std::vector<uint8_t> bytes{SEGMENT, lastFlags};
+    appendUnsigned(bytes, OUTBOUND_ID, 8);
+    if (lastFlags == START) {
+        appendUnsigned(bytes, 13, 4);
+        bytes.push_back(1); // Critical Transfer Length extension.
+        appendUnsigned(bytes, TRANSFER_LENGTH, 2);
+        appendUnsigned(bytes, 8, 2);
+        appendUnsigned(bytes, payload.size(), 8);
+    }
+    else if (lastFlags & START)
+        appendUnsigned(bytes, 0, 4);
+    appendUnsigned(bytes, length, 8);
+    bytes.insert(bytes.end(), payload.begin() + written, payload.begin() + written + length);
+    written += length;
+    ++sentSegments;
+    sendBytes(bytes);
+}
+
+void BundleTcpCla::refuse(uint64_t id, uint8_t reason)
+{
+    std::vector<uint8_t> bytes{REFUSE, reason};
+    appendUnsigned(bytes, id, 8);
+    sendBytes(bytes);
+    ++rejected;
+    discardTransfer = true;
+}
+
+void BundleTcpCla::receiveSegment(const std::vector<uint8_t>& bytes)
+{
+    const auto flags = bytes[1];
+    const auto id = getUnsigned(bytes, 2, 8);
+    size_t lengthOffset = 10;
+    if (flags & START) {
+        if ((incomingId && !discardTransfer) || incomingIds.count(id)) {
+            fail();
+            return;
+        }
+        if (incomingIds.size() >= 64) {
+            terminate(5); // Resource exhaustion.
+            return;
+        }
+        incoming.clear();
+        incomingIds.insert(id);
+        incomingId = id;
+        declaredLength.reset();
+        discardTransfer = false;
+        lengthOffset = 14 + getUnsigned(bytes, 10, 4);
+        const auto reason = parseExtensions(bytes, 14, lengthOffset, true);
+        if (reason)
+            refuse(id, reason);
+    }
+    else if (!incomingId || *incomingId != id) {
+        fail();
+        return;
+    }
+    const auto count = bytes.size() - lengthOffset - 8;
+    if (!discardTransfer && count > transferMru - incoming.size())
+        refuse(id, NO_RESOURCES);
+    if (!discardTransfer && declaredLength && (incoming.size() + count > *declaredLength ||
+        ((flags & END) && incoming.size() + count != *declaredLength)))
+        refuse(id, NOT_ACCEPTABLE);
+    if (!discardTransfer) {
+        incoming.insert(incoming.end(), bytes.begin() + lengthOffset + 8, bytes.end());
+        const auto total = incoming.size();
+        if (flags & END) {
+            const auto admitted = agent->admitTcpBundle(std::move(incoming));
+            if (admitted == BundleStore::Admission::ACCEPTED)
+                ++received;
+            else
+                refuse(id, admitted == BundleStore::Admission::DUPLICATE ? COMPLETED :
+                       admitted == BundleStore::Admission::FULL ? NO_RESOURCES : NOT_ACCEPTABLE);
+        }
+        if (!discardTransfer) {
+            std::vector<uint8_t> ack{ACK, flags};
+            appendUnsigned(ack, id, 8);
+            appendUnsigned(ack, total, 8);
+            sendBytes(ack);
+            ++receivedSegments;
+        }
+    }
+    if (flags & END) {
+        incoming.clear();
+        incomingId.reset();
+    }
+}
+
+void BundleTcpCla::receiveMessage(const std::vector<uint8_t>& bytes)
+{
+    if (bytes[0] == TERM) {
+        if (bytes[1] & REPLY) {
+            if (phase != Phase::ENDING) {
+                fail();
+                return;
+            }
+        }
+        else
+            sendBytes({TERM, REPLY, bytes[2]});
+        closeSession(bytes[2] == 0 && !outgoing && (!incomingId || discardTransfer));
+    }
+    else if (phase == Phase::SESSION && bytes[0] == INIT)
+        receiveSessionInit(bytes);
+    else if (phase == Phase::ESTABLISHED && bytes[0] == SEGMENT)
+        receiveSegment(bytes);
+    else if (phase == Phase::ESTABLISHED && bytes[0] == ACK && outgoing &&
+             getUnsigned(bytes, 2, 8) == OUTBOUND_ID && (bytes[1] & 3) == lastFlags &&
+             getUnsigned(bytes, 10, 8) == written) {
+        if (lastFlags & END) {
+            ++acknowledged;
+            outgoing.reset();
+            terminate(0);
+        }
+        else
+            sendSegment();
+    }
+    else if (phase == Phase::ESTABLISHED && bytes[0] == REFUSE && outgoing &&
+             getUnsigned(bytes, 2, 8) == OUTBOUND_ID) {
+        ++rejected;
+        outgoing.reset();
+        terminate(0);
+    }
+    else if (phase != Phase::ESTABLISHED || bytes[0] != KEEPALIVE) {
+        if (bytes[0] == REJECT)
+            fail();
+        else
+            sendBytes({REJECT, 3, bytes[0]}); // Unexpected message in this state.
+    }
+}
+
+void BundleTcpCla::socketDataArrived(TcpSocket *connected, Packet *packet, bool urgent)
+{
+    std::unique_ptr<Packet> owned(packet);
+    if (phase == Phase::CLOSING || phase == Phase::CLOSED)
+        return;
+    if (urgent || packet->hasBitError() || packet->getByteLength() > readSize) {
+        fail();
+        return;
+    }
+    const auto bytes = packet->peekDataAsBytes();
+    const auto& data = bytes->getBytes();
+    pending.insert(pending.end(), data.begin(), data.end());
+    try {
+        while (!pending.empty() && phase != Phase::CLOSING && phase != Phase::CLOSED) {
+            const bool contact = phase == Phase::CONTACT;
+            const auto length = contact ? framer->contactLength(pending) : framer->messageLength(pending);
+            if (!length)
+                break;
+            std::vector<uint8_t> frame(pending.begin(), pending.begin() + *length);
+            pending.erase(pending.begin(), pending.begin() + *length);
+            if (contact)
+                receiveContact(frame);
+            else
+                receiveMessage(frame);
+        }
+    }
+    catch (const std::invalid_argument&) {
+        if (phase != Phase::CONTACT && !pending.empty())
+            sendBytes({REJECT, 1, pending.front()});
+        closeSession(false);
+    }
+    catch (const std::length_error&) {
+        fail();
+    }
+    if (phase != Phase::CLOSING && phase != Phase::CLOSED)
+        connected->read(readSize);
+}
+
+void BundleTcpCla::terminate(uint8_t reason)
+{
+    phase = Phase::ENDING;
+    sendBytes({TERM, 0, reason});
+}
+
+void BundleTcpCla::closeSession(bool success)
+{
+    if (success)
+        ++terminated;
+    else
+        ++failed;
+    phase = Phase::CLOSING;
+    cancelEvent(timeoutTimer);
+    socket->close();
+    clearTransfer();
+}
+
+void BundleTcpCla::fail()
+{
+    ++failed;
+    phase = Phase::CLOSED;
+    cancelEvent(timeoutTimer);
+    socket->abort();
+    clearTransfer();
+}
+
+void BundleTcpCla::clearTransfer()
+{
+    pending.clear();
+    incoming.clear();
+    incomingId.reset();
+    incomingIds.clear();
+    declaredLength.reset();
+    discardTransfer = false;
+    outgoing.reset();
+    written = 0;
+}
+
+void BundleTcpCla::reset()
+{
+    cancelEvent(openTimer);
+    cancelEvent(timeoutTimer);
+    if (socket)
+        socket->abort();
+    socket.reset();
+    clearTransfer();
+    phase = Phase::CLOSED;
+}
+
+void BundleTcpCla::finish()
+{
+    recordScalar("started", started);
+    recordScalar("terminated", terminated);
+    recordScalar("received", received);
+    recordScalar("acknowledged", acknowledged);
+    recordScalar("rejected", rejected);
+    recordScalar("failed", failed);
+    recordScalar("sentSegments", sentSegments);
+    recordScalar("receivedSegments", receivedSegments);
+}
+
+} // namespace inet::dtn

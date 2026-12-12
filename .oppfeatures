@@ -260,6 +260,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "BundleTcpcl"
+        name = "TCP convergence-layer research"
+        description = "Bounded cleartext TCPCLv4 sessions for configured DTN peers."
+        initiallyEnabled = "true"
+        requires = "BundleProtocolResearch TcpInet"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.dtn.tcpcl"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeDtnSink"
         name = "Delay-tolerant observation sink"
         description = "Application-age validation and observation delivery from the research bundle agent."

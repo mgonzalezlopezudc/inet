@@ -161,11 +161,17 @@ applies the lifetime boundary and updates local residence on actual UDP
 handoff. Local reassembly now supports a bounded CRC-32C profile with
 independently encoded out-of-order and overlapping fragments. The
 source can originate a complete bounded fragment set atomically, and a
-configured relay forwards each fragment byte for byte. The TCPCLv4
-framer is exercised through INET TCP. The native session owner,
-refragmentation, reports and BPSec remain separate work.
+configured relay forwards each fragment byte for byte. The bounded
+cleartext TCPCLv4 session runs over INET TCP and exchanged bundles
+with the pinned HDTN peer in both roles. A bounded delivery status
+report profile returns a separate administrative bundle. TLS,
+broader TCPCL contact and transfer policies, refragmentation,
+additional report kinds and production BPSec remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
+[Native TCPCLv4 evidence](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#production-session-and-hdtn-interoperation).
+[Delivery status reports](../../doc/project/evidence/protocol/bpv7/delivery-status-reports.md).
+[Independent BPSec context vectors](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 

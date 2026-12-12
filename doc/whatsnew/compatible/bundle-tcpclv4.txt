@@ -1,0 +1,3 @@
+Added opt-in, cleartext TCPCLv4 sessions for configured DTN peers.
+The bounded profile exchanges whole bundles and distinguishes
+convergence-layer acknowledgments from local application delivery.

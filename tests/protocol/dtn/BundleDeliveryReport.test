@@ -1,0 +1,214 @@
+%description:
+Check a BPv7 delivery report generated after local service registration
+and returned as a separately paced administrative bundle over UDP.
+
+%file: observer.cc
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class DeliveryReportProbe : public cSimpleModule, public cListener
+{
+    cMessage *action = nullptr;
+    int testCase = 0;
+    bool producer = false;
+    int reports = 0;
+    int deliveries = 0;
+    int reportSubmissions = 0;
+
+    virtual void initialize() override
+    {
+        testCase = par("testCase");
+        producer = par("producer");
+        action = new cMessage("activate endpoint");
+        scheduleAt(producer ? SimTime(1) : SimTime(testCase == 3 ? 6000 : 3250, SIMTIME_MS), action);
+        if (!producer)
+            getParentModule()->getSubmodule("cla")->subscribe("bundleSubmitted", this);
+    }
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        if (msg == action) {
+            if (producer) {
+                auto request = new BundleRequest("sample");
+                request->setProducerId("sample");
+                request->setDestination(testCase == 7 ? "ipn:11.1" : "dtn://sink/app");
+                request->setLifetimeMs(testCase == 3 ? 2100 : 30000);
+                request->setRequestDeliveryReport(testCase != 6);
+                request->setReportStatusTime(testCase != 2 && testCase != 6);
+                request->setAduArraySize(1);
+                request->setAdu(0, 0xbc);
+                send(request, "requestOut");
+            }
+            else {
+                auto registration = new BundleRegistration("late registration");
+                registration->setEndpoint(testCase == 7 ? "ipn:11.1" : "dtn://sink/app");
+                registration->setActive(true);
+                send(registration, "registrationOut");
+            }
+            return;
+        }
+        std::unique_ptr<cMessage> owner(msg);
+        if (auto indication = dynamic_cast<BundleDeliveryReportIndication *>(msg)) {
+            if (!producer || (testCase != 0 && testCase != 2 && testCase != 7) ||
+                std::string(indication->getReporter()) != (testCase == 7 ? "ipn:11.0" : "dtn://sink/") ||
+                std::string(indication->getSubjectSource()) != (testCase == 7 ? "ipn:10.0" : "dtn://sensor/") ||
+                indication->getSubjectCreationMs() != 2000 || indication->getSubjectSequence() != 0 ||
+                indication->getHasDeliveryTime() != (testCase != 2) ||
+                indication->getDeliveryTimeMs() != (testCase == 2 ? 0 : 4250) ||
+                simTime() <= SimTime(5) || simTime() >= SimTime(6))
+                throw cRuntimeError("Unexpected report indication");
+            ++reports;
+        }
+        else if (auto result = dynamic_cast<BundleRequestResult *>(msg)) {
+            if (!producer || result->getOutcome() != BUNDLE_ACCEPTED || result->getCreationMs() != 2000)
+                throw cRuntimeError("Subject bundle was not accepted");
+        }
+        else if (auto result = dynamic_cast<BundleRegistrationResult *>(msg)) {
+            if (producer || !result->getAccepted())
+                throw cRuntimeError("Service registration failed");
+        }
+        else {
+            const auto delivery = check_and_cast<BundleDelivery *>(msg);
+            if (producer || testCase == 3 || simTime() != SimTime(3250, SIMTIME_MS) ||
+                delivery->getAduArraySize() != 1 || delivery->getAdu(0) != 0xbc)
+                throw cRuntimeError("Subject delivery did not follow registration");
+            ++deliveries;
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto packet = check_and_cast<Packet *>(value);
+        const auto data = packet->peekDataAsBytes();
+        const std::string hex = testCase == 7 ?
+            "9f890706028202820a008202820b008201008219109a0019ea604494c9ac448601010002581a8201848481f481f482f519109a81f4008202820a00821907d0004477897240ff" : testCase == 0 ?
+            "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f8201008219109a0019ea6044227ac407860101000258218201848481f481f482f519109a81f4008201692f2f73656e736f722f821907d0004457dace4bff" :
+            "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f8201008219109a0019ea6044227ac4078601010002581e8201848481f481f481f581f4008201692f2f73656e736f722f821907d0004401a97793ff";
+        std::vector<uint8_t> expected;
+        for (size_t i = 0; i < hex.size(); i += 2)
+            expected.push_back(std::stoul(hex.substr(i, 2), nullptr, 16));
+        if ((testCase != 0 && testCase != 2 && testCase != 7) || simTime() != SimTime(5) || data->getBytes() != expected)
+            throw cRuntimeError("Incorrect administrative bundle layout or transmission time");
+        ++reportSubmissions;
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        const bool returned = testCase == 0 || testCase == 2 || testCase == 7;
+        if (reports != (producer && returned) || reportSubmissions != (!producer && returned) ||
+            deliveries != (!producer && testCase != 3))
+            throw cRuntimeError("Incorrect subject or report counts");
+    }
+
+  public:
+    ~DeliveryReportProbe() override { unsubscribeAll(); cancelAndDelete(action); }
+};
+
+Define_Module(DeliveryReportProbe);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple DeliveryReportProbe
+{
+    parameters:
+        bool producer;
+        int testCase;
+        @class(::DeliveryReportProbe);
+    gates:
+        output requestOut;
+        input resultIn;
+        output registrationOut;
+        input consumerIn;
+        input reportIn;
+}
+
+module DeliveryReportApp like IApp
+{
+    parameters:
+        bool producer;
+        int testCase;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.testCase == 7 ? (parent.producer ? "ipn:10.0" : "ipn:11.0") :
+                (parent.producer ? "dtn://sensor/" : "dtn://sink/");
+            epochOffsetMs = 1000;
+            producerIds = "sample";
+            localServiceEids = parent.testCase == 7 ? (parent.producer ? "ipn:10.1" : "ipn:11.1") :
+                (parent.producer ? "dtn://sensor/app" : "dtn://sink/app");
+            udpClaModule = "^.cla";
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            localPort = parent.producer ? 9010 : 9020;
+            peers = parent.producer ? "sink 9020 256" : "sensor 9010 256";
+            routes = parent.testCase == 7 ? (parent.producer ? "ipn:11.1 0" : "ipn:10.0 0") :
+                (parent.producer ? "dtn://sink/app 0" : "dtn://sensor/ 0");
+            contacts = parent.producer ? "0 2 3 0 4 5" : "0 5 6";
+        }
+        probe: DeliveryReportProbe {
+            producer = parent.producer;
+            testCase = parent.testCase;
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        probe.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> probe.resultIn;
+        probe.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> probe.consumerIn;
+        agent.deliveryReportOut --> probe.reportIn;
+}
+
+network DeliveryReportFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        sink: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> sink.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = DeliveryReportFixture
+sim-time-limit = 7s
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+**.numApps = 1
+**.app[0].typename = "DeliveryReportApp"
+**.app[0].testCase = ${case=0..7}
+*.sensor.app[0].producer = true
+*.sink.app[0].producer = false
+*.sensor.app[0].agent.enableDeliveryReports = true
+*.sink.app[0].agent.enableDeliveryReports = ${case} != 1
+*.sink.app[0].agent.deliveryReportLifetimeMs = ${case} == 4 ? 100 : 60000
+*.sink.app[0].agent.maxTombstones = ${case} == 5 ? 1 : 128
+
+%extraargs: -r 0..7
+%contains: stdout
+Run statistics: total 8, successful 8
+%contains: case-0.sca
+scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
+%contains: case-3.sca
+scalar DeliveryReportFixture.sink.app[0].agent deliveryReportsGenerated 0
+%contains: case-4.sca
+scalar DeliveryReportFixture.sink.app[0].agent deliveryReportsGenerated 1
+%contains: case-5.sca
+scalar DeliveryReportFixture.sink.app[0].agent deliveryReportsRefused 1
+%contains: case-7.sca
+scalar DeliveryReportFixture.sensor.app[0].agent deliveryReportsReceived 1

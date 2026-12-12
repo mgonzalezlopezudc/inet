@@ -21,6 +21,8 @@ message BundleRequest
     string destination;
     uint64_t requestId;
     uint64_t lifetimeMs;
+    bool requestDeliveryReport = false;
+    bool reportStatusTime = false;
     uint8_t adu[];
 }
 
@@ -52,4 +54,14 @@ message BundleDelivery
     uint64_t creationMs;
     uint64_t sequence;
     uint8_t adu[];
+}
+
+message BundleDeliveryReportIndication
+{
+    string reporter;
+    string subjectSource;
+    uint64_t subjectCreationMs;
+    uint64_t subjectSequence;
+    bool hasDeliveryTime;
+    uint64_t deliveryTimeMs;
 }

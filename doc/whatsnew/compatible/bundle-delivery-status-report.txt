@@ -1,0 +1,3 @@
+Added opt-in BPv7 delivery status reports for whole bundles.
+The bundle agent generates a report after local service delivery and
+routes it as a separate administrative bundle over configured contacts.

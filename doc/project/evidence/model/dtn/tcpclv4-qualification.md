@@ -13,7 +13,7 @@ separate from both.
 | Qualification | Scope still to implement or prove |
 |---|---|
 | [RFC 9174 §§4.2–4.8, 5 and 6](https://www.rfc-editor.org/rfc/rfc9174.html) | Contact and session negotiation, directional receive limits, keepalives, transfer extensions, segmentation, cumulative acknowledgments, refusals, session termination and TLS where negotiated. An early refusal stops subsequent segments after any partially written segment finishes. Exercise partial and coalesced callbacks through INET TCP before claiming a convergence-layer implementation. |
-| [RFC 9171 §§4.2.7, 4.4.2, 5 and 6](https://www.rfc-editor.org/rfc/rfc9171.html) | The bounded [Bundle Age profile](../../protocol/bpv7/standards.md#bundle-age-profile) is implemented. Wider forwarding and retention constraints, fragmentation and reassembly, and report-to processing and administrative records remain open. |
+| [RFC 9171 §§4.2.7, 4.4.2, 5 and 6](https://www.rfc-editor.org/rfc/rfc9171.html) | Bounded profiles cover [Bundle Age](../../protocol/bpv7/standards.md#bundle-age-profile), [fragmentation and reassembly](../../protocol/bpv7/fragment-reassembly.md), and [delivery reports](../../protocol/bpv7/delivery-status-reports.md). Wider forwarding and retention constraints and other administrative records remain open. |
 | [RFC 9758 §§5 and 6](https://www.rfc-editor.org/rfc/rfc9758.html) | Native [routable IPN endpoint support](../../protocol/bpv7/standards.md#ipn-endpoint-profile) covers two wire forms and normalized addressing. |
 | [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html) and [RFC 9173](https://www.rfc-editor.org/rfc/rfc9173.html) | Treat security blocks, context processing and their interaction with bundle forwarding and CRC in a separate series. |
 
@@ -100,5 +100,51 @@ the four segments of 32, 32, 32 and 3 B, and the decoded BPv7 endpoints
 and 32 B payload. HDTN reports one acknowledged bundle and no
 reconnects. The passive probe uses `--hdtn-source PORT` and the
 isolated Python environment with `cbor2`. These exercises use
-test endpoints over localhost. The production INET session owner
-still needs an interoperability run.
+test endpoints over localhost.
+
+## Production session and HDTN interoperation
+
+`BundleTcpCla` runs over INET TCP with explicit bounded reads. It
+binds the session to a configured peer, negotiates directional receive
+limits, and uses one in-flight segment per outbound transfer. It sends
+the Transfer Length extension for segmented sends and checks any
+received declaration against the actual transfer. The receiver
+acknowledges the final segment only after the bundle agent commits
+admission. Duplicate, full and invalid admissions return distinct
+refusals. The session ends through a TCPCL termination exchange or
+an absolute timeout. [RFC 9174 §§4.2, 4.6–4.7, 5.2 and 6.1](https://www.rfc-editor.org/rfc/rfc9174.html).
+
+The [native fixture](../../../../../tests/protocol/dtn/BundleTcpSession.test)
+covers a single segment, a four-segment transfer, bundle store refusal,
+peer ID mismatch, connection timeout, transfer MRU refusal before
+submission, and bundle expiry before the contact. This opt-in profile
+uses cleartext, disables negotiated keepalives, and originates at most
+one whole bundle per active session. TLS, automatic reconnection,
+general contact routing, fragments in this convergence layer, and
+bidirectional transfer scheduling remain outside the verified profile.
+
+The production module also exchanged bundles with the pinned HDTN
+build in both roles. A byte relay connected a native INET TCP socket
+to a local OS TCP socket. It forwarded the stream without parsing
+TCPCL or BP. As active peer, INET sent 82 bundle bytes in 32, 32 and
+18 byte segments. HDTN reported one 32-byte ADU and zero duplicates.
+As passive peer, INET received HDTN's 99-byte bundle in 32, 32, 32
+and 3 byte segments, validated the sender's Transfer Length
+extension and delivered a single 32-byte ADU. HDTN reported one
+acknowledged bundle and zero reconnects. Both INET sessions recorded
+one completed termination exchange and zero failures.
+
+The rerun after adding delivery reports retained the same active
+result. HDTN's wall-clock generator emitted two bundles in the
+passive run. The relay harness reconciled both application deliveries,
+eight received segments, and HDTN's two acknowledged bundles.
+
+The passive direction also exercises the CRC-32C Hop Count block in
+HDTN's bundle. The local profile accepts a single validated block
+within its hop limit for a configured destination service. Hop Count
+rewriting at relays remains outside this profile. [RFC 9171 §4.4.3](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.3).
+
+The local run directory is
+`/opt/workspace-opt/inet-maritime-tcpcl.n4bXuC`. It contains the
+`hdtn-relay.test` source, `run-interop.sh`, the peer logs and the
+active/passive scalars. The HDTN build is the pinned peer above.

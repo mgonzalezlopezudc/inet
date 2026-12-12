@@ -1,0 +1,120 @@
+%description:
+Run the production TCPCLv4 active and passive session owners with the bundle
+agent across INET TCP in single-segment, segmented, and refusal cases.
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleExampleEndpoint;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+module BundleTcpTestApp like IApp
+{
+    parameters:
+        bool active;
+        string sourceEid;
+        string peerNode;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sourceEid;
+            epochOffsetMs = 1000;
+            producerIds = "sample";
+            localServiceEids = parent.sourceEid + "app";
+        }
+        cla: BundleTcpCla {
+            agentModule = "^.agent";
+            active = parent.active;
+            peerNodeId = parent.peerNode;
+        }
+        endpoint: BundleExampleEndpoint {
+            role = parent.active ? "produce" : "consume";
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        endpoint.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> endpoint.resultIn;
+        endpoint.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> endpoint.consumerIn;
+}
+
+network BundleTcpSessionFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleTcpSessionFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+**.numApps = 1
+**.app[0].typename = "BundleTcpTestApp"
+*.sensor.app[0].active = true
+*.receiver.app[0].active = false
+*.sensor.app[0].sourceEid = "dtn://sensor/"
+*.receiver.app[0].sourceEid = "dtn://sink/"
+*.sensor.app[0].peerNode = "dtn://sink/"
+*.receiver.app[0].peerNode = ${case=0..6} == 3 ? "dtn://other/" : "dtn://sensor/"
+*.sensor.app[0].cla.peerAddress = "receiver"
+*.sensor.app[0].cla.connectDelay = 2s
+*.sensor.app[0].cla.sessionTimeout = ${case} == 4 ? 1ms : 3s
+*.receiver.app[0].cla.segmentMru = ${case} == 0 ? 59B : 19B
+*.receiver.app[0].cla.transferMru = ${case} == 5 ? 58B : 65507B
+*.receiver.app[0].cla.readSize = 7B
+*.sensor.app[0].cla.readSize = 5B
+*.receiver.app[0].agent.maxStoredBytes = ${case} == 2 ? 1B : 1MiB
+*.sensor.app[0].endpoint.lifetimeMs = ${case} == 6 ? 100 : 40000
+
+%extraargs: -r 0..6
+%contains: stdout
+Run statistics: total 7, successful 7
+%contains: case-0.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 1
+%contains: case-0.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla sentSegments 1
+%contains: case-0.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent delivered 1
+%contains: case-1.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 1
+%contains: case-1.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla terminated 1
+%contains: case-1.sca
+scalar BundleTcpSessionFixture.receiver.app[0].cla terminated 1
+%contains: case-1.sca
+scalar BundleTcpSessionFixture.receiver.app[0].cla receivedSegments 4
+%contains: case-1.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent delivered 1
+%contains: case-2.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 1
+%contains: case-2.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 0
+%contains: case-2.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent delivered 0
+%contains: case-5.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla terminated 1
+%contains: case-5.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla sentSegments 0
+%contains: case-6.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent expired 1
+%contains: case-6.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla sentSegments 0
+%contains: case-3.sca
+scalar BundleTcpSessionFixture.receiver.app[0].cla started 0
+%contains: case-3.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla sentSegments 0
+%contains: case-4.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla failed 1
+%contains: case-4.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent delivered 0

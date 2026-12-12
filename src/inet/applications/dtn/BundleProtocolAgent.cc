@@ -46,6 +46,11 @@ void BundleProtocolAgent::initialize(int stage)
         fragmentPayloadBytes = fragmentPayload;
         forwardFragments = par("forwardFragments");
         sourceEid = *configuredSource;
+        enableDeliveryReports = par("enableDeliveryReports");
+        const auto reportLifetime = par("deliveryReportLifetimeMs").intValue();
+        if (enableDeliveryReports && (reportLifetime < 1 || !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
+            throw cRuntimeError("Delivery reports require an administrative endpoint and a positive lifetime");
+        deliveryReportLifetimeMs = enableDeliveryReports ? reportLifetime : 0;
         if (SimTime::getScaleExp() > -3)
             throw cRuntimeError("Simulation resolution cannot represent one millisecond");
         epochOffsetMs = offset;
@@ -61,8 +66,8 @@ void BundleProtocolAgent::initialize(int stage)
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
                 throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
             initialCredits = copies;
-            if (initialCredits && (fragmentPayloadBytes || forwardFragments))
-                throw cRuntimeError("Spray-and-Wait requires whole bundles");
+            if (initialCredits && (fragmentPayloadBytes || forwardFragments || enableDeliveryReports))
+                throw cRuntimeError("Spray-and-Wait requires whole bundles without delivery reports");
         }
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
@@ -97,6 +102,24 @@ bool BundleProtocolAgent::isRepresentableExpiry(uint64_t expiryMs) const
 bool BundleProtocolAgent::isUnknownLocalService(const std::string& destination) const
 {
     return BundleEncoding::isSameNode(destination, sourceEid) && services.find(destination) == services.end();
+}
+
+bool BundleProtocolAgent::supportsHopCount(const BundleDecodeResult& decoded) const
+{
+    if (!decoded.hopCountBlock)
+        return true;
+    const auto& hop = *decoded.hopCountBlock;
+    // The local profile consumes the bundle without forwarding it.
+    return hop.count <= hop.limit && services.count(decoded.primary.destination);
+}
+
+bool BundleProtocolAgent::acceptsDestination(const BundleDecodeResult& decoded) const
+{
+    const auto& primary = decoded.primary;
+    if (primary.administrative && BundleEncoding::isSameNode(primary.destination, sourceEid))
+        return enableDeliveryReports && primary.destination == sourceEid && decoded.deliveryReport &&
+               BundleEncoding::isSameNode(decoded.deliveryReport->subjectSource, sourceEid);
+    return !isUnknownLocalService(primary.destination);
 }
 
 void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
@@ -230,7 +253,20 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         sendResult(request, BUNDLE_INVALID);
         return;
     }
-    const BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    if (request.getRequestDeliveryReport()) {
+        if (!enableDeliveryReports) {
+            sendResult(request, BUNDLE_UNSUPPORTED);
+            return;
+        }
+        primary.reportTo = sourceEid;
+        primary.requestDeliveryReport = true;
+        primary.reportStatusTime = request.getReportStatusTime();
+    }
+    else if (request.getReportStatusTime()) {
+        sendResult(request, BUNDLE_INVALID);
+        return;
+    }
     if (primary.lifetimeMs >= UINT64_MAX - primary.creationMs ||
         !isRepresentableExpiry(primary.creationMs + primary.lifetimeMs + 1)) {
         sendResult(request, BUNDLE_INVALID);
@@ -238,7 +274,10 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     }
     const size_t length = request.getAduArraySize();
     if (fragmentPayloadBytes && length > fragmentPayloadBytes && !services.count(primary.destination)) {
-        originateFragments(request, primary, nowMs);
+        if (primary.requestDeliveryReport)
+            sendResult(request, BUNDLE_UNSUPPORTED);
+        else
+            originateFragments(request, primary, nowMs);
         return;
     }
     size_t wireBytes;
@@ -364,7 +403,7 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
     const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
                                                 maxReassemblyBytes || forwardFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
-        isUnknownLocalService(decoded.primary.destination)) {
+        !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
         ++refused;
         return;
     }
@@ -376,26 +415,60 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
+    storeIncomingBundle(std::vector<uint8_t>(bytes->getBytes()), decoded, nowMs, forwardFragments);
+}
+
+BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
+                                                               uint64_t nowMs, bool supportFragments)
+{
     const BundleIdentity identity{decoded.primary.source, decoded.primary.creationMs, decoded.primary.sequence};
     const auto assembly = reassemblies.find(identity);
     if (assembly != reassemblies.end()) {
         if (assembly->second.destination == decoded.primary.destination && assembly->second.totalLength == decoded.payloadLength &&
-            assembly->second.expiry == decoded.expiryMs)
-            mergeMaterial(identity, assembly->second, 0, bytes->getBytes().data() + decoded.payloadOffset, decoded.payloadLength);
-        else
-            ++conflicts;
-        return;
+            assembly->second.expiry == decoded.expiryMs) {
+            const auto incomplete = assembly->second.filled != assembly->second.totalLength;
+            mergeMaterial(identity, assembly->second, 0, wire.data() + decoded.payloadOffset, decoded.payloadLength);
+            return incomplete ? BundleStore::Admission::ACCEPTED : BundleStore::Admission::DUPLICATE;
+        }
+        ++conflicts;
+        return BundleStore::Admission::CONFLICT;
     }
-    auto wire = bytes->getBytes();
-    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, forwardFragments);
+    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, supportFragments);
     if (result.outcome == BundleStore::Admission::DUPLICATE)
         ++duplicates;
     else if (result.outcome == BundleStore::Admission::CONFLICT)
         ++conflicts;
-    else if (result.acceptedIdentity)
-        handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
+    else if (result.acceptedIdentity) {
+        if (decoded.deliveryReport && decoded.primary.destination == sourceEid) {
+            ++accepted;
+            receiveDeliveryReport(*result.acceptedIdentity, nowMs);
+        }
+        else
+            handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
+    }
     else
         ++refused;
+    return result.outcome;
+}
+
+BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&& wire)
+{
+    Enter_Method_Silent();
+    if (!isUp() || initialCredits)
+        return BundleStore::Admission::INVALID;
+    const auto nowMs = getCurrentDtnTime();
+    purgeExpired(nowMs);
+    const auto decoded = BundleEncoding::decode(wire, nowMs);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
+        !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
+        ++refused;
+        scheduleExpiry();
+        return BundleStore::Admission::INVALID;
+    }
+    const auto admission = storeIncomingBundle(std::move(wire), decoded, nowMs, false);
+    scheduleExpiry();
+    notifyForwardingChange();
+    return admission;
 }
 
 void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
@@ -473,7 +546,8 @@ std::optional<simtime_t> BundleProtocolAgent::admitCreditOffer(const std::vector
         return std::nullopt;
     const auto nowMs = getCurrentDtnTime();
     const auto decoded = BundleEncoding::decode(wire, nowMs);
-    if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock ||
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock || decoded.hopCountBlock ||
+        decoded.primary.administrative || decoded.primary.requestDeliveryReport ||
         isUnknownLocalService(decoded.primary.destination) || (services.count(decoded.primary.destination) && credits != 1))
         return std::nullopt;
     const auto effectiveExpiry = std::min(decoded.expiryMs, epochOffsetMs + expires.raw() / ticksPerMs);
@@ -525,6 +599,59 @@ void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex,
     const auto decoded = BundleEncoding::decode(*wire, nowMs);
     ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
     sendDelivery(identity, decoded.primary.destination, wire->data() + decoded.payloadOffset, decoded.payloadLength, gateIndex);
+    if (enableDeliveryReports && decoded.primary.requestDeliveryReport)
+        generateDeliveryReport(decoded.primary, nowMs);
+}
+
+void BundleProtocolAgent::generateDeliveryReport(const BundlePrimaryBlock& subject, uint64_t nowMs)
+{
+    if ((lastCreationMs == nowMs && lastSequence == UINT64_MAX) ||
+        deliveryReportLifetimeMs >= UINT64_MAX - nowMs ||
+        !isRepresentableExpiry(nowMs + deliveryReportLifetimeMs + 1)) {
+        ++deliveryReportsRefused;
+        return;
+    }
+    const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
+    BundlePrimaryBlock primary{subject.reportTo, sourceEid, nowMs, sequence, deliveryReportLifetimeMs};
+    primary.administrative = true;
+    BundleDeliveryStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt};
+    if (subject.reportStatusTime)
+        report.deliveryTimeMs = nowMs;
+    const auto result = store->admit(BundleEncoding::encode(primary, BundleEncoding::encodeDeliveryStatusReport(report)), nowMs);
+    if (!result.acceptedIdentity) {
+        ++deliveryReportsRefused;
+        return;
+    }
+    lastCreationMs = nowMs;
+    lastSequence = sequence;
+    ++deliveryReportsGenerated;
+    if (primary.destination == sourceEid) {
+        ++accepted;
+        receiveDeliveryReport(*result.acceptedIdentity, nowMs);
+    }
+    else
+        handleAccepted(*result.acceptedIdentity, primary.destination, nowMs);
+}
+
+void BundleProtocolAgent::receiveDeliveryReport(const BundleIdentity& identity, uint64_t nowMs)
+{
+    peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
+    const auto wire = store->release(identity, nowMs);
+    if (!wire)
+        throw cRuntimeError("Delivery report missing after admission");
+    const auto decoded = BundleEncoding::decode(*wire, nowMs);
+    const auto& report = decoded.deliveryReport.value();
+    ++deliveryReportsReceived;
+    if (gate("deliveryReportOut")->getPathEndGate() == gate("deliveryReportOut"))
+        return;
+    auto indication = new BundleDeliveryReportIndication("bundle delivery status report");
+    indication->setReporter(decoded.primary.source.c_str());
+    indication->setSubjectSource(report.subjectSource.c_str());
+    indication->setSubjectCreationMs(report.subjectCreationMs);
+    indication->setSubjectSequence(report.subjectSequence);
+    indication->setHasDeliveryTime(report.deliveryTimeMs.has_value());
+    indication->setDeliveryTimeMs(report.deliveryTimeMs.value_or(0));
+    send(indication, "deliveryReportOut");
 }
 
 void BundleProtocolAgent::sendDelivery(const BundleIdentity& identity, const std::string& destination,
@@ -610,7 +737,12 @@ void BundleProtocolAgent::finish()
     recordScalar("udpRefused", udpRefused);
     if (maxReassemblyBytes)
         recordScalar("reassembledDelivered", reassembledDelivered);
-    ASSERT(accepted + reassembledDelivered == delivered + expired + stoppedDiscards + store->getRecordCount());
+    if (enableDeliveryReports) {
+        recordScalar("deliveryReportsGenerated", deliveryReportsGenerated);
+        recordScalar("deliveryReportsReceived", deliveryReportsReceived);
+        recordScalar("deliveryReportsRefused", deliveryReportsRefused);
+    }
+    ASSERT(accepted + reassembledDelivered == delivered + deliveryReportsReceived + expired + stoppedDiscards + store->getRecordCount());
 }
 
 } // namespace inet::dtn

@@ -20,6 +20,18 @@ struct BundlePrimaryBlock
     uint64_t creationMs = 0;
     uint64_t sequence = 0;
     uint64_t lifetimeMs = 0;
+    std::string reportTo = "dtn:none";
+    bool requestDeliveryReport = false;
+    bool reportStatusTime = false;
+    bool administrative = false;
+};
+
+struct BundleDeliveryStatusReport
+{
+    std::string subjectSource;
+    uint64_t subjectCreationMs;
+    uint64_t subjectSequence;
+    std::optional<uint64_t> deliveryTimeMs;
 };
 
 enum class BundleDecodeStatus
@@ -50,11 +62,19 @@ struct BundleDecodeResult
         size_t end;
     };
 
+    struct HopCountBlock
+    {
+        uint64_t limit;
+        uint64_t count;
+    };
+
     BundleDecodeStatus status = BundleDecodeStatus::MALFORMED;
     BundlePrimaryBlock primary;
     uint64_t expiryMs = 0;
     std::optional<AgeBlock> ageBlock;
+    std::optional<HopCountBlock> hopCountBlock;
     std::optional<Fragment> fragment;
+    std::optional<BundleDeliveryStatusReport> deliveryReport;
     uint64_t rawPrimaryFlags = 0;
     uint64_t rawPayloadFlags = 0;
     size_t payloadOffset = 0;
@@ -69,6 +89,8 @@ class INET_API BundleEncoding
     static bool isSupportedSource(const std::string& eid);
     static bool isSupportedDestination(const std::string& eid);
     static std::optional<std::string> normalizeEndpoint(const std::string& eid, bool source);
+    static std::optional<std::string> normalizeAdministrativeEndpoint(const std::string& eid);
+    static std::vector<uint8_t> encodeDeliveryStatusReport(const BundleDeliveryStatusReport& report);
     static bool isSameNode(const std::string& first, const std::string& second);
     static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength,
                                  std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);
