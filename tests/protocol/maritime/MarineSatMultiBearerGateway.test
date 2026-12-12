@@ -1,0 +1,266 @@
+%description:
+Check allocated SAT fallback and the existing UDP/TER policy with all three
+bearers connected. Check that SAT expiry cannot cause UDP resubmission.
+
+%file: fixture.ned
+import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesSatellite;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
+
+module SelectorHost extends StandardHost
+{
+    gates:
+        input terIn;
+        output terOut;
+        input satIn;
+        output satOut;
+    connections allowunconnected:
+        terIn --> app[0].vdeSocketIn;
+        app[0].vdeSocketOut --> terOut;
+        satIn --> app[0].satSocketIn;
+        app[0].satSocketOut --> satOut;
+}
+
+module SelectorVessel extends VdesVessel
+{
+    gates:
+        input terIn;
+        output terOut;
+        input satIn;
+        output satOut;
+    connections allowunconnected:
+        terIn --> terMac.appIn;
+        terMac.appOut --> terOut;
+        satIn --> satMac.appIn;
+        satMac.appOut --> satOut;
+}
+
+module SelectorSatellite extends VdesSatellite
+{
+    gates:
+        output groundOut;
+    connections allowunconnected:
+        satApp.groundOut --> groundOut;
+}
+
+module SelectorGroundBridge extends StandardHost
+{
+    gates:
+        input groundIn;
+    connections allowunconnected:
+        groundIn --> app[0].localIn;
+}
+
+network MarineSatMultiBearerFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
+        radioMedium: VdesSatelliteRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
+        sensor: StandardHost;
+        gateway: SelectorHost;
+        vessel: SelectorVessel {
+            mmsi = 244001001;
+            enableTer = true;
+            enableSat = true;
+            aisProfile = "scripted";
+            mobility.initialX = 6378137m;
+        }
+        satellite: SelectorSatellite {
+            hasSatApp = true;
+            mobility.initialX = 6978137m;
+        }
+        baseStation: VdesBaseStation {
+            mmsi = 244000001;
+            enableTer = true;
+            hasTerApp = true;
+            mobility.initialX = 6378137m;
+            mobility.initialY = 200m;
+        }
+        bridge: SelectorGroundBridge;
+        terBridge: StandardHost;
+        shore: StandardHost;
+    connections allowunconnected:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        bridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        terBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        gateway.terOut --> vessel.terIn;
+        vessel.terOut --> gateway.terIn;
+        gateway.satOut --> vessel.satIn;
+        vessel.satOut --> gateway.satIn;
+        satellite.groundOut --> groundPath: ned.DelayChannel { delay = 2s; } --> bridge.groundIn;
+}
+
+%file: steady.xml
+<scenario/>
+
+%file: restart.xml
+<scenario>
+    <shutdown t="70s" module="gateway.app[0]"/>
+    <startup t="72s" module="gateway.app[0]"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineSatMultiBearerFixture
+sim-time-limit = 120s
+simtime-resolution = ps
+seed-set = 0
+output-scalar-file = "case-${case}.sca"
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.utcEpochSeconds = 946684800
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='bridge' names='eth0' address='10.3.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth1' address='10.3.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='terBridge' names='eth0' address='10.4.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth2' address='10.4.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","steady.xml","steady.xml" ! case})
+*.sensor.numApps = 3
+*.sensor.app[*].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[1].sourceId = ${case} == 5 ? 43 : 42
+*.sensor.app[2].sourceId = 44
+*.sensor.app[0].localPort = 1000
+*.sensor.app[1].localPort = 1001
+*.sensor.app[2].localPort = 1002
+*.sensor.app[*].localAddress = "10.1.0.1"
+*.sensor.app[*].destAddress = "10.1.0.2"
+*.sensor.app[*].destPort = 2000
+*.sensor.app[*].payload = "salinity=35"
+*.sensor.app[0].recordCount = 1
+*.sensor.app[1].recordCount = ${case=0..8} >= 4 && ${case} <= 6 ? 1 : 0
+*.sensor.app[2].recordCount = ${case} == 6 ? 1 : 0
+*.sensor.app[0].startTime = 63s
+*.sensor.app[1].startTime = ${case} == 5 ? 65s : ${case} == 6 ? 75s : 95s
+*.sensor.app[2].startTime = 76s
+*.gateway.numApps = 1
+*.gateway.app[0].typename = "MarineSatMultiBearerGateway"
+*.gateway.app[0].localAddress = "10.1.0.2"
+*.gateway.app[0].localPort = 2000
+*.gateway.app[0].outputAddress = "10.2.0.1"
+*.gateway.app[0].outputPort = 2001
+*.gateway.app[0].destAddress = "10.2.0.2"
+*.gateway.app[0].destPort = 3000
+*.gateway.app[0].egressIpv4Mtu = 1500B
+*.gateway.app[0].serviceInterval = 1s
+*.gateway.app[0].maxRecordAge = ${age=50s,50s,50s,30s,33s,50s,50s,30s,30s ! case}
+*.gateway.app[0].availability = ${udp="110s 111s","64s 65s","64s 65s","94s 100s","94s 100s","65s 75s","74s 80s","110s 111s","110s 111s" ! case}
+*.gateway.app[0].vdeAvailability = ${case} == 1 || ${case} == 2 ? "64s 65s" : "110s 111s"
+*.gateway.app[0].preferVde = ${case} == 2
+*.gateway.app[0].shoreStationId = 244000001
+*.gateway.app[0].satDestinationId = 270544960
+*.gateway.app[0].satAvailability = ${case} == 8 ? "62s 63s" : "64s 65s"
+*.gateway.app[0].maxSatRecordBytes = ${case} == 7 ? 33B : 217B
+*.satellite.satApp.typename = "MarineVdeSatReceiver"
+*.satellite.satApp.vesselId = 244001001
+*.satellite.satApp.destinationId = 270544960
+*.satellite.satApp.maximumAge = ${age}
+*.satellite.satMac.accessControls = xml("<controls><control version='1' due='62' accessClass='0' selectionInterval='0' racLimit='3' fragmentRetries='3'/></controls>")
+*.baseStation.terMac.bulletinIntervalFrames = 2
+*.baseStation.terApp.typename = "MarineVdeTerReceiver"
+*.baseStation.terApp.shipStationId = 244001001
+*.baseStation.terApp.udpEgressModule = "^.^.terBridge.app[0]"
+*.bridge.numApps = 1
+*.bridge.app[0].typename = "MarineVdeUdpEgress"
+*.bridge.app[0].outputAddress = "10.3.0.1"
+*.bridge.app[0].outputPort = 2000
+*.bridge.app[0].destAddress = "10.3.0.2"
+*.bridge.app[0].destPort = 3000
+*.terBridge.numApps = 1
+*.terBridge.app[0].typename = "MarineVdeUdpEgress"
+*.terBridge.app[0].outputAddress = "10.4.0.1"
+*.terBridge.app[0].outputPort = 2000
+*.terBridge.app[0].destAddress = "10.4.0.2"
+*.terBridge.app[0].destPort = 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineDeadlineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maximumAge = ${age}
+
+%extraargs: -r 0..8
+%contains: stdout
+Run statistics: total 9, successful 9
+
+%contains: case-0.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satSubmitted 1
+%contains: case-0.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satSuccess 1
+%contains: case-0.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 1
+
+%contains: case-1.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satSubmitted 0
+%contains: case-1.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] vdeSubmitted 0
+%contains: case-1.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 1
+
+%contains: case-2.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satSubmitted 0
+%contains: case-2.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] vdeCompletedSuccess 1
+%contains: case-2.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 1
+
+%contains: case-3.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satResult-3 1
+%contains: case-3.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submissionsAttempted 1
+%contains: case-3.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 0
+
+%contains: case-4.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satResult-3 1
+%contains: case-4.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satDuplicate 1
+%contains: case-4.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submissionsAttempted 1
+%contains: case-4.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] expiredAtShore 1
+%contains: case-4.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 0
+
+%contains: case-5.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satSuccess 1
+%contains: case-5.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submitted 1
+%contains: case-5.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 2
+
+%contains: case-6.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satResult-4 1
+%contains: case-6.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] satDuplicate 1
+%contains: case-6.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submissionsAttempted 2
+%contains: case-6.sca
+scalar MarineSatMultiBearerFixture.shore.app[0] unique 1
+
+%contains: case-7.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] expiredInQueue 1
+%contains: case-7.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submissionsAttempted 0
+
+%contains: case-8.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] expiredInQueue 1
+%contains: case-8.sca
+scalar MarineSatMultiBearerFixture.gateway.app[0] submissionsAttempted 0

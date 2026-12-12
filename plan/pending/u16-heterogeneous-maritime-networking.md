@@ -140,11 +140,21 @@ Requires U9-C2 admission API and C3 CLA accepted, not mere encoding. Use 2.1 s/4
 
 **Verification and expected result:** Independent payload/airtime/coverage controls, actual callback trace, loss vs completion, supported directions. No implementation if unsupported.
 
-**Review artifact and scope:** Investigation only; no SAT compatibility claim.
+**Review artifact and scope:** Qualification covers the configured allocated
+SAT service, fixed ground-path model and opt-in observation integration.
 
 **Executed evidence:** An allocated segment carried a complete 34 B observation
 in both directions. The 93 s uplink expiry control completed with expiration
-and no socket receipt. A final shore route and gateway adapter remain open.
+and no socket receipt. The opt-in SAT-to-shore adapter now also checks
+visibility loss, the unbound-port control, exact final expiry and
+graceful restart of the sender application, vessel and satellite. The
+approved opt-in selector adds allocated SAT behind the existing UDP/TER
+policy. It uses explicit local contact windows, the original observation
+deadline and one outstanding SAT request. A terminal SAT outcome never
+requeues a record. The selector suppresses a replay under that record's
+live identity even if a terrestrial window subsequently opens.
+[Route qualification](../../tests/protocol/maritime/sat-shore-observation.md).
+[Selector qualification](../../tests/protocol/maritime/sat-multi-bearer-gateway.md).
 [Satellite qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation).
 
 ### U16-C6 — `maritime: publish integrated civilian sensor-network benchmarks`

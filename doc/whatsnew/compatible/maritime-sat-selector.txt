@@ -1,0 +1,3 @@
+Select allocated satellite service when UDP and TER are unavailable
+
+MarineSatMultiBearerGateway adds opt-in SAT fallback to the UDP and TER selector. It preserves the original observation deadline and suppresses replays of a live identity after SAT submission.

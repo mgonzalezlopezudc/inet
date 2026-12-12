@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include <algorithm>
+#include <map>
+
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritimevde/MarineMultiBearerGateway.h"
+#include "inet/common/Simsignals.h"
+#include "inet/linklayer/vdes/sat/VdeSatFrameCodec.h"
+#include "inet/linklayer/vdes/ter/VdeTerUnsignedSegment.h"
+
+namespace inet {
+
+using namespace vdes::ter;
+
+static const simsignal_t satSubmittedSignal = cComponent::registerSignal("satSubmitted");
+static const simsignal_t satCompletionResultSignal = cComponent::registerSignal("satCompletionResult");
+
+class MarineSatMultiBearerGateway : public MarineMultiBearerGateway
+{
+    class SatCallbacks : public VdeSocket::Callback
+    {
+        MarineSatMultiBearerGateway& owner;
+
+      public:
+        explicit SatCallbacks(MarineSatMultiBearerGateway& owner) : owner(owner) {}
+        virtual void socketBound(VdeServiceResult result) override { owner.satBound(result); }
+        virtual void socketClosed() override { owner.satClosed(); }
+        virtual void sendCompleted(uint64_t request, VdeServiceResult result) override { owner.satCompleted(request, result); }
+        virtual void shortDataReceived(const VdeTerShortData&) override {}
+    };
+
+    enum class SatBinding { CLOSED, BINDING, BOUND, CLOSING };
+    using Identity = std::pair<uint32_t, uint64_t>;
+    SatCallbacks satCallbacks{*this};
+    std::unique_ptr<VdeSocket> satSocket;
+    SatBinding satBinding = SatBinding::CLOSED;
+    bool satRestartBlocked = false;
+    std::optional<uint64_t> satOutstanding;
+    std::vector<marineobservation::AvailabilityInterval> satAvailability;
+    std::map<Identity, simtime_t> satHistory;
+    uint32_t destinationId = 0;
+    size_t satHistoryCapacity = 0;
+    int satRecordLimit = 0;
+    int64_t satSubmitted = 0;
+    int64_t satSuccess = 0;
+    int64_t satFailure = 0;
+    int64_t satAborted = 0;
+    int64_t satDuplicate = 0;
+    int64_t satStaleIndication = 0;
+    std::map<VdeServiceResult, int64_t> satResults;
+
+    static Identity readIdentity(const QueuedRecord& record);
+    bool isSatDuplicate() const;
+    std::optional<simtime_t> getNextSatTime() const;
+    void closeSatWhenBound();
+    void satBound(VdeServiceResult result);
+    void satClosed();
+    void satCompleted(uint64_t request, VdeServiceResult result);
+
+  protected:
+    virtual void initialize(int stage) override;
+    virtual bool fitsAnyEgress(int bytes) const override;
+    virtual std::optional<simtime_t> getNextServiceTime() const override;
+    virtual void submitHead() override;
+    virtual bool canFinishStop() const override;
+    virtual int64_t getAdditionalAccountedRecords() const override;
+    virtual void handleStartOperation(LifecycleOperation *operation) override;
+    virtual void handleStopOperation(LifecycleOperation *operation) override;
+    virtual void handleCrashOperation(LifecycleOperation *operation) override;
+    virtual void handleMessageWhenUp(cMessage *message) override;
+    virtual void handleMessageWhenDown(cMessage *message) override;
+    virtual void finish() override;
+};
+
+Define_Module(MarineSatMultiBearerGateway);
+
+void MarineSatMultiBearerGateway::initialize(int stage)
+{
+    MarineMultiBearerGateway::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        auto configuredDestination = par("satDestinationId").intValue();
+        auto configuredLimit = par("maxSatRecordBytes").intValue();
+        auto configuredHistory = par("satHistoryCapacity").intValue();
+        satAvailability = marineobservation::readAvailability(par("satAvailability"));
+        if (configuredDestination <= 0 || configuredDestination > UINT32_MAX ||
+            configuredLimit < MarineObservationCodec::HEADER_BYTES ||
+            configuredLimit > VdeTerUnsignedSegment::MAX_PAYLOAD_BYTES || configuredHistory <= 0 ||
+            satAvailability.empty() || maxRecordAge <= SIMTIME_ZERO)
+            throw cRuntimeError("SAT selection requires a destination, bounded record and history sizes, contact windows and a positive record age");
+        destinationId = configuredDestination;
+        satRecordLimit = configuredLimit;
+        satHistoryCapacity = configuredHistory;
+    }
+}
+
+MarineSatMultiBearerGateway::Identity MarineSatMultiBearerGateway::readIdentity(const QueuedRecord& record)
+{
+    const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    return {header->getSourceId(), header->getSequence()};
+}
+
+bool MarineSatMultiBearerGateway::isSatDuplicate() const
+{
+    if (satHistory.empty())
+        return false;
+    const auto it = satHistory.find(readIdentity(queue.front()));
+    return it != satHistory.end() && it->second > simTime();
+}
+
+bool MarineSatMultiBearerGateway::fitsAnyEgress(int bytes) const
+{
+    return bytes <= satRecordLimit || MarineMultiBearerGateway::fitsAnyEgress(bytes);
+}
+
+std::optional<simtime_t> MarineSatMultiBearerGateway::getNextSatTime() const
+{
+    const auto& head = queue.front();
+    if (head.data->getChunkLength().get<B>() > satRecordLimit || satOutstanding ||
+        satBinding != SatBinding::BOUND || !gate("satSocketOut")->isPathOK() || !head.deadline)
+        return std::nullopt;
+    auto ready = simTime();
+    if (satHistory.size() >= satHistoryCapacity) {
+        auto earliest = std::min_element(satHistory.begin(), satHistory.end(),
+            [](const auto& a, const auto& b) { return a.second < b.second; });
+        ready = std::max(ready, earliest->second);
+    }
+    const auto next = marineobservation::getNextServiceTime(nextEligible, ready, satAvailability);
+    return next && *next < *head.deadline ? next : std::nullopt;
+}
+
+std::optional<simtime_t> MarineSatMultiBearerGateway::getNextServiceTime() const
+{
+    if (isSatDuplicate())
+        return simTime();
+    const auto terrestrial = MarineMultiBearerGateway::getNextServiceTime();
+    const auto satellite = getNextSatTime();
+    return !satellite ? terrestrial : !terrestrial ? satellite : std::min(*terrestrial, *satellite);
+}
+
+void MarineSatMultiBearerGateway::submitHead()
+{
+    if (isSatDuplicate()) {
+        queuedBytes -= queue.front().data->getChunkLength().get<B>();
+        queue.pop_front();
+        satDuplicate++;
+        recordEvent(LOCAL_DROP);
+        emitQueueLength();
+        return;
+    }
+    if (MarineMultiBearerGateway::getNextServiceTime() == simTime()) {
+        MarineMultiBearerGateway::submitHead();
+        return;
+    }
+    ASSERT(getNextSatTime() == simTime());
+    for (auto it = satHistory.begin(); it != satHistory.end();) {
+        if (it->second <= simTime())
+            it = satHistory.erase(it);
+        else
+            ++it;
+    }
+    auto record = takeHeadForSubmission();
+    const auto bytes = staticPtrCast<const BytesChunk>(record.data);
+    satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
+    satHistory.emplace(readIdentity(record), *record.deadline);
+    satSubmitted++;
+    emit(satSubmittedSignal, 1L);
+    if (hasListeners(packetSentSignal)) {
+        Packet observation("SAT observation", record.data);
+        emit(packetSentSignal, &observation);
+    }
+    emitQueueWait(record);
+    emitQueueLength();
+}
+
+bool MarineSatMultiBearerGateway::canFinishStop() const
+{
+    return satBinding == SatBinding::CLOSED && MarineMultiBearerGateway::canFinishStop();
+}
+
+int64_t MarineSatMultiBearerGateway::getAdditionalAccountedRecords() const
+{
+    return MarineMultiBearerGateway::getAdditionalAccountedRecords() + satSuccess + satFailure + satOutstanding.has_value();
+}
+
+void MarineSatMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
+{
+    if (satRestartBlocked || satBinding != SatBinding::CLOSED)
+        throw cRuntimeError("Cannot restart the selector without confirmation that its previous SAT binding closed");
+    if (!gate("satSocketIn")->isPathOK() || !gate("satSocketOut")->isPathOK())
+        throw cRuntimeError("Connect the selector's SAT socket to a dedicated local SAT service");
+    MarineMultiBearerGateway::handleStartOperation(operation);
+    satSocket = std::make_unique<VdeSocket>();
+    satBinding = SatBinding::BINDING;
+    satSocket->setServiceProtocol(vdes::sat::vdeSatProtocol);
+    satSocket->setOutputGate(gate("satSocketOut"));
+    satSocket->setCallback(&satCallbacks);
+    satSocket->bind();
+}
+
+void MarineSatMultiBearerGateway::closeSatWhenBound()
+{
+    if (satBinding == SatBinding::BOUND) {
+        satBinding = SatBinding::CLOSING;
+        satSocket->close();
+    }
+}
+
+void MarineSatMultiBearerGateway::handleStopOperation(LifecycleOperation *operation)
+{
+    MarineMultiBearerGateway::handleStopOperation(operation);
+    closeSatWhenBound();
+}
+
+void MarineSatMultiBearerGateway::handleCrashOperation(LifecycleOperation *operation)
+{
+    MarineMultiBearerGateway::handleCrashOperation(operation);
+    if (satOutstanding) {
+        satOutstanding.reset();
+        satAborted++;
+        recordEvent(DISCARDED_ON_STOP);
+    }
+    satRestartBlocked = satRestartBlocked || satBinding != SatBinding::CLOSED;
+    if (satSocket)
+        satSocket->destroy();
+    satBinding = SatBinding::CLOSED;
+}
+
+void MarineSatMultiBearerGateway::handleMessageWhenUp(cMessage *message)
+{
+    if (!message->arrivedOn("satSocketIn"))
+        MarineMultiBearerGateway::handleMessageWhenUp(message);
+    else if (satBinding == SatBinding::CLOSED || !satSocket->belongsToSocket(message)) {
+        satStaleIndication++;
+        delete message;
+    }
+    else {
+        const auto indication = dynamic_cast<const VdeServiceIndication *>(message);
+        if (satBinding == SatBinding::CLOSING && indication && indication->getOperation() == VDE_CLOSE &&
+            indication->getResult() != VDE_SUCCESS)
+            throw cRuntimeError("Selector SAT close was not confirmed");
+        satSocket->processMessage(message);
+    }
+}
+
+void MarineSatMultiBearerGateway::handleMessageWhenDown(cMessage *message)
+{
+    if (message->arrivedOn("satSocketIn")) {
+        satStaleIndication++;
+        delete message;
+    }
+    else
+        MarineMultiBearerGateway::handleMessageWhenDown(message);
+}
+
+void MarineSatMultiBearerGateway::satBound(VdeServiceResult result)
+{
+    if (result != VDE_SUCCESS)
+        throw cRuntimeError("Selector SAT bind failed with result %d", result);
+    satBinding = SatBinding::BOUND;
+    if (operationalState == State::STOPPING_OPERATION)
+        closeSatWhenBound();
+    else
+        rescheduleService();
+}
+
+void MarineSatMultiBearerGateway::satClosed()
+{
+    if (satOutstanding)
+        throw cRuntimeError("Selector SAT closed before completing its outstanding request");
+    satBinding = SatBinding::CLOSED;
+    if (operationalState == State::STOPPING_OPERATION && canFinishStop())
+        finishActiveOperation();
+}
+
+void MarineSatMultiBearerGateway::satCompleted(uint64_t request, VdeServiceResult result)
+{
+    if (satOutstanding != request) {
+        satStaleIndication++;
+        return;
+    }
+    satOutstanding.reset();
+    satResults[result]++;
+    if (result == VDE_SUCCESS)
+        satSuccess++;
+    else
+        satFailure++;
+    emit(satCompletionResultSignal, static_cast<intval_t>(result));
+    rescheduleService();
+}
+
+void MarineSatMultiBearerGateway::finish()
+{
+    MarineMultiBearerGateway::finish();
+    recordScalar("satSubmitted", satSubmitted);
+    recordScalar("satSuccess", satSuccess);
+    recordScalar("satFailure", satFailure);
+    recordScalar("satAborted", satAborted);
+    recordScalar("satDuplicate", satDuplicate);
+    recordScalar("satOutstanding", satOutstanding.has_value());
+    recordScalar("satStaleIndication", satStaleIndication);
+    for (const auto& [result, count] : satResults)
+        recordScalar(("satResult-" + std::to_string(result)).c_str(), count);
+    ASSERT(satSubmitted == satSuccess + satFailure + satAborted + satOutstanding.has_value());
+}
+
+} // namespace inet

@@ -261,11 +261,39 @@ needs a wire-size boundary, an explicit satellite-to-ground fixture, a
 contact-loss trace and a final shore accounting check before entering the
 selector.
 
+The new test-local endpoints exercise this route over the real allocated
+SAT service, a named 2 s ground path and the existing UDP egress and
+shore sink. Seven debug and release cases cover normal delivery, an
+expired uplink, expiry during ground transit, an unbound shore port,
+visibility loss and exact deadline admission. At the final shore tick
+the sink refuses the observation, and a deadline 1 ps later permits
+delivery even though the SAT sender reports expiry. This qualifies the
+composition for a separate adapter change.
+[SAT-to-shore fixture](../../../../../tests/protocol/maritime/sat-shore-observation.md).
+
+The separate adapter fixture now runs the same path with
+`MarineVdeSatSender`, `MarineVdeSatReceiver`, and
+`MarineDeadlineObservationSink`. It also checks refusal above the
+configured payload bound, a second offer while the first is outstanding,
+and replay after successful completion. The adapter exposes sender
+result, SAT receipt, ground handoff and shore receipt separately.
+It also verifies graceful restart of the sender application, whole
+vessel and satellite in three independent runs.
+[Production configuration and controls](../../../../../tests/protocol/maritime/sat-shore-observation.md#production-adapter).
+
+The opt-in selector retains the existing relative priority of UDP and
+TER. It uses the configured local contact windows to submit one SAT
+request at a time when neither terrestrial service can take the FIFO
+head. Native runs exercise both terrestrial priorities and SAT fallback
+with real services, including expiry in the ground path and a replay
+after a graceful selector restart.
+[Three-bearer fixture](../../../../../tests/protocol/maritime/sat-multi-bearer-gateway.md).
+
 The existing allocated-session visibility-loss fixture passed in debug
 as a lower-layer control. It returns `VDE_NO_ACK` for the first transfer
-and delivers only the second transfer after reacquisition. The planned
-adapter fixture still needs to connect that behavior to observation
-identity, expiry and shore delivery. [Visibility-loss fixture](../../../../../tests/protocol/vdes/M20922VdeSatVisibilityLoss.test).
+and delivers only the second transfer after reacquisition. The
+SAT-to-shore fixture also checks the no-receipt outcome when the first
+observation loses visibility. [Visibility-loss fixture](../../../../../tests/protocol/vdes/M20922VdeSatVisibilityLoss.test).
 
 ## U16-C3 optical and acoustic source selection
 
