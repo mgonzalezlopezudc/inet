@@ -17,10 +17,18 @@ separate from both.
 | [RFC 9758 §§5 and 6](https://www.rfc-editor.org/rfc/rfc9758.html) | Add current `ipn` syntax and wire forms with canonical endpoint identity, legacy-form equivalence and boundary vectors. |
 | [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html) and [RFC 9173](https://www.rfc-editor.org/rfc/rfc9173.html) | Treat security blocks, context processing and their interaction with bundle forwarding and CRC in a separate series. |
 
-[NASA HDTN](https://github.com/nasa/HDTN) is an Apache-2.0 candidate peer for
-BPv7 and TCPCLv4 checks. Pin a release and check its role and feature
-coverage before choosing interoperation cases. Use a second peer or an
-independently specified test fixture for clauses outside that release.
+[NASA HDTN v3.0.0](https://github.com/nasa/HDTN/tree/v3.0.0) is an Apache-2.0
+candidate peer for BPv7 and TCPCLv4 checks. The tag resolves to source
+commit `7fbe90cdbe3c8c737efaacb5985f881f95fc7d2a`. Its
+`bpsink_one_tcpclv4_port4557.json` provides a passive peer and
+`bpgen_one_tcpclv4_port4556.json` an active peer. Both configurations
+allow a cleartext session and advertise 200,000-byte receive segment
+limits. Start with one transfer in each role, compare peer receipt and
+terminal application delivery, then force segmentation with a receive
+limit below the encoded bundle size. Exercise TLS and reverse traffic
+in separate cases. This checkout lacks the peer's CMake and Boost
+development prerequisites. The configurations have been inspected and
+no session with HDTN has run.
 
 For an extension-free in-session framing control, split the existing
 59-byte BP golden vector after byte 20. Use transfer ID 7, START only on
@@ -34,3 +42,14 @@ and reassembled the frames at all 100 two-chunk splits, including a single
 coalesced callback, and for byte-at-a-time input. This is a byte-stream
 oracle for the fixed fixture. Native TCPCLv4 setup and reference-peer
 interoperation remain open.
+
+An independent message-body check passed with [NASA JPL Bespoke BPv7
+0.5.0](https://github.com/nasa-jpl/bespokebpv7/tree/361a9b17dfbc6f07304601346ff202071ec791af)
+at commit `361a9b17dfbc6f07304601346ff202071ec791af`. From an isolated
+Python environment with that checkout installed, run
+`python -B doc/project/evidence/model/dtn/verify_tcpcl_framing.py --bespoke`.
+Both segment bodies and both ACK bodies round-tripped exactly. Its
+stream parser expects a separate per-message magic, version and length
+wrapper, and returned no frames for the native concatenated RFC message
+stream. Use its body classes as an independent byte oracle and qualify an
+actual session peer separately.

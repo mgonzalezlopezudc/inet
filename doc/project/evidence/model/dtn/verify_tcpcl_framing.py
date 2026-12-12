@@ -2,6 +2,7 @@
 
 """Check two extension-free RFC 9174 segments against local BP fixture bytes."""
 
+import argparse
 import re
 import struct
 from pathlib import Path
@@ -35,13 +36,42 @@ def decode_fixture_segments(chunks):
     return frames
 
 
+def check_bespoke(messages, acknowledgments, bundle):
+    from bespokebpv7 import TCPCLStreamParser
+    from bespokebpv7.tcpcl_messages import TCPCLv4XferAck, TCPCLv4XferSegment
+
+    segments = []
+    for wire in messages:
+        message = TCPCLv4XferSegment()
+        message.unpack(wire[1:])
+        assert bytes(message) == wire[1:]
+        segments.append(message)
+    assert [(item.s_flag, item.e_flag, item.transfer_id) for item in segments] == [
+        (True, False, 7), (False, True, 7)
+    ]
+    assert b"".join(item.payload for item in segments) == bundle
+    for wire, length in zip(acknowledgments, (20, 59), strict=True):
+        message = TCPCLv4XferAck()
+        message.unpack(wire[1:])
+        assert message.transfer_id == 7 and message.acknowledged_length == length
+        assert bytes(message) == wire[1:]
+    # This version's outer wrapper expects its own per-message magic and size.
+    # The independent check is therefore limited to message bodies.
+    assert TCPCLStreamParser().feed(b"".join(messages)) == []
+    print("Bespoke BPv7 decoded and re-encoded both segment and ACK bodies")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bespoke", action="store_true", help="also check with pinned Bespoke BPv7")
+    args = parser.parse_args()
     test = (ROOT / "tests/unit/BundleEncoding_1.test").read_text(encoding="utf-8")
     bundle = bytes.fromhex(re.search(r'const auto golden = fromHex\("([0-9a-f]+)"', test)[1])
     assert len(bundle) == 59
     first = bytes.fromhex("01020000000000000007000000000000000000000014")
     last = bytes.fromhex("010100000000000000070000000000000027")
-    stream = first + bundle[:20] + last + bundle[20:]
+    messages = (first + bundle[:20], last + bundle[20:])
+    stream = b"".join(messages)
     expected = [(2, 7, bundle[:20]), (1, 7, bundle[20:])]
     for cut in range(len(stream) + 1):
         assert decode_fixture_segments((stream[:cut], stream[cut:])) == expected
@@ -50,9 +80,13 @@ def main():
     acks = []
     for flags, transfer, payload in expected:
         acknowledged += len(payload)
-        acks.append(struct.pack("!BBQQ", 2, flags, transfer, acknowledged).hex())
-    assert acks == ["020200000000000000070000000000000014", "02010000000000000007000000000000003b"]
+        acks.append(struct.pack("!BBQQ", 2, flags, transfer, acknowledged))
+    assert [ack.hex() for ack in acks] == [
+        "020200000000000000070000000000000014", "02010000000000000007000000000000003b"
+    ]
     print(f"{len(stream) + 1} two-chunk splits and the octet-at-a-time case passed")
+    if args.bespoke:
+        check_bespoke(messages, acks, bundle)
 
 
 if __name__ == "__main__":
