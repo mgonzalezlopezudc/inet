@@ -30,4 +30,45 @@ delivery after timeout. All 15 reachable states preserve the budget of
 four. A refund upon timeout gives six in the reachable case where the
 peer admitted the offer and its reply was lost.
 
-A separate service contract still needs a wire representation, peer admission and duplicate ledger, restart semantics and a loss/reorder test through the actual CLA. U9-C6 is independent. A TCP byte-stream adapter needs stream framing and session-level tests, including segmented acknowledgments, partial byte reads and writes, refusals and teardown. Track BP fragmentation, age and reporting separately from the CLA. The existing restricted BPA does not supply the current IPN forms or BPSec blocks. [RFC 9174](https://www.rfc-editor.org/rfc/rfc9174.html) · [RFC 9758](https://www.rfc-editor.org/rfc/rfc9758.html) · [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html)
+The contract needs fault injection through the actual CLA before a
+production change. U9-C6 is independent. Track BP fragmentation, age
+and reporting separately from either convergence-layer extension.
+[RFC 9174](https://www.rfc-editor.org/rfc/rfc9174.html) · [RFC 9758](https://www.rfc-editor.org/rfc/rfc9758.html) · [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html)
+
+## Peer admission and retained restart
+
+The candidate uses one configured peer binding per transport endpoint.
+An offer identifies the sender, recipient and monotonically allocated
+transfer sequence. Its immutable contents bind the BP identity, credit
+amount, bundle bytes and original expiry. The proposed receiver retains an
+admission record per accepted offer and an index by bundle identity.
+An exact replay gets the recorded acceptance even after its credits have
+been used. A changed offer under the same identity is a conflict. An
+independent offer for an already admitted bundle is refused, including
+after removal from the forwarding store. Capacity refusal leaves both
+stores unchanged. Admission, the duplicate record and the credit grant
+must commit atomically before an acceptance can be emitted.
+
+The reference restarts the receiver session while retaining those stores.
+It exercises admission at the configured peer, conflicts, capacity after
+onward transfer, replay one tick before expiry and rejection at expiry.
+A new identity fits after expiry reclaims the previous entry. The
+volatile-store control accepts the old offer again after onward transfer,
+which can mint the same credits a second time. A native design must also
+retain the sender's debit and monotonic identity across any supported
+restart. Without retained state, restart cannot reopen the credit service
+for old offers.
+
+The proposed private service uses a dedicated port and static peer
+bindings. Its 24-byte network-order header carries version (u8),
+operation (u8), credit count (u16), peer sequence (u64), exclusive
+expiry in a shared simulation time domain (u64), and bundle byte
+count (u32). Operation 1 carries one bundle and operation 2 echoes
+its sequence, credits, and expiry with zero bundle bytes. Compare the
+envelope expiry against the bundle's own authenticated or locally
+validated lifetime, using the earlier deadline. An ACK is usable only
+for a pending offer on the configured peer binding with all echoed
+fields matching. The 59-byte offer and empty ACK got independent
+header vectors in the reference probe. A separate native fault
+fixture must confirm encoding, size caps, expiry conversions, loss,
+reorder and retained-store behavior.
