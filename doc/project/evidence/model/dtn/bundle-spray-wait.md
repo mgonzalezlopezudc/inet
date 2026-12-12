@@ -72,3 +72,48 @@ fields matching. The 59-byte offer and empty ACK got independent
 header vectors in the reference probe. A separate native fault
 fixture must confirm encoding, size caps, expiry conversions, loss,
 reorder and retained-store behavior.
+
+## Native qualification contract
+
+Use an opt-in UDP convergence-layer profile on dedicated ports.
+Bind each peer tuple to a configured BP node. Use sorted per-peer
+contacts and the existing shared pacing order. Assign the initial
+credit budget only when a local producer creates a bundle. Wire
+admission in the credit profile grants only the credits in the
+accepted offer. Reject ordinary bare bundles on its ports.
+
+A non-destination peer can receive the floor half of a holder's
+credits when the holder has at least two. A destination can receive
+one credit even from a holder with only one. Choose a destination
+over an otherwise equally eligible transit peer. Before the first
+local submission debit the selected credits and reserve one bounded
+offer entry, keyed to the intended peer and bundle identity. Reuse
+the exact wire bytes and expiry for a retry. Completion or timeout
+ends that offer without restoring credits or allowing a second
+offer to the same peer for that bundle.
+
+At ingress, validate the address and port, record identity, lengths,
+expiry and credit count before reserving ledger space. The agent
+must commit the ordinary bundle admission and its credit grant
+before the CLA confirms the offer. An exact accepted replay can be
+acknowledged without new admission after the payload is released.
+Its ledger entry remains until the same expiry. Refusal, conflict
+and expiry grant zero credits and send no acceptance. In the first
+native fixture use one simulation clock and encode the absolute
+exclusive deadline as unsigned nanosecond ticks. Limit the first
+implementation to a single startup per instance. A retained-restart
+variant needs separate lifecycle tests for both endpoints.
+
+Use the existing wired UDP and PPP composition. Add a test-local
+drop-and-delay stage on the actual datagram path, with forward and
+reverse dispatch independently observable. With A holding four
+credits, compare a first-offer loss, an acceptance loss followed by
+an exact retry, a delayed first offer arriving after the retry, a
+conflicting replay with altered credits, receiver capacity refusal
+and a retry at the exclusive expiry tick. Before each terminal
+outcome reconcile A's spendable credits, B's grants, and already
+debited credits held in offers without admission. The receiver can
+use two granted credits after
+one admission, even if the successful ACK never reaches A. Neither
+peer can use the two credits in the never-admitted control. Keep the
+existing bare-bundle contacts and blind replication runs as controls.
