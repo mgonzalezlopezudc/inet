@@ -152,6 +152,13 @@ remains open until the model can install and expire RFC 3626 routes
 through this checkout's IPv4 routing table and replay the same acoustic
 geometry and workload.
 
+A second isolated syntax probe supplied the pinned fork's
+`ManetRoutingBase` and `compatibility.h` to this checkout's headers.
+The base reached four calls to `INetfilter::enqueueRoutingHook`,
+which this checkout does not provide. A compatible port must resolve
+packet ownership and queue reinjection against the current netfilter
+interface before the acoustic comparison can run.
+
 ## 5. Acceptance and closeout
 
 A shared-medium multihop sensor example works without static per-hop routes. Flooding terminates under a cyclic topology. DBR conforms to the documented selected algorithm, with independent holding-time and suppression oracles. Existing static routing and MAC baselines remain unchanged.
