@@ -52,6 +52,7 @@ class INET_API BundleStore
   public:
     explicit BundleStore(size_t maxRecords = 128, size_t maxTombstones = 128, size_t maxBytes = 1024 * 1024);
     bool hasCapacity(size_t wireBytes) const;
+    bool containsIdentity(const BundleIdentity& identity) const { return entries.count(identity) != 0; }
     bool containsRecord(const BundleIdentity& identity) const;
     const std::vector<uint8_t> *findWire(const BundleIdentity& identity) const;
     AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt);

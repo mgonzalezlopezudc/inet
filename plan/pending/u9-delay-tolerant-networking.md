@@ -158,9 +158,12 @@ both definite-length wire forms and normalized endpoint matching.
 Independent vectors and the real UDP relay fixture passed in debug
 and release. The CRC-32C Bundle Age profile accepts zero creation time,
 applies the lifetime boundary and updates local residence on actual UDP
-handoff. The native TCPCLv4 convergence layer, fragmentation, reports,
-and BPSec remain separate work.
+handoff. Local reassembly now supports a bounded CRC-32C profile with
+independently encoded out-of-order and overlapping fragments. The
+native TCPCLv4 convergence layer, source fragmentation and forwarding,
+reports, and BPSec remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
+[Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 

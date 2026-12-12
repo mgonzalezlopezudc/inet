@@ -32,9 +32,15 @@ void BundleProtocolAgent::initialize(int stage)
         const auto maxRecords = par("maxRecords").intValue();
         const auto maxTombstones = par("maxTombstones").intValue();
         const auto maxStoredBytes = par("maxStoredBytes").intValue();
+        const auto reassemblyBudget = par("maxReassemblyBytes").intValue();
+        const auto reassemblyLimit = par("maxReassemblies").intValue();
         if (!configuredSource || offset <= 0 ||
-            maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0)
+            maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0 || reassemblyBudget < 0 ||
+            (reassemblyBudget > 0 && reassemblyLimit <= 0))
             throw cRuntimeError("Invalid bundle agent configuration");
+        maxReassemblyBytes = reassemblyBudget;
+        if (maxReassemblyBytes)
+            maxReassemblies = reassemblyLimit;
         sourceEid = *configuredSource;
         if (SimTime::getScaleExp() > -3)
             throw cRuntimeError("Simulation resolution cannot represent one millisecond");
@@ -46,18 +52,18 @@ void BundleProtocolAgent::initialize(int stage)
         const char *claPath = par("udpClaModule").stringValue();
         if (*claPath != 0)
             udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
-        expiryTimer = new cMessage("bundle expiry");
-        expiryTimer->setSchedulingPriority(1);
-
-        producerIds = cStringTokenizer(par("producerIds").stringValue()).asVector();
-        const auto serviceEids = cStringTokenizer(par("localServiceEids").stringValue()).asVector();
-        if (gateSize("producerIn") != gateSize("producerOut") || gateSize("registrationIn") != gateSize("consumerOut") ||
         if (udpCla) {
             const auto copies = udpCla->par("sprayCopies").intValue();
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
                 throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
             initialCredits = copies;
         }
+        expiryTimer = new cMessage("bundle expiry");
+        expiryTimer->setSchedulingPriority(1);
+
+        producerIds = cStringTokenizer(par("producerIds").stringValue()).asVector();
+        const auto serviceEids = cStringTokenizer(par("localServiceEids").stringValue()).asVector();
+        if (gateSize("producerIn") != gateSize("producerOut") || gateSize("registrationIn") != gateSize("consumerOut") ||
             producerIds.size() != static_cast<size_t>(gateSize("producerIn")) ||
             serviceEids.size() != static_cast<size_t>(gateSize("registrationIn")))
             throw cRuntimeError("Bundle agent gate arrays do not match configured producers and services");
@@ -89,6 +95,14 @@ bool BundleProtocolAgent::isUnknownLocalService(const std::string& destination) 
 
 void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
 {
+    for (auto entry = reassemblies.begin(); entry != reassemblies.end();) {
+        if (entry->second.expiry <= nowMs) {
+            reassemblyBytes -= entry->second.adu.size();
+            entry = reassemblies.erase(entry);
+        }
+        else
+            ++entry;
+    }
     if (auto next = store->getNextExpiry(); next && *next <= nowMs) {
         const auto bytesBefore = store->getByteCount();
         expired += store->expire(nowMs);
@@ -111,6 +125,9 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
 void BundleProtocolAgent::scheduleExpiry()
 {
     auto next = store->getNextExpiry();
+    for (const auto& entry : reassemblies)
+        if (!next || entry.second.expiry < *next)
+            next = entry.second.expiry;
     if (!next) {
         cancelEvent(expiryTimer);
         return;
@@ -128,6 +145,8 @@ void BundleProtocolAgent::clearVolatileState()
     store->clear();
     pendingLocalDelivery.clear();
     forwardingRecords.clear();
+    reassemblies.clear();
+    reassemblyBytes = 0;
     for (auto& service : services)
         service.second.active = false;
     cancelEvent(expiryTimer);
@@ -263,6 +282,9 @@ void BundleProtocolAgent::handleRegistration(const BundleRegistration& registrat
             else
                 ++entry;
         }
+        for (auto& [identity, assembly] : reassemblies)
+            if (assembly.destination == service->first && !assembly.delivered && assembly.filled == assembly.totalLength)
+                deliverReassembly(identity, assembly, index);
     }
 }
 
@@ -281,10 +303,24 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
-    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs);
+    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs, BundleEncoding::MAX_BUNDLE_BYTES, maxReassemblyBytes != 0);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         isUnknownLocalService(decoded.primary.destination)) {
         ++refused;
+        return;
+    }
+    if (decoded.fragment) {
+        acceptFragment(bytes->getBytes(), decoded);
+        return;
+    }
+    const BundleIdentity identity{decoded.primary.source, decoded.primary.creationMs, decoded.primary.sequence};
+    const auto assembly = reassemblies.find(identity);
+    if (assembly != reassemblies.end()) {
+        if (assembly->second.destination == decoded.primary.destination && assembly->second.totalLength == decoded.payloadLength &&
+            assembly->second.expiry == decoded.expiryMs)
+            mergeMaterial(identity, assembly->second, 0, bytes->getBytes().data() + decoded.payloadOffset, decoded.payloadLength);
+        else
+            ++conflicts;
         return;
     }
     auto wire = bytes->getBytes();
@@ -299,42 +335,74 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
 }
 
-void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
-                                        std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry)
+void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
 {
-    ++accepted;
-    peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
-    const auto service = services.find(destination);
-    if (service == services.end()) {
-        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry});
+    const auto& primary = decoded.primary;
+    const auto [offset, total] = *decoded.fragment;
+    if (!services.count(primary.destination) || total > maxReassemblyBytes) {
+        ++refused;
         return;
     }
-    if (service->second.active)
-        deliver(identity, service->second.gateIndex, nowMs);
-    else
-        pendingLocalDelivery.emplace(identity, destination);
+    const BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
+    if (store->containsIdentity(identity)) {
+        ++duplicates;
+        return;
+    }
+    auto it = reassemblies.find(identity);
+    if (it == reassemblies.end()) {
+        if (reassemblies.size() >= maxReassemblies || total > maxReassemblyBytes - reassemblyBytes) {
+            ++refused;
+            return;
+        }
+        const auto length = static_cast<size_t>(total);
+        it = reassemblies.emplace(identity, Reassembly{primary.destination, decoded.expiryMs, length, 0, false,
+                                                      std::vector<uint8_t>(length), std::vector<bool>(length)}).first;
+        reassemblyBytes += length;
+    }
+    auto& assembly = it->second;
+    if (assembly.destination != primary.destination || assembly.expiry != decoded.expiryMs || assembly.totalLength != total) {
+        ++conflicts;
+        return;
+    }
+    mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength);
 }
 
-void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs)
+void BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
+                                       const uint8_t *payload, size_t length)
 {
-    const auto wire = store->release(identity, nowMs);
-    if (!wire)
-        throw cRuntimeError("Pending bundle is no longer in storage");
-    const auto decoded = BundleEncoding::decode(*wire, nowMs);
-    ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
-    auto delivery = new BundleDelivery("bundle delivery");
-    delivery->setSource(identity.source.c_str());
-    delivery->setDestination(decoded.primary.destination.c_str());
-    delivery->setCreationMs(identity.creationMs);
-    delivery->setSequence(identity.sequence);
-    delivery->setAduArraySize(decoded.payloadLength);
-    for (size_t i = 0; i < decoded.payloadLength; ++i)
-        delivery->setAdu(i, wire->at(decoded.payloadOffset + i));
-    ++delivered;
-    send(delivery, "consumerOut", gateIndex);
+    if (assembly.delivered) {
+        ++duplicates;
+        return;
+    }
+    const auto filledBefore = assembly.filled;
+    for (size_t i = 0; i < length; ++i) {
+        const size_t index = offset + i;
+        // RFC 9171 material extents retain the first bytes received for each range.
+        if (!assembly.present[index]) {
+            assembly.adu[index] = payload[i];
+            assembly.present[index] = true;
+            ++assembly.filled;
+        }
+    }
+    if (filledBefore == assembly.filled)
+        ++duplicates;
+    else if (assembly.filled == assembly.totalLength) {
+        const auto& service = services.at(assembly.destination);
+        if (service.active)
+            deliverReassembly(identity, assembly, service.gateIndex);
+    }
 }
 
-void BundleProtocolAgent::handleMessageWhenUp(cMessage *msg)
+void BundleProtocolAgent::deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex)
+{
+    sendDelivery(identity, assembly.destination, assembly.adu.data(), assembly.adu.size(), gateIndex);
+    ++reassembledDelivered;
+    reassemblyBytes -= assembly.adu.size();
+    assembly.delivered = true;
+    std::vector<uint8_t>().swap(assembly.adu);
+    std::vector<bool>().swap(assembly.present);
+}
+
 std::optional<simtime_t> BundleProtocolAgent::admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires)
 {
     Enter_Method_Silent();
@@ -370,6 +438,48 @@ void BundleProtocolAgent::debitCredits(const BundleIdentity& identity, uint16_t 
     record.credits -= credits;
 }
 
+void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
+                                        std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry)
+{
+    ++accepted;
+    peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
+    const auto service = services.find(destination);
+    if (service == services.end()) {
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry});
+        return;
+    }
+    if (service->second.active)
+        deliver(identity, service->second.gateIndex, nowMs);
+    else
+        pendingLocalDelivery.emplace(identity, destination);
+}
+
+void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs)
+{
+    const auto wire = store->release(identity, nowMs);
+    if (!wire)
+        throw cRuntimeError("Pending bundle is no longer in storage");
+    const auto decoded = BundleEncoding::decode(*wire, nowMs);
+    ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
+    sendDelivery(identity, decoded.primary.destination, wire->data() + decoded.payloadOffset, decoded.payloadLength, gateIndex);
+}
+
+void BundleProtocolAgent::sendDelivery(const BundleIdentity& identity, const std::string& destination,
+                                       const uint8_t *adu, size_t length, int gateIndex)
+{
+    auto delivery = new BundleDelivery("bundle delivery");
+    delivery->setSource(identity.source.c_str());
+    delivery->setDestination(destination.c_str());
+    delivery->setCreationMs(identity.creationMs);
+    delivery->setSequence(identity.sequence);
+    delivery->setAduArraySize(length);
+    for (size_t i = 0; i < length; ++i)
+        delivery->setAdu(i, adu[i]);
+    ++delivered;
+    send(delivery, "consumerOut", gateIndex);
+}
+
+void BundleProtocolAgent::handleMessageWhenUp(cMessage *msg)
 {
     const auto nowMs = getCurrentDtnTime();
     purgeExpired(nowMs);
@@ -404,6 +514,9 @@ void BundleProtocolAgent::handleMessageWhenDown(cMessage *msg)
 
 void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
 {
+    if (initialCredits && creditAgentStarted)
+        throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
+    creditAgentStarted = true;
 }
 
 void BundleProtocolAgent::handleStopOperation(LifecycleOperation *)
@@ -432,10 +545,9 @@ void BundleProtocolAgent::finish()
     recordScalar("tombstones", store->getTombstoneCount());
     recordScalar("udpSubmitted", udpSubmitted);
     recordScalar("udpRefused", udpRefused);
-    ASSERT(accepted == delivered + expired + stoppedDiscards + store->getRecordCount());
+    if (maxReassemblyBytes)
+        recordScalar("reassembledDelivered", reassembledDelivered);
+    ASSERT(accepted + reassembledDelivered == delivered + expired + stoppedDiscards + store->getRecordCount());
 }
 
 } // namespace inet::dtn
-    if (initialCredits && creditAgentStarted)
-        throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
-    creditAgentStarted = true;

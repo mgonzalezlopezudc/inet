@@ -36,6 +36,12 @@ enum class BundleDecodeStatus
 
 struct BundleDecodeResult
 {
+    struct Fragment
+    {
+        uint64_t offset;
+        uint64_t totalAduLength;
+    };
+
     struct AgeBlock
     {
         uint64_t valueMs;
@@ -48,6 +54,7 @@ struct BundleDecodeResult
     BundlePrimaryBlock primary;
     uint64_t expiryMs = 0;
     std::optional<AgeBlock> ageBlock;
+    std::optional<Fragment> fragment;
     uint64_t rawPrimaryFlags = 0;
     uint64_t rawPayloadFlags = 0;
     size_t payloadOffset = 0;
@@ -70,7 +77,7 @@ class INET_API BundleEncoding
                                                          const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
-                                     size_t maxBytes = MAX_BUNDLE_BYTES);
+                                     size_t maxBytes = MAX_BUNDLE_BYTES, bool supportFragments = false);
 };
 
 } // namespace inet::dtn

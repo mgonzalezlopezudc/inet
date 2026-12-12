@@ -18,6 +18,8 @@ simple BundleProtocolAgent extends SimpleModule
         int maxRecords = default(128);
         int maxTombstones = default(128);
         int maxStoredBytes @unit(B) = default(1MiB);
+        int maxReassemblyBytes @unit(B) = default(0B); // ADU-byte budget for CRC-32C fragments addressed to local services.
+        int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         @class(BundleProtocolAgent);
         @lifecycleSupport;
     gates:

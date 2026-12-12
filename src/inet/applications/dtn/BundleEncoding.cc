@@ -283,7 +283,7 @@ class BundleReader
   public:
     explicit BundleReader(const std::vector<uint8_t>& wire) : wire(wire) {}
 
-    BundleDecodeResult decode(uint64_t nowMs)
+    BundleDecodeResult decode(uint64_t nowMs, bool supportFragments)
     {
         BundleDecodeResult result;
         if (readByte() != INDEFINITE_ARRAY)
@@ -307,9 +307,8 @@ class BundleReader
         const bool administrative = flags & 2;
         const bool anonymous = primary.source == "dtn:none";
         if (fragment) {
-            readHead(0);
-            readHead(0);
-            unvalidated = true;
+            result.fragment = BundleDecodeResult::Fragment{readHead(0), readHead(0)};
+            unvalidated |= !supportFragments || primaryCrcType != 2;
         }
         finishBlock(primaryCount, fragment ? 10 : 8, primaryCrcType, primaryStart);
         if (((administrative || anonymous) && (flags & REPORT_REQUESTS)) ||
@@ -318,7 +317,8 @@ class BundleReader
         if (!BundleEncoding::isSupportedDestination(primary.destination) || !BundleEncoding::isSupportedSource(primary.source) ||
             reportTo != "dtn:none" || administrative)
             unvalidated = true;
-        if (flags & UNSUPPORTED_PRIMARY_FLAGS)
+        const auto unsupportedFlags = supportFragments ? UNSUPPORTED_PRIMARY_FLAGS & ~1ULL : UNSUPPORTED_PRIMARY_FLAGS;
+        if (flags & unsupportedFlags)
             unsupported = true;
         std::set<uint64_t> blockNumbers;
         bool seenPayload = false;
@@ -351,6 +351,7 @@ class BundleReader
                 result.payloadOffset = cursor - length;
                 result.payloadLength = length;
                 seenPayload = true;
+                unvalidated |= fragment && crcType != 2;
             }
             else if (type == 7) {
                 if (result.ageBlock)
@@ -374,6 +375,13 @@ class BundleReader
         if (readByte() != BREAK || cursor != wire.size() || !seenPayload ||
             (primaryCrcType == 0 && !seenBib) || (primary.creationMs == 0 && !result.ageBlock))
             throw BundleDecodeStatus::MALFORMED;
+        if (fragment && supportFragments) {
+            const auto [offset, total] = *result.fragment;
+            if ((flags & MUST_NOT_FRAGMENT) || offset > total || result.payloadLength > total - offset)
+                throw BundleDecodeStatus::MALFORMED;
+            unsupported |= result.payloadLength == 0;
+            unvalidated |= result.ageBlock.has_value();
+        }
         if (unvalidated)
             throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
         if (unsupported)
@@ -489,14 +497,14 @@ std::optional<std::vector<uint8_t>> BundleEncoding::advanceAge(const std::vector
     return updated;
 }
 
-BundleDecodeResult BundleEncoding::decode(const std::vector<uint8_t>& wire, uint64_t nowMs, size_t maxBytes)
+BundleDecodeResult BundleEncoding::decode(const std::vector<uint8_t>& wire, uint64_t nowMs, size_t maxBytes, bool supportFragments)
 {
     BundleDecodeResult result;
     if (wire.size() > std::min(maxBytes, MAX_BUNDLE_BYTES))
         result.status = BundleDecodeStatus::OVERSIZE;
     else {
         try {
-            return BundleReader(wire).decode(nowMs);
+            return BundleReader(wire).decode(nowMs, supportFragments);
         }
         catch (BundleDecodeStatus error) {
             result.status = error;

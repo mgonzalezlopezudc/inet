@@ -1,0 +1,3 @@
+Added opt-in local reassembly for CRC-32C BPv7 fragments in the
+research Bundle Protocol agent. The receiver bounds the total ADU
+memory and retains completed identities through expiry.

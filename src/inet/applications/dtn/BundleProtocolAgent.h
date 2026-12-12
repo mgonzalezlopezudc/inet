@@ -37,6 +37,17 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         bool active = false;
     };
 
+    struct Reassembly
+    {
+        std::string destination;
+        uint64_t expiry;
+        size_t totalLength;
+        size_t filled = 0;
+        bool delivered = false;
+        std::vector<uint8_t> adu;
+        std::vector<bool> present;
+    };
+
     std::string sourceEid;
     uint64_t epochOffsetMs = 0;
     uint64_t ticksPerMs = 0;
@@ -45,7 +56,14 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     std::optional<BundleStore> store;
     std::map<BundleIdentity, std::string> pendingLocalDelivery;
     std::map<BundleIdentity, ForwardingRecord> forwardingRecords;
+    std::map<BundleIdentity, Reassembly> reassemblies;
+    size_t maxReassemblyBytes = 0;
+    size_t maxReassemblies = 0;
+    size_t reassemblyBytes = 0;
+    size_t reassembledDelivered = 0;
     BundleUdpCla *udpCla = nullptr;
+    uint16_t initialCredits = 0;
+    bool creditAgentStarted = false;
     cMessage *expiryTimer = nullptr;
 
     std::optional<uint64_t> lastCreationMs;
@@ -62,8 +80,6 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t udpSubmitted = 0;
     size_t udpRefused = 0;
 
-    uint16_t initialCredits = 0;
-    bool creditAgentStarted = false;
     uint64_t getCurrentDtnTime() const;
     bool isRepresentableExpiry(uint64_t expiryMs) const;
     bool isUnknownLocalService(const std::string& destination) const;
@@ -75,10 +91,16 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void handleRequest(const BundleRequest& request, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
+    void acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);
+    void mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
+                       const uint8_t *payload, size_t length);
+    void deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex);
     void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
                         uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
+    void sendDelivery(const BundleIdentity& identity, const std::string& destination,
+                      const uint8_t *adu, size_t length, int gateIndex);
 
   protected:
     void initialize(int stage) override;
@@ -92,6 +114,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
   public:
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
+    std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
+    void debitCredits(const BundleIdentity& identity, uint16_t credits);
     void recordUdpDisposition(bool submitted);
     ~BundleProtocolAgent() override;
 };
@@ -99,5 +123,3 @@ class INET_API BundleProtocolAgent : public ApplicationBase
 } // namespace inet::dtn
 
 #endif
-    std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
-    void debitCredits(const BundleIdentity& identity, uint16_t credits);

@@ -1,0 +1,160 @@
+%description:
+Check bounded local BPv7 fragment reassembly with independently calculated
+CRC-32C vectors, in-ADU overlap, out-of-order delivery, registration and expiry.
+
+%file: probe.cc
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class BundleReassemblyProbe : public cSimpleModule
+{
+    int testCase = 0;
+    int deliveries = 0;
+
+    static inline constexpr std::string_view suffix =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d0020544355e219786010100024343444544d1439cffff";
+    static inline constexpr std::string_view prefix =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d0000544e558780786010100024341425a44109e2e7cff";
+    static inline constexpr std::string_view conflict =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d0000644d1e4b3dd860101000243414241448428cd87ff";
+    static inline constexpr std::string_view outside =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d004054440b8bdd6860101000242585844143db115ff";
+    static inline constexpr std::string_view forbidden =
+        "9f8b07050282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d00005445af49c3286010100024341425a44109e2e7cff";
+    static inline constexpr std::string_view competing =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8011907d000054472298fc686010100024341425a44109e2e7cff";
+    static inline constexpr std::string_view oversized =
+        "9f8b07010282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8021907d00009441ca4ce1c860101000243414243445fa46d44ff";
+
+    void submit(std::string_view hex, simtime_t delay, bool corrupt = false)
+    {
+        std::vector<uint8_t> bytes;
+        for (size_t i = 0; i < hex.size(); i += 2)
+            bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+        if (corrupt)
+            bytes[bytes.size() - 3] ^= 0x80;
+        sendDelayed(new Packet("fragment vector", makeShared<BytesChunk>(bytes)), delay, "bundleOut");
+    }
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            testCase = par("testCase");
+            scheduleAt(SimTime(1), new cMessage("inject vectors"));
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        const std::unique_ptr<cMessage> owner(message);
+        if (message->isSelfMessage()) {
+            auto registration = new BundleRegistration("enable delivery");
+            registration->setEndpoint("dtn://sink/app");
+            registration->setActive(true);
+            sendDelayed(registration, testCase == 1 ? SimTime(500, SIMTIME_MS) : SIMTIME_ZERO, "registrationOut");
+            submit(suffix, SimTime(10, SIMTIME_MS));
+            if (testCase == 0) {
+                submit(conflict, SimTime(20, SIMTIME_MS));
+                submit(competing, SimTime(30, SIMTIME_MS));
+                submit(outside, SimTime(40, SIMTIME_MS));
+                submit(forbidden, SimTime(50, SIMTIME_MS));
+                submit(oversized, SimTime(60, SIMTIME_MS));
+                submit(prefix, SimTime(70, SIMTIME_MS), true);
+                submit(suffix, SimTime(300, SIMTIME_MS));
+            }
+            if (testCase == 5)
+                submit(competing, SimTime(300, SIMTIME_MS));
+            if (testCase == 4) {
+                const auto whole = BundleEncoding::encode({"dtn://sink/app", "dtn://sensor/", 1000, 0, 2000},
+                                                          {'A', 'B', 'Z', 'D', 'E'});
+                sendDelayed(new Packet("complete bundle", makeShared<BytesChunk>(whole)), SimTime(100, SIMTIME_MS), "bundleOut");
+            }
+            else
+                submit(prefix, testCase == 2 ? SimTime(1001, SIMTIME_MS) : SimTime(100, SIMTIME_MS));
+        }
+        else if (auto delivery = dynamic_cast<BundleDelivery *>(message)) {
+            const auto time = testCase == 1 ? SimTime(1500, SIMTIME_MS) : SimTime(1100, SIMTIME_MS);
+            if (simTime() != time || delivery->getAduArraySize() != 5 || delivery->getCreationMs() != 1000 ||
+                std::string_view(delivery->getSource()) != "dtn://sensor/" ||
+                std::string_view(delivery->getDestination()) != "dtn://sink/app")
+                throw cRuntimeError("Wrong reassembly delivery metadata");
+            for (size_t i = 0; i < 5; ++i)
+                if (delivery->getAdu(i) != "ABCDE"[i])
+                    throw cRuntimeError("The first material extent must supply each overlapping byte");
+            ++deliveries;
+        }
+        else if (!check_and_cast<BundleRegistrationResult *>(message)->getAccepted())
+            throw cRuntimeError("Local service refused registration");
+    }
+
+    virtual void finish() override
+    {
+        if (deliveries != (testCase == 2 || testCase == 3 ? 0 : 1))
+            throw cRuntimeError("Wrong number of completed reassembly deliveries");
+    }
+};
+
+Define_Module(BundleReassemblyProbe);
+
+%file: fixture.ned
+import inet.applications.dtn.BundleProtocolAgent;
+
+simple BundleReassemblyProbe
+{
+    parameters:
+        int testCase;
+        @class(::BundleReassemblyProbe);
+    gates:
+        output bundleOut;
+        output registrationOut;
+        input consumerIn;
+}
+
+network BundleReassemblyFixture
+{
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "dtn://sink/";
+            epochOffsetMs = 1000;
+            localServiceEids = "dtn://sink/app";
+        }
+        probe: BundleReassemblyProbe;
+    connections:
+        probe.bundleOut --> agent.bundleIn;
+        probe.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> probe.consumerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleReassemblyFixture
+sim-time-limit = 3s
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+*.probe.testCase = ${case=0..5}
+*.agent.maxReassemblyBytes = ${case} == 3 ? 0B : 8B
+*.agent.maxReassemblies = ${case} == 5 ? 1 : 32
+
+%extraargs: -r 0..5
+%contains: stdout
+Run statistics: total 6, successful 6
+%contains: case-0.sca
+scalar BundleReassemblyFixture.agent conflicts 1
+%contains: case-0.sca
+scalar BundleReassemblyFixture.agent refused 5
+%contains: case-0.sca
+scalar BundleReassemblyFixture.agent duplicates 1
+%contains: case-1.sca
+scalar BundleReassemblyFixture.agent reassembledDelivered 1
+%contains: case-2.sca
+scalar BundleReassemblyFixture.agent reassembledDelivered 0
+%contains: case-3.sca
+scalar BundleReassemblyFixture.agent refused 2
+%contains: case-5.sca
+scalar BundleReassemblyFixture.agent refused 1
