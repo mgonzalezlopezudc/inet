@@ -236,7 +236,7 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
             return;
         }
         if (scenario >= 16) {
-            const bool negativeResponse = scenario != 17;
+            const bool negativeResponse = scenario != 17 && scenario != 21;
             const auto deadline = scenario == 16 ? SimTime(5450, SIMTIME_MS) : SimTime(6);
             if (successes || failures != 1 || deliveries || corruptIdentities != negativeResponse ||
                 departures.size() != (negativeResponse ? 4 : 3) || failureTime != deadline ||
@@ -348,8 +348,8 @@ sim-time-limit = 17s
 *.source.app[0].destAddresses = "sink"
 *.source.app[0].destPort = 5000
 *.source.app[0].dontFragment = true
-*.source.app[0].messageLength = ${size=192B,193B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B ! scenario}
-*.source.app[0].startTime = ${start=1s,1s,1s,1s,2s,1s,1s,2.3s,2.3s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s ! scenario}
+*.source.app[0].messageLength = ${size=192B,193B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B ! scenario}
+*.source.app[0].startTime = ${start=1s,1s,1s,1s,2s,1s,1s,2.3s,2.3s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s ! scenario}
 *.source.app[0].sendInterval = 20s
 *.sink.numApps = 1
 *.sink.app[0].typename = "UdpSink"
@@ -360,14 +360,15 @@ sim-time-limit = 17s
 **.updateFromDisplayString = false
 **.subjectModule = ""
 *.source.mobility.initialX = 0m
-*.sink.mobility.initialX = ${distance=300m,300m,300m,300m,300m,299.9999985m,300.0000015m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m ! scenario}
-*.interfererPosition.initialX = ${interfererX=315m,315m,315m,315m,315m,315m,315m,300m,300m,315m,315m,315m,315m,315m,315m,0m,0m,0m,0m,0m,0m ! scenario}
+*.sink.mobility.initialX = ${distance=300m,300m,300m,300m,300m,299.9999985m,300.0000015m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m ! scenario}
+*.interfererPosition.initialX = ${interfererX=315m,315m,315m,315m,315m,315m,315m,300m,300m,315m,315m,315m,315m,315m,315m,0m,0m,0m,0m,0m,0m,0m ! scenario}
 **.initialY = 0m
 **.initialZ = 0m
 **.wlan[0].typename = "AcousticFamaInterface"
 **.wlan[0].protectedIdentity = ${scenario} >= 14
 **.wlan[0].mac.negativeAcknowledgments = ${scenario} >= 16
 **.wlan[0].mac.maxRetries = ${scenario} == 19 ? 1 : 0
+*.sink.wlan[0].mac.mtu = ${scenario} == 21 ? 219B : 220B
 *.source.wlan[0].mac.address = "02:00:00:00:00:01"
 *.sink.wlan[0].mac.address = "02:00:00:00:00:02"
 **.wlan[0].radio.sendRawBytes = true
@@ -386,11 +387,11 @@ sim-time-limit = 17s
 *.radioMedium.macAddressFilter = false
 *.radioMedium.backgroundNoise.power = -120dBm
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
-*.probe.scenario = ${scenario=0..20}
+*.probe.scenario = ${scenario=0..21}
 seed-set = 0
 
-%extraargs: -r 0..20
+%extraargs: -r 0..21
 %contains: stdout
-Run statistics: total 21, successful 21
+Run statistics: total 22, successful 22
 %contains: stdout
 Slotted FAMA reservation case 13 verified

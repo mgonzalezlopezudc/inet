@@ -101,6 +101,7 @@ The private Slotted FAMA extension enables negative responses through
 protected identity profile. A bit-error DATA frame can close its grant
 and schedule one NACK only if the protected prefix matches the grant's
 addresses, sequence and DATA slot and completes by the response cutoff.
+The receive MTU also bounds the corrupt frame's eligible payload.
 The NACK occupies the next eligible ACK slot and uses the same airtime.
 The sender accepts it only inside the current addressed ACK window.
 It charges the failed attempt to the existing retry budget and anchors
@@ -110,7 +111,8 @@ normal timeout. Foreign responses leave existing deferrals in place.
 The debug and release fixtures check a NACK at 5 s after late DATA
 interference, exhaustion at 5.45 s when no retry is available, a lost NACK
 falling back to the 6 s timeout, no response after prefix interference,
-and one successful retry with a fresh RTS/CTS. A valid NACK with the
+no response for corrupt DATA above the receive MTU, and one successful
+retry with a fresh RTS/CTS. A valid NACK with the
 wrong exchange sequence leaves the subsequent ACK and delivery intact.
 
 ## Conservative synchronized round policy

@@ -448,6 +448,7 @@ void AcousticFamaMac::handleLowerPacket(Packet *incoming)
     const auto time = packet->findTag<SignalTimeInd>();
     if (protectedIdentity && packet->hasBitError() && time && time->getEndTime() == simTime() &&
         time->getStartTime() >= SIMTIME_ZERO && time->getStartTime() < time->getEndTime() &&
+        packet->getDataLength() <= B(mtu) + HEADER_LENGTH + TRAILER_LENGTH + TRAILER_LENGTH &&
         time->getEndTime() - time->getStartTime() <= maxDataDuration && grant && grant->dataOpen) {
         const auto identity = packet->findTag<AcousticFamaIdentityInd>();
         const auto slot = arrivalSlot(time->getStartTime());
