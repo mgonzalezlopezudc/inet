@@ -2,6 +2,7 @@
 Check private acoustic MAC frame airtime and arrival tags through GenericRadio.
 Equal-power overlaps separately corrupt an RTS and a DATA frame. The
 corrupted DATA outcome has arrival timing but no validated frame identity.
+Also compare clean and DATA-only overlap when separate PHY parts are enabled.
 
 %file: probe.cc
 #include "inet/common/Simsignals.h"
@@ -60,16 +61,22 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
                     transmit(false, "interfererOut");
                 scheduleAt(SimTime(3), stimulus);
             }
-            else {
+            else if (simTime() == SimTime(3)) {
                 transmit(true, "sourceOut");
                 if (par("overlapFrame").intValue() == 2)
                     transmit(true, "interfererOut");
+                else if (par("overlapFrame").intValue() == 3)
+                    scheduleAt(SimTime(3300, SIMTIME_MS), stimulus);
             }
+            else
+                transmit(false, "interfererOut");
         }
         else {
             std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
             const auto time = packet->getTag<SignalTimeInd>();
             const bool data = simTime() == SimTime(4);
+            if (par("overlapFrame").intValue() == 3 && data)
+                throw cRuntimeError("DATA reached the MAC in the late split-part interference case");
             ASSERT(time->getStartTime() == SimTime(data ? 3200 : 1200, SIMTIME_MS));
             ASSERT(time->getEndTime() == SimTime(data ? 4000 : 1450, SIMTIME_MS));
             ASSERT(time->getEndTime() == simTime());
@@ -105,9 +112,17 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
     void finish() override
     {
         ASSERT(transmissions == 2);
-        const bool overlap = par("overlapFrame").intValue() != 0;
-        ASSERT(goodFrames == (overlap ? 1 : 2));
-        ASSERT(badFrames == (overlap ? 1 : 0));
+        const auto mode = par("overlapFrame").intValue();
+        if (mode >= 3) {
+            if (goodFrames != (mode == 3 ? 1 : 2) || badFrames != 0)
+                throw cRuntimeError("Unexpected split-part frame delivery");
+            if (mode == 3)
+                EV << "Late interference suppresses split-part DATA delivery\n";
+        }
+        else {
+            ASSERT(goodFrames == (mode ? 1 : 2));
+            ASSERT(badFrames == (mode ? 1 : 0));
+        }
         EV << "Acoustic FAMA radio framing verified\n";
     }
 
@@ -193,13 +208,16 @@ sim-time-limit = 5s
 *.receiver.receiver.snirThreshold = 3dB
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
-*.probe.overlapFrame = ${overlap=0,1,2}
+*.probe.overlapFrame = ${overlap=0,1,2,3,4}
+*.receiver.separateReceptionParts = ${overlap} >= 3
 seed-set = 0
 
-%extraargs: -r 0..2
+%extraargs: -r 0..4
 %contains: stdout
-Run statistics: total 3, successful 3
+Run statistics: total 5, successful 5
 %contains-regex: stdout
 Acoustic FAMA radio framing (verified|feature disabled)
 %contains-regex: stdout
 (Corrupted acoustic FAMA DATA carries no validated identity|Acoustic FAMA radio framing feature disabled)
+%contains-regex: stdout
+(Late interference suppresses split-part DATA delivery|Acoustic FAMA radio framing feature disabled)
