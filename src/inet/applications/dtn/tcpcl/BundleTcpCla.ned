@@ -5,7 +5,7 @@ package inet.applications.dtn.tcpcl;
 import inet.applications.contract.IApp;
 import inet.common.SimpleModule;
 
-// Configured cleartext TCPCLv4 peer. An active session sends retained whole bundles in sequence.
+// Configured TCPCLv4 peer. An active session sends retained whole bundles in sequence.
 simple BundleTcpCla extends SimpleModule like IApp
 {
     parameters:
@@ -14,6 +14,10 @@ simple BundleTcpCla extends SimpleModule like IApp
         bool active = default(false);
         string peerAddress = default(""); // Required in the active role.
         int port = default(4556);
+        bool requireTls = default(false); // Both peers must negotiate TLS when enabled.
+        string tlsCaFile = default("");
+        string tlsCertificateFile = default("");
+        string tlsKeyFile = default("");
         double connectDelay @unit(s) = default(1s); // Relative to application startup.
         double sessionTimeout @unit(s) = default(10s); // Bounds negotiation and transfer.
         int keepaliveInterval = default(0); // Preferred TCPCL keepalive in whole seconds. Zero disables it.

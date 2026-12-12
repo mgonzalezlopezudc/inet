@@ -8,6 +8,7 @@
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/applications/dtn/tcpcl/BundleTcpTls.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/contract/tcp/TcpSocket.h"
@@ -21,6 +22,7 @@ constexpr uint8_t END = 1, START = 2, REPLY = 1;
 constexpr uint8_t COMPLETED = 1, NO_RESOURCES = 2, NOT_ACCEPTABLE = 4, EXTENSION_FAILURE = 5;
 constexpr uint8_t CONTACT_FAILURE = 4;
 constexpr uint8_t IDLE_TIMEOUT = 1;
+constexpr uint8_t CAN_TLS = 1;
 constexpr size_t EXTENSION_LIMIT = 1024;
 constexpr uint16_t TRANSFER_LENGTH = 1;
 constexpr size_t MAX_SESSION_TRANSFERS = 64;
@@ -45,11 +47,12 @@ void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length)
 class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
 {
   private:
-    enum class Phase { CLOSED, CONTACT, SESSION, ESTABLISHED, ENDING, CLOSING };
+    enum class Phase { CLOSED, CONTACT, TLS, SESSION, ESTABLISHED, ENDING, CLOSING };
     Phase phase = Phase::CLOSED;
     BundleProtocolAgent *agent = nullptr;
     std::unique_ptr<TcpSocket> socket;
     std::optional<Tcpclv4StreamFramer> framer;
+    std::unique_ptr<BundleTcpTls> tls;
     cMessage *openTimer = nullptr;
     cMessage *timeoutTimer = nullptr;
     cMessage *keepaliveTimer = nullptr;
@@ -74,6 +77,7 @@ class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
     size_t started = 0, terminated = 0, received = 0, acknowledged = 0, rejected = 0, failed = 0;
     size_t sentSegments = 0, receivedSegments = 0;
     size_t sentKeepalives = 0, receivedKeepalives = 0, idleTimeouts = 0;
+    size_t tlsHandshakes = 0;
 
     void initialize(int stage) override;
     void handleMessageWhenUp(cMessage *msg) override;
@@ -83,6 +87,9 @@ class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
     void finish() override;
 
     void sendBytes(const std::vector<uint8_t>& bytes);
+    void sendTransport(const std::vector<uint8_t>& bytes);
+    void sendContact();
+    void receiveTls(std::vector<uint8_t> ciphertext);
     void sendSessionInit();
     void receiveContact(const std::vector<uint8_t>& bytes);
     void receiveSessionInit(const std::vector<uint8_t>& bytes);
@@ -168,6 +175,14 @@ void BundleTcpCla::handleStartOperation(LifecycleOperation *)
 {
     if (agent->usesCreditTransfers())
         throw cRuntimeError("A TCPCL session cannot bypass the agent's copy-credit ledger");
+    if (par("requireTls").boolValue()) {
+#ifdef INET_WITH_BUNDLETCPCLTLS
+        tls = createBundleTcpTls(active, peerNodeId, par("tlsCaFile").stringValue(),
+                                 par("tlsCertificateFile").stringValue(), par("tlsKeyFile").stringValue());
+#else
+        throw cRuntimeError("TCPCL TLS requires the BundleTcpclTls feature");
+#endif
+    }
     socket = std::make_unique<TcpSocket>();
     socket->setOutputGate(gate("socketOut"));
     socket->setCallback(this);
@@ -207,7 +222,7 @@ void BundleTcpCla::socketEstablished(TcpSocket *connected)
 {
     phase = Phase::CONTACT;
     if (active)
-        sendBytes(CONTACT);
+        sendContact();
     else
         scheduleAfter(sessionTimeout, timeoutTimer);
     connected->read(readSize);
@@ -215,9 +230,31 @@ void BundleTcpCla::socketEstablished(TcpSocket *connected)
 
 void BundleTcpCla::sendBytes(const std::vector<uint8_t>& bytes)
 {
-    socket->send(new Packet("TCPCLv4", makeShared<BytesChunk>(bytes)));
+    if (tls && tls->isEstablished()) {
+        if (!tls->write(bytes)) {
+            fail();
+            return;
+        }
+        sendTransport(tls->takeOutput());
+    }
+    else
+        sendTransport(bytes);
     if (phase == Phase::ESTABLISHED && negotiatedKeepalive)
         rescheduleAfter(SimTime(negotiatedKeepalive, SIMTIME_S), keepaliveTimer);
+}
+
+void BundleTcpCla::sendTransport(const std::vector<uint8_t>& bytes)
+{
+    if (!bytes.empty())
+        socket->send(new Packet("TCPCLv4", makeShared<BytesChunk>(bytes)));
+}
+
+void BundleTcpCla::sendContact()
+{
+    auto contact = CONTACT;
+    if (tls)
+        contact[5] |= CAN_TLS;
+    sendTransport(contact);
 }
 
 void BundleTcpCla::sendSessionInit()
@@ -235,7 +272,7 @@ void BundleTcpCla::sendSessionInit()
 void BundleTcpCla::receiveContact(const std::vector<uint8_t>& bytes)
 {
     if (!active)
-        sendBytes(CONTACT);
+        sendContact();
     if (bytes[4] != CONTACT[4]) {
         if (active)
             fail();
@@ -243,9 +280,36 @@ void BundleTcpCla::receiveContact(const std::vector<uint8_t>& bytes)
             terminate(2); // Version mismatch.
         return;
     }
+    if (tls) {
+        if (!(bytes[5] & CAN_TLS)) {
+            terminate(CONTACT_FAILURE);
+            return;
+        }
+        phase = Phase::TLS;
+        std::vector<uint8_t> ciphertext;
+        ciphertext.swap(pending);
+        receiveTls(std::move(ciphertext));
+        return;
+    }
     phase = Phase::SESSION;
     if (active)
         sendSessionInit();
+}
+
+void BundleTcpCla::receiveTls(std::vector<uint8_t> ciphertext)
+{
+    if (!tls->receive(ciphertext, pending)) {
+        sendTransport(tls->takeOutput());
+        closeSession(false);
+        return;
+    }
+    sendTransport(tls->takeOutput());
+    if (phase == Phase::TLS && tls->isEstablished()) {
+        ++tlsHandshakes;
+        phase = Phase::SESSION;
+        if (active)
+            sendSessionInit();
+    }
 }
 
 uint8_t BundleTcpCla::parseExtensions(const std::vector<uint8_t>& bytes, size_t begin, size_t end, bool transfer)
@@ -478,9 +542,12 @@ void BundleTcpCla::socketDataArrived(TcpSocket *connected, Packet *packet, bool 
     }
     const auto bytes = packet->peekDataAsBytes();
     const auto& data = bytes->getBytes();
-    pending.insert(pending.end(), data.begin(), data.end());
     try {
-        while (!pending.empty() && phase != Phase::CLOSING && phase != Phase::CLOSED) {
+        if (tls && (phase == Phase::TLS || tls->isEstablished()))
+            receiveTls(data);
+        else
+            pending.insert(pending.end(), data.begin(), data.end());
+        while (!pending.empty() && phase != Phase::TLS && phase != Phase::CLOSING && phase != Phase::CLOSED) {
             const bool contact = phase == Phase::CONTACT;
             const auto length = contact ? framer->contactLength(pending) : framer->messageLength(pending);
             if (!length)
@@ -521,6 +588,10 @@ void BundleTcpCla::closeSession(bool success)
         ++failed;
     phase = Phase::CLOSING;
     cancelEvent(timeoutTimer);
+    if (tls && tls->isEstablished()) {
+        tls->shutdown();
+        sendTransport(tls->takeOutput());
+    }
     socket->close();
     clearTransfer();
 }
@@ -539,6 +610,7 @@ void BundleTcpCla::clearTransfer()
     cancelEvent(keepaliveTimer);
     cancelEvent(idleTimer);
     negotiatedKeepalive = 0;
+    tls.reset();
     pending.clear();
     incoming.clear();
     incomingId.reset();
@@ -575,6 +647,7 @@ void BundleTcpCla::finish()
     recordScalar("sentKeepalives", sentKeepalives);
     recordScalar("receivedKeepalives", receivedKeepalives);
     recordScalar("idleTimeouts", idleTimeouts);
+    recordScalar("tlsHandshakes", tlsHandshakes);
 }
 
 } // namespace inet::dtn

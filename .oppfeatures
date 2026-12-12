@@ -286,6 +286,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "BundleTcpclTls"
+        name = "TCP convergence-layer TLS"
+        description = "Mutually authenticated TLS 1.3 for configured TCPCLv4 bundle peers."
+        initiallyEnabled = "false"
+        requires = "BundleTcpcl"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.dtn.tcpcl.tls"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_BUNDLETCPCLTLS"
+        linkerFlags = "-lssl -lcrypto"
+        />
+    <feature
         id = "MaritimeDtnSink"
         name = "Delay-tolerant observation sink"
         description = "Application-age validation and observation delivery from the research bundle agent."

@@ -48,7 +48,7 @@ module BundleTcpTestApp like IApp
             peerNodeId = parent.peerNode;
         }
         endpoint: BundleExampleEndpoint {
-            role = parent.active ? "produce" : "consume";
+            role = default(parent.active ? "produce" : "consume");
         }
         secondEndpoint: SecondBundleProducer if secondProducer;
         secondSink: SecondBundleConsumer if secondConsumer;

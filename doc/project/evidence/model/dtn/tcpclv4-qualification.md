@@ -154,10 +154,36 @@ A refused bundle uses one attempt and is skipped for the rest of the
 session. The native fixture checks two acknowledgments in one
 session and the case where the receiver's full tombstone store
 refuses one of the two bundles.
-Native TLS, automatic reconnection,
-general contact routing, fragments in this convergence layer, and
+Automatic reconnection, general contact routing, fragments in this convergence layer, and
 bidirectional transfer scheduling remain outside the verified profile.
 [RFC 9174 §§4.7, 5.1.1 and 5.2.1](https://www.rfc-editor.org/rfc/rfc9174.html#section-5).
+
+## Native mutually authenticated TLS
+
+Enable the optional feature with `opp_featuretool enable BundleTcpclTls`
+and rebuild INET before running the native TLS driver. The feature lets
+both configured peers require
+TLS 1.3. The contact header advertises TLS before the upgrade. A peer
+that declines TLS cannot reach SESS_INIT or transfer a bundle.
+Apply `requireTls = true` together with the CA, certificate chain and
+private key paths on each convergence layer. The passive role requests a
+certificate and verifies it just as the active role verifies the passive
+certificate. The PKIX chain and role are checked by OpenSSL. The
+`id-on-bundleEID` subject alternative name must match the configured peer
+node and the ensuing SESS_INIT must advertise that same node.
+If EKU is present, this policy also requires `id-kp-bundleSecurity`.
+The session uses INET TCP for encrypted records and leaves certificate
+time validation and random generation to OpenSSL on the host. This
+profile does not perform OCSP or DNS/IP certificate authentication.
+[RFC 9174 §§4.3–4.4](https://www.rfc-editor.org/rfc/rfc9174.html#section-4.3).
+
+The [verification driver](verify_tcpcl_tls.py) creates temporary credentials
+and exercises the production native modules in both roles. Debug and
+release each passed eight cases. The successful four-segment transfer
+delivered one bundle under mutual TLS and completed SESS_TERM. The
+other cases rejected a wrong server NODE-ID, wrong client NODE-ID,
+untrusted issuer, unsuitable EKU, either direction of TLS downgrade,
+and a SESS_INIT node that differed from the authenticated peer.
 
 The production module also exchanged bundles with the pinned HDTN
 build in both roles. A byte relay connected a native INET TCP socket
