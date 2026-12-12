@@ -4,6 +4,7 @@
 
 import argparse
 import re
+import socket
 import struct
 from pathlib import Path
 
@@ -61,9 +62,67 @@ def check_bespoke(messages, acknowledgments, bundle):
     print("Bespoke BPv7 decoded and re-encoded both segment and ACK bodies")
 
 
+def receive_exact(stream, expected_bytes, chunk_size):
+    remaining = expected_bytes
+    while remaining:
+        chunk = stream.recv(min(remaining, chunk_size))
+        if not chunk:
+            raise EOFError(f"TCP closed with {remaining} bytes outstanding")
+        remaining -= len(chunk)
+        yield chunk
+
+
+def check_loopback(messages, acknowledgments, expected):
+    """Exercise the fixture bytes over a real local TCP stream."""
+    contact = b"dtn!\x04\x00"
+
+    def session_init(keepalive, segment_mru, transfer_mru, node):
+        return struct.pack("!BHQQH", 7, keepalive, segment_mru, transfer_mru, len(node)) + node + bytes(4)
+
+    active_init = session_init(0, 100, 1000, b"ipn:10.0")
+    passive_init = session_init(15, 39, 59, b"ipn:11.0")
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        with socket.create_connection(listener.getsockname(), timeout=2) as active:
+            passive, _ = listener.accept()
+            with passive:
+                passive.settimeout(2)
+                for sender, receiver in ((active, passive), (passive, active)):
+                    sender.sendall(contact)
+                    assert b"".join(receive_exact(receiver, 6, 1)) == contact
+                active.sendall(active_init)
+                passive.sendall(passive_init)
+                received_active = b"".join(receive_exact(passive, len(active_init), 2))
+                assert received_active == active_init
+                received_init = b"".join(receive_exact(active, len(passive_init), 3))
+                assert received_init == passive_init
+                # The destination's advertised limits govern this direction.
+                kind, idle, segment_mru, transfer_mru, node_size = struct.unpack_from("!BHQQH", received_init)
+                assert (kind, idle, node_size) == (7, 15, 8)
+                assert min(idle, struct.unpack_from("!H", received_active, 1)[0]) == 0
+                assert max(len(data) for _, _, data in expected) == segment_mru
+                assert sum(len(data) for _, _, data in expected) == transfer_mru
+                active.sendall(b"".join(messages))
+                actual = receive_exact(passive, sum(map(len, messages)), 7)
+                assert decode_fixture_segments(actual) == expected
+                passive.sendall(b"".join(acknowledgments))
+                assert b"".join(receive_exact(active, 36, 1)) == b"".join(acknowledgments)
+                active.sendall(b"\x05\x00\x00")
+                assert b"".join(receive_exact(passive, 3, 1)) == b"\x05\x00\x00"
+                passive.sendall(b"\x05\x01\x00")
+                assert b"".join(receive_exact(active, 3, 1)) == b"\x05\x01\x00"
+                active.shutdown(socket.SHUT_WR)
+                assert passive.recv(1) == b""
+                passive.shutdown(socket.SHUT_WR)
+                assert active.recv(1) == b""
+    print("TCP loopback contact, session limits, coalesced transfers, ACKs and termination passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bespoke", action="store_true", help="also check with pinned Bespoke BPv7")
+    parser.add_argument("--loopback", action="store_true", help="also exercise the fixture over local TCP")
     args = parser.parse_args()
     test = (ROOT / "tests/unit/BundleEncoding_1.test").read_text(encoding="utf-8")
     bundle = bytes.fromhex(re.search(r'const auto golden = fromHex\("([0-9a-f]+)"', test)[1])
@@ -87,6 +146,8 @@ def main():
     print(f"{len(stream) + 1} two-chunk splits and the octet-at-a-time case passed")
     if args.bespoke:
         check_bespoke(messages, acks, bundle)
+    if args.loopback:
+        check_loopback(messages, acks, expected)
 
 
 if __name__ == "__main__":

@@ -53,3 +53,16 @@ stream parser expects a separate per-message magic, version and length
 wrapper, and returned no frames for the native concatenated RFC message
 stream. Use its body classes as an independent byte oracle and qualify an
 actual session peer separately.
+
+The optional `--loopback` control carries the fixture over a real local
+TCP connection. It exchanges version-4 contact headers, then two
+SESS_INIT messages with asymmetric receive limits. A peer segment
+limit of 39 B and transfer limit of 59 B admit the 20 B and 39 B
+segments. A zero keepalive preference makes the negotiated interval
+zero. The receiver decodes the coalesced transfer write using reads of
+at most seven bytes. The reverse side checks cumulative ACKs from
+single-byte reads. Termination exchanges SESS_TERM and its reply,
+followed by EOF in each TCP direction. This qualifies the byte vectors
+and stream assumptions using local test endpoints. An INET TCPCL
+session owner and the pinned external peer remain open.
+[RFC 9174 §§4.2, 4.6–4.7, 5.2 and 6.1](https://www.rfc-editor.org/rfc/rfc9174.html).
