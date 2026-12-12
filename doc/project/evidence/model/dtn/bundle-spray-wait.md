@@ -24,4 +24,10 @@ admissions and debits or an explicit rule excluding their old offers.
 | Same transfer arrives again | 2 | 2 | Duplicate gives zero credit |
 | No attempt ever reaches B | 2 | 0 | Stop retrying with two stranded credits |
 
-These are analytical controls. A separate service contract still needs a wire representation, peer admission and duplicate ledger, restart semantics and a loss/reorder test through the actual CLA. U9-C6 is independent. A TCP byte-stream adapter needs stream framing and session-level tests, including segmented acknowledgments, partial byte reads and writes, refusals and teardown. Track BP fragmentation, age and reporting separately from the CLA. The existing restricted BPA does not supply the current IPN forms or BPSec blocks. [RFC 9174](https://www.rfc-editor.org/rfc/rfc9174.html) · [RFC 9758](https://www.rfc-editor.org/rfc/rfc9758.html) · [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html)
+The [bounded state probe](verify_spray_wait_credit.py) checks one two-credit
+offer with at most two copies in flight, store refusal, loss, replays and
+delivery after timeout. All 15 reachable states preserve the budget of
+four. A refund upon timeout gives six in the reachable case where the
+peer admitted the offer and its reply was lost.
+
+A separate service contract still needs a wire representation, peer admission and duplicate ledger, restart semantics and a loss/reorder test through the actual CLA. U9-C6 is independent. A TCP byte-stream adapter needs stream framing and session-level tests, including segmented acknowledgments, partial byte reads and writes, refusals and teardown. Track BP fragmentation, age and reporting separately from the CLA. The existing restricted BPA does not supply the current IPN forms or BPSec blocks. [RFC 9174](https://www.rfc-editor.org/rfc/rfc9174.html) · [RFC 9758](https://www.rfc-editor.org/rfc/rfc9758.html) · [RFC 9172](https://www.rfc-editor.org/rfc/rfc9172.html)
