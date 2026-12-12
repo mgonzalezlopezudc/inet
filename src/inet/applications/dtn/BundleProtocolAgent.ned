@@ -24,6 +24,9 @@ simple BundleProtocolAgent extends SimpleModule
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
         int refragmentPayloadBytes @unit(B) = default(0B); // Refragment larger nonlocal fragment payloads on admission.
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
+        bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.
+        bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
+        bool enableDeletionReports = default(false); // Report expiry of a retained whole bundle.
         int deliveryReportLifetimeMs = default(60000);
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         @class(BundleProtocolAgent);
@@ -35,4 +38,6 @@ simple BundleProtocolAgent extends SimpleModule
         output consumerOut[];
         input bundleIn @loose; // Complete serialized bundle, after convergence layer validation.
         output deliveryReportOut @loose; // Validated administrative reports for the local node.
+        output receptionReportOut @loose;
+        output dispositionReportOut @loose; // Forwarding and lifetime-expiry reports.
 }

@@ -66,6 +66,7 @@ class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
     uint16_t keepaliveInterval = 0, negotiatedKeepalive = 0;
     std::vector<uint8_t> pending;
     Ptr<const BytesChunk> outgoing;
+    std::optional<BundleIdentity> outgoingIdentity;
     std::set<BundleIdentity> attempted;
     uint64_t outboundId = 0;
     size_t written = 0;
@@ -377,6 +378,7 @@ void BundleTcpCla::startSend()
         if (data && data->getByteArraySize() <= peerTransferMru) {
             attempted.insert(identity);
             outgoing = data;
+            outgoingIdentity = identity;
             sendSegment();
             return;
         }
@@ -387,6 +389,7 @@ void BundleTcpCla::startSend()
 void BundleTcpCla::completeSend()
 {
     outgoing.reset();
+    outgoingIdentity.reset();
     written = 0;
     ++outboundId;
     startSend();
@@ -507,6 +510,7 @@ void BundleTcpCla::receiveMessage(const std::vector<uint8_t>& bytes)
              getUnsigned(bytes, 10, 8) == written) {
         if (lastFlags & END) {
             ++acknowledged;
+            agent->recordTcpForwarding(*outgoingIdentity);
             completeSend();
         }
         else
@@ -618,6 +622,7 @@ void BundleTcpCla::clearTransfer()
     declaredLength.reset();
     discardTransfer = false;
     outgoing.reset();
+    outgoingIdentity.reset();
     attempted.clear();
     outboundId = 0;
     written = 0;

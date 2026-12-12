@@ -145,7 +145,7 @@ std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& i
     return result;
 }
 
-size_t BundleStore::expire(uint64_t nowMs)
+size_t BundleStore::expire(uint64_t nowMs, std::vector<BundlePrimaryBlock> *reportSubjects)
 {
     size_t expiredRecords = 0;
     for (auto it = entries.begin(); it != entries.end();) {
@@ -154,6 +154,12 @@ size_t BundleStore::expire(uint64_t nowMs)
             continue;
         }
         if (it->second.wire) {
+            if (reportSubjects && !it->first.fragmentExtent) {
+                // This copy passed admission and remained valid through the preceding millisecond.
+                auto decoded = BundleEncoding::decode(*it->second.wire, it->second.expiryMs - 1);
+                if (decoded.primary.requestDeletionReport)
+                    reportSubjects->push_back(std::move(decoded.primary));
+            }
             byteCount -= it->second.wire->size();
             recordCount--;
             expiredRecords++;

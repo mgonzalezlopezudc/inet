@@ -16,6 +16,8 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
     int testCase = 0;
     bool producer = false;
     int reports = 0;
+    int localExpiryReports = 0;
+    int remoteExpiryReports = 0;
     int deliveries = 0;
     int reportSubmissions = 0;
 
@@ -24,7 +26,7 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
         testCase = par("testCase");
         producer = par("producer");
         action = new cMessage("activate endpoint");
-        scheduleAt(producer ? SimTime(1) : SimTime(testCase == 3 ? 6000 : 3250, SIMTIME_MS), action);
+        scheduleAt(producer ? SimTime(1) : SimTime(testCase == 3 || testCase == 12 ? 6000 : 3250, SIMTIME_MS), action);
         if (!producer)
             getParentModule()->getSubmodule("cla")->subscribe("bundleSubmitted", this);
     }
@@ -36,9 +38,11 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
                 auto request = new BundleRequest("sample");
                 request->setProducerId("sample");
                 request->setDestination(testCase == 7 ? "ipn:11.1" : "dtn://sink/app");
-                request->setLifetimeMs(testCase == 3 ? 2100 : 30000);
-                request->setRequestDeliveryReport(testCase != 6);
-                request->setReportStatusTime(testCase != 2 && testCase != 6);
+                request->setLifetimeMs(testCase == 3 || testCase == 12 ? 2100 : 30000);
+                request->setRequestDeliveryReport(testCase < 8 && testCase != 6);
+                request->setRequestReceptionReport(testCase >= 8 && testCase <= 11);
+                request->setRequestDeletionReport(testCase == 12);
+                request->setReportStatusTime(testCase != 2 && testCase != 6 && testCase != 9);
                 request->setAduArraySize(1);
                 request->setAdu(0, 0xbc);
                 send(request, "requestOut");
@@ -52,7 +56,32 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
             return;
         }
         std::unique_ptr<cMessage> owner(msg);
-        if (auto indication = dynamic_cast<BundleDeliveryReportIndication *>(msg)) {
+        if (auto indication = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
+            if (!producer || testCase != 12 || !indication->getLifetimeExpired() ||
+                std::string(indication->getSubjectSource()) != "dtn://sensor/" ||
+                indication->getSubjectCreationMs() != 2000 || indication->getSubjectSequence() != 0 ||
+                !indication->getHasStatusTime() || indication->getStatusTimeMs() != 4101)
+                throw cRuntimeError("Unexpected expiry report indication");
+            const std::string reporter = indication->getReporter();
+            if (reporter == "dtn://sensor/" && simTime() == SimTime(3101, SIMTIME_MS))
+                ++localExpiryReports;
+            else if (reporter == "dtn://sink/" && simTime() > SimTime(5) && simTime() < SimTime(6))
+                ++remoteExpiryReports;
+            else
+                throw cRuntimeError("Expiry report arrived from the wrong node or at the wrong time");
+        }
+        else if (auto indication = dynamic_cast<BundleReceptionReportIndication *>(msg)) {
+            if (!producer || (testCase != 8 && testCase != 9) ||
+                std::string(indication->getReporter()) != "dtn://sink/" ||
+                std::string(indication->getSubjectSource()) != "dtn://sensor/" ||
+                indication->getSubjectCreationMs() != 2000 || indication->getSubjectSequence() != 0 ||
+                indication->getHasReceptionTime() != (testCase == 8) ||
+                indication->getReceptionTimeMs() != (testCase == 8 ? 3001 : 0) ||
+                simTime() <= SimTime(5) || simTime() >= SimTime(6))
+                throw cRuntimeError("Unexpected reception report indication");
+            ++reports;
+        }
+        else if (auto indication = dynamic_cast<BundleDeliveryReportIndication *>(msg)) {
             if (!producer || (testCase != 0 && testCase != 2 && testCase != 7) ||
                 std::string(indication->getReporter()) != (testCase == 7 ? "ipn:11.0" : "dtn://sink/") ||
                 std::string(indication->getSubjectSource()) != (testCase == 7 ? "ipn:10.0" : "dtn://sensor/") ||
@@ -73,7 +102,7 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
         }
         else {
             const auto delivery = check_and_cast<BundleDelivery *>(msg);
-            if (producer || testCase == 3 || simTime() != SimTime(3250, SIMTIME_MS) ||
+            if (producer || testCase == 3 || testCase == 12 || simTime() != SimTime(3250, SIMTIME_MS) ||
                 delivery->getAduArraySize() != 1 || delivery->getAdu(0) != 0xbc)
                 throw cRuntimeError("Subject delivery did not follow registration");
             ++deliveries;
@@ -84,14 +113,18 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
     {
         const auto packet = check_and_cast<Packet *>(value);
         const auto data = packet->peekDataAsBytes();
-        const std::string hex = testCase == 7 ?
+        const std::string hex = testCase == 12 ?
+            "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f820100821910050019ea6044e8711da8860101000258218201848481f481f481f482f5191005018201692f2f73656e736f722f821907d00044d7f1b152ff" : testCase == 8 ?
+            "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f82010082190bb90019ea6044293b52c7860101000258218201848482f5190bb981f481f481f4008201692f2f73656e736f722f821907d00044c2d57cabff" : testCase == 9 ?
+            "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f82010082190bb90019ea6044293b52c78601010002581e8201848481f581f481f481f4008201692f2f73656e736f722f821907d0004439bcb295ff" : testCase == 7 ?
             "9f890706028202820a008202820b008201008219109a0019ea604494c9ac448601010002581a8201848481f481f482f519109a81f4008202820a00821907d0004477897240ff" : testCase == 0 ?
             "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f8201008219109a0019ea6044227ac407860101000258218201848481f481f482f519109a81f4008201692f2f73656e736f722f821907d0004457dace4bff" :
             "9f890706028201692f2f73656e736f722f8201672f2f73696e6b2f8201008219109a0019ea6044227ac4078601010002581e8201848481f481f481f581f4008201692f2f73656e736f722f821907d0004401a97793ff";
         std::vector<uint8_t> expected;
         for (size_t i = 0; i < hex.size(); i += 2)
             expected.push_back(std::stoul(hex.substr(i, 2), nullptr, 16));
-        if ((testCase != 0 && testCase != 2 && testCase != 7) || simTime() != SimTime(5) || data->getBytes() != expected)
+        if ((testCase != 0 && testCase != 2 && testCase != 7 && testCase != 8 && testCase != 9 && testCase != 12) ||
+            simTime() != SimTime(5) || data->getBytes() != expected)
             throw cRuntimeError("Incorrect administrative bundle layout or transmission time");
         ++reportSubmissions;
     }
@@ -99,9 +132,10 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
     using cListener::finish;
     virtual void finish() override
     {
-        const bool returned = testCase == 0 || testCase == 2 || testCase == 7;
-        if (reports != (producer && returned) || reportSubmissions != (!producer && returned) ||
-            deliveries != (!producer && testCase != 3))
+        const bool returned = testCase == 0 || testCase == 2 || testCase == 7 || testCase == 8 || testCase == 9;
+        if (reports != (producer && returned) || reportSubmissions != (!producer && (returned || testCase == 12)) ||
+            localExpiryReports != (producer && testCase == 12) || remoteExpiryReports != (producer && testCase == 12) ||
+            deliveries != (!producer && testCase != 3 && testCase != 12))
             throw cRuntimeError("Incorrect subject or report counts");
     }
 
@@ -130,6 +164,8 @@ simple DeliveryReportProbe
         output registrationOut;
         input consumerIn;
         input reportIn;
+        input receptionReportIn;
+        input dispositionReportIn;
 }
 
 module DeliveryReportApp like IApp
@@ -171,6 +207,8 @@ module DeliveryReportApp like IApp
         probe.registrationOut --> agent.registrationIn++;
         agent.consumerOut++ --> probe.consumerIn;
         agent.deliveryReportOut --> probe.reportIn;
+        agent.receptionReportOut --> probe.receptionReportIn;
+        agent.dispositionReportOut --> probe.dispositionReportIn;
 }
 
 network DeliveryReportFixture
@@ -191,17 +229,20 @@ simtime-resolution = ns
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
 **.app[0].typename = "DeliveryReportApp"
-**.app[0].testCase = ${case=0..7}
+**.app[0].testCase = ${case=0..12}
 *.sensor.app[0].producer = true
 *.sink.app[0].producer = false
 *.sensor.app[0].agent.enableDeliveryReports = true
 *.sink.app[0].agent.enableDeliveryReports = ${case} != 1
+*.sensor.app[0].agent.enableReceptionReports = ${case} >= 8
+*.sink.app[0].agent.enableReceptionReports = ${case} >= 8 && ${case} != 10
+**.agent.enableDeletionReports = ${case} == 12
 *.sink.app[0].agent.deliveryReportLifetimeMs = ${case} == 4 ? 100 : 60000
-*.sink.app[0].agent.maxTombstones = ${case} == 5 ? 1 : 128
+*.sink.app[0].agent.maxTombstones = ${case} == 5 || ${case} == 11 ? 1 : 128
 
-%extraargs: -r 0..7
+%extraargs: -r 0..12
 %contains: stdout
-Run statistics: total 8, successful 8
+Run statistics: total 13, successful 13
 %contains: case-0.sca
 scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
 %contains: case-3.sca
@@ -212,3 +253,15 @@ scalar DeliveryReportFixture.sink.app[0].agent deliveryReportsGenerated 1
 scalar DeliveryReportFixture.sink.app[0].agent deliveryReportsRefused 1
 %contains: case-7.sca
 scalar DeliveryReportFixture.sensor.app[0].agent deliveryReportsReceived 1
+%contains: case-8.sca
+scalar DeliveryReportFixture.sink.app[0].agent receptionReportsGenerated 1
+%contains: case-8.sca
+scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
+%contains: case-8.sca
+scalar DeliveryReportFixture.sensor.app[0].agent receptionReportsReceived 1
+%contains: case-9.sca
+scalar DeliveryReportFixture.sensor.app[0].agent receptionReportsReceived 1
+%contains: case-10.sca
+scalar DeliveryReportFixture.sensor.app[0].agent receptionReportsReceived 0
+%contains: case-11.sca
+scalar DeliveryReportFixture.sink.app[0].agent receptionReportsRefused 1

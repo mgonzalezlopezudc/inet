@@ -12,6 +12,8 @@ import inet.node.inet.StandardHost;
 
 simple SecondBundleProducer
 {
+    parameters:
+        bool requestForwarding = default(false);
     gates:
         output requestOut;
         input resultIn;
@@ -93,9 +95,11 @@ class SecondBundleProducer : public cSimpleModule
         request->setProducerId("second");
         request->setDestination("dtn://sink/second");
         request->setLifetimeMs(40000);
+        request->setRequestForwardingReport(par("requestForwarding"));
+        request->setReportStatusTime(par("requestForwarding"));
         request->setAduArraySize(1);
         request->setAdu(0, 0x42);
-        sendDelayed(request, SimTime(1, SIMTIME_S), "requestOut");
+        sendDelayed(request, SimTime(1050, SIMTIME_MS), "requestOut");
     }
 
     void handleMessage(cMessage *msg) override
@@ -151,9 +155,11 @@ output-scalar-file = "case-${case}.sca"
 *.sensor.app[0].sourceEid = "dtn://sensor/"
 *.receiver.app[0].sourceEid = "dtn://sink/"
 *.sensor.app[0].peerNode = "dtn://sink/"
-*.receiver.app[0].peerNode = ${case=0..11} == 3 ? "dtn://other/" : "dtn://sensor/"
+*.receiver.app[0].peerNode = ${case=0..13} == 3 ? "dtn://other/" : "dtn://sensor/"
 *.linkDelay = ${case} == 9 ? 1200ms : (${case} == 7 || ${case} == 8 ? 600ms : 1ms)
 *.sensor.app[0].secondProducer = ${case} >= 10
+*.sensor.app[0].secondEndpoint.requestForwarding = ${case} >= 12
+*.sensor.app[0].agent.enableForwardingReports = ${case} >= 12
 *.receiver.app[0].secondConsumer = ${case} >= 10
 *.sensor.app[0].cla.maxOutboundTransfers = ${case} >= 10 ? 2 : 1
 *.sensor.app[0].cla.peerAddress = "receiver"
@@ -167,12 +173,12 @@ output-scalar-file = "case-${case}.sca"
 *.receiver.app[0].cla.readSize = 7B
 *.sensor.app[0].cla.readSize = 5B
 *.receiver.app[0].agent.maxStoredBytes = ${case} == 2 ? 1B : 1MiB
-*.receiver.app[0].agent.maxTombstones = ${case} == 11 ? 1 : 128
+*.receiver.app[0].agent.maxTombstones = ${case} == 11 || ${case} == 13 ? 1 : 128
 *.sensor.app[0].endpoint.lifetimeMs = ${case} == 6 ? 100 : 40000
 
-%extraargs: -r 0..11
+%extraargs: -r 0..13
 %contains: stdout
-Run statistics: total 12, successful 12
+Run statistics: total 14, successful 14
 %contains: case-0.sca
 scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 1
 %contains: case-0.sca
@@ -241,3 +247,13 @@ scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 1
 scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 1
 %contains: case-11.sca
 scalar BundleTcpSessionFixture.receiver.app[0].agent delivered 1
+%contains: case-12.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 2
+%contains: case-12.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 1
+%contains: case-12.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsReceived 1
+%contains: case-13.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 1
+%contains: case-13.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 0

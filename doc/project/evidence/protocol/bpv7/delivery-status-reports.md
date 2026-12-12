@@ -29,6 +29,41 @@ report, expiry before delivery, report expiry while waiting for
 the return contact and report-store refusal. All eight cases passed
 in debug and release.
 
-Reception, forwarding, deletion, and fragment status reports are
-outside this profile. Store and duplicate state follow the agent's
-existing volatile lifecycle.
+Store and duplicate state follow the agent's existing volatile lifecycle.
+
+## Reception after admission
+
+The optional
+`enableReceptionReports` profile emits it after successful whole-bundle
+store admission, before local service delivery. That boundary keeps
+invalid or refused input and duplicate admissions from generating a
+report. The source requests it with `BundleRequest.requestReceptionReport`
+and reads the validated administrative indication on `receptionReportOut`.
+The report uses reason zero and includes reception time only if requested.
+The debug and release UDP fixture checks independent wire bytes with
+and without the timestamp, retransmission in a second contact, disabled
+generation and capacity refusal. The existing delivery cases remain in
+the same fixture. [RFC 9171 §5.6](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.6).
+
+## Confirmed forwarding and lifetime expiry
+
+The `enableForwardingReports` profile emits a forwarding assertion after
+the first valid final TCPCL acknowledgment for a retained whole bundle
+that requested it. A partial acknowledgment, a refusal and a UDP
+submission do not trigger this report. The TCPCL fixture checks the
+confirmed transfer and the store-refusal control. The codec fixture
+checks the independently encoded forwarding assertion.
+[RFC 9171 §5.4.1](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.4.1).
+
+The `enableDeletionReports` profile generates a deletion assertion with
+reason 1 when a retained whole bundle expires locally and requested it.
+The store collects eligible subjects as it removes their records. Later
+scans of the same store cannot generate a second report. Successful
+delivery consumes the retained record, while a node that retains a
+forwarded copy can later report expiration of that copy. Stop and crash
+discard volatile state without generating these reports. The UDP fixture
+checks a source-local report, a remote report with independent wire bytes
+and no delivery after expiry. Producers can request either report and
+receive the resulting indication through `dispositionReportOut`.
+Fragment reports and other deletion reasons remain outside this profile.
+[RFC 9171 §§5.5 and 5.10](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.10).

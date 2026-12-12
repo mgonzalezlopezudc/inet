@@ -1,0 +1,7 @@
+BundleTcpCla supports optional mutual TLS 1.3 with configured peer node
+authentication. Enable the BundleTcpclTls feature and configure the CA,
+certificate, key and required-TLS policy on both peers.
+
+Whole bundles can request status reports for store admission, a
+confirmed TCPCL transfer, and deletion on lifetime expiry. The new
+reports are opt-in, alongside the existing local delivery report.

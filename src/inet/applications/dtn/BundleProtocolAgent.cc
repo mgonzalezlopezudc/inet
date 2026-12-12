@@ -56,10 +56,13 @@ void BundleProtocolAgent::initialize(int stage)
         if (*securityPath)
             security = check_and_cast<IBundleSecurity *>(getModuleByPath(securityPath));
         enableDeliveryReports = par("enableDeliveryReports");
+        enableReceptionReports = par("enableReceptionReports");
+        enableForwardingReports = par("enableForwardingReports");
+        enableDeletionReports = par("enableDeletionReports");
         const auto reportLifetime = par("deliveryReportLifetimeMs").intValue();
-        if (enableDeliveryReports && (reportLifetime < 1 || !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
-            throw cRuntimeError("Delivery reports require an administrative endpoint and a positive lifetime");
-        deliveryReportLifetimeMs = enableDeliveryReports ? reportLifetime : 0;
+        if (statusReportsEnabled() && (reportLifetime < 1 || !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
+            throw cRuntimeError("Status reports require an administrative endpoint and a positive lifetime");
+        deliveryReportLifetimeMs = statusReportsEnabled() ? reportLifetime : 0;
         if (SimTime::getScaleExp() > -3)
             throw cRuntimeError("Simulation resolution cannot represent one millisecond");
         epochOffsetMs = offset;
@@ -75,8 +78,8 @@ void BundleProtocolAgent::initialize(int stage)
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
                 throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
             initialCredits = copies;
-            if (initialCredits && (fragmentPayloadBytes || forwardFragments || enableDeliveryReports))
-                throw cRuntimeError("Spray-and-Wait requires whole bundles without delivery reports");
+            if (initialCredits && (fragmentPayloadBytes || forwardFragments || statusReportsEnabled()))
+                throw cRuntimeError("Spray-and-Wait requires whole bundles without status reports");
         }
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
@@ -126,12 +129,29 @@ bool BundleProtocolAgent::acceptsDestination(const BundleDecodeResult& decoded) 
 {
     const auto& primary = decoded.primary;
     if (primary.administrative && BundleEncoding::isSameNode(primary.destination, sourceEid))
-        return enableDeliveryReports && primary.destination == sourceEid && decoded.deliveryReport &&
-               BundleEncoding::isSameNode(decoded.deliveryReport->subjectSource, sourceEid);
+        return primary.destination == sourceEid && decoded.statusReport &&
+               reportEnabled(decoded.statusReport->assertion) &&
+               BundleEncoding::isSameNode(decoded.statusReport->subjectSource, sourceEid);
     return !isUnknownLocalService(primary.destination);
 }
 
-void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
+bool BundleProtocolAgent::statusReportsEnabled() const
+{
+    return enableDeliveryReports || enableReceptionReports || enableForwardingReports || enableDeletionReports;
+}
+
+bool BundleProtocolAgent::reportEnabled(BundleStatusAssertion assertion) const
+{
+    switch (assertion) {
+        case BundleStatusAssertion::RECEPTION: return enableReceptionReports;
+        case BundleStatusAssertion::FORWARDING: return enableForwardingReports;
+        case BundleStatusAssertion::DELIVERY: return enableDeliveryReports;
+        case BundleStatusAssertion::DELETION: return enableDeletionReports;
+    }
+    return false;
+}
+
+void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
 {
     for (auto entry = reassemblies.begin(); entry != reassemblies.end();) {
         if (entry->second.expiry <= nowMs) {
@@ -143,7 +163,8 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
     }
     if (auto next = store->getNextExpiry(); next && *next <= nowMs) {
         const auto bytesBefore = store->getByteCount();
-        expired += store->expire(nowMs);
+        std::vector<BundlePrimaryBlock> reportSubjects;
+        expired += store->expire(nowMs, enableDeletionReports && reportDeletions ? &reportSubjects : nullptr);
         expiredBytes += bytesBefore - store->getByteCount();
         for (auto entry = pendingLocalDelivery.begin(); entry != pendingLocalDelivery.end();) {
             if (!store->containsRecord(entry->first))
@@ -157,6 +178,8 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs)
             else
                 ++entry;
         }
+        for (const auto& subject : reportSubjects)
+            generateStatusReport(subject, BundleStatusAssertion::DELETION, nowMs);
     }
 }
 
@@ -178,7 +201,7 @@ void BundleProtocolAgent::scheduleExpiry()
 
 void BundleProtocolAgent::clearVolatileState()
 {
-    purgeExpired(getCurrentDtnTime());
+    purgeExpired(getCurrentDtnTime(), false);
     stoppedDiscards += store->getRecordCount();
     store->clear();
     pendingLocalDelivery.clear();
@@ -267,18 +290,24 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    primary.requestDeliveryReport = request.getRequestDeliveryReport();
+    primary.requestReceptionReport = request.getRequestReceptionReport();
+    primary.requestForwardingReport = request.getRequestForwardingReport();
+    primary.requestDeletionReport = request.getRequestDeletionReport();
     if (security && (!BundleEncoding::isSameNode(primary.destination, security->getPeerNode()) ||
-        request.getRequestDeliveryReport() || request.getReportStatusTime())) {
+        primary.requestsStatusReport() || request.getReportStatusTime())) {
         sendResult(request, BUNDLE_UNSUPPORTED);
         return;
     }
-    if (request.getRequestDeliveryReport()) {
-        if (!enableDeliveryReports) {
+    if (primary.requestsStatusReport()) {
+        if ((primary.requestDeliveryReport && !enableDeliveryReports) ||
+            (primary.requestReceptionReport && !enableReceptionReports) ||
+            (primary.requestForwardingReport && !enableForwardingReports) ||
+            (primary.requestDeletionReport && !enableDeletionReports)) {
             sendResult(request, BUNDLE_UNSUPPORTED);
             return;
         }
         primary.reportTo = sourceEid;
-        primary.requestDeliveryReport = true;
         primary.reportStatusTime = request.getReportStatusTime();
     }
     else if (request.getReportStatusTime()) {
@@ -292,7 +321,7 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     }
     const size_t length = request.getAduArraySize();
     if (fragmentPayloadBytes && length > fragmentPayloadBytes && !services.count(primary.destination)) {
-        if (primary.requestDeliveryReport)
+        if (primary.requestsStatusReport())
             sendResult(request, BUNDLE_UNSUPPORTED);
         else
             originateFragments(request, primary, nowMs);
@@ -473,12 +502,15 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
     else if (result.outcome == BundleStore::Admission::CONFLICT)
         ++conflicts;
     else if (result.acceptedIdentity) {
-        if (decoded.deliveryReport && decoded.primary.destination == sourceEid) {
+        if (decoded.statusReport && decoded.primary.destination == sourceEid) {
             ++accepted;
-            receiveDeliveryReport(*result.acceptedIdentity, nowMs);
+            receiveStatusReport(*result.acceptedIdentity, nowMs);
         }
-        else
+        else {
+            if (enableReceptionReports && decoded.primary.requestReceptionReport)
+                generateStatusReport(decoded.primary, BundleStatusAssertion::RECEPTION, nowMs);
             handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
+        }
     }
     else
         ++refused;
@@ -509,6 +541,27 @@ BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&
     scheduleExpiry();
     notifyForwardingChange();
     return admission;
+}
+
+void BundleProtocolAgent::recordTcpForwarding(const BundleIdentity& identity)
+{
+    Enter_Method_Silent();
+    if (!enableForwardingReports || !isUp())
+        return;
+    const auto nowMs = getCurrentDtnTime();
+    purgeExpired(nowMs);
+    const auto record = forwardingRecords.find(identity);
+    if (record != forwardingRecords.end() && !record->second.forwardingReported) {
+        const auto wire = store->findWire(identity);
+        ASSERT(wire != nullptr);
+        const auto decoded = BundleEncoding::decode(*wire, nowMs);
+        if (decoded.status == BundleDecodeStatus::ACCEPTED && decoded.primary.requestForwardingReport) {
+            record->second.forwardingReported = true;
+            generateStatusReport(decoded.primary, BundleStatusAssertion::FORWARDING, nowMs);
+        }
+    }
+    scheduleExpiry();
+    notifyForwardingChange();
 }
 
 void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
@@ -621,7 +674,7 @@ std::optional<simtime_t> BundleProtocolAgent::admitCreditOffer(const std::vector
     const auto nowMs = getCurrentDtnTime();
     const auto decoded = BundleEncoding::decode(wire, nowMs);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock || decoded.hopCountBlock ||
-        decoded.primary.administrative || decoded.primary.requestDeliveryReport ||
+        decoded.primary.administrative || decoded.primary.requestsStatusReport() ||
         isUnknownLocalService(decoded.primary.destination) || (services.count(decoded.primary.destination) && credits != 1))
         return std::nullopt;
     const auto effectiveExpiry = std::min(decoded.expiryMs, epochOffsetMs + expires.raw() / ticksPerMs);
@@ -674,47 +727,87 @@ void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex,
     ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
     sendDelivery(identity, decoded.primary.destination, wire->data() + decoded.payloadOffset, decoded.payloadLength, gateIndex);
     if (enableDeliveryReports && decoded.primary.requestDeliveryReport)
-        generateDeliveryReport(decoded.primary, nowMs);
+        generateStatusReport(decoded.primary, BundleStatusAssertion::DELIVERY, nowMs);
 }
 
-void BundleProtocolAgent::generateDeliveryReport(const BundlePrimaryBlock& subject, uint64_t nowMs)
+void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs)
 {
+    const auto selectCounter = [assertion](size_t& reception, size_t& forwarding, size_t& delivery, size_t& deletion) -> size_t& {
+        switch (assertion) {
+            case BundleStatusAssertion::RECEPTION: return reception;
+            case BundleStatusAssertion::FORWARDING: return forwarding;
+            case BundleStatusAssertion::DELIVERY: return delivery;
+            case BundleStatusAssertion::DELETION: return deletion;
+        }
+        throw cRuntimeError("Invalid bundle status assertion");
+    };
+    auto& refusedReports = selectCounter(receptionReportsRefused, forwardingReportsRefused, deliveryReportsRefused, deletionReportsRefused);
     if ((lastCreationMs == nowMs && lastSequence == UINT64_MAX) ||
         deliveryReportLifetimeMs >= UINT64_MAX - nowMs ||
         !isRepresentableExpiry(nowMs + deliveryReportLifetimeMs + 1)) {
-        ++deliveryReportsRefused;
+        ++refusedReports;
         return;
     }
     const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
     BundlePrimaryBlock primary{subject.reportTo, sourceEid, nowMs, sequence, deliveryReportLifetimeMs};
     primary.administrative = true;
-    BundleDeliveryStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt};
+    BundleStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt, assertion};
     if (subject.reportStatusTime)
-        report.deliveryTimeMs = nowMs;
-    const auto result = store->admit(BundleEncoding::encode(primary, BundleEncoding::encodeDeliveryStatusReport(report)), nowMs);
+        report.statusTimeMs = nowMs;
+    const auto result = store->admit(BundleEncoding::encode(primary, BundleEncoding::encodeStatusReport(report)), nowMs);
     if (!result.acceptedIdentity) {
-        ++deliveryReportsRefused;
+        ++refusedReports;
         return;
     }
     lastCreationMs = nowMs;
     lastSequence = sequence;
-    ++deliveryReportsGenerated;
+    ++selectCounter(receptionReportsGenerated, forwardingReportsGenerated, deliveryReportsGenerated, deletionReportsGenerated);
     if (primary.destination == sourceEid) {
         ++accepted;
-        receiveDeliveryReport(*result.acceptedIdentity, nowMs);
+        receiveStatusReport(*result.acceptedIdentity, nowMs);
     }
     else
         handleAccepted(*result.acceptedIdentity, primary.destination, nowMs);
 }
 
-void BundleProtocolAgent::receiveDeliveryReport(const BundleIdentity& identity, uint64_t nowMs)
+void BundleProtocolAgent::receiveStatusReport(const BundleIdentity& identity, uint64_t nowMs)
 {
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto wire = store->release(identity, nowMs);
     if (!wire)
-        throw cRuntimeError("Delivery report missing after admission");
+        throw cRuntimeError("Status report missing after admission");
     const auto decoded = BundleEncoding::decode(*wire, nowMs);
-    const auto& report = decoded.deliveryReport.value();
+    const auto& report = decoded.statusReport.value();
+    if (report.assertion == BundleStatusAssertion::FORWARDING || report.assertion == BundleStatusAssertion::DELETION) {
+        const bool deleted = report.assertion == BundleStatusAssertion::DELETION;
+        ++(deleted ? deletionReportsReceived : forwardingReportsReceived);
+        if (gate("dispositionReportOut")->getPathEndGate() == gate("dispositionReportOut"))
+            return;
+        auto indication = new BundleDispositionReportIndication("bundle disposition status report");
+        indication->setReporter(decoded.primary.source.c_str());
+        indication->setSubjectSource(report.subjectSource.c_str());
+        indication->setSubjectCreationMs(report.subjectCreationMs);
+        indication->setSubjectSequence(report.subjectSequence);
+        indication->setLifetimeExpired(deleted);
+        indication->setHasStatusTime(report.statusTimeMs.has_value());
+        indication->setStatusTimeMs(report.statusTimeMs.value_or(0));
+        send(indication, "dispositionReportOut");
+        return;
+    }
+    if (report.assertion == BundleStatusAssertion::RECEPTION) {
+        ++receptionReportsReceived;
+        if (gate("receptionReportOut")->getPathEndGate() == gate("receptionReportOut"))
+            return;
+        auto indication = new BundleReceptionReportIndication("bundle reception status report");
+        indication->setReporter(decoded.primary.source.c_str());
+        indication->setSubjectSource(report.subjectSource.c_str());
+        indication->setSubjectCreationMs(report.subjectCreationMs);
+        indication->setSubjectSequence(report.subjectSequence);
+        indication->setHasReceptionTime(report.statusTimeMs.has_value());
+        indication->setReceptionTimeMs(report.statusTimeMs.value_or(0));
+        send(indication, "receptionReportOut");
+        return;
+    }
     ++deliveryReportsReceived;
     if (gate("deliveryReportOut")->getPathEndGate() == gate("deliveryReportOut"))
         return;
@@ -723,8 +816,8 @@ void BundleProtocolAgent::receiveDeliveryReport(const BundleIdentity& identity, 
     indication->setSubjectSource(report.subjectSource.c_str());
     indication->setSubjectCreationMs(report.subjectCreationMs);
     indication->setSubjectSequence(report.subjectSequence);
-    indication->setHasDeliveryTime(report.deliveryTimeMs.has_value());
-    indication->setDeliveryTimeMs(report.deliveryTimeMs.value_or(0));
+    indication->setHasDeliveryTime(report.statusTimeMs.has_value());
+    indication->setDeliveryTimeMs(report.statusTimeMs.value_or(0));
     send(indication, "deliveryReportOut");
 }
 
@@ -779,7 +872,7 @@ void BundleProtocolAgent::handleMessageWhenDown(cMessage *msg)
 void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
 {
     if (security && (security->getLocalNode() != sourceEid || initialCredits || fragmentPayloadBytes ||
-        maxReassemblyBytes || forwardFragments || enableDeliveryReports))
+        maxReassemblyBytes || forwardFragments || statusReportsEnabled()))
         throw cRuntimeError("Bundle security requires an end-to-end whole-bundle agent with the configured administrative endpoint");
     if (initialCredits && creditAgentStarted)
         throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
@@ -819,7 +912,24 @@ void BundleProtocolAgent::finish()
         recordScalar("deliveryReportsReceived", deliveryReportsReceived);
         recordScalar("deliveryReportsRefused", deliveryReportsRefused);
     }
-    ASSERT(accepted + reassembledDelivered == delivered + deliveryReportsReceived + expired + stoppedDiscards + store->getRecordCount());
+    if (enableReceptionReports) {
+        recordScalar("receptionReportsGenerated", receptionReportsGenerated);
+        recordScalar("receptionReportsReceived", receptionReportsReceived);
+        recordScalar("receptionReportsRefused", receptionReportsRefused);
+    }
+    if (enableForwardingReports) {
+        recordScalar("forwardingReportsGenerated", forwardingReportsGenerated);
+        recordScalar("forwardingReportsReceived", forwardingReportsReceived);
+        recordScalar("forwardingReportsRefused", forwardingReportsRefused);
+    }
+    if (enableDeletionReports) {
+        recordScalar("deletionReportsGenerated", deletionReportsGenerated);
+        recordScalar("deletionReportsReceived", deletionReportsReceived);
+        recordScalar("deletionReportsRefused", deletionReportsRefused);
+    }
+    ASSERT(accepted + reassembledDelivered == delivered + deliveryReportsReceived + receptionReportsReceived +
+           forwardingReportsReceived + deletionReportsReceived +
+           expired + stoppedDiscards + store->getRecordCount());
 }
 
 } // namespace inet::dtn

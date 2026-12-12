@@ -165,15 +165,16 @@ configured relay forwards each fragment byte for byte. The bounded
 cleartext TCPCLv4 session runs over INET TCP and exchanged bundles
 with the pinned HDTN peer in both roles and supports negotiated
 keepalive, idle termination, and bounded serial outbound transfers.
-The pinned passive peer also
-completed a separate TLS 1.3 transfer with server authentication.
-A bounded delivery status
-report profile returns a separate administrative bundle. An opt-in
+The optional native TCPCL profile supports mutually authenticated
+TLS 1.3. The pinned passive peer completed a separate TLS transfer
+with server authentication. The bounded whole-bundle report profiles
+return reception after admission, forwarding after final TCPCL
+acknowledgment, delivery, and deletion on lifetime expiry. An opt-in
 relay can refragment an incoming plain fragment. The optional
 BPSec profile adds configured-peer integrity or confidentiality
-for one payload target. Native TLS, broader TCPCL contact and transfer
-policies, further report kinds and wider BPSec processing remain
-separate work.
+for one payload target. Broader TCPCL contact and transfer policies,
+reports on fragments or other deletion reasons, and wider BPSec
+processing remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
 [Native TCPCLv4 evidence](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#production-session-and-hdtn-interoperation).

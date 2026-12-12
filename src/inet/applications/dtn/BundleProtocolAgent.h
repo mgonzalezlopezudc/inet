@@ -28,6 +28,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         std::optional<BundleDecodeResult::AgeBlock> ageBlock;
         uint16_t credits = 0;
         simtime_t creditExpiry;
+        bool forwardingReported = false;
     };
 
   private:
@@ -65,10 +66,18 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t refragmentPayloadBytes = 0;
     bool forwardFragments = false;
     bool enableDeliveryReports = false;
+    bool enableReceptionReports = false;
+    bool enableForwardingReports = false;
+    bool enableDeletionReports = false;
     uint64_t deliveryReportLifetimeMs = 0;
     size_t deliveryReportsGenerated = 0;
     size_t deliveryReportsReceived = 0;
     size_t deliveryReportsRefused = 0;
+    size_t receptionReportsGenerated = 0;
+    size_t receptionReportsReceived = 0;
+    size_t receptionReportsRefused = 0;
+    size_t forwardingReportsGenerated = 0, forwardingReportsReceived = 0, forwardingReportsRefused = 0;
+    size_t deletionReportsGenerated = 0, deletionReportsReceived = 0, deletionReportsRefused = 0;
     BundleUdpCla *udpCla = nullptr;
     IBundleSecurity *security = nullptr;
     uint16_t initialCredits = 0;
@@ -94,7 +103,9 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool isUnknownLocalService(const std::string& destination) const;
     bool supportsHopCount(const BundleDecodeResult& decoded) const;
     bool acceptsDestination(const BundleDecodeResult& decoded) const;
-    void purgeExpired(uint64_t nowMs);
+    void purgeExpired(uint64_t nowMs, bool reportDeletions = true);
+    bool statusReportsEnabled() const;
+    bool reportEnabled(BundleStatusAssertion assertion) const;
     void scheduleExpiry();
     void clearVolatileState();
     void notifyForwardingChange();
@@ -115,8 +126,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
                         uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
-    void generateDeliveryReport(const BundlePrimaryBlock& subject, uint64_t nowMs);
-    void receiveDeliveryReport(const BundleIdentity& identity, uint64_t nowMs);
+    void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs);
+    void receiveStatusReport(const BundleIdentity& identity, uint64_t nowMs);
     void sendDelivery(const BundleIdentity& identity, const std::string& destination,
                       const uint8_t *adu, size_t length, int gateIndex);
 
@@ -137,6 +148,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
     void debitCredits(const BundleIdentity& identity, uint16_t credits);
     void recordUdpDisposition(bool submitted);
+    void recordTcpForwarding(const BundleIdentity& identity);
     ~BundleProtocolAgent() override;
 };
 

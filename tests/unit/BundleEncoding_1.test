@@ -158,5 +158,10 @@ if (BundleEncoding::decode(ipnLocal, 1000).status != BundleDecodeStatus::MALFORM
     throw cRuntimeError("IPN accepted an unsupported or malformed endpoint");
 EV << "Bundle codec checks passed\n";
 
+const auto forwardingPayload = fromHex("8201848481f482f519100581f481f4008201692f2f73656e736f722f821907d000");
+const BundleStatusReport forwarding{"dtn://sensor/", 2000, 0, 4101, BundleStatusAssertion::FORWARDING};
+if (BundleEncoding::encodeStatusReport(forwarding) != forwardingPayload)
+    throw cRuntimeError("Forwarding status disagrees with the independent CBOR vector");
+
 %contains: stdout
 Bundle codec checks passed
