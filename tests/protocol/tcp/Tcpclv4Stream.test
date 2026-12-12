@@ -1,0 +1,184 @@
+%description:
+Exercise fixed TCPCLv4 contact, session, segmented transfer, acknowledgment
+and termination vectors over native INET TCP in both socket read modes.
+
+%file: endpoint.cc
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+
+using namespace inet;
+
+class TcpclStreamEndpoint : public cSimpleModule, public TcpSocket::ICallback
+{
+    TcpSocket socket;
+    cMessage *open = nullptr;
+    bool active = false;
+    bool explicitRead = false;
+    size_t phase = 0;
+    size_t offset = 0;
+    size_t transferCallbacks = 0;
+    std::vector<std::vector<uint8_t>> expected;
+    std::vector<std::vector<uint8_t>> responses;
+
+    static std::vector<uint8_t> hex(const std::string& text)
+    {
+        std::vector<uint8_t> bytes;
+        for (size_t i = 0; i < text.size(); i += 2)
+            bytes.push_back(std::stoul(text.substr(i, 2), nullptr, 16));
+        return bytes;
+    }
+
+    void sendBytes(const std::vector<uint8_t>& bytes)
+    {
+        socket.send(new Packet("TCPCL fixture bytes", makeShared<BytesChunk>(bytes)));
+    }
+
+    virtual void initialize() override
+    {
+        active = par("active");
+        explicitRead = par("explicitRead");
+        const auto contact = hex("64746e210400");
+        const auto activeInit = hex("070000000000000000006400000000000003e8000869706e3a31302e3000000000");
+        const auto passiveInit = hex("07000f0000000000000027000000000000003b000869706e3a31312e3000000000");
+        const auto transfer = hex(
+            "010200000000000000070000000000000000000000149f8907040282016a2f2f73696e6b2f6170708201"
+            "010100000000000000070000000000000027692f2f73656e736f722f820100821903e8001907d044c1dee542860101000241aa446c831d64ff");
+        const auto acknowledgments = hex("02020000000000000007000000000000001402010000000000000007000000000000003b");
+        const auto terminate = hex("050000");
+        const auto terminateReply = hex("050100");
+        expected = active ? std::vector{contact, passiveInit, acknowledgments, terminateReply} :
+                            std::vector{contact, activeInit, transfer, terminate};
+        responses = active ? std::vector{activeInit, transfer, terminate, std::vector<uint8_t>{}} :
+                             std::vector{passiveInit, std::vector<uint8_t>{}, acknowledgments, terminateReply};
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        socket.setAutoRead(!explicitRead);
+        open = new cMessage("open TCP");
+        scheduleAt(active ? SimTime(1, SIMTIME_MS) : SIMTIME_ZERO, open);
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message != open) {
+            socket.processMessage(message);
+            return;
+        }
+        if (active)
+            socket.connect(L3AddressResolver().resolve("receiver"), 4556);
+        else {
+            socket.bind(4556);
+            socket.listenOnce();
+        }
+    }
+
+    virtual void socketEstablished(TcpSocket *) override
+    {
+        sendBytes(expected.front());
+        if (explicitRead)
+            socket.read(7);
+    }
+
+    virtual void socketDataArrived(TcpSocket *, Packet *packet, bool urgent) override
+    {
+        const std::unique_ptr<Packet> owned(packet);
+        const auto chunk = packet->peekDataAsBytes();
+        const auto& bytes = chunk->getBytes();
+        if (urgent || bytes.empty() || (explicitRead && bytes.size() > 7))
+            throw cRuntimeError("Unexpected TCP data indication");
+        if (phase == 2)
+            ++transferCallbacks;
+        for (auto byte : bytes) {
+            if (phase == expected.size() || byte != expected[phase][offset++])
+                throw cRuntimeError("Unexpected TCPCL octet at phase %zu and offset %zu", phase, offset);
+            if (offset == expected[phase].size()) {
+                if (!responses[phase].empty())
+                    sendBytes(responses[phase]);
+                offset = 0;
+                ++phase;
+            }
+        }
+        if (phase == expected.size())
+            socket.close();
+        else if (explicitRead)
+            socket.read(7);
+    }
+
+    virtual void socketAvailable(TcpSocket *listener, TcpAvailableInfo *incoming) override
+    {
+        listener->accept(incoming->getNewSocketId());
+    }
+
+    virtual void socketPeerClosed(TcpSocket *) override
+    {
+        if (phase != expected.size())
+            throw cRuntimeError("TCP peer closed before the TCPCL termination exchange");
+    }
+
+    virtual void socketClosed(TcpSocket *) override {}
+    virtual void socketFailure(TcpSocket *, int code) override { throw cRuntimeError("TCP connection failed with %d", code); }
+    virtual void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    virtual void socketDeleted(TcpSocket *) override {}
+
+    virtual void finish() override
+    {
+        if (phase != expected.size() || (explicitRead ? transferCallbacks <= 1 : transferCallbacks != 1))
+            throw cRuntimeError("Incomplete TCPCL exchange or unexpected TCP read partition");
+        if (!active)
+            EV_INFO << (explicitRead ? "Fragmented TCP callbacks verified" : "Coalesced TCP callback verified") << endl;
+    }
+
+  public:
+    virtual ~TcpclStreamEndpoint() override { cancelAndDelete(open); }
+};
+
+Define_Module(TcpclStreamEndpoint);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple TcpclStreamEndpoint like IApp
+{
+    parameters:
+        bool active;
+        bool explicitRead;
+        @class(::TcpclStreamEndpoint);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+network TcpclStreamFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sender: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sender.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TcpclStreamFixture
+sim-time-limit = 1s
+cmdenv-express-mode = false
+**.app[0].cmdenv-log-level = info
+**.cmdenv-log-level = warn
+*.sender.numApps = 1
+*.receiver.numApps = 1
+**.app[0].typename = "TcpclStreamEndpoint"
+*.sender.app[0].active = true
+*.receiver.app[0].active = false
+**.app[0].explicitRead = ${readMode=false,true}
+
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
+%contains: stdout
+Coalesced TCP callback verified
+%contains: stdout
+Fragmented TCP callbacks verified
