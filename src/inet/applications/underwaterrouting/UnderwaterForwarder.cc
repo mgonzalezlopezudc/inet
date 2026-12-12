@@ -69,7 +69,7 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
 {
   private:
     using Identity = std::pair<uint32_t, uint64_t>;
-    enum Algorithm : uint8_t { FLOODING, DBR, VBF };
+    enum Algorithm : uint8_t { FLOODING, DBR, VBF, HH_VBF };
 
     struct Record {
         Identity id;
@@ -112,6 +112,7 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     Position vbfTarget = {};
     int64_t vbfPipeRadiusMm = 0;
     int64_t vbfRangeMm = 0;
+    int64_t hhVbfRedundancyRadiusMm = 0;
     long double vbfSoundSpeed = 0;
     long double vbfDelayFactor = 0;
     long double vbfThreshold = 0;
@@ -157,7 +158,8 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     static void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length);
     static bool sameContent(const Record& first, const Record& second);
     static long double roundToEven(long double value);
-    int headerBytes() const { return algorithm == VBF ? VBF_HEADER_BYTES : HEADER_BYTES; }
+    bool usesCoordinates() const { return algorithm == VBF || algorithm == HH_VBF; }
+    int headerBytes() const { return usesCoordinates() ? VBF_HEADER_BYTES : HEADER_BYTES; }
     std::optional<Record> decode(const Packet& packet);
     simtime_t computeDbrHold(int64_t progressMm) const;
     simtime_t computeVbfHold(long double suitability, long double distanceMm) const;
@@ -203,8 +205,8 @@ void UnderwaterForwarder::initialize(int stage)
             throw cRuntimeError("Invalid DBR holding-time parameters");
         computeDbrHold(0);
     }
-    else if (mode == "vbf") {
-        algorithm = VBF;
+    else if (mode == "vbf" || mode == "hhVbf") {
+        algorithm = mode == "vbf" ? VBF : HH_VBF;
         vbfPosition = {vbfCoordinate(par("vbfX")), vbfCoordinate(par("vbfY")), vbfCoordinate(par("vbfZ"))};
         vbfTarget = {vbfCoordinate(par("vbfTargetX")), vbfCoordinate(par("vbfTargetY")), vbfCoordinate(par("vbfTargetZ"))};
         vbfPipeRadiusMm = par("vbfPipeRadiusMm").intValue();
@@ -218,6 +220,12 @@ void UnderwaterForwarder::initialize(int stage)
             !std::isfinite(vbfDelayFactor) || vbfDelayFactor <= 0 ||
             !std::isfinite(vbfThreshold) || vbfThreshold < 0 || vbfThreshold > 3)
             throw cRuntimeError("Invalid VBF pipe, range or holding-time parameters");
+        if (algorithm == HH_VBF) {
+            hhVbfRedundancyRadiusMm = par("hhVbfRedundancyRadiusMm").intValue();
+            if (vbfPipeRadiusMm > vbfRangeMm || hhVbfRedundancyRadiusMm < 0 ||
+                hhVbfRedundancyRadiusMm > vbfRangeMm)
+                throw cRuntimeError("HH-VBF pipe and redundancy radii must be within radio range");
+        }
         computeVbfHold(2, 0);
     }
     else if (mode != "flooding")
@@ -246,7 +254,7 @@ void UnderwaterForwarder::initialize(int stage)
         par("pendingCapacity").intValue() <= 0 || par("historyCapacity").intValue() <= 0 ||
         par("sinkCapacity").intValue() <= 0 || par("stopOperationTimeout").doubleValue() <= 0)
         throw cRuntimeError("Invalid underwater forwarding configuration");
-    if (algorithm == VBF && remaining > 0 && vbfTarget == vbfPosition)
+    if (usesCoordinates() && remaining > 0 && vbfTarget == vbfPosition)
         throw cRuntimeError("VBF source and target positions must differ");
     originId = configuredOrigin;
     depthMm = configuredDepth;
@@ -390,7 +398,7 @@ std::optional<UnderwaterForwarder::Record> UnderwaterForwarder::decode(const Pac
     Record result{{static_cast<uint32_t>(origin), readUnsigned(bytes, 8, 8)},
         static_cast<uint16_t>(readUnsigned(bytes, 2, 2)), 0,
         creation, creation + maxAge, {bytes.begin() + header, bytes.end()}};
-    if (algorithm == VBF) {
+    if (usesCoordinates()) {
         size_t offset = 24;
         for (auto position : {&result.source, &result.target, &result.forwarder}) {
             for (auto& coordinate : *position) {
@@ -402,6 +410,9 @@ std::optional<UnderwaterForwarder::Record> UnderwaterForwarder::decode(const Pac
             }
         }
         if (result.source == result.target || result.forwarder == result.target ||
+            (algorithm == HH_VBF && result.target != vbfTarget))
+            return std::nullopt;
+        if (algorithm == VBF &&
             !inVbfPipe(difference(result.forwarder, result.source), difference(result.target, result.source), vbfPipeRadiusMm))
             return std::nullopt;
     }
@@ -429,7 +440,7 @@ void UnderwaterForwarder::submit(const Record& record, uint16_t budget)
     appendUnsigned(bytes, record.id.first, 4);
     appendUnsigned(bytes, record.id.second, 8);
     appendUnsigned(bytes, record.created.raw(), 8);
-    if (algorithm == VBF) {
+    if (usesCoordinates()) {
         for (const auto position : std::array<const Position *, 3>{&record.source, &record.target, &vbfPosition})
             for (auto coordinate : *position)
                 appendUnsigned(bytes, static_cast<uint32_t>(coordinate), 4);
@@ -571,26 +582,44 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     long double distanceMm = 0;
     int64_t projectedProgress = 0;
     Ipv4Address vbfPeer;
-    if (algorithm == VBF) {
+    if (usesCoordinates()) {
         const auto& peer = addresses->getSrcAddress();
         if (peer.getType() != L3Address::IPv4 || peer.isUnspecified()) {
             wrongIngress++;
             return;
         }
         vbfPeer = peer.toIpv4();
-        const auto axis = difference(record->target, record->source);
-        const auto offset = difference(vbfPosition, record->source);
         const auto hop = difference(vbfPosition, record->forwarder);
         const auto toward = difference(record->target, record->forwarder);
-        auto hopSquared = dot(hop, hop);
+        const auto hopSquared = dot(hop, hop);
+        if (algorithm == HH_VBF && pendingEntry != pending.end()) {
+            // An alternate forwarder may be closer to the target than this listener.
+            if (!pendingEntry->second.forwarders.count(vbfPeer) &&
+                hopSquared <= vbfRangeMm * vbfRangeMm &&
+                crossNormSquared(hop, toward) <=
+                    static_cast<__int128_t>(hhVbfRedundancyRadiusMm * hhVbfRedundancyRadiusMm) * dot(toward, toward)) {
+                rememberForwardingDecision(pendingEntry->second.record);
+                pending.erase(pendingEntry);
+                cancelled++;
+                scheduleNext();
+            }
+            duplicate++;
+            return;
+        }
+        const auto& pipeStart = algorithm == HH_VBF ? record->forwarder : record->source;
+        const auto axis = difference(record->target, pipeStart);
+        const auto offset = difference(vbfPosition, pipeStart);
         if (hopSquared > vbfRangeMm * vbfRangeMm || !inVbfPipe(offset, axis, vbfPipeRadiusMm)) {
             outOfRange++;
             return;
         }
         projectedProgress = dot(hop, toward);
-        auto transverse = std::sqrt(static_cast<long double>(crossNormSquared(offset, axis)) / dot(axis, axis));
-        auto progress = projectedProgress / std::sqrt(static_cast<long double>(dot(toward, toward)));
-        suitability = transverse / vbfPipeRadiusMm + std::max(0.L, (vbfRangeMm - progress) / vbfRangeMm);
+        const auto progress = projectedProgress / std::sqrt(static_cast<long double>(dot(toward, toward)));
+        suitability = std::max(0.L, (vbfRangeMm - progress) / vbfRangeMm);
+        if (algorithm == VBF) {
+            const auto transverse = std::sqrt(static_cast<long double>(crossNormSquared(offset, axis)) / dot(axis, axis));
+            suitability = transverse / vbfPipeRadiusMm + suitability;
+        }
         distanceMm = std::sqrt(static_cast<long double>(hopSquared));
         if (pendingEntry != pending.end()) {
             auto& candidate = pendingEntry->second;
@@ -607,7 +636,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
     }
     bool seenDelivery = deliveredEntry != delivered.end();
-    if (sink && !seenDelivery && (algorithm != VBF || vbfPosition == record->target)) {
+    if (sink && !seenDelivery && (!usesCoordinates() || vbfPosition == record->target)) {
         if (delivered.size() == sinkCapacity) {
             sinkFull++;
             return;
@@ -631,7 +660,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     if (!relay)
         return;
-    if (algorithm == VBF && (projectedProgress <= 0 || vbfPosition == record->target))
+    if (usesCoordinates() && (projectedProgress <= 0 || vbfPosition == record->target))
         return;
     if (record->remainingHops == 0) {
         zeroBudget++;
@@ -645,7 +674,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     auto delay = SIMTIME_ZERO;
     if (algorithm == DBR)
         delay = computeDbrHold(progressMm);
-    else if (algorithm == VBF)
+    else if (usesCoordinates())
         delay = computeVbfHold(suitability, distanceMm);
     else if (jitterNs != 0) {
         if (jitterNs > static_cast<uint64_t>(SimTime::getMaxTime().raw() - now.raw()))
@@ -666,7 +695,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     auto id = record->id;
     Pending candidate{std::move(*record), due, suitability, {}, false};
-    if (algorithm == VBF)
+    if (usesCoordinates())
         candidate.forwarders.insert(vbfPeer);
     pending.emplace(id, std::move(candidate));
     scheduleNext();

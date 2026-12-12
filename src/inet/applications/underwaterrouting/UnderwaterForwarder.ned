@@ -14,7 +14,7 @@ simple UnderwaterForwarder extends SimpleModule like IApp
         int port = default(5555);
         int originId;
         double depth @unit(m) = default(0m);
-        string algorithm @enum("flooding", "dbr", "vbf") = default("flooding");
+        string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding");
         int dbrRangeMm = default(150000);
         int dbrDeltaMm = default(30000);
         double dbrSoundSpeed @unit(mps) = default(1500mps);
@@ -29,6 +29,7 @@ simple UnderwaterForwarder extends SimpleModule like IApp
         double vbfSoundSpeed @unit(mps) = default(1500mps);
         double vbfDelayFactor @unit(s) = default(0.5s);
         double vbfThreshold = default(0.3);
+        int hhVbfRedundancyRadiusMm = default(0);
         bool relay = default(false);
         bool sink = default(false);
         int initialHopBudget = default(0);
@@ -69,4 +70,10 @@ simple UnderwaterVbf extends UnderwaterForwarder
 {
     parameters:
         algorithm = "vbf";
+}
+
+simple UnderwaterHhVbf extends UnderwaterForwarder
+{
+    parameters:
+        algorithm = "hhVbf";
 }

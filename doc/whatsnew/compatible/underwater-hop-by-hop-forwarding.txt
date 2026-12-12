@@ -1,0 +1,3 @@
+Find underwater relay paths with hop-by-hop vector-based forwarding
+
+UnderwaterHhVbf recomputes the forwarding pipe from each transmitter to the target. An acoustic relay outside the original source pipe can forward when it lies inside the current hop's pipe.

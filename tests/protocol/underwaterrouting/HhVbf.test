@@ -1,0 +1,135 @@
+%description:
+Exercise the per-hop pipe and duplicate suppression of HH-VBF on acoustic IPv4.
+
+%file: observer.cc
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+class UnderwaterHhVbfObserver : public cSimpleModule, public cListener
+{
+    int submissions[4] = {};
+    int deliveries = 0;
+
+    virtual void initialize() override
+    {
+        for (int i = 0; i < 4; ++i) {
+            auto app = getParentModule()->getSubmodule("station", i)->getSubmodule("app", 0);
+            app->subscribe(packetSentSignal, this);
+            app->subscribe(packetReceivedSignal, this);
+        }
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        auto index = check_and_cast<cModule *>(component)->getParentModule()->getIndex();
+        const auto chunk = check_and_cast<Packet *>(object)->peekDataAsBytes();
+        const auto& bytes = chunk->getBytes();
+        const auto scenario = par("scenario").intValue();
+        if (bytes.size() != 67 || bytes[0] != 1 || bytes[1] != (scenario == 1 ? 2 : 3) ||
+            bytes[7] != 42 || std::string(bytes.begin() + 62, bytes.end()) != "water")
+            throw cRuntimeError("Unexpected vector observation wire record");
+        if (signal == packetReceivedSignal) {
+            if (index != 3)
+                throw cRuntimeError("Unexpected sink");
+            deliveries++;
+            return;
+        }
+        submissions[index]++;
+        if (scenario <= 1 && bytes[3] != 2 - index)
+            throw cRuntimeError("Unexpected hop budget on the staggered relay path");
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        const auto scenario = par("scenario").intValue();
+        if (submissions[0] != 1 || submissions[1] != 1 ||
+            submissions[2] != (scenario == 0 || scenario == 3 ? 1 : 0) || submissions[3] != 0 ||
+            deliveries != (scenario == 1 ? 0 : 1))
+            throw cRuntimeError("Wrong number of submissions or deliveries");
+        EV_INFO << "HH-VBF case " << scenario << " passed" << endl;
+    }
+};
+
+Define_Module(UnderwaterHhVbfObserver);
+
+%file: fixture.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple UnderwaterHhVbfObserver
+{
+    parameters:
+        int scenario;
+        @class(::UnderwaterHhVbfObserver);
+}
+
+network HhVbfFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        station[4]: StandardHost;
+        observer: UnderwaterHhVbfObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = HhVbfFixture
+simtime-resolution = ns
+sim-time-limit = 4s
+seed-set = 0
+cmdenv-express-mode = false
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "case-${case}.sca"
+*.observer.scenario = ${case=0..3}
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.station[*].numWlanInterfaces = 1
+*.station[*].numApps = 1
+*.station[*].mobility.typename = "StationaryMobility"
+*.station[*].mobility.initFromDisplayString = false
+*.station[0].mobility.initialX = 0m
+*.station[0].mobility.initialY = 0m
+*.station[1].mobility.initialX = ${case} <= 1 ? 40m : 45m
+*.station[1].mobility.initialY = ${case} <= 1 ? 8m : 0m
+*.station[2].mobility.initialX = ${case} <= 1 ? 75m : 30m
+*.station[2].mobility.initialY = ${case} <= 1 ? 12m : ${case} == 2 ? 5m : 5.001m
+*.station[3].mobility.initialX = ${case} <= 1 ? 100m : 90m
+*.station[3].mobility.initialY = 0m
+*.station[*].mobility.initialZ = 0m
+*.station[*].app[0].typename = ${variant="UnderwaterHhVbf","UnderwaterVbf","UnderwaterHhVbf","UnderwaterHhVbf" ! case}
+*.station[*].app[0].originId = parentIndex() + 42
+*.station[*].app[0].vbfX = parent.mobility.initialX
+*.station[*].app[0].vbfY = parent.mobility.initialY
+*.station[*].app[0].vbfTargetX = ${case} <= 1 ? 100m : 90m
+*.station[*].app[0].vbfThreshold = 2
+*.station[*].app[0].hhVbfRedundancyRadiusMm = 5000
+*.station[0].app[0].recordCount = 1
+*.station[0].app[0].initialHopBudget = 2
+*.station[0].app[0].payload = "water"
+*.station[1].app[0].relay = true
+*.station[2].app[0].relay = true
+*.station[3].app[0].sink = true
+*.station[*].wlan[0].typename = "AcousticInterface"
+*.station[*].wlan[0].bitrate = 26000bps
+*.station[*].wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.station[*].wlan[0].radio.radioMediumModule = "acousticMedium"
+*.station[*].wlan[0].radio.sendRawBytes = true
+*.station[*].wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..3
+%contains: stdout
+Run statistics: total 4, successful 4
+%contains: case-2.sca
+scalar HhVbfFixture.station[2].app[0] cancelled 1
+%contains: case-3.sca
+scalar HhVbfFixture.station[2].app[0] cancelled 0

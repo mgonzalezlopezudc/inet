@@ -135,6 +135,18 @@ estimate avoids the retry, and moving the relay outside acoustic range
 prevents delivery. Both timing configurations use the same advertised
 route lifetime. [Showcase evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#aodv-showcase).
 
+### U8-C3 follow-up — hop-by-hop vector-based forwarding
+
+The opt-in HH-VBF variant uses the previous forwarder-to-target pipe,
+the projection score and a receiver-distance suppression threshold.
+The native fixture contrasts a staggered route with the fixed-pipe
+control and checks the suppression boundary at one-millimetre
+resolution. [Contract and fixture](../../tests/protocol/underwaterrouting/hh-vbf.md).
+The [pinned INETMANET 4.x OLSR model](https://github.com/aarizaq/inetmanet-4.x/tree/86db38c5b3a47e0c484afe4c96f5d2a4c5eab507/src/inet/routing/extras/olsr)
+depends on the fork's `ManetRoutingBase`. The syntax probe against this
+checkout stopped at that missing dependency. An OLSR comparison needs
+a compatible model that can be configured for the same acoustic path.
+
 ## 5. Acceptance and closeout
 
 A shared-medium multihop sensor example works without static per-hop routes. Flooding terminates under a cyclic topology. DBR conforms to the documented selected algorithm, with independent holding-time and suppression oracles. Existing static routing and MAC baselines remain unchanged.
