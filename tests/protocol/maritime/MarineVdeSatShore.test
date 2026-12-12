@@ -1,0 +1,263 @@
+%description:
+Carry an intact observation on the allocated satellite uplink and an
+explicit delayed ground feed, then through the existing UDP egress to a
+shore sink. Compare SAT receipt, ground handoff and final shore receipt.
+
+%file: probe.cc
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritime/MarineObservationSink.h"
+#include "inet/common/InitStages.h"
+#include "inet/linklayer/vdes/sat/VdeSatFrameCodec.h"
+#include "inet/linklayer/vdes/ter/VdeTerDataFragment_m.h"
+#include "inet/linklayer/vdes/ter/VdeSocket.h"
+
+using namespace inet;
+using namespace inet::vdes::ter;
+
+namespace {
+
+const std::vector<uint8_t> observation {
+    1, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 7,
+    0, 0, 0, 0x0e, 0xab, 0x17, 0xb6, 0, 0, 11,
+    's', 'a', 'l', 'i', 'n', 'i', 't', 'y', '=', '3', '5'
+};
+constexpr uint32_t vesselId = 244001001;
+constexpr uint32_t destinationId = 0x10203040;
+
+void require(bool condition, const char *reason)
+{
+    if (!condition)
+        throw cRuntimeError("%s", reason);
+}
+
+simtime_t observationAge(const Packet& packet)
+{
+    simtime_t created;
+    auto header = MarineObservationCodec::readHeader(packet, 11, simTime(), created);
+    require(header && packet.peekDataAsBytes()->getBytes() == observation, "Wrong observation identity or bytes");
+    return simTime() - created;
+}
+
+} // namespace
+
+class ObservationSatelliteAccess : public cSimpleModule, public VdeSocket::Callback
+{
+    VdeSocket socket;
+    cMessage *submission = nullptr;
+    simtime_t age;
+    int observed = 0;
+    int handedOff = 0;
+    std::vector<VdeServiceResult> results;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_APPLICATION_LAYER) {
+            age = par("maximumAge");
+            socket.setServiceProtocol(inet::vdes::sat::vdeSatProtocol);
+            socket.setOutputGate(gate("socketOut"));
+            socket.setCallback(this);
+            socket.bind();
+            if (par("sender").boolValue()) {
+                submission = new cMessage("submit SAT observation");
+                scheduleAt(64, submission);
+            }
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message == submission)
+            socket.sendSegment(destinationId, observation, SimTime(63) + age);
+        else
+            socket.processMessage(message);
+    }
+
+    virtual void socketBound(VdeServiceResult result) override { require(result == VDE_SUCCESS, "SAT observation bind failed"); }
+    virtual void socketClosed() override {}
+    virtual void sendCompleted(uint64_t, VdeServiceResult result) override { results.push_back(result); }
+    virtual void shortDataReceived(const VdeTerShortData&) override { throw cRuntimeError("Unexpected short data"); }
+
+    virtual void segmentReceived(const VdeTerSegmentData& data) override
+    {
+        require(data.getSourceId() == vesselId && data.getDestinationId() == destinationId, "Wrong SAT endpoints");
+        observed++;
+        std::vector<uint8_t> bytes(data.getPayloadArraySize());
+        for (size_t i = 0; i < bytes.size(); i++)
+            bytes[i] = data.getPayload(i);
+        auto packet = std::make_unique<Packet>("SAT observation", makeShared<BytesChunk>(std::move(bytes)));
+        require(observationAge(*packet) < age, "Expired observation reached the SAT receiver");
+        handedOff++;
+        send(packet.release(), "groundOut");
+    }
+
+    virtual void finish() override
+    {
+        const auto mode = par("scenario").intValue();
+        if (par("sender").boolValue()) {
+            const auto expected = mode == 0 || mode == 3 ? VDE_SUCCESS : mode == 4 ? VDE_NO_ACK : VDE_EXPIRED;
+            if (results != std::vector<VdeServiceResult>{expected})
+                throw cRuntimeError("SAT shore case %lld returned %d (count %zu), expected %d",
+                    static_cast<long long>(mode), results.empty() ? -1 : results.front(), results.size(), expected);
+        }
+        else {
+            const auto expected = mode == 1 || mode == 4 ? 0 : 1;
+            require(observed == expected && handedOff == expected, "Unexpected SAT receipt or ground handoff");
+            recordScalar("satReceipts", observed);
+            recordScalar("groundHandoffs", handedOff);
+        }
+    }
+
+  public:
+    virtual ~ObservationSatelliteAccess() { cancelAndDelete(submission); }
+};
+
+class ObservationSatelliteShoreSink : public MarineObservationSink
+{
+    int expired = 0;
+
+    virtual void socketDataArrived(UdpSocket *socket, Packet *raw) override
+    {
+        std::unique_ptr<Packet> packet(raw);
+        if (observationAge(*packet) >= par("maximumAge"))
+            expired++;
+        else
+            MarineObservationSink::socketDataArrived(socket, packet.release());
+    }
+
+    virtual void finish() override
+    {
+        MarineObservationSink::finish();
+        const auto mode = par("scenario").intValue();
+        require(unique == (mode == 0 || mode == 6 ? 1 : 0), "Unexpected final shore receipt");
+        require(expired == (mode == 2 || mode == 5 ? 1 : 0), "Unexpected final shore expiry");
+        recordScalar("expiredAtShore", expired);
+        EV_WARN << "SAT shore accounting case " << mode << " passed\n";
+    }
+};
+
+Define_Module(ObservationSatelliteAccess);
+Define_Module(ObservationSatelliteShoreSink);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.maritime.MarineObservationSink;
+import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesSatellite;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
+
+simple ObservationSatelliteAccess like IApp
+{
+    parameters:
+        bool sender;
+        int scenario;
+        double maximumAge @unit(s);
+        @class(::ObservationSatelliteAccess);
+    gates:
+        input socketIn;
+        output socketOut;
+        output groundOut;
+}
+
+simple ObservationSatelliteShoreSink extends MarineObservationSink
+{
+    parameters:
+        int scenario;
+        double maximumAge @unit(s);
+        @class(::ObservationSatelliteShoreSink);
+}
+
+module ObservationSatellite extends VdesSatellite
+{
+    gates:
+        output groundOut;
+    connections allowunconnected:
+        satApp.groundOut --> groundOut;
+}
+
+module ObservationGroundEgress extends StandardHost
+{
+    gates:
+        input groundIn;
+    connections allowunconnected:
+        groundIn --> app[0].localIn;
+}
+
+network MarineVdeSatShoreFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
+        radioMedium: VdesSatelliteRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        vessel: VdesVessel {
+            mmsi = 244001001;
+            enableSat = true;
+            hasSatApp = true;
+            aisProfile = "scripted";
+            mobility.initialX = 6378137m;
+        }
+        satellite: ObservationSatellite {
+            hasSatApp = true;
+            mobility.initialX = 6978137m;
+        }
+        bridge: ObservationGroundEgress;
+        shore: StandardHost;
+    connections allowunconnected:
+        satellite.groundOut --> groundPath: ned.DelayChannel { delay = 2s; } --> bridge.groundIn;
+        bridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineVdeSatShoreFixture
+sim-time-limit = 150s
+simtime-resolution = ps
+seed-set = 0
+output-scalar-file = "case-${case}.sca"
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.scenario = ${case=0..6}
+**.maximumAge = ${age=50s,30s,33s,50s,42s,33.420669188856s,33.420669188857s ! case}
+*.vessel.satApp.typename = "ObservationSatelliteAccess"
+*.vessel.satApp.sender = true
+*.satellite.satApp.typename = "ObservationSatelliteAccess"
+*.satellite.satApp.sender = false
+*.satellite.satMac.accessControls = xml("<controls><control version='1' due='62' accessClass='0' selectionInterval='0' racLimit='3' fragmentRetries='3'/></controls>")
+*.satellite.mobility.typename = ${movement="StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","VdesSatelliteTrajectory","StationaryMobility","StationaryMobility" ! case}
+*.satellite.mobility.trajectory = xml("<trajectory><sample time='0' x='6978137' y='0' z='0'/><sample time='89' x='6978137' y='0' z='0'/><sample time='90' x='-6978137' y='0' z='0'/></trajectory>")
+*.bridge.numApps = 1
+*.bridge.app[0].typename = "MarineVdeUdpEgress"
+*.bridge.app[0].outputAddress = "bridge"
+*.bridge.app[0].outputPort = 2000
+*.bridge.app[0].destAddress = "shore"
+*.bridge.app[0].destPort = ${case} == 3 ? 3001 : 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "ObservationSatelliteShoreSink"
+*.shore.app[0].localPort = 3000
+**.arp.typename = "GlobalArp"
+
+%extraargs: -r 0..6
+%contains: stdout
+Run statistics: total 7, successful 7
+
+%contains: case-0.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 1
+%contains: case-1.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 0
+%contains: case-2.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 1
+%contains: case-3.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 1
+%contains: case-4.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 0
+%contains: case-5.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 1
+%contains: case-6.sca
+scalar MarineVdeSatShoreFixture.bridge.app[0] submitted 1

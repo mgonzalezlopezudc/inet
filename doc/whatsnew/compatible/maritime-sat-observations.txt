@@ -1,0 +1,3 @@
+Forward marine observations from vessel to shore over allocated VDE-SAT
+
+MarineVdeSatSender and MarineVdeSatReceiver forward an intact observation over the allocated satellite uplink and an explicit ground path. MarineDeadlineObservationSink checks the original observation age at the final UDP destination.

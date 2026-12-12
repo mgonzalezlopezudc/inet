@@ -1,0 +1,316 @@
+%description:
+Verify the production SAT observation sender and receiver through the
+allocated uplink, delayed ground feed and deadline-aware UDP shore sink.
+
+%file: offer.cc
+#include "inet/common/Simsignals.h"
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+class ObservationAdapterOffer : public cSimpleModule, public cListener
+{
+    cMessage *timer = nullptr;
+    int offered = 0;
+    int received = 0;
+    std::vector<uint8_t> observation {
+        1, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 7,
+        0, 0, 0, 0x0e, 0xab, 0x17, 0xb6, 0, 0, 11,
+        's', 'a', 'l', 'i', 'n', 'i', 't', 'y', '=', '3', '5'
+    };
+
+    std::vector<uint8_t> afterRestart() const
+    {
+        auto bytes = observation;
+        bytes[12] = 8;
+        auto stamp = *MarineObservationCodec::encodeTimestamp(SimTime(183));
+        for (size_t i = 0; i < 8; i++)
+            bytes[13 + i] = (stamp >> (56 - 8 * i)) & 0xff;
+        return bytes;
+    }
+
+    virtual void initialize() override
+    {
+        timer = new cMessage("offer SAT observation");
+        scheduleAt(64, timer);
+        getParentModule()->getSubmodule("shore")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    virtual void handleMessage(cMessage *) override
+    {
+        auto bytes = observation;
+        auto scenario = par("scenario").intValue();
+        if (scenario == 8 && offered == 1)
+            bytes[12] = 8;
+        if ((scenario == 10 || scenario == 11) && offered == 2)
+            bytes = afterRestart();
+        if (scenario == 12 && offered == 1)
+            bytes = afterRestart();
+        send(new Packet("observation", makeShared<BytesChunk>(std::move(bytes))), "out");
+        if (++offered == 1 && (scenario == 7 || scenario == 8))
+            scheduleAt(scenario == 7 ? SimTime(102) : SimTime(64001, SIMTIME_MS), timer);
+        else if (offered == 1 && (scenario == 10 || scenario == 11))
+            scheduleAt(103, timer);
+        else if ((offered == 2 && (scenario == 10 || scenario == 11)) || (offered == 1 && scenario == 12))
+            scheduleAt(184, timer);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto packet = check_and_cast<Packet *>(value);
+        const auto scenario = par("scenario").intValue();
+        const bool restartedRecord = scenario == 10 || scenario == 11 || (scenario == 12 && received == 1);
+        const auto expected = restartedRecord ? afterRestart() : observation;
+        if (packet->peekDataAsBytes()->getBytes() != expected)
+            throw cRuntimeError("SAT-to-shore delivery changed observation bytes");
+        received++;
+    }
+
+    using cListener::finish;
+
+    virtual void finish() override
+    {
+        auto scenario = par("scenario").intValue();
+        const int expected = scenario == 12 ? 2 :
+            scenario == 0 || scenario == 6 || scenario == 7 || scenario == 8 || scenario >= 10 ? 1 : 0;
+        if (received != expected)
+            throw cRuntimeError("Unexpected final observation count");
+    }
+
+  public:
+    virtual ~ObservationAdapterOffer() { cancelAndDelete(timer); }
+};
+
+Define_Module(ObservationAdapterOffer);
+
+%file: fixture.ned
+import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesSatellite;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
+import inet.common.scenario.ScenarioManager;
+
+simple ObservationAdapterOffer
+{
+    parameters:
+        int scenario;
+        @class(::ObservationAdapterOffer);
+    gates:
+        output out;
+}
+
+module ObservationVessel extends VdesVessel
+{
+    gates:
+        input observationIn;
+    connections allowunconnected:
+        observationIn --> satApp.localIn;
+}
+
+module ObservationSatellite extends VdesSatellite
+{
+    gates:
+        output groundOut;
+    connections allowunconnected:
+        satApp.groundOut --> groundOut;
+}
+
+module ObservationGroundEgress extends StandardHost
+{
+    gates:
+        input groundIn;
+    connections allowunconnected:
+        groundIn --> app[0].localIn;
+}
+
+network MarineVdeSatAdapterFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
+        radioMedium: VdesSatelliteRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
+        offer: ObservationAdapterOffer;
+        vessel: ObservationVessel {
+            mmsi = 244001001;
+            enableSat = true;
+            hasSatApp = true;
+            aisProfile = "scripted";
+            mobility.initialX = 6378137m;
+        }
+        satellite: ObservationSatellite {
+            hasSatApp = true;
+            mobility.initialX = 6978137m;
+        }
+        bridge: ObservationGroundEgress;
+        shore: StandardHost;
+    connections allowunconnected:
+        offer.out --> vessel.observationIn;
+        satellite.groundOut --> groundPath: ned.DelayChannel { delay = 2s; } --> bridge.groundIn;
+        bridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+}
+
+
+%file: steady.xml
+<scenario/>
+
+%file: app-restart.xml
+<scenario><shutdown t="70s" module="vessel.satApp"/><startup t="72s" module="vessel.satApp"/></scenario>
+
+%file: vessel-restart.xml
+<scenario><shutdown t="70s" module="vessel"/><startup t="72s" module="vessel"/></scenario>
+
+%file: satellite-restart.xml
+<scenario><shutdown t="105s" module="satellite"/><startup t="107s" module="satellite"/></scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = MarineVdeSatAdapterFixture
+sim-time-limit = 250s
+simtime-resolution = ps
+seed-set = 0
+output-scalar-file = "case-${case}.sca"
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.scenario = ${case=0..12}
+**.maximumAge = ${age=50s,30s,33s,50s,42s,33.420669188856s,33.420669188857s,50s,50s,50s,50s,50s,50s ! case}
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","app-restart.xml","vessel-restart.xml","satellite-restart.xml" ! case})
+*.vessel.satApp.typename = "MarineVdeSatSender"
+*.vessel.satApp.destinationId = 270544960
+*.vessel.satApp.maxPayloadBytes = ${case} == 9 ? 10B : 11B
+*.satellite.satApp.typename = "MarineVdeSatReceiver"
+*.satellite.satApp.vesselId = 244001001
+*.satellite.satApp.destinationId = 270544960
+*.satellite.satApp.maxPayloadBytes = 11B
+*.satellite.satMac.accessControls = xml("<controls><control version='1' due='62' accessClass='0' selectionInterval='0' racLimit='3' fragmentRetries='3'/></controls>")
+*.satellite.mobility.typename = ${movement="StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","VdesSatelliteTrajectory","StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility","StationaryMobility" ! case}
+*.satellite.mobility.trajectory = xml("<trajectory><sample time='0' x='6978137' y='0' z='0'/><sample time='89' x='6978137' y='0' z='0'/><sample time='90' x='-6978137' y='0' z='0'/></trajectory>")
+*.bridge.numApps = 1
+*.bridge.app[0].typename = "MarineVdeUdpEgress"
+*.bridge.app[0].outputAddress = "bridge"
+*.bridge.app[0].outputPort = 2000
+*.bridge.app[0].destAddress = "shore"
+*.bridge.app[0].destPort = ${case} == 3 ? 3001 : 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineDeadlineObservationSink"
+*.shore.app[0].localPort = 3000
+**.arp.typename = "GlobalArp"
+
+
+%extraargs: -r 0..12
+%contains: stdout
+Run statistics: total 13, successful 13
+
+%contains: case-0.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-0 1
+
+%contains: case-0.sca
+scalar MarineVdeSatAdapterFixture.satellite.satApp groundHandoffs 1
+
+%contains: case-0.sca
+scalar MarineVdeSatAdapterFixture.bridge.app[0] submitted 1
+
+%contains: case-0.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-1.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-3 1
+
+%contains: case-1.sca
+scalar MarineVdeSatAdapterFixture.satellite.satApp groundHandoffs 0
+
+%contains: case-2.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-3 1
+
+%contains: case-2.sca
+scalar MarineVdeSatAdapterFixture.bridge.app[0] submitted 1
+
+%contains: case-2.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] expiredAtShore 1
+
+%contains: case-3.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-0 1
+
+%contains: case-3.sca
+scalar MarineVdeSatAdapterFixture.bridge.app[0] submitted 1
+
+%contains: case-3.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 0
+
+%contains: case-4.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-8 1
+
+%contains: case-4.sca
+scalar MarineVdeSatAdapterFixture.satellite.satApp satReceipts 0
+
+%contains: case-5.sca
+scalar MarineVdeSatAdapterFixture.bridge.app[0] submitted 1
+
+%contains: case-5.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] expiredAtShore 1
+
+%contains: case-6.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-3 1
+
+%contains: case-6.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-7.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp duplicate 1
+
+%contains: case-7.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp submitted 1
+
+%contains: case-7.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-8.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp refused 1
+
+%contains: case-8.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp submitted 1
+
+%contains: case-8.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-9.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp refused 1
+
+%contains: case-9.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp submitted 0
+
+%contains: case-9.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 0
+
+%contains: case-10.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-4 1
+%contains: case-10.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-0 1
+%contains: case-10.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp duplicate 1
+%contains: case-10.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-11.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-4 1
+%contains: case-11.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-0 1
+%contains: case-11.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp duplicate 1
+%contains: case-11.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 1
+
+%contains: case-12.sca
+scalar MarineVdeSatAdapterFixture.vessel.satApp completionResult-0 2
+%contains: case-12.sca
+scalar MarineVdeSatAdapterFixture.satellite.satApp groundHandoffs 2
+%contains: case-12.sca
+scalar MarineVdeSatAdapterFixture.shore.app[0] unique 2
