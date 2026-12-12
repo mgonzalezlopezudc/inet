@@ -50,7 +50,7 @@ BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uin
 
     // Both capacities share one entry. Its bytes may be released earlier than its identity.
     size_t size = wire.size();
-    entries.emplace(identity, Entry{primary.creationMs + primary.lifetimeMs + 1, std::move(wire)});
+    entries.emplace(identity, Entry{decoded.expiryMs, std::move(wire)});
     recordCount++;
     byteCount += size;
     return {Admission::ACCEPTED, decoded.status, std::move(identity)};

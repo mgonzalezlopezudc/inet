@@ -58,6 +58,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     int localPort = 0;
     size_t submitted = 0;
     size_t refusedSize = 0;
+    size_t refusedAge = 0;
     size_t refusedTuple = 0;
     size_t refusedIngressSize = 0;
     size_t socketErrors = 0;

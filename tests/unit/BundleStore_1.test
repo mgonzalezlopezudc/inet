@@ -46,6 +46,22 @@ BundleStore recordLimited(1, 2, 2 * wire.size());
 ASSERT(admitFirst(recordLimited, 1000).outcome == Admission::ACCEPTED);
 ASSERT(admitSecond(recordLimited, 1000).outcome == Admission::FULL);
 ASSERT(recordLimited.getTombstoneCount() == 1);
+
+const std::string ageHex = "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e186070200024100446bf35568860101000241aa446c831d64ff";
+std::vector<uint8_t> ageWire;
+for (size_t i = 0; i < ageHex.size(); i += 2)
+    ageWire.push_back(std::stoul(ageHex.substr(i, 2), nullptr, 16));
+BundleStore ageStore(1, 1, ageWire.size());
+const auto ageAdmission = ageStore.admit(std::vector<uint8_t>(ageWire), 1200);
+if (ageAdmission.outcome != Admission::ACCEPTED || !ageAdmission.acceptedIdentity ||
+    ageStore.getNextExpiry() != 3201 ||
+    ageStore.admit(std::vector<uint8_t>(ageWire), 1300).outcome != Admission::DUPLICATE ||
+    ageStore.release(*ageAdmission.acceptedIdentity, 3200) != ageWire ||
+    ageStore.getNextExpiry() != 3201 || ageStore.getTombstoneCount() != 1)
+    throw cRuntimeError("A zero-timestamp bundle must retain ingress-based expiry across duplicates and delivery");
+ageStore.expire(3201);
+if (ageStore.getNextExpiry() || ageStore.getTombstoneCount() != 0)
+    throw cRuntimeError("An age-based tombstone must expire at the first expired millisecond");
 EV << "Bundle store bounds and expiry verified\n";
 
 %contains: stdout

@@ -36,8 +36,18 @@ enum class BundleDecodeStatus
 
 struct BundleDecodeResult
 {
+    struct AgeBlock
+    {
+        uint64_t valueMs;
+        size_t start;
+        size_t dataField;
+        size_t end;
+    };
+
     BundleDecodeStatus status = BundleDecodeStatus::MALFORMED;
     BundlePrimaryBlock primary;
+    uint64_t expiryMs = 0;
+    std::optional<AgeBlock> ageBlock;
     uint64_t rawPrimaryFlags = 0;
     uint64_t rawPayloadFlags = 0;
     size_t payloadOffset = 0;
@@ -55,6 +65,9 @@ class INET_API BundleEncoding
     static bool isSameNode(const std::string& first, const std::string& second);
     static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength);
     static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload);
+    // The block offsets come from a successful decode of the same wire.
+    static std::optional<std::vector<uint8_t>> advanceAge(const std::vector<uint8_t>& wire,
+                                                         const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                      size_t maxBytes = MAX_BUNDLE_BYTES);

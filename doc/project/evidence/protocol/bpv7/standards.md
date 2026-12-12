@@ -10,9 +10,9 @@ The U9-C1 codec implements a restricted wire profile for INET research. The foll
 | [§§4.2.1–4.2.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.1), [§§4.3.1–4.3.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.3.1) | CRC-32C in network byte order. The CRC calculation keeps the CBOR byte-string head and zeroes only the value bytes, as clarified by [verified erratum 8043](https://errata.rfc-editor.org/id/8043). The primary requires a CRC when no BIB can target it. A CRC-16 value is recognized structurally and remains unvalidated. |
 | [§§4.2.3–4.2.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.3) | Local encoding emits the must-not-fragment bundle flag and zero payload flags. Decoding ignores unrecognized flags for decisions and returns their raw values as metadata. Bundle bit 21 and block bit 7 are unassigned in the [IANA registries](https://www.iana.org/assignments/bundle/bundle.xhtml). Administrative records requesting a reception report receive a malformed disposition. Application acknowledgement requests are recognized and refused by policy. |
 | [§4.2.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.5) | Bounded lowercase ASCII `dtn://node/` source and `dtn://node/service` destination coexist with numeric routable `ipn` endpoints. The report-to address is Null. See the [IPN endpoint profile](#ipn-endpoint-profile). |
-| [§§4.2.6–4.2.7](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.6), [§5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5) | Decode checks a nonzero creation time against caller-supplied DTN time in integer milliseconds. Age equal to lifetime is eligible. A later age expires. Reject a future time and an unrepresentable first-expired millisecond. A zero creation time without Bundle Age is malformed. The BPA will own simulation epoch conversion and expiry scheduling. |
+| [§§4.2.6–4.2.7](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.6), [§5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5) | Decode checks an accurate nonzero creation time against caller-supplied DTN time. For a zero timestamp it uses the one required Bundle Age block. Age equal to lifetime remains eligible. A later age expires. |
 | [§§4.2.8 and 4.3.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.3.2) | The opaque ADU uses an untagged definite-length byte string. An indefinite payload string is malformed under §4.3.2. The parser distinguishes a CBOR tag 24 wrapper outside the selected profile from the selected plain encoding. [Reported erratum 8645](https://errata.rfc-editor.org/id/8645) discusses the relationship between the block bytes and their content. |
-| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | Previous Node, Bundle Age, Hop Count and other extension semantics are deferred. The reader checks the outer canonical fields and any CRC-32C it can locate, then reports extension-bearing input as unsupported and unvalidated. |
+| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | The bounded profile advances a CRC-32C Bundle Age block at UDP handoff. Previous Node, Hop Count and other extension semantics remain deferred. The reader checks the outer canonical fields and located CRC-32C values for unsupported extension blocks. |
 | [§§5–8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5) | Registration, forwarding and retention require later work. Full BPv7 processing, fragmentation, BPSec, interoperability and administrative records remain outside C1. [RFC 9713](https://www.rfc-editor.org/rfc/rfc9713.html) updates administrative record registry usage. Verified errata 8525 and 7337 address status reports and Appendix B presentation. |
 
 ## IPN endpoint profile
@@ -35,6 +35,28 @@ verifies native UDP forwarding through two links and exact original
 bytes at relay departure. The independent unit vectors verify output
 for both allocator profiles and rejection of excess range and LocalNode
 input.
+
+## Bundle Age profile
+
+The existing local producer continues to use the configured accurate
+clock. An incoming CRC-32C Age block carries one shortest-form CBOR
+unsigned value in milliseconds. There can be only one Age block even
+when the bundle uses different canonical block numbers. A nonzero
+creation time supplies expiry on the configured accurate clock. When
+creation is zero the first expired instant is ingress DTN time plus
+the remaining lifetime plus one millisecond. Replay within a retained
+identity does not refresh expiry. The zero-timestamp profile relies
+on the age reported by the configured sender.
+
+The configured UDP convergence layer adds local residence as the
+difference of the ingress and handoff DTN millisecond buckets. It
+re-encodes and recalculates the Age block CRC before checking the
+updated datagram size. The rest of the bundle remains byte-identical.
+The model accounts for the residence it knows locally. Remote transit
+time is available only through the input age or an accurate creation
+timestamp. The [native fixture](../../../../../tests/protocol/dtn/bundle-format.md#bundle-age-forwarding-control)
+checks exact relay bytes and independently confirms one sink delivery
+through two real wired links. [RFC 9171 §§4.4.2, 5.4 and 5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.2)
 
 ## Independent wire vectors
 

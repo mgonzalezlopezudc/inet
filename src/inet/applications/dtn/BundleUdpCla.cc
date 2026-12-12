@@ -236,23 +236,29 @@ void BundleUdpCla::serviceContact()
         if (candidate->readyTime > simTime())
             break;
         const auto& peer = peers[contacts[candidate->contactIndex].peerIndex];
-        const auto wire = agent->findForwardingWire(candidate->identity);
-        ASSERT(wire != nullptr);
+        const auto data = agent->prepareForwardingData(candidate->identity);
         const auto limit = std::min(maxBundleBytes, peer.pathMtu - IPV4_UDP_HEADER_BYTES);
         const Marker marker{candidate->identity, candidate->contactIndex};
-        if (wire->size() > limit) {
+        if (!data) {
+            refusals.insert(marker);
+            ++refusedAge;
+            agent->recordUdpDisposition(false);
+            continue;
+        }
+        const auto wireBytes = data->getByteArraySize();
+        if (wireBytes > limit) {
             refusals.insert(marker);
             ++refusedSize;
             agent->recordUdpDisposition(false);
             continue;
         }
-        auto packet = new Packet("bundle", makeShared<BytesChunk>(*wire));
+        submittedBytes += wireBytes;
+        auto packet = new Packet("bundle", data);
         packet->addTag<FragmentationReq>()->setDontFragment(true);
         emit(bundleSubmittedSignal, packet);
         socket->sendTo(packet, peer.address, peer.port);
         submissions.insert(marker);
         ++submitted;
-        submittedBytes += wire->size();
         agent->recordUdpDisposition(true);
         if (pacing > SimTime::getMaxTime() - simTime())
             nextAllowed.reset();
@@ -309,6 +315,8 @@ void BundleUdpCla::finish()
     recordScalar("submitted", submitted);
     recordScalar("submittedBytes", submittedBytes);
     recordScalar("refusedSize", refusedSize);
+    if (refusedAge != 0)
+        recordScalar("refusedAge", refusedAge);
     recordScalar("refusedTuple", refusedTuple);
     recordScalar("refusedIngressSize", refusedIngressSize);
     recordScalar("received", received);

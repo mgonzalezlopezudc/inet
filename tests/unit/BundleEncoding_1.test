@@ -48,9 +48,28 @@ ASSERT(BundleEncoding::decode(missingAge, 1000).status == BundleDecodeStatus::MA
 const auto ageBlock = fromHex("86070200024100446bf35568");
 auto withAge = missingAge;
 withAge.insert(withAge.end() - 13, ageBlock.begin(), ageBlock.end());
-ASSERT(BundleEncoding::decode(withAge, 1000).status == BundleDecodeStatus::UNSUPPORTED_UNVALIDATED);
-withAge.insert(withAge.end() - 13, ageBlock.begin(), ageBlock.end());
-ASSERT(BundleEncoding::decode(withAge, 1000).status == BundleDecodeStatus::MALFORMED);
+const auto acceptedAge = BundleEncoding::decode(withAge, 1000);
+const auto widerAge = fromHex("8607020002421818447bd47b96");
+auto agedBy24 = missingAge;
+agedBy24.insert(agedBy24.end() - 13, widerAge.begin(), widerAge.end());
+if (acceptedAge.status != BundleDecodeStatus::ACCEPTED || !acceptedAge.ageBlock ||
+    acceptedAge.expiryMs != 3001 ||
+    BundleEncoding::advanceAge(withAge, *acceptedAge.ageBlock, 24) != agedBy24 ||
+    BundleEncoding::decode(agedBy24, 1024).expiryMs != 3001)
+    throw cRuntimeError("Bundle Age does not preserve the expiry across residence and a wider CBOR value");
+const auto secondAge = fromHex("8607030002410044a0a52ecd");
+withAge.insert(withAge.end() - 13, secondAge.begin(), secondAge.end());
+if (BundleEncoding::decode(withAge, 1000).status != BundleDecodeStatus::MALFORMED)
+    throw cRuntimeError("Two Bundle Age blocks with distinct block numbers must be rejected");
+const auto exactAge = fromHex("8607020002431907d0442d7be447");
+const auto expiredAge = fromHex("8607020002431907d144c24b8f5e");
+auto exact = missingAge;
+exact.insert(exact.end() - 13, exactAge.begin(), exactAge.end());
+auto tooOld = missingAge;
+tooOld.insert(tooOld.end() - 13, expiredAge.begin(), expiredAge.end());
+if (BundleEncoding::decode(exact, 1000).expiryMs != 1001 ||
+    BundleEncoding::decode(tooOld, 1000).status != BundleDecodeStatus::EXPIRED)
+    throw cRuntimeError("Bundle Age expiry must be exclusive");
 ASSERT(BundleEncoding::decode(indefinitePayload, 1000).status == BundleDecodeStatus::MALFORMED);
 ASSERT(BundleEncoding::decode(validIndefiniteBlock, 1000).status == BundleDecodeStatus::UNSUPPORTED);
 

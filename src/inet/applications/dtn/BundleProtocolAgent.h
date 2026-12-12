@@ -8,6 +8,7 @@
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/applications/dtn/BundleRequest_m.h"
 #include "inet/applications/dtn/BundleStore.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
 
 namespace inet {
 class Packet;
@@ -24,6 +25,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     {
         std::string destination;
         simtime_t admissionTime;
+        std::optional<BundleDecodeResult::AgeBlock> ageBlock;
     };
 
   private:
@@ -59,7 +61,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t udpRefused = 0;
 
     uint64_t getCurrentDtnTime() const;
-    bool isRepresentableExpiry(const BundlePrimaryBlock& primary) const;
+    bool isRepresentableExpiry(uint64_t expiryMs) const;
     bool isUnknownLocalService(const std::string& destination) const;
     void purgeExpired(uint64_t nowMs);
     void scheduleExpiry();
@@ -69,7 +71,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void handleRequest(const BundleRequest& request, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
-    void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs);
+    void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
+                        std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
 
   protected:
@@ -83,7 +86,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
 
   public:
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
-    const std::vector<uint8_t> *findForwardingWire(const BundleIdentity& identity) const;
+    Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
     void recordUdpDisposition(bool submitted);
     ~BundleProtocolAgent() override;
 };

@@ -23,8 +23,13 @@ std::vector<uint8_t> fromHex(std::string_view hex)
     return bytes;
 }
 
-std::vector<uint8_t> expectedWire(int scenario)
+std::vector<uint8_t> expectedWire(int scenario, bool afterForwarding = false)
 {
+    if (scenario == 5) {
+        const auto age = afterForwarding ? "8607020002431901f344e9d5a551" : "86070200024100446bf35568";
+        return fromHex(std::string("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e1") +
+                       age + "860101000241aa446c831d64ff");
+    }
     if (scenario == 4)
         return fromHex("9f890704028202821b000ee868000000640182028300182b008202820000821903e8001907d0447ec71ccc860101000241aa446c831d64ff");
     if (scenario == 1)
@@ -85,7 +90,7 @@ class BundleFormatSender : public cSimpleModule
                          "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e1860101000241aa446c831d64ff",
                          "9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d0860101000241aa446c831d64ff",
                          "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee54286010100025f41aaff443bbf0752ff",
-                         "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e186070200024100446bf35568860101000241aa446c831d64ff"})
+                         "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee54286080200024100442dac6cf0860101000241aa446c831d64ff"})
                 submit(authorized, fromHex(hex));
         }
     }
@@ -138,7 +143,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
                 if (scenario == 4 && (std::string(delivery->getDestination()) != "ipn:977000.100.1" ||
                                       std::string(delivery->getSource()) != "ipn:43.0"))
                     throw cRuntimeError("Expected normalized IPN bundle endpoints at the sink");
-                ASSERT(role == 2 && delivery->getCreationMs() == 1000);
+                ASSERT(role == 2 && delivery->getCreationMs() == (scenario == 5 ? 0 : 1000));
                 ASSERT(delivery->getSequence() == (scenario == 3 ? 1 : 0));
                 const auto length = scenario == 3 ? 6 : 1;
                 ASSERT(delivery->getAduArraySize() == static_cast<size_t>(length));
@@ -155,7 +160,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
         const auto bytes = packet->peekDataAsBytes()->getBytes();
         if (id == cComponent::registerSignal("bundleSubmitted")) {
             ASSERT(role == 1 && simTime() == SimTime(700, SIMTIME_MS));
-            if (bytes != expectedWire(scenario))
+            if (bytes != expectedWire(scenario, true))
                 throw cRuntimeError("Forwarding altered the original wire encoding");
             ++submissions;
         }
@@ -170,7 +175,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
     {
         ASSERT(submissions == (role == 1 ? 1 : 0));
         ASSERT(deliveries == (role == 2 ? 1 : 0));
-        if (scenario == 4 && (submissions != (role == 1 ? 1 : 0) || deliveries != (role == 2 ? 1 : 0)))
+        if (scenario >= 4 && (submissions != (role == 1 ? 1 : 0) || deliveries != (role == 2 ? 1 : 0)))
             throw cRuntimeError("Expected one wire transfer through the configured relay");
         if (role == 2)
             EV << "Wire checks passed for scenario " << scenario << "\n";
@@ -283,7 +288,7 @@ cmdenv-express-mode = false
 *.sensor.app[0].typename = "BundleFormatSender"
 *.relay.app[0].typename = "BundleFormatApp"
 *.receiver.app[0].typename = "BundleFormatApp"
-*.sensor.app[0].scenario = ${case=0,1,2,3,4}
+*.sensor.app[0].scenario = ${case=0,1,2,3,4,5}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.relay.app[0].role = 1
@@ -294,16 +299,16 @@ cmdenv-express-mode = false
 *.receiver.app[0].serviceEid = ${case} == 4 ? "ipn:977000.100.1" : "dtn://sink/app"
 *.relay.app[0].localPort = 9020
 *.receiver.app[0].localPort = 9030
-*.relay.app[0].peers = "sensor 9010 93 receiver 9030 93"
+*.relay.app[0].peers = ${case} == 5 ? "sensor 9010 120 receiver 9030 120" : "sensor 9010 93 receiver 9030 93"
 *.receiver.app[0].peers = "relay%ppp1 9020 93"
 *.relay.app[0].routes = ${case} == 4 ? "ipn:977000.100.1 1" : "dtn://sink/app 1"
 *.receiver.app[0].routes = ""
 *.relay.app[0].contacts = "1 0.7 0.9"
 *.receiver.app[0].contacts = ""
 *.relay.app[0].maxBundleBytes = ${case} == 3 ? 64B : 65507B
-**.ppp[*].ppp.mtu = ${case} == 0 ? 120B : 93B
+**.ppp[*].ppp.mtu = ${case} == 0 || ${case} == 5 ? 120B : 93B
 
-%extraargs: -r 0..4
+%extraargs: -r 0..5
 
 %contains-regex: stdout
 Wire checks passed for scenario 0
@@ -315,6 +320,8 @@ Wire checks passed for scenario 2
 Wire checks passed for scenario 3
 .*
 Wire checks passed for scenario 4
+.*
+Wire checks passed for scenario 5
 
 %contains: results/General-case=0-#0.sca
 scalar BundleFormatFixture.relay.app[0].agent refused 5

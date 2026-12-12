@@ -70,11 +70,8 @@ uint64_t BundleProtocolAgent::getCurrentDtnTime() const
     return epochOffsetMs + simTime().raw() / ticksPerMs;
 }
 
-bool BundleProtocolAgent::isRepresentableExpiry(const BundlePrimaryBlock& primary) const
+bool BundleProtocolAgent::isRepresentableExpiry(uint64_t expiryMs) const
 {
-    if (primary.lifetimeMs >= std::numeric_limits<uint64_t>::max() - primary.creationMs)
-        return false;
-    const auto expiryMs = primary.creationMs + primary.lifetimeMs + 1;
     return expiryMs >= epochOffsetMs && expiryMs - epochOffsetMs <= SimTime::getMaxTime().raw() / ticksPerMs;
 }
 
@@ -146,9 +143,18 @@ const std::map<BundleIdentity, BundleProtocolAgent::ForwardingRecord>& BundlePro
     return forwardingRecords;
 }
 
-const std::vector<uint8_t> *BundleProtocolAgent::findForwardingWire(const BundleIdentity& identity) const
+Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIdentity& identity) const
 {
-    return store->findWire(identity);
+    Enter_Method_Silent();
+    const auto wire = store->findWire(identity);
+    if (!wire)
+        throw cRuntimeError("A forwarding bundle is missing from the store");
+    const auto& record = forwardingRecords.at(identity);
+    if (!record.ageBlock)
+        return makeShared<BytesChunk>(*wire);
+    const auto admittedAt = epochOffsetMs + record.admissionTime.raw() / ticksPerMs;
+    const auto updated = BundleEncoding::advanceAge(*wire, *record.ageBlock, getCurrentDtnTime() - admittedAt);
+    return updated ? makeShared<BytesChunk>(*updated) : nullptr;
 }
 
 void BundleProtocolAgent::recordUdpDisposition(bool submitted)
@@ -193,7 +199,8 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     const BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
-    if (!isRepresentableExpiry(primary)) {
+    if (primary.lifetimeMs >= UINT64_MAX - primary.creationMs ||
+        !isRepresentableExpiry(primary.creationMs + primary.lifetimeMs + 1)) {
         sendResult(request, BUNDLE_INVALID);
         return;
     }
@@ -266,7 +273,7 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         return;
     }
     const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs);
-    if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.primary) ||
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         isUnknownLocalService(decoded.primary.destination)) {
         ++refused;
         return;
@@ -278,18 +285,19 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
     else if (result.outcome == BundleStore::Admission::CONFLICT)
         ++conflicts;
     else if (result.acceptedIdentity)
-        handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs);
+        handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
     else
         ++refused;
 }
 
-void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs)
+void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
+                                        std::optional<BundleDecodeResult::AgeBlock> age)
 {
     ++accepted;
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto service = services.find(destination);
     if (service == services.end()) {
-        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime()});
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age});
         return;
     }
     if (service->second.active)

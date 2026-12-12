@@ -322,7 +322,6 @@ class BundleReader
             unsupported = true;
         std::set<uint64_t> blockNumbers;
         bool seenPayload = false;
-        bool seenAge = false;
         bool seenBib = false;
         while (cursor < wire.size() && wire[cursor] != BREAK) {
             if (seenPayload)
@@ -344,31 +343,56 @@ class BundleReader
                     throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
                 unvalidated = true;
             }
+            const auto dataField = cursor;
             const auto length = readString(BYTES);
+            std::optional<uint64_t> age;
             if (type == 1) {
                 result.rawPayloadFlags = blockFlags;
                 result.payloadOffset = cursor - length;
                 result.payloadLength = length;
                 seenPayload = true;
             }
+            else if (type == 7) {
+                if (result.ageBlock)
+                    throw BundleDecodeStatus::MALFORMED;
+                const auto dataEnd = cursor;
+                cursor -= length;
+                age = readHead(0);
+                if (cursor != dataEnd)
+                    throw BundleDecodeStatus::MALFORMED;
+                if (crcType != 2)
+                    unvalidated = true;
+            }
             else {
-                seenAge |= type == 7;
                 seenBib |= type == 11;
                 unvalidated = true;
             }
             finishBlock(count, 5, crcType, blockStart);
+            if (age)
+                result.ageBlock = BundleDecodeResult::AgeBlock{*age, blockStart, dataField, cursor};
         }
         if (readByte() != BREAK || cursor != wire.size() || !seenPayload ||
-            (primaryCrcType == 0 && !seenBib) || (primary.creationMs == 0 && !seenAge))
+            (primaryCrcType == 0 && !seenBib) || (primary.creationMs == 0 && !result.ageBlock))
             throw BundleDecodeStatus::MALFORMED;
         if (unvalidated)
             throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
         if (unsupported)
             throw BundleDecodeStatus::UNSUPPORTED;
-        if (!validExpiry(primary.creationMs, primary.lifetimeMs) || primary.creationMs > nowMs)
-            throw BundleDecodeStatus::INVALID_TIME;
-        if (nowMs - primary.creationMs > primary.lifetimeMs)
-            throw BundleDecodeStatus::EXPIRED;
+        if (primary.creationMs != 0) {
+            if (!validExpiry(primary.creationMs, primary.lifetimeMs) || primary.creationMs > nowMs)
+                throw BundleDecodeStatus::INVALID_TIME;
+            result.expiryMs = primary.creationMs + primary.lifetimeMs + 1;
+            if (nowMs >= result.expiryMs)
+                throw BundleDecodeStatus::EXPIRED;
+        }
+        else {
+            if (result.ageBlock->valueMs > primary.lifetimeMs)
+                throw BundleDecodeStatus::EXPIRED;
+            const auto remaining = primary.lifetimeMs - result.ageBlock->valueMs;
+            if (remaining >= UINT64_MAX - nowMs)
+                throw BundleDecodeStatus::INVALID_TIME;
+            result.expiryMs = nowMs + remaining + 1;
+        }
         result.status = BundleDecodeStatus::ACCEPTED;
         return result;
     }
@@ -449,6 +473,20 @@ std::vector<uint8_t> BundleEncoding::encode(const BundlePrimaryBlock& primary, c
     appendCrc(wire, blockStart);
     wire.push_back(BREAK);
     return wire;
+}
+
+std::optional<std::vector<uint8_t>> BundleEncoding::advanceAge(const std::vector<uint8_t>& wire,
+                                                               const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs)
+{
+    if (residenceMs > UINT64_MAX - age.valueMs)
+        return std::nullopt;
+    auto encodedAge = age.valueMs + residenceMs;
+    std::vector<uint8_t> updated(wire.begin(), wire.begin() + age.dataField);
+    appendHead(updated, BYTES, argumentBytes(encodedAge) + 1);
+    appendHead(updated, 0, encodedAge);
+    appendCrc(updated, age.start);
+    updated.insert(updated.end(), wire.begin() + age.end, wire.end());
+    return updated;
 }
 
 BundleDecodeResult BundleEncoding::decode(const std::vector<uint8_t>& wire, uint64_t nowMs, size_t maxBytes)

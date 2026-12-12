@@ -1,0 +1,3 @@
+Advance the BPv7 Bundle Age block when forwarding over UDP
+
+The bounded BPv7 model accepts incoming zero-timestamp bundles with a CRC-32C Bundle Age block. The agent schedules expiry from the remaining lifetime and the UDP convergence layer adds local residence immediately before forwarding.
