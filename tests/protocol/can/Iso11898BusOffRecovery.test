@@ -1,0 +1,88 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.7.5 and 8.1.4.4 -- Bus-Off entry (TEC > 255) and the model's automatic recovery
+after 128 occurrences of 11 consecutive recessive bits (2.816 ms at 500 kbps), while
+peer ECUs continue communicating uninterrupted.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_bus_off_recovery")
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_PASSIVE)
+                  .within(0.05))
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_BUS_OFF)
+                  .describe("ecuA enters BUS_OFF after 32 TX errors (TEC=256)")
+                  .within(0.05))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x222;
+                  })
+                  .describe("ecuB -> ecuC continues uninterrupted while ecuA is Bus-Off")
+                  .within(0.05))
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_ACTIVE)
+                  .describe("ecuA recovers to ERROR_ACTIVE after 128*11 recessive bits")
+                  .within(0.05));
+}
+
+%activity:
+EV << "iso11898_bus_off_recovery compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanBusOffNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=300,100"); }
+        ecuC: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanBusOffNet
+sim-time-limit = 0.1s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecuA.can[0].phy.errorFrameSchedule = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32"
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].canId = 0x222
+*.ecuB.app[0].payloadLength = 8B
+*.ecuB.app[0].startTime = 6ms
+*.ecuB.app[0].sendCount = 1
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].sendCount = 0
+*.ecuC.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_bus_off_recovery: PASS

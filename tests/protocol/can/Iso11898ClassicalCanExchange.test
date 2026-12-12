@@ -1,0 +1,120 @@
+%description:
+
+ISO 11898-1:2024 Clause 6.6.10 -- Classical CAN (CBFF & CEFF) frame duration and
+CanInd metadata verification at 500 kbps with stuffingMode = "none".
+
+At 500 kbps (2 us/bit):
+  - 8 B CBFF: 111 bits including IFS, 107 bits to receiver validation -> RX at t_tx + 214 us.
+  - 8 B CEFF: 131 bits including IFS, 127 bits to receiver validation -> RX at t_tx + 254 us.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t txStartCbff = SIMTIME_ZERO;
+    static simtime_t txStartCeff = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_classical_can_exchange")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getCanId() == 0x123 && h->getFrameFormat() == CAN_CBFF) {
+                          txStartCbff = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - txStartCbff).dbl();
+                      return h->getCanId() == 0x123 && h->getPayloadLength() == 8 && std::fabs(dt - 214e-6) < 1e-9;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x123 && ind->getFrameFormat() == CAN_CBFF && c.event.packet->getByteLength() == 8;
+                  })
+                  .within(0.01))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getCanId() == 0x1ABCDE01 && h->getFrameFormat() == CAN_CEFF) {
+                          txStartCeff = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - txStartCeff).dbl();
+                      return h->getCanId() == 0x1ABCDE01 && h->getPayloadLength() == 8 && std::fabs(dt - 254e-6) < 1e-9;
+                  })
+                  .within(0.01));
+}
+
+%activity:
+EV << "iso11898_classical_can_exchange compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanClassicalExchangeNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanClassicalExchangeNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+
+*.ecuA.numApps = 2
+*.ecuA.app[0].frameFormat = "cbff"
+*.ecuA.app[0].canId = 0x123
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuA.app[1].frameFormat = "ceff"
+*.ecuA.app[1].canId = 0x1ABCDE01
+*.ecuA.app[1].payloadLength = 8B
+*.ecuA.app[1].startTime = 3ms
+*.ecuA.app[1].sendCount = 1
+*.ecuA.app[1].receiveEnabled = false
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_classical_can_exchange: PASS

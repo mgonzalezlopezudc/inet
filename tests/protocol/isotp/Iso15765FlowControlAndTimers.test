@@ -1,0 +1,127 @@
+%description:
+
+ISO 15765-2:2024 Flow Control (BS=2, STmin=5ms, FC(WAIT)) and buffer overflow (FC(OVFLW)).
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
+#include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::isotp;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t firstCfTime = SIMTIME_ZERO;
+
+    return ProtocolTest("iso15765_flow_control_and_timers")
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<IsoTpHeader>()->getPciType() == ISOTP_FF;
+                  })
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_WAIT;
+                  })
+                  .describe("ecuB sends FC(WAIT) first")
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS && h->getBlockSize() == 2 && h->getStMin() == 5;
+                  })
+                  .describe("ecuB sends FC(CTS, BS=2, STmin=5ms)")
+                  .within(0.05))
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      if (h->getPciType() == ISOTP_CF && h->getSequenceNumber() == 1) {
+                          firstCfTime = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.05))
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_CF && h->getSequenceNumber() == 2
+                             && (c.event.time - firstCfTime) >= SimTime(5, SIMTIME_MS);
+                  })
+                  .describe("CF SN=2 respects STmin >= 5ms")
+                  .within(0.05))
+        // After BS=2 CFs, ecuB must send a second FC(CTS) before SN=3
+        .once(on("ecuB.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
+                  })
+                  .describe("ecuB sends second FC(CTS) after BS=2 block")
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->getByteLength() == 30;
+                  })
+                  .within(0.2));
+}
+
+%activity:
+EV << "iso15765_flow_control_and_timers compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network IsoTpFcNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = IsoTpFcNet
+sim-time-limit = 0.5s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+
+*.ecu*.isotp.typename = "IsoTp"
+*.ecuA.isotp.txCanId = 0x7E0
+*.ecuA.isotp.rxCanId = 0x7E8
+*.ecuB.isotp.txCanId = 0x7E8
+*.ecuB.isotp.rxCanId = 0x7E0
+*.ecuB.isotp.blockSize = 2
+*.ecuB.isotp.stMin = 5
+*.ecuB.isotp.rxFcWaitCount = 1
+*.ecuB.isotp.rxFcWaitInterval = 2ms
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].useIsoTp = true
+*.ecuA.app[0].canId = 0x7E0
+*.ecuA.app[0].isotpRxCanId = 0x7E8
+*.ecuA.app[0].payloadLength = 30B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].useIsoTp = true
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso15765_flow_control_and_timers: PASS

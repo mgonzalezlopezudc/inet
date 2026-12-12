@@ -1,0 +1,166 @@
+%description:
+
+Two CAN co-winners transmit identical bits with different local loop delays.
+With compensation, each transmitter completes. Without compensation, the
+second FD transmitter detects a bit error and drives an active error flag.
+In an XL pair an error-passive transmitter detects its own bit error and
+withdraws while the other completes.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/mac/CanMac.h"
+#include "inet/physicallayer/wired/can/CanPhy.h"
+#include "inet/physicallayer/wired/can/CanSignal_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+class CanCoWinnerDelayPassiveTestMac : public CanMac
+{
+  protected:
+    void initialize(int stage) override
+    {
+        CanMac::initialize(stage);
+        if (stage == INITSTAGE_LOCAL) {
+            tec = 128;
+            errorState = CAN_ERROR_PASSIVE;
+        }
+    }
+};
+
+class CanCoWinnerDelayTestPhy : public CanPhy
+{
+  protected:
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg->arrivedOn("phys$i")) {
+            const auto sig = check_and_cast<CanSignal *>(msg);
+            if (sig->getSignalType() == CAN_SIG_ERROR_FRAME && sig->getErrorType() == CAN_ERR_BIT) {
+                emit(registerSignal("detectedBitError"), long(sig->isErrorDetector()));
+                emit(registerSignal("dominantErrorFlag"), long(sig->getActiveErrorFlag()));
+            }
+        }
+        CanPhy::handleMessage(msg);
+    }
+};
+
+Define_Module(CanCoWinnerDelayPassiveTestMac);
+Define_Module(CanCoWinnerDelayTestPhy);
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto completion = [](const char *mac) { return on(mac).signal("canPayloadBytesSent").filterValue(8); };
+    auto at = [](int64_t ns) {
+        return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
+    };
+    return ProtocolTest("iso11898_co_winner_transmitter_delay")
+        .meanwhile(never(completion("active.txA.can[0].mac").within(0.007)))
+        .meanwhile(never(completion("active.txB.can[0].mac").within(0.007)))
+        .meanwhile(never(reception("active.receiver.can[0].mac").within(0.007)))
+        .meanwhile(never(completion("passive.txB.can[0].mac").within(0.007)))
+        .meanwhile(never(reception("passive.txB.can[0].mac").within(0.007)))
+        .meanwhile(never(on("passive.txA.can[0].phy").signal("detectedBitError").within(0.007)))
+        .unordered({
+            reception("good.receiver.can[0].mac").within(0.002),
+            completion("good.txA.can[0].mac").within(0.002),
+            completion("good.txB.can[0].mac").within(0.002)})
+        .unordered({
+            on("active.txA.can[0].phy").signal("detectedBitError").filterValue(0)
+                .filterEvent(at(3034500)).within(0.003),
+            on("active.txB.can[0].phy").signal("detectedBitError").filterValue(1)
+                .filterEvent(at(3034500)).within(0.003),
+            on("active.txB.can[0].phy").signal("dominantErrorFlag").filterValue(1).within(0.003)})
+        .unordered({
+            on("passive.txB.can[0].phy").signal("detectedBitError").filterValue(1)
+                .filterEvent(at(5036300)).within(0.003),
+            on("passive.txB.can[0].phy").signal("dominantErrorFlag").filterValue(0).within(0.003),
+            on("passive.txB.can[0].mac").signal("canTecChanged").filterValue(136).within(0.003),
+            reception("passive.receiver.can[0].mac").within(0.003),
+            completion("passive.txA.can[0].mac").filterEvent(at(5081600)).within(0.003)});
+}
+
+%activity:
+EV << "iso11898_co_winner_transmitter_delay compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.linklayer.can.mac.CanMac;
+import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanCoWinnerDelayTestPhy extends CanPhy
+{
+    parameters:
+        @class(CanCoWinnerDelayTestPhy);
+}
+
+simple CanCoWinnerDelayPassiveTestMac extends CanMac
+{
+    parameters:
+        @class(CanCoWinnerDelayPassiveTestMac);
+}
+
+module CanCoWinnerDelayTestLink
+{
+    submodules:
+        bus: CanBus;
+        txA: CanNode;
+        txB: CanNode;
+        receiver: CanNode;
+    connections:
+        txA.cang[0] <--> bus.port++;
+        txB.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanCoWinnerTransmitterDelayNet
+{
+    submodules:
+        good: CanCoWinnerDelayTestLink;
+        active: CanCoWinnerDelayTestLink;
+        passive: CanCoWinnerDelayTestLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanCoWinnerTransmitterDelayNet
+seed-set = 0
+sim-time-limit = 8ms
+simtime-resolution = ps
+
+*.*.bus.enableAckTiming = true
+*.*.tx*.can[0].phy.typename = "CanCoWinnerDelayTestPhy"
+*.passive.txB.can[0].mac.typename = "CanCoWinnerDelayPassiveTestMac"
+*.active.txB.can[0].phy.enableTransmitterDelayCompensation = false
+*.passive.txB.can[0].phy.enableTransmitterDelayCompensation = false
+*.*.tx*.can[0].phy.enableTransmitterDelayCompensation = true
+*.passive.txA.can[0].phy.transceiverLoopDelay = 75ns
+*.passive.txB.can[0].phy.transceiverLoopDelay = 187.5ns
+*.*.txA.can[0].phy.transceiverLoopDelay = 125ns
+*.*.txB.can[0].phy.transceiverLoopDelay = 625ns
+
+*.*.tx*.can[0].mac.oneShotMode = true
+*.*.tx*.numApps = 1
+*.passive.tx*.app[0].frameFormat = "xl"
+*.*.tx*.app[0].frameFormat = "fbff"
+*.*.tx*.app[0].brs = true
+*.*.tx*.app[0].canId = 0x555
+*.*.tx*.app[0].payloadLength = 8B
+*.*.tx*.app[0].fillByte = 0x55
+*.*.tx*.app[0].sendCount = 1
+*.*.tx*.app[0].receiveEnabled = false
+*.good.tx*.app[0].startTime = 1ms
+*.active.tx*.app[0].startTime = 3ms
+*.passive.tx*.app[0].startTime = 5ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_co_winner_transmitter_delay: PASS

@@ -1,0 +1,181 @@
+%description:
+
+INET CanApp enhancements and bugfixes (PR 8):
+1. ecuDisabled (startTime=-1s, sendCount=5) never transmits.
+2. ecuA uses OscillatorBasedClock + ConstantDriftOscillator (driftRate=10000ppm)
+   with non-accumulating releaseJitter: clock-time 10ms/20ms/30ms occur ~1% earlier
+   in simulation time (9.901ms, 19.802ms, 29.703ms) with bounded jitter.
+3. ecuB sends CAN XL with sec=true, payloadPattern="worstCaseStuffing", and
+   includeFreshnessCounter=true.
+4. ecuC sends CBFF RTR (canId=0x333, dlc=6); ecuD (autoReplyRtr=true,
+   rtrReplyDelay=0.5ms) replies after 0.5ms with 6-byte CBFF Data frame.
+5. rxSink (deadline=0.1ms) detects canDeadlineMissed via CreationTimeTag.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tRtrRx = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_canapp_features")
+        // 1. ecuB CAN XL sec=true + freshness counter=0 at t=5ms, plus deadline miss at rxSink
+        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getFrameFormat() == CAN_XL && h->getSec();
+                  })
+                  .describe("ecuB CAN XL frame carries sec=true")
+                  .within(0.008))
+        .once(on("rxSink.app[0]").signal("canDeadlineMissed")
+                  .describe("rxSink detects deadline miss on frame exceeding 100 us")
+                  .within(0.008))
+        // 2. Drifted IClock on ecuA: clock-time 10ms fires at ~9.901ms (+-0.25ms jitter)
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double t = c.event.time.dbl();
+                      return h->getCanId() == 0x100 && std::fabs(t - 10e-3 / 1.01) < 3e-4;
+                  })
+                  .describe("ecuA drifted IClock frame 0 fires at ~9.901ms")
+                  .within(0.012))
+        // 3. ecuC sends CBFF RTR (dlc=6) at t=15ms; ecuD replies after rtrReplyDelay=0.5ms
+        .once(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      if (h->getCanId() == 0x333 && h->getRtr() && h->getDlc() == 6) {
+                          tRtrRx = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.018))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - tRtrRx).dbl();
+                      return h->getCanId() == 0x333 && !h->getRtr() && h->getPayloadLength() == 6 && dt >= 0.5e-3;
+                  })
+                  .describe("ecuD autoReplyRtr sends 6-byte CBFF Data reply after rtrReplyDelay")
+                  .within(0.018))
+        // 4. ecuA frame 2 (clock-time 30ms) fires at ~29.703ms (non-accumulating jitter)
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double t = c.event.time.dbl();
+                      return h->getCanId() == 0x100 && std::fabs(t - 30e-3 / 1.01) < 3e-4;
+                  })
+                  .describe("ecuA drifted IClock frame 2 stays phase-locked at ~29.703ms")
+                  .within(0.035))
+        // 5. ecuDisabled (startTime=-1s) never sends
+        .never(on("ecuDisabled.can[0].mac").signal("packetSentToLower")
+                   .describe("startTime < 0 disables periodic sending even when sendCount > 0")
+                   .within(0.005));
+}
+
+%activity:
+EV << "iso11898_canapp_features compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanAppFeaturesNet
+{
+    submodules:
+        bus: CanBus { @display("p=350,250"); }
+        ecuDisabled: CanNode { @display("p=100,100"); }
+        ecuA: CanNode { @display("p=220,100"); }
+        ecuB: CanNode { @display("p=340,100"); }
+        ecuC: CanNode { @display("p=460,100"); }
+        ecuD: CanNode { @display("p=580,100"); }
+        rxSink: CanNode { @display("p=350,350"); }
+    connections:
+        ecuDisabled.cang[0] <--> bus.port++;
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+        ecuD.cang[0] <--> bus.port++;
+        rxSink.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanAppFeaturesNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.xlDataBitrate = 2Mbps
+*.rxSink.can[0].bitrate = 500kbps
+*.rxSink.can[0].phy.xlDataBitrate = 2Mbps
+
+# ecuDisabled tests startTime < 0 fix
+*.ecuDisabled.numApps = 1
+*.ecuDisabled.app[0].canId = 0x099
+*.ecuDisabled.app[0].startTime = -1s
+*.ecuDisabled.app[0].sendCount = 5
+
+# ecuA tests IClock drift + non-accumulating periodic jitter
+*.ecuA.clock.typename = "OscillatorBasedClock"
+*.ecuA.clock.oscillator.typename = "ConstantDriftOscillator"
+*.ecuA.clock.oscillator.nominalTickLength = 1us
+*.ecuA.clock.oscillator.driftRate = 10000ppm
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 4B
+*.ecuA.app[0].startTime = 10ms
+*.ecuA.app[0].sendInterval = 10ms
+*.ecuA.app[0].releaseJitter = uniform(-0.1ms, 0.1ms)
+*.ecuA.app[0].sendCount = 3
+
+# ecuB tests sec=true, worstCaseStuffing, includeFreshnessCounter
+*.ecuB.numApps = 1
+*.ecuB.app[0].frameFormat = "xl"
+*.ecuB.app[0].canId = 0x200
+*.ecuB.app[0].sec = true
+*.ecuB.app[0].payloadLength = 8B
+*.ecuB.app[0].payloadPattern = "worstCaseStuffing"
+*.ecuB.app[0].includeFreshnessCounter = true
+*.ecuB.app[0].startTime = 5ms
+*.ecuB.app[0].sendCount = 1
+
+# ecuC / ecuD test RTR auto-reply with DLC matching and rtrReplyDelay
+*.ecuC.numApps = 1
+*.ecuC.app[0].frameFormat = "cbff"
+*.ecuC.app[0].canId = 0x333
+*.ecuC.app[0].rtr = true
+*.ecuC.app[0].dlc = 6
+*.ecuC.app[0].payloadLength = 0B
+*.ecuC.app[0].startTime = 15ms
+*.ecuC.app[0].sendCount = 1
+
+*.ecuD.numApps = 1
+*.ecuD.app[0].canId = 0x333
+*.ecuD.app[0].sendCount = 0
+*.ecuD.app[0].receiveEnabled = true
+*.ecuD.app[0].autoReplyRtr = true
+*.ecuD.app[0].rtrReplyDelay = 0.5ms
+*.ecuD.app[0].payloadPattern = "counter"
+
+# rxSink tests deadline miss detection
+*.rxSink.numApps = 1
+*.rxSink.app[0].sendCount = 0
+*.rxSink.app[0].receiveEnabled = true
+*.rxSink.app[0].deadline = 0.1ms
+
+%contains: stdout
+PROTOCOLTEST iso11898_canapp_features: PASS

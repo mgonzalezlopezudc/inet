@@ -1,0 +1,103 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.10.6, 6.6.21.2 and 7.3.2. The two
+nodes on each link send and receive the same Classical CAN frame at
+500 kbit/s. A dominant ACK pulse reaches the transmitter 10 ns before
+or 10 ns after its 75% sample point. A third link uses the existing
+aggregate ACK path at the longer distance.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) {
+        return on(mac).signal("packetReceivedFromLower");
+    };
+    auto complete = [](const char *mac) {
+        return on(mac).signal("canPayloadBytesSent").filterValue(8);
+    };
+    return ProtocolTest("iso11898_classical_ack_timing")
+        .meanwhile(never(on("aggregate.sender.can[0].mac").signal("canTecChanged").within(0.007)))
+        .meanwhile(never(on("onTime.sender.can[0].mac").signal("canTecChanged").within(0.007)))
+        .meanwhile(never(reception("late.receiver.can[0].mac").within(0.007)))
+        .meanwhile(never(complete("late.sender.can[0].mac").within(0.007)))
+        .once(reception("aggregate.receiver.can[0].mac")
+                  .describe("aggregate control delivers over the longer link").within(0.002))
+        .once(complete("aggregate.sender.can[0].mac")
+                  .describe("aggregate control accepts ACK regardless of pulse arrival").within(0.001))
+        .once(reception("onTime.receiver.can[0].mac")
+                  .describe("the on-time ACK permits frame delivery").within(0.003))
+        .once(complete("onTime.sender.can[0].mac")
+                  .describe("the transmitter samples the dominant pulse").within(0.001))
+        .once(on("late.sender.can[0].mac").signal("canTecChanged").filterValue(8)
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.time == SimTime(5232, SIMTIME_US);
+                  })
+                  .describe("the late pulse misses the sample and an ACK error follows the slot").within(0.003));
+}
+
+%activity:
+EV << "iso11898_classical_ack_timing compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanClassicalAckTestLink
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanClassicalAckTimingNet
+{
+    submodules:
+        aggregate: CanClassicalAckTestLink;
+        onTime: CanClassicalAckTestLink;
+        late: CanClassicalAckTestLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanClassicalAckTimingNet
+seed-set = 0
+sim-time-limit = 8ms
+simtime-resolution = ps
+
+*.aggregate.bus.enableAckTiming = false
+*.onTime.bus.enableAckTiming = true
+*.late.bus.enableAckTiming = true
+*.aggregate.bus.busLength = 151m
+*.onTime.bus.busLength = 149m
+*.late.bus.busLength = 151m
+*.*.bus.propagationSpeed = 2e8mps
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.*.sender.app[0].frameFormat = "cbff"
+*.*.sender.app[0].canId = 0x10
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.aggregate.sender.app[0].startTime = 1ms
+*.onTime.sender.app[0].startTime = 3ms
+*.late.sender.app[0].startTime = 5ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_classical_ack_timing: PASS

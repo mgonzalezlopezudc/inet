@@ -1,0 +1,95 @@
+%description:
+
+CAN hardware acceptance filter verification (SocketCAN mask semantics:
+(received_id & mask) == (id & mask)).
+
+ecuB configures acceptanceFilter = "0x200/0x7F0". ecuA sends 0x205 (matches) and
+0x305 (does not match). Verifies ecuB delivers 0x205 upward via CanInd and never
+delivers 0x305 upward (checked via CanInd tag on packetSentToUpper), while still
+receiving and ACKing 0x305 at the MAC layer.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_acceptance_filter")
+        .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getCanId() == 0x205;
+                  })
+                  .describe("ecuB delivers matching ID 0x205 upward")
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x305;
+                  })
+                  .describe("ecuB MAC receives non-matching ID 0x305 on bus")
+                  .within(0.01))
+        .never(on("ecuB.can[0].mac").signal("packetSentToUpper")
+                   .filterEvent([](const MatchContext& c) {
+                       auto ind = c.event.packet->findTag<CanInd>();
+                       return ind != nullptr && ind->getCanId() == 0x305;
+                   })
+                   .describe("ecuB never delivers filtered ID 0x305 upward")
+                   .within(0.01));
+}
+
+%activity:
+EV << "iso11898_acceptance_filter compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanAcceptanceFilterNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanAcceptanceFilterNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+
+*.ecuA.numApps = 2
+*.ecuA.app[0].canId = 0x205
+*.ecuA.app[0].payloadLength = 4B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuA.app[1].canId = 0x305
+*.ecuA.app[1].payloadLength = 4B
+*.ecuA.app[1].startTime = 3ms
+*.ecuA.app[1].sendCount = 1
+*.ecuA.app[1].receiveEnabled = false
+
+*.ecuB.can[0].mac.acceptanceFilter = "0x200/0x7F0"
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_acceptance_filter: PASS

@@ -1,0 +1,96 @@
+%description:
+
+ISO 15765-2:2024 over CAN FD (64 B TX_DL, BRS=1, FD padding to valid DLC) with
+Extended Addressing (N_TA = 0x55 in byte 0).
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
+#include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::isotp;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso15765_canfd_and_addressing")
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      // 20 B SF over CAN FD with extended addressing (1 B N_TA + 2 B SF PCI + 20 B = 23 B -> padded to 24 B DLC)
+                      return h->getPciType() == ISOTP_SF && h->getExtendedAddressing()
+                             && h->getTargetAddress() == 0x55 && h->getDataLength() == 20
+                             && c.event.packet->getByteLength() == 24;
+                  })
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<IsoTpInd>();
+                      return ind != nullptr && ind->getExtendedAddressing()
+                             && ind->getTargetAddress() == 0x55 && c.event.packet->getByteLength() == 20;
+                  })
+                  .within(0.05));
+}
+
+%activity:
+EV << "iso15765_canfd_and_addressing compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network IsoTpFdAddrNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = IsoTpFdAddrNet
+sim-time-limit = 0.1s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+
+*.ecu*.isotp.typename = "IsoTp"
+*.ecu*.isotp.frameFormat = "fbff"
+*.ecu*.isotp.brs = true
+*.ecu*.isotp.txDl = 64B
+*.ecu*.isotp.extendedAddressing = true
+*.ecu*.isotp.targetAddress = 0x55
+*.ecuA.isotp.txCanId = 0x7E0
+*.ecuA.isotp.rxCanId = 0x7E8
+*.ecuB.isotp.txCanId = 0x7E8
+*.ecuB.isotp.rxCanId = 0x7E0
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].useIsoTp = true
+*.ecuA.app[0].canId = 0x7E0
+*.ecuA.app[0].isotpRxCanId = 0x7E8
+*.ecuA.app[0].isotpExtendedAddressing = true
+*.ecuA.app[0].isotpTargetAddress = 0x55
+*.ecuA.app[0].payloadLength = 20B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[0].receiveEnabled = false
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].useIsoTp = true
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso15765_canfd_and_addressing: PASS

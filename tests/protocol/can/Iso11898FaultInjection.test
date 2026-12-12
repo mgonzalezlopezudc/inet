@@ -1,0 +1,231 @@
+%description:
+
+INET CAN fault injection, BER scaling, burst errors, and error positions (PR 6):
+1. ecuA (injectedErrorType="crc") aborts at the start of EOF (202 us).
+2. ecuB (injectedErrorType="ack") aborts at the end of the ACK slot (200 us).
+3. Under faultModel="ber" (BER = 5e-4), 0 B CBFF frames (44 bits) suffer low loss
+   while 2048 B CAN XL frames (~18180 bits) suffer near-100% loss.
+4. Under faultModel="burst" (Gilbert-Elliott), burst errors trigger reliably.
+5. A changed XL SDT bit causes a receive-side PCRC error and no delivery.
+6. A dominant final EOF bit permits the first delivery, causes a transmit
+   retry and results in a second delivery of the same frame.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tTxA = SIMTIME_ZERO;
+    static simtime_t tTxB = SIMTIME_ZERO;
+    static simtime_t firstEofDelivery = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_fault_injection")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      tTxA = c.event.time;
+                      return true;
+                  })
+                  .within(0.005))
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tTxA).dbl();
+                      return c.event.value == 8 && std::fabs(dt - 202e-6) < 1e-9;
+                  })
+                  .describe("CRC error flag starts at EOF (202 us)")
+                  .within(0.005))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      tTxB = c.event.time;
+                      return true;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tTxB).dbl();
+                      return c.event.value == 8 && std::fabs(dt - 200e-6) < 1e-9;
+                  })
+                  .describe("ACK error flag starts after the ACK slot (200 us)")
+                  .within(0.01))
+        // 3. BER scaling: 0B CBFF succeeds >= 40/50 times (t=10..160ms), 2048B XL fails >= 45/50 times (t=170..320ms)
+        .atLeastTimes(40, on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                              .filterEvent([](const MatchContext& c) {
+                                  return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300;
+                              })
+                              .describe("0 B CBFF survives BER=5e-4 most of the time")
+                              .within(0.16))
+        .atMostTimes(5, on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                            .filterEvent([](const MatchContext& c) {
+                                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x301;
+                            })
+                            .describe("2048 B CAN XL rarely survives BER=5e-4")
+                            .within(0.18))
+        // 4. Gilbert-Elliott burst model triggers faults (t=350..400ms)
+        .once(on("ecuE.can[0].mac").signal("canTecChanged")
+                  .describe("Gilbert-Elliott burst model triggers frame errors")
+                  .within(0.12))
+        .once(on("ecuPcrc.can[0].mac").signal("canTecChanged")
+                  .filterValue(8)
+                  .describe("receiver PCRC validation aborts the XL frame")
+                  .within(0.42))
+        .never(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                   .filterEvent([](const MatchContext& c) {
+                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x555;
+                   })
+                   .within(0.002))
+        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() != 0x556)
+                          return false;
+                      firstEofDelivery = c.event.time;
+                      return true;
+                  })
+                  .within(0.45))
+        .once(on("ecuEof.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.value == 8 && c.event.time - firstEofDelivery == SimTime(2, SIMTIME_US);
+                  })
+                  .describe("the transmitter rejects the frame one bit after receiver validation")
+                  .within(0.001))
+        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x556;
+                  })
+                  .describe("the receiver delivers the successful retry")
+                  .within(0.001));
+}
+
+%activity:
+EV << "iso11898_fault_injection compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanFaultInjectionNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=100,100"); }
+        ecuB: CanNode { @display("p=200,100"); }
+        ecuC: CanNode { @display("p=300,100"); }
+        ecuD: CanNode { @display("p=400,100"); }
+        ecuE: CanNode { @display("p=500,100"); }
+        ecuPcrc: CanNode { @display("p=600,100"); }
+        ecuEof: CanNode { @display("p=700,100"); }
+        rxSink: CanNode { @display("p=300,350"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+        ecuD.cang[0] <--> bus.port++;
+        ecuE.cang[0] <--> bus.port++;
+        ecuPcrc.cang[0] <--> bus.port++;
+        ecuEof.cang[0] <--> bus.port++;
+        rxSink.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanFaultInjectionNet
+sim-time-limit = 0.5s
+seed-set = 1
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+*.ecuEof.can[0].mac.retransmissionLimit = 1
+*.ecuEof.can[0].mac.oneShotMode = false
+*.ecu*.can[0].mac.oneShotMode = true
+*.rxSink.can[0].bitrate = 500kbps
+*.rxSink.can[0].phy.xlDataBitrate = 10Mbps
+
+# 1. CRC error timing
+*.ecuA.can[0].phy.stuffingMode = "none"
+*.ecuA.can[0].phy.errorFrameSchedule = "1"
+*.ecuA.can[0].phy.injectedErrorType = "crc"
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+# 2. ACK error timing
+*.ecuB.can[0].phy.stuffingMode = "none"
+*.ecuB.can[0].phy.errorFrameSchedule = "1"
+*.ecuB.can[0].phy.injectedErrorType = "ack"
+*.ecuB.numApps = 1
+*.ecuB.app[0].canId = 0x200
+*.ecuB.app[0].payloadLength = 8B
+*.ecuB.app[0].startTime = 5ms
+*.ecuB.app[0].sendCount = 1
+
+# 3. BER scaling: 0B CBFF vs 2048B CAN XL
+*.ecuC.can[0].phy.faultModel = "ber"
+*.ecuC.can[0].phy.nominalBitErrorRate = 5e-4
+*.ecuC.can[0].phy.dataBitErrorRate = 5e-4
+*.ecuC.numApps = 1
+*.ecuC.app[0].frameFormat = "cbff"
+*.ecuC.app[0].canId = 0x300
+*.ecuC.app[0].payloadLength = 0B
+*.ecuC.app[0].startTime = 10ms
+*.ecuC.app[0].sendInterval = 3ms
+*.ecuC.app[0].sendCount = 50
+
+*.ecuD.can[0].phy.faultModel = "ber"
+*.ecuD.can[0].phy.nominalBitErrorRate = 5e-4
+*.ecuD.can[0].phy.dataBitErrorRate = 5e-4
+*.ecuD.numApps = 1
+*.ecuD.app[0].frameFormat = "xl"
+*.ecuD.app[0].canId = 0x301
+*.ecuD.app[0].payloadLength = 2048B
+*.ecuD.app[0].startTime = 170ms
+*.ecuD.app[0].sendInterval = 3ms
+*.ecuD.app[0].sendCount = 50
+
+# 4. Gilbert-Elliott burst model
+*.ecuE.can[0].phy.faultModel = "burst"
+*.ecuE.can[0].phy.burstGoodToBadProb = 0.05
+*.ecuE.can[0].phy.burstBadToGoodProb = 0.1
+*.ecuE.can[0].phy.burstBadBitErrorRate = 0.5
+*.ecuE.numApps = 1
+*.ecuE.app[0].frameFormat = "cbff"
+*.ecuE.app[0].canId = 0x302
+*.ecuE.app[0].payloadLength = 8B
+*.ecuE.app[0].startTime = 350ms
+*.ecuE.app[0].sendInterval = 2ms
+*.ecuE.app[0].sendCount = 20
+
+*.ecuPcrc.can[0].phy.errorFrameSchedule = "1"
+*.ecuPcrc.can[0].phy.injectedErrorType = "pcrc"
+*.ecuPcrc.numApps = 1
+*.ecuPcrc.app[0].frameFormat = "xl"
+*.ecuPcrc.app[0].canId = 0x555
+*.ecuPcrc.app[0].payloadLength = 1B
+*.ecuPcrc.app[0].startTime = 410ms
+*.ecuPcrc.app[0].sendCount = 1
+
+*.ecuEof.can[0].phy.errorFrameSchedule = "1"
+*.ecuEof.can[0].phy.injectedErrorType = "eof"
+*.ecuEof.numApps = 1
+*.ecuEof.app[0].frameFormat = "xl"
+*.ecuEof.app[0].canId = 0x556
+*.ecuEof.app[0].payloadLength = 1B
+*.ecuEof.app[0].startTime = 430ms
+*.ecuEof.app[0].sendCount = 1
+
+*.rxSink.numApps = 1
+*.rxSink.app[0].sendCount = 0
+*.rxSink.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_fault_injection: PASS

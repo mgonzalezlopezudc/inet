@@ -1,0 +1,111 @@
+%description:
+
+ISO 11898-1:2024 Clauses 7.3.2 and 7.3.5. On each isolated two-node
+bus the transmitter sends the same Classical CAN frame at 500 kbit/s.
+A matching receiver provides a control. Two slower receiver clocks
+sample the same stuffed frame using different synchronization jump
+widths. Two time quanta suffice for this frame, while one time quantum
+allows a sample slip and the malformed reception cannot be acknowledged.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    // At 492 kbit/s with 16 quanta and SJW=1, the invalid stuff bit
+    // is wire bit 104 and its receiver bit ends at quantum 1673.
+    static const simtime_t errorTime = SimTime(5, SIMTIME_MS) + SimTime(212526209, SIMTIME_PS);
+    auto reception = [](const char *mac) {
+        return on(mac).signal("packetReceivedFromLower");
+    };
+    auto sentBytes = [](const char *mac) {
+        return on(mac).signal("canPayloadBytesSent").filterValue(8);
+    };
+
+    return ProtocolTest("iso11898_nominal_sampling")
+        .meanwhile(never(on("matched.sender.can[0].mac").signal("canTecChanged").within(0.007)))
+        .meanwhile(never(on("corrected.sender.can[0].mac").signal("canTecChanged").within(0.007)))
+        .meanwhile(never(on("corrected.receiver.can[0].mac").signal("canRecChanged").within(0.007)))
+        .meanwhile(never(reception("slipped.receiver.can[0].mac").within(0.007)))
+        .meanwhile(never(sentBytes("slipped.sender.can[0].mac").within(0.007)))
+        .once(reception("matched.receiver.can[0].mac").describe("matching-rate control receives the frame").within(0.002))
+        .once(sentBytes("matched.sender.can[0].mac").describe("matching-rate control acknowledges").within(0.001))
+        .once(reception("corrected.receiver.can[0].mac").describe("a two-quantum jump width preserves reception").within(0.003))
+        .once(sentBytes("corrected.sender.can[0].mac").describe("the slower receiver acknowledges after resynchronization").within(0.001))
+        .unordered({
+            on("slipped.sender.can[0].mac").signal("canTecChanged").filterValue(8)
+                .filterEvent([](const MatchContext& c) { return c.event.time == errorTime; })
+                .describe("sender sees the active flag after the invalid sampled stuff bit").within(0.003),
+            on("slipped.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
+                .filterEvent([](const MatchContext& c) { return c.event.time == errorTime; })
+                .describe("receiver reports the error at the end of its stuff bit").within(0.003)});
+}
+
+%activity:
+EV << "iso11898_nominal_sampling compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanNominalSamplingLink
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanNominalSamplingNet
+{
+    submodules:
+        matched: CanNominalSamplingLink;
+        corrected: CanNominalSamplingLink;
+        slipped: CanNominalSamplingLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanNominalSamplingNet
+seed-set = 0
+sim-time-limit = 8ms
+simtime-resolution = ps
+
+*.*.bus.enableNominalSampling = true
+*.*.sender.can[0].bitrate = 500kbps
+*.*.sender.can[0].mac.oneShotMode = true
+*.matched.receiver.can[0].bitrate = 500kbps
+*.corrected.receiver.can[0].bitrate = 492kbps
+*.slipped.receiver.can[0].bitrate = 492kbps
+*.*.receiver.can[0].phy.enableBitTimingCheck = true
+*.*.receiver.can[0].phy.timeQuanta = 16
+*.*.receiver.can[0].phy.phaseSeg2 = 4
+*.matched.receiver.can[0].phy.sjw = 2
+*.corrected.receiver.can[0].phy.sjw = 2
+*.slipped.receiver.can[0].phy.sjw = 1
+
+*.*.sender.numApps = 1
+*.*.sender.app[0].frameFormat = "cbff"
+*.*.sender.app[0].canId = 0x10
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.matched.sender.app[0].startTime = 1ms
+*.corrected.sender.app[0].startTime = 3ms
+*.slipped.sender.app[0].startTime = 5ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_nominal_sampling: PASS

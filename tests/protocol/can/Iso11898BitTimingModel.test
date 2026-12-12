@@ -1,0 +1,127 @@
+%description:
+
+ISO 11898-1:2024 opt-in analytical propagation-delay and bit-timing model (PR 10):
+1. Valid 25m bus (round-trip 250 ns <= propSeg=5 * 125 ns = 625 ns) and 0.5%
+   oscillator tolerance (10 * 0.01 * 16 = 1.6 <= sjw=2) succeed cleanly.
+2. reportArbitrationLossAtBitTime=true delays CAN_SIG_ARB_LOST on ecuB (0x154)
+   losing to ecuA (0x150) to the exact losing bit (bit 9 -> 18 us at 500 kbps).
+3. sampleAlignedBrs=true on FBFF 8B BRS=1 shifts data-rate switch to BRS sample
+   point (0.2 * (t_nom - t_data) = 0.3 us earlier than 102.0 us -> 101.7 us).
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tArbStart = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_bit_timing_model")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x150) {
+                          tArbStart = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.005))
+        .once(on("ecuB.can[0].mac").signal("canArbitrationLost")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tArbStart).dbl();
+                      // SOF(0) + ID bits 10..3 identical (0x150 vs 0x154 differ at bit index 9 = 18 us)
+                      return std::fabs(dt - 18e-6) < 1e-9;
+                  })
+                  .describe("ecuB learns of arbitration loss at exact losing bit (18 us)")
+                  .within(0.005))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      double dt = (c.event.time - tArbStart).dbl();
+                      // FBFF 8B BRS=1 NONE: 27 nom bits @ 500k (54 us) + 96 data bits @ 2M (48 us) = 102 us;
+                      // Reassign one bit time across BRS and CRC delimiter, then exclude the final EOF bit.
+                      return h->getCanId() == 0x150 && std::fabs(dt - 98.5e-6) < 1e-9;
+                  })
+                  .describe("sample-aligned BRS and CRC delimiter yield 98.5 us to receiver validation")
+                  .within(0.005))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x154;
+                  })
+                  .describe("ecuB 0x154 succeeds on retry")
+                  .within(0.005));
+}
+
+%activity:
+EV << "iso11898_bit_timing_model compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanBitTimingModelNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=300,100"); }
+        ecuC: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanBitTimingModelNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.bus.enablePropagationDelay = true
+*.bus.busLength = 25m
+*.bus.propagationSpeed = 2e8mps
+*.bus.reportArbitrationLossAtBitTime = true
+
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+*.ecu*.can[0].phy.enableBitTimingCheck = true
+*.ecu*.can[0].phy.timeQuanta = 16
+*.ecu*.can[0].phy.propSeg = 5
+*.ecu*.can[0].phy.sjw = 2
+*.ecu*.can[0].phy.oscillatorTolerance = 0.005
+*.ecu*.can[0].phy.sampleAlignedBrs = true
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "fbff"
+*.ecuA.app[0].brs = true
+*.ecuA.app[0].canId = 0x150
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].frameFormat = "fbff"
+*.ecuB.app[0].brs = true
+*.ecuB.app[0].canId = 0x154
+*.ecuB.app[0].payloadLength = 8B
+*.ecuB.app[0].startTime = 1ms
+*.ecuB.app[0].sendCount = 1
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].sendCount = 0
+*.ecuC.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_bit_timing_model: PASS

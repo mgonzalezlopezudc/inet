@@ -1,0 +1,120 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.11.3, 6.6.11.5, 6.6.12.3, 6.6.12.5,
+6.6.12.6 and 7.3.2. Two paired FD links and two paired XL links
+exercise switched-bit-rate reception. A receiver with a slightly
+different local data clock accepts each frame, while excessive data
+clock mismatch causes the receiver to flag the frame and withhold ACK.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) {
+        return on(mac).signal("packetReceivedFromLower");
+    };
+    auto completion = [](const char *mac, int length) {
+        return on(mac).signal("canPayloadBytesSent").filterValue(length);
+    };
+    auto after = [](simtime_t time) {
+        return [time](const MatchContext& c) { return c.event.time > time; };
+    };
+    return ProtocolTest("iso11898_data_phase_sampling")
+        .meanwhile(never(on("fdClose.sender.can[0].mac").signal("canTecChanged").within(0.009)))
+        .meanwhile(never(on("xlClose.sender.can[0].mac").signal("canTecChanged").within(0.009)))
+        .meanwhile(never(reception("fdFar.receiver.can[0].mac").within(0.009)))
+        .meanwhile(never(reception("xlFar.receiver.can[0].mac").within(0.009)))
+        .meanwhile(never(completion("fdFar.sender.can[0].mac", 8).within(0.009)))
+        .meanwhile(never(completion("xlFar.sender.can[0].mac", 8).within(0.009)))
+        .once(reception("fdClose.receiver.can[0].mac")
+                  .describe("FEFF receiver samples through BRS and the CRC delimiter").within(0.002))
+        .once(completion("fdClose.sender.can[0].mac", 8).within(0.001))
+        .unordered({
+            on("fdFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
+                .filterEvent(after(SimTime(3034, SIMTIME_US))).within(0.004),
+            on("fdFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)})
+        .once(reception("xlClose.receiver.can[0].mac")
+                  .describe("XL receiver crosses ADS and DAS and accepts the frame").within(0.003))
+        .once(completion("xlClose.sender.can[0].mac", 8).within(0.001))
+        .unordered({
+            on("xlFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
+                .filterEvent(after(SimTime(7036, SIMTIME_US))).within(0.004),
+            on("xlFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)});
+}
+
+%activity:
+EV << "iso11898_data_phase_sampling compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanDataPhaseSamplingLink
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+network CanDataPhaseSamplingNet
+{
+    submodules:
+        fdClose: CanDataPhaseSamplingLink;
+        fdFar: CanDataPhaseSamplingLink;
+        xlClose: CanDataPhaseSamplingLink;
+        xlFar: CanDataPhaseSamplingLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanDataPhaseSamplingNet
+seed-set = 0
+sim-time-limit = 10ms
+simtime-resolution = ps
+
+*.*.bus.enableNominalSampling = true
+*.*.receiver.can[0].phy.enableBitTimingCheck = true
+*.fdClose.receiver.can[0].phy.fdDataBitrate = 1.99Mbps
+*.fdClose.receiver.can[0].phy.fdDataSamplePoint = 0.6875
+*.fdFar.receiver.can[0].phy.fdDataBitrate = 4Mbps
+*.xlClose.receiver.can[0].bitrate = 501kbps
+*.xlClose.receiver.can[0].phy.xlDataBitrate = 10.1Mbps
+*.xlFar.receiver.can[0].phy.xlDataBitrate = 2Mbps
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0x55
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.fdClose.sender.app[0].frameFormat = "feff"
+*.fdClose.sender.app[0].canId = 0x1234567
+*.fdClose.sender.app[0].brs = true
+*.fdClose.sender.app[0].startTime = 1ms
+*.fdFar.sender.app[0].frameFormat = "fbff"
+*.fdFar.sender.app[0].canId = 0x555
+*.fdFar.sender.app[0].brs = true
+*.fdFar.sender.app[0].startTime = 3ms
+*.xlClose.sender.app[0].frameFormat = "xl"
+*.xlClose.sender.app[0].canId = 0x555
+*.xlClose.sender.app[0].startTime = 5ms
+*.xlFar.sender.app[0].frameFormat = "xl"
+*.xlFar.sender.app[0].canId = 0x555
+*.xlFar.sender.app[0].startTime = 7ms
+*.*.receiver.numApps = 1
+*.*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_data_phase_sampling: PASS

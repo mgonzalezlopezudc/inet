@@ -1,0 +1,157 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.15.2, 6.6.15.3 and 6.6.21. The
+receiver's ACK delimiter and EOF samples use its nominal clock and
+local bus levels. A dominant penultimate EOF bit prevents delivery,
+while a dominant final EOF bit leaves delivery valid and starts
+overload. An XL receiver with error signalling disabled validates at
+the ACK slot and enters protocol exception on a later dominant delimiter.
+
+%includes:
+#include "ProtocolTest.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
+    auto tec = [](const char *mac) { return on(mac).signal("canTecChanged").filterValue(8); };
+    auto at = [](int64_t ns) {
+        return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
+    };
+    return ProtocolTest("iso11898_receiver_trailer_sampling")
+        .meanwhile(never(reception("delimiter.receiver[0].can[0].mac").within(0.012)))
+        .meanwhile(never(reception("delimiter.receiver[1].can[0].mac").within(0.012)))
+        .meanwhile(never(reception("penultimate.receiver[0].can[0].mac").within(0.012)))
+        .meanwhile(never(on("xlLocalAck.sender.can[0].mac").signal("canPayloadBytesSent").within(0.012)))
+        .meanwhile(never(reception("xl.receiver[0].can[0].mac")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time > SimTime(9070, SIMTIME_US) && c.event.time < SimTime(9200, SIMTIME_US);
+            }).within(0.012)))
+        .once(reception("aggregate.receiver[0].can[0].mac").filterEvent(at(496000)).within(0.001))
+        .once(reception("aggregate.receiver[1].can[0].mac").filterEvent(at(496000)).within(0.001))
+        .once(reception("clean.receiver[0].can[0].mac").filterEvent(at(1246100)).within(0.002))
+        .once(reception("clean.receiver[1].can[0].mac").filterEvent(at(1246500)).within(0.001))
+        .once(reception("fd.receiver[0].can[0].mac").filterEvent(at(2099245)).within(0.002))
+        .unordered({
+            on("delimiter.receiver[0].can[0].mac").signal("canRecChanged").filterValue(1)
+                .filterEvent(at(3234250)).within(0.003),
+            tec("delimiter.sender.can[0].mac").filterEvent(at(3234250)).within(0.003)})
+        .once(tec("penultimate.sender.can[0].mac").filterEvent(at(5246000)).within(0.003))
+        .once(reception("finalBit.receiver[0].can[0].mac").filterEvent(at(7246500)).within(0.003))
+        .once(on("finalBit.bus").signal("canBusOverloadTime").within(0.001))
+        .once(reception("xl.receiver[0].can[0].mac").filterEvent(at(9065850)).within(0.003))
+        .once(reception("xl.receiver[1].can[0].mac").filterEvent(at(9154325)).within(0.001))
+        .once(reception("xlLocalAck.receiver[0].can[0].mac").filterEvent(at(11066355)).within(0.003))
+        .once(reception("xlFastClock.receiver[0].can[0].mac")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(12065500, SIMTIME_NS) && c.event.time < SimTime(12065600, SIMTIME_NS);
+            }).within(0.002))
+        .once(on("xlFastClock.sender.can[0].mac").signal("canPayloadBytesSent").filterValue(8)
+            .filterEvent(at(12081600)).within(0.001));
+}
+
+%activity:
+EV << "iso11898_receiver_trailer_sampling compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+module CanReceiverTrailerTestLink
+{
+    parameters:
+        int receivers = default(1);
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver[receivers]: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        for i=0..receivers-1 {
+            receiver[i].cang[0] <--> bus.port++;
+        }
+}
+
+network CanReceiverTrailerSamplingNet
+{
+    submodules:
+        aggregate: CanReceiverTrailerTestLink { parameters: receivers = 2; }
+        clean: CanReceiverTrailerTestLink { parameters: receivers = 2; }
+        fd: CanReceiverTrailerTestLink;
+        delimiter: CanReceiverTrailerTestLink { parameters: receivers = 2; }
+        penultimate: CanReceiverTrailerTestLink;
+        finalBit: CanReceiverTrailerTestLink;
+        xl: CanReceiverTrailerTestLink { parameters: receivers = 2; }
+        xlLocalAck: CanReceiverTrailerTestLink;
+        xlFastClock: CanReceiverTrailerTestLink;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanReceiverTrailerSamplingNet
+seed-set = 0
+sim-time-limit = 13ms
+simtime-resolution = ps
+
+*.aggregate.bus.enableReceiverTrailerSampling = false
+*.*.bus.enableReceiverTrailerSampling = true
+*.aggregate.bus.nodePositions = "0, 20, 100"
+*.clean.bus.nodePositions = "0, 20, 100"
+*.fd.bus.busLength = 149m
+*.fd.sender.app[0].frameFormat = "fbff"
+*.fd.sender.app[0].canId = 0x555
+*.fd.sender.app[0].fillByte = 0x55
+*.fd.sender.app[0].brs = true
+*.delimiter.bus.nodePositions = "0, 50, -145"
+*.delimiter.receiver[0].can[0].phy.phaseSeg1 = 5
+*.delimiter.receiver[0].can[0].phy.phaseSeg2 = 5
+*.penultimate.sender.can[0].phy.injectedErrorType = "eofPenultimate"
+*.penultimate.sender.can[0].phy.errorFrameSchedule = "1"
+*.finalBit.bus.busLength = 100m
+*.finalBit.sender.can[0].phy.injectedErrorType = "eof"
+*.finalBit.sender.can[0].phy.errorFrameSchedule = "1"
+*.xl.bus.nodePositions = "0, 50, -145"
+*.xl.receiver[0].can[0].phy.phaseSeg1 = 5
+*.xl.receiver[0].can[0].phy.phaseSeg2 = 5
+*.xlLocalAck.bus.busLength = 151m
+*.xlFastClock.receiver[0].can[0].bitrate = 504kbps
+*.xlFastClock.receiver[0].can[0].phy.timeQuanta = 64
+*.xlFastClock.receiver[0].can[0].phy.propSeg = 20
+*.xlFastClock.receiver[0].can[0].phy.phaseSeg1 = 27
+*.xlFastClock.receiver[0].can[0].phy.phaseSeg2 = 16
+*.xlFastClock.receiver[0].can[0].phy.sjw = 8
+*.xl*.**.mac.errorSignalling = false
+*.xl*.sender.app[0].frameFormat = "xl"
+*.xl*.sender.app[0].canId = 0x555
+*.xl*.sender.app[0].fillByte = 0x55
+*.xl.sender.app[0].sendCount = 2
+*.xl.sender.app[0].sendInterval = 88us
+
+*.*.sender.numApps = 1
+*.*.sender.can[0].mac.oneShotMode = true
+*.*.sender.app[0].frameFormat = "cbff"
+*.*.sender.app[0].canId = 0x10
+*.*.sender.app[0].payloadLength = 8B
+*.*.sender.app[0].fillByte = 0
+*.*.sender.app[0].sendCount = 1
+*.*.sender.app[0].receiveEnabled = false
+*.aggregate.sender.app[0].startTime = 250us
+*.clean.sender.app[0].startTime = 1ms
+*.fd.sender.app[0].startTime = 2ms
+*.delimiter.sender.app[0].startTime = 3ms
+*.penultimate.sender.app[0].startTime = 5ms
+*.finalBit.sender.app[0].startTime = 7ms
+*.xl.sender.app[0].startTime = 9ms
+*.xlLocalAck.sender.app[0].startTime = 11ms
+*.xlFastClock.sender.app[0].startTime = 12ms
+*.*.receiver[*].numApps = 1
+*.*.receiver[*].app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_receiver_trailer_sampling: PASS

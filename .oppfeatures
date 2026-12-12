@@ -122,6 +122,70 @@
         linkerFlags = ""
         />
     <feature
+        id = "Can"
+        name = "CAN bus"
+        description = "Provides Controller Area Network (Classical CAN, CAN FD, CAN XL) link-layer and physical-layer models."
+        initiallyEnabled = "true"
+        requires = "Queueing"
+        recommended = ""
+        labels = "nic wired automotive"
+        nedPackages = "
+                       inet.linklayer.can
+                       inet.physicallayer.wired.can
+                       inet.node.can
+                       inet.applications.canapp
+                       inet.transportlayer.contract.isotp
+                      "
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_CAN"
+        linkerFlags = ""
+        />
+    <feature
+        id = "CanExamples"
+        name = "CAN bus examples"
+        description = "Examples for Classical CAN, CAN FD, CAN XL, error confinement, and ISO-TP."
+        initiallyEnabled = "true"
+        requires = "Can IsoTp"
+        recommended = ""
+        labels = "nic wired automotive"
+        nedPackages = "
+                       inet.examples.can
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "IsoTp"
+        name = "ISO-TP (ISO 15765-2)"
+        description = "Provides ISO 15765-2 transport-layer segmentation, reassembly, and flow control over CAN."
+        initiallyEnabled = "true"
+        requires = "Can"
+        recommended = ""
+        labels = "transport wired automotive"
+        nedPackages = "
+                       inet.transportlayer.isotp
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "CanShowcases"
+        name = "CAN bus showcases"
+        description = "Illustrative showcases for Classical CAN, CAN FD, CAN XL, error confinement, and ISO-TP."
+        initiallyEnabled = "true"
+        requires = "Can IsoTp"
+        recommended = "VisualizationCanvas"
+        labels = "linklayer wired automotive"
+        nedPackages = "
+                       inet.showcases.can
+                      "
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "Clock"
         name = "Clock"
         description = "Support for the simulation of hardware clocks and clock drifting."

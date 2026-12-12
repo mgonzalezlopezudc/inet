@@ -1,0 +1,122 @@
+%description:
+
+ISO 15765-2:2024 Single Frame (SF, 5 B), Classical CAN multi-frame (100 B, SN wrap
+past 15), and CAN FD 32-bit escape First Frame (5000 B, FF_DL > 4095) segmentation
+and reassembly.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
+#include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::isotp;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso15765_single_and_multi_frame")
+        // 1. Single Frame (5 B)
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
+                  })
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->getByteLength() == 5;
+                  })
+                  .within(0.05))
+        // 2. Multi-frame (100 B over Classical CAN 8 B: FF + FC + 14 CFs with SN wrap past 15)
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FF && h->getDataLength() == 100;
+                  })
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
+                  })
+                  .within(0.05))
+        .once(on("ecuB.isotp").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->getByteLength() == 100;
+                  })
+                  .within(0.1))
+        // 3. Large 5000 B (>4095 B 32-bit escape FF_DL) transfer
+        .once(on("ecuA.isotp").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+                      return h->getPciType() == ISOTP_FF && h->getDataLength() == 5000;
+                  })
+                  .within(0.1))
+        .once(on("ecuB.isotp").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->getByteLength() == 5000;
+                  })
+                  .within(0.5));
+}
+
+%activity:
+EV << "iso15765_single_and_multi_frame compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network IsoTpBasicNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = IsoTpBasicNet
+sim-time-limit = 1s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+
+*.ecu*.isotp.typename = "IsoTp"
+*.ecuA.isotp.txCanId = 0x7E0
+*.ecuA.isotp.rxCanId = 0x7E8
+*.ecuB.isotp.txCanId = 0x7E8
+*.ecuB.isotp.rxCanId = 0x7E0
+
+*.ecuA.numApps = 3
+*.ecuA.app[*].useIsoTp = true
+*.ecuA.app[*].canId = 0x7E0
+*.ecuA.app[*].isotpRxCanId = 0x7E8
+*.ecuA.app[*].receiveEnabled = false
+*.ecuA.app[0].payloadLength = 5B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+*.ecuA.app[1].payloadLength = 100B
+*.ecuA.app[1].startTime = 10ms
+*.ecuA.app[1].sendCount = 1
+*.ecuA.app[2].payloadLength = 5000B
+*.ecuA.app[2].startTime = 50ms
+*.ecuA.app[2].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].useIsoTp = true
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso15765_single_and_multi_frame: PASS

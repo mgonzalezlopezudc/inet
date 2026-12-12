@@ -1,0 +1,182 @@
+%description:
+
+ISO 11898-1:2024 Error Passive Suspend Transmission timing (3+8 bits), explicit
+ESI preservation, TX Exception 2, and RX +8 rule (PR 5):
+1. ecuA incurs 17 one-shot TX errors -> TEC=136 (ERROR_PASSIVE).
+2. At t=20ms, ecuA sends two back-to-back CBFF frames (sendInterval=0.01ms,
+   stuffingMode="none", txTime=216us). After frame 1's TX_ACKED (TEC 136->135,
+   still ERROR_PASSIVE), frame 2 starts arbitration after 3-bit IFS + 8-bit
+   Suspend Transmission = 22 us (exact offset 238 us from frame 1 start).
+3. At t=25ms, ecuA sends a CAN FD frame with explicit esi=true while ERROR_ACTIVE
+   (Wait: ecuB has explicit esi=true via CanReq, and even after retry/error,
+   esi=true is preserved).
+4. At t=30ms, while ecuA transmits, ecuC injects a stuff error with
+   duringArbitration=true (TX Exception 2 -> ecuA TEC unchanged), and ecuC injects
+   a dominantAfterErrorFlag=true error (RX +8 -> ecuB REC jumps by +8).
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/ByteCountChunk.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanProtocol.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+#include "inet/physicallayer/wired/can/CanSignal_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    static simtime_t tTx1 = SIMTIME_ZERO;
+
+    return ProtocolTest("iso11898_suspend_and_exceptions")
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterValue(136)
+                  .describe("ecuA reaches TEC=136 (ERROR_PASSIVE)")
+                  .within(0.019))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x200) {
+                          tTx1 = c.event.time;
+                          return true;
+                      }
+                      return false;
+                  })
+                  .within(0.025))
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      double dt = (c.event.time - tTx1).dbl();
+                      // 216 us (SOF..EOF) + 6 us (3-bit IFS) + 16 us (8-bit Suspend TX) = 238 us
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x200
+                             && std::fabs(dt - 238e-6) < 1e-9;
+                  })
+                  .describe("Error Passive frame 2 waits 3-bit IFS + 8-bit Suspend Transmission (238 us)")
+                  .within(0.025))
+        // Inject explicit CanReq::esi=true frame on ecuB, plus arbitration error to verify esi preserved on retry
+        .act(action()
+                 .at(0.025)
+                 .run("ecuB.app[0]", [](cModule *m) {
+                     auto *pkt = new Packet("explicit-esi", makeShared<ByteCountChunk>(B(8)));
+                     auto req = pkt->addTag<CanReq>();
+                     req->setFrameFormat(CAN_FBFF);
+                     req->setCanId(0x250);
+                     req->setBrs(false);
+                     req->setEsi(true);
+                     req->setDlc(8);
+                     pkt->addTag<DispatchProtocolReq>()->setProtocol(&can::protocol);
+                     cSimpleModule *sm = check_and_cast<cSimpleModule *>(m);
+                     cContextSwitcher ctx(sm);
+                     sm->send(pkt, "socketOut");
+                 })
+                 .describe("ecuB submits CAN FD frame with explicit esi=true"))
+        .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+                  .filterEvent([](const MatchContext& c) {
+                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                      return h->getCanId() == 0x250 && h->getEsi();
+                  })
+                  .describe("explicit CanReq::esi=true preserved even while ecuB is ERROR_ACTIVE")
+                  .within(0.028))
+        // TX Exception 2 + RX +8 rule at t=30ms
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300;
+                  })
+                  .within(0.032))
+        .act(action()
+                 .at(0.03001)
+                 .run("ecuC.can[0].phy", [](cModule *m) {
+                     auto *err = new CanSignal();
+                     err->setSignalType(CAN_SIG_ERROR_FRAME);
+                     err->setErrorType(CAN_ERR_STUFF);
+                     err->setActiveErrorFlag(true);
+                     err->setDuringArbitration(true);
+                     err->setDominantAfterErrorFlag(true);
+                     err->setNominalBitrate(bps(500000));
+                     cSimpleModule *sm = check_and_cast<cSimpleModule *>(m);
+                     cContextSwitcher ctx(sm);
+                     sm->send(err, "phys$o");
+                 })
+                 .describe("inject stuff error during arbitration with dominant bit after error flag"))
+        .once(on("ecuB.can[0].mac").signal("canRecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.value == 23; // 17 - 2 + 8 = 23 (RX +8 rule)
+                  })
+                  .describe("ecuB REC jumps by +8 on dominantAfterErrorFlag")
+                  .within(0.032))
+        .never(on("ecuA.can[0].mac").signal("canTecChanged")
+                   .describe("TX Exception 2: ecuA TEC unchanged on stuff error during arbitration")
+                   .within(0.0005));
+}
+
+%activity:
+EV << "iso11898_suspend_and_exceptions compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanSuspendAndExceptionsNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=150,100"); }
+        ecuB: CanNode { @display("p=300,100"); }
+        ecuC: CanNode { @display("p=450,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanSuspendAndExceptionsNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.stuffingMode = "none"
+
+# ecuA reaches TEC=136 via 17 one-shot errors, then sends 2 back-to-back frames at t=20ms
+*.ecuA.can[0].mac.oneShotMode = true
+*.ecuA.can[0].phy.errorFrameSchedule = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17"
+*.ecuA.numApps = 3
+*.ecuA.app[0].receiveEnabled = true
+*.ecuA.app[*].receiveEnabled = false
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendInterval = 0.5ms
+*.ecuA.app[0].sendCount = 17
+
+*.ecuA.app[1].canId = 0x200
+*.ecuA.app[1].payloadLength = 8B
+*.ecuA.app[1].startTime = 20ms
+*.ecuA.app[1].sendInterval = 0.01ms
+*.ecuA.app[1].sendCount = 2
+
+*.ecuA.app[2].canId = 0x300
+*.ecuA.app[2].payloadLength = 8B
+*.ecuA.app[2].startTime = 30ms
+*.ecuA.app[2].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].receiveEnabled = true
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].sendCount = 0
+*.ecuC.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_suspend_and_exceptions: PASS

@@ -1,0 +1,131 @@
+%description:
+
+ISO 11898-1:2024 Clauses 6.6.13–6.6.15 and 6.6.21.2. A two-node
+bus corrupts a dynamic stuff bit in a Classical frame, the leading fixed
+CRC stuff bit in an FD frame, and the final FCP bit in an XL frame.
+The sole receiver must withhold ACK and delivery for each malformed
+frame. Each transmitter retry crosses the same bus without corruption
+and is delivered once.
+
+%includes:
+#include <set>
+
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/physicallayer/wired/can/CanBus.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
+using namespace inet::protocoltest;
+
+class CanMalformedFrameBus : public CanBus
+{
+  private:
+    std::set<uint32_t> corruptedIds;
+
+  protected:
+    void handleMessage(cMessage *message) override
+    {
+        auto *signal = dynamic_cast<CanSignal *>(message);
+        if (signal && signal->getSignalType() == CAN_SIG_ARB_BID && corruptedIds.insert(signal->getCanId()).second) {
+            size_t bit = 0;
+            switch (signal->getFrameFormat()) {
+                case CAN_CBFF: bit = 5; break; // complement after SOF and four dominant ID bits
+                case CAN_FBFF: bit = 30; break; // leading fixed CRC stuff bit of the 0x123 / 0x20 vector
+                case CAN_XL:
+                    ASSERT(signal->getWireBitsArraySize() > 0);
+                    bit = signal->getWireBitsArraySize() - 1; // FCP low bit
+                    break;
+                default: throw cRuntimeError("Unexpected CAN frame format in the corruption fixture");
+            }
+            signal->setWireBits(bit, signal->getWireBits(bit) ^ 1U);
+        }
+        CanBus::handleMessage(message);
+    }
+};
+
+Define_Module(CanMalformedFrameBus);
+
+Define_ProtocolTestProgram()
+{
+    auto reception = [](uint32_t id) {
+        return on("receiver.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([id](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == id;
+            });
+    };
+    auto tec = [](long value) {
+        return on("sender.can[0].mac").signal("canTecChanged").filterValue(value);
+    };
+    return ProtocolTest("iso11898_malformed_frame_ack")
+        .meanwhile(exactlyTimes(1, reception(0x10).within(0.009)))
+        .meanwhile(exactlyTimes(1, reception(0x123).within(0.009)))
+        .meanwhile(exactlyTimes(1, reception(0).within(0.009)))
+        .once(tec(8).describe("CBFF dynamic stuff error aborts the first attempt").within(0.002))
+        .once(reception(0x10).describe("the valid CBFF retry reaches the receiver").within(0.001))
+        .once(tec(7).describe("the valid CBFF retry receives ACK and completes").within(0.001))
+        .once(tec(15).describe("FBFF fixed stuff error aborts the first attempt").within(0.003))
+        .once(reception(0x123).describe("the valid FBFF retry reaches the receiver").within(0.001))
+        .once(tec(14).describe("the valid FBFF retry receives ACK and completes").within(0.001))
+        .once(tec(22).describe("XLFF format check error aborts the first attempt").within(0.003))
+        .once(reception(0).describe("the valid XLFF retry reaches the receiver").within(0.001))
+        .once(tec(21).describe("the valid XLFF retry receives ACK and completes").within(0.001));
+}
+
+%activity:
+EV << "iso11898_malformed_frame_ack compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+simple CanMalformedFrameBus extends CanBus
+{
+    parameters:
+        @class(CanMalformedFrameBus);
+}
+
+network CanMalformedFrameAckNet
+{
+    submodules:
+        bus: CanMalformedFrameBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanMalformedFrameAckNet
+seed-set = 0
+sim-time-limit = 10ms
+
+*.sender.numApps = 3
+*.sender.app[0].frameFormat = "cbff"
+*.sender.app[0].canId = 0x10
+*.sender.app[0].payloadLength = 8B
+*.sender.app[0].startTime = 1ms
+*.sender.app[1].frameFormat = "fbff"
+*.sender.app[1].canId = 0x123
+*.sender.app[1].brs = true
+*.sender.app[1].payloadLength = 1B
+*.sender.app[1].fillByte = 0x20
+*.sender.app[1].startTime = 3ms
+*.sender.app[2].frameFormat = "xl"
+*.sender.app[2].canId = 0
+*.sender.app[2].payloadLength = 1B
+*.sender.app[2].startTime = 5ms
+*.sender.app[*].sendCount = 1
+*.sender.app[*].receiveEnabled = false
+*.receiver.numApps = 1
+*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+PROTOCOLTEST iso11898_malformed_frame_ack: PASS

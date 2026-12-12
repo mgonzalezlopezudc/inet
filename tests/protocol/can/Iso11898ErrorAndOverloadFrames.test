@@ -1,0 +1,64 @@
+%description:
+
+ISO 11898-1:2024 Clause 8.1.4.2 c), Exception 1 -- lone node ACK error confinement.
+A lone node on a bus receives no ACK: TEC increments by +8 up to 128 (ERROR_PASSIVE)
+and then stops incrementing on subsequent ACK errors, so it NEVER enters BUS_OFF.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_lone_node_ack_exception")
+        .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                  .filterValue(CAN_ERROR_PASSIVE)
+                  .describe("lone node reaches ERROR_PASSIVE at TEC=128")
+                  .within(0.05))
+        .never(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+                   .filterValue(CAN_BUS_OFF)
+                   .describe("lone node never enters BUS_OFF on ACK errors (Exception 1)")
+                   .within(0.02));
+}
+
+%activity:
+EV << "iso11898_lone_node_ack_exception compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanLoneNodeNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,200"); }
+        ecuA: CanNode { @display("p=300,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanLoneNodeNet
+sim-time-limit = 0.1s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecuA.can[0].bitrate = 500kbps
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+%contains: stdout
+PROTOCOLTEST iso11898_lone_node_ack_exception: PASS

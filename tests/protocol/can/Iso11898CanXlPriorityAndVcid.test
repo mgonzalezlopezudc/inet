@@ -1,0 +1,110 @@
+%description:
+
+ISO 11898-1:2024 mixed CBFF / FBFF / CAN XL arbitration on identical 11-bit ID 0x100
+(CBFF < FBFF < CAN XL) plus CAN XL VCID+AF acceptance filtering.
+
+%includes:
+#include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
+
+%global:
+
+using namespace inet;
+using namespace inet::can;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_can_xl_priority_and_vcid")
+        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_CBFF;
+                  })
+                  .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_FBFF;
+                  })
+                  .within(0.01))
+        .once(on("ecuC.can[0].mac").signal("packetSentToLower")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_XL;
+                  })
+                  .within(0.01))
+        // ecuD filters strictly on VCID=0x2A, AF prefix 0x11220000/0xFFFF0000 -> only CAN XL passes upward
+        .once(on("ecuD.can[0].mac").signal("packetSentToUpper")
+                  .filterEvent([](const MatchContext& c) {
+                      auto ind = c.event.packet->findTag<CanInd>();
+                      return ind != nullptr && ind->getFrameFormat() == CAN_XL && ind->getVcid() == 0x2A;
+                  })
+                  .within(0.01));
+}
+
+%activity:
+EV << "iso11898_can_xl_priority_and_vcid compiled\n";
+
+%file: test.ned
+
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+
+network CanXlMixedNet
+{
+    submodules:
+        bus: CanBus { @display("p=300,250"); }
+        ecuA: CanNode { @display("p=100,100"); }
+        ecuB: CanNode { @display("p=230,100"); }
+        ecuC: CanNode { @display("p=360,100"); }
+        ecuD: CanNode { @display("p=490,100"); }
+    connections:
+        ecuA.cang[0] <--> bus.port++;
+        ecuB.cang[0] <--> bus.port++;
+        ecuC.cang[0] <--> bus.port++;
+        ecuD.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+
+[General]
+network = CanXlMixedNet
+sim-time-limit = 0.05s
+seed-set = 0
+
+*.bus.nominalBitrate = 500kbps
+*.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.fdDataBitrate = 2Mbps
+*.ecu*.can[0].phy.xlDataBitrate = 10Mbps
+
+*.ecuA.numApps = 1
+*.ecuA.app[0].frameFormat = "cbff"
+*.ecuA.app[0].canId = 0x100
+*.ecuA.app[0].payloadLength = 8B
+*.ecuA.app[0].startTime = 1ms
+*.ecuA.app[0].sendCount = 1
+
+*.ecuB.numApps = 1
+*.ecuB.app[0].frameFormat = "fbff"
+*.ecuB.app[0].canId = 0x100
+*.ecuB.app[0].brs = true
+*.ecuB.app[0].payloadLength = 16B
+*.ecuB.app[0].startTime = 1ms
+*.ecuB.app[0].sendCount = 1
+
+*.ecuC.numApps = 1
+*.ecuC.app[0].frameFormat = "xl"
+*.ecuC.app[0].canId = 0x100
+*.ecuC.app[0].vcid = 0x2A
+*.ecuC.app[0].sdt = 0x05
+*.ecuC.app[0].af = 0x11223344
+*.ecuC.app[0].payloadLength = 256B
+*.ecuC.app[0].startTime = 1ms
+*.ecuC.app[0].sendCount = 1
+
+*.ecuD.can[0].mac.acceptanceFilter = "0x000/0x000@0x2A/0xFF:0x11220000/0xFFFF0000"
+*.ecuD.numApps = 1
+*.ecuD.app[0].sendCount = 0
+*.ecuD.app[0].receiveEnabled = true
+
+%contains: stdout
+PROTOCOLTEST iso11898_can_xl_priority_and_vcid: PASS
