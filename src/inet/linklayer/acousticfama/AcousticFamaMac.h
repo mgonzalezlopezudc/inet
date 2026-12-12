@@ -24,7 +24,8 @@ class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActiv
         int64_t rtsSlot;
         bool ctsScheduled = true;
         bool dataOpen = false;
-        std::optional<int64_t> ackSlot;
+        std::optional<int64_t> responseSlot;
+        AcousticFamaFrameType responseType = ACOUSTIC_FAMA_ACK;
     };
 
     struct ReceivedData {
@@ -54,6 +55,7 @@ class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActiv
     bool acquiring = false;
     bool transmitting = false;
     bool protectedIdentity = false;
+    bool negativeAcknowledgments = false;
     bool carrierEpisode = false;
     bool decodedEpisode = false;
     bool closeEpisode = false;
@@ -91,7 +93,7 @@ class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActiv
     bool radioListeningIdle() const;
     bool sendFrame(AcousticFamaFrameType type, const MacAddress& destination, uint32_t sequence);
     void finishPending(bool success, bool expired = false);
-    void handleAttemptTimeout();
+    void retryOrFail(simtime_t reservationEnd);
     void acquirePacket();
     void rescheduleService();
     void serviceGrant();

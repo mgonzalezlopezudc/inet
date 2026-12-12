@@ -77,9 +77,13 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
             auto sink = getParentModule()->getSubmodule("sink");
             sink->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
             const int scenario = par("scenario");
-            if (scenario == 15) {
+            if (scenario == 20) {
+                interferenceTimer = new cMessage("inject wrong-exchange NACK");
+                scheduleAt(SimTime(4), interferenceTimer);
+            }
+            else if (scenario >= 15) {
                 interferenceTimer = new cMessage("inject late overlap");
-                scheduleAt(SimTime(3300, SIMTIME_MS), interferenceTimer);
+                scheduleAt(SimTime(scenario == 17 ? 3001 : 3300, SIMTIME_MS), interferenceTimer);
             }
             else if ((scenario >= 2 && scenario <= 4) || (scenario >= 7 && scenario <= 13)) {
                 interferenceTimer = new cMessage("inject in-band control");
@@ -108,6 +112,10 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
             return;
         }
         ASSERT(message == interferenceTimer);
+        if (scenario == 18 && message->getKind() == 0) {
+            message->setKind(1);
+            scheduleAt(SimTime(5), message);
+        }
         auto header = makeShared<AcousticFamaHeader>();
         if (scenario == 8)
             header->setFrameType(ACOUSTIC_FAMA_CTS);
@@ -125,11 +133,11 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
             header->setEtherType(0x0800);
             control->insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>(length, 0x5a)));
         }
-        else if (scenario == 10) {
-            header->setFrameType(ACOUSTIC_FAMA_ACK);
+        else if (scenario == 10 || scenario == 20) {
+            header->setFrameType(scenario == 20 ? ACOUSTIC_FAMA_NACK : ACOUSTIC_FAMA_ACK);
             header->setSourceAddress(MacAddress("02:00:00:00:00:02"));
             header->setDestinationAddress(MacAddress("02:00:00:00:00:01"));
-            header->setExchangeSequence(0);
+            header->setExchangeSequence(scenario == 20 ? 1 : 0);
         }
         control->insertAtFront(header);
         appendAcousticFamaFcs(*control);
@@ -184,7 +192,7 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
             const auto packet = check_and_cast<const Packet *>(object);
             const int scenario = par("scenario");
             if (strcmp(packet->getName(), "injected FAMA frame") == 0 &&
-                dynamic_cast<IRadio *>(component) == nodeRadio(scenario == 10 ? "source" : "sink")) {
+                dynamic_cast<IRadio *>(component) == nodeRadio(scenario == 10 || scenario == 20 ? "source" : "sink")) {
                 ASSERT(readAcousticFamaFrame(*packet) != nullptr);
                 if (scenario == 12 || scenario == 13) {
                     const auto time = packet->getTag<SignalTimeInd>();
@@ -198,9 +206,10 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
         else if (id == packetReceivedSignal) {
             const auto packet = check_and_cast<const Packet *>(object);
             const int scenario = par("scenario");
-            const int delta = scenario == 5 ? -1 : scenario == 6 ? 1 : scenario == 14 ? 10000000 : 0;
+            const int delta = scenario == 5 ? -1 : scenario == 6 ? 1 : scenario >= 14 ? 10000000 : 0;
             ASSERT(packet->getDataLength() == B(192));
-            ASSERT(simTime() == SimTime(startSlot(scenario) + 3) + SimTime(delta, SIMTIME_NS));
+            const auto firstSlot = scenario == 19 ? departures.at(4).start : SimTime(startSlot(scenario));
+            ASSERT(simTime() == firstSlot + SimTime(3) + SimTime(scenario == 19 ? 10000000 : delta, SIMTIME_NS));
             deliveries++;
         }
     }
@@ -209,6 +218,33 @@ class SlottedFamaProbe : public cSimpleModule, public cListener
     void finish() override
     {
         const int scenario = par("scenario");
+        if (scenario == 20) {
+            if (injectedReceptions != 1 || successes != 1 || failures || deliveries != 1 || corruptIdentities ||
+                departures.size() != 4 || departures[3].type != ACOUSTIC_FAMA_ACK || departures[3].start != SimTime(5))
+                throw cRuntimeError("A wrong-exchange NACK affected the active reservation");
+            EV << "Slotted FAMA reservation case " << scenario << " verified\n";
+            return;
+        }
+        if (scenario == 19) {
+            if (successes != 1 || failures || deliveries != 1 || corruptIdentities != 1 ||
+                departures.size() != 8 || departures[3].type != ACOUSTIC_FAMA_NACK || departures[3].start != SimTime(5) ||
+                departures[4].type != ACOUSTIC_FAMA_RTS || departures[4].start < SimTime(7) ||
+                departures[5].type != ACOUSTIC_FAMA_CTS || departures[6].type != ACOUSTIC_FAMA_DATA ||
+                departures[7].type != ACOUSTIC_FAMA_ACK)
+                throw cRuntimeError("A matching NACK did not lead to one successful bounded retry");
+            EV << "Slotted FAMA reservation case " << scenario << " verified\n";
+            return;
+        }
+        if (scenario >= 16) {
+            const bool negativeResponse = scenario != 17;
+            const auto deadline = scenario == 16 ? SimTime(5450, SIMTIME_MS) : SimTime(6);
+            if (successes || failures != 1 || deliveries || corruptIdentities != negativeResponse ||
+                departures.size() != (negativeResponse ? 4 : 3) || failureTime != deadline ||
+                (negativeResponse && (departures[3].type != ACOUSTIC_FAMA_NACK || departures[3].start != SimTime(5))))
+                throw cRuntimeError("Wrong negative acknowledgment, delivery or timeout outcome");
+            EV << "Slotted FAMA reservation case " << scenario << " verified\n";
+            return;
+        }
         if (scenario >= 14) {
             const bool lateInterference = scenario == 15;
             if (successes != !lateInterference || failures != lateInterference || deliveries != !lateInterference ||
@@ -305,15 +341,15 @@ network SlottedFamaFixture
 [General]
 network = SlottedFamaFixture
 simtime-resolution = ns
-sim-time-limit = 11s
+sim-time-limit = 17s
 **.numWlanInterfaces = 1
 *.source.numApps = 1
 *.source.app[0].typename = "UdpBasicApp"
 *.source.app[0].destAddresses = "sink"
 *.source.app[0].destPort = 5000
 *.source.app[0].dontFragment = true
-*.source.app[0].messageLength = ${size=192B,193B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B ! scenario}
-*.source.app[0].startTime = ${start=1s,1s,1s,1s,2s,1s,1s,2.3s,2.3s,1s,1s,1s,1s,1s,1s,1s ! scenario}
+*.source.app[0].messageLength = ${size=192B,193B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B,192B ! scenario}
+*.source.app[0].startTime = ${start=1s,1s,1s,1s,2s,1s,1s,2.3s,2.3s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s,1s ! scenario}
 *.source.app[0].sendInterval = 20s
 *.sink.numApps = 1
 *.sink.app[0].typename = "UdpSink"
@@ -324,13 +360,14 @@ sim-time-limit = 11s
 **.updateFromDisplayString = false
 **.subjectModule = ""
 *.source.mobility.initialX = 0m
-*.sink.mobility.initialX = ${distance=300m,300m,300m,300m,300m,299.9999985m,300.0000015m,300m,300m,300m,300m,300m,300m,300m,300m,300m ! scenario}
-*.interfererPosition.initialX = ${interfererX=315m,315m,315m,315m,315m,315m,315m,300m,300m,315m,315m,315m,315m,315m,315m,0m ! scenario}
+*.sink.mobility.initialX = ${distance=300m,300m,300m,300m,300m,299.9999985m,300.0000015m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m,300m ! scenario}
+*.interfererPosition.initialX = ${interfererX=315m,315m,315m,315m,315m,315m,315m,300m,300m,315m,315m,315m,315m,315m,315m,0m,0m,0m,0m,0m,0m ! scenario}
 **.initialY = 0m
 **.initialZ = 0m
 **.wlan[0].typename = "AcousticFamaInterface"
 **.wlan[0].protectedIdentity = ${scenario} >= 14
-**.wlan[0].mac.maxRetries = 0
+**.wlan[0].mac.negativeAcknowledgments = ${scenario} >= 16
+**.wlan[0].mac.maxRetries = ${scenario} == 19 ? 1 : 0
 *.source.wlan[0].mac.address = "02:00:00:00:00:01"
 *.sink.wlan[0].mac.address = "02:00:00:00:00:02"
 **.wlan[0].radio.sendRawBytes = true
@@ -349,11 +386,11 @@ sim-time-limit = 11s
 *.radioMedium.macAddressFilter = false
 *.radioMedium.backgroundNoise.power = -120dBm
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
-*.probe.scenario = ${scenario=0..15}
+*.probe.scenario = ${scenario=0..20}
 seed-set = 0
 
-%extraargs: -r 0..15
+%extraargs: -r 0..20
 %contains: stdout
-Run statistics: total 16, successful 16
+Run statistics: total 21, successful 21
 %contains: stdout
 Slotted FAMA reservation case 13 verified

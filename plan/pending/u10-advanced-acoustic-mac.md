@@ -158,6 +158,12 @@ also reproduced in release.
 
 ## 5. Acceptance and closeout
 
+The separate opt-in NACK extension is implemented and verified through
+the native radio path. The protected DATA prefix must match an active
+grant. The NACK reuses the ACK slot, and sender retries consume the
+existing budget with backoff anchored at the original reservation end.
+[NACK evidence](../../doc/project/evidence/model/acoustic/t-lohi-design.md).
+
 A modeled reservation uses actual on-air control and data; timeout/retry and receiver-local observations match the explicitly bounded research profile, not full paper ARQ. T-Lohi is added only after tone semantics qualified. U4 MAC configurations remain identical.
 
 **Coverage limits / blockers:** The bounded profile and timing are specified; implementation qualification remains gated; no hidden assumptions about globally synchronized clocks, tone counting or instantaneous controls.

@@ -84,6 +84,7 @@ bool validHeader(const AcousticFamaHeader& header, b payloadLength)
         case ACOUSTIC_FAMA_RTS:
         case ACOUSTIC_FAMA_CTS:
         case ACOUSTIC_FAMA_ACK:
+        case ACOUSTIC_FAMA_NACK:
             return payloadLength == B(0) && header.getEtherType() == 0;
         case ACOUSTIC_FAMA_DATA:
             return ProtocolGroup::getEthertypeProtocolGroup()->findProtocol(header.getEtherType()) != nullptr;

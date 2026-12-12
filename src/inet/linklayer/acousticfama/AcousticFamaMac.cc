@@ -68,6 +68,9 @@ void AcousticFamaMac::initialize(int stage)
         maxDataDuration = AcousticSlotTiming::readTime(par("maxDataDuration"));
         maxExchangeAge = AcousticSlotTiming::readTime(par("maxExchangeAge"));
         protectedIdentity = par("protectedIdentity");
+        negativeAcknowledgments = par("negativeAcknowledgments");
+        if (negativeAcknowledgments && !protectedIdentity)
+            throw cRuntimeError("Acoustic FAMA negative acknowledgments require protected identity");
         if (!validUnicast(address) || configuredMtu < 68 || configuredMtu > UINT16_MAX ||
             historyCapacity <= 0 || !std::isfinite(bitrate) || bitrate <= 0 ||
             retries < 0 || retries > INT_MAX || window <= 0 || window > INT_MAX || rng < 0 || rng > INT_MAX ||
@@ -237,7 +240,7 @@ void AcousticFamaMac::finishPending(bool success, bool expired)
     acquirePacket();
 }
 
-void AcousticFamaMac::handleAttemptTimeout()
+void AcousticFamaMac::retryOrFail(simtime_t reservationEnd)
 {
     if (attemptsMade > static_cast<uint64_t>(maxRetries)) {
         finishPending(false);
@@ -245,12 +248,12 @@ void AcousticFamaMac::handleAttemptTimeout()
     }
     const auto slots = backoffWindow == 1 ? 1 : 1 + intrand(backoffWindow, backoffRng);
     emit(backoffSlotsSignal, static_cast<intval_t>(slots));
-    const auto slotsLeft = (pendingExpiry - simTime()).raw() / slotDuration.raw();
+    const auto slotsLeft = (pendingExpiry - reservationEnd).raw() / slotDuration.raw();
     if (slotsLeft < slots || slotsLeft - slots < 3 + dataWindowSlots) {
         finishPending(false, true);
         return;
     }
-    accessNotBefore = slotTime(ceilSlot(simTime()) + slots);
+    accessNotBefore = slotTime(ceilSlot(reservationEnd) + slots);
     senderPhase = SenderPhase::IDLE;
 }
 
@@ -282,8 +285,8 @@ void AcousticFamaMac::rescheduleService()
             consider(slotTime(grant->rtsSlot + 1));
         if (grant->dataOpen)
             consider(slotTime(terminalSlot(grant->rtsSlot) - 1));
-        if (grant->ackSlot)
-            consider(slotTime(*grant->ackSlot));
+        if (grant->responseSlot)
+            consider(slotTime(*grant->responseSlot));
         consider(slotTime(terminalSlot(grant->rtsSlot)));
     }
     if (currentTxFrame) {
@@ -320,9 +323,9 @@ void AcousticFamaMac::serviceGrant()
             grant.reset();
         return;
     }
-    if (grant->ackSlot && now == slotTime(*grant->ackSlot)) {
-        grant->ackSlot.reset();
-        sendFrame(ACOUSTIC_FAMA_ACK, grant->peer, grant->sequence);
+    if (grant->responseSlot && now == slotTime(*grant->responseSlot)) {
+        grant->responseSlot.reset();
+        sendFrame(grant->responseType, grant->peer, grant->sequence);
     }
     if (grant->dataOpen && now == slotTime(terminal - 1))
         grant->dataOpen = false;
@@ -338,7 +341,7 @@ void AcousticFamaMac::serviceSender()
         return;
     }
     if (senderPhase != SenderPhase::IDLE && now == senderDeadline()) {
-        handleAttemptTimeout();
+        retryOrFail(now);
         return;
     }
     if (senderPhase == SenderPhase::DATA_SCHEDULED && now == slotTime(attemptSlot + 2)) {
@@ -416,7 +419,7 @@ bool AcousticFamaMac::admitData(Packet& packet, const AcousticFamaHeader& header
                                previous->second.payload->getBytes() == payload->getBytes();
         if (duplicate) {
             grant->dataOpen = false;
-            grant->ackSlot = ceilSlot(simTime());
+            grant->responseSlot = ceilSlot(simTime());
         }
         return false;
     }
@@ -424,7 +427,7 @@ bool AcousticFamaMac::admitData(Packet& packet, const AcousticFamaHeader& header
         return false;
     history.emplace(identity, ReceivedData{payload, header.getEtherType(), simTime() + maxExchangeAge + maxPropagation + maxDataDuration});
     grant->dataOpen = false;
-    grant->ackSlot = ceilSlot(simTime());
+    grant->responseSlot = ceilSlot(simTime());
     auto addresses = packet.addTagIfAbsent<MacAddressInd>();
     addresses->setSrcAddress(header.getSourceAddress());
     addresses->setDestAddress(header.getDestinationAddress());
@@ -450,11 +453,20 @@ void AcousticFamaMac::handleLowerPacket(Packet *incoming)
         const auto slot = arrivalSlot(time->getStartTime());
         if (identity && identity->getDestinationAddress() == address &&
             identity->getSourceAddress() == grant->peer && identity->getExchangeSequence() == grant->sequence &&
-            slot && *slot == grant->rtsSlot + 2 && simTime() <= slotTime(terminalSlot(grant->rtsSlot) - 1))
+            slot && *slot == grant->rtsSlot + 2 && simTime() <= slotTime(terminalSlot(grant->rtsSlot) - 1)) {
             emit(corruptGrantIdentitySignal, packet.get());
+            if (negativeAcknowledgments) {
+                grant->dataOpen = false;
+                grant->responseSlot = ceilSlot(simTime());
+                grant->responseType = ACOUSTIC_FAMA_NACK;
+                rescheduleService();
+            }
+        }
     }
     if (!header || !time || time->getStartTime() < SIMTIME_ZERO || time->getEndTime() != simTime() ||
         time->getStartTime() >= time->getEndTime() || header->getSourceAddress() == address)
+        return;
+    if (header->getFrameType() == ACOUSTIC_FAMA_NACK && !negativeAcknowledgments)
         return;
     const auto duration = time->getEndTime() - time->getStartTime();
     if (header->getFrameType() == ACOUSTIC_FAMA_DATA
@@ -484,9 +496,16 @@ void AcousticFamaMac::handleLowerPacket(Packet *incoming)
             if (type == ACOUSTIC_FAMA_CTS && senderPhase == SenderPhase::WAIT_CTS && *slot == attemptSlot + 1 &&
                 simTime() <= slotTime(attemptSlot + 2))
                 senderPhase = SenderPhase::DATA_SCHEDULED;
-            else if (type == ACOUSTIC_FAMA_ACK && senderPhase == SenderPhase::WAIT_ACK &&
-                     *slot >= firstAckSlot && *slot < terminalSlot(attemptSlot) && simTime() <= senderDeadline())
-                finishPending(true);
+            else if (senderPhase == SenderPhase::WAIT_ACK && *slot >= firstAckSlot &&
+                     *slot < terminalSlot(attemptSlot) && simTime() <= senderDeadline()) {
+                if (type == ACOUSTIC_FAMA_ACK)
+                    finishPending(true);
+                else if (type == ACOUSTIC_FAMA_NACK) {
+                    const auto reservationEnd = senderDeadline();
+                    deferredUntil = std::max(deferredUntil, reservationEnd);
+                    retryOrFail(reservationEnd);
+                }
+            }
         }
     }
     rescheduleService();

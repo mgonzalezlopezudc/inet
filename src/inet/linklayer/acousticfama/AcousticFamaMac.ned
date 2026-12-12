@@ -18,6 +18,7 @@ simple AcousticFamaMac extends MacProtocolBase like IMacProtocol
         double guard @unit(s) = default(0.25s);
         double controlDuration @unit(s) = default(0.25s);
         bool protectedIdentity = default(false);
+        bool negativeAcknowledgments = default(false); // Requires protected DATA identity on both peers.
         double maxDataDuration @unit(s) = default(protectedIdentity ? 0.81s : 0.8s);
         double maxExchangeAge @unit(s) = default(60s);
         int historyCapacity = default(128);

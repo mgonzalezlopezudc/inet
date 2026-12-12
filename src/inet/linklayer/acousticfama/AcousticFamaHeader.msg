@@ -13,6 +13,7 @@ enum AcousticFamaFrameType
     ACOUSTIC_FAMA_CTS = 2;
     ACOUSTIC_FAMA_DATA = 3;
     ACOUSTIC_FAMA_ACK = 4;
+    ACOUSTIC_FAMA_NACK = 5;
 }
 
 class AcousticFamaHeader extends FieldsChunk
