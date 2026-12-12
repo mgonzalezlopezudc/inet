@@ -3,6 +3,10 @@ Exercise fixed TCPCLv4 contact, session, segmented transfer, acknowledgment
 and termination vectors over native INET TCP in both socket read modes.
 
 %file: endpoint.cc
+#include <algorithm>
+#include <stdexcept>
+
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
@@ -21,6 +25,8 @@ class TcpclStreamEndpoint : public cSimpleModule, public TcpSocket::ICallback
     size_t transferCallbacks = 0;
     std::vector<std::vector<uint8_t>> expected;
     std::vector<std::vector<uint8_t>> responses;
+    std::vector<uint8_t> unread;
+    dtn::Tcpclv4StreamFramer framer{100, 64};
 
     static std::vector<uint8_t> hex(const std::string& text)
     {
@@ -48,6 +54,17 @@ class TcpclStreamEndpoint : public cSimpleModule, public TcpSocket::ICallback
         const auto acknowledgments = hex("02020000000000000007000000000000001402010000000000000007000000000000003b");
         const auto terminate = hex("050000");
         const auto terminateReply = hex("050100");
+        try {
+            // Both lengths must be refused as soon as their fields arrive.
+            framer.messageLength(hex("010000000000000000070000000000000065"));
+            throw cRuntimeError("Oversized TCPCL segment was not refused immediately");
+        }
+        catch (const std::length_error&) {}
+        try {
+            framer.messageLength(hex("0102000000000000000700000041"));
+            throw cRuntimeError("Oversized TCPCL extension was not refused immediately");
+        }
+        catch (const std::length_error&) {}
         expected = active ? std::vector{contact, passiveInit, acknowledgments, terminateReply} :
                             std::vector{contact, activeInit, transfer, terminate};
         responses = active ? std::vector{activeInit, transfer, terminate, std::vector<uint8_t>{}} :
@@ -89,9 +106,19 @@ class TcpclStreamEndpoint : public cSimpleModule, public TcpSocket::ICallback
             throw cRuntimeError("Unexpected TCP data indication");
         if (phase == 2)
             ++transferCallbacks;
-        for (auto byte : bytes) {
-            if (phase == expected.size() || byte != expected[phase][offset++])
+        unread.insert(unread.end(), bytes.begin(), bytes.end());
+        while (!unread.empty()) {
+            if (phase == expected.size())
+                throw cRuntimeError("Unexpected trailing TCPCL data");
+            const auto frame = phase == 0 ? framer.contactLength(unread) : framer.messageLength(unread);
+            if (!frame)
+                break;
+            const auto length = *frame;
+            if (length > expected[phase].size() - offset ||
+                !std::equal(unread.begin(), unread.begin() + length, expected[phase].begin() + offset))
                 throw cRuntimeError("Unexpected TCPCL octet at phase %zu and offset %zu", phase, offset);
+            unread.erase(unread.begin(), unread.begin() + length);
+            offset += length;
             if (offset == expected[phase].size()) {
                 if (!responses[phase].empty())
                     sendBytes(responses[phase]);

@@ -160,8 +160,10 @@ and release. The CRC-32C Bundle Age profile accepts zero creation time,
 applies the lifetime boundary and updates local residence on actual UDP
 handoff. Local reassembly now supports a bounded CRC-32C profile with
 independently encoded out-of-order and overlapping fragments. The
-native TCPCLv4 convergence layer, source fragmentation and forwarding,
-reports, and BPSec remain separate work.
+source can originate a complete bounded fragment set atomically, and a
+configured relay forwards each fragment byte for byte. The TCPCLv4
+framer is exercised through INET TCP. The native session owner,
+refragmentation, reports and BPSec remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
 

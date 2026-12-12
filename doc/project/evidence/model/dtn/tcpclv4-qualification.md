@@ -66,13 +66,20 @@ and stream assumptions using local test endpoints.
 
 ## Native TCP socket controls
 
-The [native fixture](../../../../../tests/protocol/tcp/Tcpclv4Stream.test)
+The [native fixture](../../../../../tests/protocol/dtn/Tcpclv4Stream.test)
 exchanges the fixed contact, session initialization, 99 B transfer
 write, 36 B acknowledgments and termination vectors over INET TCP.
 The automatic read case receives the transfer write as one callback.
 The explicit read case limits callbacks to seven bytes and reconstructs
 both segments. Both cases passed in debug and release. This qualifies
 socket behavior for a future convergence-layer session owner.
+
+The native fixture uses `Tcpclv4StreamFramer` to locate contact and
+message boundaries before comparing the independent wire vectors.
+The framer handles incomplete and coalesced callbacks, and refuses
+oversized segment and extension lengths as soon as their length
+fields are available. Negotiation, cumulative transfer state, lifecycle,
+and integration with the bundle agent remain session-owner work.
 
 ## Pinned HDTN peer
 
