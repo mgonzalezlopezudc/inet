@@ -1,0 +1,3 @@
+Added optional end-to-end BPv7 payload protection for configured
+peers using BIB-HMAC-SHA-384 or BCB-AES-128-GCM. The agent verifies
+or decrypts protected input before store admission.

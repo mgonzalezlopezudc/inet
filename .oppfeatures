@@ -260,6 +260,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "BundleSecurity"
+        name = "Bundle Protocol security research"
+        description = "Configured peer payload integrity and confidentiality profiles using OpenSSL."
+        initiallyEnabled = "false"
+        requires = "BundleProtocolResearch"
+        recommended = ""
+        labels = "applications"
+        nedPackages = "inet.applications.dtn.security"
+        extraSourceFolders = ""
+        compileFlags = "-DINET_WITH_BUNDLESECURITY"
+        linkerFlags = "-lcrypto"
+        />
+    <feature
         id = "BundleTcpcl"
         name = "TCP convergence-layer research"
         description = "Bounded cleartext TCPCLv4 sessions for configured DTN peers."

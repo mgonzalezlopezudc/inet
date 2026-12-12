@@ -64,7 +64,7 @@ class BundleContactsProbe : public cSimpleModule, public cListener
     {
         if (msg == action) {
             if (role == 0) {
-                submit(1, scenario >= 8 ? 3 : scenario == 2 || scenario == 5 ? 2 : 1);
+                submit(1, scenario >= 11 ? 5 : scenario >= 8 ? 3 : scenario == 2 || scenario == 5 ? 2 : 1);
                 if (scenario == 5)
                     submit(2, 1);
                 else if (scenario == 7)
@@ -94,6 +94,16 @@ class BundleContactsProbe : public cSimpleModule, public cListener
                 ASSERT(role == 2 && result->getAccepted());
             else {
                 auto delivery = check_and_cast<BundleDelivery *>(msg);
+                if (scenario >= 11) {
+                    if (scenario != 11 || role != 2 || simTime() != SimTime(29001768, SIMTIME_US) ||
+                        delivery->getCreationMs() != 2000 || delivery->getSequence() != 0 || delivery->getAduArraySize() != 5)
+                        throw cRuntimeError("Incorrect refragmented delivery metadata");
+                    for (size_t i = 0; i < 5; ++i)
+                        if (delivery->getAdu(i) != 0xaa + i)
+                            throw cRuntimeError("Refragmentation changed ADU data");
+                    ++deliveries;
+                    return;
+                }
                 if (scenario >= 8) {
                     if (scenario != 8 || role != 2 || simTime() != SimTime(27001768, SIMTIME_US) ||
                         delivery->getCreationMs() != 2000 || delivery->getSequence() != 0 ||
@@ -118,6 +128,23 @@ class BundleContactsProbe : public cSimpleModule, public cListener
         ASSERT(source == cla);
         const auto packet = check_and_cast<Packet *>(object);
         const auto bytes = packet->peekDataAsBytes()->getBytes();
+        if (scenario >= 11) {
+            const auto decoded = BundleEncoding::decode(bytes, 2000, BundleEncoding::MAX_BUNDLE_BYTES, true);
+            const bool submitted = id == cComponent::registerSignal("bundleSubmitted");
+            const bool sourceHop = role == 0 || (role == 1 && !submitted);
+            const auto index = submitted ? submissions.size() : receptions.size();
+            const auto offset = sourceHop ? 2 * (index % 3) : scenario == 12 ? 4 : index;
+            const auto length = sourceHop && offset < 4 ? 2 : 1;
+            if (decoded.status != BundleDecodeStatus::ACCEPTED || !decoded.fragment ||
+                decoded.fragment->offset != offset || decoded.fragment->totalAduLength != 5 ||
+                decoded.payloadLength != length)
+                throw cRuntimeError("Incorrect parent or refragmented extent");
+            for (size_t i = 0; i < decoded.payloadLength; ++i)
+                if (bytes.at(decoded.payloadOffset + i) != 0xaa + offset + i)
+                    throw cRuntimeError("Incorrect fragment content");
+            (submitted ? submissions : receptions).push_back(simTime());
+            return;
+        }
         if (scenario >= 8) {
             const auto decoded = BundleEncoding::decode(bytes, 2000, BundleEncoding::MAX_BUNDLE_BYTES, true);
             const auto offset = role == 0 ? submissions.size() :
@@ -153,6 +180,16 @@ class BundleContactsProbe : public cSimpleModule, public cListener
 
     void finish() override
     {
+        if (scenario >= 11) {
+            const size_t forwarded = scenario == 11 ? 5 : 1;
+            if (submissions.size() != (role == 0 ? 6 : role == 1 ? forwarded : 0) ||
+                receptions.size() != (role == 0 ? 0 : role == 1 ? 6 : forwarded) ||
+                deliveries != (role == 2 && scenario == 11 ? 1 : 0))
+                throw cRuntimeError("Incorrect refragmentation or replay counts");
+            if (role == 2)
+                EV << "Contact checks passed for scenario " << scenario << "\n";
+            return;
+        }
         if (scenario >= 8) {
             const size_t count = scenario == 8 ? 3 : scenario == 9 ? 0 : 1;
             if (submissions.size() != (role == 2 ? 0 : count) || receptions.size() != (role == 0 ? 0 : count) ||
@@ -293,7 +330,7 @@ cmdenv-express-mode = false
 *.sensor.app[0].typename = "BundleContactsApp"
 *.relay.app[0].typename = "BundleContactsApp"
 *.receiver.app[0].typename = "BundleContactsApp"
-*.sensor.app[0].scenario = ${case=0..10}
+*.sensor.app[0].scenario = ${case=0..12}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.sensor.app[0].role = 0
@@ -314,19 +351,21 @@ cmdenv-express-mode = false
 *.sensor.app[0].routes = ${case} == 7 ? "dtn://sink/app 0 dtn://relay/app 1" : "dtn://sink/app 0"
 *.relay.app[0].routes = "dtn://sink/app 1"
 *.receiver.app[0].routes = ""
-*.sensor.app[0].contacts = ${case} == 3 || ${case} == 10 ? "0 5 5.001" : ${case} == 4 ? "0 5 6 0 6 7" : ${case} == 6 ? "" : ${case} == 7 ? "0 5.9 6 1 6 8" : "0 5 10"
+*.sensor.app[0].contacts = ${case} == 3 || ${case} == 10 ? "0 5 5.001" : ${case} == 4 ? "0 5 6 0 6 7" : ${case} == 6 ? "" : ${case} == 7 ? "0 5.9 6 1 6 8" : ${case} >= 11 ? "0 5 10 0 10 14" : "0 5 10"
 *.relay.app[0].contacts = "1 25 30"
 *.receiver.app[0].contacts = ""
 *.sensor.app[0].maxBundleBytes = ${case} == 5 ? 59B : 65507B
 *.sensor.ppp[0].ppp.mtu = ${case} == 2 ? 87B : 93B
 *.relay.ppp[*].ppp.mtu = 93B
 *.receiver.ppp[0].ppp.mtu = 93B
-*.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 8 ? 1B : 0B
+*.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 11 ? 2B : ${case} >= 8 ? 1B : 0B
 *.sensor.app[0].agent.maxRecords = ${case} == 9 ? 2 : 128
 *.relay.app[0].agent.forwardFragments = ${case} >= 8
-*.receiver.app[0].agent.maxReassemblyBytes = ${case} >= 8 ? 3B : 0B
+*.relay.app[0].agent.refragmentPayloadBytes = ${case} >= 11 ? 1B : 0B
+*.relay.app[0].agent.maxRecords = ${case} == 12 ? 1 : 128
+*.receiver.app[0].agent.maxReassemblyBytes = ${case} >= 11 ? 5B : ${case} >= 8 ? 3B : 0B
 
-%extraargs: -r 0..10
+%extraargs: -r 0..12
 
 %contains-regex: stdout
 Contact checks passed for scenario 0
@@ -350,6 +389,16 @@ Contact checks passed for scenario 8
 Contact checks passed for scenario 9
 .*
 Contact checks passed for scenario 10
+.*
+Contact checks passed for scenario 11
+.*
+Contact checks passed for scenario 12
+
+%contains: results/General-case=11-#0.sca
+scalar BundleContactsFixture.relay.app[0].agent duplicates 3
+
+%contains: results/General-case=12-#0.sca
+scalar BundleContactsFixture.relay.app[0].agent refused 4
 
 %contains: results/General-case=5-#0.sca
 scalar BundleContactsFixture.sensor.app[0].agent udpRefused 1

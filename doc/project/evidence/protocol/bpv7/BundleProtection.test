@@ -1,0 +1,182 @@
+%description:
+Run BPSec through the production BPA and configured UDP contacts.
+Requires the optional BundleSecurity feature and OpenSSL.
+
+%file: fault.cc
+#include <algorithm>
+
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/common/checksum/Checksum.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class BundleProtectionFault : public cSimpleModule
+{
+    int submissions = 0;
+    std::vector<uint8_t> first;
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        auto packet = dynamic_cast<Packet *>(msg);
+        if (!packet) {
+            send(msg, "out");
+            return;
+        }
+        const auto mode = par("mode").intValue();
+        const bool encrypted = mode == 1 || mode == 3 || mode == 5;
+        const auto data = packet->peekDataAsBytes();
+        auto bytes = data->getBytes();
+        if (submissions++ == 0) {
+            const std::string hex = encrypted ?
+                "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40440130cbce860c020102583b810102018201692f2f73656e736f722f8382014c000000010000000000000000820201820407818182015099e0bf68c11fdc88ecd2492bfbaa3fa14416f70579850101000041c9ff" :
+                "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40440130cbce860b020002584d810101018201692f2f73656e736f722f828201068203078181820158303fe51e38690254bb857b4adc00bebf7ed3ed793c2b22a17cbdb3d7b564e12f0418eaef64c8eebebe4552a737a3958cd944830d9867860101000241aa446c831d64ff";
+            for (size_t i = 0; i < hex.size(); i += 2)
+                first.push_back(std::stoul(hex.substr(i, 2), nullptr, 16));
+            if (first != bytes)
+                throw cRuntimeError("Wire differs from the independently calculated BPSec bundle");
+        }
+        else if ((first == bytes) == encrypted)
+            throw cRuntimeError("Unexpected change to BIB or nonce reuse for BCB");
+        if (mode == 4)
+            bytes = BundleEncoding::encode({"dtn://sink/app", "dtn://sensor/", 2000, 0, 40000}, {0xaa});
+        else if (mode == 5)
+            bytes[bytes.size() - 2] ^= 1; // Ciphertext has no payload CRC in this profile.
+        else if (mode == 6) {
+            bytes[bytes.size() - 7] ^= 1;
+            std::fill(bytes.end() - 5, bytes.end() - 1, 0);
+            const auto crc = crc32c(bytes.data() + bytes.size() - 13, 12);
+            for (size_t i = 0; i < 4; ++i)
+                bytes[bytes.size() - 5 + i] = crc >> (24 - 8 * i);
+        }
+        if (mode >= 4) {
+            packet->removeAtFront(packet->getDataLength());
+            packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        }
+        send(packet, "out");
+    }
+
+    virtual void finish() override
+    {
+        if (par("sender").boolValue() && submissions != 2)
+            throw cRuntimeError("Expected two submissions");
+    }
+};
+
+Define_Module(BundleProtectionFault);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleExampleEndpoint;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.applications.dtn.security.BundleSecurity;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple BundleProtectionFault
+{
+    parameters:
+        int mode;
+        bool sender;
+        @class(::BundleProtectionFault);
+    gates:
+        input in;
+        output out;
+}
+
+module BundleProtectionApp like IApp
+{
+    parameters:
+        bool sender;
+        int mode;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sender ? "dtn://sensor/" : "dtn://sink/";
+            epochOffsetMs = 1000;
+            producerIds = "sample";
+            localServiceEids = parent.sender ? "dtn://sensor/app" : "dtn://sink/app";
+            udpClaModule = "^.cla";
+            securityModule = "^.security";
+        }
+        security: BundleSecurity {
+            localNode = parent.sender ? "dtn://sensor/" : "dtn://sink/";
+            peerNode = parent.sender ? "dtn://sink/" : "dtn://sensor/";
+            noncePrefix = parent.sender ? 1 : 2;
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            localPort = parent.sender ? 9010 : 9020;
+            peers = parent.sender ? "sink 9020 256" : "sensor 9010 256";
+            routes = parent.sender ? "dtn://sink/app 0" : "";
+            contacts = parent.sender ? "0 2 3 0 4 5" : "";
+        }
+        endpoint: BundleExampleEndpoint {
+            role = parent.sender ? "produce" : "consume";
+        }
+        fault: BundleProtectionFault {
+            mode = parent.mode;
+            sender = parent.sender;
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> fault.in;
+        fault.out --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        endpoint.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> endpoint.resultIn;
+        endpoint.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> endpoint.consumerIn;
+}
+
+network BundleProtectionFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        sink: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> sink.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleProtectionFixture
+sim-time-limit = 5s
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+**.numApps = 1
+**.app[0].typename = "BundleProtectionApp"
+**.app[0].mode = ${case=0..6}
+*.sensor.app[0].sender = true
+*.sink.app[0].sender = false
+**.security.mode = ${case} == 1 || ${case} == 3 || ${case} == 5 ? "confidentiality" : "integrity"
+*.sink.app[0].security.keyHex = ${case} == 2 ? "100102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f" : ${case} == 3 ? "100102030405060708090a0b0c0d0e0f" : ${case} == 1 || ${case} == 5 ? "000102030405060708090a0b0c0d0e0f" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"
+*.sensor.app[0].security.keyHex = ${case} == 1 || ${case} == 3 || ${case} == 5 ? "000102030405060708090a0b0c0d0e0f" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"
+
+%extraargs: -r 0..6
+%contains: stdout
+Run statistics: total 7, successful 7
+%contains: case-0.sca
+scalar BundleProtectionFixture.sink.app[0].agent delivered 1
+%contains: case-0.sca
+scalar BundleProtectionFixture.sink.app[0].agent duplicates 1
+%contains: case-1.sca
+scalar BundleProtectionFixture.sink.app[0].agent delivered 1
+%contains: case-1.sca
+scalar BundleProtectionFixture.sink.app[0].agent duplicates 1
+%contains: case-2.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-3.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-4.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-5.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-6.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2

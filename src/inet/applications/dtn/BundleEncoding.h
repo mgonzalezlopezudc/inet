@@ -13,6 +13,8 @@
 
 namespace inet::dtn {
 
+class IBundleSecurity;
+
 struct BundlePrimaryBlock
 {
     std::string destination;
@@ -79,6 +81,8 @@ struct BundleDecodeResult
     uint64_t rawPayloadFlags = 0;
     size_t payloadOffset = 0;
     size_t payloadLength = 0;
+    size_t primaryEnd = 0;
+    size_t payloadBlockStart = 0;
 };
 
 class INET_API BundleEncoding
@@ -102,6 +106,11 @@ class INET_API BundleEncoding
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                      size_t maxBytes = MAX_BUNDLE_BYTES, bool supportFragments = false);
+    // The local security acceptor verifies protection before reconstructing a plain bundle for delivery.
+    static std::optional<std::vector<uint8_t>> openProtected(const std::vector<uint8_t>& wire, uint64_t nowMs,
+                                                             const IBundleSecurity& security);
+    static std::optional<std::vector<uint8_t>> protect(const std::vector<uint8_t>& wire, uint64_t nowMs,
+                                                       IBundleSecurity& security);
 };
 
 } // namespace inet::dtn

@@ -163,15 +163,22 @@ independently encoded out-of-order and overlapping fragments. The
 source can originate a complete bounded fragment set atomically, and a
 configured relay forwards each fragment byte for byte. The bounded
 cleartext TCPCLv4 session runs over INET TCP and exchanged bundles
-with the pinned HDTN peer in both roles. A bounded delivery status
-report profile returns a separate administrative bundle. TLS,
-broader TCPCL contact and transfer policies, refragmentation,
-additional report kinds and production BPSec remain separate work.
+with the pinned HDTN peer in both roles and supports negotiated
+keepalive, idle termination, and bounded serial outbound transfers.
+The pinned passive peer also
+completed a separate TLS 1.3 transfer with server authentication.
+A bounded delivery status
+report profile returns a separate administrative bundle. An opt-in
+relay can refragment an incoming plain fragment. The optional
+BPSec profile adds configured-peer integrity or confidentiality
+for one payload target. Native TLS, broader TCPCL contact and transfer
+policies, further report kinds and wider BPSec processing remain
+separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
 [Native TCPCLv4 evidence](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#production-session-and-hdtn-interoperation).
 [Delivery status reports](../../doc/project/evidence/protocol/bpv7/delivery-status-reports.md).
-[Independent BPSec context vectors](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md).
+[BPSec qualification and native profile](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 

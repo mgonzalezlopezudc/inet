@@ -5,8 +5,10 @@
 import argparse
 import re
 import socket
+import ssl
 import struct
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 
@@ -131,7 +133,7 @@ def append_crc32c(block):
     return prefix + struct.pack("!I", crc ^ 0xFFFFFFFF)
 
 
-def check_hdtn_sink(port):
+def check_hdtn_sink(port, tls_files=None):
     """Drive a local HDTN bpsink with node 11 and an advertised segment MRU below 64 B."""
     creation_ms = time.time_ns() // 1_000_000 - 946_684_800_000
     primary = bytes.fromhex("890704028202820b018202820a01820100821b")
@@ -139,13 +141,32 @@ def check_hdtn_sink(port):
     payload = bytes.fromhex("86010100025820") + bytes(range(1, 33))
     bundle = b"\x9f" + append_crc32c(primary) + append_crc32c(payload) + b"\xff"
 
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as conn:
+    with ExitStack() as stack:
+        conn = stack.enter_context(socket.create_connection(("127.0.0.1", port), timeout=5))
+
         def exact(length):
             return b"".join(receive_exact(conn, length, 7))
 
-        conn.sendall(b"dtn!\x04\x00")
+        conn.sendall(b"dtn!\x04" + bytes([tls_files is not None]))
         contact = exact(6)
         assert contact[:5] == b"dtn!\x04" and contact[5] in (0, 1)
+        if tls_files is not None:
+            assert contact[5] == 1
+            ca, cert, key = tls_files
+            context = ssl.create_default_context(cafile=ca)
+            context.minimum_version = ssl.TLSVersion.TLSv1_3
+            context.load_cert_chain(cert, key)
+            certificate_requests = []
+
+            def observe_handshake(_, direction, __, kind, message, ___):
+                if direction == "read" and kind.name == "HANDSHAKE" and message.name == "CERTIFICATE_REQUEST":
+                    certificate_requests.append(message)
+
+            # CPython diagnostic hook. Only message types are observed.
+            context._msg_callback = observe_handshake
+            conn = stack.enter_context(context.wrap_socket(conn, server_hostname="127.0.0.1"))
+            assert conn.version() == "TLSv1.3"
+            print(f"TLS 1.3 peer certificate verified for loopback; client certificate requested: {bool(certificate_requests)}")
         conn.sendall(session_init(0, 128, 4096, b"ipn:10.0"))
         message, _, segment_mru, transfer_mru, node_length = struct.unpack("!BHQQH", exact(21))
         node = exact(node_length)
@@ -227,8 +248,11 @@ def main():
     parser.add_argument("--bespoke", action="store_true", help="also check with pinned Bespoke BPv7")
     parser.add_argument("--loopback", action="store_true", help="also exercise the fixture over local TCP")
     parser.add_argument("--hdtn-sink", type=int, metavar="PORT", help="also use a running HDTN bpsink on localhost")
+    parser.add_argument("--hdtn-sink-tls", nargs=3, metavar="PEM", help="require TLS for the HDTN sink probe; provide CA, client certificate and client key")
     parser.add_argument("--hdtn-source", type=int, metavar="PORT", help="also listen for HDTN bpgen on localhost")
     args = parser.parse_args()
+    if args.hdtn_sink_tls and args.hdtn_sink is None:
+        parser.error("--hdtn-sink-tls requires --hdtn-sink")
     test = (ROOT / "tests/unit/BundleEncoding_1.test").read_text(encoding="utf-8")
     bundle = bytes.fromhex(re.search(r'const auto golden = fromHex\("([0-9a-f]+)"', test)[1])
     assert len(bundle) == 59
@@ -254,7 +278,7 @@ def main():
     if args.loopback:
         check_loopback(messages, acks, expected)
     if args.hdtn_sink is not None:
-        check_hdtn_sink(args.hdtn_sink)
+        check_hdtn_sink(args.hdtn_sink, args.hdtn_sink_tls)
     if args.hdtn_source is not None:
         check_hdtn_source(args.hdtn_source)
 

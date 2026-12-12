@@ -62,6 +62,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t reassemblyBytes = 0;
     size_t reassembledDelivered = 0;
     size_t fragmentPayloadBytes = 0;
+    size_t refragmentPayloadBytes = 0;
     bool forwardFragments = false;
     bool enableDeliveryReports = false;
     uint64_t deliveryReportLifetimeMs = 0;
@@ -69,6 +70,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t deliveryReportsReceived = 0;
     size_t deliveryReportsRefused = 0;
     BundleUdpCla *udpCla = nullptr;
+    IBundleSecurity *security = nullptr;
     uint16_t initialCredits = 0;
     bool creditAgentStarted = false;
     cMessage *expiryTimer = nullptr;
@@ -101,9 +103,11 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void originateFragments(const BundleRequest& request, const BundlePrimaryBlock& primary, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
+    std::optional<std::vector<uint8_t>> processIncomingSecurity(std::vector<uint8_t>&& wire, uint64_t nowMs) const;
     BundleStore::Admission storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
                                                uint64_t nowMs, bool supportFragments);
     void acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);
+    void acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs);
     void mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
                        const uint8_t *payload, size_t length);
     void deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex);

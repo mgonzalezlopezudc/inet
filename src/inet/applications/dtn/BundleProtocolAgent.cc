@@ -4,6 +4,7 @@
 
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleUdpCla.h"
+#include "inet/applications/dtn/IBundleSecurity.h"
 
 #include <algorithm>
 #include <limits>
@@ -35,17 +36,25 @@ void BundleProtocolAgent::initialize(int stage)
         const auto reassemblyBudget = par("maxReassemblyBytes").intValue();
         const auto reassemblyLimit = par("maxReassemblies").intValue();
         const auto fragmentPayload = par("fragmentPayloadBytes").intValue();
+        const auto refragmentPayload = par("refragmentPayloadBytes").intValue();
         if (!configuredSource || offset <= 0 ||
             maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0 || reassemblyBudget < 0 ||
             (reassemblyBudget > 0 && reassemblyLimit <= 0) || fragmentPayload < 0 ||
-            fragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES))
+            fragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES) || refragmentPayload < 0 ||
+            refragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES))
             throw cRuntimeError("Invalid bundle agent configuration");
         maxReassemblyBytes = reassemblyBudget;
         if (maxReassemblyBytes)
             maxReassemblies = reassemblyLimit;
         fragmentPayloadBytes = fragmentPayload;
         forwardFragments = par("forwardFragments");
+        refragmentPayloadBytes = refragmentPayload;
+        if (refragmentPayloadBytes && !forwardFragments)
+            throw cRuntimeError("Refragmentation requires fragment forwarding");
         sourceEid = *configuredSource;
+        const char *securityPath = par("securityModule").stringValue();
+        if (*securityPath)
+            security = check_and_cast<IBundleSecurity *>(getModuleByPath(securityPath));
         enableDeliveryReports = par("enableDeliveryReports");
         const auto reportLifetime = par("deliveryReportLifetimeMs").intValue();
         if (enableDeliveryReports && (reportLifetime < 1 || !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
@@ -204,6 +213,10 @@ Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIde
     const auto wire = store->findWire(identity);
     if (!wire)
         throw cRuntimeError("A forwarding bundle is missing from the store");
+    if (security) {
+        const auto protectedWire = BundleEncoding::protect(*wire, getCurrentDtnTime(), *security);
+        return protectedWire ? makeShared<BytesChunk>(*protectedWire) : nullptr;
+    }
     const auto& record = forwardingRecords.at(identity);
     if (!record.ageBlock)
         return makeShared<BytesChunk>(*wire);
@@ -254,6 +267,11 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
+    if (security && (!BundleEncoding::isSameNode(primary.destination, security->getPeerNode()) ||
+        request.getRequestDeliveryReport() || request.getReportStatusTime())) {
+        sendResult(request, BUNDLE_UNSUPPORTED);
+        return;
+    }
     if (request.getRequestDeliveryReport()) {
         if (!enableDeliveryReports) {
             sendResult(request, BUNDLE_UNSUPPORTED);
@@ -400,22 +418,38 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
-    const auto decoded = BundleEncoding::decode(bytes->getBytes(), nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
-                                                maxReassemblyBytes || forwardFragments);
+    auto incoming = processIncomingSecurity(std::vector<uint8_t>(bytes->getBytes()), nowMs);
+    if (!incoming) {
+        ++refused;
+        return;
+    }
+    const auto decoded = BundleEncoding::decode(*incoming, nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
+                                               maxReassemblyBytes || forwardFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
         ++refused;
         return;
     }
     if (decoded.fragment && services.count(decoded.primary.destination)) {
-        acceptFragment(bytes->getBytes(), decoded);
+        acceptFragment(*incoming, decoded);
         return;
     }
     if (decoded.fragment && !forwardFragments) {
         ++refused;
         return;
     }
-    storeIncomingBundle(std::vector<uint8_t>(bytes->getBytes()), decoded, nowMs, forwardFragments);
+    if (decoded.fragment && refragmentPayloadBytes && decoded.payloadLength > refragmentPayloadBytes) {
+        acceptRefragmented(*incoming, decoded, nowMs);
+        return;
+    }
+    storeIncomingBundle(std::move(*incoming), decoded, nowMs, forwardFragments);
+}
+
+std::optional<std::vector<uint8_t>> BundleProtocolAgent::processIncomingSecurity(std::vector<uint8_t>&& wire, uint64_t nowMs) const
+{
+    if (security)
+        return BundleEncoding::openProtected(wire, nowMs, *security);
+    return std::move(wire);
 }
 
 BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
@@ -458,14 +492,20 @@ BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&
         return BundleStore::Admission::INVALID;
     const auto nowMs = getCurrentDtnTime();
     purgeExpired(nowMs);
-    const auto decoded = BundleEncoding::decode(wire, nowMs);
+    auto incoming = processIncomingSecurity(std::move(wire), nowMs);
+    if (!incoming) {
+        ++refused;
+        scheduleExpiry();
+        return BundleStore::Admission::INVALID;
+    }
+    const auto decoded = BundleEncoding::decode(*incoming, nowMs);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
         ++refused;
         scheduleExpiry();
         return BundleStore::Admission::INVALID;
     }
-    const auto admission = storeIncomingBundle(std::move(wire), decoded, nowMs, false);
+    const auto admission = storeIncomingBundle(std::move(*incoming), decoded, nowMs, false);
     scheduleExpiry();
     notifyForwardingChange();
     return admission;
@@ -501,6 +541,40 @@ void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const
         return;
     }
     mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength);
+}
+
+void BundleProtocolAgent::acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs)
+{
+    const auto identity = BundleIdentity::fromDecoded(parent);
+    if (store->containsIdentity(identity)) {
+        ++duplicates;
+        return;
+    }
+    // This profile re-emits plain fragment flags and the original primary fields.
+    if (parent.rawPrimaryFlags != 1 || parent.rawPayloadFlags != 0) {
+        ++refused;
+        return;
+    }
+    const auto [offset, total] = *parent.fragment;
+    const auto payload = wire.begin() + parent.payloadOffset;
+    std::vector<std::vector<uint8_t>> children;
+    for (size_t position = 0; position < parent.payloadLength;) {
+        const auto size = std::min(refragmentPayloadBytes, parent.payloadLength - position);
+        children.push_back(BundleEncoding::encode(parent.primary, {payload + position, payload + position + size},
+                                                   BundleDecodeResult::Fragment{offset + position, total}));
+        position += size;
+    }
+    std::vector<BundleIdentity> identities;
+    const auto result = store->admitFragmentSet(std::move(children), nowMs, identities, &parent);
+    if (result == BundleStore::Admission::CONFLICT)
+        ++conflicts;
+    else if (result == BundleStore::Admission::DUPLICATE)
+        ++duplicates;
+    else if (result != BundleStore::Admission::ACCEPTED)
+        ++refused;
+    else
+        for (const auto& child : identities)
+            handleAccepted(child, parent.primary.destination, nowMs);
 }
 
 void BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
@@ -704,6 +778,9 @@ void BundleProtocolAgent::handleMessageWhenDown(cMessage *msg)
 
 void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
 {
+    if (security && (security->getLocalNode() != sourceEid || initialCredits || fragmentPayloadBytes ||
+        maxReassemblyBytes || forwardFragments || enableDeliveryReports))
+        throw cRuntimeError("Bundle security requires an end-to-end whole-bundle agent with the configured administrative endpoint");
     if (initialCredits && creditAgentStarted)
         throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
     creditAgentStarted = true;

@@ -62,7 +62,7 @@ class INET_API BundleStore
     AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt,
                           bool supportFragments = false);
     Admission admitFragmentSet(std::vector<std::vector<uint8_t>>&& wires, uint64_t nowMs,
-                               std::vector<BundleIdentity>& identities);
+                               std::vector<BundleIdentity>& identities, const BundleDecodeResult *parent = nullptr);
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs);
     size_t expire(uint64_t nowMs);
     std::optional<uint64_t> getNextExpiry() const;

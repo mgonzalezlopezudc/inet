@@ -102,6 +102,30 @@ reconnects. The passive probe uses `--hdtn-source PORT` and the
 isolated Python environment with `cbor2`. These exercises use
 test endpoints over localhost.
 
+### TLS 1.3 passive peer probe
+
+The pinned HDTN sink advertised CAN_TLS and negotiated TLS 1.3 on
+loopback. The active Python probe verified the sink certificate for
+`127.0.0.1`, exchanged SESS_INIT over TLS, transferred the 82 B bundle
+in the same three segments, and completed SESS_TERM over TLS.
+The sink did not send a TLS CertificateRequest even though the active
+probe had a client certificate available. RFC 9174 §4.4.3 requires the
+passive entity to request it. This peer run verifies the upgrade and
+protected framing with server authentication. Mutual authentication and
+certificate-to-bundle-node binding require a separate peer fixture.
+[RFC 9174 §§4.4.2–4.4.4](https://www.rfc-editor.org/rfc/rfc9174.html#section-4.4.2).
+
+To reproduce, use the passive configuration above with `tlsIsRequired`
+enabled and `certificatePemFile` and `privateKeyPemFile` set to the
+test server credentials. Issue the server certificate with an IP SAN
+for `127.0.0.1` and use the issuer as `CA.pem` below. Supply separate
+test client credentials.
+
+```sh
+python3 verify_tcpcl_framing.py --hdtn-sink PORT \
+    --hdtn-sink-tls CA.pem client.pem client.key
+```
+
 ## Production session and HDTN interoperation
 
 `BundleTcpCla` runs over INET TCP with explicit bounded reads. It
@@ -117,11 +141,23 @@ an absolute timeout. [RFC 9174 §§4.2, 4.6–4.7, 5.2 and 6.1](https://www.rfc-
 The [native fixture](../../../../../tests/protocol/dtn/BundleTcpSession.test)
 covers a single segment, a four-segment transfer, bundle store refusal,
 peer ID mismatch, connection timeout, transfer MRU refusal before
-submission, and bundle expiry before the contact. This opt-in profile
-uses cleartext, disables negotiated keepalives, and originates at most
-one whole bundle per active session. TLS, automatic reconnection,
+submission, and bundle expiry before the contact. With keepalives
+enabled, the smaller advertised interval sets the send timer and
+twice that interval sets the receive idle timeout. Zero from either
+peer disables both. The native fixture checks both negotiations and
+idle termination on a long-delay link. The existing absolute session
+timeout still bounds the session. This opt-in profile uses cleartext.
+An active session sends one whole bundle by default. A configured
+higher transfer limit lets it send additional retained bundles to
+the same peer in order, with a new Transfer ID for each attempt.
+A refused bundle uses one attempt and is skipped for the rest of the
+session. The native fixture checks two acknowledgments in one
+session and the case where the receiver's full tombstone store
+refuses one of the two bundles.
+Native TLS, automatic reconnection,
 general contact routing, fragments in this convergence layer, and
 bidirectional transfer scheduling remain outside the verified profile.
+[RFC 9174 §§4.7, 5.1.1 and 5.2.1](https://www.rfc-editor.org/rfc/rfc9174.html#section-5).
 
 The production module also exchanged bundles with the pinned HDTN
 build in both roles. A byte relay connected a native INET TCP socket

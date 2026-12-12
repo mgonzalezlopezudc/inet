@@ -1,0 +1,5 @@
+BundleTcpCla can negotiate an optional TCPCLv4 keepalive interval and
+terminate the session when no message arrives for twice that interval.
+The active peer can also send a configurable number of retained whole
+bundles in one session, using a distinct Transfer ID for each attempt.
+The defaults disable keepalives and allow one outbound transfer.

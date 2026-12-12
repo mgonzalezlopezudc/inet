@@ -22,8 +22,10 @@ simple BundleProtocolAgent extends SimpleModule
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         int fragmentPayloadBytes @unit(B) = default(0B); // Maximum payload of each locally originated fragment.
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
+        int refragmentPayloadBytes @unit(B) = default(0B); // Refragment larger nonlocal fragment payloads on admission.
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
         int deliveryReportLifetimeMs = default(60000);
+        string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         @class(BundleProtocolAgent);
         @lifecycleSupport;
     gates:

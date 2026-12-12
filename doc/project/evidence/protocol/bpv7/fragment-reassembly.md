@@ -34,9 +34,9 @@ offset and payload length. A relay with `forwardFragments` enabled
 validates and stores each fragment independently. Its UDP CLA paces
 fragments through regular contacts as separate, unmodified bundles.
 The source must choose a payload cap that leaves room for BP, UDP and
-IPv4 headers along the configured route. Refragmentation, extension
-blocks on fragments and credit transfer over fragments remain outside
-this profile. [RFC 9171 §§4.2.7 and 5.8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.8).
+IPv4 headers along the configured route. Extension blocks on
+fragments and credit transfer over fragments remain outside this
+profile. [RFC 9171 §§4.2.7 and 5.8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.8).
 
 The [two-contact fixture](../../../../../tests/protocol/dtn/BundleContacts.test)
 originates three one-byte fragments. It compares each forwarded wire
@@ -44,6 +44,23 @@ image with the received bytes and checks a single ADU delivery at
 27.001768 s. Two controls exercise atomic refusal at the source's
 record limit and an incomplete ADU when only the first fragment fits
 the contact.
+
+## Refragmentation at a relay
+
+A relay with `forwardFragments` and `refragmentPayloadBytes` set
+can split oversized incoming fragments on admission. It retains
+the original source, creation timestamp, destination, lifetime and
+total ADU length. Child offsets stay relative to the original ADU.
+The store admits the entire replacement set atomically and retains
+the parent identity until expiry. An accepted parent replay creates
+no additional children.
+
+The [contact fixture](../../../../../tests/protocol/dtn/BundleContacts.test)
+sends a five-byte ADU in three parent fragments, replays those
+parents in the next contact, and forwards five one-byte children.
+The destination delivers once at 29.001768 s. A one-record relay
+cannot admit either two-child set and forwards only the final
+one-byte parent. The destination keeps that incomplete ADU pending.
 
 The [native fixture](../../../../../tests/protocol/dtn/BundleReassembly.test)
 injects independent CBOR and CRC-32C vectors at the bundle ingress.
