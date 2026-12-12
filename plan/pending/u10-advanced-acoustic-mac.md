@@ -110,6 +110,12 @@ With no CTS, no unrelated activity, W=1 and first RTS at 1 s, expect RTS starts 
 
 **Review artifact and scope:** Investigation only; block C4/C5 if required observable cannot be represented.
 
+**Executed evidence:** The native listening fixture checks the
+conservative quiet, busy and incomplete round policy at both delay
+bounds, with coincident signals, off-band signals and own-transmit
+masking. Production tone generation, full radio isolation and MAC
+integration remain open. [Detector evidence](../../doc/project/evidence/model/acoustic/t-lohi-design.md#conservative-synchronized-round-policy).
+
 ### U10-C4 — `acoustic: add scoped tone observation support`
 
 **Depends on:** C3 approved. **Change / ownership:** Add smallest concrete signal/detector representation; no changes to generic radio API unless independently approved.

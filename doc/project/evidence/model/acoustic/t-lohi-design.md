@@ -73,3 +73,41 @@ sender and exchange sequence are in the FAMA MAC header. Splitting
 the current generic PHY parts therefore does not qualify a protected
 FAMA identity. The next design would need both a protected identity
 field and a receiver decision scoped to its actual interval.
+
+## Conservative synchronized round policy
+
+The bounded alternative treats coincident and overlapping energy as
+busy without estimating its multiplicity. A quiet decision requires
+every sample in the observation window to be present and at or below
+its quiet ceiling. Missing samples cause deferral whenever the
+observed energy has not already established a busy round. Both busy
+and incomplete outcomes wait a uniformly selected one to four
+additional rounds. A quiet round advances to data at the next slot.
+
+The oracle uses a 5 ms rectangular tone and a 105 ms synchronized round.
+It assumes peer propagation delays in [10,100] ms and that a valid
+in-band peer tone always exceeds the quiet ceiling at a listening node.
+That makes the post-transmit interval [5,105) sufficient even for
+arrivals at the maximum delay. The independent physical gate must
+establish minimum propagation and detectability for the fixture.
+The decisions do not read peer identities, positions or transmit counts.
+A close, hidden, weak or unsynchronized peer outside that envelope
+invalidates the quiet-round guarantee. The fixed backoff is a deliberate
+departure from the paper's contender-count and spatial-advantage policy.
+[Syed, Ye and Heidemann, §§II-B, III-A and III-B](https://ant.isi.edu/~johnh/PAPERS/Syed08a.pdf)
+
+The offline probe checks silence, both delay bounds, a coincident pair
+and its identical single-source observation, off-band energy and a
+half-duplex gap that masks a tone.
+
+The [native observation fixture](../../../../../tests/module/AcousticToneObservation_1.test)
+repeats those cases through the acoustic medium and the radio's
+threshold listening decision. Polling every millisecond observes the
+same five occupied ticks for the coincident pair and the single
+stronger burst. The earliest and latest bursts occupy ticks 10–14 and
+100–104. An off-band burst contributes no busy ticks. A longer own
+transmission masks the earliest arrival, leaving the round incomplete.
+The fixture uses GenericRadio bursts as controlled energy input and sets
+the listener's packet sensitivity above those input powers. No bursts
+reach its data gate. A production tone representation and the MAC
+still need an end-to-end isolation and reservation test.

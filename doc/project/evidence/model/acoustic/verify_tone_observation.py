@@ -2,6 +2,8 @@
 
 """Numerical controls for a receiver that samples band-limited acoustic power."""
 
+import random
+
 
 def observe(arrivals, samples, *, own_transmission=None):
     """Return received in-band power in µW, or no observation during own TX."""
@@ -34,6 +36,41 @@ def infer_onsets(trace, duration):
         starts[i] = power - window
         window += starts[i]
     return {i: power for i, power in enumerate(starts) if power}
+
+
+def reservation_outcome(trace, listen_start, listen_end, quiet_ceiling):
+    """Make a bounded round decision using only samples in the qualified window."""
+    if not 0 <= listen_start < listen_end <= len(trace):
+        raise ValueError("The complete observation window must lie within the round")
+    window = trace[listen_start:listen_end]
+    if any(power is not None and power > quiet_ceiling for power in window):
+        return "busy"
+    return "incomplete" if any(power is None for power in window) else "quiet"
+
+
+def verify_conservative_round():
+    # This profile admits only peer propagation delays of 10–100 ms.
+    # Its 5 ms tone is fully observable in [5,105) at 1 ms cadence.
+    samples = range(105)
+    self_tone = (0, 5)
+    cases = (
+        ([], self_tone, "quiet"),
+        ([(10, 15, 2, True)], self_tone, "busy"),
+        ([(100, 105, 2, True)], self_tone, "busy"),
+        ([(80, 85, 1, True)] * 2, self_tone, "busy"),
+        ([(80, 85, 2, True)], self_tone, "busy"),
+        ([(80, 85, 99, False)], self_tone, "quiet"),
+        ([(10, 15, 2, True)], (0, 15), "incomplete"),
+    )
+    rng = random.Random(0)
+    for arrivals, muted, expected in cases:
+        trace = observe(arrivals, samples, own_transmission=muted)
+        actual = reservation_outcome(trace, 5, 105, quiet_ceiling=0)
+        assert actual == expected
+        # A nonquiet round waits one to four additional rounds.
+        delay = 0 if actual == "quiet" else rng.randrange(1, 5)
+        assert delay == 0 if expected == "quiet" else 1 <= delay <= 4
+    print("Conservative quiet, indistinguishable busy, and incomplete-round controls passed")
 
 
 def main():
@@ -69,6 +106,7 @@ def main():
     assert infer_onsets(pair, 5) == infer_onsets(stronger, 5) == {80: 2}
     assert infer_onsets(observe(simultaneous_launches, interval, own_transmission=(79, 81)), 5) is None
     print("Synchronized overlap inversion, quantization loss and unresolved controls passed")
+    verify_conservative_round()
 
 
 if __name__ == "__main__":

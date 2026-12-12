@@ -1,0 +1,175 @@
+%description:
+Check a synchronized reservation window through the production acoustic
+listening decision. Generic radio bursts provide controlled in-band and
+off-band energy without adding a production tone transmitter.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IAntenna.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IListening.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IListeningDecision.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReceiver.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class AcousticToneObservationProbe : public cSimpleModule
+{
+    cMessage *sampleTimer = nullptr;
+    IRadio *listener = nullptr;
+    std::vector<int> busyTicks;
+    std::vector<int> unavailableTicks;
+    int tick = 0;
+    int scenario = 0;
+
+    void transmit(const char *gateName, int bytes)
+    {
+        auto packet = new Packet("test energy burst", makeShared<BytesChunk>(std::vector<uint8_t>(bytes)));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::udp);
+        send(packet, gateName);
+    }
+
+    virtual void initialize() override
+    {
+        scenario = par("scenario");
+        listener = check_and_cast<IRadio *>(getParentModule()->getSubmodule("listener"));
+        sampleTimer = new cMessage("acoustic observation");
+        sampleTimer->setSchedulingPriority(1);
+        scheduleAt(SimTime(1), sampleTimer);
+    }
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        if (msg != sampleTimer) {
+            delete msg;
+            throw cRuntimeError("A test energy burst was decoded as data");
+        }
+        if (tick == 0) {
+            if (scenario != 0)
+                transmit("sourceOut", 1);
+            if (scenario == 3)
+                transmit("alternateOut", 1);
+            transmit("listenerOut", scenario == 6 ? 27 : 1);
+            tick = 5;
+        }
+        else {
+            if (listener->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING)
+                unavailableTicks.push_back(tick);
+            else {
+                const auto position = listener->getAntenna()->getMobility()->getCurrentPosition();
+                const std::unique_ptr<const IListening> listening(listener->getReceiver()->createListening(
+                    listener, simTime(), simTime() + SimTime::fromRaw(1), position, position));
+                const std::unique_ptr<const IListeningDecision> decision(listener->getMedium()->listenOnMedium(listener, listening.get()));
+                if (decision->isListeningPossible())
+                    busyTicks.push_back(tick);
+            }
+            ++tick;
+        }
+        if (tick < 105)
+            scheduleAt(SimTime(1) + SimTime(tick, SIMTIME_MS), sampleTimer);
+    }
+
+    virtual void finish() override
+    {
+        const std::vector<int> early{10, 11, 12, 13, 14};
+        const std::vector<int> late{100, 101, 102, 103, 104};
+        const std::vector<int> coincident{80, 81, 82, 83, 84};
+        const std::vector<int> masked{5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+        const std::vector<int> empty;
+        const auto& expected = scenario == 1 ? early : scenario == 2 ? late :
+            scenario == 3 || scenario == 4 ? coincident : empty;
+        if (busyTicks != expected || unavailableTicks != (scenario == 6 ? masked : empty))
+            throw cRuntimeError("Unexpected acoustic observation windows in scenario %d", scenario);
+        EV_INFO << "Acoustic listening window verified in case " << scenario << endl;
+    }
+
+  public:
+    virtual ~AcousticToneObservationProbe() override { cancelAndDelete(sampleTimer); }
+};
+
+Define_Module(AcousticToneObservationProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticToneObservationProbe
+{
+    parameters:
+        int scenario;
+        @class(::AcousticToneObservationProbe);
+    gates:
+        output sourceOut;
+        output alternateOut;
+        output listenerOut;
+        input listenerIn;
+}
+
+network AcousticToneObservationFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        listenerPosition: StationaryMobility;
+        source: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+            initialRadioMode = "transmitter";
+        }
+        alternate: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+            initialRadioMode = "transmitter";
+        }
+        listener: GenericRadio {
+            antenna.mobilityModule = "^.^.listenerPosition";
+            initialRadioMode = "transceiver";
+            receiver.typename = "AcousticReceiver";
+        }
+        probe: AcousticToneObservationProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        probe.alternateOut --> alternate.upperLayerIn;
+        probe.listenerOut --> listener.upperLayerIn;
+        listener.upperLayerOut --> probe.listenerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticToneObservationFixture
+sim-time-limit = 1.2s
+simtime-resolution = ns
+seed-set = 0
+cmdenv-express-mode = false
+**.probe.cmdenv-log-level = info
+**.cmdenv-log-level = warn
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.sourcePosition.initialX = ${case=0..6} == 2 ? 150m : ${case} == 3 || ${case} == 4 ? 120m : 15m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 20800bps
+**.transmitter.headerLength = 96b
+**.transmitter.preambleDuration = 0s
+*.source.transmitter.analogModel.power = ${case} == 4 ? 2uW : 1uW
+**.transmitter.analogModel.power = 1uW
+*.source.transmitter.analogModel.centerFrequency = ${case} == 5 ? 22000Hz : 11520Hz
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+*.listener.receiver.analogModel.defaultSensitivity = 30dBm
+*.listener.receiver.energyDetection = -110dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+*.probe.scenario = ${case}
+
+%extraargs: -r 0..6
+%contains: stdout
+Run statistics: total 7, successful 7
