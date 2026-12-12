@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "inet/common/INETDefs.h"
@@ -38,6 +39,8 @@ struct BundlePrimaryBlock
 
 enum class BundleStatusAssertion { RECEPTION = 0, FORWARDING = 1, DELIVERY = 2, DELETION = 3 };
 
+using BundleFragmentExtent = std::pair<uint64_t, uint64_t>;
+
 struct BundleStatusReport
 {
     std::string subjectSource;
@@ -45,6 +48,7 @@ struct BundleStatusReport
     uint64_t subjectSequence;
     std::optional<uint64_t> statusTimeMs;
     BundleStatusAssertion assertion;
+    std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt;
 };
 
 enum class BundleDecodeStatus
@@ -106,6 +110,7 @@ class INET_API BundleEncoding
     static std::optional<std::string> normalizeEndpoint(const std::string& eid, bool source);
     static std::optional<std::string> normalizeAdministrativeEndpoint(const std::string& eid);
     static std::vector<uint8_t> encodeStatusReport(const BundleStatusReport& report);
+    static bool canRefragment(const BundleDecodeResult& decoded);
     static bool isSameNode(const std::string& first, const std::string& second);
     static size_t getEncodedSize(const BundlePrimaryBlock& primary, size_t payloadLength,
                                  std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);

@@ -163,5 +163,38 @@ const BundleStatusReport forwarding{"dtn://sensor/", 2000, 0, 4101, BundleStatus
 if (BundleEncoding::encodeStatusReport(forwarding) != forwardingPayload)
     throw cRuntimeError("Forwarding status disagrees with the independent CBOR vector");
 
+BundlePrimaryBlock reportPrimary{"dtn://sensor/", "dtn://sink/", 4101, 0, 1000};
+reportPrimary.administrative = true;
+const BundleStatusReport fragmentReception{"dtn://sensor/", 2000, 0, std::nullopt, BundleStatusAssertion::RECEPTION,
+                                            BundleFragmentExtent{2, 2}};
+const BundleStatusReport fragmentForwarding{"dtn://sensor/", 2000, 0, 4101, BundleStatusAssertion::FORWARDING,
+                                             BundleFragmentExtent{4, 1}};
+const auto fragmentReceptionPayload = fromHex("8201868481f581f481f481f4008201692f2f73656e736f722f821907d0000202");
+const auto fragmentForwardingPayload = fromHex("8201868481f482f519100581f481f4008201692f2f73656e736f722f821907d0000401");
+const auto largeExtentPayload = fromHex("8201868481f581f481f481f4008201692f2f73656e736f722f821907d000021a00010000");
+const BundleStatusReport largeExtentReception{"dtn://sensor/", 2000, 0, std::nullopt, BundleStatusAssertion::RECEPTION,
+                                               BundleFragmentExtent{2, 65536}};
+for (const auto& [report, payload] : {std::pair{fragmentReception, fragmentReceptionPayload},
+                                     std::pair{fragmentForwarding, fragmentForwardingPayload},
+                                     std::pair{largeExtentReception, largeExtentPayload}}) {
+    if (BundleEncoding::encodeStatusReport(report) != payload)
+        throw cRuntimeError("Fragment status disagrees with the independent CBOR vector");
+    const auto decoded = BundleEncoding::decode(BundleEncoding::encode(reportPrimary, payload), 4101);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || !decoded.statusReport ||
+        decoded.statusReport->fragmentExtent != report.fragmentExtent || decoded.statusReport->assertion != report.assertion ||
+        decoded.statusReport->statusTimeMs != report.statusTimeMs)
+        throw cRuntimeError("Fragment status report fields did not round-trip");
+}
+auto missingLength = fragmentReceptionPayload;
+missingLength.pop_back();
+auto zeroLength = fragmentReceptionPayload;
+zeroLength.back() = 0;
+auto extraField = fragmentReceptionPayload;
+extraField[2] = 0x87;
+extraField.push_back(1);
+for (const auto& payload : {missingLength, zeroLength, extraField})
+    if (BundleEncoding::decode(BundleEncoding::encode(reportPrimary, payload), 4101).status != BundleDecodeStatus::MALFORMED)
+        throw cRuntimeError("Malformed fragment report was accepted");
+
 %contains: stdout
 Bundle codec checks passed

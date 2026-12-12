@@ -18,6 +18,7 @@ simple SecondBundleProducer
     gates:
         output requestOut;
         input resultIn;
+        input dispositionIn;
 }
 
 simple SecondBundleConsumer
@@ -73,6 +74,7 @@ module BundleTcpTestApp like IApp
         agent.consumerOut++ --> endpoint.consumerIn;
         secondEndpoint.requestOut --> agent.producerIn++ if secondProducer;
         agent.producerOut++ --> secondEndpoint.resultIn if secondProducer;
+        agent.dispositionReportOut --> secondEndpoint.dispositionIn if secondProducer;
         secondSink.registrationOut --> agent.registrationIn++ if secondConsumer;
         agent.consumerOut++ --> secondSink.consumerIn if secondConsumer;
 }
@@ -90,6 +92,9 @@ network BundleTcpSessionFixture
 }
 
 %file: SecondBundleProducer.cc
+#include <set>
+
+#include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleRequest_m.h"
 
 using namespace omnetpp;
@@ -99,6 +104,8 @@ namespace BundleTcpSession {
 
 class SecondBundleProducer : public cSimpleModule
 {
+    std::set<BundleFragmentExtent> confirmedFragments;
+
     void initialize() override
     {
         auto request = new BundleRequest("second bundle");
@@ -116,10 +123,32 @@ class SecondBundleProducer : public cSimpleModule
 
     void handleMessage(cMessage *msg) override
     {
-        const auto result = check_and_cast<BundleRequestResult *>(msg);
+        const std::unique_ptr<cMessage> owner(msg);
+        if (const auto indication = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
+            if (indication->getLifetimeExpired() || !indication->getHasStatusTime())
+                throw cRuntimeError("Expected a timed forwarding report");
+            if (indication->getSubjectIsFragment()) {
+                const BundleFragmentExtent extent{indication->getSubjectFragmentOffset(), indication->getSubjectFragmentLength()};
+                if (std::string(indication->getReporter()) != "dtn://sensor/" ||
+                    std::string(indication->getSubjectSource()) != "dtn://sensor/" ||
+                    indication->getSubjectCreationMs() != 2050 || indication->getSubjectSequence() != 0 ||
+                    !confirmedFragments.insert(extent).second)
+                    throw cRuntimeError("A repeated completion generated a second report");
+                auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
+                agent->recordTcpForwarding({indication->getSubjectSource(), indication->getSubjectCreationMs(),
+                                            indication->getSubjectSequence(), extent});
+            }
+            return;
+        }
+        const auto result = check_and_cast<BundleRequestResult *>(owner.get());
         if (result->getOutcome() != BUNDLE_ACCEPTED)
             throw cRuntimeError("Second bundle was refused at its source");
-        delete msg;
+    }
+
+    void finish() override
+    {
+        if (!confirmedFragments.empty() && confirmedFragments != std::set<BundleFragmentExtent>{{0, 2}, {2, 2}, {4, 1}})
+            throw cRuntimeError("Wrong fragment extents in forwarding reports");
     }
 };
 
@@ -301,8 +330,8 @@ output-scalar-file = "case-${case}.sca"
 *.receiver.app[0].peerNode = ${case=0..17} == 3 ? "dtn://other/" : "dtn://sensor/"
 *.linkDelay = ${case} == 9 ? 1200ms : (${case} == 7 || ${case} == 8 ? 600ms : 1ms)
 *.sensor.app[0].secondProducer = ${case} >= 10
-*.sensor.app[0].secondEndpoint.requestForwarding = ${case} == 12 || ${case} == 13
-*.sensor.app[0].agent.enableForwardingReports = ${case} == 12 || ${case} == 13
+*.sensor.app[0].secondEndpoint.requestForwarding = ${case} >= 12 && ${case} <= 15
+*.sensor.app[0].agent.enableForwardingReports = ${case} >= 12 && ${case} <= 15
 *.sensor.app[0].secondEndpoint.aduLength = ${case} >= 14 ? 5 : 1
 *.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 14 ? 2B : 0B
 *.sensor.app[0].endpoint.role = ${case} >= 14 ? "idle" : "produce"
@@ -411,10 +440,16 @@ scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 0
 scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 3
 %contains: case-14.sca
 scalar BundleTcpSessionFixture.receiver.app[0].agent reassembledDelivered 1
+%contains: case-14.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 3
+%contains: case-14.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsReceived 3
 %contains: case-15.sca
 scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 3
 %contains: case-15.sca
 scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 0
+%contains: case-15.sca
+scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 0
 %contains: case-15.sca
 scalar BundleTcpSessionFixture.receiver.app[0].agent reassembledDelivered 0
 %contains: case-16.sca

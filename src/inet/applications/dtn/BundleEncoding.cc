@@ -33,6 +33,7 @@ constexpr uint64_t REPORT_FORWARDING = 0x10000;
 constexpr uint64_t REPORT_DELIVERY = 0x20000;
 constexpr uint64_t REPORT_DELETION = 0x40000;
 constexpr uint64_t REPORT_REQUESTS = 0x74000;
+constexpr uint64_t REFRAGMENTABLE_FLAGS = IS_FRAGMENT | REPORT_STATUS_TIME | REPORT_RECEPTION | REPORT_FORWARDING;
 constexpr uint64_t LIFETIME_EXPIRED_REASON = 1;
 constexpr uint64_t UNSUPPORTED_PRIMARY_FLAGS = 0x74063;
 constexpr uint64_t UNSUPPORTED_CANONICAL_FLAGS = 0x17;
@@ -312,6 +313,8 @@ class BundleReader
         if (readHead(0) != 1)
             throw BundleDecodeStatus::UNSUPPORTED;
         const auto fields = startArray();
+        if (fields && *fields != 4 && *fields != 6)
+            throw BundleDecodeStatus::MALFORMED;
         const auto information = startArray();
         std::optional<uint64_t> statusTime;
         std::optional<size_t> assertion;
@@ -338,15 +341,23 @@ class BundleReader
         const auto creation = readHead(0);
         const auto sequence = readHead(0);
         finishArray(timestamp, 2);
-        finishArray(fields, 4);
+        std::optional<BundleFragmentExtent> fragmentExtent;
+        if (fields ? *fields == 6 : cursor < wire.size() && wire[cursor] != BREAK) {
+            const auto offset = readHead(0);
+            const auto length = readHead(0);
+            if (!length || length > UINT64_MAX - offset)
+                throw BundleDecodeStatus::MALFORMED;
+            fragmentExtent.emplace(offset, length);
+        }
+        finishArray(fields, fragmentExtent ? 6 : 4);
         finishArray(record, 2);
         if (cursor != wire.size())
             throw BundleDecodeStatus::MALFORMED;
-        if (multipleAssertions || !assertion ||
+        if (multipleAssertions || !assertion || (fragmentExtent && *assertion >= static_cast<size_t>(BundleStatusAssertion::DELIVERY)) ||
             reason != (*assertion == static_cast<size_t>(BundleStatusAssertion::DELETION) ? LIFETIME_EXPIRED_REASON : 0) ||
             !BundleEncoding::isSupportedSource(source))
             throw BundleDecodeStatus::UNSUPPORTED;
-        return {source, creation, sequence, statusTime, static_cast<BundleStatusAssertion>(*assertion)};
+        return {source, creation, sequence, statusTime, static_cast<BundleStatusAssertion>(*assertion), fragmentExtent};
     }
 
     bool unsupported = false;
@@ -457,7 +468,8 @@ class BundleReader
         if (!validDestination || !BundleEncoding::isSupportedSource(primary.source))
             unvalidated = true;
         if (primary.requestsStatusReport()) {
-            if (fragment || !BundleEncoding::normalizeAdministrativeEndpoint(primary.reportTo) ||
+            if ((fragment && (primary.requestDeliveryReport || primary.requestDeletionReport)) ||
+                !BundleEncoding::normalizeAdministrativeEndpoint(primary.reportTo) ||
                 !BundleEncoding::isSameNode(primary.reportTo, primary.source))
                 unsupported = true;
         }
@@ -648,8 +660,14 @@ std::vector<uint8_t> BundleEncoding::encodeStatusReport(const BundleStatusReport
 {
     if (!isSupportedSource(report.subjectSource))
         throw std::invalid_argument("Invalid status report subject");
+    if (report.fragmentExtent) {
+        const auto [offset, length] = *report.fragmentExtent;
+        if (!length || length > UINT64_MAX - offset ||
+            (report.assertion != BundleStatusAssertion::RECEPTION && report.assertion != BundleStatusAssertion::FORWARDING))
+            throw std::invalid_argument("Invalid fragment status report");
+    }
     // Administrative record type 1, followed by reception, forwarding, delivery and deletion assertions.
-    std::vector<uint8_t> payload{0x82, 1, 0x84, 0x84};
+    std::vector<uint8_t> payload{0x82, 1, static_cast<uint8_t>(report.fragmentExtent ? 0x86 : 0x84), 0x84};
     for (int i = 0; i < 4; ++i) {
         const bool asserted = i == static_cast<int>(report.assertion);
         payload.push_back(asserted && report.statusTimeMs ? 0x82 : 0x81);
@@ -662,7 +680,16 @@ std::vector<uint8_t> BundleEncoding::encodeStatusReport(const BundleStatusReport
     payload.push_back(0x82);
     appendHead(payload, 0, report.subjectCreationMs);
     appendHead(payload, 0, report.subjectSequence);
+    if (report.fragmentExtent) {
+        appendHead(payload, 0, report.fragmentExtent->first);
+        appendHead(payload, 0, report.fragmentExtent->second);
+    }
     return payload;
+}
+
+bool BundleEncoding::canRefragment(const BundleDecodeResult& decoded)
+{
+    return decoded.fragment && !(decoded.rawPrimaryFlags & ~REFRAGMENTABLE_FLAGS) && decoded.rawPayloadFlags == 0;
 }
 
 bool BundleEncoding::isSameNode(const std::string& first, const std::string& second)
@@ -681,7 +708,8 @@ size_t BundleEncoding::getEncodedSize(const BundlePrimaryBlock& primary, size_t 
     const bool validDestination = primary.administrative ? normalizeAdministrativeEndpoint(primary.destination).has_value() :
         isSupportedDestination(primary.destination);
     const bool reportOptionsValid = primary.requestsStatusReport() ?
-        !fragment && !primary.administrative && normalizeAdministrativeEndpoint(primary.reportTo) &&
+        (!fragment || (!primary.requestDeliveryReport && !primary.requestDeletionReport)) &&
+            !primary.administrative && normalizeAdministrativeEndpoint(primary.reportTo) &&
             isSameNode(primary.reportTo, primary.source) :
         primary.reportTo == "dtn:none" && !primary.reportStatusTime;
     if (!validDestination || !isSupportedSource(primary.source) || !reportOptionsValid ||

@@ -174,8 +174,9 @@ return reception after admission, forwarding after final TCPCL
 acknowledgment, delivery, and deletion on lifetime expiry. An opt-in
 relay can refragment an incoming plain fragment. The optional
 BPSec profile adds configured-peer integrity or confidentiality
-for one payload target. Broader TCPCL contact and transfer policies,
-reports on fragments or other deletion reasons, and wider BPSec
+for one payload target. The fragment profile now reports reception and
+confirmed TCPCL forwarding by subject offset and payload length.
+Broader TCPCL policies, other deletion reasons and wider BPSec
 processing remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).

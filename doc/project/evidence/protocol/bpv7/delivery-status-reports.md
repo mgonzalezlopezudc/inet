@@ -65,5 +65,30 @@ discard volatile state without generating these reports. The UDP fixture
 checks a source-local report, a remote report with independent wire bytes
 and no delivery after expiry. Producers can request either report and
 receive the resulting indication through `dispositionReportOut`.
-Fragment reports and other deletion reasons remain outside this profile.
+Other deletion reasons remain outside this profile.
 [RFC 9171 §§5.5 and 5.10](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.10).
+
+## Fragment reception and forwarding
+
+The reception and forwarding settings also apply to CRC-32C fragments.
+The administrative bundle carries a six-field status record. Its last two
+fields identify the subject fragment by its offset and payload length.
+The agent exposes these fields on the existing reception and disposition
+indications. The fragment extent belongs to the subject of the report.
+The administrative bundle itself remains whole.
+
+Reception reports follow successful admission of new material for local
+reassembly, a new relay record, or an atomically admitted set of child
+fragments. In the last case the report names the received parent, while
+the emitted children retain the request flags. A final TCPCL acknowledgment
+reports forwarding of its stored fragment once. Duplicate input, repeated
+forwarding completion, and refused transfers generate no additional
+report. This profile supports delivery and deletion assertions for whole
+bundles. [RFC 9171 §§5.4.1, 5.6, 6.1.1 and 6.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-6.1.1).
+
+The UDP fixture replays three fragments in a second contact and receives
+three distinct reception reports and one ADU delivery. The relay fixture
+checks the received parent and emitted child extents. The TCPCL fixture
+checks three forwarding indications, repeated completion, and resource
+refusal. The codec fixture verifies independent CBOR vectors for timed
+and untimed reports and malformed extents.

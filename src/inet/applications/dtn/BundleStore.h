@@ -18,7 +18,7 @@ struct BundleIdentity
     std::string source;
     uint64_t creationMs;
     uint64_t sequence;
-    std::optional<std::pair<uint64_t, size_t>> fragmentExtent = std::nullopt;
+    std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt;
 
     static BundleIdentity fromDecoded(const BundleDecodeResult& decoded);
 

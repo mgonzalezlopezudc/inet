@@ -126,7 +126,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
                         uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
-    void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs);
+    void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
+                              std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt);
     void receiveStatusReport(const BundleIdentity& identity, uint64_t nowMs);
     void sendDelivery(const BundleIdentity& identity, const std::string& destination,
                       const uint8_t *adu, size_t length, int gateIndex);

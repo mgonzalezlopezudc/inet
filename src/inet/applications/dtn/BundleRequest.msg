@@ -75,6 +75,9 @@ message BundleReceptionReportIndication
     string subjectSource;
     uint64_t subjectCreationMs;
     uint64_t subjectSequence;
+    bool subjectIsFragment = false;
+    uint64_t subjectFragmentOffset = 0;
+    uint64_t subjectFragmentLength = 0;
     bool hasReceptionTime;
     uint64_t receptionTimeMs;
 }
@@ -85,6 +88,9 @@ message BundleDispositionReportIndication
     string subjectSource;
     uint64_t subjectCreationMs;
     uint64_t subjectSequence;
+    bool subjectIsFragment = false;
+    uint64_t subjectFragmentOffset = 0;
+    uint64_t subjectFragmentLength = 0;
     bool lifetimeExpired;
     bool hasStatusTime;
     uint64_t statusTimeMs;

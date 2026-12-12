@@ -321,7 +321,7 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     }
     const size_t length = request.getAduArraySize();
     if (fragmentPayloadBytes && length > fragmentPayloadBytes && !services.count(primary.destination)) {
-        if (primary.requestsStatusReport())
+        if (primary.requestDeliveryReport || primary.requestDeletionReport)
             sendResult(request, BUNDLE_UNSUPPORTED);
         else
             originateFragments(request, primary, nowMs);
@@ -465,15 +465,24 @@ BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_
         ++refused;
         return BundleStore::Admission::INVALID;
     }
-    if (decoded.fragment && services.count(decoded.primary.destination))
-        return acceptFragment(*incoming, decoded);
-    if (decoded.fragment && !forwardFragments) {
+    if (!decoded.fragment)
+        return storeIncomingBundle(std::move(*incoming), decoded, nowMs);
+
+    BundleStore::Admission admission;
+    if (services.count(decoded.primary.destination))
+        admission = acceptFragment(*incoming, decoded);
+    else if (!forwardFragments) {
         ++refused;
         return BundleStore::Admission::INVALID;
     }
-    if (decoded.fragment && refragmentPayloadBytes && decoded.payloadLength > refragmentPayloadBytes)
-        return acceptRefragmented(*incoming, decoded, nowMs);
-    return storeIncomingBundle(std::move(*incoming), decoded, nowMs);
+    else if (refragmentPayloadBytes && decoded.payloadLength > refragmentPayloadBytes)
+        admission = acceptRefragmented(*incoming, decoded, nowMs);
+    else
+        admission = storeIncomingBundle(std::move(*incoming), decoded, nowMs);
+    if (admission == BundleStore::Admission::ACCEPTED && enableReceptionReports && decoded.primary.requestReceptionReport)
+        generateStatusReport(decoded.primary, BundleStatusAssertion::RECEPTION, nowMs,
+                             BundleFragmentExtent{decoded.fragment->offset, decoded.payloadLength});
+    return admission;
 }
 
 BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
@@ -500,7 +509,7 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
             receiveStatusReport(*result.acceptedIdentity, nowMs);
         }
         else {
-            if (enableReceptionReports && decoded.primary.requestReceptionReport)
+            if (!decoded.fragment && enableReceptionReports && decoded.primary.requestReceptionReport)
                 generateStatusReport(decoded.primary, BundleStatusAssertion::RECEPTION, nowMs);
             handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
         }
@@ -534,10 +543,10 @@ void BundleProtocolAgent::recordTcpForwarding(const BundleIdentity& identity)
     if (record != forwardingRecords.end() && !record->second.forwardingReported) {
         const auto wire = store->findWire(identity);
         ASSERT(wire != nullptr);
-        const auto decoded = BundleEncoding::decode(*wire, nowMs);
+        const auto decoded = BundleEncoding::decode(*wire, nowMs, BundleEncoding::MAX_BUNDLE_BYTES, identity.fragmentExtent.has_value());
         if (decoded.status == BundleDecodeStatus::ACCEPTED && decoded.primary.requestForwardingReport) {
             record->second.forwardingReported = true;
-            generateStatusReport(decoded.primary, BundleStatusAssertion::FORWARDING, nowMs);
+            generateStatusReport(decoded.primary, BundleStatusAssertion::FORWARDING, nowMs, identity.fragmentExtent);
         }
     }
     scheduleExpiry();
@@ -587,8 +596,7 @@ BundleStore::Admission BundleProtocolAgent::acceptRefragmented(const std::vector
         ++duplicates;
         return BundleStore::Admission::DUPLICATE;
     }
-    // This profile re-emits plain fragment flags and the original primary fields.
-    if (parent.rawPrimaryFlags != 1 || parent.rawPayloadFlags != 0) {
+    if (!BundleEncoding::canRefragment(parent)) {
         ++refused;
         return BundleStore::Admission::INVALID;
     }
@@ -718,7 +726,8 @@ void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex,
         generateStatusReport(decoded.primary, BundleStatusAssertion::DELIVERY, nowMs);
 }
 
-void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs)
+void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
+                                               std::optional<BundleFragmentExtent> fragmentExtent)
 {
     const auto selectCounter = [assertion](size_t& reception, size_t& forwarding, size_t& delivery, size_t& deletion) -> size_t& {
         switch (assertion) {
@@ -739,7 +748,7 @@ void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject
     const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
     BundlePrimaryBlock primary{subject.reportTo, sourceEid, nowMs, sequence, deliveryReportLifetimeMs};
     primary.administrative = true;
-    BundleStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt, assertion};
+    BundleStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt, assertion, fragmentExtent};
     if (subject.reportStatusTime)
         report.statusTimeMs = nowMs;
     const auto result = store->admit(BundleEncoding::encode(primary, BundleEncoding::encodeStatusReport(report)), nowMs);
@@ -776,6 +785,11 @@ void BundleProtocolAgent::receiveStatusReport(const BundleIdentity& identity, ui
         indication->setSubjectSource(report.subjectSource.c_str());
         indication->setSubjectCreationMs(report.subjectCreationMs);
         indication->setSubjectSequence(report.subjectSequence);
+        if (report.fragmentExtent) {
+            indication->setSubjectIsFragment(true);
+            indication->setSubjectFragmentOffset(report.fragmentExtent->first);
+            indication->setSubjectFragmentLength(report.fragmentExtent->second);
+        }
         indication->setLifetimeExpired(deleted);
         indication->setHasStatusTime(report.statusTimeMs.has_value());
         indication->setStatusTimeMs(report.statusTimeMs.value_or(0));
@@ -791,6 +805,11 @@ void BundleProtocolAgent::receiveStatusReport(const BundleIdentity& identity, ui
         indication->setSubjectSource(report.subjectSource.c_str());
         indication->setSubjectCreationMs(report.subjectCreationMs);
         indication->setSubjectSequence(report.subjectSequence);
+        if (report.fragmentExtent) {
+            indication->setSubjectIsFragment(true);
+            indication->setSubjectFragmentOffset(report.fragmentExtent->first);
+            indication->setSubjectFragmentLength(report.fragmentExtent->second);
+        }
         indication->setHasReceptionTime(report.statusTimeMs.has_value());
         indication->setReceptionTimeMs(report.statusTimeMs.value_or(0));
         send(indication, "receptionReportOut");

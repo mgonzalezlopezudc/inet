@@ -1,0 +1,3 @@
+BPv7 fragment reception and forwarding reports
+
+BundleProtocolAgent can report the reception and confirmed TCPCL forwarding of BPv7 fragments. The existing reception and disposition indications carry the subject fragment offset and payload length.
