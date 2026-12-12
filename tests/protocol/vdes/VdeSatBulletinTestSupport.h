@@ -407,9 +407,11 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
                 EV_INFO << "Satellite access passed\n";
             });
         }
-        else if (scenario == "observationUplink" || scenario == "observationDownlink" || scenario == "observationExpired") {
-            const auto expires = scenario == "observationExpired";
-            const auto up = scenario != "observationDownlink";
+        else if (scenario == "observationUplink" || scenario == "observationDownlink" ||
+            scenario == "observationUplinkExpiry" || scenario == "observationDownlinkExpiry")
+        {
+            const auto expires = scenario == "observationUplinkExpiry" || scenario == "observationDownlinkExpiry";
+            const auto up = scenario == "observationUplink" || scenario == "observationUplinkExpiry";
             auto sender = up ? shipApp : satApp;
             auto recipient = up ? satApp : shipApp;
             const auto source = up ? shipId : 1u;
@@ -427,22 +429,24 @@ class VdeSatBulletinProbe : public cSimpleModule, public cListener, public Lifec
                     expectResults(*sender, {VDE_EXPIRED});
                     requireBulletin(std::get<2>(sender->results.front()) == expiry,
                         "Satellite service did not expire at the observation deadline");
-                    requireBulletin(recipient->segments.empty(),
-                        "Expired observation reached the satellite socket");
-                    EV_INFO << "Satellite observation segment expired at " << expiry << "\n";
-                    return;
                 }
-                expectResults(*sender, {VDE_SUCCESS});
-                requireBulletin(recipient->segments.size() == 1 &&
-                    recipient->segments.front() == std::make_tuple(source, destination, observation) &&
-                    recipient->segmentReceiptTime >= SimTime(64) &&
-                    recipient->segmentReceiptTime <= std::get<2>(sender->results.front()),
-                    "Allocated satellite service did not preserve the complete observation");
-                requireBulletin(count(downlinks, 12) >= 1 && count(up ? uplinks : downlinks, 30) >= 1,
-                    "Allocated satellite observation did not use an on-air assignment and data fragment");
+                else
+                    expectResults(*sender, {VDE_SUCCESS});
+                if (expires && up)
+                    requireBulletin(recipient->segments.empty(), "Expired uplink reached the satellite socket");
+                else {
+                    requireBulletin(recipient->segments.size() == 1 &&
+                        recipient->segments.front() == std::make_tuple(source, destination, observation) &&
+                        recipient->segmentReceiptTime >= SimTime(64) &&
+                        recipient->segmentReceiptTime < std::get<2>(sender->results.front()),
+                        "Allocated satellite service did not preserve the complete observation");
+                    requireBulletin(count(downlinks, 12) >= 1 && count(up ? uplinks : downlinks, 30) >= 1,
+                        "Allocated satellite observation did not use an on-air assignment and data fragment");
+                }
                 EV_INFO << "Satellite observation segment " << (up ? "uplink" : "downlink")
-                        << " completed at " << std::get<2>(sender->results.front())
-                        << ", received at " << recipient->segmentReceiptTime << "\n";
+                        << (expires ? " expired at " : " completed at ") << std::get<2>(sender->results.front())
+                        << ", deliveries " << recipient->segments.size()
+                        << ", receipt time " << recipient->segmentReceiptTime << "\n";
             });
         }
         else if (scenario == "segmentUplink" || scenario == "segmentDownlink" || scenario == "segmentBroadcast" ||

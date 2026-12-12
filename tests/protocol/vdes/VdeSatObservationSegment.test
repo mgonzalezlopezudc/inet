@@ -2,7 +2,7 @@
 Exercise allocated satellite segment service with identical complete
 observation bytes in both directions. Check service completion and receiver
 delivery separately, along with an on-air assignment and data fragment.
-Check the uplink again with a 30 s maximum observation age.
+Repeat both directions with a 30 s maximum observation age.
 
 %includes:
 #include "VdeSatBulletinTestSupport.h"
@@ -17,7 +17,7 @@ ned-path = ../../fixture
 sim-time-limit = 236s
 cmdenv-event-banners = false
 seed-set = 0
-*.probe.scenario = ${scenario="observationUplink","observationDownlink","observationExpired"}
+*.probe.scenario = ${scenario="observationUplink","observationDownlink","observationUplinkExpiry","observationDownlinkExpiry"}
 *.vessel.hasSatApp = true
 *.vessel.satApp.typename = "VdeSatSocketProbe"
 *.satellite.hasSatApp = true
@@ -25,10 +25,12 @@ seed-set = 0
 *.satellite.satMac.accessControls = xml("<controls><control version='1' due='62' accessClass='0' selectionInterval='0' racLimit='3' fragmentRetries='3'/></controls>")
 **.mobility.initFromDisplayString = false
 
-%extraargs: -r 0..2
+%extraargs: -r 0..3
 %contains: stdout
 Satellite observation segment uplink completed at
 %contains: stdout
 Satellite observation segment downlink completed at
 %contains: stdout
-Satellite observation segment expired at 93
+Satellite observation segment uplink expired at 93, deliveries 0
+%contains: stdout
+Satellite observation segment downlink expired at 93, deliveries 1

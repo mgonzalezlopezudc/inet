@@ -214,7 +214,7 @@ refusals. The legacy TER gateway fixture also passed in both modes.
 The allocated segment fixture submits a 34 B v1 observation at 64 s in each
 direction. It checks sender completion and exact receiver bytes and endpoint
 IDs separately. It also checks that the assignment and data fragment appeared
-on air. Generation is at 63 s. The uplink deadline control gives the
+on air. Generation is at 63 s. The two deadline controls give the
 observation a 30 s maximum age and supplies the resulting 93 s absolute expiry
 to the socket.
 
@@ -223,16 +223,49 @@ to the socket.
 | Vessel to satellite | 94.420662 | Success at 101.191668 s |
 | Satellite to vessel | 87.191906 | Success at 95.460573 s |
 | Vessel to satellite, expiry at 93 s | None | Expired at 93 s |
+| Satellite to vessel, expiry at 93 s | 87.191906 | Expired at 93 s |
 
 The vessel's unbounded uplink reached the satellite 1.421 s after the 93 s
-deadline used in the control. In the reverse direction, the unlimited request's
-receipt and terminal completion fell on opposite sides of the same timestamp.
-Native debug passed all three observation runs and the existing allocated
+deadline used in the control. The downlink with the same expiry still
+delivered the full payload before 93 s, then returned an expired result
+to the sender while it awaited confirmation. The sender's expiry
+therefore cannot by itself authorize an alternate-bearer retransmission.
+Native debug passed all four observation runs and the existing allocated
 uplink and downlink session test files.
 
 The receiving socket is the satellite or vessel endpoint. A gateway adapter
 still needs a final shore endpoint, age and contact-loss behavior, and
 end-to-end accounting. [Allocated observation fixture](../../../../../tests/protocol/vdes/VdeSatObservationSegment.test).
+
+### First SAT gateway composition
+
+The smallest candidate uses the vessel's `satApp` and the satellite's
+`satApp` service gates. The vessel sends one intact observation using
+`VdeSocket::sendSegment` with the original absolute expiry. A receiver
+bound to the configured satellite service validates the source and local
+destination in `segmentReceived`, parses the observation header and rejects
+receipts at or after expiry. It hands eligible observations to the existing
+UDP egress module on a configured ground-side host over an explicit
+modeled connection. The first fixture must name that connection and
+account for its delay. The shore sink owns unique receipt and checks the
+same deadline, including while a record is in transit after the SAT
+receiver accepted it.
+
+The sender accounts for one terminal result per submitted record. The
+receiver accounts for SAT receipt, ground handoff and final shore receipt
+separately. A missing contact can produce no receipt or an uncertain
+sender result, so the first profile makes one SAT submission per
+observation identity. The independent downlink expiry case is the control
+for apparent send failure following actual delivery. The initial adapter
+needs a wire-size boundary, an explicit satellite-to-ground fixture, a
+contact-loss trace and a final shore accounting check before entering the
+selector.
+
+The existing allocated-session visibility-loss fixture passed in debug
+as a lower-layer control. It returns `VDE_NO_ACK` for the first transfer
+and delivers only the second transfer after reacquisition. The planned
+adapter fixture still needs to connect that behavior to observation
+identity, expiry and shore delivery. [Visibility-loss fixture](../../../../../tests/protocol/vdes/M20922VdeSatVisibilityLoss.test).
 
 ## U16-C3 optical and acoustic source selection
 
