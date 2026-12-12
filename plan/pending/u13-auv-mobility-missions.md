@@ -102,6 +102,11 @@ records the tested bounds and event order.
 
 Assert 63 J over 18 and 25 s, 40 J on [0,10], no motion after final waypoint, no change to position when energy counter enabled. For an optional C2/C3 combined case, stop the 4 W moving phase at 5 s, hold at zero movement power over restart at 7 s, and verify 20 J through the original segment boundary at 10 s.
 
+The combined C2/C3 path uses the live mission phase signal to set movement
+and dwell demand. The native fixture checks timeout, early completion,
+stop, crash and restart, including stop at the sample deadline.
+[Live propulsion evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md#live-propulsion-accounting).
+
 ### U13-C4 — `mobility: qualify prescribed current and external mission replay`
 
 **Depends on:** C1. **Change / ownership:** Optional offline drift/current generator; investigate external 3D trace protocol, versioned schema and causality; propose later runtime co-simulation separately.

@@ -1,0 +1,3 @@
+Live survey propulsion accounting
+
+SurveyPropulsionEnergyConsumer can follow an underwater mission's live phase signal. Configure moving and dwell demand with missionModule, movingPower and dwellPower. A parked mission consumes zero propulsion power through stop, crash and restart.

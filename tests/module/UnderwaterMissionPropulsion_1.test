@@ -1,0 +1,164 @@
+%description:
+Check live mission propulsion against electrical storage across sampling, departure,
+stop, crash and restart. Replay power accounting has a separate fixture.
+
+%includes:
+#include <cmath>
+
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/mobility/contract/IMobility.h"
+#include "inet/mobility/single/UnderwaterSampleCompletion_m.h"
+#include "inet/power/contract/IEpEnergyConsumer.h"
+#include "inet/power/contract/IEpEnergyStorage.h"
+
+%global:
+using namespace inet;
+using namespace inet::power;
+
+class PropulsionLifecycleController : public cSimpleModule, public LifecycleController
+{
+  public:
+    void perform(cModule *module, LifecycleOperation *operation)
+    {
+        Enter_Method("perform");
+        LifecycleOperation::StringMap parameters;
+        operation->initialize(module, parameters);
+        const bool finished = initiateOperation(operation);
+        ASSERT(finished);
+    }
+};
+
+Define_Module(PropulsionLifecycleController);
+
+class PropulsionSampleListener : public cListener
+{
+  public:
+    intval_t requestId = 0;
+    void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override
+    {
+        ASSERT(simTime() == SimTime(10) && requestId == 0 && value > 0);
+        requestId = value;
+    }
+};
+
+%file: fixture.ned
+import inet.mobility.single.UnderwaterMissionMobility;
+import inet.power.consumer.SurveyPropulsionEnergyConsumer;
+import inet.power.storage.SimpleEpEnergyStorage;
+
+simple PropulsionLifecycleController
+{
+    parameters:
+        @class(PropulsionLifecycleController);
+}
+
+network UnderwaterMissionPropulsionFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        // Declare the consumer before the producer to exercise subscription during initialization.
+        propulsion: SurveyPropulsionEnergyConsumer;
+        energyStorage: SimpleEpEnergyStorage;
+        mobility: UnderwaterMissionMobility {
+            startPosition = [0, 0, -10];
+            samplePosition = [20, 0, -10];
+            completedPosition = [20, 10, -10];
+            timedOutPosition = [20, -10, -10];
+            approachDuration = 10s;
+            dwellDuration = 3s;
+            completedLegDuration = 5s;
+            timedOutLegDuration = 5s;
+        }
+        lifecycle: PropulsionLifecycleController;
+        test: Test;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = UnderwaterMissionPropulsionFixture
+sim-time-limit = 26s
+simtime-resolution = ns
+*.scenario = ${scenario=0..4}
+*.energyStorage.nominalCapacity = 500J
+*.propulsion.missionModule = "^.mobility"
+*.propulsion.movingPower = 4W
+*.propulsion.dwellPower = 1W
+*.mobility.subjectModule = "."
+*.mobility.constraintAreaMinZ = -100m
+*.mobility.constraintAreaMaxZ = 0m
+
+%activity:
+auto scene = getParentModule();
+auto module = scene->getSubmodule("mobility");
+const auto mobility = check_and_cast<IMobility *>(module);
+const auto storage = check_and_cast<IEpEnergyStorage *>(scene->getSubmodule("energyStorage"));
+const auto consumer = check_and_cast<IEpEnergyConsumer *>(scene->getSubmodule("propulsion"));
+const auto lifecycle = check_and_cast<PropulsionLifecycleController *>(scene->getSubmodule("lifecycle"));
+const auto scenario = scene->par("scenario").intValue();
+PropulsionSampleListener listener;
+module->subscribe("sampleRequested", &listener);
+
+const auto checkPowerAndEnergy = [&](double watts, double joules) {
+    ASSERT(consumer->getPowerConsumption() == W(watts));
+    ASSERT(std::abs(storage->getResidualEnergyCapacity().get() - (500 - joules)) < 1e-8);
+};
+const auto completeSample = [&] {
+    ASSERT(listener.requestId > 0);
+    auto message = new UnderwaterSampleCompletion("sample complete");
+    message->setRequestId(listener.requestId);
+    sendDirect(message, module->gate("sampleCompletedIn"));
+};
+const auto oneTick = SimTime(1, SIMTIME_NS);
+checkPowerAndEnergy(4, 0);
+if (scenario == 2 || scenario == 4) {
+    wait(5);
+    checkPowerAndEnergy(4, 20);
+    if (scenario == 2)
+        lifecycle->perform(module, new ModuleStopOperation());
+    else
+        lifecycle->perform(module, new ModuleCrashOperation());
+    checkPowerAndEnergy(0, 20);
+    wait(2);
+    lifecycle->perform(module, new ModuleStartOperation());
+    wait(4);
+    checkPowerAndEnergy(0, 20);
+    ASSERT(listener.requestId == 0 && mobility->getCurrentPosition() == Coord(10, 0, -10));
+}
+else {
+    wait(SimTime(10) + oneTick);
+    checkPowerAndEnergy(1, 40);
+    if (scenario == 3) {
+        wait(SimTime(3) - oneTick);
+        completeSample();
+        lifecycle->perform(module, new ModuleStopOperation());
+        checkPowerAndEnergy(0, 43);
+        wait(1);
+        lifecycle->perform(module, new ModuleStartOperation());
+        wait(5);
+        checkPowerAndEnergy(0, 43);
+        ASSERT(mobility->getCurrentPosition() == Coord(20, 0, -10));
+    }
+    else {
+        const auto departure = scenario == 1 ? SimTime(12) : SimTime(13);
+        const double atDeparture = scenario == 1 ? 42 : 43;
+        wait(departure - simTime());
+        if (scenario == 1)
+            completeSample();
+        wait(oneTick);
+        checkPowerAndEnergy(4, atDeparture);
+        wait(5);
+        checkPowerAndEnergy(0, atDeparture + 20);
+        ASSERT(mobility->getCurrentPosition() == Coord(20, scenario == 1 ? 10 : -10, -10));
+        wait(SimTime(25) - simTime());
+        checkPowerAndEnergy(0, atDeparture + 20);
+    }
+}
+module->unsubscribe("sampleRequested", &listener);
+EV << "Live survey propulsion accounting verified\n";
+
+%contains: stdout
+Run statistics: total 5, successful 5
+%contains: stdout
+Live survey propulsion accounting verified

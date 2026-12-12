@@ -19,6 +19,7 @@ simple UnderwaterMissionMobility extends MobilityBase
         double timedOutLegDuration @unit(s);
         @class(UnderwaterMissionMobility);
         @lifecycleSupport;
+        @signal[underwaterMissionPhaseChanged](type=long); // UnderwaterMissionPhase
         @signal[sampleRequested](type=long); // Request ID, local to this module
     gates:
         input sampleCompletedIn @directIn; // UnderwaterSampleCompletion

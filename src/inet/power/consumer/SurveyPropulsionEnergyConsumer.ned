@@ -4,11 +4,14 @@ package inet.power.consumer;
 
 import inet.power.base.EpEnergyConsumerBase;
 
-// Reads a finite electrical power timeline matching a prescribed survey.
+// Uses a prescribed survey power timeline or live underwater mission phases.
 simple SurveyPropulsionEnergyConsumer extends EpEnergyConsumerBase
 {
     parameters:
         string energySourceModule = default("^.energyStorage");
-        object phases; // Array of maps with a start time and a power. End with a zero-power phase.
+        object phases = default([]); // Array of maps with a start time and a power. End with a zero-power phase.
+        string missionModule = default(""); // Live phase signal source. Set phases only in timeline mode.
+        double movingPower @unit(W) = default(0W); // Live approach and departure power.
+        double dwellPower @unit(W) = default(0W); // Live sampling dwell power.
         @class(SurveyPropulsionEnergyConsumer);
 }

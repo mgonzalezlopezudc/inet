@@ -120,7 +120,26 @@ The mobility-only `waypoint-mission.ini` showcase used the same leg and dwell du
 
 The prescribed-current generator also accepts a through-water velocity vector on each interval. Six focused tests cover the existing passive drift cases, vector addition, the zero-current control, malformed rows and atomic refusal of a motion segment crossing a dry cell.
 
-The Power feature's opt-in survey consumer follows a finite list of configured phase start times and powers. Enter the start times from the prepared survey and end with zero power. It registers with regular electrical storage and has no mobility dependency. Native debug `UnderwaterPropulsionEnergy_1.test` checked 40 J at 10 s and 63 J at 18 and 25 s while BonnMotion followed the planned positions. A separate 1 W load verified additive accounting and an independent 20 W load for 10 s consumed 200 J. The live mission state and its stop/restart coupling remain separate from this replay consumer. Artifacts are in `/tmp/inet-survey-energy.HbWgFO`.
+The Power feature's opt-in survey consumer can follow a finite list of configured phase start times and powers. Enter the start times from the prepared survey and end with zero power. It registers with regular electrical storage. Native debug `UnderwaterPropulsionEnergy_1.test` checked 40 J at 10 s and 63 J at 18 and 25 s while BonnMotion followed the planned positions. A separate 1 W load verified additive accounting and an independent 20 W load for 10 s consumed 200 J. Artifacts are in `/tmp/inet-survey-energy.HbWgFO`.
+
+### Live propulsion accounting
+
+Set `SurveyPropulsionEnergyConsumer.missionModule` to an
+`UnderwaterMissionMobility` instance and configure `movingPower` and
+`dwellPower`. The consumer subscribes to the mission's initial phase and
+its subsequent phase changes. Approach and departure use moving power,
+sampling uses dwell power, and parking sets demand to zero at the
+transition. A stop or crash parks the mission. Restart leaves it parked.
+The energy storage integrates the preceding demand up to each transition.
+
+The [live propulsion fixture](../../../../../tests/module/UnderwaterMissionPropulsion_1.test)
+uses synthetic demands of 4 W while moving and 1 W while sampling. The
+timeout route reproduces the prepared schedule at 40 J by 10 s and 63 J by
+18 s, with no further consumption by 25 s. Completion at 12 s uses 62 J
+through its departure. Stop or crash at 5 s leaves consumption at 20 J
+through restart and the cancelled approach boundary. Stop at the dwell
+deadline takes precedence over a simultaneous sample completion and
+holds consumption at 43 J.
 
 The [survey collection configuration](../../../../../showcases/maritimegateway/survey-collection.ini) adds acoustic networking in the separate maritime gateway showcase. In debug run 0 the stationary sensor generated three 11 B payloads, and the moving survey application recorded three unique deliveries and 33 B. The recorded delays were 0.889399834, 0.891549205 and 0.894856181 s. An independent calculation using 0.876 s of airtime and the departure distances at 1, 6 and 11 s agreed within 1 ns. Raw scalars and vectors are in `/tmp/inet-survey-collection.hfuO79`.
 

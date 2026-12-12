@@ -7,6 +7,7 @@
 #include "inet/common/lifecycle/ILifecycle.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
 #include "inet/mobility/base/MobilityBase.h"
+#include "inet/mobility/contract/UnderwaterMissionPhase.h"
 #include "inet/mobility/single/UnderwaterSampleCompletion_m.h"
 
 namespace inet {
@@ -14,8 +15,9 @@ namespace inet {
 class UnderwaterMissionMobility : public MobilityBase, public ILifecycle
 {
   private:
-    enum class Phase { APPROACH, DWELL, DEPARTURE, PARKED };
+    using Phase = UnderwaterMissionPhase;
     static const simsignal_t sampleRequestedSignal;
+    static const simsignal_t phaseChangedSignal;
     static constexpr int64_t SAMPLE_REQUEST_ID = 1; // One dwell per module lifetime.
     static constexpr short PHASE_PRIORITY = 1; // Ordinary local completions and lifecycle operations run first.
 
@@ -35,6 +37,7 @@ class UnderwaterMissionMobility : public MobilityBase, public ILifecycle
     bool isMoving() const { return phase == Phase::APPROACH || phase == Phase::DEPARTURE; }
     void startLeg(Phase next, const Coord& target, simtime_t duration);
     void park();
+    void emitPhaseChanged();
 
   protected:
     virtual void initialize(int stage) override;
@@ -61,6 +64,7 @@ class UnderwaterMissionMobility : public MobilityBase, public ILifecycle
 Define_Module(UnderwaterMissionMobility);
 
 const simsignal_t UnderwaterMissionMobility::sampleRequestedSignal = cComponent::registerSignal("sampleRequested");
+const simsignal_t UnderwaterMissionMobility::phaseChangedSignal = cComponent::registerSignal(UNDERWATER_MISSION_PHASE_CHANGED);
 
 Coord UnderwaterMissionMobility::readPosition(const char *parameter)
 {
@@ -132,6 +136,12 @@ void UnderwaterMissionMobility::startLeg(Phase next, const Coord& target, simtim
     legTarget = target;
     velocity = (target - lastPosition) / duration.dbl();
     scheduleAt(legEnd, phaseTimer);
+    emitPhaseChanged();
+}
+
+void UnderwaterMissionMobility::emitPhaseChanged()
+{
+    emit(phaseChangedSignal, static_cast<intval_t>(phase));
     emitMobilityStateChangedSignal();
 }
 
@@ -143,7 +153,7 @@ void UnderwaterMissionMobility::park()
     phase = Phase::PARKED;
     velocity = Coord::ZERO;
     cancelEvent(phaseTimer);
-    emitMobilityStateChangedSignal();
+    emitPhaseChanged();
 }
 
 void UnderwaterMissionMobility::handleMessage(cMessage *message)
@@ -171,7 +181,7 @@ void UnderwaterMissionMobility::handleSelfMessage(cMessage *message)
             phase = Phase::DWELL;
             velocity = Coord::ZERO;
             scheduleAfter(dwellDuration, phaseTimer);
-            emitMobilityStateChangedSignal();
+            emitPhaseChanged();
             if (phase == Phase::DWELL)
                 emit(sampleRequestedSignal, SAMPLE_REQUEST_ID);
             break;
