@@ -3,8 +3,10 @@ Check private acoustic MAC frame airtime and arrival tags through GenericRadio.
 Equal-power overlaps separately corrupt an RTS and a DATA frame. The
 corrupted DATA outcome has arrival timing but no validated frame identity.
 Also compare clean and DATA-only overlap when separate PHY parts are enabled.
+Measure the minimum SNIR over the candidate MAC identity interval separately.
 
 %file: probe.cc
+#include <cmath>
 #include "inet/common/Simsignals.h"
 #include "inet/features.h"
 
@@ -12,6 +14,10 @@ Also compare clean and DATA-only overlap when separate PHY parts are enabled.
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ISnir.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #endif
@@ -22,6 +28,8 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
 {
 #ifdef INET_WITH_ACOUSTICRESERVATIONMAC
     cMessage *stimulus = nullptr;
+    cMessage *measureIdentity = nullptr;
+    const physicallayer::ITransmission *dataTransmission = nullptr;
     int transmissions = 0;
     int goodFrames = 0;
     int badFrames = 0;
@@ -50,11 +58,31 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         getParentModule()->getSubmodule("source")->subscribe(transmissionStartedSignal, this);
         stimulus = new cMessage("send frame");
         scheduleAt(SimTime(1), stimulus);
+        measureIdentity = new cMessage("measure identity interval");
+        scheduleAt(SimTime(3999, SIMTIME_MS), measureIdentity);
     }
 
     void handleMessage(cMessage *message) override
     {
-        if (message == stimulus) {
+        if (message == measureIdentity) {
+            using namespace physicallayer;
+            const auto radioModule = getParentModule()->getSubmodule("receiver");
+            auto receiver = check_and_cast<IRadio *>(radioModule);
+            const auto reception = receiver->getMedium()->getReception(receiver, dataTransmission);
+            const auto snir = receiver->getMedium()->getSNIR(receiver, dataTransmission);
+            const auto start = reception->getStartTime(IRadioSignal::SIGNAL_PART_DATA);
+            // 22 MAC header bytes and four candidate CRC bytes at 3200 bits/s.
+            const auto end = start + SimTime(65, SIMTIME_MS);
+            const auto mode = par("overlapFrame").intValue();
+            const auto threshold = std::pow(10.0, radioModule->getSubmodule("receiver")->par("snirThreshold").doubleValue() / 10.0);
+            if (start != SimTime(3385, SIMTIME_MS) ||
+                (snir->getMin(start, end) > threshold) != (mode != 2) ||
+                (snir->getMin(end, reception->getEndTime()) > threshold) != (mode != 2 && mode != 3))
+                throw cRuntimeError("Candidate FAMA identity and payload intervals have unexpected SNIR");
+            if (mode == 3)
+                EV << "Late interference leaves the candidate MAC identity interval clear\n";
+        }
+        else if (message == stimulus) {
             if (simTime() == SimTime(1)) {
                 transmit(false, "sourceOut");
                 if (par("overlapFrame").intValue() == 1)
@@ -102,6 +130,8 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
     {
         const auto tx = check_and_cast<const physicallayer::ITransmission *>(value);
         const bool data = transmissions++ == 1;
+        if (data)
+            dataTransmission = tx;
         ASSERT(tx->getStartTime() == SimTime(data ? 3 : 1));
         ASSERT(tx->getDuration() == SimTime(data ? 800 : 250, SIMTIME_MS));
         ASSERT(tx->getPacket()->getDataLength() == B(data ? 258 : 38));
@@ -131,6 +161,7 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
     {
         unsubscribeAll();
         cancelAndDelete(stimulus);
+        cancelAndDelete(measureIdentity);
     }
 #else
     void initialize() override { EV << "Acoustic FAMA radio framing feature disabled\n"; }
@@ -221,3 +252,5 @@ Acoustic FAMA radio framing (verified|feature disabled)
 (Corrupted acoustic FAMA DATA carries no validated identity|Acoustic FAMA radio framing feature disabled)
 %contains-regex: stdout
 (Late interference suppresses split-part DATA delivery|Acoustic FAMA radio framing feature disabled)
+%contains-regex: stdout
+(Late interference leaves the candidate MAC identity interval clear|Acoustic FAMA radio framing feature disabled)

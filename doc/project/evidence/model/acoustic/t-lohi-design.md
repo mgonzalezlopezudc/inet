@@ -77,6 +77,14 @@ the current generic PHY parts therefore does not qualify a protected
 FAMA identity. The next design would need both a protected identity
 field and a receiver decision scoped to its actual interval.
 
+The native fixture now also queries minimum SNIR over the interval
+that a 22-byte MAC header and a candidate 4-byte CRC would occupy
+at 3200 bit/s. The interval is [3.385, 3.450) s. Late interference
+leaves this interval above the 3 dB threshold while the remainder
+falls below it. A full DATA overlap fails both intervals. This
+qualifies their physical separation in the fixture. The production
+radio still has no independent identity CRC or delivery indication.
+
 ## Conservative synchronized round policy
 
 The bounded alternative treats coincident and overlapping energy as
