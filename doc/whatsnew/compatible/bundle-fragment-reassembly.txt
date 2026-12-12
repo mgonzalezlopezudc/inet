@@ -1,5 +1,3 @@
-Added opt-in local reassembly for CRC-32C BPv7 fragments in the
-research Bundle Protocol agent. The receiver bounds the total ADU
-memory and retains completed identities through expiry.
-An opt-in UDP relay can also split incoming plain fragments while
-preserving their offsets within the original ADU.
+BPv7 fragment reassembly and relay refragmentation
+
+Opt-in local reassembly for CRC-32C BPv7 fragments bounds total ADU memory and retains completed identities through expiry. An opt-in relay can split incoming plain fragments while preserving their offsets within the original ADU.

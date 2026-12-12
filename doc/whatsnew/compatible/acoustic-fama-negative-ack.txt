@@ -1,4 +1,3 @@
-Slotted FAMA can send a negative acknowledgment for corrupt DATA when
-its protected identity matches an active receive grant. The sender
-uses the existing retry budget and reservation deadline. Enable
-negativeAcknowledgments and protectedIdentity on both peers.
+Negative acknowledgments in Slotted FAMA
+
+Slotted FAMA can send a negative acknowledgment for corrupt DATA when its protected identity matches an active receive grant. The sender uses the existing retry budget and reservation deadline. Enable negativeAcknowledgments and protectedIdentity on both peers.
