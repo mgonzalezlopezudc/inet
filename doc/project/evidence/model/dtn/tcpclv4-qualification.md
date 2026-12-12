@@ -154,7 +154,11 @@ A refused bundle uses one attempt and is skipped for the rest of the
 session. The native fixture checks two acknowledgments in one
 session and the case where the receiver's full tombstone store
 refuses one of the two bundles.
-Automatic reconnection, general contact routing, fragments in this convergence layer, and
+The optional fragment profile carries one pre-existing BPv7 fragment
+per TCPCL transfer and shares the agent's admission outcomes with UDP.
+The final acknowledgment follows fragment admission.
+[Fragment evidence](../../protocol/bpv7/fragment-reassembly.md#tcp-convergence-layer).
+Automatic reconnection, general contact routing, and
 bidirectional transfer scheduling remain outside the verified profile.
 [RFC 9174 §§4.7, 5.1.1 and 5.2.1](https://www.rfc-editor.org/rfc/rfc9174.html#section-5).
 

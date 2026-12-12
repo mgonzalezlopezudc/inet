@@ -164,7 +164,8 @@ source can originate a complete bounded fragment set atomically, and a
 configured relay forwards each fragment byte for byte. The bounded
 cleartext TCPCLv4 session runs over INET TCP and exchanged bundles
 with the pinned HDTN peer in both roles and supports negotiated
-keepalive, idle termination, and bounded serial outbound transfers.
+keepalive, idle termination, bounded serial outbound transfers, and
+opt-in carriage of BPv7 fragments with final acknowledgment after admission.
 The optional native TCPCL profile supports mutually authenticated
 TLS 1.3. The pinned passive peer completed a separate TLS transfer
 with server authentication. The bounded whole-bundle report profiles

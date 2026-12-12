@@ -1,0 +1,3 @@
+BPv7 fragment transfer over TCPCLv4
+
+BundleTcpCla can transfer stored BPv7 fragments when allowBundleFragments is enabled on both peers. Configure the receiving bundle agent for local reassembly or fragment forwarding.

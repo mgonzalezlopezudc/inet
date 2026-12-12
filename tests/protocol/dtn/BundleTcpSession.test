@@ -14,6 +14,7 @@ simple SecondBundleProducer
 {
     parameters:
         bool requestForwarding = default(false);
+        int aduLength = default(1);
     gates:
         output requestOut;
         input resultIn;
@@ -21,9 +22,18 @@ simple SecondBundleProducer
 
 simple SecondBundleConsumer
 {
+    parameters:
+        int aduLength = default(1);
     gates:
         output registrationOut;
         input consumerIn;
+}
+
+simple FragmentReplayPeer like IApp
+{
+    gates:
+        input socketIn;
+        output socketOut;
 }
 
 module BundleTcpTestApp like IApp
@@ -97,8 +107,10 @@ class SecondBundleProducer : public cSimpleModule
         request->setLifetimeMs(40000);
         request->setRequestForwardingReport(par("requestForwarding"));
         request->setReportStatusTime(par("requestForwarding"));
-        request->setAduArraySize(1);
-        request->setAdu(0, 0x42);
+        const auto length = par("aduLength").intValue();
+        request->setAduArraySize(length);
+        for (int i = 0; i < length; ++i)
+            request->setAdu(i, 0x42 + i);
         sendDelayed(request, SimTime(1050, SIMTIME_MS), "requestOut");
     }
 
@@ -131,14 +143,144 @@ class SecondBundleConsumer : public cSimpleModule
         }
         else {
             const auto delivery = check_and_cast<BundleDelivery *>(msg);
-            if (delivery->getAduArraySize() != 1 || delivery->getAdu(0) != 0x42)
+            if (delivery->getAduArraySize() != static_cast<size_t>(par("aduLength").intValue()))
                 throw cRuntimeError("Second bundle payload changed in transit");
+            for (size_t i = 0; i < delivery->getAduArraySize(); ++i)
+                if (delivery->getAdu(i) != 0x42 + i)
+                    throw cRuntimeError("Second bundle byte changed in transit");
         }
         delete msg;
     }
 };
 
 Define_Module(SecondBundleConsumer);
+
+} // namespace BundleTcpSession
+
+%file: FragmentReplayPeer.cc
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+namespace BundleTcpSession {
+
+class FragmentReplayPeer : public cSimpleModule, public TcpSocket::ICallback
+{
+    TcpSocket socket;
+    Tcpclv4StreamFramer framer{256, 1024};
+    cMessage *open = nullptr;
+    std::vector<uint8_t> unread;
+    size_t phase = 0;
+    const std::vector<std::vector<uint8_t>> fragments{
+        hex("9f8b07010282016d2f2f73696e6b2f7365636f6e648201692f2f73656e736f722f820100821907d000199c40020544537066388601010002424445449e64077eff"),
+        hex("9f8b07010282016d2f2f73696e6b2f7365636f6e648201692f2f73656e736f722f820100821907d000199c40020544537066388601010002424445449e64077eff"),
+        hex("9f8b07010282016d2f2f73696e6b2f7365636f6e648201692f2f73656e736f722f820100821907d000199c400405442696fa7986010100024146442988c8bcff"),
+        hex("9f8b07010282016d2f2f73696e6b2f7365636f6e648201692f2f73656e736f722f820100821907d000199c4000054483763fa886010100024242434482fb0c8bff"),
+    };
+
+    static std::vector<uint8_t> hex(const std::string& value)
+    {
+        std::vector<uint8_t> bytes;
+        for (size_t i = 0; i < value.size(); i += 2)
+            bytes.push_back(std::stoul(value.substr(i, 2), nullptr, 16));
+        return bytes;
+    }
+
+    void sendBytes(const std::vector<uint8_t>& bytes)
+    {
+        socket.send(new Packet("fragment wire peer", makeShared<BytesChunk>(bytes)));
+    }
+
+    void sendFragment(size_t index)
+    {
+        auto bytes = hex("01030000000000000000000000000000000000000000");
+        bytes[9] = index;
+        bytes.back() = fragments.at(index).size();
+        bytes.insert(bytes.end(), fragments[index].begin(), fragments[index].end());
+        sendBytes(bytes);
+    }
+
+    void initialize() override
+    {
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        socket.setAutoRead(true);
+        open = new cMessage("open fragment wire peer");
+        scheduleAt(SimTime(2), open);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == open)
+            socket.connect(L3AddressResolver().resolve("receiver"), 4556);
+        else
+            socket.processMessage(msg);
+    }
+
+    void socketEstablished(TcpSocket *) override { sendBytes(hex("64746e210400")); }
+
+    void socketDataArrived(TcpSocket *, Packet *packet, bool urgent) override
+    {
+        const std::unique_ptr<Packet> owned(packet);
+        if (urgent)
+            throw cRuntimeError("Unexpected urgent TCPCL data");
+        const auto chunk = packet->peekDataAsBytes();
+        const auto& bytes = chunk->getBytes();
+        unread.insert(unread.end(), bytes.begin(), bytes.end());
+        while (!unread.empty()) {
+            const auto length = phase == 0 ? framer.contactLength(unread) : framer.messageLength(unread);
+            if (!length)
+                return;
+            const std::vector<uint8_t> frame(unread.begin(), unread.begin() + *length);
+            unread.erase(unread.begin(), unread.begin() + *length);
+            if (phase == 0 && frame == hex("64746e210400"))
+                sendBytes(hex("07000000000000000001000000000000010000000d64746e3a2f2f73656e736f722f00000000"));
+            else if (phase == 1 && frame.front() == 7)
+                sendFragment(0);
+            else if (phase >= 2 && phase <= 5) {
+                const auto index = phase - 2;
+                auto expected = index == 1 ? hex("03010000000000000000") : hex("020300000000000000000000000000000000");
+                expected[9] = index;
+                if (index != 1)
+                    expected.back() = fragments[index].size();
+                if (frame != expected)
+                    throw cRuntimeError("Wrong admission result for fragment %zu", index);
+                if (index + 1 == fragments.size())
+                    sendBytes(hex("050000"));
+                else
+                    sendFragment(index + 1);
+            }
+            else if (phase == 6 && frame == hex("050100"))
+                socket.close();
+            else
+                throw cRuntimeError("Unexpected TCPCL response in phase %zu", phase);
+            ++phase;
+        }
+    }
+
+    void socketAvailable(TcpSocket *, TcpAvailableInfo *) override {}
+    void socketPeerClosed(TcpSocket *) override {}
+    void socketClosed(TcpSocket *) override {}
+    void socketFailure(TcpSocket *, int) override { throw cRuntimeError("Fragment wire peer TCP failure"); }
+    void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    void socketDeleted(TcpSocket *) override {}
+
+    void finish() override
+    {
+        if (phase != 7)
+            throw cRuntimeError("Fragment wire replay did not terminate");
+    }
+
+  public:
+    ~FragmentReplayPeer() override { cancelAndDelete(open); }
+};
+
+Define_Module(FragmentReplayPeer);
 
 } // namespace BundleTcpSession
 
@@ -149,26 +291,34 @@ sim-time-limit = ${case} >= 7 ? 24s : 5s
 simtime-resolution = ns
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
-**.app[0].typename = "BundleTcpTestApp"
+*.sensor.app[0].typename = "${sensorType=BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,BundleTcpTestApp,FragmentReplayPeer ! case}"
+*.receiver.app[0].typename = "BundleTcpTestApp"
 *.sensor.app[0].active = true
 *.receiver.app[0].active = false
 *.sensor.app[0].sourceEid = "dtn://sensor/"
 *.receiver.app[0].sourceEid = "dtn://sink/"
 *.sensor.app[0].peerNode = "dtn://sink/"
-*.receiver.app[0].peerNode = ${case=0..13} == 3 ? "dtn://other/" : "dtn://sensor/"
+*.receiver.app[0].peerNode = ${case=0..17} == 3 ? "dtn://other/" : "dtn://sensor/"
 *.linkDelay = ${case} == 9 ? 1200ms : (${case} == 7 || ${case} == 8 ? 600ms : 1ms)
 *.sensor.app[0].secondProducer = ${case} >= 10
-*.sensor.app[0].secondEndpoint.requestForwarding = ${case} >= 12
-*.sensor.app[0].agent.enableForwardingReports = ${case} >= 12
+*.sensor.app[0].secondEndpoint.requestForwarding = ${case} == 12 || ${case} == 13
+*.sensor.app[0].agent.enableForwardingReports = ${case} == 12 || ${case} == 13
+*.sensor.app[0].secondEndpoint.aduLength = ${case} >= 14 ? 5 : 1
+*.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 14 ? 2B : 0B
+*.sensor.app[0].endpoint.role = ${case} >= 14 ? "idle" : "produce"
 *.receiver.app[0].secondConsumer = ${case} >= 10
-*.sensor.app[0].cla.maxOutboundTransfers = ${case} >= 10 ? 2 : 1
+*.receiver.app[0].secondSink.aduLength = ${case} >= 14 ? 5 : 1
+*.sensor.app[0].cla.maxOutboundTransfers = ${case} >= 14 ? 3 : (${case} >= 10 ? 2 : 1)
+*.sensor.app[0].cla.allowBundleFragments = ${case} >= 14
+*.receiver.app[0].cla.allowBundleFragments = ${case} >= 14 && ${case} != 16
+*.receiver.app[0].agent.maxReassemblyBytes = ${case} == 15 ? 4B : (${case} >= 14 ? 5B : 0B)
 *.sensor.app[0].cla.peerAddress = "receiver"
 *.sensor.app[0].cla.connectDelay = 2s
 *.sensor.app[0].cla.sessionTimeout = ${case} == 4 ? 1ms : (${case} >= 7 ? 20s : 3s)
 *.receiver.app[0].cla.sessionTimeout = ${case} >= 7 ? 20s : 10s
 *.sensor.app[0].cla.keepaliveInterval = ${case} >= 7 ? 3 : 0
 *.receiver.app[0].cla.keepaliveInterval = ${case} == 7 || ${case} == 9 ? 1 : 0
-*.receiver.app[0].cla.segmentMru = ${case} == 0 ? 59B : 19B
+*.receiver.app[0].cla.segmentMru = ${case} == 17 ? 256B : (${case} == 0 ? 59B : 19B)
 *.receiver.app[0].cla.transferMru = ${case} == 5 ? 58B : 65507B
 *.receiver.app[0].cla.readSize = 7B
 *.sensor.app[0].cla.readSize = 5B
@@ -176,9 +326,9 @@ output-scalar-file = "case-${case}.sca"
 *.receiver.app[0].agent.maxTombstones = ${case} == 11 || ${case} == 13 ? 1 : 128
 *.sensor.app[0].endpoint.lifetimeMs = ${case} == 6 ? 100 : 40000
 
-%extraargs: -r 0..13
+%extraargs: -r 0..17
 %contains: stdout
-Run statistics: total 14, successful 14
+Run statistics: total 18, successful 18
 %contains: case-0.sca
 scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 1
 %contains: case-0.sca
@@ -257,3 +407,23 @@ scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsReceived 1
 scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 1
 %contains: case-13.sca
 scalar BundleTcpSessionFixture.sensor.app[0].agent forwardingReportsGenerated 0
+%contains: case-14.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 3
+%contains: case-14.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent reassembledDelivered 1
+%contains: case-15.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 3
+%contains: case-15.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 0
+%contains: case-15.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent reassembledDelivered 0
+%contains: case-16.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla rejected 3
+%contains: case-16.sca
+scalar BundleTcpSessionFixture.sensor.app[0].cla acknowledged 0
+%contains: case-17.sca
+scalar BundleTcpSessionFixture.receiver.app[0].cla received 3
+%contains: case-17.sca
+scalar BundleTcpSessionFixture.receiver.app[0].cla rejected 1
+%contains: case-17.sca
+scalar BundleTcpSessionFixture.receiver.app[0].agent reassembledDelivered 1

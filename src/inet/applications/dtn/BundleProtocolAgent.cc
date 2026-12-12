@@ -447,56 +447,49 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
-    auto incoming = processIncomingSecurity(std::vector<uint8_t>(bytes->getBytes()), nowMs);
+    admitIncomingWire(std::vector<uint8_t>(bytes->getBytes()), nowMs, true);
+}
+
+BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_t>&& wire, uint64_t nowMs, bool allowFragments)
+{
+    auto incoming = security ? BundleEncoding::openProtected(wire, nowMs, *security) : std::optional(std::move(wire));
     if (!incoming) {
         ++refused;
-        return;
+        return BundleStore::Admission::INVALID;
     }
+    const bool supportFragments = allowFragments && (maxReassemblyBytes || forwardFragments);
     const auto decoded = BundleEncoding::decode(*incoming, nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
-                                               maxReassemblyBytes || forwardFragments);
+                                               supportFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
         ++refused;
-        return;
+        return BundleStore::Admission::INVALID;
     }
-    if (decoded.fragment && services.count(decoded.primary.destination)) {
-        acceptFragment(*incoming, decoded);
-        return;
-    }
+    if (decoded.fragment && services.count(decoded.primary.destination))
+        return acceptFragment(*incoming, decoded);
     if (decoded.fragment && !forwardFragments) {
         ++refused;
-        return;
+        return BundleStore::Admission::INVALID;
     }
-    if (decoded.fragment && refragmentPayloadBytes && decoded.payloadLength > refragmentPayloadBytes) {
-        acceptRefragmented(*incoming, decoded, nowMs);
-        return;
-    }
-    storeIncomingBundle(std::move(*incoming), decoded, nowMs, forwardFragments);
-}
-
-std::optional<std::vector<uint8_t>> BundleProtocolAgent::processIncomingSecurity(std::vector<uint8_t>&& wire, uint64_t nowMs) const
-{
-    if (security)
-        return BundleEncoding::openProtected(wire, nowMs, *security);
-    return std::move(wire);
+    if (decoded.fragment && refragmentPayloadBytes && decoded.payloadLength > refragmentPayloadBytes)
+        return acceptRefragmented(*incoming, decoded, nowMs);
+    return storeIncomingBundle(std::move(*incoming), decoded, nowMs);
 }
 
 BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
-                                                               uint64_t nowMs, bool supportFragments)
+                                                               uint64_t nowMs)
 {
     const BundleIdentity identity{decoded.primary.source, decoded.primary.creationMs, decoded.primary.sequence};
     const auto assembly = reassemblies.find(identity);
     if (assembly != reassemblies.end()) {
         if (assembly->second.destination == decoded.primary.destination && assembly->second.totalLength == decoded.payloadLength &&
             assembly->second.expiry == decoded.expiryMs) {
-            const auto incomplete = assembly->second.filled != assembly->second.totalLength;
-            mergeMaterial(identity, assembly->second, 0, wire.data() + decoded.payloadOffset, decoded.payloadLength);
-            return incomplete ? BundleStore::Admission::ACCEPTED : BundleStore::Admission::DUPLICATE;
+            return mergeMaterial(identity, assembly->second, 0, wire.data() + decoded.payloadOffset, decoded.payloadLength);
         }
         ++conflicts;
         return BundleStore::Admission::CONFLICT;
     }
-    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, supportFragments);
+    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, forwardFragments);
     if (result.outcome == BundleStore::Admission::DUPLICATE)
         ++duplicates;
     else if (result.outcome == BundleStore::Admission::CONFLICT)
@@ -517,27 +510,14 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
     return result.outcome;
 }
 
-BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&& wire)
+BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments)
 {
     Enter_Method_Silent();
     if (!isUp() || initialCredits)
         return BundleStore::Admission::INVALID;
     const auto nowMs = getCurrentDtnTime();
     purgeExpired(nowMs);
-    auto incoming = processIncomingSecurity(std::move(wire), nowMs);
-    if (!incoming) {
-        ++refused;
-        scheduleExpiry();
-        return BundleStore::Admission::INVALID;
-    }
-    const auto decoded = BundleEncoding::decode(*incoming, nowMs);
-    if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
-        !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
-        ++refused;
-        scheduleExpiry();
-        return BundleStore::Admission::INVALID;
-    }
-    const auto admission = storeIncomingBundle(std::move(*incoming), decoded, nowMs, false);
+    const auto admission = admitIncomingWire(std::move(wire), nowMs, allowFragments);
     scheduleExpiry();
     notifyForwardingChange();
     return admission;
@@ -564,24 +544,28 @@ void BundleProtocolAgent::recordTcpForwarding(const BundleIdentity& identity)
     notifyForwardingChange();
 }
 
-void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
+BundleStore::Admission BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
 {
     const auto& primary = decoded.primary;
     const auto [offset, total] = *decoded.fragment;
-    if (!services.count(primary.destination) || total > maxReassemblyBytes) {
+    if (!maxReassemblyBytes || !services.count(primary.destination)) {
         ++refused;
-        return;
+        return BundleStore::Admission::INVALID;
+    }
+    if (total > maxReassemblyBytes) {
+        ++refused;
+        return BundleStore::Admission::FULL;
     }
     const BundleIdentity identity{primary.source, primary.creationMs, primary.sequence};
     if (store->containsIdentity(identity)) {
         ++duplicates;
-        return;
+        return BundleStore::Admission::DUPLICATE;
     }
     auto it = reassemblies.find(identity);
     if (it == reassemblies.end()) {
         if (reassemblies.size() >= maxReassemblies || total > maxReassemblyBytes - reassemblyBytes) {
             ++refused;
-            return;
+            return BundleStore::Admission::FULL;
         }
         const auto length = static_cast<size_t>(total);
         it = reassemblies.emplace(identity, Reassembly{primary.destination, decoded.expiryMs, length, 0, false,
@@ -591,22 +575,22 @@ void BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const
     auto& assembly = it->second;
     if (assembly.destination != primary.destination || assembly.expiry != decoded.expiryMs || assembly.totalLength != total) {
         ++conflicts;
-        return;
+        return BundleStore::Admission::CONFLICT;
     }
-    mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength);
+    return mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength);
 }
 
-void BundleProtocolAgent::acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs)
+BundleStore::Admission BundleProtocolAgent::acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs)
 {
     const auto identity = BundleIdentity::fromDecoded(parent);
     if (store->containsIdentity(identity)) {
         ++duplicates;
-        return;
+        return BundleStore::Admission::DUPLICATE;
     }
     // This profile re-emits plain fragment flags and the original primary fields.
     if (parent.rawPrimaryFlags != 1 || parent.rawPayloadFlags != 0) {
         ++refused;
-        return;
+        return BundleStore::Admission::INVALID;
     }
     const auto [offset, total] = *parent.fragment;
     const auto payload = wire.begin() + parent.payloadOffset;
@@ -628,14 +612,15 @@ void BundleProtocolAgent::acceptRefragmented(const std::vector<uint8_t>& wire, c
     else
         for (const auto& child : identities)
             handleAccepted(child, parent.primary.destination, nowMs);
+    return result;
 }
 
-void BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
-                                       const uint8_t *payload, size_t length)
+BundleStore::Admission BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassembly& assembly,
+                                                          size_t offset, const uint8_t *payload, size_t length)
 {
     if (assembly.delivered) {
         ++duplicates;
-        return;
+        return BundleStore::Admission::DUPLICATE;
     }
     const auto filledBefore = assembly.filled;
     for (size_t i = 0; i < length; ++i) {
@@ -647,13 +632,16 @@ void BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassemb
             ++assembly.filled;
         }
     }
-    if (filledBefore == assembly.filled)
+    if (filledBefore == assembly.filled) {
         ++duplicates;
-    else if (assembly.filled == assembly.totalLength) {
+        return BundleStore::Admission::DUPLICATE;
+    }
+    if (assembly.filled == assembly.totalLength) {
         const auto& service = services.at(assembly.destination);
         if (service.active)
             deliverReassembly(identity, assembly, service.gateIndex);
     }
+    return BundleStore::Admission::ACCEPTED;
 }
 
 void BundleProtocolAgent::deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex)

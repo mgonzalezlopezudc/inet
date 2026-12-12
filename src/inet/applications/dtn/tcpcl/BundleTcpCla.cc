@@ -59,6 +59,7 @@ class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
     cMessage *idleTimer = nullptr;
     std::string nodeId, peerNodeId;
     bool active = false;
+    bool allowBundleFragments = false;
     int port = 0, readSize = 0;
     size_t segmentMru = 0, transferMru = 0, peerSegmentMru = 0, peerTransferMru = 0;
     size_t maxOutboundTransfers = 0;
@@ -145,6 +146,7 @@ void BundleTcpCla::initialize(int stage)
     const auto configuredKeepalive = par("keepaliveInterval").intValue();
     const auto outboundLimit = par("maxOutboundTransfers").intValue();
     active = par("active");
+    allowBundleFragments = par("allowBundleFragments");
     connectDelay = par("connectDelay");
     sessionTimeout = par("sessionTimeout");
     if (!own || !peer || own == peer || configuredPort < 1 || configuredPort > 65535 ||
@@ -372,7 +374,8 @@ void BundleTcpCla::startSend()
         return;
     }
     for (const auto& [identity, record] : agent->getForwardingRecords()) {
-        if (identity.fragmentExtent || attempted.count(identity) || !BundleEncoding::isSameNode(peerNodeId, record.destination))
+        if ((!allowBundleFragments && identity.fragmentExtent) || attempted.count(identity) ||
+            !BundleEncoding::isSameNode(peerNodeId, record.destination))
             continue;
         const auto data = agent->prepareForwardingData(identity);
         if (data && data->getByteArraySize() <= peerTransferMru) {
@@ -465,7 +468,7 @@ void BundleTcpCla::receiveSegment(const std::vector<uint8_t>& bytes)
         incoming.insert(incoming.end(), bytes.begin() + lengthOffset + 8, bytes.end());
         const auto total = incoming.size();
         if (flags & END) {
-            const auto admitted = agent->admitTcpBundle(std::move(incoming));
+            const auto admitted = agent->admitTcpBundle(std::move(incoming), allowBundleFragments);
             if (admitted == BundleStore::Admission::ACCEPTED)
                 ++received;
             else

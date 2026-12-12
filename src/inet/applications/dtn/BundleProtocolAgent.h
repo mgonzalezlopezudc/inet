@@ -114,13 +114,13 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void originateFragments(const BundleRequest& request, const BundlePrimaryBlock& primary, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
-    std::optional<std::vector<uint8_t>> processIncomingSecurity(std::vector<uint8_t>&& wire, uint64_t nowMs) const;
+    BundleStore::Admission admitIncomingWire(std::vector<uint8_t>&& wire, uint64_t nowMs, bool allowFragments);
     BundleStore::Admission storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
-                                               uint64_t nowMs, bool supportFragments);
-    void acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);
-    void acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs);
-    void mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
-                       const uint8_t *payload, size_t length);
+                                               uint64_t nowMs);
+    BundleStore::Admission acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);
+    BundleStore::Admission acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs);
+    BundleStore::Admission mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
+                                        const uint8_t *payload, size_t length);
     void deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex);
     void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
@@ -144,7 +144,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
     bool usesCreditTransfers() const { return initialCredits != 0; }
-    BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire);
+    BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
     void debitCredits(const BundleIdentity& identity, uint16_t credits);
     void recordUdpDisposition(bool submitted);

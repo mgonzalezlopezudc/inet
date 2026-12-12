@@ -71,3 +71,24 @@ It sends `CDE` at offset 2 before `ABZ` at offset 0 and expects
 exclusive expiry, inconsistent lengths, invalid extents, conflicting
 flags, a bad CRC, replay after release and separate byte and entry
 bounds.
+
+## TCP convergence layer
+
+Set `BundleTcpCla.allowBundleFragments` on both peers. Each transfer
+carries one complete fragment bundle, potentially over several TCPCL
+segments. A final XFER_ACK follows admission to local reassembly or
+the relay store. Payload delivery still waits for complete ADU
+coverage. A fragment that adds no material gets Completed. An assembly
+or store capacity refusal gets No Resources. An invalid or disabled
+fragment gets Not Acceptable. The receiver uses the same bounds and
+replay state for both UDP and TCPCL input.
+
+The [TCPCL fixture](../../../../../tests/protocol/dtn/BundleTcpSession.test)
+exercises a native sender with three stored fragments, a receiver
+with insufficient reassembly memory, and a receiver with fragment
+support disabled. An independent wire peer sends offsets 2, 2, 4 and 0.
+It checks three final acknowledgments and one Completed refusal.
+The sink delivers `BCDEF` once. The existing TCPCL transfer MRUs and
+session limits apply. TCPCL does not initiate reactive fragmentation.
+[RFC 9171 §5.9](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.9) ·
+[RFC 9174 §5.2](https://www.rfc-editor.org/rfc/rfc9174.html#section-5.2).
