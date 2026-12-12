@@ -22,6 +22,20 @@ def rising_edges(trace, threshold):
     return edges
 
 
+def infer_onsets(trace, duration):
+    """Invert an ideal rectangular envelope with a known duration in samples."""
+    starts = [0] * len(trace)
+    window = 0
+    for i, power in enumerate(trace):
+        if i >= duration:
+            window -= starts[i - duration]
+        if power is None or power < window:
+            return None
+        starts[i] = power - window
+        window += starts[i]
+    return {i: power for i, power in enumerate(starts) if power}
+
+
 def main():
     samples = range(99, 126)  # 1 ms cadence across three deliberately separated arrivals.
     first = (100, 105, 1, True)
@@ -40,6 +54,21 @@ def main():
     assert muted[:3] == [None] * 3 and muted[3] == 1
     assert rising_edges(muted, 1) == 2
     print("Resolved, coincident, overlapping, off-band and half-duplex controls passed")
+
+    # Concurrent launches at 117, 120 and 126 m arrive at 78, 80 and 84 ms
+    # at 1500 m/s, all within the 105 ms synchronized round.
+    interval = range(105)
+    simultaneous_launches = [(78, 83, 4, True), (80, 85, 1, True), (84, 89, 2, True)]
+    overlapping = observe(simultaneous_launches, interval)
+    assert rising_edges(overlapping, 1) == 1
+    assert infer_onsets(overlapping, 5) == {78: 4, 80: 1, 84: 2}
+    quantized = [(power // 2) * 2 for power in overlapping]
+    assert infer_onsets(quantized, 5) == {78: 4, 84: 2}
+    pair = observe([(80, 85, 1, True)] * 2, interval)
+    stronger = observe([(80, 85, 2, True)], interval)
+    assert infer_onsets(pair, 5) == infer_onsets(stronger, 5) == {80: 2}
+    assert infer_onsets(observe(simultaneous_launches, interval, own_transmission=(79, 81)), 5) is None
+    print("Synchronized overlap inversion, quantization loss and unresolved controls passed")
 
 
 if __name__ == "__main__":

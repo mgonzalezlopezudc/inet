@@ -36,6 +36,20 @@ The coincident pair and the single stronger tone produce identical
 sample vectors. These cases qualify the ambiguity of an idealized power
 detector. They leave the T-Lohi contender-count estimator open.
 
+A second control stays inside the synchronized round. Three sources
+transmit at the same tick from 117, 120 and 126 m away. At 1500 m/s the
+5 ms tones begin at 78, 80 and 84 ms. A binary threshold records one busy
+episode. For an ideal sampled-power receiver with a known rectangular
+envelope, subtracting energy from tones already in progress recovers
+three onset times. Quantization to 2 µW steps hides the 1 µW source,
+and coincident starts still reduce to a single aggregate onset.
+Own-transmission gaps invalidate this inversion. The control identifies
+a possible receiver input for a restricted experiment with overlapping
+tones. Exact contender counts still require a physical observation of
+coincident and weak arrivals or a separately approved ambiguous-round
+policy. A production sensing path also needs its own receive power model
+and packet-decode isolation.
+
 The independent FAMA NACK gate now has a real-radio DATA control.
 Equal-power overlapping transmissions yield a packet marked with a
 bit error. It carries the protocol tag and the expected 3.2–4.0 s
@@ -46,3 +60,16 @@ header or a grant-only failure indication with explicitly different
 semantics. The existing timeout and retry path handles the tested
 failure. The clean, RTS-overlap and DATA-overlap cases passed in debug.
 [Frame probe](../../../../../tests/module/AcousticFamaPhyFraming_1.test)
+
+The split-part control sends interference from 3.5 to 3.75 s at the
+receiver, after the target generic PHY header ends at 3.385 s. With
+separate reception parts disabled, the original overlap controls expose
+a corrupt MAC packet. With reception parts enabled, even the late
+interference prevents DATA delivery. The trace shows the preamble
+decision sampling minimum SNIR over the complete [3.2, 4.0] s
+reception. The clean split-part control delivers both frames.
+`GenericPhyHeader` identifies the payload protocol, while the
+sender and exchange sequence are in the FAMA MAC header. Splitting
+the current generic PHY parts therefore does not qualify a protected
+FAMA identity. The next design would need both a protected identity
+field and a receiver decision scoped to its actual interval.
