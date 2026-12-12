@@ -69,6 +69,40 @@ carry 1449 observation payload bytes after the 28-byte network and
 transport headers and the 23-byte observation header. The qualified
 TER short-data path permits a 194-byte observation payload. Batching
 complete readings cannot transport one object above either relevant
-limit. A candidate bulk service needs explicit reassembly limits and a
-sink receipt after reconstruction. Wait for that contract before
-assigning segmentation bytes or a new format version.
+limit.
+
+A candidate can forward opaque segment records through the existing
+gateway and use a dedicated bulk sink port. The proposed v1 segment
+header is 24 bytes, in network order.
+
+| Bytes | Field |
+|---:|---|
+| 1 + 3 | Version 1 and three zero reserved bytes |
+| 8 | Source-assigned object ID |
+| 4 | Complete object size |
+| 2 + 2 | Zero-based segment index and total segment count |
+| 4 | CRC-32 of the entire object |
+
+Use 170 bytes per nonfinal segment for the shared TER and UDP profile.
+Accept nonempty objects up to 65,536 bytes, with a final segment of 1–170
+bytes and a self-consistent count. Bound each receiver to four active
+objects and 262,144 reserved payload bytes. Keep segment metadata bounded
+by the maximum 386 indices per object. Deduplicate using outer origin,
+object ID and segment index, and require consistent size, count, CRC and
+generation timestamp. Each outer segment record has its own sequence.
+Exact duplicates do not extend the generation-based deadline. A conflict
+invalidates the object until that deadline. Delivered identity markers
+need the same deadline and a separate cap with admission refusal when
+that cap is exhausted. Check the exclusive deadline before admission or
+final delivery. Reassemble by index and emit one sink receipt only
+after a full-object CRC match. The existing UDP and TER handoff results
+remain per record. These limits and the header are a candidate for
+review and require independent wire and reassembly controls before
+production use.
+
+The header oracle for object 7 with the ASCII data `123456789` gives
+`0100000000000000000000070000000900000001cbf43926`. Independently
+calculated split boundaries are 170 bytes in one segment, 171 bytes
+in two (170 + 1), and 65,536 bytes in 386 (385 × 170 + 86). Reassembly
+coverage still needs reorder, duplicate, contradictory contents, exact
+expiry and full-capacity controls.
