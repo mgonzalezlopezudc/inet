@@ -147,17 +147,20 @@ depends on the fork's `ManetRoutingBase`. The syntax probe against this
 checkout stopped at that missing dependency. An OLSR comparison needs
 a compatible model that can be configured for the same acoustic path.
 The [INET model catalog](https://inet.omnetpp.org/Protocols.html)
-also identifies the OLSR model as an INETMANET component. The comparison
-remains open until the model can install and expire RFC 3626 routes
-through this checkout's IPv4 routing table and replay the same acoustic
-geometry and workload.
+also identifies the OLSR model as an INETMANET component. The first
+probe left route installation and expiry unqualified.
 
 A second isolated syntax probe supplied the pinned fork's
 `ManetRoutingBase` and `compatibility.h` to this checkout's headers.
 The base reached four calls to `INetfilter::enqueueRoutingHook`,
-which this checkout does not provide. A compatible port must resolve
-packet ownership and queue reinjection against the current netfilter
-interface before the acoustic comparison can run.
+which this checkout does not provide. Those calls need a port if a
+scenario uses the direct-injection path.
+
+A subsequent isolated build guarded the unavailable injection API
+and exercised the proactive UDP control path. The matched typed
+OLSR and AODV runs exercised connected and disconnected relays. A
+mobility control verified OLSR route installation and withdrawal.
+An OLSR wire serializer remains open. [Comparison evidence](../../doc/project/evidence/model/acoustic/olsr-comparison.md).
 
 ## 5. Acceptance and closeout
 
