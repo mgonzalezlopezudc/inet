@@ -1,0 +1,180 @@
+%description:
+Exercise the synchronized binary tone access MAC with real acoustic UDP traffic.
+Check a solitary contender, simultaneous contenders, an exactly aligned offer, and lifecycle.
+
+%file: observer.cc
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/physicallayer/wireless/acoustictone/AcousticToneRound_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class ToneAccessProbe : public cSimpleModule, public cListener
+{
+    struct Contender {
+        std::vector<std::pair<simtime_t, int>> outcomes;
+        std::vector<int> backoffs;
+        std::vector<simtime_t> data;
+        cModule *mac = nullptr;
+        cModule *dataRadio = nullptr;
+    };
+    Contender first, second;
+    std::vector<simtime_t> deliveries;
+    int testCase = 0;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_LOCAL)
+            return;
+        testCase = par("testCase");
+        subscribeContender(first, "first");
+        subscribeContender(second, "second");
+        getParentModule()->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    void subscribeContender(Contender& contender, const char *name)
+    {
+        auto wlan = getParentModule()->getSubmodule(name)->getSubmodule("wlan", 0);
+        contender.mac = wlan->getSubmodule("mac");
+        contender.dataRadio = wlan->getSubmodule("radio");
+        contender.mac->subscribe("toneOutcome", this);
+        contender.mac->subscribe("backoffSlots", this);
+        contender.dataRadio->subscribe(transmissionStartedSignal, this);
+    }
+
+    virtual void receiveSignal(cComponent *source, simsignal_t id, intval_t value, cObject *) override
+    {
+        auto& contender = source == first.mac ? first : second;
+        if (id == cComponent::registerSignal("toneOutcome"))
+            contender.outcomes.emplace_back(simTime(), value);
+        else
+            contender.backoffs.push_back(value);
+    }
+
+    virtual void receiveSignal(cComponent *source, simsignal_t id, cObject *, cObject *) override
+    {
+        if (id == transmissionStartedSignal)
+            (source == first.dataRadio ? first : second).data.push_back(simTime());
+        else
+            deliveries.push_back(simTime());
+    }
+
+    void verify(const Contender& contender, size_t count) const
+    {
+        if (contender.data.size() != count ||
+            contender.outcomes.size() != count + contender.backoffs.size())
+            throw cRuntimeError("Data, quiet rounds and deferrals disagree");
+        if (!count)
+            return;
+        auto time = SimTime(testCase == 3 ? 6105 : 2105, SIMTIME_MS);
+        for (size_t i = 0; i < contender.backoffs.size(); i++) {
+            const auto backoff = contender.backoffs[i];
+            if (contender.outcomes[i] != std::make_pair(time, static_cast<int>(ACOUSTIC_TONE_BUSY)) ||
+                backoff < 1 || backoff > 4)
+                throw cRuntimeError("Contender did not defer on busy or selected an invalid backoff");
+            time += SimTime(2 * (backoff + 1));
+        }
+        if (contender.outcomes.back() != std::make_pair(time, static_cast<int>(ACOUSTIC_TONE_QUIET)) ||
+            contender.data.front() != time)
+            throw cRuntimeError("Transmission was not at the quiet-round data boundary");
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        verify(first, 1);
+        verify(second, testCase == 1 ? 1 : 0);
+        if (deliveries.size() != (testCase == 1 ? 2 : 1))
+            throw cRuntimeError("Missing or repeated UDP delivery");
+        if (testCase == 1 && (first.backoffs.empty() || second.backoffs.empty() || first.data == second.data))
+            throw cRuntimeError("Simultaneous contenders failed to defer and separate");
+        EV << "Tone access scenario " << testCase << " verified\n";
+    }
+
+  public:
+    virtual ~ToneAccessProbe() { unsubscribeAll(); }
+};
+
+Define_Module(ToneAccessProbe);
+
+%file: fixture.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.common.scenario.ScenarioManager;
+
+simple ToneAccessProbe
+{
+    parameters:
+        int testCase;
+        @class(::ToneAccessProbe);
+}
+
+network ToneAccessFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        first: StandardHost;
+        second: StandardHost;
+        sink: StandardHost;
+        probe: ToneAccessProbe;
+        scenarioManager: ScenarioManager;
+}
+
+%file: inactive.xml
+<scenario/>
+
+%file: restart.xml
+<scenario>
+    <shutdown t="2.050s" module="first"/>
+    <startup t="4.500s" module="first"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = ToneAccessFixture
+sim-time-limit = 45s
+simtime-resolution = ns
+num-rngs = 2
+*.second.wlan[0].mac.rng-0 = 1
+*.probe.testCase = ${case=0..3}
+*.scenarioManager.script = xmldoc(${case} == 3 ? "restart.xml" : "inactive.xml")
+**.numWlanInterfaces = 1
+*.first.hasStatus = true
+*.first.numApps = 1
+*.second.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.*.app[0].typename = "UdpBasicApp"
+*.sink.numApps = 1
+*.first.app[0].startTime = ${case} == 2 ? 2s : 1s
+*.first.app[0].sendInterval = ${case} == 3 ? 1s : 100s
+*.first.app[0].stopTime = ${case} == 3 ? 5s : -1s
+*.second.app[0].startTime = ${case} == 1 ? 1s : 100s
+**.app[0].sendInterval = 100s
+**.app[0].messageLength = 49B
+**.app[0].destAddresses = "sink"
+**.app[0].destPort = 5000
+*.sink.app[0].localPort = 5000
+*.*.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+*.first.mobility.initialX = 0m
+*.second.mobility.initialX = 30m
+*.sink.mobility.initialX = 90m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.wlan[0].typename = "AcousticToneAccessInterface"
+**.wlan[0].mac.epoch = 2s
+**.wlan[0].radio.sendRawBytes = true
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.radioMedium.backgroundNoise.powerSpectralDensity = -96.2dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 2s
+
+%extraargs: -r 0..3
+%contains: stdout
+Run statistics: total 4, successful 4

@@ -182,6 +182,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticToneObservation"
+        name = "Acoustic tone observation"
+        description = "Synchronized out-of-band acoustic tone rounds for research MACs."
+        initiallyEnabled = "true"
+        requires = "AcousticThreshold"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acoustictone"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "AcousticToneMac"
+        name = "Underwater acoustic tone access MAC"
+        description = "Optional synchronized MAC with conservative acoustic tone observation."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking AcousticToneObservation"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.linklayer.acoustictlohi"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticReservationMac"
         name = "Underwater acoustic reservation MAC"
         description = "Optional Slotted FAMA research interface and its private frame representation."

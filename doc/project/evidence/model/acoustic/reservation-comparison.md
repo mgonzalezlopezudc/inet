@@ -9,3 +9,22 @@ The analysis requires identical UDP emission times and byte counts in every ALOH
 Radio-state vectors supply the actual transmit intervals. In this fixed framing fixture, 255 B ALOHA data frames take 0.7925 s, 258 B FAMA data frames take 0.8 s, and 38 B FAMA control frames take 0.25 s. The analyzer accepts only these configured durations and sums control and total frame bytes. The [FAMA protocol test](../../../../../tests/protocol/acousticfama/SlottedFama.test) independently observes frame types and on-air times for a reservation exchange. Each node uses the existing electrical state energy consumer. The analyzer integrates its emitted power vector through 240 s and sums the three radios. The synthetic electrical powers are common to both MACs.
 
 At 150 m and 2 s offer spacing, the three ALOHA runs delivered 0, 20 and 2 records. The corresponding FAMA deliveries were 15, 16 and 20. The FAMA mean delay was 72.05 s in that group over its delivered records by run. The two ALOHA runs with deliveries averaged 0.89 s. This fixture includes a positive ALOHA phase control and two overlap conditions, so the data show the effect of traffic phase alongside the difference in access policies.
+
+## Short-range binary tone comparison
+
+The [short-range showcase](../../../../../showcases/acousticfama/README.md#short-range-tone-access)
+adds the binary tone MAC at 38 and 75 m while keeping the offered
+workload, frame rates and noise settings matched across the three
+profiles. There are 12 workload tuples and three profiles. All 36
+runs completed in each of debug and release, and the per-run CSVs
+matched byte for byte. The original 24 ALOHA and FAMA release runs
+also reproduced the previous per-run CSV exactly.
+
+The extended analyzer verifies paired source emissions and matches
+each delivery to an offer. It reconciles the final queues and no-ACK
+submissions, and adds each 5 ms tone to the medium airtime and
+simulated control bytes. Energy includes the tone radios' state
+power vectors. The 75 m, 2 s workload averaged a delivery ratio of
+0.967 for binary tone access and 0.850 for FAMA. At an 8 s offer
+interval both delivered all offers, and binary tone access averaged
+91.64 J while FAMA averaged 83.48 J.

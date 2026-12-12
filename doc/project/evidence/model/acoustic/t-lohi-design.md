@@ -6,7 +6,10 @@ The synchronized variant is the candidate for a first simulation because the com
 
 The U4 generic receive path supplies a listening decision and packet reception outcomes. A received-energy threshold cannot distinguish a coincident pair of equal-power tones from one tone with the same aggregate power. The half-duplex radio's packet receive path also does not produce observations while transmitting. The existing FAMA tests qualify local busy episodes and decoded frames only. [Generic listening decision](../../../../../src/inet/physicallayer/wireless/generic/GenericReceiver.cc#L50) · [FAMA evidence](slotted-fama-design.md).
 
-C4 and C5 remain gated on a detector that can independently observe the intended tones, with a stated receive band, resolution, behavior during own transmission and electrical power. The first detector probe must drive two and three synthetic arrivals, compare separated and unresolved coincident arrivals, and preserve the distinct unresolved outcome. The medium's list of transmitter identities is simulation truth and would bypass the receiver observation. The numerical count and MAC experience depend on the qualified detector.
+The numerical contender-count variant remains gated on a detector
+with independent resolution of coincident arrivals. The detector
+must obtain its observations at the receiver. The implemented binary
+profile uses the conservative policy below.
 
 ## Receiver observability and corrupt DATA controls
 
@@ -110,4 +113,36 @@ transmission masks the earliest arrival, leaving the round incomplete.
 The fixture uses GenericRadio bursts as controlled energy input and sets
 the listener's packet sensitivity above those input powers. No bursts
 reach its data gate. A production tone representation and the MAC
-still need an end-to-end isolation and reservation test.
+have separate production fixtures below.
+
+## Production acoustic tone access
+
+`AcousticTonePort` sends a 5 ms, 1 µW PHY pulse on the configured
+tone band. Its default band is centered at 11.52 kHz with a 4.16 kHz
+bandwidth and a −110 dBm energy threshold. It observes one receiver
+listening interval at each millisecond from 5 through 104 and returns
+a single outcome at 105 ms. Its configured local data radio masks a
+sample while transmitting. The [port fixture](../../../../../tests/module/AcousticTonePort_1.test)
+checks quiet, both propagation bounds, off-band data delivery, own
+transmit masking and electrical state accounting. The synthetic
+20 mW receive baseline incurs an additional 0.5 mJ for each 5 ms
+pulse at 100 mW transmit power.
+
+`AcousticToneAccessInterface` uses that port with a separate 25 kHz
+data radio and the no-ACK AckingMac data frame. One slot begins with
+a 105 ms contention phase. A contender transmits valid data at the
+phase boundary after a quiet result when its data radio is available.
+A busy or incomplete round skips a uniformly selected one to four
+slot opportunities. The shared slot guard includes the contention
+phase and a 100 ms propagation allowance. Queue semantics follow the
+slotted acoustic baseline. A pending frame can wait through repeated
+busy rounds until it gets a quiet opportunity or the MAC stops.
+
+The [UDP protocol fixture](../../../../../tests/protocol/acoustic/TLohi.test)
+traces exact data departures after a quiet decision, separation of
+simultaneous contenders with independent RNG streams, and an offer
+on the slot boundary. The restart control interrupts contention and
+verifies delivery from a later slot. This profile requires a common ideal epoch,
+peer delay within 10–100 ms and mutual tone detectability. Its channel
+access rule uses binary energy and makes no multiplicity or fairness
+guarantee under hidden terminals.

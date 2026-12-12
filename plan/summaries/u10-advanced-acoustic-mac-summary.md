@@ -12,7 +12,7 @@ Core: one paper-scoped Slotted FAMA profile using real control packets; ideal cl
 
 ## Example
 
-With one-second slots, RTS starts at 1 s, CTS at 2 s, DATA at 3 s. ACK starts at 4 s if DATA completes by 4, or at 5 s if completion slips by one tick. The common conservative timeout is 6 s; the ACK completing at about 5.45 s is valid. The initial profile is unicast with ACK and timeout. The 220 B IPv4 fixture permits 192 B of UDP payload and disables fragmentation. A separate test checks the MAC’s own size limit. It validates receive-slot timing and remembers each accepted sender and sequence identity while retries are possible. The proposed retry limit permits four attempts in total. With one slot of backoff and no CTS, requests start at 1, 4, 7 and 10 s and the final timeout is at 12 s. Every attempt must fit within the same packet-age limit. The medium keeps foreign controls observable by disabling destination-MAC filtering in this profile. An undecodable in-band episode also triggers conservative deferral. In the 1 s slot fixture, an episode ending at 2.45 s prevents a new RTS before 7 s. NACK and T-Lohi require separate qualification.
+With one-second slots, RTS starts at 1 s, CTS at 2 s, DATA at 3 s. ACK starts at 4 s if DATA completes by 4, or at 5 s if completion slips by one tick. The common conservative timeout is 6 s; the ACK completing at about 5.45 s is valid. The initial profile is unicast with ACK and timeout. The 220 B IPv4 fixture permits 192 B of UDP payload and disables fragmentation. A separate test checks the MAC’s own size limit. It validates receive-slot timing and remembers each accepted sender and sequence identity while retries are possible. The proposed retry limit permits four attempts in total. With one slot of backoff and no CTS, requests start at 1, 4, 7 and 10 s and the final timeout is at 12 s. Every attempt must fit within the same packet-age limit. The medium keeps foreign controls observable by disabling destination-MAC filtering in this profile. An undecodable in-band episode also triggers conservative deferral. In the 1 s slot fixture, an episode ending at 2.45 s prevents a new RTS before 7 s. NACK needs independently protected sender and exchange identity. The separate binary tone MAC uses a dedicated acoustic radio and bounded backoff.
 
 ```mermaid
 sequenceDiagram
@@ -48,7 +48,7 @@ A modeled reservation uses actual on-air control and data; timeout/retry and rec
 
 **Dependencies:** U4 core, U2 threshold; U7 optional. No dependency on routing or DTN.
 
-**Important limits:** Bounded ideal-clock unicast ACK-only profile; broadcast, NACK and nonideal clocks deferred. T-Lohi optional only after qualification.
+**Important limits:** Bounded ideal-clock unicast ACK-only profile; broadcast, NACK and nonideal clocks deferred. Binary tone access assumes an ideal common epoch, bounded delay and mutual detectability.
 
 **Technical references:** Molins and Stojanovic, Slotted FAMA: a MAC protocol for underwater acoustic networks (OCEANS 2006); [Syed, Ye, Heidemann, T-Lohi (2008)](https://ant.isi.edu/~johnh/PAPERS/Syed08a.html) and [journal follow-up](https://ant.isi.edu/~johnh/PAPERS/Syed08b.html). Obtain complete selected papers and cite exact algorithms at C0. Neither is an IEEE/IETF interoperability standard. Do not mix unslotted FAMA, slotted FAMA and modified research variants.
 

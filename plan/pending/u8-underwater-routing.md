@@ -146,6 +146,11 @@ The [pinned INETMANET 4.x OLSR model](https://github.com/aarizaq/inetmanet-4.x/t
 depends on the fork's `ManetRoutingBase`. The syntax probe against this
 checkout stopped at that missing dependency. An OLSR comparison needs
 a compatible model that can be configured for the same acoustic path.
+The [INET model catalog](https://inet.omnetpp.org/Protocols.html)
+also identifies the OLSR model as an INETMANET component. The comparison
+remains open until the model can install and expire RFC 3626 routes
+through this checkout's IPv4 routing table and replay the same acoustic
+geometry and workload.
 
 ## 5. Acceptance and closeout
 

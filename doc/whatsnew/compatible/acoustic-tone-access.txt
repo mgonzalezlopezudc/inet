@@ -1,0 +1,3 @@
+Added an acoustic tone port and a synchronized acoustic MAC that uses
+out-of-band tone observations to defer on simultaneous contention.
+The profile uses a binary energy detector and one-to-four-slot backoff.

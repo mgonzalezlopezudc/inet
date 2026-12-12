@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Check paired ALOHA and FAMA workloads and report one row per run."""
+"""Check matched acoustic access workloads and report one row per run."""
 
 import argparse
 import csv
@@ -25,6 +25,9 @@ FRAME_TYPES = {
     Decimal("0.7925"): (255, False),
     Decimal("0.8"): (258, False),
 }
+SHORT_RANGE_PROFILES = ("AlohaShortRange", "FamaShortRange", "ToneShortRange")
+TONE_AIRTIME = Decimal("0.005")
+TONE_BYTES = 12
 SIGNALS = {
     "packetSent:vector(packetBytes)", "applicationDelay:vector",
     "transmissionState:vector", "powerConsumption:vector",
@@ -82,6 +85,8 @@ def integrate_power(samples):
 def read_run(path):
     scalars, meta, vectors = read_outputs(path)
     profile = meta["configname"]
+    is_fama = profile in ("Fama", "FamaShortRange")
+    uses_tone = profile == "ToneShortRange"
     key = profile, meta["interval"], meta["range"], int(meta["seedset"]), meta["secondStart"]
     offers = tuple(tuple(vectors[ROOT + host + ".app[0]", "packetSent:vector(packetBytes)"])
                    for host in SENSORS)
@@ -107,7 +112,7 @@ def read_run(path):
         raise ValueError(f"{path} still has queued packets at the observation horizon")
     queue_drops = sum(int(scalars[queue, "droppedPacketsQueueOverflow:count"]) for queue in queues)
     reservation_failures = None
-    if profile == "Fama":
+    if is_fama:
         macs = tuple(ROOT + host + ".wlan[0].mac" for host in SENSORS)
         succeeded = sum(int(scalars[mac, "reservationSucceeded:last"]) for mac in macs)
         reservation_failures = sum(int(scalars[mac, "reservationFailed:last"]) for mac in macs)
@@ -118,7 +123,7 @@ def read_run(path):
     for name in NODES:
         radio = ROOT + name + ".wlan[0].radio"
         for duration in complete_transmissions(vectors[radio, "transmissionState:vector"]):
-            if duration not in FRAME_TYPES or (duration == Decimal("0.7925")) != (profile == "Aloha"):
+            if duration not in FRAME_TYPES or (duration == Decimal("0.7925")) == is_fama:
                 raise ValueError(f"{path} has unexpected on-air duration {duration}")
             num_bytes, control = FRAME_TYPES[duration]
             airtime += duration
@@ -129,8 +134,18 @@ def read_run(path):
             else:
                 data_frames += 1
         energy += integrate_power(vectors[radio + ".energyConsumer", "powerConsumption:vector"])
-    if profile == "Aloha" and data_frames + queue_drops != offered:
-        raise ValueError(f"{path} has unresolved ALOHA records at the observation horizon")
+        if uses_tone:
+            tone_radio = ROOT + name + ".wlan[0].tone.radio"
+            for duration in complete_transmissions(vectors[tone_radio, "transmissionState:vector"]):
+                if duration != TONE_AIRTIME:
+                    raise ValueError(f"{path} has unexpected tone duration {duration}")
+                airtime += duration
+                frame_bytes += TONE_BYTES
+                control_frames += 1
+                control_bytes += TONE_BYTES
+            energy += integrate_power(vectors[tone_radio + ".energyConsumer", "powerConsumption:vector"])
+    if not is_fama and data_frames + queue_drops != offered:
+        raise ValueError(f"{path} has unresolved no-ACK records at the observation horizon")
     fairness_denominator = len(SENSORS) * sum(count * count for count in delivered)
     metrics = (
         offered, *delivered, delivered_total / offered if offered else math.nan,
@@ -145,6 +160,7 @@ def read_run(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
+    parser.add_argument("--short-range", action="store_true", help="compare all three short-range MACs")
     args = parser.parse_args()
     runs = {}
     for path in sorted(args.results.glob("*.sca")):
@@ -153,9 +169,11 @@ def main():
             raise ValueError(f"duplicate run {key}")
         runs[key] = offers, metrics
     starts = ("1.35s", "2s", "2.5s")
+    profiles = SHORT_RANGE_PROFILES if args.short_range else ("Aloha", "Fama")
+    ranges = ("38m", "75m") if args.short_range else ("150m", "300m")
     expected = {(profile, interval, distance, seed, starts[seed])
-                for profile in ("Aloha", "Fama") for interval in ("2s", "8s")
-                for distance in ("150m", "300m") for seed in range(3)}
+                for profile in profiles for interval in ("2s", "8s")
+                for distance in ranges for seed in range(3)}
     if runs.keys() != expected:
         raise ValueError("expected three matched runs for each profile, interval and range")
     writer = csv.writer(sys.stdout, lineterminator="\n")
@@ -166,8 +184,8 @@ def main():
         "queue_drops", "reservation_failures",
     ))
     for key, (offers, metrics) in sorted(runs.items()):
-        other = ("Fama" if key[0] == "Aloha" else "Aloha", *key[1:])
-        if offers != runs[other][0]:
+        baseline = (profiles[0], *key[1:])
+        if offers != runs[baseline][0]:
             raise ValueError(f"unmatched source event times or sizes for {key}")
         writer.writerow((*key, *metrics))
 
