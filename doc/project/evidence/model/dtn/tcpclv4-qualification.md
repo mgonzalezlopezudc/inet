@@ -189,6 +189,37 @@ other cases rejected a wrong server NODE-ID, wrong client NODE-ID,
 untrusted issuer, unsuitable EKU, either direction of TLS downgrade,
 and a SESS_INIT node that differed from the authenticated peer.
 
+### Independent TCPCLv4 wire peer
+
+The [external peer driver](verify_tcpcl_tls_peer.py) uses Python's TLS
+socket API, an independent TCPCL encoder and decoder, and an independently
+encoded BPv7 bundle carrying 32 application bytes. A [loopback bridge](tcpcl-tls-relay.test)
+copies bytes between an OS TCP socket and the simulated INET TCP socket.
+The bridge does not interpret contact headers, TLS records, or bundles.
+The Python peer validates the CA chain during the handshake and reads the
+certificate's BundleEID SAN independently from the TCPCL node ID.
+
+The six cases passed in debug and release. In each role INET transfers one
+bundle over mutual TLS 1.3, verifies cumulative acknowledgments for three segments,
+and exchanges SESS_TERM and TLS closure alerts. Each role rejects a
+certificate from the trusted CA for a different BP node, and separately
+terminates with Contact Failure when a peer with a valid certificate
+advertises a different SESS_INIT node. The driver checks the production
+session counters and the actual bytes delivered to the native consumer.
+[RFC 9174 §§4.4.3–4.4.4 and 6.1](https://www.rfc-editor.org/rfc/rfc9174.html#section-4.4.3).
+
+Run the driver on a Linux host with Python `cryptography`, the OpenSSL
+command-line tool, and a built INET library with `BundleTcpclTls` enabled.
+It generates temporary test credentials and builds the loopback fixture
+for the selected build mode.
+
+```sh
+python3 doc/project/evidence/model/dtn/verify_tcpcl_tls_peer.py --mode debug
+python3 doc/project/evidence/model/dtn/verify_tcpcl_tls_peer.py --mode release
+```
+
+### Native cleartext interoperability with HDTN
+
 The production module also exchanged bundles with the pinned HDTN
 build in both roles. A byte relay connected a native INET TCP socket
 to a local OS TCP socket. It forwarded the stream without parsing

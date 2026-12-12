@@ -165,8 +165,9 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
   domain for the fixed pipe. [VBF contract](../../doc/project/evidence/model/acoustic/vector-forwarding-qualification.md#exact-admission-boundaries).
 - **U9-C5/C6** adds a bounded credit conservation probe and an independent
   TCPCLv4 message-body comparison. Native cleartext interoperation is
-  verified with HDTN. Mutual TLS with an independent TCPCL peer remains
-  open. [Credit controls](../../doc/project/evidence/model/dtn/bundle-spray-wait.md) · [TCPCL controls](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md).
+  verified with HDTN. An independent Python TCPCL peer verifies mutual
+  TLS in both roles, including certificate and session node mismatch.
+  [Credit controls](../../doc/project/evidence/model/dtn/bundle-spray-wait.md) · [TCPCL controls](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#independent-tcpclv4-wire-peer).
 - **U10-C3** exercises idealized sampling, off-band rejection, half-duplex
   gaps and indistinguishable coincident arrivals. The current observable
   remains insufficient for general contender counts. [Detector evidence](../../doc/project/evidence/model/acoustic/t-lohi-design.md).

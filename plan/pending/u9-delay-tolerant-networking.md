@@ -167,7 +167,8 @@ with the pinned HDTN peer in both roles and supports negotiated
 keepalive, idle termination, bounded serial outbound transfers, and
 opt-in carriage of BPv7 fragments with final acknowledgment after admission.
 The optional native TCPCL profile supports mutually authenticated
-TLS 1.3. The pinned passive peer completed a separate TLS transfer
+TLS 1.3 and is verified against an independent Python peer in both
+roles. The pinned passive HDTN peer completed a separate TLS transfer
 with server authentication. The bounded whole-bundle report profiles
 return reception after admission, forwarding after final TCPCL
 acknowledgment, delivery, and deletion on lifetime expiry. An opt-in

@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+%description:
+Loopback byte relay between an independent socket peer and native TCPCLv4.
+
+%file: relay.cc
+#include <fstream>
+#include <arpa/inet.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class LoopbackRelay : public cSimpleModule, public TcpSocket::ICallback
+{
+    TcpSocket socket;
+    cMessage *pollTimer = nullptr;
+    int listener = -1;
+    int fd = -1;
+    bool externalActive = false;
+    bool established = false;
+    int port = 0;
+
+    virtual void initialize() override
+    {
+        externalActive = par("externalActive");
+        port = par("port");
+        pollTimer = new cMessage("relay poll");
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        scheduleAt(SimTime(1, SIMTIME_MS), pollTimer);
+    }
+
+    sockaddr_in loopback() const
+    {
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(port);
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        return address;
+    }
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        if (msg != pollTimer) {
+            socket.processMessage(msg);
+            return;
+        }
+        if (simTime() == SimTime(1, SIMTIME_MS)) {
+            if (externalActive) {
+                listener = ::socket(AF_INET, SOCK_STREAM, 0);
+                auto address = loopback();
+                if (listener < 0 || ::bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) ||
+                    ::listen(listener, 1))
+                    throw cRuntimeError("Could not listen on loopback");
+                socklen_t addressLength = sizeof(address);
+                if (::getsockname(listener, reinterpret_cast<sockaddr *>(&address), &addressLength))
+                    throw cRuntimeError("Could not read the loopback port");
+                std::ofstream portFile("relay.port");
+                portFile << ntohs(address.sin_port) << "\n";
+                if (!portFile)
+                    throw cRuntimeError("Could not publish the loopback port");
+            }
+            else {
+                socket.bind(4556);
+                socket.listenOnce();
+            }
+        }
+        if (listener >= 0 && fd < 0) {
+            pollfd ready{listener, POLLIN, 0};
+            if (::poll(&ready, 1, 1) > 0) {
+                fd = ::accept(listener, nullptr, nullptr);
+                ::close(listener);
+                listener = -1;
+                if (fd < 0)
+                    throw cRuntimeError("Loopback accept failed");
+                socket.connect(L3AddressResolver().resolve("node"), 4556);
+            }
+        }
+        else if (established && fd >= 0) {
+            pollfd ready{fd, POLLIN, 0};
+            if (::poll(&ready, 1, 1) > 0) {
+                uint8_t bytes[4096];
+                const auto count = ::recv(fd, bytes, sizeof(bytes), 0);
+                if (count < 0)
+                    throw cRuntimeError("Loopback receive failed");
+                if (count) {
+                    socket.send(new Packet("from loopback", makeShared<BytesChunk>(std::vector<uint8_t>(bytes, bytes + count))));
+                }
+                else {
+                    established = false;
+                    socket.close();
+                }
+            }
+        }
+        scheduleAfter(SimTime(1, SIMTIME_MS), pollTimer);
+    }
+
+    void socketEstablished(TcpSocket *) override
+    {
+        if (!externalActive) {
+            fd = ::socket(AF_INET, SOCK_STREAM, 0);
+            auto address = loopback();
+            if (fd < 0 || ::connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)))
+                throw cRuntimeError("Could not connect to the TCPCL peer on loopback");
+        }
+        established = true;
+    }
+
+    void socketAvailable(TcpSocket *listener, TcpAvailableInfo *info) override { listener->accept(info->getNewSocketId()); }
+    void socketDataArrived(TcpSocket *, Packet *packet, bool urgent) override
+    {
+        const std::unique_ptr<Packet> owner(packet);
+        if (urgent || fd < 0)
+            throw cRuntimeError("Unexpected bridged TCP data");
+        const auto data = packet->peekDataAsBytes();
+        const auto& bytes = data->getBytes();
+        for (size_t offset = 0; offset < bytes.size();) {
+            const auto sent = ::send(fd, bytes.data() + offset, bytes.size() - offset, MSG_NOSIGNAL);
+            if (sent <= 0)
+                throw cRuntimeError("Loopback send failed");
+            offset += sent;
+        }
+    }
+    void socketPeerClosed(TcpSocket *) override { if (fd >= 0) ::shutdown(fd, SHUT_WR); }
+    void socketClosed(TcpSocket *) override { established = false; }
+    void socketFailure(TcpSocket *, int code) override { throw cRuntimeError("Relay TCP failed with %d", code); }
+    void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    void socketDeleted(TcpSocket *) override {}
+  public:
+    ~LoopbackRelay() override
+    {
+        cancelAndDelete(pollTimer);
+        if (fd >= 0) ::close(fd);
+        if (listener >= 0) ::close(listener);
+    }
+};
+
+class InteropEndpoint : public cSimpleModule
+{
+    cMessage *timer = nullptr;
+    bool source = false;
+    int delivered = 0;
+    void initialize() override
+    {
+        source = par("source");
+        timer = new cMessage("interop activate");
+        scheduleAt(SimTime(source ? 100 : 10, SIMTIME_MS), timer);
+    }
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == timer) {
+            if (source) {
+                auto request = new BundleRequest("interop");
+                request->setProducerId("sample");
+                request->setDestination("ipn:11.1");
+                request->setLifetimeMs(40000);
+                request->setAduArraySize(32);
+                for (int i = 0; i < 32; ++i)
+                    request->setAdu(i, i + 1);
+                send(request, "requestOut");
+            }
+            else {
+                auto registration = new BundleRegistration("interop");
+                registration->setEndpoint("ipn:11.1");
+                registration->setActive(true);
+                send(registration, "registrationOut");
+            }
+        }
+        else {
+            const std::unique_ptr<cMessage> owner(msg);
+            if (const auto delivery = dynamic_cast<BundleDelivery *>(msg)) {
+                if (source || delivery->getAduArraySize() != 32 ||
+                    std::string(delivery->getDestination()) != "ipn:11.1" || std::string(delivery->getSource()) != "ipn:10.0")
+                    throw cRuntimeError("Unexpected bundle delivery metadata");
+                for (int i = 0; i < 32; ++i)
+                    if (delivery->getAdu(i) != i + 1)
+                        throw cRuntimeError("Unexpected bundle delivery bytes");
+                ++delivered;
+            }
+            else if (const auto result = dynamic_cast<BundleRequestResult *>(msg)) {
+                if (result->getOutcome() != BUNDLE_ACCEPTED)
+                    throw cRuntimeError("Source bundle admission failed");
+            }
+            else if (!check_and_cast<BundleRegistrationResult *>(msg)->getAccepted()) {
+                throw cRuntimeError("Destination registration failed");
+            }
+        }
+    }
+    void finish() override
+    {
+        recordScalar("delivered", delivered);
+    }
+  public:
+    ~InteropEndpoint() override { cancelAndDelete(timer); }
+};
+
+Define_Module(LoopbackRelay);
+Define_Module(InteropEndpoint);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple LoopbackRelay like IApp
+{
+    parameters:
+        bool externalActive;
+        int port;
+        @class(::LoopbackRelay);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+simple InteropEndpoint
+{
+    parameters:
+        bool source;
+        @class(::InteropEndpoint);
+    gates:
+        output requestOut;
+        input resultIn;
+        output registrationOut;
+        input consumerIn;
+}
+
+module InteropApp like IApp
+{
+    parameters:
+        bool source;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.source ? "ipn:10.0" : "ipn:11.0";
+            epochOffsetMs = 1000;
+            producerIds = "sample";
+            localServiceEids = parent.source ? "ipn:10.1" : "ipn:11.1";
+        }
+        cla: BundleTcpCla {
+            agentModule = "^.agent";
+            active = parent.source;
+            peerNodeId = parent.source ? "ipn:11.0" : "ipn:10.0";
+        }
+        endpoint: InteropEndpoint {
+            source = parent.source;
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        endpoint.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> endpoint.resultIn;
+        endpoint.registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> endpoint.consumerIn;
+}
+
+network InteropFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        node: StandardHost;
+        relay: StandardHost;
+    connections:
+        node.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> relay.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = InteropFixture
+sim-time-limit = 3s
+simtime-resolution = ns
+**.numApps = 1
+*.node.app[0].typename = "InteropApp"
+*.relay.app[0].typename = "LoopbackRelay"
+*.node.app[0].cla.peerAddress = "relay"
+*.node.app[0].cla.connectDelay = 0.2s
+*.node.app[0].cla.segmentMru = 32B
+*.node.app[0].cla.sessionTimeout = 2s
+*.node.app[0].cla.requireTls = true
+*.node.app[0].cla.readSize = 7B
+
+[Config Active]
+*.node.app[0].source = true
+*.relay.app[0].externalActive = false
+
+[Config Passive]
+*.node.app[0].source = false
+*.relay.app[0].externalActive = true
+*.relay.app[0].port = 0
