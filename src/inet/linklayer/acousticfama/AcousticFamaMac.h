@@ -53,6 +53,7 @@ class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActiv
     bool stopping = true;
     bool acquiring = false;
     bool transmitting = false;
+    bool protectedIdentity = false;
     bool carrierEpisode = false;
     bool decodedEpisode = false;
     bool closeEpisode = false;

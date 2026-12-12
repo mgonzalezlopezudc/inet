@@ -11,12 +11,14 @@ module AcousticFamaInterface extends WirelessInterface
         double bitrate @unit(bps) = default(3200bps);
         double centerFrequency @unit(Hz) = default(11520Hz);
         double bandwidth @unit(Hz) = default(4160Hz);
+        bool protectedIdentity = default(false);
         energySourceModule = default("");
         queue.typename = default("DropTailQueue");
         queue.packetCapacity = default(8);
         mac.typename = "AcousticFamaMac";
         mac.bitrate = this.bitrate;
-        radio.typename = "GenericRadio";
+        mac.protectedIdentity = this.protectedIdentity;
+        radio.typename = this.protectedIdentity ? "AcousticFamaIdentityRadio" : "GenericRadio";
         radio.signalAnalogRepresentation = "dimensional";
         radio.switchingTimes = "ms 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
         radio.transmitter.bitrate = this.bitrate;

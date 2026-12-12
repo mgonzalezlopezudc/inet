@@ -1,0 +1,3 @@
+Added an opt-in Slotted FAMA DATA format with a separate MAC header
+CRC. The radio can indicate a valid sender and exchange identity
+when late interference corrupts the payload.

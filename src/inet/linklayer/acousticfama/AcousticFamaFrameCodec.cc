@@ -75,7 +75,8 @@ bool validHeader(const AcousticFamaHeader& header, b payloadLength)
 {
     const auto& source = header.getSourceAddress();
     const auto& destination = header.getDestinationAddress();
-    if (header.getVersion() != 1 || source.isUnspecified() || destination.isUnspecified() ||
+    if ((header.getVersion() != 1 && (header.getVersion() != 2 || header.getFrameType() != ACOUSTIC_FAMA_DATA)) ||
+        source.isUnspecified() || destination.isUnspecified() ||
         source.isMulticast() || destination.isMulticast() || source == destination ||
         payloadLength != B(header.getPayloadLength()))
         return false;
@@ -105,9 +106,17 @@ EXECUTE_PRE_NETWORK_SETUP(
 void appendAcousticFamaFcs(Packet& packet)
 {
     const auto length = packet.getDataLength();
-    if (packet.hasBitError() || !validBodyLength(length) ||
-        !validHeader(*packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH), length - HEADER_LENGTH))
+    if (packet.hasBitError() || !validBodyLength(length))
         throw cRuntimeError("Invalid acoustic FAMA frame body");
+    const auto header = packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+    if (!validHeader(*header, length - HEADER_LENGTH))
+        throw cRuntimeError("Invalid acoustic FAMA frame header");
+    if (header->getVersion() == 2) {
+        auto prefix = makeShared<AcousticFamaTrailer>();
+        const auto bytes = packet.peekDataAsBytes();
+        prefix->setFcs(crc32_iso_hdlc(bytes->getBytes().data(), HEADER_LENGTH.get<B>()));
+        packet.insertDataAt(prefix, HEADER_LENGTH);
+    }
     const auto body = packet.peekDataAsBytes();
     auto trailer = makeShared<AcousticFamaTrailer>();
     trailer->setFcs(crc32_iso_hdlc(body->getBytes()));
@@ -117,16 +126,36 @@ void appendAcousticFamaFcs(Packet& packet)
 Ptr<const AcousticFamaHeader> readAcousticFamaFrame(const Packet& packet)
 {
     const auto bodyLength = packet.getDataLength() - TRAILER_LENGTH;
-    if (packet.hasBitError() || !validBodyLength(bodyLength))
+    if (packet.hasBitError() || bodyLength < HEADER_LENGTH || bodyLength.get<b>() % 8 != 0)
         return nullptr;
     try {
         const auto header = packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+        const auto prefixLength = header->getVersion() == 2 ? TRAILER_LENGTH : B(0);
         const auto trailer = packet.peekAtBack<AcousticFamaTrailer>(TRAILER_LENGTH);
         const auto frame = packet.peekDataAsBytes();
         if (trailer->getFcs() != crc32_iso_hdlc(frame->getBytes().data(), bodyLength.get<B>()) ||
-            !validHeader(*header, bodyLength - HEADER_LENGTH))
+            !validBodyLength(bodyLength - prefixLength) || !validHeader(*header, bodyLength - HEADER_LENGTH - prefixLength) ||
+            (prefixLength != B(0) && !readAcousticFamaIdentity(packet)))
             return nullptr;
         return header;
+    }
+    catch (const cRuntimeError&) {
+        return nullptr;
+    }
+}
+
+Ptr<const AcousticFamaHeader> readAcousticFamaIdentity(const Packet& packet)
+{
+    if (packet.getDataLength() < HEADER_LENGTH + TRAILER_LENGTH + TRAILER_LENGTH || packet.getDataLength().get<b>() % 8)
+        return nullptr;
+    try {
+        const auto header = packet.peekAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+        const auto payloadLength = packet.getDataLength() - HEADER_LENGTH - TRAILER_LENGTH - TRAILER_LENGTH;
+        if (header->getVersion() != 2 || !validHeader(*header, payloadLength))
+            return nullptr;
+        const auto prefix = packet.peekDataAt<AcousticFamaTrailer>(HEADER_LENGTH, TRAILER_LENGTH);
+        const auto bytes = packet.peekDataAsBytes();
+        return prefix->getFcs() == crc32_iso_hdlc(bytes->getBytes().data(), HEADER_LENGTH.get<B>()) ? header : nullptr;
     }
     catch (const cRuntimeError&) {
         return nullptr;

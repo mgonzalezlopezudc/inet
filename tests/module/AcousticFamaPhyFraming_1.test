@@ -4,6 +4,7 @@ Equal-power overlaps separately corrupt an RTS and a DATA frame. The
 corrupted DATA outcome has arrival timing but no validated frame identity.
 Also compare clean and DATA-only overlap when separate PHY parts are enabled.
 Measure the minimum SNIR over the candidate MAC identity interval separately.
+Also compare the production protected prefix under late and complete overlap.
 
 %file: probe.cc
 #include <cmath>
@@ -42,6 +43,8 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         header->setDestinationAddress(MacAddress("02:00:00:00:00:02"));
         header->setExchangeSequence(1);
         if (data) {
+            if (par("overlapFrame").intValue() >= 5)
+                header->setVersion(2);
             header->setFrameType(ACOUSTIC_FAMA_DATA);
             header->setPayloadLength(220);
             header->setEtherType(0x0800);
@@ -49,6 +52,12 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         }
         packet->insertAtFront(header);
         appendAcousticFamaFcs(*packet);
+        if (data && par("overlapFrame").intValue() == 8) {
+            auto bytes = packet->peekDataAsBytes()->getBytes();
+            bytes[22] ^= 1;
+            packet->removeAtFront(packet->getDataLength());
+            packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        }
         packet->addTag<PacketProtocolTag>()->setProtocol(&acousticFamaProtocol);
         send(packet, output);
     }
@@ -76,8 +85,8 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
             const auto mode = par("overlapFrame").intValue();
             const auto threshold = std::pow(10.0, radioModule->getSubmodule("receiver")->par("snirThreshold").doubleValue() / 10.0);
             if (start != SimTime(3385, SIMTIME_MS) ||
-                (snir->getMin(start, end) > threshold) != (mode != 2) ||
-                (snir->getMin(end, reception->getEndTime()) > threshold) != (mode != 2 && mode != 3))
+                (snir->getMin(start, end) > threshold) != (mode != 2 && mode != 6) ||
+                (snir->getMin(end, reception->getEndTime()) > threshold) != (mode != 2 && mode != 3 && mode != 5 && mode != 6))
                 throw cRuntimeError("Candidate FAMA identity and payload intervals have unexpected SNIR");
             if (mode == 3)
                 EV << "Late interference leaves the candidate MAC identity interval clear\n";
@@ -91,9 +100,9 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
             }
             else if (simTime() == SimTime(3)) {
                 transmit(true, "sourceOut");
-                if (par("overlapFrame").intValue() == 2)
+                if (par("overlapFrame").intValue() == 2 || par("overlapFrame").intValue() == 6)
                     transmit(true, "interfererOut");
-                else if (par("overlapFrame").intValue() == 3)
+                else if (par("overlapFrame").intValue() == 3 || par("overlapFrame").intValue() == 5)
                     scheduleAt(SimTime(3300, SIMTIME_MS), stimulus);
             }
             else
@@ -102,7 +111,22 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         else {
             std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
             const auto time = packet->getTag<SignalTimeInd>();
-            const bool data = simTime() == SimTime(4);
+            const auto mode = par("overlapFrame").intValue();
+            const bool data = simTime() >= SimTime(4);
+            if (data && mode >= 5) {
+                const auto identity = packet->findTag<AcousticFamaIdentityInd>();
+                if (static_cast<bool>(identity) != (mode == 5 || mode == 7) ||
+                    packet->hasBitError() != (mode == 5 || mode == 6) ||
+                    static_cast<bool>(readAcousticFamaFrame(*packet)) != (mode == 7) ||
+                    time->getStartTime() != SimTime(3200, SIMTIME_MS) || simTime() != SimTime(4010, SIMTIME_MS))
+                    throw cRuntimeError("Wrong protected FAMA frame outcome");
+                if (identity && (identity->getSourceAddress() != MacAddress("02:00:00:00:00:01") ||
+                                 identity->getDestinationAddress() != MacAddress("02:00:00:00:00:02") ||
+                                 identity->getExchangeSequence() != 1))
+                    throw cRuntimeError("Wrong independently decoded FAMA identity");
+                ++goodFrames; // The fixture received and classified the expected physical outcome.
+                return;
+            }
             if (par("overlapFrame").intValue() == 3 && data)
                 throw cRuntimeError("DATA reached the MAC in the late split-part interference case");
             ASSERT(time->getStartTime() == SimTime(data ? 3200 : 1200, SIMTIME_MS));
@@ -132,10 +156,11 @@ class AcousticFamaPhyFramingProbe : public cSimpleModule, public cListener
         const bool data = transmissions++ == 1;
         if (data)
             dataTransmission = tx;
+        const bool protectedFrame = data && par("overlapFrame").intValue() >= 5;
         ASSERT(tx->getStartTime() == SimTime(data ? 3 : 1));
-        ASSERT(tx->getDuration() == SimTime(data ? 800 : 250, SIMTIME_MS));
-        ASSERT(tx->getPacket()->getDataLength() == B(data ? 258 : 38));
-        ASSERT(tx->getPacket()->peekDataAsBytes()->getBytes().size() == (data ? 258 : 38));
+        ASSERT(tx->getDuration() == SimTime(protectedFrame ? 810 : data ? 800 : 250, SIMTIME_MS));
+        ASSERT(tx->getPacket()->getDataLength() == B(protectedFrame ? 262 : data ? 258 : 38));
+        ASSERT(tx->getPacket()->peekDataAsBytes()->getBytes().size() == (protectedFrame ? 262 : data ? 258 : 38));
     }
 
     using cListener::finish;
@@ -174,6 +199,7 @@ Define_Module(AcousticFamaPhyFramingProbe);
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.generic.GenericRadio;
+import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
 
 simple AcousticFamaPhyFramingProbe
 {
@@ -188,6 +214,8 @@ simple AcousticFamaPhyFramingProbe
 
 network AcousticFamaPhyFramingFixture
 {
+    parameters:
+        bool protectedIdentity;
     submodules:
         radioMedium: AcousticRadioMedium;
         sourcePosition: StationaryMobility;
@@ -202,7 +230,7 @@ network AcousticFamaPhyFramingFixture
                 antenna.mobilityModule = "^.^.sourcePosition";
                 initialRadioMode = "transmitter";
         }
-        receiver: GenericRadio {
+        receiver: <default(protectedIdentity ? firstAvailable("inet.linklayer.acousticfama.AcousticFamaIdentityRadio", "GenericRadio") : "GenericRadio")> like IRadio {
             parameters:
                 antenna.mobilityModule = "^.^.receiverPosition";
                 receiver.typename = "AcousticReceiver";
@@ -239,13 +267,14 @@ sim-time-limit = 5s
 *.receiver.receiver.snirThreshold = 3dB
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
-*.probe.overlapFrame = ${overlap=0,1,2,3,4}
-*.receiver.separateReceptionParts = ${overlap} >= 3
+*.probe.overlapFrame = ${overlap=0..8}
+*.protectedIdentity = ${overlap} >= 5
+*.receiver.separateReceptionParts = ${overlap} == 3 || ${overlap} == 4
 seed-set = 0
 
-%extraargs: -r 0..4
+%extraargs: -r 0..8
 %contains: stdout
-Run statistics: total 5, successful 5
+Run statistics: total 9, successful 9
 %contains-regex: stdout
 Acoustic FAMA radio framing (verified|feature disabled)
 %contains-regex: stdout

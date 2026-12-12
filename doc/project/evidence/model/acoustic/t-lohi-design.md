@@ -82,8 +82,20 @@ that a 22-byte MAC header and a candidate 4-byte CRC would occupy
 at 3200 bit/s. The interval is [3.385, 3.450) s. Late interference
 leaves this interval above the 3 dB threshold while the remainder
 falls below it. A full DATA overlap fails both intervals. This
-qualifies their physical separation in the fixture. The production
-radio still has no independent identity CRC or delivery indication.
+qualifies their physical separation in the fixture.
+
+The opt-in `AcousticFamaInterface.protectedIdentity` profile adds
+a four-byte header CRC to version-2 DATA. The radio supplies an
+identity indication only when minimum SNIR stays above the threshold
+through the PHY fields and the entire protected prefix, and that
+prefix passes CRC and format checks. Whole-frame delivery still
+requires the frame CRC and a successful reception. Clean version-2
+DATA reaches the application. Late payload interference preserves
+identity, while full overlap and a damaged prefix CRC suppress it.
+The [MAC fixture](../../../../../tests/protocol/acousticfama/SlottedFama.test)
+checks that the identity is associated with the active receiver grant,
+and that the corrupted payload produces neither delivery nor ACK.
+NACK transmission and retry policy remain separate work.
 
 ## Conservative synchronized round policy
 

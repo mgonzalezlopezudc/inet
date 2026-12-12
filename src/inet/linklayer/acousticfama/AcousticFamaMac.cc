@@ -27,6 +27,7 @@ namespace {
 const auto reservationSucceededSignal = cComponent::registerSignal("reservationSucceeded");
 const auto reservationFailedSignal = cComponent::registerSignal("reservationFailed");
 const auto backoffSlotsSignal = cComponent::registerSignal("backoffSlots");
+const auto corruptGrantIdentitySignal = cComponent::registerSignal("corruptGrantIdentity");
 const B HEADER_LENGTH(22);
 const B TRAILER_LENGTH(4);
 
@@ -66,6 +67,7 @@ void AcousticFamaMac::initialize(int stage)
         controlDuration = AcousticSlotTiming::readTime(par("controlDuration"));
         maxDataDuration = AcousticSlotTiming::readTime(par("maxDataDuration"));
         maxExchangeAge = AcousticSlotTiming::readTime(par("maxExchangeAge"));
+        protectedIdentity = par("protectedIdentity");
         if (!validUnicast(address) || configuredMtu < 68 || configuredMtu > UINT16_MAX ||
             historyCapacity <= 0 || !std::isfinite(bitrate) || bitrate <= 0 ||
             retries < 0 || retries > INT_MAX || window <= 0 || window > INT_MAX || rng < 0 || rng > INT_MAX ||
@@ -100,8 +102,9 @@ void AcousticFamaMac::initialize(int stage)
             throw cRuntimeError("Acoustic FAMA radio and MAC bitrates differ");
         const auto phyTime = transmitter->getPreambleDuration() + (transmitter->getHeaderLength() / fixedBitrate).get<s>();
         const auto overhead = HEADER_LENGTH + TRAILER_LENGTH;
+        const auto dataOverhead = overhead + (protectedIdentity ? TRAILER_LENGTH : B(0));
         if (phyTime + (b(overhead) / fixedBitrate).get<s>() != controlDuration ||
-            phyTime + (b(overhead + B(mtu)) / fixedBitrate).get<s>() > maxDataDuration)
+            phyTime + (b(dataOverhead + B(mtu)) / fixedBitrate).get<s>() > maxDataDuration)
             throw cRuntimeError("Acoustic FAMA airtime disagrees with the radio framing");
         stopping = !isUp();
         if (!stopping) {
@@ -199,6 +202,8 @@ bool AcousticFamaMac::sendFrame(AcousticFamaFrameType type, const MacAddress& de
     header->setDestinationAddress(destination);
     header->setExchangeSequence(sequence);
     if (type == ACOUSTIC_FAMA_DATA) {
+        if (protectedIdentity)
+            header->setVersion(2);
         header->setPayloadLength(packet->getDataLength().get<B>());
         header->setEtherType(pendingEtherType);
     }
@@ -394,6 +399,8 @@ void AcousticFamaMac::deferForForeignFrame(const AcousticFamaHeader& header, std
 bool AcousticFamaMac::admitData(Packet& packet, const AcousticFamaHeader& header)
 {
     packet.popAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+    if (header.getVersion() == 2)
+        packet.popAtFront<AcousticFamaTrailer>(TRAILER_LENGTH);
     packet.popAtBack<AcousticFamaTrailer>(TRAILER_LENGTH);
     const auto payload = packet.peekDataAsBytes();
     const auto identity = std::make_pair(header.getSourceAddress(), header.getExchangeSequence());
@@ -436,12 +443,23 @@ void AcousticFamaMac::handleLowerPacket(Packet *incoming)
         return;
     const auto header = readAcousticFamaFrame(*packet);
     const auto time = packet->findTag<SignalTimeInd>();
+    if (protectedIdentity && packet->hasBitError() && time && time->getEndTime() == simTime() &&
+        time->getStartTime() >= SIMTIME_ZERO && time->getStartTime() < time->getEndTime() &&
+        time->getEndTime() - time->getStartTime() <= maxDataDuration && grant && grant->dataOpen) {
+        const auto identity = packet->findTag<AcousticFamaIdentityInd>();
+        const auto slot = arrivalSlot(time->getStartTime());
+        if (identity && identity->getDestinationAddress() == address &&
+            identity->getSourceAddress() == grant->peer && identity->getExchangeSequence() == grant->sequence &&
+            slot && *slot == grant->rtsSlot + 2 && simTime() <= slotTime(terminalSlot(grant->rtsSlot) - 1))
+            emit(corruptGrantIdentitySignal, packet.get());
+    }
     if (!header || !time || time->getStartTime() < SIMTIME_ZERO || time->getEndTime() != simTime() ||
         time->getStartTime() >= time->getEndTime() || header->getSourceAddress() == address)
         return;
     const auto duration = time->getEndTime() - time->getStartTime();
     if (header->getFrameType() == ACOUSTIC_FAMA_DATA
-        ? duration > maxDataDuration || header->getPayloadLength() > mtu
+        ? duration > maxDataDuration || header->getPayloadLength() > mtu ||
+            (header->getVersion() == 2) != protectedIdentity
         : duration != controlDuration)
         return;
     if (carrierEpisode)

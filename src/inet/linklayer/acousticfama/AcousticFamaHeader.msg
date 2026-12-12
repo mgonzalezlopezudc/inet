@@ -2,6 +2,7 @@
 
 import inet.common.INETDefs;
 import inet.common.packet.chunk.Chunk;
+import inet.common.TagBase;
 import inet.linklayer.common.MacAddress;
 
 namespace inet;
@@ -30,4 +31,11 @@ class AcousticFamaTrailer extends FieldsChunk
 {
     chunkLength = B(4);
     uint32_t fcs;
+}
+
+class AcousticFamaIdentityInd extends TagBase
+{
+    MacAddress sourceAddress;
+    MacAddress destinationAddress;
+    uint32_t exchangeSequence;
 }
