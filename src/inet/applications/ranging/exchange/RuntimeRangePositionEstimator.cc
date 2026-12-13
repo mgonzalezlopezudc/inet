@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#include "inet/applications/ranging/exchange/SyntheticRangingEndpoint.h"
+#include "inet/common/ModuleAccess.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,18 @@ RuntimeRangePositionEstimator::~RuntimeRangePositionEstimator()
 void RuntimeRangePositionEstimator::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
+    if (stage == INITSTAGE_TRANSPORT_LAYER) {
+        const auto path = par("producerModule").stdstringValue();
+        if (!path.empty()) {
+            auto producer = check_and_cast<SyntheticRangingEndpoint *>(getModuleByPath(path.c_str()));
+            const auto backPath = producer->par("estimatorModule").stdstringValue();
+            if (backPath.empty() || producer->getModuleByPath(backPath.c_str()) != this ||
+                getContainingNode(producer) != getContainingNode(this) || !producer->isSequentialAcquisition() ||
+                producer->getFrameId() != frameId || producer->getAnchorIds() != getAnchorIds())
+                throw cRuntimeError("Invalid runtime ranging producer association");
+            bindProducer(*producer);
+        }
+    }
     if (stage != INITSTAGE_LOCAL)
         return;
     frameId = par("frameId").stdstringValue();

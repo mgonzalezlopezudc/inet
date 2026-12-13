@@ -25,6 +25,7 @@ simple SyntheticRangingEndpoint extends SimpleModule
         string anchorList = default(""); // LF-separated responderId,referenceId,clockRate
         double acquisitionStartTime @unit(s) = default(0s);
         double interAnchorInterval @unit(s) = default(10ms);
+        string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
         @lifecycleSupport;
         @display("i=block/timer");

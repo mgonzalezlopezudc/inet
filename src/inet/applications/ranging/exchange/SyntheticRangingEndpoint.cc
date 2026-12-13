@@ -15,9 +15,11 @@
 #include <locale>
 
 #include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #include "inet/clock/base/ClockBase.h"
 #include "inet/clock/common/ClockEvent_m.h"
 #include "inet/common/Protocol.h"
+#include "inet/common/ModuleAccess.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
@@ -33,6 +35,14 @@ using namespace physicallayer;
 Define_Module(SyntheticRangingEndpoint);
 
 const simsignal_t SyntheticRangingEndpoint::observationGroupSignal = registerSignal("observationGroup");
+
+static simtime_t checkedClockDifference(clocktime_t later, clocktime_t earlier)
+{
+    int64_t difference;
+    if (__builtin_sub_overflow(CLOCKTIME_AS_SIMTIME(later).raw(), CLOCKTIME_AS_SIMTIME(earlier).raw(), &difference))
+        throw cRuntimeError("Synthetic ranging clock difference overflow");
+    return SimTime::fromRaw(difference);
+}
 
 SyntheticRangingEndpoint::~SyntheticRangingEndpoint()
 {
@@ -53,6 +63,18 @@ void SyntheticRangingEndpoint::preDelete(cComponent *root)
 void SyntheticRangingEndpoint::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
+    if (stage == INITSTAGE_TRANSPORT_LAYER) {
+        const auto path = par("estimatorModule").stdstringValue();
+        if (!path.empty()) {
+            auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getModuleByPath(path.c_str()));
+            const auto backPath = estimator->par("producerModule").stdstringValue();
+            if (!sequential || backPath.empty() || estimator->getModuleByPath(backPath.c_str()) != this ||
+                getContainingNode(estimator) != getContainingNode(this) || estimator->getFrameId() != frameId ||
+                estimator->getAnchorIds() != getAnchorIds())
+                throw cRuntimeError("Invalid synthetic ranging estimator association");
+            estimatorModuleId = estimator->getId();
+        }
+    }
     if (stage == INITSTAGE_LAST) {
         if (gate("radioOut")->getPathEndGate() != radioModule->gate("upperLayerIn") ||
             gate("radioIn")->getPathStartGate() != radioModule->gate("upperLayerOut"))
@@ -147,6 +169,15 @@ void SyntheticRangingEndpoint::initialize(int stage)
     replyTimer = new ClockEvent("ranging reply");
 }
 
+std::vector<std::string> SyntheticRangingEndpoint::getAnchorIds() const
+{
+    std::vector<std::string> ids;
+    for (const auto& anchor : anchors)
+        ids.push_back(anchor.referenceId);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 std::vector<uint8_t> SyntheticRangingEndpoint::encodeFrame(const Frame& frame)
 {
     std::vector<uint8_t> bytes{1, static_cast<uint8_t>(frame.kind)};
@@ -207,6 +238,10 @@ void SyntheticRangingEndpoint::submitFrame(const Frame& frame)
 void SyntheticRangingEndpoint::publishObservation(bool valid, double valueM)
 {
     SyntheticRangeObservationGroup observation(frameId, requestEndTime, {{referenceId, valueM, valid}});
+    if (estimatorModuleId != -1) {
+        auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorModuleId));
+        estimator->acceptObservationGroup(*this, observation);
+    }
     emit(observationGroupSignal, &observation);
 }
 
@@ -291,7 +326,7 @@ void SyntheticRangingEndpoint::handleMessageWhenUp(cMessage *message)
             EV_WARN << "Synthetic ranging responder radio is unavailable" << EV_ENDL;
             return;
         }
-        const auto elapsed = CLOCKTIME_AS_SIMTIME(clock->getClockTime() - requestReceptionEndClock);
+        const auto elapsed = checkedClockDifference(clock->getClockTime(), requestReceptionEndClock);
         if (elapsed < SIMTIME_ZERO)
             throw cRuntimeError("Synthetic ranging responder clock moved backwards");
         encodedTurnaroundNs = elapsed.raw();
@@ -341,7 +376,7 @@ void SyntheticRangingEndpoint::receivePacket(Packet *packet)
     }
     else if (initiator && frame.kind == Kind::REPLY && pending && requestEnded &&
              frame.sequence == pendingSequence && simTime() < deadline && captureGeneration == clockGeneration) {
-        const auto roundTrip = CLOCKTIME_AS_SIMTIME(completedReceptionStartClock - requestEndClock).dbl();
+        const auto roundTrip = checkedClockDifference(completedReceptionStartClock, requestEndClock).dbl();
         const double seconds = roundTrip / initiatorClockRate - (frame.turnaroundNs * 1e-9) / responderClockRate;
         const double distanceM = seconds * soundSpeed / 2;
         if (!std::isfinite(seconds) || seconds < 0 || !std::isfinite(distanceM)) {
@@ -368,7 +403,7 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
             throw cRuntimeError("Synthetic ranging radio delayed the submitted transmission");
         if (outgoingKind == Kind::REPLY &&
             (captureGeneration != clockGeneration ||
-             CLOCKTIME_AS_SIMTIME(clock->getClockTime() - requestReceptionEndClock).raw() !=
+             checkedClockDifference(clock->getClockTime(), requestReceptionEndClock).raw() !=
                  static_cast<int64_t>(encodedTurnaroundNs)))
             throw cRuntimeError("Synthetic ranging reply turnaround changed before radio departure");
         activeTransmission = transmission->getId();
@@ -447,11 +482,15 @@ void SyntheticRangingEndpoint::finish()
 void SyntheticRangingEndpoint::handleStopOperation(LifecycleOperation *)
 {
     clearExchange();
+    if (estimatorModuleId != -1)
+        check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorModuleId))->withdraw(*this);
 }
 
 void SyntheticRangingEndpoint::handleCrashOperation(LifecycleOperation *)
 {
     clearExchange();
+    if (estimatorModuleId != -1)
+        check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorModuleId))->withdraw(*this);
 }
 
 } // namespace inet

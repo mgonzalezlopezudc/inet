@@ -57,6 +57,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     bool sequential = false;
     bool startedOnce = false;
     long acquisitionFailures = 0;
+    int estimatorModuleId = -1;
 
     uint64_t nextSequence = 0;
     uint64_t pendingSequence = 0;
@@ -109,6 +110,9 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
 
   public:
     virtual ~SyntheticRangingEndpoint();
+    bool isSequentialAcquisition() const { return sequential; }
+    const std::string& getFrameId() const { return frameId; }
+    std::vector<std::string> getAnchorIds() const;
 };
 
 } // namespace inet

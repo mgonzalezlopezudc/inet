@@ -18,7 +18,8 @@ namespace inet {
 class INET_API RuntimeRangePositionEstimator : public ApplicationBase
 {
   public:
-    enum class Status { DOWN, INSUFFICIENT, RANK_DEFICIENT, INVALID_SOLUTION, RESIDUAL_EXCEEDED, VALID, EXPIRED };
+    enum class Status { DOWN = 0, INSUFFICIENT = 1, RANK_DEFICIENT = 2, INVALID_SOLUTION = 3,
+                        RESIDUAL_EXCEEDED = 4, VALID = 5, EXPIRED = 6 };
     struct Result {
         Status status = Status::INSUFFICIENT;
         std::vector<std::string> references;

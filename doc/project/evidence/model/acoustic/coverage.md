@@ -54,3 +54,8 @@ estimates. No online channel measurement or energy accounting is implied.
 [UDP and TER selection](../../../../../tests/protocol/maritime/marine-adaptive-ter.md)
 checks utility decisions on an exact record and the unsupported SAT and
 DTN guards. A local UDP handoff cannot establish downstream delivery.
+
+The [linked fixture](../../../../../tests/module/synthetic-multi-anchor-ranging.md)
+drives the estimator from four real simulated radio exchanges. It also
+checks producer ownership, stop and crash ordering, and fresh acquisition
+after restart. Routing remains independent.

@@ -1,3 +1,3 @@
 Sequential synthetic acoustic ranging
 
-A synthetic ranging endpoint can cycle through a list of responders and report timeouts without an external trigger for each exchange. RuntimeRangePositionEstimator fits a static position to fresh range observations in one surveyed frame.
+A synthetic ranging endpoint can cycle through a list of responders and report timeouts without an external trigger for each exchange. A same-node RuntimeRangePositionEstimator can consume these observations, fit a static position and expire stale measurements.

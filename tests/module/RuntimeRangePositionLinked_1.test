@@ -1,0 +1,214 @@
+%description:
+Connect the production sequential endpoint to the production estimator and
+acquire four ranges over actual radios in one stationary laboratory frame.
+
+%file: fixture.cc
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#include <cmath>
+
+using namespace inet;
+
+class LinkedEstimatorProbe : public cSimpleModule
+{
+    cMessage *timer = nullptr;
+    int scenario = 0;
+    int step = 0;
+  protected:
+    virtual void initialize() override {
+        timer = new cMessage("inspect linked estimator");
+        scenario = getParentModule()->par("scenario");
+        const int first = scenario == 1 || scenario == 7 || scenario == 10 ? 2100 : scenario == 6 ? 1950 : 5540;
+        scheduleAt(SimTime(first, SIMTIME_MS), timer);
+    }
+    virtual void handleMessage(cMessage *) override {
+        auto module = getParentModule()->getSubmodule("requester")->getSubmodule("estimator");
+        auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(module);
+        auto result = estimator->getResult();
+        if (scenario == 6 && step == 0) {
+            if (result.status != RuntimeRangePositionEstimator::Status::INSUFFICIENT || !result.references.empty())
+                throw cRuntimeError("Producer stop must withdraw its observations");
+            ++step;
+            scheduleAt(SimTime(2100, SIMTIME_MS), timer);
+            return;
+        }
+        if (((scenario == 1 || scenario == 7 || scenario == 10) && step == 0) || (scenario == 6 && step == 1)) {
+            if (result.status != RuntimeRangePositionEstimator::Status::DOWN)
+                throw cRuntimeError("Stopped estimator must be down");
+            bool rejected = false;
+            try { estimator->withdraw(*this); }
+            catch (cRuntimeError&) { rejected = true; }
+            if (!rejected || estimator->getResult().status != RuntimeRangePositionEstimator::Status::DOWN)
+                throw cRuntimeError("Down estimator accepted an unrelated producer");
+            ++step;
+            scheduleAt(SimTime(2410, SIMTIME_MS), timer);
+            return;
+        }
+        if (((scenario == 1 || scenario == 7 || scenario == 10) && step == 1) || (scenario == 6 && step == 2)) {
+            if (result.status != RuntimeRangePositionEstimator::Status::INSUFFICIENT || !result.references.empty())
+                throw cRuntimeError("Restarted estimator retained old observations");
+            ++step;
+            scheduleAt(SimTime(scenario == 1 || scenario == 10 ? 8800 : 9000, SIMTIME_MS), timer);
+            return;
+        }
+        if ((scenario == 5 || scenario == 9) && step == 1) {
+            if (result.status != RuntimeRangePositionEstimator::Status::INSUFFICIENT || !result.references.empty())
+                throw cRuntimeError("Producer stop did not withdraw a valid fix");
+            ++step;
+            scheduleAt(SimTime(7800, SIMTIME_MS), timer);
+            return;
+        }
+        if ((scenario == 5 || scenario == 9) && step == 2) {
+            if (result.status != RuntimeRangePositionEstimator::Status::INSUFFICIENT || result.references != std::vector<std::string>{"a"})
+                throw cRuntimeError("Producer restart did not begin with the first anchor");
+            EV << "Linked runtime ranging verified" << endl;
+            return;
+        }
+        const char *expiry = scenario == 1 || scenario == 10 ? "9.086731569s" : scenario == 6 || scenario == 7 ? "9.272000001s" : "5.872000001s";
+        if (result.status != RuntimeRangePositionEstimator::Status::VALID || result.references.size() != 4 ||
+            !result.position || !result.expiry || *result.expiry != SimTime::parse(expiry))
+            throw cRuntimeError("Linked exchange did not produce the expected fix");
+        for (double coordinate : *result.position)
+            if (std::abs(coordinate - 1) > 1e-5)
+                throw cRuntimeError("Unexpected linked position");
+        bool rejectedIngress = false;
+        bool rejectedWithdrawal = false;
+        try {
+            estimator->acceptObservationGroup(*this, SyntheticRangeObservationGroup("tank", simTime(), {{"a", 1, true}}));
+        }
+        catch (cRuntimeError&) { rejectedIngress = true; }
+        try { estimator->withdraw(*this); }
+        catch (cRuntimeError&) { rejectedWithdrawal = true; }
+        const auto unchanged = estimator->getResult();
+        if (!rejectedIngress || !rejectedWithdrawal || unchanged.position != result.position || unchanged.expiry != result.expiry)
+            throw cRuntimeError("Unrelated producer altered the estimator");
+        if (scenario == 5 || scenario == 9) {
+            ++step;
+            scheduleAt(SimTime(6010, SIMTIME_MS), timer);
+            return;
+        }
+        EV << "Linked runtime ranging verified" << endl;
+    }
+  public:
+    virtual ~LinkedEstimatorProbe() { cancelAndDelete(timer); }
+};
+Define_Module(LinkedEstimatorProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
+import inet.clock.model.SettableClock;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple LinkedEstimatorProbe { @class(::LinkedEstimatorProbe); }
+module LinkedRequester
+{
+    parameters:
+        bool contender = default(false);
+        @networkNode;
+    submodules:
+        position: StationaryMobility;
+        clock: SettableClock;
+        radio: GenericRadio { antenna.mobilityModule = "^.^.position"; }
+        endpoint: SyntheticRangingEndpoint {
+            initiator = true;
+            acquisitionMode = "sequential";
+            estimatorModule = "^.estimator";
+        }
+        estimator: RuntimeRangePositionEstimator { producerModule = default("^.endpoint"); }
+        extraRadio: GenericRadio if contender { antenna.mobilityModule = "^.^.position"; }
+        extraEndpoint: SyntheticRangingEndpoint if contender {
+            initiator = true;
+            acquisitionMode = "sequential";
+            anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1";
+            estimatorModule = "^.estimator";
+        }
+    connections allowunconnected:
+        endpoint.radioOut --> radio.upperLayerIn;
+        radio.upperLayerOut --> endpoint.radioIn;
+        extraEndpoint.radioOut --> extraRadio.upperLayerIn if contender;
+        extraRadio.upperLayerOut --> extraEndpoint.radioIn if contender;
+}
+module LinkedAnchor
+{
+    parameters:
+        int anchorId;
+        @networkNode;
+    submodules:
+        position: StationaryMobility;
+        clock: SettableClock;
+        radio: GenericRadio { antenna.mobilityModule = "^.^.position"; }
+        endpoint: SyntheticRangingEndpoint { responderId = parent.anchorId; }
+    connections allowunconnected:
+        endpoint.radioOut --> radio.upperLayerIn;
+        radio.upperLayerOut --> endpoint.radioIn;
+}
+network LinkedRangePositionFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        scenarioManager: ScenarioManager;
+        requester: LinkedRequester;
+        anchor[4]: LinkedAnchor;
+        probe: LinkedEstimatorProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = LinkedRangePositionFixture
+simtime-resolution = ns
+sim-time-limit = 9.1s
+cmdenv-stop-batch-on-error = false
+*.scenario = ${case=0..10}
+*.scenarioManager.script = ${case} == 1 ? xml("<scenario><shutdown t='2s' module='requester.estimator'/><startup t='2.4s' module='requester.estimator'/></scenario>") : ${case} == 5 ? xml("<scenario><shutdown t='5.6s' module='requester.endpoint'/><startup t='6.1s' module='requester.endpoint'/></scenario>") : ${case} == 6 ? xml("<scenario><shutdown t='1.9s' module='requester.endpoint'/><shutdown t='2s' module='requester.estimator'/><startup t='2.4s' module='requester.estimator'/><startup t='2.5s' module='requester.endpoint'/></scenario>") : ${case} == 7 ? xml("<scenario><shutdown t='1.9s' module='requester.estimator'/><shutdown t='2s' module='requester.endpoint'/><startup t='2.4s' module='requester.estimator'/><startup t='2.5s' module='requester.endpoint'/></scenario>") : ${case} == 9 ? xml("<scenario><crash t='5.6s' module='requester.endpoint'/><startup t='6.1s' module='requester.endpoint'/></scenario>") : ${case} == 10 ? xml("<scenario><crash t='2s' module='requester.estimator'/><startup t='2.4s' module='requester.estimator'/></scenario>") : xml("<scenario/>")
+*.requester.contender = ${case} == 8
+*.requester.endpoint.anchorList = ${case} == 4 ? "2,a,1\n3,b,1\n4,c,1\n5,x,1" : "2,a,1\n3,b,1\n4,c,1\n5,d,1"
+*.requester.estimator.producerModule = ${case} == 2 ? "" : "^.endpoint"
+*.requester.estimator.frameId = ${case} == 3 ? "other" : "tank"
+*.requester.endpoint.acquisitionStartTime = 100ms
+*.requester.endpoint.interAnchorInterval = 1s
+*.requester.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
+*.requester.position.initialX = 1m
+*.requester.position.initialY = 1m
+*.requester.position.initialZ = 1m
+*.anchor[0].anchorId = 2
+*.anchor[1].anchorId = 3
+*.anchor[2].anchorId = 4
+*.anchor[3].anchorId = 5
+*.anchor[1].position.initialX = 4m
+*.anchor[2].position.initialY = 4m
+*.anchor[3].position.initialZ = 4m
+**.oscillator.nominalTickLength = 1ns
+**.initFromDisplayString = false
+**.subjectModule = ""
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initialRadioMode = "transceiver"
+**.radioMediumModule = "^.^.radioMedium"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%extraargs: -r 0..10
+%exitcode: 1
+%contains: stdout
+Linked runtime ranging verified
+%contains: stdout
+Run statistics: total 11, successful 7, errors 4
+%contains: stderr
+association

@@ -595,3 +595,13 @@ and ``bearerSelectionMode = "adaptive"``. Configure the same three
 estimates for each of the ``udp`` and ``ter`` prefixes. The gateway
 uses the queued record's absolute deadline and local service windows.
 A successful service submission does not guarantee shore reception.
+
+Bind the two modules reciprocally within a node to feed the estimator
+from committed exchanges::
+
+    *.requester.endpoint.estimatorModule = "^.estimator"
+    *.requester.estimator.producerModule = "^.endpoint"
+
+The frame identifier and reference sets must agree. Stopping the requester
+withdraws its observations. Restart requires fresh exchanges. The estimator
+does not change node mobility or forwarding decisions.
