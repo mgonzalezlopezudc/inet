@@ -725,6 +725,19 @@ For ordinary offers use both interfaces up, MTUs 256 B, 10 B payload, optical wi
 
 **H3q — `plan: comment: qualify SAT selector composition and lifecycle controls`** (H1). Source class and callback path are now identified in H.1. Verify actual NED, effective callback paths and existing SAT fixture, and record exact service/history state ownership and which stop/crash cases are supported. Record the complete case table including allocation, bind, submission, callback, expiry, shutdown and restart ticks. No production changes. If the identified path contradicts H.1, block H3 and revise. Obtain approval for the concrete composition before H3.
 
+**H3q execution and proposed change.** The seed-0 SatBoundaryTest control uses ps ticks and an allocated VDES uplink with a control due at 62 s. The base owns pacing, queue and UDP. MarineMultiBearerGateway owns TER binding and request state. MarineSatMultiBearerGateway owns the SAT binding, socket callback, one outstanding request and history. Only the matching request completes it. A graceful stop waits for closure, and crash with a live binding prevents restart. The existing restart stimulus is shutdown at 70 s and startup at 72 s. No adaptive stop ordering is qualified.
+
+The following measurements used the existing debug fixture and configuration overrides, with no production changes. Both binds arrived at time zero. Source 42 generated a 34 B observation at 63 s. The first handoff was at 64 s.
+
+| Existing path | Terminal or receiver observation in seconds |
+|---|---|
+| UDP preference | Shore 64.00000709 |
+| TER preference | Shore 64.052507757128, success 64.185834000461 |
+| SAT only, age 30 s | Outstanding at 85, VDE_EXPIRED at 93 |
+| SAT only, age 50 s | Success 101.191668051237, history expiry 113 |
+
+The original 85 s test cannot isolate history. For a replacement, set age 50 s, SAT window [64,115), TER closed until 119 s, source 43 at 105 s, arriving at 105.00000709 s. With UDP closed until 119 s the second SAT handoff was at 113 s for capacity one and at 105.00000709 s for capacity two. Opening UDP at [105,115) with capacity one produced a UDP handoff at 105.00000709 s. The second SAT requests remained outstanding at the 120 s horizon. This measures local service only. The adaptive SAT guard stays in place pending approval of the replacement workload, allocation and shutdown evidence and H3 composition.
+
 **H3t — `src: add: select adaptive UDP or TER for the chosen record`** (H1). Extend `src/inet/applications/maritimevde/MarineMultiBearerGateway.{h,cc,ned}`. Add inherited adaptive-mode rejection to the SAT and DTN classes guarded in H0. Keep SAT exact selection disabled. Write `tests/protocol/maritime/MarineAdaptiveTer.test` and `marine-adaptive-ter.md`. Reuse MarineSelectedRecord with one 34 B record created at 10 s, arriving at 11 s, both windows opening at 13 s, K=2, deadline 20 s, preferVde=false and both services ready. On the H0 path the preference chooses UDP. With delay metric, h=0, delays (1,5) s, energies (1,3) J and probabilities (0.10,0.95), require TER at 13 s. Repeat with probabilities (1,1) for UDP and with delays (7,7) for no submission and expiry at 20 s (both predictions equal the deadline at first opportunity). Verify identity, actual service request, counter, completion and receipt separately. Neither a preview nor waiting consumes an opportunity. Require both inherited guards to reject adaptive mode.
 
 **H3 — `src: add: enable adaptive allocated SAT backhaul`** (H3t and H3q approval). Extend `src/inet/applications/maritimevde/MarineSatMultiBearerGateway.{cc,ned}` and the selected-record implementation in `MarineMultiBearerGateway.{h,cc}` there. Remove only the SAT guards. Preserve the DTN guard, single queue, timer, service accounting and outstanding request guards.
