@@ -544,3 +544,15 @@ responder ID, a unique survey reference and its clock rate. For example::
 
 A response or timeout advances acquisition. Leave the default external
 mode in place when another module triggers exchanges.
+
+The :ned:`RuntimeRangePositionEstimator` needs at least four
+noncoplanar survey references in the same frame. Give each reference its
+Cartesian coordinates in metres, for example::
+
+    *.requester.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
+    *.requester.estimator.maxObservationAge = 5.5s
+    *.requester.estimator.maxRangeResidual = 0.1m
+
+The estimator discards stale samples and rejects ill-conditioned geometry
+and excessive residuals. A common error in surveyed positions can bias
+a fit even when its residual is small.

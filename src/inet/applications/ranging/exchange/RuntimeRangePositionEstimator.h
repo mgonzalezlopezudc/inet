@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#ifndef __INET_RUNTIMERANGEPOSITIONESTIMATOR_H
+#define __INET_RUNTIMERANGEPOSITIONESTIMATOR_H
+
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+
+namespace inet {
+
+class INET_API RuntimeRangePositionEstimator : public ApplicationBase
+{
+  public:
+    enum class Status { DOWN, INSUFFICIENT, RANK_DEFICIENT, INVALID_SOLUTION, RESIDUAL_EXCEEDED, VALID, EXPIRED };
+    struct Result {
+        Status status = Status::INSUFFICIENT;
+        std::vector<std::string> references;
+        std::optional<simtime_t> oldest;
+        std::optional<simtime_t> newest;
+        std::optional<double> residual;
+        std::optional<std::array<double, 3>> position;
+        std::optional<simtime_t> expiry;
+    };
+
+  private:
+    struct Sample {
+        simtime_t timestamp;
+        simtime_t expiry;
+        double range;
+        bool valid;
+        bool conflict;
+    };
+    std::string frameId;
+    std::map<std::string, std::array<double, 3>> anchors;
+    std::map<std::string, Sample> samples;
+    simtime_t maxAge;
+    double maxResidual = 0;
+    cMessage *expiryTimer = nullptr;
+    int producerId = -1;
+    Result result;
+
+    void reevaluate();
+    void scheduleExpiry();
+    void validateCaller(const cModule *caller, const cModule& producer) const;
+
+  protected:
+    void bindProducer(const cModule& producer);
+    virtual void initialize(int stage) override;
+    virtual void handleMessageWhenUp(cMessage *message) override;
+    virtual void handleMessageWhenDown(cMessage *message) override;
+    virtual void handleStartOperation(LifecycleOperation *operation) override;
+    virtual void handleStopOperation(LifecycleOperation *operation) override;
+    virtual void handleCrashOperation(LifecycleOperation *operation) override;
+
+  public:
+    virtual ~RuntimeRangePositionEstimator();
+    static Result solveRanges(const std::vector<std::pair<std::array<double, 3>, double>>& observations, double maxResidual);
+    const std::string& getFrameId() const { return frameId; }
+    std::vector<std::string> getAnchorIds() const;
+    void acceptObservationGroup(const cModule& producer, const SyntheticRangeObservationGroup& group);
+    void withdraw(const cModule& producer);
+    Result getResult() const;
+};
+
+} // namespace inet
+#endif

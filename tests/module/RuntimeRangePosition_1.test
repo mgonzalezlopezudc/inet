@@ -1,0 +1,138 @@
+%description:
+Exercise production estimator ingress, geometry, sample expiry, and atomic
+rejection through a bound module in the same event context.
+
+%file: fixture.cc
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#include <cmath>
+
+using namespace inet;
+
+class TestEstimator : public RuntimeRangePositionEstimator
+{
+  public:
+    void bind(const cModule& producer) { bindProducer(producer); }
+};
+Define_Module(TestEstimator);
+
+class EstimatorProbe : public cSimpleModule
+{
+    TestEstimator *estimator = nullptr;
+    cMessage *timer = nullptr;
+    int step = 0;
+    int scenario = 0;
+    using Group = SyntheticRangeObservationGroup;
+    void add(int tick, std::vector<Group::Observation> values) {
+        estimator->acceptObservationGroup(*this, Group("tank", SimTime(tick, SIMTIME_NS), std::move(values)));
+    }
+  protected:
+    virtual void initialize() override {
+        estimator = check_and_cast<TestEstimator *>(getParentModule()->getSubmodule("estimator"));
+        scenario = getParentModule()->par("scenario");
+        estimator->bind(*this);
+        timer = new cMessage("estimator check");
+        timer->setSchedulingPriority(-1);
+        scheduleAt(SimTime(2, SIMTIME_NS), timer);
+    }
+    virtual void handleMessage(cMessage *) override {
+        using Status = RuntimeRangePositionEstimator::Status;
+        if (step == 0) {
+            if (scenario != 0) {
+                add(2, {{"a", std::sqrt(3.0), true}, {"b", std::sqrt(11.0), true},
+                        {"c", std::sqrt(11.0), true}, {"d", std::sqrt(11.0), true},
+                        {"e", std::sqrt(27.0) + (scenario == 2 ? 2 : 0), true}});
+                auto result = estimator->getResult();
+                if (scenario == 1 && result.status != Status::RANK_DEFICIENT)
+                    throw cRuntimeError("Coplanar anchors must be rank deficient");
+                if (scenario == 2 && result.status != Status::RESIDUAL_EXCEEDED)
+                    throw cRuntimeError("Biased range must exceed the residual limit");
+                if (scenario == 3 && (result.status != Status::VALID || !result.position ||
+                    std::abs((*result.position)[0] - 100001) > 1e-8 ||
+                    std::abs((*result.position)[1] + 99999) > 1e-8 ||
+                    std::abs((*result.position)[2] - 100001) > 1e-8))
+                    throw cRuntimeError("Translated geometry produced an incorrect fix");
+                EV << "Runtime range estimator verified" << endl;
+                return;
+            }
+            add(0, {{"e", std::sqrt(27.0), true}});
+            add(1, {{"a", std::sqrt(3.0), true}});
+            add(2, {{"b", std::sqrt(11.0), true}, {"c", std::sqrt(11.0), true}, {"d", std::sqrt(11.0), true}});
+            auto result = estimator->getResult();
+            if (result.status != Status::VALID || result.references.size() != 5 || !result.position || !result.expiry ||
+                *result.expiry != SimTime(11, SIMTIME_NS))
+                throw cRuntimeError("Expected five-anchor fix");
+            for (double value : *result.position)
+                if (std::abs(value - 1) > 1e-8) throw cRuntimeError("Incorrect tetrahedron solution");
+            bool rejected = false;
+            try { add(2, {{"b", 10, true}, {"unknown", 1, true}}); }
+            catch (cRuntimeError&) { rejected = true; }
+            if (!rejected || estimator->getResult().position != result.position)
+                throw cRuntimeError("Invalid group changed estimator state");
+            scheduleAt(SimTime(11, SIMTIME_NS), timer);
+        }
+        else if (step == 1) {
+            if (estimator->getResult().status != Status::EXPIRED)
+                throw cRuntimeError("Stale query did not reject expired fix");
+            timer->setSchedulingPriority(1);
+            scheduleAt(simTime(), timer);
+        }
+        else if (step == 2) {
+            auto result = estimator->getResult();
+            if (result.status != Status::VALID || result.references.size() != 4 || *result.expiry != SimTime(12, SIMTIME_NS))
+                throw cRuntimeError("Expected replacement four-anchor fix");
+            scheduleAt(SimTime(12, SIMTIME_NS), timer);
+        }
+        else if (step == 3) {
+            if (estimator->getResult().status != Status::INSUFFICIENT)
+                throw cRuntimeError("Expected insufficient anchors");
+            add(12, {{"a", std::sqrt(3.0), true}, {"b", std::sqrt(11.0), true},
+                     {"c", std::sqrt(11.0), true}, {"d", std::sqrt(11.0), true}});
+            if (estimator->getResult().status != Status::VALID)
+                throw cRuntimeError("Expected refreshed fix");
+            add(12, {{"b", 4, true}});
+            add(12, {{"b", std::sqrt(11.0), true}});
+            if (estimator->getResult().status != Status::INSUFFICIENT)
+                throw cRuntimeError("Equal-time conflict must remain invalid");
+            scheduleAt(SimTime(13, SIMTIME_NS), timer);
+        }
+        else if (step == 4) {
+            add(13, {{"b", std::sqrt(11.0), true}});
+            if (estimator->getResult().status != Status::VALID)
+                throw cRuntimeError("Newer observation did not resolve conflict");
+            EV << "Runtime range estimator verified" << endl;
+        }
+        ++step;
+    }
+  public:
+    virtual ~EstimatorProbe() { cancelAndDelete(timer); }
+};
+Define_Module(EstimatorProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
+simple TestEstimator extends RuntimeRangePositionEstimator { @class(::TestEstimator); }
+simple EstimatorProbe { @class(::EstimatorProbe); }
+network RuntimeRangePositionFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        estimator: TestEstimator;
+        probe: EstimatorProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RuntimeRangePositionFixture
+simtime-resolution = ns
+sim-time-limit = 15ns
+*.scenario = ${case=0..3}
+*.estimator.anchorPositions = ${case} == 1 ? "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,4,4,0\ne,8,8,0" : ${case} == 3 ? "a,100000,-100000,100000\nb,100004,-100000,100000\nc,100000,-99996,100000\nd,100000,-100000,100004\ne,100004,-99996,100004" : "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4\ne,4,4,4"
+*.estimator.maxObservationAge = 10ns
+*.estimator.maxRangeResidual = 0.1m
+
+%extraargs: -r 0..3
+%contains: stdout
+Runtime range estimator verified
+%contains: stdout
+Run statistics: total 4, successful 4

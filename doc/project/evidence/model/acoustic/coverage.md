@@ -36,3 +36,7 @@ uses private request and reply frames. The requester restarts at the first
 anchor with a new sequence number. The
 [module fixture](../../../../../tests/module/SyntheticMultiAnchorRanging_1.test)
 checks missing responders and a stale reply.
+
+The solver and module fixtures named RuntimeRangePosition_1 check
+rank, translation, residuals, replacement and expiration. These static
+geometry checks do not establish accuracy on moving platforms.
