@@ -73,8 +73,8 @@ observability, the mapping between endpoint clocks, and a way to
 distinguish reply turnaround from transit time. The fixture establishes
 none of those contracts.
 
-The U14-C3 timestamp investigation is closed. The optional exchange is
-deferred. The laboratory estimator uses the pre-generated range trace.
+The U14-C3 timestamp investigation established the receive boundary.
+The laboratory estimator uses the pre-generated range trace.
 
 ### Endpoint clock qualification
 
@@ -89,8 +89,8 @@ intervals read 40 and 40 ms. Their uncorrected difference is zero.
 The preconfigured rate ratio recovers the 20 ms reference.
 Both clock cases passed in debug and release.
 
-A future packet fixture needs to capture local clock readings at its
-actual transmit and receive boundaries. The existing clock conversion
+An exchange needs local clock readings at its actual transmit and
+receive boundaries. The existing clock conversion
 API accepts current or future simulation times. Mapping a recorded
 arrival tag after the fact therefore needs a defined historical mapping
 or a reading captured during the modeled event. A real exchange also
@@ -98,6 +98,69 @@ needs a qualified way to associate a response with its request and
 account for reply timing. The clock fixture is an isolated arithmetic
 control, with no wire format or operational ranging result.
 [Clock contract](../../../../../src/inet/clock/contract/IClock.h).
+
+### Synthetic packet timing qualification
+
+The [native packet fixture](../../../../../tests/module/SyntheticPacketTiming_1.test)
+exchanges two packets between fixed test endpoints in the synthetic
+tank. Two GenericRadio modules use the direct-path acoustic medium.
+The fixture uses 30 m separation and 1,500 m/s propagation speed,
+giving an independent one-way delay of 20 ms. Each test packet has
+4 bytes of fixture data and a 96-bit generic PHY header, so the
+1,000 bit/s configuration occupies 128 ms.
+
+The initiator captures its local clock at the request's actual
+transmission end and at the reply's actual reception start. It uses
+the second reading only after the same packet completes and reaches
+the upper gate without a bit error. The responder captures its clock
+at request reception end, schedules a local-clock wait, and measures
+that elapsed time for the reply. Its actual transmission-start
+callback checks that the encoded interval reaches the radio unchanged.
+The four test bytes carry a direction field, a request identity, and
+the responder's elapsed whole milliseconds in two bytes. These fields
+belong to the fixture. The wire format of a reusable exchange remains
+outside this qualification.
+
+```mermaid
+sequenceDiagram
+    participant A as Initiator
+    participant B as Responder
+    A->>B: Request TX from 100 to 228 ms
+    Note over A: Capture local clock at 228 ms
+    Note over B: Request RX ends at 248 ms
+    Note over B: Wait 60 ms on the responder clock
+    B->>A: Reply TX from 308 to 436 ms
+    Note over A: Capture local clock at 328 ms arrival start
+    Note over A: Validate completed reply at 456 ms
+```
+
+In the equal-rate control the initiator's two clock readings are
+100 ms apart. The encoded wait is 60 ms and the difference is
+40 ms, consistent with the two 20 ms path intervals. Distinct
+endpoint offsets cancel in each local elapsed interval. With the
+responder clock at twice the rate for a clear numerical control, the
+same 60 ms local wait occupies 30 ms of simulation time. The raw
+difference becomes 10 ms. Applying the configured rate ratio in the
+test oracle recovers 40 ms. The rate ratio is a configured control input.
+
+| Case | Expected disposition |
+|---|---|
+| Equal rates, distinct clock offsets | One matching reply before the deadline and a 40 ms interval difference |
+| Different rates | One matching reply and the expected 10 ms uncorrected interval |
+| Missing reply | One expiry and zero reply arrivals |
+| Wrong identity | One ignored reply and one expiry |
+| Late completion | One expiry and one ignored reply whose arrival began before the deadline |
+| Completion at the deadline, timer first | One expiry and one ignored reply |
+| Completion at the deadline, packet first | One expiry and one ignored reply |
+
+All seven cases passed in debug and release with Clock, GenericRadio,
+Mobility and AcousticThreshold enabled. The existing clock-only and
+FAMA framing fixtures passed in both modes alongside them.
+
+These controls use an exclusive deadline in simulation time and one
+outstanding request. A future module needs its own clock and lifecycle
+contract, request state ownership, and an independently reviewed
+observation interface before exposing a range measurement.
 
 ## Seeded tank comparison
 
