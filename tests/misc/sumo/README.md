@@ -56,6 +56,10 @@ python3 tests/misc/sumo/check-followup-showcases.py "$(mktemp -d)" --with-osg
 The road test also runs with live SUMO features disabled. Use
 `-f 'SumoRoadOsgVisualization\.test'` on an OSG-enabled build.
 
+With `ItsG5SumoOsgShowcases` enabled, run the same test command with
+`-f 'SumoPhysicalEnvironment\.test'` to check antenna placement, vehicle
+removal and attenuation through each volume in both ITS-G5 scenes.
+
 ## Recording the basic showcase
 
 The network for the live showcase comes from the two authored node and edge

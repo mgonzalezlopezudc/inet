@@ -1,0 +1,133 @@
+%description:
+Trace a 5.9 GHz path through each fixed and moving volume in both SUMO scenes.
+Check antenna positions, vehicle motion and removal independently of rendering.
+
+%extraargs: -c Verify -r 0..1
+
+%file: Probe.cc
+#include "inet/environment/sumo/SumoPhysicalEnvironment.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IAntenna.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITracingObstacleLoss.h"
+
+namespace SumoPhysicalEnvironment {
+
+using namespace inet;
+using namespace inet::physicalenvironment;
+using namespace inet::physicallayer;
+
+class VolumeProbe : public cSimpleModule, public cListener
+{
+    const IPhysicalObject *target = nullptr;
+    bool attenuated = false;
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
+        auto event = check_and_cast<ITracingObstacleLoss::ObstaclePenetratedEvent *>(value);
+        if (event->object == target)
+            attenuated = event->loss >= 0 && event->loss < 1;
+    }
+
+    void checkAntenna(cModule *station, const Coord& offset) {
+        auto mobility = check_and_cast<IMobility *>(station->getSubmodule("mobility"));
+        auto antenna = check_and_cast<IAntenna *>(station->getModuleByPath(".wlan.radio.antenna"));
+        auto expected = mobility->getCurrentPosition() + mobility->getCurrentAngularPosition().rotate(offset);
+        if (antenna->getMobility()->getCurrentPosition().distance(expected) > 1e-6)
+            throw cRuntimeError("Antenna misplaced on %s", station->getFullName());
+    }
+
+    void initialize() override {
+        scheduleAt(SimTime(0.55), new cMessage("probe"));
+    }
+
+    void handleMessage(cMessage *msg) override {
+        auto network = getParentModule();
+        auto environment = check_and_cast<physicalenvironment::SumoPhysicalEnvironment *>(network->getSubmodule("physicalEnvironment"));
+        auto manager = check_and_cast<SumoScenarioManager *>(network->getSubmodule("sumoManager"));
+        auto module = network->getModuleByPath(".radioMedium.obstacleLoss");
+        auto loss = check_and_cast<ITracingObstacleLoss *>(module);
+        const auto& vehicles = manager->getSnapshot().vehicles;
+        bool junction = network->getSubmodule("lightOsgVisualizer") != nullptr;
+        int fixed = junction ? 33 : 19;
+        int count = environment->getNumObjects();
+        if (vehicles.size() != (junction || simTime() > 1 ? 2 : 3) || count != fixed + 2 * (int)vehicles.size())
+            throw cRuntimeError("Unexpected vehicle or obstacle count: %zu cars, %d objects", vehicles.size(), count);
+
+        checkAntenna(network->getSubmodule("roadside"), Coord(0, 0, 5.08));
+        std::map<std::string, Coord> parts;
+        for (cModule::SubmoduleIterator it(network); !it.end(); ++it) {
+            auto station = *it;
+            if (!station->hasPar("vehicleId"))
+                continue;
+            checkAntenna(station, Coord(-2.65, 0, 1.57));
+            std::string id = station->par("vehicleId").stdstringValue();
+            auto mobility = check_and_cast<IMobility *>(station->getSubmodule("mobility"));
+            auto orientation = mobility->getCurrentAngularPosition();
+            auto front = vehicles.at(id).position;
+            parts[id + "-body"] = front + orientation.rotate(Coord(-2.25, 0, 0.45));
+            parts[id + "-cabin"] = front + orientation.rotate(Coord(-2.65, 0, 1.21));
+        }
+        module->subscribe(ITracingObstacleLoss::obstaclePenetratedSignal, this);
+        for (int i = 0; i < count; ++i) {
+            auto object = environment->getObject(i);
+            auto center = object->getPosition();
+            if (i >= fixed && parts.at(object->getName()).distance(center) > 1e-6)
+                throw cRuntimeError("Stale vehicle geometry for %s", object->getName());
+            target = object;
+            attenuated = false;
+            Coord delta(object->getShape()->computeBoundingBoxSize().length() + 1, 0, 0);
+            auto factor = loss->computeObstacleLoss(Hz(5.9e9), center - delta, center + delta);
+            if (!attenuated || !(factor >= 0 && factor < 1))
+                throw cRuntimeError("No attenuation through %s", object->getName());
+        }
+        target = nullptr;
+        module->unsubscribe(ITracingObstacleLoss::obstaclePenetratedSignal, this);
+        if (loss->computeObstacleLoss(Hz(5.9e9), Coord(-100, 0, 30), Coord(300, 100, 30)) != 1)
+            throw cRuntimeError("Unexpected loss on clear path");
+        if (simTime() < 1)
+            scheduleAt(SimTime(1.25), msg);
+        else {
+            delete msg;
+            EV_INFO << "All physical volumes checked" << endl;
+        }
+    }
+};
+
+Define_Module(VolumeProbe);
+
+} // namespace SumoPhysicalEnvironment
+
+%file: Probe.ned
+import inet.showcases.wireless.itsg5.sumo.osg.ItsG5SumoOsg;
+import inet.showcases.wireless.itsg5.sumo.osg.ItsG5IntersectionOsg;
+
+simple VolumeProbe {}
+
+network AvenueProbe extends ItsG5SumoOsg
+{
+    submodules:
+        probe: VolumeProbe;
+}
+
+network JunctionProbe extends ItsG5IntersectionOsg
+{
+    submodules:
+        probe: VolumeProbe;
+}
+
+%inifile: omnetpp.ini
+include ../../../../../showcases/wireless/itsg5/sumo/osg/intersection.ini
+
+[Config Verify]
+network = ${scene=AvenueProbe,JunctionProbe}
+sim-time-limit = 1.5s
+**.wlan.profile = 1
+*.physicalEnvironment.config = xmldoc("../../../../../showcases/wireless/itsg5/sumo/osg/${avenue,junction ! scene}.xml")
+*.sumoManager.sumoConfiguration = absFilePath("../../../../../showcases/wireless/itsg5/sumo/${road,intersection ! scene}.sumocfg")
+*.roadOsgVisualizer.roadNetwork = xmldoc("../../../../../showcases/wireless/itsg5/sumo/${road,intersection ! scene}.net.xml")
+*.sumoManager.trafficLightIds = "${none,crossing ! scene}" == "none" ? "" : "crossing"
+*.provider.intersection = xmldoc("../../../../../showcases/wireless/itsg5/sumo/intersection.xml")
+*.lightVisualizer.roadNetwork = xmldoc("../../../../../showcases/wireless/itsg5/sumo/intersection.net.xml")
+*.roadside.mobility.initialX = ${0,150 ! scene}m
+*.roadside.mobility.initialY = ${0,100 ! scene}m
+
+%contains: stdout
+All physical volumes checked

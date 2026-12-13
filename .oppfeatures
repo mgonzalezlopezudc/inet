@@ -1808,6 +1808,7 @@
         labels = "mobility wireless"
         nedPackages = "
                        inet.applications.sumo
+                       inet.environment.sumo
                        inet.showcases.mobility.sumo.basic
                        inet.showcases.mobility.sumo.crossing
                        inet.showcases.mobility.sumo.dynamic

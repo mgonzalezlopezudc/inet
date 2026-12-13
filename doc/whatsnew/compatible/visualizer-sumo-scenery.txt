@@ -1,0 +1,5 @@
+SUMO road scenes gain material-based obstacles and a configurable camera
+
+The ITS-G5 SUMO 3D showcases use SumoPhysicalEnvironment to combine fixed scenery with moving vehicle bodies and cabins. DielectricObstacleLoss accounts for intervening material on each radio path. The antennas follow the car roofs and roadside gantry. These changes can affect reception in both Qtenv and Cmdenv.
+
+Run CivicSquare or StreetLevel in osg/intersection.ini for two views of the same approach. SumoRoadNetworkOsgVisualizer accepts a static sceneryModel, roadColor and homeView.

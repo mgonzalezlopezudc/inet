@@ -1,0 +1,7 @@
+<routes>
+    <vType id="car" length="4.5" maxSpeed="6" speedFactor="1" sigma="0"/>
+    <route id="westApproach" edges="westIn eastOut"/>
+    <route id="southApproach" edges="southIn eastOut"/>
+    <vehicle id="west" type="car" route="westApproach" depart="0" departPos="109" departSpeed="3"/>
+    <vehicle id="south" type="car" route="southApproach" depart="0" departPos="73" departSpeed="3"/>
+</routes>
