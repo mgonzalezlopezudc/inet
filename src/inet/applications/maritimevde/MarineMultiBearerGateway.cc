@@ -27,6 +27,9 @@ void MarineMultiBearerGateway::initialize(int stage)
         shoreStationId = maritimevde::readStationId(par("shoreStationId"));
         preferVde = par("preferVde");
         vdeAvailability = marineobservation::readAvailability(par("vdeAvailability"));
+        exactRecordSelection = par("exactRecordSelection");
+        if (udpOldestFirstInterval && !exactRecordSelection)
+            throw cRuntimeError("Multi-bearer deadline ordering requires exactRecordSelection");
     }
 }
 
@@ -52,6 +55,8 @@ std::optional<simtime_t> MarineMultiBearerGateway::getNextTerTime(int bytes) con
 
 std::optional<simtime_t> MarineMultiBearerGateway::getNextServiceTime() const
 {
+    if (exactRecordSelection)
+        return previewExactService().next;
     auto bytes = queue.front().data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
@@ -60,6 +65,12 @@ std::optional<simtime_t> MarineMultiBearerGateway::getNextServiceTime() const
 
 void MarineMultiBearerGateway::submitHead()
 {
+    if (exactRecordSelection) {
+        auto decision = previewExactService();
+        ASSERT(decision.disposition == ServiceDisposition::SUBMIT);
+        submitExactRecord(decision);
+        return;
+    }
     auto bytes = queue.front().data->getChunkLength().get<B>();
     bool udpReady = getNextUdpTime(bytes) == simTime();
     bool vdeReady = getNextTerTime(bytes) == simTime();
@@ -80,6 +91,54 @@ void MarineMultiBearerGateway::submitHead()
     }
     emitQueueWait(record);
     emitQueueLength();
+}
+
+MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService() const
+{
+    if (queue.empty())
+        return {};
+    const auto index = selectQueuedRecord();
+    const auto& record = queue[index];
+    auto bytes = record.data->getChunkLength().get<B>();
+    auto udp = getNextUdpTime(bytes);
+    auto ter = getNextTerTime(bytes);
+    bool udpReady = udp == simTime();
+    bool terReady = ter == simTime();
+    std::optional<ServiceBearer> selected;
+    if (udpReady || terReady)
+        selected = udpReady && (!terReady || !preferVde) ? ServiceBearer::UDP : ServiceBearer::TER;
+    if (selected)
+        return {index, ServiceDisposition::SUBMIT, selected, simTime()};
+    std::optional<simtime_t> next;
+    for (auto candidate : {udp, ter})
+        if (candidate && *candidate > simTime() && (!next || *candidate < *next))
+            next = candidate;
+    return {index, ServiceDisposition::WAIT, std::nullopt, next};
+}
+
+void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision)
+{
+    ASSERT(decision.index && decision.bearer && decision.disposition == ServiceDisposition::SUBMIT);
+    auto record = takeQueuedRecord(*decision.index);
+    chargeSubmission();
+    if (*decision.bearer == ServiceBearer::UDP) {
+        submitUdpRecord(std::move(record));
+    }
+    else {
+        auto data = staticPtrCast<const BytesChunk>(record.data);
+        outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
+                record.deadline.value_or(SIMTIME_ZERO));
+        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        vdeSubmitted++;
+        emit(vdeSubmittedSignal, 1L);
+        if (hasListeners(packetSentSignal)) {
+            Packet observation("observation", record.data);
+            emit(packetSentSignal, &observation);
+        }
+        emitQueueWait(record);
+        emitQueueLength();
+    }
 }
 
 bool MarineMultiBearerGateway::canFinishStop() const

@@ -8,7 +8,8 @@ import inet.applications.maritime.MarineObservationGateway;
 simple MarineMultiBearerGateway extends MarineObservationGateway
 {
     parameters:
-        udpOldestFirstInterval = 0;
+        udpOldestFirstInterval = default(0);
+        bool exactRecordSelection = default(false); // Select one queue record before scoring its bearers.
         int shoreStationId;
         string vdeAvailability = default("");
         bool preferVde = default(true);

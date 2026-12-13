@@ -40,3 +40,9 @@ checks missing responders and a stale reply.
 The solver and module fixtures named RuntimeRangePosition_1 check
 rank, translation, residuals, replacement and expiration. These static
 geometry checks do not establish accuracy on moving platforms.
+
+## Observation gateway service
+
+[Exact record selection](../../../../../tests/protocol/maritime/marine-selected-record.md)
+tests the selected bytes, deadline and bearer across two different size
+limits. It distinguishes shore receipt from terminal TER acknowledgment.

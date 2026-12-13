@@ -30,6 +30,17 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     void closeTerWhenBound();
 
   protected:
+    enum class ServiceDisposition { SUBMIT, DROP_DUPLICATE, WAIT, NO_WORK };
+    enum class ServiceBearer { UDP, TER };
+    struct ServiceDecision {
+        std::optional<size_t> index;
+        ServiceDisposition disposition = ServiceDisposition::NO_WORK;
+        std::optional<ServiceBearer> bearer;
+        std::optional<simtime_t> next;
+    };
+    bool exactRecordSelection = false;
+    ServiceDecision previewExactService() const;
+    void submitExactRecord(const ServiceDecision& decision);
     std::optional<simtime_t> getNextUdpTime(int bytes) const;
     std::optional<simtime_t> getNextTerTime(int bytes) const;
     virtual void initialize(int stage) override;

@@ -79,6 +79,8 @@ void MarineSatMultiBearerGateway::initialize(int stage)
 {
     MarineMultiBearerGateway::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
+        if (exactRecordSelection)
+            throw cRuntimeError("Exact record selection is not supported by the SAT gateway");
         auto configuredDestination = par("satDestinationId").intValue();
         auto configuredLimit = par("maxSatRecordBytes").intValue();
         auto configuredHistory = par("satHistoryCapacity").intValue();

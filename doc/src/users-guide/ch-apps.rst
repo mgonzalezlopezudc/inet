@@ -556,3 +556,14 @@ Cartesian coordinates in metres, for example::
 The estimator discards stale samples and rejects ill-conditioned geometry
 and excessive residuals. A common error in surveyed positions can bias
 a fit even when its residual is small.
+
+Maritime observation service
+----------------------------
+
+On :ned:`MarineMultiBearerGateway`, set ``exactRecordSelection = true``
+to evaluate both UDP and terrestrial VDE against the same queued record.
+With ``udpOldestFirstInterval = 3``, two earliest-deadline submissions
+are followed by one oldest-first submission. Ties follow arrival order.
+Zero keeps FIFO. A record waiting for service keeps its place in the
+queue until submission or expiry. The SAT and DTN variants require the
+legacy policy.
