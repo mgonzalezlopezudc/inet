@@ -147,6 +147,13 @@ wire bytes independently of the endpoint encoder.
 [Native acceptance cases](../../tests/module/synthetic-ranging-endpoint.md) ·
 [Model and observation contract](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#synthetic-endpoint-contract).
 
+The offline DBR handoff captures four reference observations from
+independent native exchanges. The solver activates each observation
+at delivery and computes freshness from request transmit end. An
+unavailable observation from a failed exchange withdraws the estimate
+at delivery. Native DBR checks expiry and withdrawal from the generated
+depth traces. [Native ranging solver handoff](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-ranging-solver-handoff).
+
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 
 **Depends on:** C2. **Change / ownership:** Add synthetic tank or environmental sensor showcase comparing perfect and noisy estimate inputs, without operational routing integration.
@@ -165,7 +172,7 @@ Local synthetic measurements produce a valid estimate only in supported geometry
 
 **Coverage limits / blockers:** Static synthetic civilian sensor research.
   The optional cooperative exchange uses fixed known clock rates and
-  stationary reciprocal propagation. A composed estimator-to-DBR
-  handoff needs explicit validity metadata and its own native acceptance.
+  stationary reciprocal propagation. The native estimator-to-DBR
+  handoff uses offline capture and replay in the fixed laboratory geometry.
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.

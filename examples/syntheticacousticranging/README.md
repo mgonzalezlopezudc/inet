@@ -15,6 +15,13 @@ Use the frame ID `static-lab` and reference IDs `origin`, `east`, `south` and `u
 
 Pass the same validated observations to `estimate_static_position.replay_estimates` to evaluate the four-reference fixture. Supply an inclusive horizon and a positive age limit in nanoseconds. The estimator reports status, the oldest and newest usable observation times and, for a valid result, the estimated position. It reports the RMS fit residual when available. Run with an age limit of 10 ns and horizon of 16 ns to see the estimate age out after the last input.
 
+For observations captured from the native endpoint, use the optional sixth
+column `availableNs`. The `timeNs` field remains the request's transmit-end
+tick. The estimator applies an observation at `availableNs` and measures
+its age from `timeNs`. A later delivery of an older observation does not
+replace a newer observation for the same reference. The range replay XML
+cannot represent delayed availability and rejects such traces.
+
 The comparison command uses that age limit and horizon. Its CSV reports one row per evaluation, including the distance error evaluated against the fixture position after estimation. The exact trace gives zero error and residual at 0 and 5 ns. With seed 7 the two biased estimates remain valid and show nonzero error and residual. Both traces become insufficient at 16 ns and leave the residual and error fields blank.
 
 ## Export depth estimates for DBR
@@ -36,6 +43,10 @@ derived from the oldest usable observation in a valid estimate.
 An unavailable estimate emits a withdrawal. The evaluation horizon
 limits which rows are emitted. Each estimate carries its own expiry
 independently of that horizon. [Native DBR handoff controls](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#static-range-solver-handoff)
+
+The [native ranging handoff](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-ranging-solver-handoff)
+captures four endpoint observations and a failed exchange, exports the
+depth traces, and runs the DBR boundary controls in each build mode.
 
 ## Position error across seeds
 

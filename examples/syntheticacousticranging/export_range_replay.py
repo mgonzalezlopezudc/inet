@@ -12,6 +12,8 @@ from range_trace import load_trace, replay_ticks
 
 def export(source: Path, destination: Path):
     observations = load_trace(source, FIXTURE_FRAME, (name for name, _ in FIXTURE_GEOMETRY))
+    if any(row.available_ns is not None and row.available_ns != row.time_ns for row in observations):
+        raise ValueError("range replay cannot represent a delay between observation and delivery")
     root = ElementTree.Element("rangeTrace", frameId=FIXTURE_FRAME)
     for time_ns, rows in replay_ticks(observations):
         group = ElementTree.SubElement(root, "group", timeNs=str(time_ns))

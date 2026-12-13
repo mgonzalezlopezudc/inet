@@ -39,6 +39,47 @@ class ExportDbrDepthTest(unittest.TestCase):
             ("withdraw", {"timeNs": "16"}),
         ])
 
+    def test_native_availability_and_observation_age(self):
+        self.source.write_text(
+            "frameId,referenceId,timeNs,valueM,valid,availableNs\n"
+            f"static-lab,origin,0,{math.sqrt(3)},1,6\n"
+            f"static-lab,east,0,{math.sqrt(11)},1,6\n"
+            f"static-lab,south,0,{math.sqrt(11)},1,6\n"
+            f"static-lab,up,0,{math.sqrt(11)},1,6\n"
+            "static-lab,origin,7,0,0,9\n"
+        )
+        export(self.source, self.output, "static-lab", "5", 10, 10)
+        root = ElementTree.parse(self.output).getroot()
+        self.assertEqual([(row.tag, row.attrib["timeNs"]) for row in root],
+                         [("withdraw", "0"), ("estimate", "6"), ("withdraw", "9")])
+        self.assertEqual(root[1].attrib["validUntilNs"], "11")
+
+    def test_late_delivery_does_not_revive_stale_observation(self):
+        self.source.write_text(
+            "frameId,referenceId,timeNs,valueM,valid,availableNs\n"
+            f"static-lab,origin,0,{math.sqrt(3)},1,11\n"
+            f"static-lab,east,0,{math.sqrt(11)},1,11\n"
+            f"static-lab,south,0,{math.sqrt(11)},1,11\n"
+            f"static-lab,up,0,{math.sqrt(11)},1,11\n"
+        )
+        export(self.source, self.output, "static-lab", "5", 10, 12)
+        root = ElementTree.parse(self.output).getroot()
+        self.assertTrue(all(row.tag == "withdraw" for row in root))
+
+    def test_out_of_order_delivery_does_not_replace_newer_sample(self):
+        self.source.write_text(
+            "frameId,referenceId,timeNs,valueM,valid,availableNs\n"
+            f"static-lab,origin,0,{math.sqrt(3)},1,8\n"
+            f"static-lab,origin,5,{math.sqrt(3)},1,6\n"
+            f"static-lab,east,5,{math.sqrt(11)},1,6\n"
+            f"static-lab,south,5,{math.sqrt(11)},1,6\n"
+            f"static-lab,up,5,{math.sqrt(11)},1,6\n"
+        )
+        export(self.source, self.output, "static-lab", "5", 10, 10)
+        root = ElementTree.parse(self.output).getroot()
+        self.assertEqual(root[-1].tag, "estimate")
+        self.assertEqual(root[-1].attrib["validUntilNs"], "16")
+
     def test_simultaneous_replacement_precedes_expiry(self):
         with self.source.open("a") as source:
             source.write(f"static-lab,origin,11,{math.sqrt(3)},1\n")

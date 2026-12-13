@@ -142,6 +142,45 @@ to 1.800000005 s and let the record transmit at 1.8 s. Removing the
 1.5 s withdrawal from case 15 also let the record transmit at 1.8 s.
 Both controls failed the native no-submission oracle as expected.
 
+## Native ranging solver handoff
+
+The [capture fixture](../../module/NativeRangeDbrCapture.test) runs four
+independent production endpoint exchanges, one for each of the static
+laboratory references. A requester at `(1,1,1)` m exchanges frames
+with the reference at `(0,0,0)` m, `(4,0,0)` m, `(0,4,0)` m or
+`(0,0,4)` m. The recorder subscribes to the typed observation signal.
+It writes the endpoint's observation tick and the signal delivery tick
+as separate CSV fields. All requests finish transmission at 372 ms.
+The origin observation is delivered at 706.309402 ms and the other
+three observations at 708.422166 ms. The latter tick is the first
+time the four-reference solution is available.
+
+The origin's second request finishes transmission at 1.162 s after its
+responder has stopped. Its timeout emits an unavailable observation at
+1.5 s. The offline solver uses the capture's `availableNs` field for
+state changes and the older `timeNs` field for freshness. It exports
+the relay's 4000 mm depth and the following controls.
+
+| DBR case | Generated validity | Native observation |
+|---|---|---|
+| 13 | Exclusive expiry at 1.8 s | Pending entry discarded at equality |
+| 14 | Exclusive expiry at 1.800000001 s | Relay submission and radio departure at 1.8 s, one sink delivery |
+| 15 | Exclusive expiry at 2.500000001 s, failed exchange delivered at 1.5 s | Withdrawal discards the pending entry and refuses a later admission |
+
+With the INET and OMNeT++ environments active, run each mode from the
+repository root. Each output directory must be new. The script saves the
+captured CSV files, generated XML, loaded library list and logs there.
+
+```sh
+tests/protocol/underwaterrouting/run-native-range-dbr.sh debug /tmp/native-range-dbr-debug
+tests/protocol/underwaterrouting/run-native-range-dbr.sh release /tmp/native-range-dbr-release
+```
+
+Both modes passed the four capture runs and the three DBR runs. Their
+captured measurements and exported XML matched. The test-local capture
+uses the fixed laboratory geometry. It does not model field calibration
+or a runtime position estimator.
+
 ## Native results
 
 The original depth-replay implementation passed all seven underwater

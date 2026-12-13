@@ -46,3 +46,13 @@ class ExportRangeReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export(source, output)
             self.assertFalse(output.exists())
+
+    def test_delayed_native_observation_cannot_be_exported_as_immediate_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "trace.csv"
+            source.write_text("frameId,referenceId,timeNs,valueM,valid,availableNs\n"
+                              "static-lab,east,10,3.3,1,11\n")
+            output = source.with_suffix(".xml")
+            with self.assertRaisesRegex(ValueError, "cannot represent"):
+                export(source, output)
+            self.assertFalse(output.exists())

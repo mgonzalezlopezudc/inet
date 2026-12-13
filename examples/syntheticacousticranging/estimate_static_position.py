@@ -7,7 +7,9 @@ from dataclasses import dataclass
 from enum import Enum
 
 from lab_fixture import FIXTURE_FRAME, FIXTURE_GEOMETRY
-from range_trace import MAX_TIME_NS, RangeObservation, replay_ticks
+from itertools import groupby
+
+from range_trace import MAX_TIME_NS, RangeObservation
 
 
 FIXTURE_TOLERANCE_M = 0.1
@@ -63,6 +65,8 @@ def evaluate_snapshot(
             or row.reference_id not in references
             or not _valid_tick(row.time_ns)
             or row.time_ns > now_ns
+            or (row.available_ns is not None and
+                (not _valid_tick(row.available_ns) or row.available_ns < row.time_ns or row.available_ns > now_ns))
             or not math.isfinite(row.value_m)
             or row.value_m < 0
             or type(row.valid) is not bool
@@ -111,14 +115,25 @@ def replay_estimates(observations: tuple[RangeObservation, ...], end_ns: int, ma
     """Evaluate the validated trace through an inclusive simulation horizon."""
     if not _valid_tick(end_ns) or not _valid_tick(max_age_ns) or max_age_ns == 0:
         raise ValueError("the evaluation horizon and positive age limit must be representable ticks")
-    groups = iter(replay_ticks(observations))
+    if any(not _valid_tick(row.time_ns) or
+           (row.available_ns is not None and
+            (not _valid_tick(row.available_ns) or row.available_ns < row.time_ns)) for row in observations):
+        raise ValueError("observation and availability times must be representable and ordered")
+    # A range is stamped at request transmit end but becomes usable only
+    # after the endpoint publishes the completed exchange.
+    ordered = sorted(observations, key=lambda row: (row.available_ns if row.available_ns is not None else row.time_ns,
+                                                    row.time_ns, row.reference_id))
+    groups = iter((tick, tuple(rows)) for tick, rows in groupby(
+        ordered, key=lambda row: row.available_ns if row.available_ns is not None else row.time_ns))
     incoming = next(groups, None)
     latest = {}
     tick = 0
     while tick <= end_ns:
         if incoming is not None and incoming[0] == tick:
             for row in incoming[1]:
-                latest[row.reference_id] = row
+                previous = latest.get(row.reference_id)
+                if previous is None or row.time_ns > previous.time_ns:
+                    latest[row.reference_id] = row
             incoming = next(groups, None)
         yield tick, evaluate_snapshot(tuple(latest.values()), tick, max_age_ns)
 

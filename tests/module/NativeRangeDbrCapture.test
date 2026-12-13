@@ -1,0 +1,173 @@
+%description:
+Capture typed native ranging observations and their actual delivery times.
+
+%file: capture.cc
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+
+using namespace inet;
+
+class NativeRangeCapture : public cSimpleModule, public cListener
+{
+    cMessage *timer = nullptr;
+    std::ofstream output;
+    int scenario = 0;
+    int triggers = 0;
+    int observations = 0;
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        output.open(std::string("native-") + std::to_string(scenario) + ".csv", std::ios::trunc);
+        if (!output)
+            throw cRuntimeError("Could not open observation capture");
+        output << "frameId,referenceId,timeNs,valueM,valid,availableNs\n" << std::setprecision(17);
+        getParentModule()->getSubmodule("requester")->subscribe("observationGroup", this);
+        timer = new cMessage("range trigger");
+        scheduleAt(SimTime(100, SIMTIME_MS), timer);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message != timer)
+            throw cRuntimeError("Unexpected capture message");
+        send(new cMessage("request"), "requestOut");
+        if (++triggers == 1 && scenario == 0)
+            scheduleAt(SimTime(890, SIMTIME_MS), timer);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+        const auto& rows = group->getObservations();
+        const bool valid = observations == 0;
+        const auto expected = scenario == 0 ? std::sqrt(3.0) : std::sqrt(11.0);
+        if (group->getFrameId() != "static-lab" || rows.size() != 1 ||
+            rows[0].referenceId != par("referenceId").stringValue() || rows[0].valid != valid ||
+            std::abs(rows[0].valueM - (valid ? expected : 0)) > 0.00001 ||
+            group->getObservationTime() != SimTime(valid ? 372 : 1162, SIMTIME_MS) ||
+            simTime() <= group->getObservationTime())
+            throw cRuntimeError("Unexpected captured measurement in case %d", scenario);
+        output << group->getFrameId() << "," << rows[0].referenceId << ","
+               << group->getObservationTime().inUnit(SIMTIME_NS) << "," << rows[0].valueM << ","
+               << (rows[0].valid ? 1 : 0) << "," << simTime().inUnit(SIMTIME_NS) << "\n";
+        ++observations;
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        if (observations != (scenario == 0 ? 2 : 1))
+            throw cRuntimeError("Incorrect captured observation count");
+        output.close();
+        std::cout << "Native ranging capture passed case " << scenario << std::endl;
+    }
+
+  public:
+    ~NativeRangeCapture() override { unsubscribeAll(); cancelAndDelete(timer); }
+};
+
+Define_Module(NativeRangeCapture);
+
+%file: fixture.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.model.SettableClock;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple NativeRangeCapture
+{
+    parameters:
+        int scenario;
+        string referenceId;
+        @class(::NativeRangeCapture);
+    gates:
+        output requestOut;
+}
+
+network NativeRangeDbrCaptureFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        scenarioManager: ScenarioManager;
+        firstPosition: StationaryMobility;
+        secondPosition: StationaryMobility;
+        firstClock: SettableClock;
+        secondClock: SettableClock;
+        firstRadio: GenericRadio {
+            antenna.mobilityModule = "^.^.firstPosition";
+        }
+        secondRadio: GenericRadio {
+            antenna.mobilityModule = "^.^.secondPosition";
+        }
+        requester: SyntheticRangingEndpoint {
+            initiator = true;
+            clockModule = "^.firstClock";
+        }
+        responder: SyntheticRangingEndpoint {
+            initiator = false;
+            clockModule = "^.secondClock";
+        }
+        capture: NativeRangeCapture;
+    connections allowunconnected:
+        capture.requestOut --> requester.requestIn;
+        requester.radioOut --> firstRadio.upperLayerIn;
+        firstRadio.upperLayerOut --> requester.radioIn;
+        responder.radioOut --> secondRadio.upperLayerIn;
+        secondRadio.upperLayerOut --> responder.radioIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = NativeRangeDbrCaptureFixture
+simtime-resolution = ns
+sim-time-limit = 1600ms
+seed-set = 0
+*.capture.scenario = ${case=0..3}
+*.capture.referenceId = ${case} == 0 ? "origin" : ${case} == 1 ? "east" : ${case} == 2 ? "south" : "up"
+*.scenarioManager.script = ${case} == 0 ? xml("<scenario><shutdown t='800ms' module='responder'/></scenario>") : xml("<scenario/>")
+*.firstClock.initialClockTime = 17ms
+*.secondClock.initialClockTime = 37ms
+**.oscillator.nominalTickLength = 1ns
+**.initiatorClockRate = 1
+**.responderClockRate = 1
+*.requester.requesterId = 4660
+*.responder.requesterId = 4660
+**.responderId = 43981
+**.frameId = "static-lab"
+**.referenceId = ${case} == 0 ? "origin" : ${case} == 1 ? "east" : ${case} == 2 ? "south" : "up"
+**.soundSpeed = 1500mps
+*.requester.responseTimeout = 610ms
+*.responder.turnaround = 60ms
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.firstPosition.initialX = 1m
+*.firstPosition.initialY = 1m
+*.firstPosition.initialZ = 1m
+*.secondPosition.initialX = ${case} == 1 ? 4m : 0m
+*.secondPosition.initialY = ${case} == 2 ? 4m : 0m
+*.secondPosition.initialZ = ${case} == 3 ? 4m : 0m
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%extraargs: -r 0..3
+%contains: stdout
+Run statistics: total 4, successful 4
+%contains: native-0.csv
+static-lab,origin,1162000000,0,0,1500000000

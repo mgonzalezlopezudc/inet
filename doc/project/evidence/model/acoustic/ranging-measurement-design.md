@@ -293,6 +293,15 @@ at the exclusive validity boundary and after explicit withdrawal.
 [Native DBR handoff](../../../../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#static-range-solver-handoff).
 [Observation group](../../../../../src/inet/applications/ranging/SyntheticRangeObservationGroup.h) · [DBR input contract](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr).
 
+The [native ranging handoff](../../../../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-ranging-solver-handoff)
+captures the endpoint's typed observations from four independent
+radio exchanges. Its CSV carries request transmit-end and actual
+delivery ticks separately. The offline solver waits until delivery
+to use an observation and applies the age bound to transmit-end.
+A later failed exchange supplies an unavailable origin observation
+and withdraws the estimate. The generated traces drive the production
+DBR relay at the expiry and withdrawal boundaries.
+
 ## Seeded tank comparison
 
 U14-C4 replays the generated four-reference tank traces for seeds 0

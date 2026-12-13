@@ -12,6 +12,7 @@ from pathlib import Path
 
 
 HEADER = ("frameId", "referenceId", "timeNs", "valueM", "valid")
+NATIVE_HEADER = HEADER + ("availableNs",)
 MAX_TIME_NS = (1 << 63) - 1
 MAX_TRACE_BYTES = 1024 * 1024
 MAX_TRACE_ROWS = 10000
@@ -25,6 +26,7 @@ class RangeObservation:
     time_ns: int
     value_m: float
     valid: bool
+    available_ns: int | None = None
 
 
 def load_trace(path: Path, frame_id: str, reference_ids) -> tuple[RangeObservation, ...]:
@@ -44,7 +46,8 @@ def load_trace(path: Path, frame_id: str, reference_ids) -> tuple[RangeObservati
 
 def _parse_trace(content, frame_id, references):
     reader = csv.reader(io.StringIO(content, newline=""), strict=True)
-    if tuple(next(reader, ())) != HEADER:
+    header = tuple(next(reader, ()))
+    if header not in (HEADER, NATIVE_HEADER):
         raise ValueError("invalid range trace header")
     observations = []
     latest = {}
@@ -52,12 +55,22 @@ def _parse_trace(content, frame_id, references):
         if len(observations) == MAX_TRACE_ROWS:
             raise ValueError("trace exceeds row limit")
         try:
-            frame, reference, time, value, valid = row
+            if len(row) != len(header):
+                raise ValueError("incorrect number of columns")
+            frame, reference, time, value, valid = row[:5]
             if frame != frame_id or reference not in references:
                 raise ValueError("unknown frame or reference ID")
             if not re.fullmatch(r"[0-9]{1,19}", time) or int(time) > MAX_TIME_NS:
                 raise ValueError("timeNs is not a representable nonnegative tick")
             tick = int(time)
+            available = tick
+            if header == NATIVE_HEADER:
+                delivery = row[5]
+                if not re.fullmatch(r"[0-9]{1,19}", delivery) or int(delivery) > MAX_TIME_NS:
+                    raise ValueError("availableNs is not a representable nonnegative tick")
+                available = int(delivery)
+                if available < tick:
+                    raise ValueError("availableNs precedes the observation")
             if tick <= latest.get(reference, -1):
                 raise ValueError("timeNs must increase strictly per reference")
             if not DECIMAL.fullmatch(value):
@@ -75,7 +88,8 @@ def _parse_trace(content, frame_id, references):
         except ValueError as error:
             raise ValueError(f"range trace row {row_number} has invalid data ({error})") from error
         latest[reference] = tick
-        observations.append(RangeObservation(frame, reference, tick, distance or 0.0, valid == "1"))
+        observations.append(RangeObservation(frame, reference, tick, distance or 0.0, valid == "1",
+                                             available if header == NATIVE_HEADER else None))
     return tuple(sorted(observations, key=lambda row: (row.time_ns, row.reference_id)))
 
 

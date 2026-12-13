@@ -98,3 +98,13 @@ class RangeTraceTest(unittest.TestCase):
         with patch("range_trace.MAX_TRACE_ROWS", 0):
             with self.assertRaisesRegex(ValueError, "row limit"):
                 self.load()
+
+    def test_native_availability_must_follow_representable_observation(self):
+        header = "frameId,referenceId,timeNs,valueM,valid,availableNs\n"
+        for delivery in ("-1", "9", "9223372036854775808", "invalid"):
+            with self.subTest(delivery=delivery):
+                self.path.write_text(header + f"static-lab,origin,10,1.7,1,{delivery}\n")
+                with self.assertRaises(ValueError):
+                    self.load()
+        self.path.write_text(header + "static-lab,origin,10,1.7,1,11\n")
+        self.assertEqual(self.load()[0].available_ns, 11)
