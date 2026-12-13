@@ -2,17 +2,18 @@
 
 > **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [U9-C6](../../../../../plan/pending/u9-delay-tolerant-networking.md#u9-c6--plan-qualify-optional-tcpclv4-and-bp-compliance-completion)
 
-## Converging copies
+## Converging copies on the research parent
 
 The source node ID and creation timestamp identify a whole bundle.
 Forwarding can replace or remove Previous Node without changing
-that identity. INET's store compares the entire retained wire for
-an existing identity. A native TCPCL endpoint maps a store duplicate
+that identity. At research parent `d8d7852282`, INET's store compared
+the entire retained wire for an existing identity. A native TCPCL endpoint maps a store duplicate
 to the TCPCL `COMPLETED` refusal and a conflict to `NOT_ACCEPTABLE`.
 The store has only a tombstone after local delivery and then cannot
 compare the original content. [RFC 9171 §§4.2.7 and 5.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.7) · [RFC 9174 §5.2.4](https://www.rfc-editor.org/rfc/rfc9174.html#section-5.2.4) · [Store](../../../../../src/inet/applications/dtn/BundleStore.cc) · [TCPCL mapping](../../../../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc).
 
-The [native research fixture](BundleDuplicatePolicy.test) feeds the same
+The [native research fixture](BundleDuplicatePolicy.test) targets that
+parent library and feeds the same
 accepted wires to the production store and a test-local comparison.
 The comparison first decodes and validates the incoming offer, checks
 identity, and omits only the decoder-validated type-6 span from each
@@ -36,18 +37,22 @@ control. After local release the store suppresses the retained-identity
 offer while leaving zero wire records. At 3001 ms it removes the
 tombstone before rejecting the expired offer.
 
-A narrow implementation could keep comparison in `BundleStore` and
-leave wire structure and span validation in `BundleEncoding`. The
-eligible path would require two accepted unprotected whole data
-bundles with the same identity and would compare the bytes outside the
-type-6 block. The test-local copy demonstrates the oracle. An
-implementation can compare bounded ranges without allocating a
-second retained wire. Preserve the first wire, disposition markers,
-expiry and reporting state. A TCPCL acceptance fixture would need two
-actual inbound paths and would distinguish the duplicate refusal
-from final acknowledgment of a new transfer. Plain CRC representation
-differences, Age and Hop Count changes, fragments, and protected
-offers require separate policy decisions. Ignoring Age without a
+The native follow-up keeps comparison in `BundleStore`, with span
+validation in `BundleEncoding`. Accepted bundles with the same
+identity are compared across the spans outside the type-6 block
+without copying the wire. The store keeps the first wire, disposition
+markers, expiry and reporting state. [Store regression](../../../../../tests/unit/BundleStore_1.test).
+
+The store regression checks changed and absent Previous Node blocks,
+including an order change relative to Hop Count. It exercises the
+last valid tick with the store full and checks that the original
+bytes and lifetime remain intact. The updated debug and release
+libraries passed. The same test built with the parent store header
+and release library failed its new duplicate assertion.
+
+Plain CRC representation differences, Age and Hop Count changes,
+fragments, and protected offers require separate policy decisions.
+Ignoring Age without a
 retention decision could retain an earlier expiry estimate after a
 new path supplies a different age. Ignoring Hop Count wholesale would
 also hide a change to the original limit.

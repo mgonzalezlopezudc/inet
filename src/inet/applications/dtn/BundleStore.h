@@ -48,11 +48,17 @@ class INET_API BundleStore
     };
 
   private:
+    using BlockRange = std::pair<size_t, size_t>;
+
     struct Entry
     {
         uint64_t expiryMs;
         std::optional<std::vector<uint8_t>> wire;
+        BlockRange previousNode{};
     };
+
+    static bool equalExceptPreviousNode(const std::vector<uint8_t>& first, BlockRange firstNode,
+                                        const std::vector<uint8_t>& second, BlockRange secondNode);
 
     std::map<BundleIdentity, Entry> entries;
     size_t maxRecords, maxTombstones, maxBytes;

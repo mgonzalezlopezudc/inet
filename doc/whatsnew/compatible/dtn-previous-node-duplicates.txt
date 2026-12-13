@@ -1,0 +1,3 @@
+BPv7 accepts duplicate copies with different Previous Node blocks
+
+A received whole data bundle can match a retained copy when its Previous Node block is different, moved, or absent. The store compares the validated bytes outside that block and preserves the first retained copy and its expiry. TCPCL reports a matching copy as an already completed transfer.

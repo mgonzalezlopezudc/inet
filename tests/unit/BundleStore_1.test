@@ -78,6 +78,47 @@ if (hop.status != BundleDecodeStatus::ACCEPTED || !hop.hopCountBlock ||
 hopWire[hop.payloadOffset - 10] ^= 0x80;
 if (BundleEncoding::decode(hopWire, 1000).status != BundleDecodeStatus::BAD_CRC)
     throw cRuntimeError("Failed to reject corrupt Hop Count block");
+
+const auto fromHex = [](std::string_view hex) {
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+};
+const auto node23 = fromHex("860605000245820282170044a5b33c5b");
+const auto node24 = fromHex("86060500024682028218180044c817537c");
+const auto hopBlock = fromHex("860a021002448218640044db675d49");
+const auto withExtensions = [](std::vector<uint8_t> plain, const auto& first, const auto& second) {
+    const auto decoded = BundleEncoding::decode(plain, 1000);
+    auto next = plain.insert(plain.begin() + decoded.primaryEnd, first.begin(), first.end());
+    plain.insert(next + first.size(), second.begin(), second.end());
+    return plain;
+};
+const std::vector<uint8_t> empty;
+const auto via23 = withExtensions(wire, node23, empty);
+const auto via24 = withExtensions(wire, node24, empty);
+const auto hopVia23 = withExtensions(wire, node23, hopBlock);
+const auto hopVia24 = withExtensions(wire, hopBlock, node24);
+auto corruptNode = node24;
+corruptNode.back() ^= 1;
+const auto assertCopyDisposition = [&](const auto& retained, const auto& offered, Admission disposition) {
+    BundleStore scoped(1, 1, retained.size());
+    const auto original = scoped.admit(std::vector<uint8_t>(retained), 1000);
+    if (!original.acceptedIdentity ||
+        scoped.admit(std::vector<uint8_t>(offered), 3000).outcome != disposition ||
+        scoped.getRecordCount() != 1 || scoped.getTombstoneCount() != 1 ||
+        scoped.getByteCount() != retained.size() || scoped.getNextExpiry() != 3001 ||
+        *scoped.findWire(*original.acceptedIdentity) != retained)
+        throw cRuntimeError("Unexpected Previous Node disposition or retained state");
+};
+assertCopyDisposition(via23, via24, Admission::DUPLICATE);
+assertCopyDisposition(wire, via24, Admission::DUPLICATE);
+assertCopyDisposition(via23, wire, Admission::DUPLICATE);
+assertCopyDisposition(hopVia23, hopVia24, Admission::DUPLICATE);
+assertCopyDisposition(hopVia24, hopVia23, Admission::DUPLICATE);
+assertCopyDisposition(hopVia23, via24, Admission::CONFLICT);
+assertCopyDisposition(via23, withExtensions(BundleEncoding::encode(first, {0xab}), node24, empty), Admission::CONFLICT);
+assertCopyDisposition(via23, withExtensions(wire, corruptNode, empty), Admission::INVALID);
 EV << "Bundle store bounds and expiry verified\n";
 
 %contains: stdout

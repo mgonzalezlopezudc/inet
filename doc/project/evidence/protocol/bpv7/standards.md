@@ -108,12 +108,13 @@ Count changes to each outgoing copy using the original block offsets.
 The same preparation path serves UDP and TCPCL.
 
 The bounded profile treats an incoming node ID as descriptive metadata.
-Static routes remain authoritative. For the same bundle identity, the
-store continues to compare the complete retained wire. Different
-Previous Node bytes therefore count as a conflict while a copy remains
-retained. Protection, blind replication and credit transfers require
-separate Previous Node policies.
+Static routes remain authoritative. For the same retained bundle
+identity, the store compares the validated wire outside the Previous
+Node block. The comparison preserves the first retained copy and its
+expiry. Differences elsewhere remain conflicts. Protection, blind
+replication and credit transfers require separate Previous Node policies.
 [Native UDP Previous Node controls](../../../../../tests/protocol/dtn/bundle-format.md#previous-node-forwarding-controls).
+[Native TCPCL Previous Node duplicates](../../../../../tests/protocol/dtn/bundle-tcp-previous-node.md).
 
 ## Independent wire vectors
 

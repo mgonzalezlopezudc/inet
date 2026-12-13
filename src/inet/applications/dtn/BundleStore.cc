@@ -42,6 +42,21 @@ const std::vector<uint8_t> *BundleStore::findWire(const BundleIdentity& identity
     return entry != entries.end() && entry->second.wire ? &*entry->second.wire : nullptr;
 }
 
+bool BundleStore::equalExceptPreviousNode(const std::vector<uint8_t>& first, BlockRange firstNode,
+                                         const std::vector<uint8_t>& second, BlockRange secondNode)
+{
+    if (firstNode.first > secondNode.first)
+        return equalExceptPreviousNode(second, secondNode, first, firstNode);
+    const auto [firstStart, firstEnd] = firstNode;
+    const auto [secondStart, secondEnd] = secondNode;
+    // Compare the projected wire in three slices, even when the block moved.
+    const auto firstTail = firstEnd + (secondStart - firstStart);
+    return firstTail <= first.size() && first.size() - firstTail == second.size() - secondEnd &&
+           std::equal(first.begin(), first.begin() + firstStart, second.begin()) &&
+           std::equal(first.begin() + firstEnd, first.begin() + firstTail, second.begin() + firstStart) &&
+           std::equal(first.begin() + firstTail, first.end(), second.begin() + secondEnd);
+}
+
 BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap,
                                               bool supportFragments)
 {
@@ -53,18 +68,20 @@ BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uin
     if (expires <= nowMs)
         return {Admission::INVALID, BundleDecodeStatus::EXPIRED, std::nullopt};
     const auto identity = BundleIdentity::fromDecoded(decoded);
+    const BlockRange previousNode = decoded.previousNodeBlock
+        ? BlockRange{decoded.previousNodeBlock->start, decoded.previousNodeBlock->end} : BlockRange{};
     auto existing = entries.find(identity);
     if (existing != entries.end()) {
-        const auto& retained = existing->second.wire;
-        return {retained && *retained != wire ? Admission::CONFLICT : Admission::DUPLICATE,
-                decoded.status, std::nullopt};
+        const auto& retained = existing->second;
+        const bool duplicate = !retained.wire || equalExceptPreviousNode(*retained.wire, retained.previousNode, wire, previousNode);
+        return {duplicate ? Admission::DUPLICATE : Admission::CONFLICT, decoded.status, std::nullopt};
     }
     if (!hasCapacity(wire.size()))
         return {Admission::FULL, decoded.status, std::nullopt};
 
     // Both capacities share one entry. Its bytes may be released earlier than its identity.
     size_t size = wire.size();
-    entries.emplace(identity, Entry{expires, std::move(wire)});
+    entries.emplace(identity, Entry{expires, std::move(wire), previousNode});
     recordCount++;
     byteCount += size;
     return {Admission::ACCEPTED, decoded.status, identity};
@@ -142,6 +159,7 @@ std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& i
     recordCount--;
     auto result = std::move(wire);
     wire.reset();
+    existing->second.previousNode = {};
     return result;
 }
 

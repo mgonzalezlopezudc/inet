@@ -1,0 +1,247 @@
+%description:
+Check duplicate and conflict dispositions over two native TCPCL sessions.
+
+%file: PreviousNodePeer.cc
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+namespace BundleTcpPreviousNode {
+
+static std::vector<uint8_t> fromHex(std::string_view hex)
+{
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+}
+
+static std::vector<uint8_t> makeBundle(bool first, bool changedPayload)
+{
+    const BundlePrimaryBlock primary{"dtn://sink/app", "dtn://sensor/", 1000, 0, 2000};
+    auto bundle = BundleEncoding::encode(primary, {static_cast<uint8_t>(changedPayload ? 0xab : 0xaa)});
+    const auto decoded = BundleEncoding::decode(bundle, 1000);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED)
+        throw cRuntimeError("Could not decode fixture bundle");
+    // Independent CRC-32C vectors for ipn:23.0 and ipn:24.0.
+    const auto previous = fromHex(first ? "860605000245820282170044a5b33c5b" :
+                                          "860606000246820282181800446084547f");
+    bundle.insert(bundle.begin() + decoded.primaryEnd, previous.begin(), previous.end());
+    return bundle;
+}
+
+static std::vector<uint8_t> transferSegment(const std::vector<uint8_t>& bundle, uint8_t id)
+{
+    auto segment = fromHex("01030000000000000000000000000000000000000000");
+    segment[9] = id;
+    segment.back() = bundle.size();
+    segment.insert(segment.end(), bundle.begin(), bundle.end());
+    return segment;
+}
+
+class PreviousNodePeer : public cSimpleModule, public TcpSocket::ICallback
+{
+  private:
+    TcpSocket socket;
+    Tcpclv4StreamFramer framer{256, 1024};
+    cMessage *open = nullptr;
+    std::vector<uint8_t> unread;
+    int phase = 0;
+    bool first = false;
+    bool sameCopy = false;
+
+    void sendBytes(const std::vector<uint8_t>& bytes)
+    {
+        socket.send(new Packet("Previous Node fixture", makeShared<BytesChunk>(bytes)));
+    }
+
+    void initialize() override
+    {
+        first = par("first");
+        sameCopy = par("sameCopy");
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        socket.setAutoRead(true);
+        open = new cMessage("open TCPCL session");
+        scheduleAt(first ? SimTime(200, SIMTIME_MS) : SimTime(800, SIMTIME_MS), open);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == open)
+            socket.connect(L3AddressResolver().resolve(first ? "relay%ppp0" : "relay%ppp1"),
+                           first ? 4556 : 4557);
+        else
+            socket.processMessage(msg);
+    }
+
+    void socketEstablished(TcpSocket *) override { sendBytes(fromHex("64746e210400")); }
+
+    void socketDataArrived(TcpSocket *, Packet *packet, bool urgent) override
+    {
+        const std::unique_ptr<Packet> owned(packet);
+        if (urgent)
+            throw cRuntimeError("Unexpected urgent TCPCL data");
+        const auto& bytes = packet->peekDataAsBytes()->getBytes();
+        unread.insert(unread.end(), bytes.begin(), bytes.end());
+        while (!unread.empty()) {
+            const auto length = phase == 0 ? framer.contactLength(unread) : framer.messageLength(unread);
+            if (!length)
+                return;
+            const std::vector<uint8_t> frame(unread.begin(), unread.begin() + *length);
+            unread.erase(unread.begin(), unread.begin() + *length);
+            if (phase == 0 && frame == fromHex("64746e210400")) {
+                // Both peer node IDs contain 12 bytes.
+                sendBytes(fromHex(first ?
+                    "07000000000000000001000000000000010000000c64746e3a2f2f70656572312f00000000" :
+                    "07000000000000000001000000000000010000000c64746e3a2f2f70656572322f00000000"));
+            }
+            else if (phase == 1 && frame.front() == 7)
+                sendBytes(transferSegment(makeBundle(first || sameCopy, false), 0));
+            else if (phase == 2 && first) {
+                auto expected = fromHex("020300000000000000000000000000000000");
+                expected.back() = makeBundle(true, false).size();
+                if (frame != expected)
+                    throw cRuntimeError("Expected first bundle final XFER_ACK");
+                sendBytes(fromHex("050000"));
+            }
+            else if (phase == 2) {
+                if (frame != fromHex("03010000000000000000"))
+                    throw cRuntimeError("Expected duplicate XFER_REFUSE COMPLETED");
+                sendBytes(transferSegment(makeBundle(false, true), 1));
+            }
+            else if (phase == 3 && !first) {
+                if (frame != fromHex("03040000000000000001"))
+                    throw cRuntimeError("Expected conflict XFER_REFUSE NOT_ACCEPTABLE");
+                sendBytes(fromHex("050000"));
+            }
+            else if ((phase == 3 && first) || (phase == 4 && !first)) {
+                if (frame != fromHex("050100"))
+                    throw cRuntimeError("Expected session termination reply");
+                socket.close();
+            }
+            else
+                throw cRuntimeError("Unexpected TCPCL message in phase %d", phase);
+            ++phase;
+        }
+    }
+
+    void socketAvailable(TcpSocket *, TcpAvailableInfo *) override {}
+    void socketPeerClosed(TcpSocket *) override {}
+    void socketClosed(TcpSocket *) override {}
+    void socketFailure(TcpSocket *, int code) override { throw cRuntimeError("TCP connection failed with %d", code); }
+    void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    void socketDeleted(TcpSocket *) override {}
+
+    void finish() override
+    {
+        if (phase != (first ? 4 : 5) || !unread.empty())
+            throw cRuntimeError("TCPCL fixture session did not finish");
+        if (!first) {
+            auto agent = check_and_cast<BundleProtocolAgent *>(
+                getParentModule()->getParentModule()->getSubmodule("relay")->getSubmodule("app", 0)->getSubmodule("agent"));
+            const auto& records = agent->getForwardingRecords();
+            if (records.size() != 1 || !records.begin()->second.previousNodeRewrite ||
+                records.begin()->second.previousNodeRewrite->number != 5)
+                throw cRuntimeError("The first received bundle lost its forwarding metadata");
+            EV << "Previous Node TCPCL dispositions verified" << endl;
+        }
+    }
+
+  public:
+    ~PreviousNodePeer() override { cancelAndDelete(open); }
+};
+
+Define_Module(PreviousNodePeer);
+
+} // namespace BundleTcpPreviousNode
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple PreviousNodePeer like IApp
+{
+    parameters:
+        bool first;
+        bool sameCopy;
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+module PreviousNodeRelayApp like IApp
+{
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "dtn://relay/";
+            epochOffsetMs = 1000;
+        }
+        cla: BundleTcpCla {
+            agentModule = "^.agent";
+            peerNodeId = "dtn://peer1/";
+        }
+    connections:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+}
+
+network BundleTcpPreviousNodeFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        peer1: StandardHost;
+        peer2: StandardHost;
+        relay: StandardHost;
+    connections:
+        peer1.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> relay.pppg++;
+        peer2.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> relay.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleTcpPreviousNodeFixture
+sim-time-limit = 1900ms
+simtime-resolution = ns
+output-scalar-file = "case-${same}.sca"
+*.relay.numApps = 2
+**.numApps = 1
+*.peer1.app[0].typename = "PreviousNodePeer"
+*.peer1.app[0].first = true
+*.peer2.app[0].typename = "PreviousNodePeer"
+*.peer2.app[0].first = false
+**.app[0].sameCopy = ${same=false,true}
+*.relay.app[0].typename = "PreviousNodeRelayApp"
+*.relay.app[1].typename = "BundleTcpCla"
+*.relay.app[1].agentModule = "^.app[0].agent"
+*.relay.app[1].peerNodeId = "dtn://peer2/"
+*.relay.app[1].port = 4557
+**.readSize = 7B
+seed-set = 0
+
+%extraargs: -r 0..1
+%contains: stdout
+Previous Node TCPCL dispositions verified
+%contains: case-false.sca
+scalar BundleTcpPreviousNodeFixture.relay.app[0].cla received 1
+%contains: case-false.sca
+scalar BundleTcpPreviousNodeFixture.relay.app[1] rejected 2
+%contains: case-false.sca
+scalar BundleTcpPreviousNodeFixture.relay.app[0].agent duplicates 1
+%contains: case-false.sca
+scalar BundleTcpPreviousNodeFixture.relay.app[0].agent conflicts 1
+%contains: case-true.sca
+scalar BundleTcpPreviousNodeFixture.relay.app[0].agent duplicates 1

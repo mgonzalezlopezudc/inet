@@ -208,12 +208,13 @@ processing remain open.
 [Previous Node forwarding controls](../../tests/protocol/dtn/bundle-format.md#previous-node-forwarding-controls).
 [Native primary and payload BPSec qualification](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md#primary-block-and-payload-integrity).
 
-The native duplicate research compares current exact-wire behavior
-with a test-local Previous Node comparison, preserving CRC validation,
-the original record and expiry. The retention controls distinguish
+The native duplicate follow-up implements the qualified Previous Node
+comparison while preserving CRC validation, the original record and
+expiry. The retention controls distinguish
 no route, no contact, and a contact opening after expiry. Each
 currently retains the subject until expiry. An opt-in early-deletion
 policy would need its own terminal disposition and reason processing.
+[TCPCL duplicate and conflict controls](../../tests/protocol/dtn/bundle-tcp-previous-node.md).
 [Duplicate and retention research](../../doc/project/evidence/protocol/bpv7/duplicate-and-retention-research.md).
 
 The waypoint experiment qualifies a narrow candidate in which a
