@@ -1,9 +1,10 @@
 %description:
-Check exact contact-time parsing.
+Check bounded contact plans, exact tick calculations, route labels, and scheduled-profile eligibility.
 
 %includes:
 #include <fstream>
 #include <sstream>
+#include "inet/applications/dtn/BundleContactRouting.h"
 #include "inet/applications/dtn/BundleContactTime.h"
 
 %inifile: omnetpp.ini
@@ -14,6 +15,7 @@ simtime-resolution = ns
 %activity:
 using namespace inet;
 using namespace inet::dtn;
+using Routing = BundleContactRouting;
 ASSERT(bundlecontact::parseSeconds("1") == SimTime(1));
 try {
     bundlecontact::parseSeconds("9223372036.854775808");
@@ -31,7 +33,122 @@ try {
 catch (const cRuntimeError& error) {
     ASSERT(std::string(error.what()).find("not exactly representable") != std::string::npos);
 }
-EV << "Exact contact time checks passed\n";
+const std::string plan =
+    "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
+    "ab,dtn://a/,dtn://b/,0,5,800,1\n"
+    "bd,dtn://b/,dtn://d/,3,6,800,1\n"
+    "ad,dtn://a/,dtn://d/,6,9,800,1\n";
+const auto contacts = Routing::parsePlan(plan);
+ASSERT(contacts.size() == 3);
+const char *inetRoot = std::getenv("INET_ROOT");
+if (!inetRoot)
+    throw cRuntimeError("INET_ROOT is required to locate the shared routing oracle");
+std::ifstream input(std::string(inetRoot) + "/tests/unit/data/bundle-contact-routing.csv");
+ASSERT(input.good());
+std::string line;
+std::getline(input, line);
+size_t count = 0;
+while (std::getline(input, line)) {
+    std::istringstream row(line);
+    std::vector<std::string> fields;
+    std::string field;
+    while (std::getline(row, field, ','))
+        fields.push_back(field);
+    ASSERT(fields.size() == 6);
+    const auto result = Routing::route(contacts, "dtn://a/", "dtn://d/", SimTime(std::stoi(fields[0])),
+        SimTime(std::stoi(fields[1])), 100, {}, SIMTIME_ZERO, {"ab", "ad"});
+    if (fields[2] == "-")
+        ASSERT(!result);
+    else {
+        ASSERT(result);
+        ASSERT(result->firstContactId == fields[2]);
+        ASSERT(result->start == SimTime(std::stoi(fields[3])));
+        ASSERT(result->finish == SimTime(std::stoi(fields[4])));
+        ASSERT(result->arrival == SimTime(std::stoi(fields[5])));
+    }
+    ++count;
+}
+ASSERT(count == 4);
+ASSERT(Routing::nodeForEndpoint("ipn:23.1") == "ipn:23.0");
+ASSERT(Routing::nodeForEndpoint("ipn:23.2") == "ipn:23.0");
+ASSERT(!Routing::nodeForEndpoint("ipn:1.23.1"));
+ASSERT(!Routing::isCanonicalNode("ipn:23.1"));
+ASSERT(!Routing::isCanonicalNode("ipn:023.0"));
+ASSERT(Routing::nodeForEndpoint("dtn://a/service") == "dtn://a/");
+ASSERT(!Routing::nodeForEndpoint("dtn:none"));
+ASSERT(Routing::nodeForEndpoint("ipn:24.1") != Routing::nodeForEndpoint("ipn:23.1"));
+const auto slow = Routing::parsePlan(
+    "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
+    "a,ipn:1.0,ipn:2.0,0,1000,3,0\n");
+const auto slowRoute = Routing::route(slow, "ipn:1.0", "ipn:2.0", SIMTIME_ZERO, SimTime(1000), 100, {}, SIMTIME_ZERO, {"a"});
+ASSERT(slowRoute && slowRoute->finish.raw() == 266666666667LL);
+const auto filtered = Routing::route(contacts, "dtn://a/", "dtn://d/", SIMTIME_ZERO, SimTime(9),
+                                     100, {}, SIMTIME_ZERO, {"ad"});
+ASSERT(filtered && filtered->firstContactId == "ad" && filtered->arrival == SimTime(8));
+const auto delayed = Routing::route(contacts, "dtn://a/", "dtn://d/", SIMTIME_ZERO, SimTime(9),
+                                    100, {{"ab", SimTime(4)}}, SIMTIME_ZERO, {"ab", "ad"});
+ASSERT(delayed && delayed->firstContactId == "ad");
+ASSERT(!Routing::route(contacts, "dtn://a/", "dtn://d/", SIMTIME_ZERO, SimTime(9),
+                       100, {}, std::nullopt, {"ab", "ad"}));
+ASSERT(!Routing::route(contacts, "dtn://a/", "dtn://a/", SIMTIME_ZERO, SimTime(9),
+                       100, {}, SIMTIME_ZERO, {"ab", "ad"}));
+const auto adjacent = Routing::parsePlan(
+    "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
+    "a,ipn:1.0,ipn:2.0,0,1,800,0\n"
+    "b,ipn:1.0,ipn:2.0,1,2,800,0\n");
+const auto closesAtFinish = Routing::route(adjacent, "ipn:1.0", "ipn:2.0", SIMTIME_ZERO,
+    SimTime(2), 100, {}, SIMTIME_ZERO, {"a", "b"});
+ASSERT(closesAtFinish && closesAtFinish->finish == SimTime(1));
+const auto tied = Routing::parsePlan(
+    "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
+    "ab,dtn://a/,dtn://b/,0,1,800,0\n"
+    "ac,dtn://a/,dtn://c/,1,2,800,0\n"
+    "bd,dtn://b/,dtn://d/,2,3,800,0\n"
+    "cd,dtn://c/,dtn://d/,2,3,800,0\n"
+    "ca,dtn://c/,dtn://a/,3,4,800,0\n");
+const auto tiedRoute = Routing::route(tied, "dtn://a/", "dtn://d/", SIMTIME_ZERO,
+    SimTime(4), 100, {}, SIMTIME_ZERO, {"ab", "ac"});
+ASSERT(tiedRoute && tiedRoute->firstContactId == "ab" && tiedRoute->arrival == SimTime(3));
+std::string maximum = "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n";
+for (int i = 0; i < 4096; ++i)
+    maximum += "c" + std::to_string(i) + ",ipn:1.0,ipn:2.0," + std::to_string(i) + "," +
+               std::to_string(i + 1) + ",800,0\n";
+ASSERT(Routing::parsePlan(maximum).size() == 4096);
+bool limitRejected = false;
+try {
+    Routing::parsePlan(maximum + "c4096,ipn:1.0,ipn:2.0,4096,4097,800,0\n");
+}
+catch (const cRuntimeError&) {
+    limitRejected = true;
+}
+ASSERT(limitRejected);
+const std::vector<std::string> badRows = {
+    "a,ipn:1.0,ipn:2.0,0,1,0,0",
+    "a,ipn:1.0,ipn:2.0,00,1,800,0",
+    "a,ipn:1.0,ipn:2.0,0,1,800,0.0000000000",
+    "a,ipn:1.0,ipn:1.0,0,1,800,0",
+    "a,ipn:1.1,ipn:2.0,0,1,800,0",
+    "a,ipn:1.0,ipn:2.0,0,86401,800,0",
+    "a,ipn:1.0,ipn:2.0,0,1,-1,0"
+};
+for (const auto& bad : badRows) {
+    bool rejected = false;
+    try {
+        Routing::parsePlan("contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n" + bad + "\n");
+    }
+    catch (const cRuntimeError&) {
+        rejected = true;
+    }
+    ASSERT(rejected);
+}
+try {
+    Routing::parsePlan(plan + "duplicate,dtn://a/,dtn://b/,4,8,1,0\n");
+    throw cRuntimeError("Expected overlap rejection");
+}
+catch (const cRuntimeError& error) {
+    ASSERT(std::string(error.what()).find("Overlapping") != std::string::npos);
+}
+EV << "Scheduled contact routing checks passed\n";
 
 %contains: stdout
-Exact contact time checks passed
+Scheduled contact routing checks passed

@@ -1,0 +1,5 @@
+now_s,expiry_s,contact,start_s,finish_s,arrival_s
+0,9,ab,0,1,5
+5,9,ad,6,7,8
+0,5,-,-,-,-
+9,12,-,-,-,-
