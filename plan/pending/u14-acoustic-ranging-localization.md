@@ -104,6 +104,12 @@ exchange is deferred pending separate qualification of remote transmit
 time, endpoint clocks, and reply turnaround.
 [Packet timestamp evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation).
 
+The native clock control now demonstrates offset cancellation and the
+error caused by an uncorrected rate difference. A separate packet design
+must specify where to sample the clock and how to carry and validate
+turnaround information.
+[Endpoint clock qualification](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#endpoint-clock-qualification).
+
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 
 **Depends on:** C2. **Change / ownership:** Add synthetic tank or environmental sensor showcase comparing perfect and noisy estimate inputs, without operational routing integration.

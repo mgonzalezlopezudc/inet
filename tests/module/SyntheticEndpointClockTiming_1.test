@@ -1,0 +1,69 @@
+%description:
+Check the clock-domain arithmetic for a synthetic local timing fixture.
+The four scheduled observations represent prescribed test events.
+
+%includes:
+#include "inet/clock/contract/IClock.h"
+
+using namespace inet;
+
+%file: fixture.ned
+import inet.clock.model.OscillatorBasedClock;
+
+network SyntheticEndpointClockFixture
+{
+    parameters:
+        bool rateMismatch;
+    submodules:
+        first: OscillatorBasedClock;
+        second: OscillatorBasedClock;
+        probe: Test;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SyntheticEndpointClockFixture
+simtime-resolution = ns
+sim-time-limit = 0.15s
+*.rateMismatch = ${rateMismatch=false,true}
+*.first.initialClockTime = 17ms
+*.second.initialClockTime = 37ms
+*.first.oscillator.driftRate = 0ppm
+*.second.oscillator.driftRate = ${rateMismatch} ? 1000000ppm : 0ppm
+**.oscillator.nominalTickLength = 1ms
+
+%activity:
+const auto fixture = getParentModule();
+const auto first = check_and_cast<const IClock *>(fixture->getSubmodule("first"));
+const auto second = check_and_cast<const IClock *>(fixture->getSubmodule("second"));
+const bool rateMismatch = fixture->par("rateMismatch");
+
+wait(SimTime(100, SIMTIME_MS));
+const auto firstStart = first->getClockTime();
+wait(SimTime(10, SIMTIME_MS));
+const auto secondStart = second->getClockTime();
+wait(SimTime(20, SIMTIME_MS));
+const auto secondEnd = second->getClockTime();
+wait(SimTime(10, SIMTIME_MS));
+const auto firstEnd = first->getClockTime();
+
+const auto firstElapsed = CLOCKTIME_AS_SIMTIME(firstEnd - firstStart);
+const auto secondElapsed = CLOCKTIME_AS_SIMTIME(secondEnd - secondStart);
+const auto expectedSecond = SimTime(rateMismatch ? 40 : 20, SIMTIME_MS);
+if (CLOCKTIME_AS_SIMTIME(firstStart) != SimTime(117, SIMTIME_MS) ||
+    CLOCKTIME_AS_SIMTIME(secondStart) != SimTime(rateMismatch ? 257 : 147, SIMTIME_MS))
+    throw cRuntimeError("Unexpected local clock origin or rate");
+if (firstElapsed != SimTime(40, SIMTIME_MS) || secondElapsed != expectedSecond)
+    throw cRuntimeError("Unexpected recorded synthetic clock intervals");
+if (firstElapsed - secondElapsed != SimTime(rateMismatch ? 0 : 20, SIMTIME_MS))
+    throw cRuntimeError("Unexpected uncorrected interval");
+const auto correctedSecond = rateMismatch ? secondElapsed / 2 : secondElapsed;
+if (firstElapsed - correctedSecond != SimTime(20, SIMTIME_MS))
+    throw cRuntimeError("Known clock rate did not recover the synthetic interval");
+EV << "Synthetic endpoint clock intervals verified\n";
+
+%extraargs: -r 0..1
+%contains: stdout
+Synthetic endpoint clock intervals verified
+%contains: stdout
+Run statistics: total 2, successful 2

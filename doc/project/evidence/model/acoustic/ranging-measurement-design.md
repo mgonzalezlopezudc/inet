@@ -76,6 +76,29 @@ none of those contracts.
 The U14-C3 timestamp investigation is closed. The optional exchange is
 deferred. The laboratory estimator uses the pre-generated range trace.
 
+### Endpoint clock qualification
+
+The [synthetic clock fixture](../../../../../tests/module/SyntheticEndpointClockTiming_1.test)
+reads two existing INET oscillator-based clocks at four prescribed
+events at 100, 110, 130, and 140 ms of simulation time. The clocks
+start at different offsets. Subtracting elapsed intervals within each
+clock cancels those offsets. With equal rates the two local intervals
+are 40 and 20 ms, so their difference is 20 ms. With the second clock
+running at twice the rate for a clear numerical control, the two
+intervals read 40 and 40 ms. Their uncorrected difference is zero.
+The preconfigured rate ratio recovers the 20 ms reference.
+Both clock cases passed in debug and release.
+
+A future packet fixture needs to capture local clock readings at its
+actual transmit and receive boundaries. The existing clock conversion
+API accepts current or future simulation times. Mapping a recorded
+arrival tag after the fact therefore needs a defined historical mapping
+or a reading captured during the modeled event. A real exchange also
+needs a qualified way to associate a response with its request and
+account for reply timing. The clock fixture is an isolated arithmetic
+control, with no wire format or operational ranging result.
+[Clock contract](../../../../../src/inet/clock/contract/IClock.h).
+
 ## Seeded tank comparison
 
 U14-C4 replays the generated four-reference tank traces for seeds 0
