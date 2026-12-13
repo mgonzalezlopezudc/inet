@@ -32,7 +32,7 @@ Illustrative expected behavior, not an executed simulation result.
 | U14-C0 | plan: qualify civilian synthetic ranging measurements | none |
 | U14-C1 | acoustic: expose qualified synthetic range observations | C0 approval |
 | U14-C2 | sensing: estimate static sensor position from synthetic measurements | C1 |
-| U14-C3 | plan: qualify optional cooperative civilian ranging exchange | C0 |
+| U14-C3 | Local arrival timestamps verified. Optional exchange deferred. | C0 |
 | U14-C4 | sensing: demonstrate synthetic position error in a tank fixture | C2 |
 
 Missing, stale or invalid-marked synthetic measurements are excluded; malformed input is invalid. Insufficient valid records return insufficient, not a position.
@@ -41,7 +41,7 @@ Missing, stale or invalid-marked synthetic measurements are excluded; malformed 
 
 Local synthetic measurements produce a valid estimate only in supported geometry; invalid geometry and missing measurements are explicit. Ground truth is not accessible to consuming algorithms except in labeled ideal baseline or evaluation. No real-world positioning accuracy claim.
 
-**Dependencies:** U5 coordinate convention. Packet-ranging work is investigation only.
+**Dependencies:** U5 coordinate convention. See the [closed packet timestamp investigation](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation) for the scope of C3.
 
 **Important limits:** Only static synthetic laboratory trace replay and qualified numerical result evaluation; no operational ranging, tracking or field validation.
 

@@ -55,4 +55,23 @@ packet exchange, radio, mobility state or simulator ground truth.
 
 ## Packet timestamp investigation
 
-The generic packet-level receiver copies the simulated arrival start and end into the local `SignalTimeInd` tag. The separate FAMA radio framing fixture confirms those values at the MAC boundary. This establishes visibility on successful packet reception for that composition. The tag supplies no clock calibration, remote transmit timestamp or reply processing delay. The laboratory estimator continues to consume pre-generated observations. [Receiver tag creation](../../../../../src/inet/physicallayer/wireless/common/base/packetlevel/ReceiverBase.cc#L102) · [Framing fixture](../../../../../tests/module/AcousticFamaPhyFraming_1.test).
+The generic packet-level receiver copies the whole-signal arrival start
+and end into the local `SignalTimeInd` tag. The FAMA framing fixture
+reads the tag at the receiving radio's upper-layer gate. In the clean
+case the RTS arrives from 1.200 to 1.450 s and the DATA from 3.200 to
+4.000 s, with both packets handed up at their tagged end. The overlapping
+interference controls distinguish a bit-error packet with arrival
+timing from a DATA frame that the radio suppresses. A gated-out frame
+provides no upper-layer timestamp. All nine fixture cases passed with
+acoustic FAMA enabled in debug and release on `c429237a68`.
+[Receiver tag creation](../../../../../src/inet/physicallayer/wireless/common/base/packetlevel/ReceiverBase.cc#L102) · [Framing fixture](../../../../../tests/module/AcousticFamaPhyFraming_1.test).
+
+The fixture's transmitter times come from a separate simulator probe.
+The receive tag describes a local arrival in simulation time. A
+two-way exchange would need separately qualified remote transmit-time
+observability, the mapping between endpoint clocks, and a way to
+distinguish reply turnaround from transit time. The fixture establishes
+none of those contracts.
+
+The U14-C3 timestamp investigation is closed. The optional exchange is
+deferred. The laboratory estimator uses the pre-generated range trace.

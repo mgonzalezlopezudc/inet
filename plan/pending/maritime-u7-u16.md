@@ -15,7 +15,7 @@ Repository: [`mgonzalezlopezudc/inet`, `inet-maritime`](https://github.com/mgonz
 | U11 | [Dynamic acoustic channel replay](u11-dynamic-acoustic-channels.md) | [Summary](../summaries/u11-dynamic-acoustic-channels-summary.md) | U3 fixed replay, U5 prepared mobility; U7 only for calibrated extension. |
 | U12 | [Underwater optical wireless communications](u12-underwater-optical-phy.md) | [Summary](../summaries/u12-underwater-optical-phy-summary.md) | Independent PHY; U5 orientation/coordinate reuse; U4 for hybrid showcase. |
 | U13 | [AUV mobility and civilian survey missions](u13-auv-mobility-missions.md) | [Summary](../summaries/u13-auv-mobility-missions-summary.md) | U5 core; U4 for communication showcase; U9 optional. |
-| U14 | [Acoustic ranging and underwater localization](u14-acoustic-ranging-localization.md) | [Summary](../summaries/u14-acoustic-ranging-localization-summary.md) | U5 coordinate convention. Packet-ranging work is investigation only. |
+| U14 | [Acoustic ranging and underwater localization](u14-acoustic-ranging-localization.md) | [Summary](../summaries/u14-acoustic-ranging-localization-summary.md) | U5 coordinate convention. Packet timestamp investigation closed. Optional exchange deferred. |
 | U15 | [Underwater sensor workloads and information freshness](u15-marine-sensor-applications.md) | [Summary](../summaries/u15-marine-sensor-applications-summary.md) | U6 observation applications; U4 acoustic optional; U9 and U16 later integration. |
 | U16 | [Integrated heterogeneous maritime networking](u16-heterogeneous-maritime-networking.md) | [Summary](../summaries/u16-heterogeneous-maritime-networking-summary.md) | U6 UDP and VDE-TER scenarios. U12, U9 and U15 are optional. U8 needs a separate observation adapter. U14 has no runtime consumer here. |
 
@@ -70,7 +70,7 @@ Use topic branches/worktrees per package; single integration owner for `.oppfeat
 | U11 | v2 moving track replay with threshold PHY | Interpolation optional; imported PER composition and empirical replay gated |
 | U12 | Analytical LOS optical power and packet interface | Empirical optical reception and hybrid policy optional |
 | U13 | Offline civilian tracks and playback | Runtime missions and propulsion accounting optional; energy-constrained control deferred |
-| U14 | Synthetic laboratory measurements and result validation | Solver qualification; packet ranging investigation only |
+| U14 | Synthetic laboratory measurements and result validation | Solver qualification. Optional packet exchange deferred. |
 | U15 | Event workload and freshness metrics | Batching optional, priority/aggregation/bulk deferred |
 | U16 | Independent UDP and VDE-TER end-to-end scenarios | Local selector optional; optical/DTN require accepted dependencies; SAT investigation only |
 
@@ -143,7 +143,7 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
 | U11 | Offline v2 validation, verified track binding, live hold-last packet replay and matched analysis | [Dataset and live replay evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md). |
 | U12 | Optical LOS model, packet radio and UDP interface, with mobile and matched-bearer showcases | [Optical design and tests](../../doc/project/evidence/model/optical/optical-link-design.md). |
 | U13 | Survey and current track generation, scheduled and live propulsion accounting, event-driven mission mobility, and offline mobility and acoustic collection showcases | [Mission and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md). External co-simulation remains separate. |
-| U14 | Offline trace, native observation replay, static laboratory estimate and comparison | [Measurement, replay and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The static estimator is offline. The packet-ranging investigation remains separate. |
+| U14 | Offline trace, native observation replay, static laboratory estimate and comparison | [Measurement, replay and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The static estimator is offline. C3 verified local simulated arrival times and deferred the optional exchange. [Timestamp evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation). |
 | U15 | Numeric workload, freshness analysis, bounded batching and reporting comparison | [Workload evidence and forwarding investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md). |
 | U16 | Independent UDP and VDE-TER showcase configurations, UDP admission bounds, a UDP/VDE selector, dual-interface source selection, DTN handoff and matched workload benchmarks | Graceful app-only restart delivered to shore. Coordinated shutdown with the vessel MAC completed close and rebind. A separate staggered-stop control delivered after bulletin reacquisition. Separate simultaneous stop commands failed in both orders. A bound app-only crash can recover after the running MAC confirms closure of the old socket. The DTN fixture covers app-only stop and crash accounting. [Composition evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md) · [DTN protocol evidence](../../tests/protocol/maritime/marine-dtn-gateway.md). |
 

@@ -15,7 +15,7 @@ Provide controlled simulation models for measuring and estimating the position o
 - [doc/project/evidence/model/acoustic/imported-channel-runtime.md](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/evidence/model/acoustic/imported-channel-runtime.md)
 - [src/inet/linklayer/acoustic/AcousticInterface.ned](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/src/inet/linklayer/acoustic/AcousticInterface.ned)
 
-**Dependencies:** U5 coordinate convention. Packet-ranging work is investigation only.
+**Dependencies:** U5 coordinate convention. U14-C3 verified local packet timestamps and deferred the optional exchange.
 
 **Scope and non-goals:** Core: replay pre-generated synthetic range observations for a static civilian sensor, then estimate its position and report status, residual and test error. The optional packet-based exchange is investigation only. No operational submarine detection, tracking, interception, covert ranging, real-world localization services or tactical optimization.
 
@@ -98,7 +98,11 @@ records the tested input and feature boundaries.
 
 **Verification and expected result:** Probe local actual packet delivery and timestamp availability; define independent control cases and explicitly exclude deployment/operational claims.
 
-**Review artifact and scope:** Investigation gate; no production protocol yet.
+**Outcome:** Timestamp investigation closed. The FAMA fixture verifies
+local arrival start and end at the radio's upper-layer gate. The optional
+exchange is deferred pending separate qualification of remote transmit
+time, endpoint clocks, and reply turnaround.
+[Packet timestamp evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation).
 
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 
@@ -112,6 +116,6 @@ records the tested input and feature boundaries.
 
 Local synthetic measurements produce a valid estimate only in supported geometry; invalid geometry and missing measurements are explicit. Ground truth is not accessible to consuming algorithms except in labeled ideal baseline or evaluation. No real-world positioning accuracy claim.
 
-**Coverage limits / blockers:** This package intentionally limits itself to synthetic civilian sensor research and does not provide operational submarine localization or tactical ranging methods. A real cooperative exchange is an unresolved optional design, not an implemented standard.
+**Coverage limits / blockers:** This package covers static synthetic civilian sensor research. The optional cooperative exchange is deferred under C3.
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.
