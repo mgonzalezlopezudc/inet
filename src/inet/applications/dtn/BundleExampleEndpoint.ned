@@ -11,8 +11,8 @@ simple BundleExampleEndpoint extends SimpleModule
 {
     parameters:
         string role @enum("produce","consume","idle"); // Select whether this endpoint submits, consumes or ignores the example record.
-        string destination = "dtn://sink/app";
-        string expectedSource = "dtn://sensor/";
+        string destination = "dtn://sink/app"; // Endpoint ID targeted by the producer and registered by the consumer.
+        string expectedSource = "dtn://sensor/"; // Source ID the producer checks on acceptance and the consumer checks on delivery.
         int lifetimeMs = default(40000); // Bundle lifetime in milliseconds from creation.
         double startTime @unit(s) = default(1s); // Simulation time for the first submission.
         @class(BundleExampleEndpoint);
