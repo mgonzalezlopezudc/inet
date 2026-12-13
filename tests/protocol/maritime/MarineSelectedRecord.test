@@ -37,12 +37,18 @@ simple RecordSelectionProbe
 
 module RecordSelectionGateway extends StandardHost
 {
+    parameters:
+        bool satActive;
     gates:
         input terIn;
         output terOut;
+        input satIn;
+        output satOut;
     connections allowunconnected:
         terIn --> app[0].vdeSocketIn;
         app[0].vdeSocketOut --> terOut;
+        satIn --> app[0].satSocketIn if satActive;
+        app[0].satSocketOut --> satOut if satActive;
 }
 
 module RecordSelectionVessel extends VdesVessel
@@ -53,14 +59,19 @@ module RecordSelectionVessel extends VdesVessel
     gates:
         input commandIn;
         output indicationOut;
+        input satIn;
+        output satOut;
     connections allowunconnected:
         commandIn --> terMac.appIn;
         terMac.appOut --> indicationOut;
+        satIn --> satMac.appIn if enableSat;
+        satMac.appOut --> satOut if enableSat;
 }
 
 network RecordSelectionFixture
 {
     parameters:
+        bool satActive;
         **.terMac.reuseFreeDataForRac = false;
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
@@ -71,10 +82,11 @@ network RecordSelectionFixture
         configurator: Ipv4NetworkConfigurator;
         probe: RecordSelectionProbe;
         sensor: StandardHost;
-        gateway: RecordSelectionGateway;
+        gateway: RecordSelectionGateway { satActive = parent.satActive; }
         vessel: RecordSelectionVessel {
             mmsi = 244001001;
             utcEpochSeconds = 946684800;
+            enableSat = parent.satActive;
         }
         baseStation: VdesBaseStation {
             mmsi = 244000001;
@@ -84,7 +96,7 @@ network RecordSelectionFixture
         }
         shoreBridge: StandardHost;
         shore: StandardHost;
-    connections:
+    connections allowunconnected:
         sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
         gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
         shoreBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
@@ -92,6 +104,8 @@ network RecordSelectionFixture
         probe.commandOut --> vessel.commandIn;
         vessel.indicationOut --> probe.indicationIn;
         probe.indicationOut --> gateway.terIn;
+        gateway.satOut --> vessel.satIn if satActive;
+        vessel.satOut --> gateway.satIn if satActive;
 }
 
 %inifile: omnetpp.ini
@@ -154,7 +168,8 @@ output-scalar-file = "${case}.sca"
 *.gateway.app[0].preferVde = false
 *.gateway.app[0].exactRecordSelection = true
 *.gateway.app[0].satDestinationId = 270544960
-*.gateway.app[0].satAvailability = "13s 21s"
+*.gateway.app[0].satAvailability = "22s 23s"
+*.satActive = ${mode} == 9
 *.baseStation.terMac.bulletinIntervalFrames = 2
 *.baseStation.terApp.typename = "MarineVdeTerReceiver"
 *.baseStation.terApp.shipStationId = 244001001
@@ -181,16 +196,12 @@ output-scalar-file = "${case}.sca"
 *.gateway.app[0].vdeAvailability = ${mode} == 1 ? "22s 23s" : "13s 21s"
 *.gateway.app[0].udpOldestFirstInterval = ${mode} == 3 ? 4 : (${mode} == 5 ? 0 : 2)
 *.gateway.app[0].typename = ${gatewayType="MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineSatMultiBearerGateway" ! case}
-description = "${case=SelectedSize,BlockedHead,ReservedFifo,AllDeadline,DeadlineTie,Fifo,ExpiryAtService,ReverseDeadline,ReverseSize,SatExactGuard}"
+description = "${case=SelectedSize,BlockedHead,ReservedFifo,AllDeadline,DeadlineTie,Fifo,ExpiryAtService,ReverseDeadline,ReverseSize,SatExactSelection}"
 
 %extraargs: -r 0..9
-%exitcode: 1
 
 %contains: stdout
-Run statistics: total 10, successful 9, errors 1
-
-%contains: stderr
-Exact record selection is not supported by the SAT gateway
+Run statistics: total 10, successful 10
 
 %contains: SelectedSize.sca
 scalar RecordSelectionFixture.gateway.app[0] accepted 2

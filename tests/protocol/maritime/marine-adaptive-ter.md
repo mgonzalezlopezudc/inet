@@ -12,7 +12,7 @@ The fixture uses the same production application, real MAC and shore sink as the
 | 1 | Both probabilities 1 | UDP score 1 exceeds TER score 0.20. One UDP submission at 13 s and one matching shore receipt. |
 | 2 | Both probabilities 1, both delays 7 s | Both predictions equal the 20 s deadline. No submission and one queue expiry at 20 s. |
 | 3 | Legacy mode with exact selection enabled | UDP at 13 s and one matching shore receipt. |
-| 4 | Adaptive mode on the SAT subclass before H3 | Initialization reports the SAT-specific adaptive mode error. |
+| 4 | Adaptive mode on the SAT subclass, with SAT window opening after the service tick | UDP at 13 s and one matching shore receipt. |
 
 ```mermaid
 sequenceDiagram
@@ -34,7 +34,7 @@ sequenceDiagram
 
 The fixture checks admission, actual wire identity at service, the real TER request and terminal result, and shore delivery independently. In PreferTer one matching TER record reaches shore and the local request completes successfully by 20 s. The due-time refusal case also checks the gateway's submission counter. These deterministic inputs exercise the utility and expiry policy. They provide no estimate of real bearer probability or latency. The three-record H0 cases separately discriminate the shared queue opportunity counter.
 
-Run 9 of [MarineDtnGateway.test](MarineDtnGateway.test) supplies valid adaptive estimates and enables H0 exact selection. The DTN gateway must report the adaptive mode diagnostic before any transfer. The independent H0 DTN guard case establishes the distinction. The SAT guard in this fixture describes H3t and will be replaced by a supported configuration when H3 enables SAT.
+Run 9 of [MarineDtnGateway.test](MarineDtnGateway.test) supplies valid adaptive estimates and enables H0 exact selection. The DTN gateway must report the adaptive mode diagnostic before any transfer. The independent H0 DTN guard case establishes the distinction. H3t used run 4 to check the unsupported SAT guard. The current case verifies the supported configuration after [H3 enables SAT](marine-adaptive-backhaul.md).
 
 ```sh
 opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m debug \
@@ -43,6 +43,6 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
     -w '^tests/protocol/maritime$' -f 'MarineDtnGateway\.test$'
 ```
 
-Use the VDES gateway profile for the first selector and add the DTN gateway, PPP and queueing for the second. Repeat in release with the corresponding library. The adaptive TER fixture expects four successful simulations and its one unsupported-mode diagnostic.
+Use the VDES gateway profile for the first selector and add the DTN gateway, PPP and queueing for the second. Repeat in release with the corresponding library. The adaptive TER fixture expects five successful simulations after H3.
 
-The full-feature debug and release builds with OMNeT++ 6.5.0 completed all four positive runs and emitted the expected SAT initialization diagnostic. The mixed DTN fixture passed in both modes, including both initialization guards.
+Before H3, the full-feature debug and release builds with OMNeT++ 6.5.0 completed four positive runs and emitted the expected SAT initialization diagnostic. The mixed DTN fixture passed in both modes, including both initialization guards.

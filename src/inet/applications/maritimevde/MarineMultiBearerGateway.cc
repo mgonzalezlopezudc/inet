@@ -100,7 +100,7 @@ void MarineMultiBearerGateway::submitHead()
     emitQueueLength();
 }
 
-MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService() const
+MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService(std::optional<simtime_t> sat) const
 {
     if (queue.empty())
         return {};
@@ -111,20 +111,25 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     auto ter = getNextTerTime(bytes);
     bool udpReady = udp == simTime();
     bool terReady = ter == simTime();
+    bool satReady = sat == simTime();
     std::optional<marineobservation::BearerId> selected;
     if (selectionConfig.adaptive) {
         auto estimates = bearerEstimates;
         estimates[0].ready = udpReady;
         estimates[1].ready = terReady;
+        if (estimates.size() > 2)
+            estimates[2].ready = satReady;
         selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
                 selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
     }
     else if (udpReady || terReady)
         selected = udpReady && (!terReady || !preferVde) ? marineobservation::BearerId::UDP : marineobservation::BearerId::TER;
+    else if (satReady)
+        selected = marineobservation::BearerId::SAT;
     if (selected)
         return {index, ServiceDisposition::SUBMIT, selected, simTime()};
     std::optional<simtime_t> next;
-    for (auto candidate : {udp, ter})
+    for (auto candidate : {udp, ter, sat})
         if (candidate && *candidate > simTime() && (!next || *candidate < *next))
             next = candidate;
     return {index, ServiceDisposition::WAIT, std::nullopt, next};

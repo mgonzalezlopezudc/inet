@@ -38,9 +38,9 @@ The probe copies the complete wire bytes at each offer. It verifies gateway admi
 | 6 | B's deadline equals the first service tick | B expires at 13 s, A by UDP at 13 s |
 | 7 | B has a later deadline than A | A by UDP at 13 s, B by TER at 14 s |
 | 8 | A has the earlier deadline and B's larger size | A by TER at 13 s, B by UDP at 14 s |
-| 9 | Enable exact selection on the SAT subclass before H3 | Initialization refuses the unsupported mode |
+| 9 | Enable exact selection on the SAT subclass with both service gates connected | With SAT closed at both service opportunities, B by TER at 13 s and A by UDP at 14 s |
 
-Run 8 of [MarineDtnGateway.test](MarineDtnGateway.test) also enables exact selection on its DTN subclass and requires that subclass's specific initialization error before any bind or submission. Runs 0–7 in the DTN fixture retain their original legacy behavior. The SAT case checks the H0 through H3t guard and must be revised when H3 activates SAT selection.
+Run 8 of [MarineDtnGateway.test](MarineDtnGateway.test) also enables exact selection on its DTN subclass and requires that subclass's specific initialization error before any bind or submission. Runs 0–7 in the DTN fixture retain their original legacy behavior. H0 through H3t used run 9 to check the unsupported SAT guard. The current case verifies the supported configuration after [H3 activates SAT selection](marine-adaptive-backhaul.md).
 
 ## Running the checks
 
@@ -51,6 +51,6 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
     -w '^tests/protocol/maritime$' -f 'MarineDtnGateway\.test$'
 ```
 
-Repeat with `-m release` using the matching libraries. The first selector runs in the VDES gateway profile. The DTN fixture requires the mixed profile. The suite expects exactly one intentional initialization error in the standalone selection fixture. The shared counter is observable through the three-record permutation and handoff counts. The fixture does not establish access to a future RF slot from an open application window.
+Repeat with `-m release` using the matching libraries. The first selector runs in the VDES gateway profile. The DTN fixture requires the mixed profile. The shared counter is observable through the three-record permutation and handoff counts. The fixture does not establish access to a future RF slot from an open application window.
 
-The full-feature debug and release builds with OMNeT++ 6.5.0 completed all nine selection runs and emitted the expected SAT initialization diagnostic. The legacy UDP/TER and mixed DTN fixtures also passed in both modes.
+Before H3, the full-feature debug and release builds with OMNeT++ 6.5.0 completed nine selection runs and emitted the expected SAT initialization diagnostic. The legacy UDP/TER and mixed DTN fixtures also passed in both modes.

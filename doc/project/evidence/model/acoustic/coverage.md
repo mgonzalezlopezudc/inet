@@ -52,8 +52,10 @@ check IPv4 egress, batch age and receiver identity. Scores use configured
 estimates. No online channel measurement or energy accounting is implied.
 
 [UDP and TER selection](../../../../../tests/protocol/maritime/marine-adaptive-ter.md)
-checks utility decisions on an exact record and the unsupported SAT and
-DTN guards. A local UDP handoff cannot establish downstream delivery.
+checks utility decisions on an exact record and the DTN guard. The
+[SAT controls](../../../../../tests/protocol/maritime/marine-adaptive-backhaul.md)
+separate binding, outstanding service, history capacity and delivery. A
+local UDP handoff cannot establish downstream delivery.
 
 The [linked fixture](../../../../../tests/module/synthetic-multi-anchor-ranging.md)
 drives the estimator from four real simulated radio exchanges. It also

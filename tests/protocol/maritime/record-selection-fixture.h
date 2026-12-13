@@ -150,6 +150,7 @@ class RecordSelectionProbe : public cSimpleModule, public cListener
         std::vector<simtime_t> expectedExpiries;
         switch (mode) {
             case 0:
+            case 9:
                 expectedAdmissions = {42, 43};
                 expectedSubmissions = {{13, 43}, {14, 42}};
                 expectedTer = {{13, 43}};
@@ -196,6 +197,7 @@ class RecordSelectionProbe : public cSimpleModule, public cListener
                 break;
             case 11:
             case 13:
+            case 14:
                 expectedAdmissions = {42};
                 expectedSubmissions = {{13, 42}};
                 expectedUdp = {42};
@@ -216,7 +218,7 @@ class RecordSelectionProbe : public cSimpleModule, public cListener
         if (!expectedTer.empty()) {
             const auto id = expectedTer.front().second;
             const auto [time, result] = completions.front();
-            const auto deadline = mode == 5 || mode == 0 || mode == 2 || mode == 3 || mode == 8 ? SimTime(15) :
+            const auto deadline = mode == 5 || mode == 0 || mode == 2 || mode == 3 || mode == 8 || mode == 9 ? SimTime(15) :
                 (mode == 7 ? SimTime(21) : SimTime(20));
             const auto expectedResult = mode == 7 || mode == 10 ? VDE_SUCCESS : VDE_EXPIRED;
             if (result != expectedResult || time <= expectedTer.front().first || time > deadline ||

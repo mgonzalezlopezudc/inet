@@ -1,0 +1,557 @@
+%description:
+Exercise adaptive SAT with real gateway and shore applications. Distinguish
+wire handoffs, service completion, duplicate disposition and delivery.
+
+%file: observer.cc
+#include <algorithm>
+#include <array>
+#include <iostream>
+#include <map>
+#include <set>
+#include <tuple>
+
+#include "inet/applications/maritime/MarineObservationSource.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/socket/SocketTag_m.h"
+#include "inet/linklayer/vdes/ter/VdeServiceRequest_m.h"
+
+using namespace inet;
+using namespace inet::units::values;
+using namespace inet::vdes::ter;
+
+class AllocatedBackhaulSource : public MarineObservationSource
+{
+  protected:
+    void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message == sendTimer)
+            sendObservation(makeShared<BytesChunk>(std::vector<uint8_t>(11, uint8_t(sourceId))), par("createdAt"));
+        else
+            MarineObservationSource::handleMessageWhenUp(message);
+    }
+};
+
+class AllocatedBackhaulProbe : public cSimpleModule, public cListener
+{
+    enum Bearer { UDP, TER, SAT };
+    using Wire = std::vector<uint8_t>;
+    using Key = std::tuple<Bearer, int, uint64_t>;
+    using Submission = std::tuple<simtime_t, uint32_t, Bearer>;
+    using Completion = std::tuple<simtime_t, Bearer, uint32_t, VdeServiceResult>;
+
+    std::map<uint32_t, Wire> offers;
+    std::map<uint32_t, simtime_t> creation;
+    std::vector<std::pair<simtime_t, uint32_t>> handedOff;
+    std::map<Key, uint32_t> pending;
+    std::vector<Submission> requests;
+    std::vector<uint32_t> receipts;
+    std::vector<Completion> completions;
+    std::vector<simtime_t> dropped, expiredAtIngress, expiredInQueue;
+    std::array<std::set<int>, 3> sockets;
+    std::array<int, 3> closes = {};
+    int scenario = -1;
+    int staleReplays = 0;
+
+    static simtime_t tick(const char *text) { return SimTime::parse(text); }
+
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        const auto network = getParentModule();
+        const auto source = network->getSubmodule("sensor");
+        for (int i = 0; i < 6; i++)
+            source->getSubmodule("app", i)->subscribe(packetSentSignal, this);
+        const auto gateway = network->getSubmodule("gateway")->getSubmodule("app", 0);
+        gateway->subscribe(packetSentSignal, this);
+        for (auto event : {"localDrop", "expiredOnArrival", "expiredInQueue"})
+            gateway->subscribe(event, this);
+        network->getSubmodule("shore")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        bool requestGate = message->arrivedOn("satRequestIn") || message->arrivedOn("terRequestIn");
+        Bearer bearer = message->arrivedOn("satRequestIn") || message->arrivedOn("satResultIn") ? SAT : TER;
+        if (requestGate) {
+            const auto request = check_and_cast<const VdeServiceRequest *>(message);
+            const auto socket = request->getTag<SocketReq>()->getSocketId();
+            if (request->getOperation() == VDE_BIND && !sockets[bearer].insert(socket).second)
+                throw cRuntimeError("A restarted service reused the old socket ID");
+            if (request->getOperation() == VDE_SEND) {
+                if (!sockets[bearer].count(socket) ||
+                    request->getDestinationId() != (bearer == SAT ? 270544960u : 244000001u) ||
+                    request->getMode() != (bearer == SAT ? VDE_ALLOCATED_SEGMENT : VDE_SHORT_ACKNOWLEDGED))
+                    throw cRuntimeError("Wrong service socket, destination or operation");
+                Wire wire;
+                for (size_t i = 0; i < request->getPayloadArraySize(); i++)
+                    wire.push_back(request->getPayload(i));
+                auto offer = std::find_if(offers.begin(), offers.end(), [&wire](const auto& entry) {
+                    return entry.second == wire;
+                });
+                if (offer == offers.end() || handedOff.empty() ||
+                    handedOff.back() != std::make_pair(simTime(), offer->first))
+                    throw cRuntimeError("Actual service request did not carry the selected bytes");
+                const auto gateway = getParentModule()->getSubmodule("gateway")->getSubmodule("app", 0);
+                const simtime_t age = gateway->par("maxRecordAge");
+                if (request->getExpiry() != creation.at(offer->first) + age)
+                    throw cRuntimeError("Service handoff changed the observation deadline");
+                if (!pending.emplace(Key(bearer, socket, request->getRequestId()), offer->first).second)
+                    throw cRuntimeError("Duplicate service request key");
+                requests.emplace_back(simTime(), offer->first, bearer);
+            }
+            send(message, bearer == SAT ? "satRequestOut" : "terRequestOut");
+        }
+        else {
+            const auto result = check_and_cast<const VdeServiceIndication *>(message);
+            const auto socket = result->getTag<SocketInd>()->getSocketId();
+            if (result->getOperation() == VDE_CLOSE && result->getResult() == VDE_SUCCESS)
+                closes[bearer]++;
+            if (result->getOperation() == VDE_SEND) {
+                auto request = pending.find(Key(bearer, socket, result->getRequestId()));
+                if (request == pending.end())
+                    throw cRuntimeError("Service result does not match a live request key");
+                completions.emplace_back(simTime(), bearer, request->second, result->getResult());
+                pending.erase(request);
+                if (scenario == 12 && bearer == SAT && result->getResult() == VDE_INTERRUPTED) {
+                    sendDelayed(result->dup(), tick("73s") - simTime(), "satResultOut");
+                    staleReplays++;
+                }
+            }
+            send(message, bearer == SAT ? "satResultOut" : "terResultOut");
+        }
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        const auto packet = check_and_cast<const Packet *>(object);
+        const auto wire = packet->peekDataAsBytes()->getBytes();
+        const auto header = packet->peekAtFront<MarineObservationHeader>();
+        uint32_t id = header->getSourceId();
+        if (header->getVersion() != 1 || header->getSequence() != 0 ||
+            header->getPayloadLength() != 11 || wire.size() != 34)
+            throw cRuntimeError("Unexpected observation envelope");
+        const std::string host = component->getParentModule()->getName();
+        if (host == "sensor") {
+            const simtime_t createdAt = component->par("createdAt");
+            if (MarineObservationCodec::encodeTimestamp(createdAt) != header->getCreationTimeNs())
+                throw cRuntimeError("Unexpected observation creation time");
+            creation.emplace(id, createdAt);
+            auto [entry, inserted] = offers.emplace(id, wire);
+            if (!inserted && entry->second != wire)
+                throw cRuntimeError("Replayed identity differs from original wire");
+        }
+        else {
+            if (offers.at(id) != wire)
+                throw cRuntimeError("Gateway or final sink changed the observation bytes");
+            if (signal == packetReceivedSignal)
+                receipts.push_back(id);
+            else
+                handedOff.emplace_back(simTime(), id);
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
+    {
+        if (value != 1)
+            throw cRuntimeError("Unexpected gateway event count");
+        if (signal == registerSignal("localDrop"))
+            dropped.push_back(simTime());
+        else if (signal == registerSignal("expiredOnArrival"))
+            expiredAtIngress.push_back(simTime());
+        else
+            expiredInQueue.push_back(simTime());
+    }
+
+    void finish() override;
+
+  public:
+    ~AllocatedBackhaulProbe() override { unsubscribeAll(); }
+};
+
+Define_Module(AllocatedBackhaulSource);
+Define_Module(AllocatedBackhaulProbe);
+
+
+void AllocatedBackhaulProbe::finish()
+{
+    std::vector<Submission> expected;
+    std::vector<uint32_t> expectedReceipts;
+    std::vector<simtime_t> expectedDrops, expectedIngressExpiry, expectedQueueExpiry;
+    switch (scenario) {
+        case 0:
+        case 3: expected = {{64, 42, UDP}}; expectedReceipts = {42}; break;
+        case 1:
+        case 4: expected = {{64, 42, TER}}; expectedReceipts = {42}; break;
+        case 2: expected = {{64, 42, SAT}}; expectedReceipts = {42}; break;
+        case 5: expected = {{64, 42, SAT}}; break;
+        case 6: expected = {{64, 42, UDP}}; expectedReceipts = {42}; expectedQueueExpiry = {tick("113.5s")}; break;
+        case 7: expected = {{64, 42, UDP}, {65, 43, SAT}}; expectedReceipts = {42, 43}; break;
+        case 8: expected = {{64, 42, SAT}, {113, 43, SAT}}; expectedReceipts = {42, 43}; break;
+        case 9: expected = {{64, 42, SAT}, {tick("105.00000709s"), 43, SAT}}; expectedReceipts = {42, 43}; break;
+        case 10: expected = {{64, 42, SAT}, {tick("105.00000709s"), 43, UDP}}; expectedReceipts = {42, 43}; break;
+        case 11:
+            expected = {{64, 42, SAT}, {107, 43, UDP}};
+            expectedReceipts = {42, 43};
+            expectedDrops = {tick("106.00000709s")};
+            break;
+        case 12:
+            expected = {{64, 42, SAT}, {tick("76.00000709s"), 43, UDP}};
+            expectedReceipts = {43};
+            expectedDrops = {tick("75.00000709s")};
+            break;
+        case 13:
+            expected = {{64, 42, SAT}};
+            expectedReceipts = {42};
+            expectedIngressExpiry = {113};
+            break;
+        case 14: expected = {{64, 42, SAT}}; break;
+        case 15:
+        case 16:
+            expected = {{64, 42, SAT}};
+            break;
+        case 17:
+            expected = {{64, 44, UDP}, {66, 43, TER}, {68, 42, SAT}, {69, 45, UDP}, {tick("70.20000709s"), 46, UDP}};
+            expectedReceipts = {44, 45, 46, 43, 42};
+            expectedDrops = {tick("69.50000709s")};
+            break;
+        case 19: expectedQueueExpiry = {93}; break;
+        case 20: expected = {{64, 42, TER}}; break;
+        default: throw cRuntimeError("Unexpected successful restart after live-binding crash");
+    }
+    std::vector<Submission> actual;
+    for (const auto& handoff : handedOff) {
+        auto request = std::find_if(requests.begin(), requests.end(), [&handoff](const Submission& entry) {
+            return std::get<0>(entry) == handoff.first && std::get<1>(entry) == handoff.second;
+        });
+        actual.emplace_back(handoff.first, handoff.second, request == requests.end() ? UDP : std::get<2>(*request));
+    }
+    if (actual != expected)
+        throw cRuntimeError("Scenario %d produced the wrong selected record, bearer or handoff tick", scenario);
+    if (receipts != expectedReceipts || dropped != expectedDrops || expiredAtIngress != expectedIngressExpiry ||
+        expiredInQueue != expectedQueueExpiry)
+        throw cRuntimeError("Scenario %d produced the wrong receipt, queue expiry or duplicate drop", scenario);
+    if (scenario >= 8 && scenario <= 10) {
+        const auto completion = Completion(tick("101.191668051237s"), SAT, 42, VDE_SUCCESS);
+        if (completions.empty() || completions.front() != completion)
+            throw cRuntimeError("History control did not isolate history from an outstanding request");
+        if (scenario != 10 &&
+            (completions.size() != 2 || completions[1] != Completion(tick("141.991668051237s"), SAT, 43, VDE_SUCCESS)))
+            throw cRuntimeError("The second allocated request did not complete successfully");
+    }
+    if (scenario == 5 && completions != std::vector<Completion>{{93, SAT, 42, VDE_EXPIRED}})
+        throw cRuntimeError("Short SAT lifetime did not produce the expected terminal expiry");
+    if (scenario == 14 && completions != std::vector<Completion>{{tick("101.191668051237s"), SAT, 42, VDE_SUCCESS}})
+        throw cRuntimeError("Unbound shore port changed the local service completion");
+    if (scenario == 20 && completions != std::vector<Completion>{{tick("64.01s"), TER, 42, VDE_EXPIRED}})
+        throw cRuntimeError("Short TER lifetime did not produce the expected terminal expiry");
+    if (scenario == 12) {
+        if (sockets[SAT].size() != 2 || sockets[TER].size() != 2 ||
+            closes[SAT] != 1 || closes[TER] != 1 ||
+            completions != std::vector<Completion>{{70, SAT, 42, VDE_INTERRUPTED}})
+            throw cRuntimeError("SAT or TER did not close and rebind after graceful shutdown in scenario %d", scenario);
+    }
+    if (staleReplays != (scenario == 12 ? 1 : 0))
+        throw cRuntimeError("Wrong number of old indications replayed after restart");
+    if (scenario == 15 || scenario == 16) {
+        if (pending.size() != 1 || sockets[SAT].size() != 1 || closes[SAT] != 0 || !completions.empty())
+            throw cRuntimeError("Unexpected SAT closure after simultaneous gateway and vessel shutdown");
+    }
+    else if (!pending.empty())
+        throw cRuntimeError("Terminal service result missing at the end of scenario %d", scenario);
+    std::cout << "Allocated backhaul scenario " << scenario << " verified" << std::endl;
+}
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesSatellite;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
+
+simple AllocatedBackhaulSource extends MarineObservationSource
+{
+    parameters:
+        double createdAt @unit(s);
+        @class(::AllocatedBackhaulSource);
+}
+
+simple AllocatedBackhaulProbe
+{
+    parameters:
+        int scenario;
+        @class(::AllocatedBackhaulProbe);
+    gates:
+        input satRequestIn;
+        input satResultIn;
+        output satRequestOut;
+        output satResultOut;
+        input terRequestIn;
+        input terResultIn;
+        output terRequestOut;
+        output terResultOut;
+}
+
+module SelectorHost extends StandardHost
+{
+    gates:
+        input terIn;
+        output terOut;
+        input satIn;
+        output satOut;
+    connections allowunconnected:
+        terIn --> app[0].vdeSocketIn;
+        app[0].vdeSocketOut --> terOut;
+        satIn --> app[0].satSocketIn;
+        app[0].satSocketOut --> satOut;
+}
+
+module SelectorVessel extends VdesVessel
+{
+    gates:
+        input terIn;
+        output terOut;
+        input satIn;
+        output satOut;
+    connections allowunconnected:
+        terIn --> terMac.appIn;
+        terMac.appOut --> terOut;
+        satIn --> satMac.appIn;
+        satMac.appOut --> satOut;
+}
+
+module SelectorSatellite extends VdesSatellite
+{
+    gates:
+        output groundOut;
+    connections allowunconnected:
+        satApp.groundOut --> groundOut;
+}
+
+module SelectorGroundBridge extends StandardHost
+{
+    gates:
+        input groundIn;
+    connections allowunconnected:
+        groundIn --> app[0].localIn;
+}
+
+network AdaptiveBackhaulFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
+        radioMedium: VdesSatelliteRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
+        sensor: StandardHost;
+        gateway: SelectorHost;
+        vessel: SelectorVessel {
+            mmsi = 244001001;
+            enableTer = true;
+            enableSat = true;
+            aisProfile = "scripted";
+            mobility.initialX = 6378137m;
+        }
+        satellite: SelectorSatellite {
+            hasSatApp = true;
+            mobility.initialX = 6978137m;
+        }
+        baseStation: VdesBaseStation {
+            mmsi = 244000001;
+            enableTer = true;
+            hasTerApp = true;
+            mobility.initialX = 6378137m;
+            mobility.initialY = 200m;
+        }
+        bridge: SelectorGroundBridge;
+        terBridge: StandardHost;
+        shore: StandardHost;
+        probe: AllocatedBackhaulProbe;
+    connections allowunconnected:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        bridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        terBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        gateway.terOut --> probe.terRequestIn;
+        probe.terRequestOut --> vessel.terIn;
+        vessel.terOut --> probe.terResultIn;
+        probe.terResultOut --> gateway.terIn;
+        gateway.satOut --> probe.satRequestIn;
+        probe.satRequestOut --> vessel.satIn;
+        vessel.satOut --> probe.satResultIn;
+        probe.satResultOut --> gateway.satIn;
+        satellite.groundOut --> groundPath: ned.DelayChannel { delay = 2s; } --> bridge.groundIn;
+}
+
+%file: steady.xml
+<scenario/>
+
+%file: restart.xml
+<scenario>
+    <shutdown t="70s" module="gateway.app[0]"/>
+    <startup t="72s" module="gateway.app[0]"/>
+</scenario>
+
+%file: gateway-first.xml
+<scenario>
+    <shutdown t="70s" module="gateway.app[0]"/>
+    <shutdown t="70s" module="vessel"/>
+</scenario>
+
+%file: vessel-first.xml
+<scenario>
+    <shutdown t="70s" module="vessel"/>
+    <shutdown t="70s" module="gateway.app[0]"/>
+</scenario>
+
+%file: crash.xml
+<scenario>
+    <crash t="70s" module="gateway.app[0]"/>
+    <startup t="72s" module="gateway.app[0]"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = AdaptiveBackhaulFixture
+sim-time-limit = 160s
+simtime-resolution = ps
+seed-set = 0
+output-scalar-file = "${test}.sca"
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.utcEpochSeconds = 946684800
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='bridge' names='eth0' address='10.3.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth1' address='10.3.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='terBridge' names='eth0' address='10.4.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth2' address='10.4.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.probe.scenario = ${case=0..20 ! test}
+*.scenarioManager.script = xmldoc(${script="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","steady.xml","steady.xml","gateway-first.xml","vessel-first.xml","steady.xml","crash.xml","steady.xml","steady.xml" ! test})
+*.sensor.numApps = 6
+*.sensor.app[*].typename = "AllocatedBackhaulSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].startTime = 63s
+*.sensor.app[0].createdAt = ${case} == 17 ? 60s : 63s
+*.sensor.app[0].recordCount = 1
+*.sensor.app[0].localPort = 1000
+*.sensor.app[1].sourceId = ${case} >= 11 && ${case} <= 13 ? 42 : 43
+*.sensor.app[1].startTime = ${case} == 11 ? 106s : (${case} == 12 ? 75s : (${case} == 13 ? 112.99999291s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 63.2s : 63.5s))))
+*.sensor.app[1].createdAt = ${case} >= 11 && ${case} <= 13 ? 63s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 55s : 63.5s))
+*.sensor.app[1].recordCount = ${case} >= 6 && ${case} <= 13 || ${case} == 17 ? 1 : 0
+*.sensor.app[1].localPort = 1001
+*.sensor.app[2].sourceId = ${case} == 17 ? 44 : 43
+*.sensor.app[2].startTime = ${case} == 11 ? 105s : (${case} == 17 ? 63.4s : 76s)
+*.sensor.app[2].createdAt = ${case} == 11 ? 105s : (${case} == 17 ? 50s : 76s)
+*.sensor.app[2].recordCount = ${case} == 11 || ${case} == 12 || ${case} >= 15 && ${case} <= 17 ? 1 : 0
+*.sensor.app[2].localPort = 1002
+*.sensor.app[3].sourceId = 45
+*.sensor.app[3].startTime = 63.6s
+*.sensor.app[3].createdAt = 57s
+*.sensor.app[3].recordCount = ${case} == 17 ? 1 : 0
+*.sensor.app[3].localPort = 1003
+*.sensor.app[4].sourceId = 42
+*.sensor.app[4].startTime = 69.5s
+*.sensor.app[4].createdAt = 60s
+*.sensor.app[4].recordCount = ${case} == 17 ? 1 : 0
+*.sensor.app[4].localPort = 1004
+*.sensor.app[5].sourceId = 46
+*.sensor.app[5].startTime = 70.2s
+*.sensor.app[5].createdAt = 70.2s
+*.sensor.app[5].recordCount = ${case} == 17 ? 1 : 0
+*.sensor.app[5].localPort = 1005
+*.sensor.app[*].localAddress = "10.1.0.1"
+*.sensor.app[*].destAddress = "10.1.0.2"
+*.sensor.app[*].destPort = 2000
+*.gateway.hasStatus = true
+*.gateway.numApps = 1
+*.gateway.app[0].typename = "MarineSatMultiBearerGateway"
+*.gateway.app[0].localAddress = "10.1.0.2"
+*.gateway.app[0].localPort = 2000
+*.gateway.app[0].outputAddress = "10.2.0.1"
+*.gateway.app[0].outputPort = 2001
+*.gateway.app[0].destAddress = "10.2.0.2"
+*.gateway.app[0].destPort = 3000
+*.gateway.app[0].egressIpv4Mtu = 1500B
+*.gateway.app[0].serviceInterval = 1s
+*.gateway.app[0].exactRecordSelection = true
+*.gateway.app[0].udpOldestFirstInterval = 3
+*.gateway.app[0].maxRecordAge = ${maxAge=50s,50s,50s,30s,30s,30s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,30s,1.01s ! test}
+*.gateway.app[0].availability = ${udp="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","105s 115s","107s 110s","74s 80s","111s 115s","119s 120s","74s 80s","74s 80s","64s 65s 69s 72s","119s 120s","64s 94s","119s 120s" ! test}
+*.gateway.app[0].vdeAvailability = ${ter="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","66s 67s","119s 120s","64s 94s","64s 65s" ! test}
+*.gateway.app[0].satAvailability = ${sat="64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65.000000000001s","64s 115s","64s 115s","64s 115s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","68s 69s","64s 65s","64s 94s","119s 120s" ! test}
+*.gateway.app[0].preferVde = ${case} == 1
+*.gateway.app[0].shoreStationId = 244000001
+*.gateway.app[0].satDestinationId = 270544960
+*.gateway.app[0].satHistoryCapacity = ${case} == 8 || ${case} == 10 ? 1 : 2
+*.gateway.app[0].bearerSelectionMode = ${case} <= 2 ? "legacy" : "adaptive"
+*.gateway.app[0].bearerUtilityMetric = ${case} == 5 || ${case} >= 8 && ${case} <= 11 ? "energy" : "delay"
+*.gateway.app[0].udpDeliveryProbability = ${case} <= 2 ? -1 : (${case} == 3 ? 1 : 0.1)
+*.gateway.app[0].udpEstimatedDelay = ${case} <= 2 ? -1s : (${case} == 19 ? 29s : (${case} == 20 ? 0s : 1s))
+*.gateway.app[0].udpAttemptEnergy = ${case} <= 2 ? -1J : 1J
+*.gateway.app[0].terDeliveryProbability = ${case} <= 2 ? -1 : (${case} == 3 ? 1 : 0.95)
+*.gateway.app[0].terEstimatedDelay = ${case} <= 2 ? -1s : (${case} == 19 ? 29s : (${case} == 20 ? 0s : 5s))
+*.gateway.app[0].terAttemptEnergy = ${case} <= 2 ? -1J : 3J
+*.gateway.app[0].satDeliveryProbability = ${case} <= 2 ? -1 : (${case} == 3 ? 1 : 0.9)
+*.gateway.app[0].satEstimatedDelay = ${case} <= 2 ? -1s : (${case} == 19 ? 29s : (${case} == 20 ? 0s : 12s))
+*.gateway.app[0].satAttemptEnergy = ${case} <= 2 ? -1J : 0.5J
+*.satellite.satApp.typename = "MarineVdeSatReceiver"
+*.satellite.satApp.vesselId = 244001001
+*.satellite.satApp.destinationId = 270544960
+*.satellite.satApp.maximumAge = ${maxAge}
+*.satellite.satMac.accessControls = xml("<controls><control version='1' due='62' accessClass='0' selectionInterval='0' racLimit='3' fragmentRetries='3'/></controls>")
+*.baseStation.terMac.bulletinIntervalFrames = 2
+*.baseStation.terApp.typename = "MarineVdeTerReceiver"
+*.baseStation.terApp.shipStationId = 244001001
+*.baseStation.terApp.udpEgressModule = "^.^.terBridge.app[0]"
+*.bridge.numApps = 1
+*.bridge.app[0].typename = "MarineVdeUdpEgress"
+*.bridge.app[0].outputAddress = "10.3.0.1"
+*.bridge.app[0].outputPort = 2000
+*.bridge.app[0].destAddress = "10.3.0.2"
+*.bridge.app[0].destPort = ${case} == 14 ? 3001 : 3000
+*.terBridge.numApps = 1
+*.terBridge.app[0].typename = "MarineVdeUdpEgress"
+*.terBridge.app[0].outputAddress = "10.4.0.1"
+*.terBridge.app[0].outputPort = 2000
+*.terBridge.app[0].destAddress = "10.4.0.2"
+*.terBridge.app[0].destPort = 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineDeadlineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maximumAge = ${maxAge}
+description = "${test=StaticUdp,StaticTer,StaticSat,Earliest,WeightedDelay,WeightedEnergy,WindowClosed,WindowOneTick,HistoryFullWait,HistoryCapacityTwo,HistoryAlternatesUdp,DuplicateNonHead,DuplicateRestart,ReplayAtExpiry,SatUnboundPort,GatewayStopFirst,VesselStopFirst,SharedCounter,CrashRestart,AllPredictedLate,TerExpires}"
+
+%extraargs: -r 0..20
+%exitcode: 1
+
+%contains: stdout
+Run statistics: total 21, successful 20, errors 1
+
+%contains: stderr
+Cannot restart the selector without confirmation that its previous SAT binding closed
+
+%contains: DuplicateRestart.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] satStaleIndication 1
+
+%contains: SharedCounter.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] submissionsAttempted 5
+
+%contains: DuplicateNonHead.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] satDuplicate 1

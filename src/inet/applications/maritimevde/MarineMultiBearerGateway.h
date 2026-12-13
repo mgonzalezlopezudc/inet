@@ -42,7 +42,7 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     marineobservation::BearerSelectionConfig selectionConfig;
     std::vector<marineobservation::BearerEstimate> bearerEstimates;
     std::optional<marineobservation::BearerId> previousBearer;
-    ServiceDecision previewExactService() const;
+    ServiceDecision previewExactService(std::optional<simtime_t> sat = std::nullopt) const;
     void submitExactRecord(const ServiceDecision& decision);
     std::optional<simtime_t> getNextUdpTime(int bytes) const;
     std::optional<simtime_t> getNextTerTime(int bytes) const;

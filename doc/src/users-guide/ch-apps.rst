@@ -565,8 +565,8 @@ to evaluate both UDP and terrestrial VDE against the same queued record.
 With ``udpOldestFirstInterval = 3``, two earliest-deadline submissions
 are followed by one oldest-first submission. Ties follow arrival order.
 Zero keeps FIFO. A record waiting for service keeps its place in the
-queue until submission or expiry. The SAT and DTN variants require the
-legacy policy.
+queue until submission or expiry. The DTN variant requires the legacy
+policy.
 
 With distinct acoustic and optical IPv4 interfaces, destinations and an
 optical availability window configured on :ned:`MarineObservationSource`,
@@ -595,6 +595,13 @@ and ``bearerSelectionMode = "adaptive"``. Configure the same three
 estimates for each of the ``udp`` and ``ter`` prefixes. The gateway
 uses the queued record's absolute deadline and local service windows.
 A successful service submission does not guarantee shore reception.
+
+On :ned:`MarineSatMultiBearerGateway`, configure the ``sat`` estimates too.
+SAT must be bound, have no outstanding request and have room in its
+submission history. A full history delays SAT until a slot expires.
+Other ready bearers remain eligible. The gateway discards a duplicate of
+a live SAT identity before ranking, without charging the service interval.
+The history limit and record lifetime must both be positive.
 
 Bind the two modules reciprocally within a node to feed the estimator
 from committed exchanges::

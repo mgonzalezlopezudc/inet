@@ -51,8 +51,10 @@ class MarineSatMultiBearerGateway : public MarineMultiBearerGateway
     std::map<VdeServiceResult, int64_t> satResults;
 
     static Identity readIdentity(const QueuedRecord& record);
-    bool isSatDuplicate() const;
-    std::optional<simtime_t> getNextSatTime() const;
+    bool isSatDuplicate(const QueuedRecord& record) const;
+    std::optional<simtime_t> getNextSatTime(const QueuedRecord& record) const;
+    ServiceDecision previewSatService() const;
+    void submitExactSat(const ServiceDecision& decision);
     void closeSatWhenBound();
     void satBound(VdeServiceResult result);
     void satClosed();
@@ -79,10 +81,7 @@ void MarineSatMultiBearerGateway::initialize(int stage)
 {
     MarineMultiBearerGateway::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
-        if (selectionConfig.adaptive)
-            throw cRuntimeError("Adaptive bearer selection is not supported by the SAT gateway");
-        if (exactRecordSelection)
-            throw cRuntimeError("Exact record selection is not supported by the SAT gateway");
+        bearerEstimates.push_back(marineobservation::readBearerEstimate(this, "sat", marineobservation::BearerId::SAT, selectionConfig.adaptive));
         auto configuredDestination = par("satDestinationId").intValue();
         auto configuredLimit = par("maxSatRecordBytes").intValue();
         auto configuredHistory = par("satHistoryCapacity").intValue();
@@ -104,11 +103,11 @@ MarineSatMultiBearerGateway::Identity MarineSatMultiBearerGateway::readIdentity(
     return {header->getSourceId(), header->getSequence()};
 }
 
-bool MarineSatMultiBearerGateway::isSatDuplicate() const
+bool MarineSatMultiBearerGateway::isSatDuplicate(const QueuedRecord& record) const
 {
     if (satHistory.empty())
         return false;
-    const auto it = satHistory.find(readIdentity(queue.front()));
+    const auto it = satHistory.find(readIdentity(record));
     return it != satHistory.end() && it->second > simTime();
 }
 
@@ -117,34 +116,69 @@ bool MarineSatMultiBearerGateway::fitsAnyEgress(int bytes) const
     return bytes <= satRecordLimit || MarineMultiBearerGateway::fitsAnyEgress(bytes);
 }
 
-std::optional<simtime_t> MarineSatMultiBearerGateway::getNextSatTime() const
+std::optional<simtime_t> MarineSatMultiBearerGateway::getNextSatTime(const QueuedRecord& record) const
 {
-    const auto& head = queue.front();
-    if (head.data->getChunkLength().get<B>() > satRecordLimit || satOutstanding ||
-        satBinding != SatBinding::BOUND || !gate("satSocketOut")->isPathOK() || !head.deadline)
+    if (record.data->getChunkLength().get<B>() > satRecordLimit || satOutstanding ||
+        satBinding != SatBinding::BOUND || !gate("satSocketOut")->isPathOK() || !record.deadline)
         return std::nullopt;
     auto ready = simTime();
-    if (satHistory.size() >= satHistoryCapacity) {
-        auto earliest = std::min_element(satHistory.begin(), satHistory.end(),
-            [](const auto& a, const auto& b) { return a.second < b.second; });
-        ready = std::max(ready, earliest->second);
-    }
+    size_t live = 0;
+    std::optional<simtime_t> earliest;
+    for (const auto& entry : satHistory)
+        if (entry.second > simTime()) {
+            ++live;
+            if (!earliest || entry.second < *earliest)
+                earliest = entry.second;
+        }
+    if (live >= satHistoryCapacity)
+        ready = std::max(ready, *earliest);
     const auto next = marineobservation::getNextServiceTime(nextEligible, ready, satAvailability);
-    return next && *next < *head.deadline ? next : std::nullopt;
+    return next && *next < *record.deadline ? next : std::nullopt;
+}
+
+MarineMultiBearerGateway::ServiceDecision MarineSatMultiBearerGateway::previewSatService() const
+{
+    if (queue.empty())
+        return {};
+    auto index = selectQueuedRecord();
+    const auto& record = queue[index];
+    if (isSatDuplicate(record))
+        return {index, ServiceDisposition::DROP_DUPLICATE, std::nullopt, simTime()};
+    auto decision = previewExactService(getNextSatTime(record));
+    ASSERT(decision.index == index);
+    return decision;
 }
 
 std::optional<simtime_t> MarineSatMultiBearerGateway::getNextServiceTime() const
 {
-    if (isSatDuplicate())
+    if (exactRecordSelection)
+        return previewSatService().next;
+    if (isSatDuplicate(queue.front()))
         return simTime();
     const auto terrestrial = MarineMultiBearerGateway::getNextServiceTime();
-    const auto satellite = getNextSatTime();
+    const auto satellite = getNextSatTime(queue.front());
     return !satellite ? terrestrial : !terrestrial ? satellite : std::min(*terrestrial, *satellite);
 }
 
 void MarineSatMultiBearerGateway::submitHead()
 {
-    if (isSatDuplicate()) {
+    if (exactRecordSelection) {
+        auto decision = previewSatService();
+        if (decision.disposition == ServiceDisposition::DROP_DUPLICATE) {
+            takeQueuedRecord(*decision.index);
+            satDuplicate++;
+            recordEvent(LOCAL_DROP);
+            emitQueueLength();
+        }
+        else if (decision.bearer == marineobservation::BearerId::SAT)
+            submitExactSat(decision);
+        else {
+            ASSERT(decision.disposition == ServiceDisposition::SUBMIT);
+            submitExactRecord(decision);
+        }
+        return;
+    }
+    if (isSatDuplicate(queue.front())) {
         queuedBytes -= queue.front().data->getChunkLength().get<B>();
         queue.pop_front();
         satDuplicate++;
@@ -156,7 +190,7 @@ void MarineSatMultiBearerGateway::submitHead()
         MarineMultiBearerGateway::submitHead();
         return;
     }
-    ASSERT(getNextSatTime() == simTime());
+    ASSERT(getNextSatTime(queue.front()) == simTime());
     for (auto it = satHistory.begin(); it != satHistory.end();) {
         if (it->second <= simTime())
             it = satHistory.erase(it);
@@ -166,6 +200,34 @@ void MarineSatMultiBearerGateway::submitHead()
     auto record = takeHeadForSubmission();
     const auto bytes = staticPtrCast<const BytesChunk>(record.data);
     satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
+    satHistory.emplace(readIdentity(record), *record.deadline);
+    satSubmitted++;
+    emit(satSubmittedSignal, 1L);
+    if (hasListeners(packetSentSignal)) {
+        Packet observation("SAT observation", record.data);
+        emit(packetSentSignal, &observation);
+    }
+    emitQueueWait(record);
+    emitQueueLength();
+}
+
+void MarineSatMultiBearerGateway::submitExactSat(const ServiceDecision& decision)
+{
+    ASSERT(decision.index && decision.disposition == ServiceDisposition::SUBMIT &&
+            decision.bearer == marineobservation::BearerId::SAT);
+    for (auto it = satHistory.begin(); it != satHistory.end();) {
+        if (it->second <= simTime())
+            it = satHistory.erase(it);
+        else
+            ++it;
+    }
+    auto record = takeQueuedRecord(*decision.index);
+    const auto bytes = staticPtrCast<const BytesChunk>(record.data);
+    satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
+    chargeSubmission();
+    if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+        submissionsUntilOldestFirst = udpOldestFirstInterval;
+    previousBearer = marineobservation::BearerId::SAT;
     satHistory.emplace(readIdentity(record), *record.deadline);
     satSubmitted++;
     emit(satSubmittedSignal, 1L);
