@@ -184,8 +184,17 @@ and preserves local delivery at the limit.
 The receive-only X-25 CRC-16 extension covers primary and payload
 blocks of unprotected whole data bundles. Native UDP verifies intact
 forwarding and refusal of corrupt primary and payload blocks.
-Broader TCPCL policies, other deletion reasons and wider BPSec
-processing remain separate work.
+Incomplete local assemblies can report lifetime expiry for contributing
+fragments within a separate metadata cap. Completed assemblies and
+lifecycle clears release those subjects. Static forwarding accepts one
+CRC-32C Previous Node block on unprotected whole data bundles. The relay
+removes it by default and can opt in to inserting or replacing it with
+its own node ID alongside Bundle Age and Hop Count processing. The
+optional native BPSec provider supports one HMAC-SHA384 BIB covering the
+primary block and payload. The primary integrity input follows RFC 9173
+§3.7 and the correction in erratum 9192. Other deletion reasons, broader
+retention and duplicate policies, and general BPSec target and policy
+processing remain open.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Hop Count evidence](../../doc/project/evidence/protocol/bpv7/standards.md#hop-count-forwarding-profile).
 [Hop Count reviewer fixture and comparison](../../tests/protocol/dtn/bundle-format.md#hop-count-forwarding-controls).
@@ -195,7 +204,9 @@ processing remain separate work.
 [Native TCPCLv4 evidence](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#production-session-and-hdtn-interoperation).
 [Delivery status reports](../../doc/project/evidence/protocol/bpv7/delivery-status-reports.md).
 [BPSec qualification and native profile](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md).
-[Offline multi-target BPSec qualification](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md#multi-target-integrity-vector).
+[Bounded incomplete reassembly reports](../../tests/protocol/dtn/bundle-reassembly-expiry-reports.md).
+[Previous Node forwarding controls](../../tests/protocol/dtn/bundle-format.md#previous-node-forwarding-controls).
+[Native primary and payload BPSec qualification](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md#primary-block-and-payload-integrity).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 

@@ -38,7 +38,7 @@ Illustrative expected behavior, not an executed simulation result.
 | U9-C3 | dtn: transfer bundles over configured UDP contacts | C2; C0 CLA approval |
 | U9-C4 | dtn: add bounded blind replication over observed contacts | C3 |
 | U9-C5 | plan: qualify bounded-copy Spray and Wait transfer semantics | C4 optional; independently approved investigation |
-| U9-C6 | plan: qualify optional TCPCLv4 and BP compliance completion | C3 |
+| U9-C6 | Qualify bounded TCPCLv4 and BPv7 profiles, including static Previous Node forwarding, incomplete reassembly expiry reports and primary-plus-payload BPSec integrity | C3 |
 | U9-C7 | dtn: demonstrate disconnected ocean sensor collection | C3; C4 and C5 optional |
 
 Source node ID is `dtn://sensor/`, separate from local producer registration and destination `dtn://sink/app`. The corrected 59-byte fixture has primary CRC `c1dee542`. Unrecognized flags are ignored for decisions, known unsupported features refused. An inactive configured consumer can re-register and receive valid records retained while the BPA stayed up. A BPA stop or crash clears the volatile store and tombstones. Restarting the same instance retains the source allocator. Contact openings also respect the gap from the previous UDP submission.

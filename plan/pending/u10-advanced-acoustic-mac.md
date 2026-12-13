@@ -172,7 +172,11 @@ The general detector qualification now includes a same-tick handoff of
 two equal-power bursts. One starts as the other ends, with no change in
 the observed aggregate power. Counting rising edges therefore misses
 one arrival. Future detector work needs an observable that distinguishes
-the handoff or a defined policy for rounds that do not yield a count.
-[Native aggregate-power controls](../../doc/project/evidence/model/acoustic/t-lohi-design.md#receiver-local-aggregate-power).
+the handoff. The current binary access profile uses busy and incomplete
+outcomes to defer without deriving a count. The follow-up fixtures
+independently drive coincident, adjacent and stronger single tones
+through the production port and MAC. They also compare a masked-only
+window with a window that later contains an observable tone.
+[Native ambiguity controls](../../tests/protocol/acoustic/tone-round-ambiguity.md) · [Local policy](../../doc/project/evidence/model/acoustic/t-lohi-design.md#ambiguous-rounds-in-the-production-policy).
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.

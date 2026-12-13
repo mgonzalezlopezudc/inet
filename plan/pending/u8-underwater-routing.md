@@ -171,13 +171,13 @@ HELLO, TC and MID. [Comparison evidence](../../doc/project/evidence/model/acoust
 
 ### U8-C4 follow-up — qualify time-varying local estimates for DBR
 
-The maintainer requested work on the separate dynamic-estimate design
-at `9c935f193e`. The current qualification traces the local input and
-checks the numerical oracle. The native forwarding trial remains to be
-implemented. [Source trace and oracle](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#time-varying-dbr-estimate-qualification).
+The maintainer requested the dynamic-estimate design at `9c935f193e`
+and subsequently approved the native trial. The trial uses an explicit
+depth frame and prepared synthetic estimates on a dedicated relay.
+[Source trace and oracle](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#time-varying-dbr-estimate-qualification).
 
-**Proposed commit and dependencies.** One optional DBR relay commit
-after C2 would bind `UnderwaterForwarder` to an explicitly configured,
+**Commit and dependencies.** The opt-in DBR relay extension after C2
+binds `UnderwaterForwarder` to an explicitly configured,
 prepared estimate trace for a stationary civilian sensor experiment.
 This first profile uses synthetic positive-down depth updates in the
 scenario frame. The trace owns timestamps, validity and frame metadata.
@@ -187,8 +187,8 @@ contains the newest contributing timestamp. A U14 adapter needs the
 oldest contributing timestamp or an explicit validity boundary and a
 qualified frame mapping before it can provide this trace.
 
-**Change surface.** Add an opt-in input under the existing DBR app
-package. Accept one validated trace per relay with strictly increasing
+**Change surface.** The existing DBR app accepts one validated trace
+per dedicated relay with strictly increasing
 nanosecond ticks and at most 10,000 rows, matching the existing U14
 range replay limit. Each row makes a depth in millimetres
 effective until an exclusive validity tick, or withdraws all outstanding
@@ -203,10 +203,7 @@ work on stop or crash and start with the row applicable at the restart
 tick. Static DBR remains the default. Radio geometry, source and sink
 roles, and the on-wire record format keep their current contracts.
 
-**Proposed verification.** Add
-`tests/protocol/underwaterrouting/DbrEstimateReplay.test` and
-`tests/protocol/underwaterrouting/dbr-estimate-replay.md` together with
-the relay change. Use real UDP ingress, matched physical geometry and
+**Verification.** Use real UDP ingress, matched physical geometry and
 the linked oracle. Check one submission at 1.7 s carrying 90000 mm
 and budget zero after an update and duplicate on the same tick.
 Check the 60000 mm header for a fresh identity, cancellation against
@@ -214,11 +211,10 @@ the pinned depth, exact estimate expiry and withdrawal before
 submission, and cleanup followed by a fresh admission after restart.
 Reject mixed frames, invalid depths, duplicate effective ticks and a
 validity boundary at or before its effective tick before opening UDP.
-Compare UDP submission, actual MAC departure and unique sink receipt
-separately. The reviewer document will record the sequence diagrams,
-exact outcomes and unchanged static controls from `Dbr.test` in
-debug and release. The current model lacks a time-varying estimate
-input, so it can reproduce the constant-depth controls only.
+Compare UDP submission, actual radio transmission start and unique sink
+receipt separately. Native debug and release runs passed all seven
+underwater protocol fixtures. The pre-change release passed the static
+DBR controls and failed the new replay oracle. [Native fixture](../../tests/protocol/underwaterrouting/DbrEstimateReplay.test) · [Reviewer scenarios and observed results](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-results).
 
 ## 5. Acceptance and closeout
 

@@ -48,7 +48,10 @@ A modeled reservation uses actual on-air control and data; timeout/retry and rec
 
 **Dependencies:** U4 core, U2 threshold; U7 optional. No dependency on routing or DTN.
 
-**Important limits:** Bounded ideal-clock unicast ACK-only profile; broadcast, NACK and nonideal clocks deferred. Binary tone access assumes an ideal common epoch, bounded delay and mutual detectability.
+The FAMA profile uses ideal-clock unicast with optional protected-DATA
+NACK. Binary tone access assumes a common epoch, bounded delay and
+mutual detectability. Its native ambiguity controls verify that
+indistinguishable bursts produce the same busy result. [Tone controls](../../tests/protocol/acoustic/tone-round-ambiguity.md)
 
 **Technical references:** Molins and Stojanovic, Slotted FAMA: a MAC protocol for underwater acoustic networks (OCEANS 2006); [Syed, Ye, Heidemann, T-Lohi (2008)](https://ant.isi.edu/~johnh/PAPERS/Syed08a.html) and [journal follow-up](https://ant.isi.edu/~johnh/PAPERS/Syed08b.html). Obtain complete selected papers and cite exact algorithms at C0. Neither is an IEEE/IETF interoperability standard. Do not mix unslotted FAMA, slotted FAMA and modified research variants.
 

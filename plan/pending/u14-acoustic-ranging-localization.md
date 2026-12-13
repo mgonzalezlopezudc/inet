@@ -15,7 +15,9 @@ Provide controlled simulation models for measuring and estimating the position o
 - [doc/project/evidence/model/acoustic/imported-channel-runtime.md](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/evidence/model/acoustic/imported-channel-runtime.md)
 - [src/inet/linklayer/acoustic/AcousticInterface.ned](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/src/inet/linklayer/acoustic/AcousticInterface.ned)
 
-**Dependencies:** U5 coordinate convention. U14-C3 verified local packet timestamps and deferred the optional exchange.
+**Dependencies:** U5 coordinate convention. U14-C3 verified local packet
+timestamps and a static synthetic request/reply fixture. A reusable
+exchange remains optional.
 
 **Scope and non-goals:** Core: replay pre-generated synthetic range observations for a static civilian sensor, then estimate its position and report status, residual and test error. The optional packet-based exchange is investigation only. No operational submarine detection, tracking, interception, covert ranging, real-world localization services or tactical optimization.
 
@@ -98,17 +100,20 @@ records the tested input and feature boundaries.
 
 **Verification and expected result:** Probe local actual packet delivery and timestamp availability; define independent control cases and explicitly exclude deployment/operational claims.
 
-**Outcome:** Timestamp investigation closed. The FAMA fixture verifies
-local arrival start and end at the radio's upper-layer gate. The optional
-exchange is deferred pending separate qualification of remote transmit
-time, endpoint clocks, and reply turnaround.
+**Outcome:** The FAMA fixture verifies local arrival start and end
+at the radio's upper-layer gate. The native clock control demonstrates
+offset cancellation and the error caused by an uncorrected rate
+difference.
 [Packet timestamp evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation).
 
-The native clock control now demonstrates offset cancellation and the
-error caused by an uncorrected rate difference. A separate packet design
-must specify where to sample the clock and how to carry and validate
-turnaround information.
-[Endpoint clock qualification](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#endpoint-clock-qualification).
+The test-local packet exchange captures actual radio event times
+on the endpoint clocks and checks the responder turnaround in the
+reply. The fixed path supplies the independent timing oracle.
+The controls exercise a rate difference, missing and wrong-identity
+replies, and the exclusive completion deadline in both event orders.
+Reusable production packet handling and observation integration
+require a separate design.
+[Synthetic packet timing qualification](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#synthetic-packet-timing-qualification).
 
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 

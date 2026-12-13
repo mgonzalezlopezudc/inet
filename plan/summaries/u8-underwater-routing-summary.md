@@ -8,7 +8,11 @@
 
 ## What will change
 
-Core: shared-medium forwarding baseline, duplicate suppression, DBR with an explicitly selected paper variant. Optional VBF only; HH-VBF deferred. Defer HydroCast/FBR/GUWMANET until independently justified source and experiment need; no guessed protocol fields. Use civilian environmental sensor scenarios only. No claims of IP MANET RFC compliance for opportunistic broadcast forwarding.
+The shared-medium UDP overlay provides flooding, duplicate suppression,
+and bounded DBR, VBF and HH-VBF profiles. DBR can use an optional relay
+depth trace with explicit validity. HydroCast, FBR and GUWMANET require
+separate source and experiment qualification. The scenarios model
+civilian environmental sensors.
 
 ## Example
 
@@ -46,7 +50,8 @@ A shared-medium multihop sensor example works without static per-hop routes. Flo
 
 **Dependencies:** U4 acoustic interface and U5 depth convention. Synthetic estimate comparison investigation only; U7 calibration optional.
 
-**Important limits:** Application overlay, not native IP routing; bounded history can affect repeats; VBF optional, HH-VBF and native routing deferred.
+Bounded history can affect repeats. DBR replay consumes precomputed
+estimates and does not change radio geometry. [Native replay controls](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md)
 
 **Technical references:** [Yan, Shi and Cui, DBR (2008)](https://dl.ifip.org/db/conf/networking/networking2008/YanSC08.pdf); [Xie et al., Efficient Vector-Based Forwarding (2010)](https://doi.org/10.1155/2010/195910); [RFC 3561 AODV](https://www.rfc-editor.org/rfc/rfc3561) for the optional INET comparison. [RFC 3626 OLSR](https://www.rfc-editor.org/rfc/rfc3626) is background only. This checkout has no OLSR module or feature. Defer that comparison until an implementation is separately qualified. DBR/VBF are research algorithms, not interoperable wire standards. Obtain original VBF/HH-VBF, HydroCast and FBR papers before separately approving those variants.
 
