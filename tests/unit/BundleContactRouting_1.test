@@ -1,0 +1,37 @@
+%description:
+Check exact contact-time parsing.
+
+%includes:
+#include <fstream>
+#include <sstream>
+#include "inet/applications/dtn/BundleContactTime.h"
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = ns
+
+%activity:
+using namespace inet;
+using namespace inet::dtn;
+ASSERT(bundlecontact::parseSeconds("1") == SimTime(1));
+try {
+    bundlecontact::parseSeconds("9223372036.854775808");
+    throw cRuntimeError("Expected overflow rejection");
+}
+catch (const cRuntimeError& error) {
+    ASSERT(std::string(error.what()).find("exceeds simulation range") != std::string::npos);
+}
+ASSERT(bundlecontact::parseSeconds("1.0000000000") == SimTime(1));
+ASSERT(bundlecontact::parseSeconds("0.000000001") == SimTime(1, SIMTIME_NS));
+try {
+    bundlecontact::parseSeconds("0.0000000001");
+    throw cRuntimeError("Expected a precision failure");
+}
+catch (const cRuntimeError& error) {
+    ASSERT(std::string(error.what()).find("not exactly representable") != std::string::npos);
+}
+EV << "Exact contact time checks passed\n";
+
+%contains: stdout
+Exact contact time checks passed

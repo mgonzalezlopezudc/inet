@@ -5,9 +5,9 @@
 #include "inet/applications/dtn/BundleUdpCla.h"
 
 #include <algorithm>
-#include <charconv>
 #include <string_view>
 
+#include "inet/applications/dtn/BundleContactTime.h"
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
@@ -21,6 +21,9 @@ namespace inet::dtn {
 Define_Module(BundleUdpCla);
 
 namespace {
+
+using bundlecontact::parseSeconds;
+using bundlecontact::parseUnsigned;
 
 constexpr size_t IPV4_UDP_HEADER_BYTES = 28;
 constexpr size_t MIN_IPV4_MTU = 68;
@@ -57,45 +60,6 @@ std::vector<uint8_t> creditHeader(uint8_t kind, uint16_t credits, uint64_t seque
     appendNetworkUnsigned(result, expires.raw(), 8);
     appendNetworkUnsigned(result, payload, 4);
     return result;
-}
-
-uint64_t parseUnsigned(std::string_view text, const char *description)
-{
-    uint64_t value;
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size())
-        throw cRuntimeError("Invalid %s: %.*s", description, static_cast<int>(text.size()), text.data());
-    return value;
-}
-
-simtime_t parseSeconds(std::string_view text)
-{
-    const auto dot = text.find('.');
-    const auto whole = parseUnsigned(text.substr(0, dot), "contact time");
-    const auto ticksPerSecond = SimTime(1).raw();
-    const auto maxTicks = SimTime::getMaxTime().raw();
-    if (whole > static_cast<uint64_t>(maxTicks / ticksPerSecond))
-        throw cRuntimeError("Contact time exceeds simulation range");
-    auto ticks = static_cast<int64_t>(whole) * ticksPerSecond;
-    if (dot != std::string_view::npos) {
-        auto fraction = text.substr(dot + 1);
-        if (fraction.empty())
-            throw cRuntimeError("Missing fractional part in contact time");
-        while (!fraction.empty() && fraction.back() == '0')
-            fraction.remove_suffix(1);
-        if (fraction.size() > static_cast<size_t>(-SimTime::getScaleExp()))
-            throw cRuntimeError("Contact time is not exactly representable");
-        int64_t scale = ticksPerSecond;
-        for (size_t i = 0; i < fraction.size(); ++i)
-            scale /= 10;
-        if (!fraction.empty()) {
-            const auto part = static_cast<int64_t>(parseUnsigned(fraction, "contact time fraction")) * scale;
-            if (part > maxTicks - ticks)
-                throw cRuntimeError("Contact time exceeds simulation range");
-            ticks += part;
-        }
-    }
-    return SimTime::fromRaw(ticks);
 }
 
 L3Address resolveIpv4(const char *text)
