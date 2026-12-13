@@ -44,5 +44,23 @@ travels 20 m east, dwells for 3 s, then travels 10 m south and reaches the
 last waypoint at 18 s. The vehicles follow prepared positions without
 runtime seabed avoidance or a hydrodynamic model.
 
+Live propulsion accounting
+--------------------------
+
+With ``UnderwaterMissionPropulsionShowcase`` enabled, run
+``livepropulsion.ini`` with ``Timeout`` or ``EarlyCompletion``. The
+live mission phase drives 4 W during motion and 1 W while sampling.
+The timeout run parks at 18 s and consumes 63 J. A local sample
+completion shortens the dwell by one second, so the other run parks
+at 17 s and consumes 62 J.
+
+.. figure:: live-propulsion.png
+   :align: center
+   :width: 100%
+   :alt: Three plots showing survey phase, propulsion demand, and energy used.
+
+   Live phase, instantaneous demand, and accumulated energy from the two
+   simulation runs.
+
 The README links to track preparation instructions.
 :download:`README <../README.md>`

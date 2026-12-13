@@ -123,6 +123,12 @@ stop, crash and restart, including stop at the sample deadline.
 
 **Review artifact and scope:** No new protocol; user docs.
 
+**Executed:** The opt-in live propulsion showcase plots mission phase,
+power demand, and energy used. Timeout parks at 18 s and consumes 63 J.
+Early completion parks at 17 s and consumes 62 J. Debug and release
+agree with the integrated power and storage measurements.
+[Showcase](../../showcases/underwatermobility/README.md#live-propulsion-accounting).
+
 ## 5. Acceptance and closeout
 
 The mobility-only core closes when a reproducible 3D civilian survey follows the prevalidated legs, respects clearance, pauses at the specified dwell, and holds its final position. The separate U4 communication configuration must record real packet deliveries. Dynamic transition, if implemented, is driven by actual local event and maintains position continuity. No physical navigation or hydrodynamics claim.

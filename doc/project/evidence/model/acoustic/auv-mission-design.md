@@ -141,6 +141,15 @@ through restart and the cancelled approach boundary. Stop at the dwell
 deadline takes precedence over a simultaneous sample completion and
 holds consumption at 43 J.
 
+The [live propulsion showcase](../../../../../showcases/underwatermobility/README.md#live-propulsion-accounting)
+runs the same live accounting with a 10 s approach and two departure
+branches. A local timer responds to the actual sample request after
+2 s in the early-completion run. The two configurations ran through
+26 s in debug and release. The phase and power vectors changed at
+0, 10, 13 and 18 s for timeout and at 0, 10, 12 and 17 s for early
+completion. Integrating power reproduced storage depletion of 63 J
+and 62 J, respectively. Both modes generated identical plots.
+
 The [survey collection configuration](../../../../../showcases/maritimegateway/survey-collection.ini) adds acoustic networking in the separate maritime gateway showcase. In debug run 0 the stationary sensor generated three 11 B payloads, and the moving survey application recorded three unique deliveries and 33 B. The recorded delays were 0.889399834, 0.891549205 and 0.894856181 s. An independent calculation using 0.876 s of airtime and the departure distances at 1, 6 and 11 s agreed within 1 ns. Raw scalars and vectors are in `/tmp/inet-survey-collection.hfuO79`.
 
 The existing external coordinator checks the expected step and tick before accepting the next interval. Its MOVE row supplies horizontal velocity and heading and the coordinator constructs a segment with zero vertical velocity. It also refuses nonzero initial elevation and a nonzero endpoint elevation. Its socket response deadline is measured outside simulated motion. A 3D deterministic replay requires its own interface and acceptance checks. [Coordinator move parsing](../../../../../src/inet/applications/aiscosimulation/MaritimeCoSimulationCoordinator.cc#L312).

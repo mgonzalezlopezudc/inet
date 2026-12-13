@@ -509,6 +509,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "UnderwaterMissionPropulsionShowcase"
+        name = "Live underwater mission propulsion showcase"
+        description = "Live sampling phases and propulsion energy for a synthetic survey."
+        initiallyEnabled = "true"
+        requires = "UnderwaterMobilityExamples Power"
+        recommended = ""
+        labels = "mobility"
+        nedPackages = "inet.showcases.underwatermobility.livepropulsion"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeObservationGatewayShowcases"
         name = "Charted maritime observation gateway showcase"
         description = "Synthetic underwater observations forwarded from a buoy to shore."

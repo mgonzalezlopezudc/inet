@@ -31,3 +31,26 @@ redraws. No OSG renderer is needed.
 Open `waypoint-mission.ini` for the mobility-only survey. The vehicle moves 20 m east at 2 m/s, dwells for 3 s, then moves 10 m south to its final position at 18 s. It stays there through the 26 s horizon. The depth is 10 m along the entire track.
 
 The trace was generated from waypoints (50, 50), (70, 50) and (70, 60) in the example's local frame, with 1 m minimum bathymetry clearance. The same track generator can prepare other routes. [Survey generation instructions](../../examples/underwatermobility/README.md#generate-a-waypoint-survey)
+
+## Live propulsion accounting
+
+Enable `UnderwaterMissionPropulsionShowcase` for `livepropulsion.ini`.
+Both runs approach the sampling waypoint in 10 s. `Timeout` waits the
+full 3 s dwell, then takes a 5 s departure leg and parks at 18 s.
+`EarlyCompletion` sends a local sample-completion event after 2 s of
+sampling, takes the alternate 5 s leg, and parks at 17 s.
+
+The mission phase drives a 4 W moving load and a 1 W sampling load.
+The electrical storage reports 63 J used after timeout and 62 J after
+early completion. Both totals hold through 26 s. The loads are synthetic.
+
+![Recorded mission phases, power demand and cumulative energy for both runs](doc/live-propulsion.png)
+
+Run both configurations and reproduce the figure with Matplotlib.
+
+```sh
+inet -u Cmdenv -f livepropulsion.ini -c Timeout -r 0
+inet -u Cmdenv -f livepropulsion.ini -c EarlyCompletion -r 0
+opp_scavetool x 'results/Timeout-#0.vec' 'results/EarlyCompletion-#0.vec' -F CSV-R -o /tmp/live-propulsion.csv
+python3 plot_live_propulsion.py /tmp/live-propulsion.csv /tmp/live-propulsion.png
+```
