@@ -42,10 +42,41 @@ timestamps or gains.
 A frequency detection corresponds to one contender only if each peer
 has its own pilot and sends at most one burst per round. The fixture
 qualifies event timing and the synthetic observable within the stated
-bounds. A physical IQ source, multipath, fractional arrival times,
-frequency and clock error, spectral occupancy, empirical near–far
-performance and energy calibration require separate evidence.
+bounds. The receiver sample period stays fixed at 125 µs.
 [T-Lohi pilot design and bounds](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment)
+
+## Sampling phase, carrier offset and echo
+
+Twenty additional controls use one 0.5-amplitude pilot without added
+noise. Fractional transmit times change the native arrival phase. The
+frequency sweep changes the native transmitter carrier while the
+detector uses the same fixed bank. The fixture starts and stops a
+test-local replica a configured delay after the actual radio arrival
+events. The replica has the direct path's carrier and a selected complex
+gain relative to it. This prescribed two-path channel exercises sample
+availability, phase and cancellation without estimating physical
+multipath from geometry.
+
+| Stimulus | Observed score and outcome |
+|---|---|
+| In-window arrivals at quarter, half and three-quarter sample phases | Assigned score 0.5 in all three controls. |
+| Arrival 31.25 µs past the last configured opening | The last correlation window contains 39 of 40 pulse samples. Assigned score 0.4875. |
+| Carrier errors of ±100, ±125 and ±150 Hz | Assigned scores 0.318392, 0.254750 and 0.212288. The ±150 Hz cases miss. At ±125 Hz the score is only 0.004750 above the threshold, smaller than the original 0.02 noise bound. |
+| Carrier errors of +600, +700 and +800 Hz | No detection at +600 Hz. Only the neighboring pilot is detected at +700 and +800 Hz, with scores 0.318392 and 0.5. |
+| Equal-amplitude opposite-phase replica delayed by 0.25, 10, 19, 21 or 40 samples | Assigned scores 0.0125, 0.125, 0.2375, 0.2625 and 0.5. The first three miss. The sampled threshold crossing is bracketed by 2.375 and 2.625 ms delay for this gain and phase. |
+| Equal-amplitude in-phase replica delayed by a quarter sample | Assigned score 0.9875. |
+| A three-quarter-sample offset, +100 Hz carrier error and a 10-sample opposite-phase replica | Assigned score 0.121843. No pilot is detected. |
+
+These are discrete synthetic controls at the declared amplitudes and
+phases. A production sample interface needs a receiver-local round
+epoch, known sample cadence, and an ordered stream of complex samples
+with explicit availability. It also needs a defined gain reference
+for threshold selection. The detector can consume those samples and
+a fixed pilot bank without access to transmission identities,
+arrival events, or path gains. Frequency assignment and the handling
+of incomplete rounds belong to the access profile. Physical IQ
+acquisition, empirical multipath, clock drift, spectral occupancy,
+near–far behavior and energy still need measurements.
 
 Run the module test from the INET root after activating the OMNeT++
 and INET environments. These commands use the existing INET libraries
@@ -66,17 +97,21 @@ for pilot_mode in debug release; do
         -L"$pilot_repo/src" "-lINET$pilot_suffix" &&
       make -j2 MODE="$pilot_mode" &&
       opp_test run -w "$PWD" -p "$PWD/PilotControl$pilot_suffix" \
-        "$pilot_test" -a -n ".:$pilot_repo/src"
+        -a -n "'.;$pilot_repo/src'" -- "$pilot_test"
   ) || exit
 done
 ```
 
-Each mode runs 13 cases at seed sets 0 and 1. The seven bounded cases
-assert an absent score at most 0.224337 and a present score at least
-0.275663. The other six cases check the expected failure, ambiguity
-or incomplete result. Debug and release each passed all 26 runs with
-identical reported scores. The highest absent score in the bounded
-controls was 0.102501 and the lowest present score was 0.499312 at
-the reported precision. In an isolated test mutation, sampling before
-the radio events made the first post-guard sample unavailable and
-triggered the native availability assertion.
+Each mode runs 33 cases at seed sets 0 and 1. The seven original
+bounded cases assert an absent score at most 0.224337 and a present
+score at least 0.275663. The next six cases check expected failure,
+ambiguity or incomplete results. Each additional sweep case checks
+the exact half-open waveform support, assigned score within 0.000001,
+and detected set. Debug and release each passed all 66 runs with
+identical reported scores. The highest absent score in the original
+bounded controls was 0.102501 and the lowest present score was
+0.499312 at the reported precision. In an isolated test mutation,
+sampling before the radio events made the first post-guard sample
+unavailable and triggered the native availability assertion. A second
+mutation sampled before the delayed path activated at the same tick
+and triggered the exact waveform assertion at sample 650.

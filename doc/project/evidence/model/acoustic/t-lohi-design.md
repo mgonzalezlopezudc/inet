@@ -260,23 +260,32 @@ uses production acoustic propagation and whole-frame radio arrival
 events to start and stop test-local complex paths. It checks 10 ms
 of propagation over 15 m, 5 ms burst lengths and half-open sampling
 boundaries at the radio. The listener's real transmit state masks
-40 required samples in the half-duplex case. Each of the 13 controls
-runs with two seed sets. They check the bounded pilot sets and scores,
+40 required samples in the half-duplex case. The first 13 controls
+check the bounded pilot sets and scores,
 the amplitude-5 false positive, the amplitude-0.20 miss, exact
 same-frequency ambiguity and the incomplete result. The detector
 receives only complex samples or missing entries and the fixed pilot
 bank. Complex gains, noise and the sampling circuit remain fixture
-inputs. The test qualifies scheduling and the bounded observation
-contract for this synthetic profile.
+inputs. Twenty further controls at fractional arrival phases, native
+carrier offsets and synthetic echo delays qualify the fixed bank's
+response. A noiseless 0.5-amplitude pilot at ±125 Hz scored 0.254750,
+just above threshold. At ±150 Hz it was missed, and a +700 Hz shift
+produced a detection on the neighboring pilot instead. An equal
+opposing-phase echo at 19 samples suppressed the pilot, while the
+21-sample delay permitted detection. The combined phase, frequency
+and echo control also missed. Debug and release each passed 66 runs
+across two seed sets with identical reported scores.
 
 This experiment qualifies a bounded private pilot observable. Its
 frequency allocation, receiver sample access and amplitude bounds are
 model assumptions. The rectangular envelopes specify an ideal test
-input, and spectral occupancy, fractional sampling, frequency error,
-multipath, near–far performance and receiver energy remain unqualified.
-The current aggregate-power port has no complex sample input. A native
-pilot profile would need a separate signal and receiver contract,
-including code reuse and the policy for masked observations.
+input. The current aggregate-power port has no complex sample input.
+A native pilot profile needs a receiver-local sample epoch and cadence,
+an ordered sequence of complex samples and missing positions, and a
+gain reference for threshold selection. It also needs pilot assignment
+and a policy for masked observations. Physical IQ acquisition,
+spectral occupancy, empirical multipath and near–far behavior,
+clock drift and receiver energy remain unqualified.
 
 Run both offline controls from the repository root.
 

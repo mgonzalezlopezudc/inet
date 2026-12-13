@@ -183,10 +183,12 @@ The offline pilot experiment resolved distinct configured frequencies
 in 56 deterministic runs and reproduced ambiguity even with ideal
 complex samples when the contenders used the same frequency. A
 native fixture now drives a test-local complex mixer with production
-radio arrival events and transmit state. Thirteen controls at two seed
-sets verify bounded detection and ambiguity in debug and release.
-A production detector still needs a sample source, frequency assignment
-and measured channel, clock, near–far and energy bounds.
+radio arrival events and transmit state. The 33 controls at two seed
+sets verify bounded detection and ambiguity and locate misses under
+frequency offset and a delayed second path in debug and release.
+A production detector needs receiver-local complex samples with a
+missing-sample mask, epoch, cadence and gain reference, plus pilot
+assignment and measured channel, clock, near–far and energy bounds.
 [Pilot experiment](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment) ·
 [Native pilot fixture](../../tests/module/acoustic-pilot-observation.md).
 
