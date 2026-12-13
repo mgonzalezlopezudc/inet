@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Time to sender confirmation</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Time to sender confirmation</text>
+<text x="29" y="100" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Fixed</text>
+<rect x="149" y="78" width="522.418" height="30" rx="6" fill="#2856a1"/>
+<text x="682.418" y="100" fill="#2856a1" font-size="17" text-anchor="start" font-weight="700">20.093 s</text>
+<text x="29" y="144" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Adaptive</text>
+<rect x="149" y="122" width="272.818" height="30" rx="6" fill="#00776f"/>
+<text x="432.818" y="144" fill="#00776f" font-size="17" text-anchor="start" font-weight="700">10.493 s</text>
+<text x="29" y="219" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Fixed</text>
+<rect x="149" y="197" width="361.218" height="30" rx="6" fill="#2856a1"/>
+<text x="521.2180000000001" y="219" fill="#2856a1" font-size="17" text-anchor="start" font-weight="700">13.893 s</text>
+<text x="29" y="263" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Adaptive</text>
+<rect x="149" y="241" width="298.818" height="30" rx="6" fill="#00776f"/>
+<text x="458.818" y="263" fill="#00776f" font-size="17" text-anchor="start" font-weight="700">11.493 s</text>
+<text x="404" y="65" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Ship 0 to shore  •  16,000 bytes</text>
+<text x="404" y="185" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Shore to ship 1  •  15,000 bytes</text>
+<path d="M149 280 L149 288" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="149" y="312" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">0 s</text>
+<path d="M279 280 L279 288" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="279" y="312" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">5 s</text>
+<path d="M409 280 L409 288" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="409" y="312" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">10 s</text>
+<path d="M539 280 L539 288" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="539" y="312" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">15 s</text>
+<path d="M669 280 L669 288" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="669" y="312" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">20 s</text>
+</svg>

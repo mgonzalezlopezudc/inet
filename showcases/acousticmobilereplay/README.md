@@ -4,6 +4,14 @@ Two survey nodes travel east at 1 m/s on parallel tracks, 150 m apart and 10 m b
 
 The Imported configuration binds the two version 2 tracks and replays the declared effective gain at departure. The Analytical configuration uses BonnMotion playback of those same tracks, direct propagation at 1500 m/s and the analytical acoustic loss model. The checked dataset uses a local east/south/up frame with a surface elevation of zero. Its fixture generator records the synthetic source and hashes the prepared playback bytes.
 
+## Predict the first arrival
+
+Subtract the two positions at the same time. Both nodes move east by the same amount, so the separation stays at 150 m. At 1,500 m/s the leading edge of the first frame should arrive at 1.100 s. Add the 10 ms frame duration to predict its trailing edge at 1.110 s. Use the same edge at each end when measuring propagation.
+
+The [illustrated lesson](doc/index.rst) contrasts this control with a receiver moving away. Check whether each change in delay coincides with a new channel snapshot.
+
+## Run the paired comparison
+
 ```sh
 mkdir -p results
 inet -u Cmdenv -c Imported omnetpp.ini
@@ -29,6 +37,8 @@ diff -r "$fixture_parent/dataset" showcases/acousticmobilereplay/dataset
 ```
 
 ## Generated BELLHOP comparison
+
+![The analytical and generated channels predict nearly identical delays but different power gains.](doc/figures/gain.svg)
 
 With the mobile replay showcase and channel importer enabled, run these
 commands in this directory. The checked fixtures require no solver at run

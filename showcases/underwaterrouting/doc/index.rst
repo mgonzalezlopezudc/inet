@@ -4,8 +4,8 @@ Underwater Forwarding at a Coastal Observatory
 A sensor at 200 m depth sends three observations to a sink 20 m below
 the surface. Flooding forwards the first copy at each relay after
 seeded jitter. Depth-based routing (DBR) prefers progress toward the
-surface and can cancel a
-transmission after hearing an eligible forwarder. Vector-based forwarding
+surface and can cancel a transmission after hearing an eligible
+forwarder. Vector-based forwarding
 (VBF) uses a fixed source-to-target pipe and a configured position estimate.
 
 .. figure:: media/dense-forwarding.svg
@@ -15,6 +15,89 @@ transmission after hearing an eligible forwarder. Vector-based forwarding
 
    Forwarding paths for the three records in the dense runs. Horizontal
    spacing is exaggerated. The frame counts include the source transmissions.
+
+What happens if the relay has to measure its depth? Compare these
+configured positions with :doc:`live acoustic ranging <../../underwaterranging/doc/index>`.
+
+Which relay should spend airtime?
+---------------------------------
+
+Start with a single observation in the dense layout. Flooding with
+duplicate detection lets each relay transmit once. With two relays
+that gives one source frame plus two relay frames. Repeat for three
+observations and expect nine frames. Saving one relay transmission
+per observation brings the total down to six. The saving depends on
+whether the remaining relay can reach the sink.
+
+**DBR uses a vertical difference.** Subtract the candidate's depth
+from the depth in the received packet. A relay at 100 m hearing a
+sender at 200 m makes 100 m of upward progress. A relay estimating
+its depth as 130 m sees only 70 m of progress. Less progress means
+a longer hold here. The hold gives a better candidate time to send
+first. Suppression succeeds only if that copy can reach the waiting
+relay before its timer fires.
+
+**VBF uses a horizontal offset in this vertical layout.** Imagine
+stretching a string from source to target. Measure the shortest
+distance from the estimated relay position to that line. A 25 m
+pipe admits a relay right on its edge in this experiment. Moving
+the estimate just outside can remove the only available path while
+leaving the physical radio link unchanged.
+
+Try the void topology last. No timer or duplicate rule can repair a
+gap when there is no reachable forwarder.
+
+Following a broadcast through the network
+-----------------------------------------
+
+Start with the dense layout in ``UnderwaterRoutingComparison.ned``.
+The sensor does not have a precomputed IP route through the relays.
+The common configuration disables automatic static and default routes.
+Each node instead runs ``MeasuredUnderwaterForwarder``. The application
+decides what to do with a received observation. This makes the choice
+of relay visible independently of IP route discovery.
+
+.. literalinclude:: ../omnetpp.ini
+   :language: ini
+   :lines: 38-50
+
+The source uses identifier 42 and offers the five-byte string
+``water`` at 1, 6 and 11 s. A new sequence number distinguishes each
+sample even though their payloads are identical. A forwarder preserves
+that origin and sequence when it transmits a copy. Counting packets
+by payload would collapse all three measurements. Counting all
+receptions would credit duplicates as new data.
+
+The initial forwarding budget permits one relay step. The two
+candidates are alternatives. A route that needs both relays in
+succession would require a different budget. Watch the submission
+vectors at A and B alongside the sink's delivery vector. For DBR,
+a reception at B followed by silence can be a successful suppression.
+A missing reception at B is a different explanation for the same
+silence.
+
+Three controls for one forwarding decision
+------------------------------------------
+
+First remove B from useful range. With a single candidate there is
+little opportunity to suppress a redundant transmission. This is the
+best topology for studying how the holding time translates into
+delay. Next restore B and look for additional frames per distinct
+delivery. Finally remove both candidates from useful range. Counting
+source submissions in this case distinguishes a routing void from
+an application that never generated a record.
+
+The VBF configuration expresses its pipe radius in millimeters.
+Its 25,000 mm radius is only one part of the decision. Passing the
+geometry test allows a node to compete. Its score and timer then
+determine whether it actually sends. Avoid inferring pipe membership
+just from which icon transmits first.
+
+Compare efficiencies using both frames and airtime. The forwarding
+profiles carry different information in their headers. Equal frame
+counts need not occupy equal amounts of channel time. The later
+AODV control changes the forwarding mechanism again by discovering
+a unicast route before sending application data.
 
 Running the Showcase
 --------------------

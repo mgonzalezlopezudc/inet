@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="287" viewBox="0 0 800 287" font-family="DejaVu Sans, sans-serif">
+<title>Should the source use the first contact?</title>
+<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">Should the source use the first contact?</text>
+<path d="M180.0 78 L180.0 232" stroke="#c6dce4" stroke-width="1"/>
+<text x="180.0" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
+<path d="M306.22 78 L306.22 232" stroke="#c6dce4" stroke-width="1"/>
+<text x="306.22" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<path d="M432.44 78 L432.44 232" stroke="#c6dce4" stroke-width="1"/>
+<text x="432.44" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">20 s</text>
+<path d="M558.67 78 L558.67 232" stroke="#c6dce4" stroke-width="1"/>
+<text x="558.67" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">30 s</text>
+<path d="M684.89 78 L684.89 232" stroke="#c6dce4" stroke-width="1"/>
+<text x="684.89" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">40 s</text>
+<text x="26" y="118" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">On time</text>
+<text x="26" y="203" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Late</text>
+<path d="M180.0 112 L748.0 112" stroke="#c6dce4" stroke-width="2"/>
+<rect x="243.11" y="99" width="63.110000000000014" height="26" rx="5" fill="#2856a1"/>
+<text x="274.67" y="117" text-anchor="middle" fill="white" font-size="15" font-weight="700">5–10</text>
+<rect x="495.56" y="99" width="63.10999999999996" height="26" rx="5" fill="#00756f"/>
+<path d="M180.0 197 L748.0 197" stroke="#c6dce4" stroke-width="2"/>
+<rect x="243.11" y="184" width="63.110000000000014" height="26" rx="5" fill="#2856a1"/>
+<text x="274.67" y="202" text-anchor="middle" fill="white" font-size="15" font-weight="700">5–10</text>
+<rect x="710.13" y="184" width="25.25" height="26" rx="5" fill="#b34619"/>
+<text x="527.11" y="117" text-anchor="middle" fill="white" font-size="15" font-weight="700">25–30</text>
+<text x="722.76" y="174" text-anchor="middle" fill="#b34619" font-size="15" font-weight="700">42–44</text>
+<path d="M697.52 79 L697.52 232" stroke="#b34619" stroke-width="2"/>
+<text x="697.52" y="71" text-anchor="end" fill="#b34619" font-size="16" font-weight="700">Expiry  41.001 s</text>
+<text x="400.89" y="103" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">Relay waits</text>
+<text x="482.93" y="188" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">No timely second hop</text>
+</svg>

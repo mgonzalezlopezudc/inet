@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>One bundle transfer or several bundles?</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">One bundle transfer or several bundles?</text>
+<text x="25" y="111" fill="#103550" font-size="17" text-anchor="start" font-weight="700">59 B limit</text>
+<rect x="213" y="84" width="576.97" height="42" rx="4" fill="#00776f"/>
+<text x="502.985" y="112" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">59 B</text>
+<text x="25" y="195" fill="#103550" font-size="17" text-anchor="start" font-weight="700">19 B limit</text>
+<rect x="213" y="168" width="183.77" height="42" rx="4" fill="#00776f"/>
+<text x="306.385" y="196" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">19 B</text>
+<rect x="399.77" y="168" width="183.77" height="42" rx="4" fill="#2856a1"/>
+<text x="493.155" y="196" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">19 B</text>
+<rect x="586.54" y="168" width="183.77" height="42" rx="4" fill="#00776f"/>
+<text x="679.925" y="196" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">19 B</text>
+<rect x="773.31" y="168" width="16.66" height="42" rx="4" fill="#2856a1"/>
+<text x="783.14" y="159" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">2 B</text>
+<text x="25" y="279" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Bundle fragments</text>
+<rect x="213" y="252" width="229" height="42" rx="4" fill="#00776f"/>
+<text x="329" y="280" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">2 B</text>
+<rect x="445" y="252" width="229" height="42" rx="4" fill="#2856a1"/>
+<text x="561" y="280" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">2 B</text>
+<rect x="677" y="252" width="113" height="42" rx="4" fill="#00776f"/>
+<text x="735" y="280" fill="#fff" font-size="18" text-anchor="middle" font-weight="700">1 B</text>
+<text x="212" y="68" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">TCPCL segment payloads</text>
+<text x="212" y="239" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Application bytes in each bundle</text>
+</svg>

@@ -11,13 +11,88 @@ using the same traffic and propagation settings.
 
    digraph ais_phy {
        rankdir=LR;
-       node [shape=box, style=rounded];
+       graph [bgcolor="#f5f9fb", pad=0.25];
+       node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=13,
+             color="#00756f", fillcolor="#cfede8", fontcolor="#12334c", margin="0.18,0.12"];
+       edge [fontname="DejaVu Sans", fontsize=12, color="#2856a1", fontcolor="#12334c",
+             penwidth=1.8, arrowsize=0.8];
        source [label="Source\nMMSI 001234500"];
        interferer [label="Interferer\nMMSI 001234501"];
-       monitor [label="Shore monitor\nAIS 1 and AIS 2 receivers"];
+       monitor [label="Shore monitor\nAIS 1 and AIS 2 receivers", fillcolor="#12334c", fontcolor="white", color="#12334c"];
        source -> monitor [label="Wanted report"];
        interferer -> monitor [label="Same or separate channel"];
    }
+
+From a burst to a decoding decision
+-----------------------------------
+
+Power in dBm describes a level relative to 1 mW. A difference of
+3 dB between two bursts means that one carries about twice the
+received power of the other. To find the wanted signal's margin
+during overlap, add noise and competing power in linear units before
+taking the ratio. Outside the overlap the competing term disappears.
+
+A minimum ratio records the worst instant. It loses two pieces of
+information. How long did that condition persist, and which part of
+the burst did it cover? Early symbols help the receiver acquire the
+burst. A disturbance over those symbols can have a different effect
+from an equally strong disturbance near the end. Use the shaded
+training interval below to distinguish those cases.
+
+The Gaussian minimum shift keying (GMSK) model assigns a packet error
+probability. A probability of 0.16 means that many independent trials
+under identical conditions would lose about 16 in 100 on average.
+One decoded burst and one lost burst are both plausible. Compare the
+probabilities first, then inspect the outcomes for the selected seed.
+
+Controlling what reaches the monitor
+------------------------------------
+
+A normal vessel simulation has many reasons for a change in
+reception. Ships move, reports vary in length and the MAC can
+choose a new opportunity. Here two base stations let us create
+repeatable bursts with a controlled start offset. The monitor is
+at the origin and the wanted source is 1 km away. There is no
+navigation maneuver to change the received level during a burst.
+
+Begin with the weak-link control. The interfering station is absent.
+A fixed system loss lowers the received power. This case asks how
+the two reception models treat a weak but isolated report. The
+overlap cases restore the stronger source and introduce another
+station. Now both the received levels and the timing of the
+interference matter.
+
+.. literalinclude:: ../omnetpp.ini
+   :language: ini
+   :lines: 27-43
+
+The stations schedule reports against their own UTC clocks.
+Changing ``utcEpoch`` changes the relation between the local slot
+and simulation time. It does not move a station. For example, the
+wanted report starts at 5 ms of simulation time. In the late case
+the second burst starts about 20 ms later. To measure overlap at
+the monitor, add each propagation delay before subtracting those
+start times. A small difference remains because the transmitters
+are at different ranges.
+
+Read a burst from left to right
+--------------------------------
+
+For each received burst draw an interval beginning with the
+first arriving energy and ending with the last. The overlap starts
+at the later of the two beginnings and ends at the earlier of the
+two endings. Negative lengths mean there is no overlap. Then
+compare that interval with the ramp and training region marked
+in the figure below. A minimum signal-to-noise-and-interference
+ratio (SNIR) contains no indication of where the minimum occurred.
+
+The two run numbers switch the reception calculation. Keep the
+configuration name fixed when comparing them. To isolate time
+overlap, compare training and late interference at the *same*
+run number. Finally use separate channels as a control for the
+frequency dimension. Agreement there helps distinguish a receiver
+that can process two independent channels from a receiver that
+must separate signals in the same band.
 
 Run the showcase
 ----------------
@@ -67,6 +142,16 @@ and −103 dBm respectively, both on AIS 1 at 161.975 MHz. The interferer's shor
 clock shifts its transmission between the two runs. For the wanted burst,
 the eight-bit ramp lasts about 0.83 ms. The 24 training bits take a further
 2.50 ms.
+
+.. figure:: figures/overlap.svg
+   :width: 100%
+   :alt: Early interference covers training and overlaps 23.85 ms of the burst. Late interference covers just the last 4.27 ms.
+
+   The clock starts when the wanted burst arrives. Blue marks training
+   and orange marks overlap. The packet error rate (PER) column gives
+   the GMSK model's probability for the wanted report. Both runs reach
+   the same minimum signal-to-noise-and-interference ratio. Which one
+   exposes the training sequence to interference?
 
 .. list-table::
    :header-rows: 1

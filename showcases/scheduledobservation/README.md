@@ -7,15 +7,7 @@ creation ticks and identities remain unchanged through the local DBR sink,
 observation gateway, both bundle convergence layers and shore sink. The
 recorder checks those fields and the full observation bytes at each boundary.
 
-```mermaid
-flowchart LR
-    A[Four anchors] <-->|Ranging| R[DBR relay]
-    S[Observation source] -->|Acoustic| R
-    R -->|Acoustic| B[Surface DBR sink]
-    B -->|Local adapter| G[Observation gateway]
-    G -->|Scheduled UDP at 11 s| F[Bundle relay]
-    F -->|Scheduled UDP at 14 s| D[Shore]
-```
+![Four anchors support the acoustic relay. Two scheduled contacts carry the observation from gateway to shore.](doc/figures/route.svg)
 
 The source, relay and surface positions are (0,0,−12), (85,65,−11) and
 (170,0,−10) m. Traffic radios use the checked-in generated acoustic replay.
@@ -59,6 +51,10 @@ forwarded identities (42,1) and (42,3). Their shore arrivals were
 14.001992 and 14.101992 s. Their mean age was 7.621992 s. The position
 was valid for 87.4171205% of the 40 s horizon, with a time-weighted
 error of approximately 0.00000094 m during valid intervals.
+
+![The two records reach the gateway four seconds apart but reach shore only 100 ms apart.](doc/figures/contacts.svg)
+
+The blue segment covers acoustic forwarding. Teal shows the wait at the gateway, navy starts with the first bundle submission, and the orange square marks shore receipt.
 
 Each transmitted bundle was 89 B. The first-hop forecast for both bundles
 used the available remote schedule without reserving the second contact.

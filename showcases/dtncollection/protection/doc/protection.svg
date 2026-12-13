@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>One record survives a change in hop count</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">One record survives a change in hop count</text>
+<g transform="translate(90 120) rotate(0) scale(1.5) translate(-20 -20)"><g id="sensor" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+<text x="90" y="182" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Source</text>
+<g transform="translate(420 120) rotate(0) scale(1.5) translate(-20 -20)"><g id="buoy" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+<text x="420" y="182" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Relay</text>
+<g transform="translate(750 120) rotate(0) scale(1.5) translate(-20 -20)"><g id="shore" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" fill="#e3f6fa"/>
+      <path d="M4 17l10-6 10 6M24 11h5m-5 6v17"/><path d="M10 34V23h8v11m10-9h4v4h-4Z" fill="#218eab"/>
+    </g></g>
+<text x="750" y="182" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Destination</text>
+<path d="M148 120 L362 120" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(362 120) rotate(0)" fill="#2856a1"/>
+<text x="255" y="99" fill="#2856a1" font-size="17" text-anchor="middle" font-weight="700">207 bytes</text>
+<text x="255" y="149" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">Hop Count 23</text>
+<path d="M478 120 L692 120" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(692 120) rotate(0)" fill="#2856a1"/>
+<text x="585" y="99" fill="#2856a1" font-size="17" text-anchor="middle" font-weight="700">208 bytes</text>
+<text x="585" y="149" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">Hop Count 24</text>
+<rect x="29" y="213" width="782" height="92" rx="6" fill="#103550"/>
+<text x="420" y="247" fill="#46d0c0" font-size="20" text-anchor="middle" font-weight="700">Integrity protection travels with the bundle</text>
+<text x="420" y="280" fill="white" font-size="17" text-anchor="middle" font-weight="700">Primary block   +   payload     •     Verified at the destination</text>
+</svg>

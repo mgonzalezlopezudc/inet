@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="336" viewBox="0 0 800 336" font-family="DejaVu Sans, sans-serif" fill="#12334c">
+<title>Two propagation models for the same one-kilometer link</title>
+<desc>The transmitter is 5 m high and the receiver 20 m high. The flat-sea model adds a path reflected at the sea surface. Received power falls from 21.68 to 6.92 nanowatts.</desc>
+<rect width="800" height="336" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" font-size="23" font-weight="bold">What changes when the sea reflects the signal?</text>
+<path d="M470 67V308" stroke="#c6dce4" stroke-width="2"/>
+<path d="M30 245H442V285Q442 292 435 292H37Q30 292 30 285Z" fill="#c6e8ed"/>
+<path d="M30 245H442" stroke="#00756f" stroke-width="3"/>
+<path d="M65 245V209M407 245V101" stroke="#12334c" stroke-width="5"/>
+<path d="M65 209L407 101" stroke="#2856a1" stroke-width="4"/>
+<path d="M65 209L133.4 245L407 101" stroke="#b34619" stroke-width="3.5" stroke-dasharray="9 5" fill="none"/>
+<g fill="#12334c" stroke="white" stroke-width="2">
+  <circle cx="65" cy="209" r="8"/><circle cx="407" cy="101" r="8"/>
+</g>
+<circle cx="133.4" cy="245" r="5" fill="#b34619"/>
+<g font-size="16" font-weight="bold" text-anchor="middle">
+  <text x="65" y="187">5 m</text>
+  <text x="407" y="80">20 m</text>
+  <text x="191" y="144" fill="#2856a1">Direct</text>
+  <text x="311" y="197" fill="#b34619">Reflected</text>
+  <text x="236" y="275">1 km across the water</text>
+</g>
+<g font-size="17" font-weight="bold">
+  <text x="503" y="91">Received power</text>
+  <text x="503" y="137" fill="#2856a1">Free space</text>
+  <text x="503" y="216" fill="#00756f">Lossy flat sea</text>
+  <text x="769" y="137" text-anchor="end">21.68 nW</text>
+  <text x="769" y="216" text-anchor="end">6.92 nW</text>
+</g>
+<rect x="503" y="151" width="266" height="19" rx="4" fill="#2856a1"/>
+<rect x="503" y="230" width="84.9" height="19" rx="4" fill="#00756f"/>
+<text x="503" y="289" font-size="16" fill="#435f71">Same antennas, 1 W at 162 MHz</text>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="272" viewBox="0 0 800 272" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550" text-anchor="middle">
+  <title>A 1.1 second frame takes 100 milliseconds to travel 150 meters.</title>
+  <rect width="800" height="272" rx="14" fill="#eaf4f8"/>
+  <path d="M206 83H646L686 171H246Z" fill="#b9dae5"/>
+  <g stroke="#63879d" stroke-width="2" stroke-dasharray="5 5">
+    <path d="M206 52V232M246 175V232M646 52V232M686 175V232"/>
+  </g>
+  <rect x="206" y="61" width="440" height="44" rx="8" fill="#195588"/>
+  <rect x="246" y="151" width="440" height="44" rx="8" fill="#007166"/>
+  <g fill="white" font-weight="bold"><text x="426" y="90">Transmit · 1.1 s</text><text x="466" y="180">Receive · 1.1 s</text></g>
+  <text x="206" y="40">2.2 s</text><text x="646" y="40">3.3 s</text>
+  <text x="246" y="249">2.3 s</text><text x="686" y="249">3.4 s</text>
+  <text x="444" y="135">150 m at 1,500 m/s</text>
+  <g transform="translate(61 83) scale(1.4) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+  <g transform="translate(61 173) scale(1.4) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+  <text x="134" y="91">Sensor</text><text x="134" y="181">Buoy</text>
+</svg>

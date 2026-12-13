@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="458" viewBox="0 0 900 458" font-family="DejaVu Sans, sans-serif" font-size="19">
+  <title>Radio above the surface and sound below it</title>
+  <defs>
+    <linearGradient id="depth" x2="0" y2="1">
+      <stop stop-color="#147996"/><stop offset="1" stop-color="#092b49"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="900" height="458" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="900" height="458" fill="#eaf4fa"/>
+    <path d="M629 184L735 89 789 105 869 49 900 65V200Z" fill="#bedbd6"/>
+    <path d="M0 184Q100 178 200 184T400 184T600 184H900V458H0Z" fill="url(#depth)"/>
+    <path d="M0 390Q107 411 220 395T450 367L568 321 651 304 716 219 747 193 900 205V458H0Z" fill="#0c4056"/>
+    <path d="M0 418Q153 431 216 409T447 385L572 339 674 317 726 241 776 223 900 238V458H0Z" fill="#0a3147"/>
+    <path d="M623 184L721 142 795 139 900 97V297L812 260 739 237Z" fill="#86bfab"/>
+    <path d="M155 168Q387 26 717 106" stroke="#1b648a" stroke-width="3" fill="none" stroke-dasharray="9 6"/>
+    <path d="M465 164L562 56 725 103M497 168L726 117" stroke="#7d469d" stroke-width="3" fill="none"/>
+    <path d="M487 189Q634 255 822 146" stroke="#fdd270" fill="none" stroke-width="5"/>
+    <path d="M130 363L301 292 449 199" fill="none" stroke="#91f6dd" stroke-dasharray="9 6" stroke-width="4"/>
+    <path d="M151 263L281 285" stroke="#9fe7ff" stroke-width="3"/>
+    <g fill="#113958" font-weight="bold">
+      <text x="30" y="40">AIS position reports</text>
+      <text x="117" y="134" text-anchor="middle">Vessel</text>
+      <text x="514" y="29" text-anchor="end">Satellite VDE</text>
+      <text x="680" y="58">Coast station</text>
+      <text x="834" y="189" text-anchor="middle">Shore</text>
+    </g>
+    <g fill="white" font-weight="bold">
+      <text x="334" y="237" text-anchor="end">Survey vehicle</text>
+      <text x="435" y="256">Gateway buoy</text>
+      <text x="305" y="352" text-anchor="middle">Relay</text>
+      <text x="123" y="428" text-anchor="middle">Sensor</text>
+    </g>
+    <g font-size="18">
+      <text x="545" y="179" fill="#673284">Terrestrial VDE</text>
+      <text x="691" y="246" fill="#ffe59e" text-anchor="middle">Cable</text>
+      <text x="452" y="310" fill="#99f6e1">Acoustic hops</text>
+      <path d="M438 304l-55-41" stroke="#99f6e1" fill="none"/>
+    </g>
+    <g transform="translate(117 178) scale(2.1) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+    <g transform="translate(562 51) scale(1.7) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9h10v9h1v-5h12v5h1V9h10v15H27v-3h-1v5H14v-5h-1v3H3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M3 9h10v9h1v-5h12v5h1V9h10v15H27v-3h-1v5H14v-5h-1v3H3Z" fill="#4487d7"/>
+      <path d="M5 16h6M8 11v11m21-6h6m-3-5v11" stroke="white" stroke-width="1.3"/><path d="M14 13h12v13H14Z" fill="#ffe279"/><path d="M11 27q9 12 18 0Z" fill="white" stroke="white" stroke-width="5"/><path d="M11 27q9 12 18 0ZM20 33v3" fill="white"/>
+    </g></g>
+    <g transform="translate(740 108) scale(1.75) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
+      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
+    </g></g>
+    <g transform="translate(834 133) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" fill="#e3f6fa"/>
+      <path d="M4 17l10-6 10 6M24 11h5m-5 6v17"/><path d="M10 34V23h8v11m10-9h4v4h-4Z" fill="#218eab"/>
+    </g></g>
+    <g transform="translate(466 178) scale(1.85) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+    <g transform="translate(111 367) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+    <g transform="translate(307 289) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 3l15 9v16l-15 9-15-9V12Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M20 3l15 9v16l-15 9-15-9V12Z" fill="#ffc451"/>
+      <path d="M12 16h16l-5-5m5 13H12l5 5" fill="none" stroke-width="3"/>
+    </g></g>
+    <g transform="translate(114 262) scale(1.9) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" fill="#ff9839"/>
+      <path d="M11 16v8m5-10v12m11-12v12" fill="none"/>
+      <path d="M19 17h5" stroke="white" stroke-width="2.6"/><circle cx="31" cy="20" r="1.4"/>
+    </g></g>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Which instruction increases ship 0’s traffic?</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Which instruction increases ship 0’s traffic?</text>
+<text x="27" y="88" fill="#103550" font-size="17" text-anchor="start" font-weight="500">No commands</text>
+<rect x="215" y="65" width="525" height="32" rx="6" fill="#fff"/>
+<rect x="215" y="65" width="294" height="32" rx="6" fill="#2856a1"/>
+<text x="520" y="88" fill="#2856a1" font-size="19" text-anchor="start" font-weight="700">42</text>
+<text x="27" y="142" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Message 16 only</text>
+<rect x="215" y="119" width="525" height="32" rx="6" fill="#fff"/>
+<rect x="215" y="119" width="483" height="32" rx="6" fill="#00776f"/>
+<text x="709" y="142" fill="#00776f" font-size="19" text-anchor="start" font-weight="700">69</text>
+<text x="27" y="196" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Message 22 only</text>
+<rect x="215" y="173" width="525" height="32" rx="6" fill="#fff"/>
+<rect x="215" y="173" width="294" height="32" rx="6" fill="#2856a1"/>
+<text x="520" y="196" fill="#2856a1" font-size="19" text-anchor="start" font-weight="700">42</text>
+<text x="27" y="250" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Both commands</text>
+<rect x="215" y="227" width="525" height="32" rx="6" fill="#fff"/>
+<rect x="215" y="227" width="483" height="32" rx="6" fill="#00776f"/>
+<text x="709" y="250" fill="#00776f" font-size="19" text-anchor="start" font-weight="700">69</text>
+<text x="214" y="307" fill="#103550" font-size="17" text-anchor="start" font-weight="500">MAC transmissions during 480 seconds</text>
+</svg>

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="324" viewBox="0 0 800 324" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550" text-anchor="middle">
+  <title>Ship 0 starts as a client of the coast station. After the bulletin expires it becomes the receiver of a new peer transfer.</title>
+  <g transform="translate(0 6)">
+    <rect width="800" height="98" rx="12" fill="#ecf3fa"/>
+    <g transform="translate(87 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+    <g transform="translate(713 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
+      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
+    </g></g>
+    <text x="87" y="83">Ship 0</text><text x="713" y="83">Shore</text>
+    <text x="400" y="31" font-size="21" font-weight="bold" fill="#155792">Bulletin and grant</text>
+    <path d="M167 50H633" stroke="#155792" stroke-width="3"/>
+    <path d="M156 50l18-9v18Z" fill="#155792"/>
+    <text x="400" y="81">Shore control</text>
+  </g>
+  <g transform="translate(0 110)">
+    <rect width="800" height="98" rx="12" fill="#e5f5f2"/>
+    <g transform="translate(87 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+    <g transform="translate(713 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
+      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
+    </g></g>
+    <text x="87" y="83">Ship 0</text><text x="713" y="83">Shore</text>
+    <text x="400" y="31" font-size="21" font-weight="bold" fill="#006c63">60,000 bytes offered</text>
+    <path d="M167 50H633" stroke="#006c63" stroke-width="3"/>
+    <path d="M644 50l-18-9v18Z" fill="#006c63"/>
+    <text x="400" y="81">Interrupted at 60 s</text>
+  </g>
+  <g transform="translate(0 214)">
+    <rect width="800" height="98" rx="12" fill="#ecf3fa"/>
+    <g transform="translate(87 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+    <g transform="translate(713 34) scale(1.35) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+    <text x="87" y="83">Ship 0</text><text x="713" y="83">Ship 1</text>
+    <text x="400" y="31" font-size="21" font-weight="bold" fill="#155792">1,400 bytes from ship 1</text>
+    <path d="M167 50H633" stroke="#155792" stroke-width="3"/>
+    <path d="M156 50l18-9v18Z" fill="#155792"/>
+    <text x="400" y="81">Delivered at 77.893 s</text>
+  </g>
+</svg>

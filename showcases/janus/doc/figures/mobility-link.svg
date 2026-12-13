@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="328" viewBox="0 0 800 328" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550" text-anchor="middle">
+  <title>Sensor positions 150 and 300 m from the buoy form a triangle with 180 m horizontal and 240 m vertical offsets at the second send.</title>
+  <rect width="800" height="328" rx="14" fill="#eaf4f8"/>
+  <path d="M0 56H800V314Q800 328 786 328H14Q0 328 0 314Z" fill="#cfeaf2"/>
+  <path d="M0 56H800" stroke="#4aa6b5" stroke-width="2"/>
+  <path d="M190 191V56L352 272" fill="none" stroke="#007369" stroke-width="4"/>
+  <path d="M190 191L352 272" stroke="#7b4ea5" stroke-width="4" stroke-dasharray="8 5"/>
+  <g transform="translate(190 54) scale(1.5) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+  <g transform="translate(190 191) scale(1.5) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+  <g transform="translate(352 272) scale(1.5) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+  <text x="110" y="42" font-weight="bold">Buoy</text>
+  <text x="82" y="125">150 m</text><text x="319" y="127">300 m</text>
+  <text x="99" y="201" font-weight="bold">First</text><text x="435" y="278" font-weight="bold">Second</text>
+  <text x="185" y="270" fill="#604087">4–7 s</text>
+  <g text-anchor="start"><text x="457" y="106" font-size="21" font-weight="bold">At the second send</text>
+  <text x="457" y="147">180 m east of the buoy</text><text x="457" y="179">240 m below the surface</text>
+  <text x="457" y="222" font-weight="bold" fill="#00665b">200 ms of travel time</text></g>
+</svg>

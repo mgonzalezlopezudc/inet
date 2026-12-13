@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="318" viewBox="0 0 800 318" font-family="DejaVu Sans, sans-serif" fill="#12334c" text-anchor="middle">
+<title>Two local decisions for one observation</title>
+<desc>The source can choose optical or acoustic transmission. The gateway chooses wired UDP, terrestrial VDE or satellite VDE. The latter two paths use UDP bridges to the same sink.</desc>
+<defs>
+  <marker id="tip" markerWidth="4" markerHeight="4" refX="3.5" refY="2" orient="auto"><path d="M0 0L4 2L0 4Z" fill="#12334c"/></marker>
+</defs>
+<rect width="800" height="318" rx="12" fill="#f3f8fa"/>
+<path d="M12 0H342V318H12Q0 318 0 306V12Q0 0 12 0Z" fill="#def3f2"/>
+<path d="M342 0V318" stroke="#99bfca" stroke-dasharray="4 5" stroke-width="2"/>
+<g font-weight="bold" font-size="16" text-anchor="start">
+  <text x="23" y="34" fill="#00756f">01   SOURCE</text>
+  <text x="370" y="34" fill="#2856a1">02   GATEWAY</text>
+</g>
+<g fill="none" stroke="#12334c" stroke-width="3.5" marker-end="url(#tip)">
+  <path d="M83 146Q112 103 146 103H263Q290 103 317 146"/>
+  <path d="M83 194Q112 237 146 237H263Q290 237 317 194"/>
+  <path d="M365 142Q406 76 447 76H614Q666 76 705 142"/>
+  <path d="M383 170H681"/>
+  <path d="M365 198Q406 264 447 264H614Q666 264 705 198"/>
+</g>
+<g font-size="18" font-weight="bold">
+  <text x="201" y="87" fill="#00756f">Optical</text>
+  <text x="201" y="222" fill="#00756f">Acoustic</text>
+  <text x="533" y="62" fill="#2856a1">Wired UDP</text>
+  <text x="533" y="156" fill="#2856a1">Terrestrial VDE</text>
+  <text x="533" y="250" fill="#2856a1">Satellite VDE</text>
+</g>
+<g font-size="15" fill="#435f71">
+  <text x="201" y="126">62–73 s window</text>
+  <text x="201" y="260">Longer transit</text>
+  <text x="533" y="194">Shore bridge</text>
+  <text x="533" y="288">Ground delay + bridge</text>
+</g>
+<g transform="translate(56 170) scale(1.7) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+<g transform="translate(342 170) scale(1.8) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+<g transform="translate(720 170) scale(1.75) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" fill="#e3f6fa"/>
+      <path d="M4 17l10-6 10 6M24 11h5m-5 6v17"/><path d="M10 34V23h8v11m10-9h4v4h-4Z" fill="#218eab"/>
+    </g></g>
+<g font-size="17" font-weight="bold">
+  <text x="56" y="229">Sensor</text>
+  <text x="342" y="239">Queue</text>
+  <text x="725" y="239">Shore</text>
+</g>
+</svg>

@@ -1,8 +1,23 @@
-Maritime VDES
-=============
+VHF Data Exchange (VDES)
+========================
 
-These showcases use the INET maritime VHF Data Exchange System (VDES)
-model. Enable the ``VdesShowcases`` feature and run the configurations
+Which event tells you a message has arrived? The VHF Data Exchange
+System (VDES) examples separate access to the channel, receipt of a
+message and acknowledgment at the sender.
+
+* Start with :doc:`terrestrial/doc/index` to compare an upload
+  under shore control with a direct transfer between ships.
+* In :doc:`satellite/doc/index`, move the satellite out of view
+  while keeping the application requests unchanged.
+* In :doc:`sharing/doc/index`, find the downlink receipt at
+  127.992 s. Then find the unused acknowledgment opportunity at
+  136.133 s. A delayed acknowledgment can coexist with a successful
+  delivery.
+
+To follow a record beyond the radio link, try the
+:doc:`observation gateway <../maritimegatewayvde/adaptive/doc/index>`.
+
+Enable ``VdesShowcases`` and run the VDES configurations
 from ``showcases/vdes``. The studies reuse the harbor topologies from
 ``examples/vdes``.
 
@@ -11,8 +26,10 @@ from ``showcases/vdes``. The studies reuse the harbor topologies from
 
    asmoffloading/doc/index
    terrestrial/doc/index
+   adaptation/doc/index
    satellite/doc/index
    sharing/doc/index
+   integrated/doc/index
 
 .. _vdes-showcase-figures:
 

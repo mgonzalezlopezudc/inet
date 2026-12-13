@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>A common clock can also synchronize collisions</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">A common clock can also synchronize collisions</text>
+<path d="M235 63 L235 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="none"/>
+<text x="235" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">0 s</text>
+<path d="M343 63 L343 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="4 5"/>
+<text x="343" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">1 s</text>
+<path d="M451 63 L451 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="none"/>
+<text x="451" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">2 s</text>
+<path d="M559 63 L559 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="4 5"/>
+<text x="559" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">3 s</text>
+<path d="M667 63 L667 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="none"/>
+<text x="667" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">4 s</text>
+<path d="M775 63 L775 281" stroke="#a0b7c5" stroke-width="2" stroke-dasharray="4 5"/>
+<text x="775" y="307" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">5 s</text>
+<text x="23" y="117" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Slotted ALOHA</text>
+<text x="184" y="99" fill="#2856a1" font-size="18" text-anchor="start" font-weight="700">A</text>
+<path d="M343 93 L451 93" stroke="#2856a1" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="343" cy="93" r="7" stroke="white" stroke-width="2" fill="#2856a1"/>
+<rect x="451" y="79" width="108" height="28" rx="6" fill="#2856a1"/>
+<text x="505" y="98" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">996 ms</text>
+<text x="184" y="140" fill="#00776f" font-size="18" text-anchor="start" font-weight="700">B</text>
+<path d="M407.8 134 L451 134" stroke="#00776f" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="407.8" cy="134" r="7" stroke="white" stroke-width="2" fill="#00776f"/>
+<rect x="451" y="120" width="108" height="28" rx="6" fill="#00776f"/>
+<text x="505" y="139" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">996 ms</text>
+<text x="23" y="241" fill="#103550" font-size="18" text-anchor="start" font-weight="700">TDMA</text>
+<text x="184" y="223" fill="#2856a1" font-size="18" text-anchor="start" font-weight="700">A</text>
+<path d="M343 217 L451 217" stroke="#2856a1" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="343" cy="217" r="7" stroke="white" stroke-width="2" fill="#2856a1"/>
+<rect x="451" y="203" width="108" height="28" rx="6" fill="#2856a1"/>
+<text x="505" y="222" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">996 ms</text>
+<text x="184" y="264" fill="#00776f" font-size="18" text-anchor="start" font-weight="700">B</text>
+<path d="M407.8 258 L667 258" stroke="#00776f" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="407.8" cy="258" r="7" stroke="white" stroke-width="2" fill="#00776f"/>
+<rect x="667" y="244" width="108" height="28" rx="6" fill="#00776f"/>
+<text x="721" y="263" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">996 ms</text>
+<text x="567" y="115" fill="#2856a1" font-size="17" text-anchor="start" font-weight="700">Same slot</text>
+<text x="565" y="223" fill="#00776f" font-size="16" text-anchor="start" font-weight="500">Next slot →</text>
+</svg>

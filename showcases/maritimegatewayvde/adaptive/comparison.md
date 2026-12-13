@@ -98,6 +98,11 @@ receipts. Peak queue occupancy was one record in each run.
 | WeightedDelay | 4 / 0 / 0 / 4 / 0 | 4/4 | 4/4 | 0.432508 | 47.925% | 0.30 |
 | WeightedEnergy | 0 / 4 / 0 / 3 / 1 | 4/4 | 3/4 | 1.099174 | 46.299% | 0.20 |
 
+![Three terrestrial receipts precede the first record's satellite receipt.](doc/figures/order.svg)
+
+Vertical ticks mark generation, circles mark shore receipt and the square
+marks completion of the satellite request.
+
 WeightedEnergy handed sequence 0 to SAT at 64 s. The remaining records used
 TER while the SAT request was outstanding. Sequence 0 reached shore last,
 at 96.420669108856 s, which was 33.420669108856 s after generation. All eight

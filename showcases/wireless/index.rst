@@ -38,13 +38,5 @@ IEEE 802.11:
    crosstalk/doc/index
 .. infrastructure/doc/index
 
-Maritime AIS:
-
-.. toctree::
-   :maxdepth: 1
-
-   ../ais/vesselmobility/doc/index
-   ../ais/phy/doc/index
-   ../ais/trafficdensity/doc/index
-   ../ais/vesseltracking/doc/index
-   maritimepropagation/doc/index
+For propagation over water and reception at a shore station, see
+:doc:`../ais/index`.

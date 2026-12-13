@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="302" viewBox="0 0 800 302" font-family="DejaVu Sans, sans-serif">
+<title>One announcement schedules one follow-up</title>
+<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">One announcement schedules one follow-up</text>
+<path d="M180.0 72 L180.0 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="180.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
+<path d="M262.29 72 L262.29 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="262.29" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">2 s</text>
+<path d="M344.57 72 L344.57 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="344.57" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">4 s</text>
+<path d="M426.86 72 L426.86 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="426.86" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">6 s</text>
+<path d="M509.14 72 L509.14 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="509.14" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8 s</text>
+<path d="M591.43 72 L591.43 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="591.43" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<path d="M673.71 72 L673.71 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="673.71" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">12 s</text>
+<path d="M756.0 72 L756.0 251" stroke="#c6dce4" stroke-width="1"/>
+<text x="756.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">14 s</text>
+<text x="26" y="104" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Regular</text>
+<rect x="270.51" y="87" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<text x="293.14" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
+<rect x="476.23" y="87" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<text x="498.86" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">7.2 s</text>
+<text x="26" y="165" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Single repeat</text>
+<rect x="270.51" y="148" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<text x="293.14" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
+<rect x="681.94" y="148" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<text x="704.57" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">12.2 s</text>
+<rect x="591.43" y="148" width="90.5100000000001" height="22" rx="3" fill="#f9e3ce"/>
+<text x="636.69" y="164" text-anchor="middle" fill="#b34619" font-size="15" font-weight="700">Sense</text>
+<text x="26" y="226" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">At the buoy</text>
+<rect x="274.63" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f"/>
+<rect x="686.06" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f"/>
+<path d="M319.89 220 L686.06 220" stroke="#00756f" stroke-width="2"/>
+<text x="502.97" y="211" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">Buoy expects the repeat</text>
+</svg>

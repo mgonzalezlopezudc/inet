@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="322" viewBox="0 0 800 322" font-family="DejaVu Sans, sans-serif">
+<title>A usable fix comes and goes during the survey</title>
+<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">A usable fix comes and goes during the survey</text>
+<path d="M180.0 80 L180.0 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="180.0" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
+<path d="M295.2 80 L295.2 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="295.2" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">2 s</text>
+<path d="M410.4 80 L410.4 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="410.4" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">4 s</text>
+<path d="M525.6 80 L525.6 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="525.6" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">6 s</text>
+<path d="M640.8 80 L640.8 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="640.8" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8 s</text>
+<path d="M756.0 80 L756.0 267" stroke="#c6dce4" stroke-width="1"/>
+<text x="756.0" y="291" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<text x="26" y="110" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Relay fix</text>
+<rect x="180.0" y="86" width="147.55" height="36" rx="0" fill="#f9e3ce"/>
+<text x="253.775" y="110" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">Acquiring</text>
+<rect x="327.55" y="86" width="183.26" height="36" rx="0" fill="#cfede8"/>
+<text x="419.18" y="110" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">Valid</text>
+<rect x="510.81" y="86" width="142.35999999999996" height="36" rx="0" fill="#f9e3ce"/>
+<text x="581.99" y="110" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">No fix</text>
+<rect x="653.17" y="86" width="102.83000000000004" height="36" rx="0" fill="#cfede8"/>
+<text x="704.585" y="110" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">Valid</text>
+<text x="327.55" y="73" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">2.562 s</text>
+<text x="510.81" y="73" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">5.743 s</text>
+<text x="653.17" y="73" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8.215 s</text>
+<text x="26" y="164" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Source sends</text>
+<path d="M180.0 158 L756.0 158" stroke="#c6dce4" stroke-width="2"/>
+<rect x="305.97" y="144" width="28" height="28" rx="14" fill="#2856a1"/>
+<text x="319.97" y="164" text-anchor="middle" fill="white" font-size="16" font-weight="700">0</text>
+<rect x="421.17" y="144" width="28" height="28" rx="14" fill="#2856a1"/>
+<text x="435.17" y="164" text-anchor="middle" fill="white" font-size="16" font-weight="700">1</text>
+<rect x="536.37" y="144" width="28" height="28" rx="14" fill="#2856a1"/>
+<text x="550.37" y="164" text-anchor="middle" fill="white" font-size="16" font-weight="700">2</text>
+<rect x="651.57" y="144" width="28" height="28" rx="14" fill="#2856a1"/>
+<text x="665.57" y="164" text-anchor="middle" fill="white" font-size="16" font-weight="700">3</text>
+<text x="26" y="209" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Relay sends</text>
+<path d="M180.0 203 L756.0 203" stroke="#c6dce4" stroke-width="2"/>
+<rect x="471.28" y="189" width="28" height="28" rx="14" fill="#00756f"/>
+<text x="485.28" y="209" text-anchor="middle" fill="white" font-size="16" font-weight="700">1</text>
+<rect x="701.68" y="189" width="28" height="28" rx="14" fill="#00756f"/>
+<text x="715.68" y="209" text-anchor="middle" fill="white" font-size="16" font-weight="700">3</text>
+<text x="26" y="254" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Sink receives</text>
+<path d="M180.0 248 L756.0 248" stroke="#c6dce4" stroke-width="2"/>
+<rect x="475.31" y="234" width="28" height="28" rx="14" fill="#12334c"/>
+<text x="489.31" y="254" text-anchor="middle" fill="white" font-size="16" font-weight="700">1</text>
+<rect x="705.71" y="234" width="28" height="28" rx="14" fill="#12334c"/>
+<text x="719.71" y="254" text-anchor="middle" fill="white" font-size="16" font-weight="700">3</text>
+</svg>

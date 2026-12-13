@@ -1,7 +1,13 @@
 AIS Traffic Density
 ===================
 
-The compact workloads vary the number and mix of underway vessels.
+How many ships can a shore receiver follow at once? The Automatic
+Identification System (AIS) divides radio time into slots. A ship
+chooses when to transmit using what it hears locally. Two distant
+ships may each hear an empty slot and both be audible at the coast.
+This makes the receiver's location as important as the fleet size.
+
+Start with a compact fleet and vary the number and mix of vessels.
 LowLoad and HighLoad place a Class B SO station among Class A vessels.
 HighLoad run 0 uses 500 Class A vessels and run 1 uses 750.
 MixedFleet includes both Class B access profiles.
@@ -15,6 +21,81 @@ delivery and arrival occupancy by frequency.
 Unthresholded occupancy includes arrivals below the receiving radio's
 detection threshold. Use the Class B SO MAC's previous-frame observations
 when examining local congestion.
+
+What makes a channel busy?
+--------------------------
+
+Count time at one receiver on one frequency. Imagine two 20 ms bursts
+whose arrivals overlap for 5 ms in a 100 ms window. The transmitters
+offer 40 ms of airtime between them. The receiver sees at least one
+burst for 20 + 20 − 5 = 35 ms, or 35% occupancy. During 5 ms it sees
+both. Counting bursts alone cannot recover either of those durations.
+
+The distinction matters when separating fleets. A distant burst may
+still reach the shore model at a very low level. Counting every
+arrival describes activity across the modeled environment. Applying
+a power threshold asks how much of that activity is appreciable at
+a particular receiver. Neither measure alone tells us which packets
+were decoded.
+
+**Connect load to tracking.** Imagine ten missing reports from one
+vessel, then spread the same ten losses across ten vessels. The total
+delivery fraction is unchanged. The longest interval without an
+update can be very different. Look at the age and coverage columns
+alongside the channel statistics to expose that difference.
+
+From local slot choices to a fleet measurement
+----------------------------------------------
+
+The Automatic Identification System (AIS) divides channel time
+into slots. Each station has to decide which opportunities it can
+use from its own observations. Even if all ships run the same
+algorithm, two ships need not have decoded the same reservations.
+The view from the shore antenna is another observation point.
+Local congestion at a ship and overlap measured at shore can
+therefore move in different directions.
+
+The compact layout places ships on a grid with 25 columns. Each
+step is 50 m east or south. The shore receiver is at (250, 250) m.
+Class A stations travel at 5 m/s and the other profile at 8 m/s.
+The low-load run adds one self-organizing Class B station to a
+fleet of 100 Class A vessels. To inspect its choice in Qtenv,
+expand ``ship[100].mac`` and compare the following vectors.
+
+.. literalinclude:: ../omnetpp.ini
+   :language: ini
+   :lines: 30-39
+
+Start with the evaluated frame and frequency, then inspect the
+candidate count and the selected frequency. The two occupancy
+vectors describe the station's observed channels. A rise in occupied
+slots can leave fewer attractive choices. A selected opportunity
+can still overlap another burst at shore. To test that last claim
+you need the arrival records for the receiver in question.
+
+Keep the population comparable
+-------------------------------
+
+Increasing the fleet changes both the offered load and the set of
+ships whose deliveries enter a fleet average. Suppose every new
+ship is farther from the receiver. The average may fall even if
+the original ships continue to perform as before. Restricting the
+comparison to the original 100 Class A vessels asks a cleaner
+question about the effect of their new neighbors.
+
+The separated case keeps those 100 vessels in place and moves
+the added group 30 km. The map compresses this displacement for
+display. Measure range from the coordinates in the model. At this
+scale the computer can record a burst at the receiver even when
+its contribution to interference is small. This is why the analysis
+keeps physical arrival, overlapping arrival, decoding and delivery
+as distinct stages.
+
+For each matched seed, subtract the compact result from the
+separated result before summarizing across seeds. Thousands of
+packets in one run share the same evolving slot choices. Treating
+each as a fresh experiment would overstate the precision of the
+comparison.
 
 Load and shore tracking
 -----------------------
@@ -95,12 +176,16 @@ View the configurations in Qtenv
 
 Select the canvas view for the same simulation by overriding the network
 type. The separated case compresses the scene Y axis to fit both groups
-on screen. Use Ctrl+L in the canvas to hide module names.
+on screen. Use Ctrl+L in the canvas to hide module names. Disable next-event
+markers in Qtenv preferences so the small vessel symbols remain legible.
+In the separated view, several rows project onto the same pixels.
+Use the position plot above to count stations.
 
 .. code-block:: sh
 
    inet -u Qtenv -c CompareLowLoad -r 0 \
-     --network=inet.showcases.ais.trafficdensity.AisTrafficDensityView
+     --network=inet.showcases.ais.trafficdensity.AisTrafficDensityView \
+     '--*.sceneVisualizer.viewScale="0.62 0.7"'
    inet -u Qtenv -c CompareHighLoad -r 0 \
      --network=inet.showcases.ais.trafficdensity.AisTrafficDensityView \
      '--*.sceneVisualizer.viewScale="0.62 0.47"'
@@ -108,17 +193,17 @@ on screen. Use Ctrl+L in the canvas to hide module names.
      --network=inet.showcases.ais.trafficdensity.AisTrafficDensityView \
      '--*.sceneVisualizer.viewScale="0.62 0.0157"'
 
-.. figure:: media/qtenv-low-load.png
+.. figure:: figures/qtenv-low-load.webp
    :alt: Qtenv canvas of the compact 101-vessel configuration
 
    The 101-vessel grid and shore station in Qtenv at initialization.
 
-.. figure:: media/qtenv-compact-high-load.png
+.. figure:: figures/qtenv-compact-high-load.webp
    :alt: Qtenv canvas of the compact 501-vessel configuration
 
    The 501-vessel compact configuration in Qtenv at initialization.
 
-.. figure:: media/qtenv-separated-high-load.png
+.. figure:: figures/qtenv-separated-high-load.webp
    :alt: Qtenv canvas of the 501-vessel configuration with two groups
 
    The separated 501-vessel configuration in Qtenv at initialization.

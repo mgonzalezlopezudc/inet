@@ -1,5 +1,9 @@
 # Runtime ranging and DBR forwarding
 
+![Only sequences 1 and 3 cross the relay while its position is valid.](doc/figures/fix.svg)
+
+Follow the sequence numbers in the [illustrated comparison](doc/index.rst).
+
 The relay runs sequential two-way ranging against four static synthetic
 anchors. Its estimator consumes the ranges in a survey shifted upward by
 86 m. Three configurations exercise a 90 m ideal configured depth, a 4 m

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Where did the sentence disappear?</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Where did the sentence disappear?</text>
+<g transform="translate(85 163) rotate(0) scale(1.7) translate(-20 -20)"><g id="coaststation" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
+      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
+    </g></g>
+<g transform="translate(286 163) rotate(0) scale(1.7) translate(-20 -20)"><g id="cargo" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+<path d="M137 163 L231 163" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(231 163) rotate(0)" fill="#2856a1"/>
+<text x="184" y="143" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">AIS</text>
+<text x="85" y="232" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Shore</text>
+<text x="286" y="232" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Receiver</text>
+<path d="M338 163 L411 163" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M411 105 L411 240" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M411 105 L500 105" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(500 105) rotate(0)" fill="#00776f"/>
+<rect x="505" y="63" width="302" height="86" rx="6" fill="white"/>
+<text x="655" y="99" fill="#00776f" font-size="20" text-anchor="middle" font-weight="700">Recorder</text>
+<text x="655" y="129" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">nmea.txt</text>
+<path d="M411 240 L500 240" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(500 240) rotate(0)" fill="#00776f"/>
+<rect x="505" y="198" width="302" height="86" rx="6" fill="white"/>
+<text x="655" y="234" fill="#00776f" font-size="20" text-anchor="middle" font-weight="700">Chart application</text>
+<text x="655" y="264" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">UDP • 127.0.0.1:40001</text>
+<text x="29" y="306" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Simulation clock</text>
+<text x="506" y="307" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Host clock for live UDP</text>
+</svg>

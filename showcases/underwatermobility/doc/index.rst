@@ -14,6 +14,76 @@ replays the track independently of the static canvas graphics.
    The Qtenv canvas at the start of ``Survey``. The orange line shows
    the planned horizontal track. The icon marks the starting position.
 
+What the map leaves out
+-----------------------
+
+Two icons can overlap on a chart while their radios are many meters
+apart. In the local frame, height increases upward. With the surface
+at zero, a depth of 20 m corresponds to a vertical coordinate of −20 m.
+Bathymetry describes the seabed. The vertical clearance is the bottom
+depth minus the vehicle depth at the same horizontal position.
+
+For a concrete example, place a vehicle 20 m below the surface and
+15 m east of a buoy. The slant range is the hypotenuse of a right
+triangle, √(15² + 20²) = 25 m. A chart-only calculation would predict
+10 ms of sound travel at 1,500 m/s. Including depth raises it to
+16.7 ms. For a changing track, repeat the calculation at each send.
+
+**Read the energy plot as area.** In the live mission, the two legs
+take 15 s together. Motion costs 15 s × 4 W = 60 J. Three seconds
+sampling at 1 W add 3 J. Finishing the sample a second earlier saves
+1 J even though the vehicle covers exactly the same distance. The
+slope of the accumulated energy curve tells you which power level
+was active.
+
+Three tracks that separate the coordinates
+------------------------------------------
+
+Before adding any radios, establish where the vehicle actually is.
+The experiment deliberately runs without application traffic. The
+fixed sensor, surface buoy and vehicle are hosts in ``UnderwaterNetwork``.
+The blue chart is a static background and the orange line is the
+horizontal projection of one prepared route. The mobility module
+supplies coordinates to the simulation even when the canvas is closed.
+
+The scene covers 300 m by 300 m. The origin is at the local surface.
+Moving right increases x toward the east. Moving down the chart
+increases y toward the south. The third coordinate is height above
+that surface. Read the first row of the survey trace as successive
+groups of time and three coordinates.
+
+.. literalinclude:: ../../../examples/underwatermobility/data/track.trace
+   :language: text
+
+At 0 s the vehicle is at (50, 50, −20) m. Ten seconds later it
+has moved 100 m east, 50 m south and 10 m down. The horizontal
+distance is about 111.8 m. The actual leg is slightly longer,
+about 112.2 m. The next ten seconds give the same horizontal
+displacement at constant depth. The kink in the depth plot below
+therefore has no counterpart in the plan view.
+
+.. literalinclude:: ../omnetpp.ini
+   :language: ini
+   :lines: 6-17
+
+**Vertical** is the control for a misleading animation. The icon
+appears stationary as the vehicle descends from 20 to 40 m and returns.
+Inspect the z coordinate at 10 s. A buoy directly over the vehicle
+would see the acoustic travel time double on the descent even though
+the symbols stayed the same distance apart on screen.
+
+**Drift** is a useful units check. A prescribed current of 0.2 m/s
+for 50 s carries the vehicle 10 m east. Expect x to change from
+50 to 60 m. The orange survey route remains on the chart in both
+controls. It is a reference drawing for ``Survey`` only.
+
+The track preparation checks the segments against synthetic
+cell-centered bottom depths with a 1 m clearance requirement.
+At the fixed sensor the bottom is 120 m deep, leaving 20 m below
+the instrument. Inspect intermediate points as well as endpoints
+when preparing another route. A shallow cell between two deep
+waypoints can invalidate an otherwise plausible straight leg.
+
 Running the Showcase
 --------------------
 

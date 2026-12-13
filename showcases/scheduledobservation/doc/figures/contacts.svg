@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="322" viewBox="0 0 800 322" font-family="DejaVu Sans, sans-serif">
+<title>Two observations wait for the same pair of contacts</title>
+<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">Two observations wait for the same pair of contacts</text>
+<path d="M180.0 85 L180.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="180.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">4 s</text>
+<path d="M276.0 85 L276.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="276.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">6 s</text>
+<path d="M372.0 85 L372.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="372.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8 s</text>
+<path d="M468.0 85 L468.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="468.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<path d="M564.0 85 L564.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="564.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">12 s</text>
+<path d="M660.0 85 L660.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="660.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">14 s</text>
+<path d="M756.0 85 L756.0 263" stroke="#c6dce4" stroke-width="1"/>
+<text x="756.0" y="287" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">16 s</text>
+<rect x="516.0" y="84" width="48.0" height="179" rx="5" fill="#dce8fa"/>
+<text x="540.0" y="74" text-anchor="middle" fill="#2856a1" font-size="16" font-weight="700">First link</text>
+<rect x="660.0" y="84" width="48.0" height="179" rx="5" fill="#dce8fa"/>
+<text x="684.0" y="74" text-anchor="middle" fill="#2856a1" font-size="16" font-weight="700">Second link</text>
+<text x="26" y="134" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Sequence 1</text>
+<path d="M200.64 128 L260.87 128" stroke="#2856a1" stroke-width="8"/>
+<circle cx="200.64" cy="128" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M260.87 128 L516.0 128" stroke="#00756f" stroke-width="8"/>
+<circle cx="260.87" cy="128" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<path d="M516.0 128 L660.0 128" stroke="#12334c" stroke-width="8"/>
+<circle cx="516.0" cy="128" r="8" fill="#12334c" stroke="white" stroke-width="2"/>
+<rect x="653.1" y="121" width="14" height="14" fill="#b34619" stroke="white" stroke-width="2"/>
+<text x="661.1" y="157" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">14.002 s</text>
+<text x="260.87" y="111" text-anchor="middle" fill="#00756f" font-size="15" font-weight="700">5.685 s</text>
+<text x="26" y="223" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Sequence 3</text>
+<path d="M392.64 217 L452.87 217" stroke="#2856a1" stroke-width="8"/>
+<circle cx="392.64" cy="217" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M452.87 217 L520.8 217" stroke="#00756f" stroke-width="8"/>
+<circle cx="452.87" cy="217" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<path d="M520.8 217 L664.8 217" stroke="#12334c" stroke-width="8"/>
+<circle cx="520.8" cy="217" r="8" fill="#12334c" stroke="white" stroke-width="2"/>
+<rect x="657.9" y="210" width="14" height="14" fill="#b34619" stroke="white" stroke-width="2"/>
+<text x="665.9" y="246" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">14.102 s</text>
+<text x="452.87" y="200" text-anchor="middle" fill="#00756f" font-size="15" font-weight="700">9.685 s</text>
+</svg>

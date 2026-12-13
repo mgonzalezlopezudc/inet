@@ -1,8 +1,13 @@
-Underwater Acoustic Communication with JANUS
-==============================================
+JANUS Signaling
+===============
 
-These showcases use the same acoustic medium and half-duplex JANUS nodes to
-study propagation, channel access, and mobility. Each run uses the original
+Start with :doc:`doc/propagation` and identify three events on the
+timeline. When does transmission begin, when does the first signal
+reach the buoy, and when can it deliver the packet? Use the same
+distinction to read the repeat schedule in :doc:`doc/scheduling`.
+
+These showcases use the same acoustic medium and half-duplex JANUS nodes.
+Each run uses the original
 JANUS band and eight-byte baseline packets. Run the configurations from
 ``showcases/janus`` with the INET environment loaded.
 
@@ -21,7 +26,12 @@ The reported observations use run 0, seed set 0, and a 30 s simulation.
 Qtenv projects the simulation onto the horizontal-distance and depth plane.
 To reproduce the captures, use **Run Until** with a stop time of 2.31 s for
 ``PointToPoint`` or ``SimultaneousStart``, or 7.21 s for ``MobileNodes``.
-The displayed time is the last event processed.
+The displayed time is the last event processed. For the uncluttered
+canvas views shown here, disable next-event markers, message names
+and class names in Qtenv and add
+``'--*.visualizer.mediumVisualizer.displaySignals=false'`` to the command.
+This hides the packet labels and wave animation. The direct-send
+arrows remain visible.
 For precise timing, replace Qtenv with Cmdenv and enable detailed output.
 For example, the following commands show radio events and application
 delivery counts for the point-to-point configuration.

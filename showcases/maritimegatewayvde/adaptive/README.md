@@ -6,15 +6,9 @@ The source and gateway make separate decisions. Each works with its own configur
 
 ## Topology
 
-```mermaid
-flowchart LR
-    S[Observation source] -->|Acoustic or optical UDP| G[Surface gateway]
-    G -->|Wired UDP| R[Shore sink]
-    G -->|TER request| T[Vessel and terrestrial station]
-    G -->|Allocated SAT request| A[Vessel and satellite]
-    T -->|Shore UDP bridge| R
-    A -->|2 s ground delay and UDP bridge| R
-```
+![Two underwater links reach one gateway. Three backhaul paths serve the same shore sink.](doc/figures/choices.svg)
+
+The SAT path includes a 2 s ground delay before the UDP bridge.
 
 The two underwater links are isolated. The source selects the physical interface and its own IPv4 source address. The gateway uses the same MAC address on the two isolated links, so GlobalArp resolves its common `10.0.1.2:2000` ingress to a MAC address that can receive on either link. The gateway binds one observation socket and owns one queue. Each shore bridge forwards the original bytes to the same observation sink on UDP port 3000. The source and gateway stay 10 m apart. The vessel and satellite reuse the qualified allocated SAT fixture, with the control due at 62 s. The optical medium allows up to 2 ms of transmission time at 1 Mbit/s.
 

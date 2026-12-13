@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Two tracks off A Coruña</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Two tracks off A Coruña</text>
+<rect x="20" y="59" width="496" height="255" rx="6" fill="#d3eaf3"/>
+<path d="M44 60 L44 314" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M20 83 L516 83" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M152 60 L152 314" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M20 132 L516 132" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M260 60 L260 314" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M20 181 L516 181" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M368 60 L368 314" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M20 230 L516 230" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M476 60 L476 314" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M20 279 L516 279" stroke="white" stroke-width="1" stroke-dasharray="none"/>
+<path d="M295 297 L112 171" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<circle cx="295" cy="297" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<circle cx="234" cy="255" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<circle cx="173" cy="213" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<circle cx="112" cy="171" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<g transform="translate(112 171) rotate(214) scale(1.3) translate(-20 -20)"><g id="cargo" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+<path d="M234 90 L417 216" stroke="#2856a1" stroke-width="4" stroke-dasharray="none"/>
+<circle cx="234" cy="90" r="6" stroke="white" stroke-width="2" fill="#2856a1"/>
+<circle cx="295" cy="132" r="6" stroke="white" stroke-width="2" fill="#2856a1"/>
+<circle cx="356" cy="174" r="6" stroke="white" stroke-width="2" fill="#2856a1"/>
+<circle cx="417" cy="216" r="6" stroke="white" stroke-width="2" fill="#2856a1"/>
+<g transform="translate(417 216) rotate(34) scale(1.3) translate(-20 -20)"><g id="tanker" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 10h21q6 0 12 10-6 10-12 10H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 10h21q6 0 12 10-6 10-12 10H4Z" fill="#f26460"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><circle cx="17" cy="20" r="4" fill="#ffbbb2"/><circle cx="26" cy="20" r="4" fill="#ffbbb2"/>
+    </g></g>
+<text x="67" y="100" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">N ↑</text>
+<text x="135" y="148" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">540 s</text>
+<text x="359" y="255" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">540 s</text>
+<text x="257" y="92" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">0 s</text>
+<text x="316" y="301" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">0 s</text>
+<text x="544" y="93" fill="#00776f" font-size="20" text-anchor="start" font-weight="700">Cargo ship</text>
+<text x="544" y="123" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Northwest • 10.6 kn</text>
+<text x="544" y="177" fill="#2856a1" font-size="20" text-anchor="start" font-weight="700">Tanker</text>
+<text x="544" y="207" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Southeast • 10.6 kn</text>
+<text x="544" y="259" fill="#103550" font-size="20" text-anchor="start" font-weight="700">Both vessels</text>
+<text x="544" y="289" fill="#103550" font-size="17" text-anchor="start" font-weight="500">At rest from 540 to 720 s</text>
+</svg>

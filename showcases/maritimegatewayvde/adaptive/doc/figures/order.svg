@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360" font-family="DejaVu Sans, sans-serif">
+<title>The first observation reaches shore last</title>
+<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">The first observation reaches shore last</text>
+<path d="M194.05 85 L194.05 303" stroke="#c6dce4" stroke-width="1"/>
+<text x="194.05" y="327" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">63 s</text>
+<path d="M292.39 85 L292.39 303" stroke="#c6dce4" stroke-width="1"/>
+<text x="292.39" y="327" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">70 s</text>
+<path d="M432.88 85 L432.88 303" stroke="#c6dce4" stroke-width="1"/>
+<text x="432.88" y="327" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">80 s</text>
+<path d="M573.37 85 L573.37 303" stroke="#c6dce4" stroke-width="1"/>
+<text x="573.37" y="327" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">90 s</text>
+<path d="M713.85 85 L713.85 303" stroke="#c6dce4" stroke-width="1"/>
+<text x="713.85" y="327" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">100 s</text>
+<text x="26" y="118" text-anchor="start" fill="#b34619" font-size="17" font-weight="700">0   /   SAT</text>
+<path d="M194.05 112 L663.57 112" stroke="#b34619" stroke-width="5"/>
+<path d="M663.57 112 L730.6 112" stroke="#435f71" stroke-width="2"/>
+<circle cx="663.57" cy="112" r="8" fill="#b34619" stroke="white" stroke-width="2"/>
+<text x="663.57" y="99" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">96.421 s</text>
+<rect x="723.6" y="105" width="14" height="14" fill="#12334c" stroke="white" stroke-width="2"/>
+<text x="730.6" y="143" text-anchor="middle" fill="#12334c" font-size="15" font-weight="400">101.192 s</text>
+<text x="208.1" y="97" text-anchor="start" fill="#12334c" font-size="15" font-weight="700">SAT request at 64 s</text>
+<path d="M194.05 102 L194.05 122" stroke="#12334c" stroke-width="2"/>
+<text x="26" y="173" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">1   /   TER</text>
+<path d="M236.2 167 L236.93 167" stroke="#00756f" stroke-width="5"/>
+<circle cx="236.93" cy="167" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<text x="252.93" y="154" text-anchor="start" fill="#00756f" font-size="16" font-weight="700">66.053 s</text>
+<path d="M236.2 157 L236.2 177" stroke="#12334c" stroke-width="2"/>
+<text x="26" y="228" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">2   /   TER</text>
+<path d="M278.34 222 L280.02 222" stroke="#00756f" stroke-width="5"/>
+<circle cx="280.02" cy="222" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<text x="296.02" y="209" text-anchor="start" fill="#00756f" font-size="16" font-weight="700">69.119 s</text>
+<path d="M278.34 212 L278.34 232" stroke="#12334c" stroke-width="2"/>
+<text x="26" y="283" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">3   /   TER</text>
+<path d="M320.49 277 L349.7 277" stroke="#00756f" stroke-width="5"/>
+<circle cx="349.7" cy="277" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<text x="365.7" y="264" text-anchor="start" fill="#00756f" font-size="16" font-weight="700">74.079 s</text>
+<path d="M320.49 267 L320.49 287" stroke="#12334c" stroke-width="2"/>
+<text x="26" y="74" text-anchor="start" fill="#435f71" font-size="15" font-weight="400">ID / bearer</text>
+</svg>

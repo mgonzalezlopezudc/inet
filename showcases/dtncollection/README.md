@@ -17,6 +17,8 @@ is at 41.001 s. Only Scheduled can avoid sending to the relay at 5 s
 using this information. Acknowledgments in Spray are counted separately
 from data submissions, which include its 24-byte credit envelope.
 
+![The late contact opens after the bundle expires.](doc/figures/late.svg)
+
 ```sh
 cd showcases/dtncollection
 for policy in Static Blind Spray Scheduled; do

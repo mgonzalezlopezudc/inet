@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="310" viewBox="0 0 840 310">
+  <title>From transmission to reception on two 150 m links</title>
+  <rect width="840" height="310" rx="14" fill="#eff6f9"/>
+  <g font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
+    <g stroke="#c3d6df" fill="none">
+      <path d="M170 44v209m155-209v209m155-209v209m155-209v209m155-209v209"/>
+      <path d="M170 253h620" stroke="#68859b"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="170" y="280">0</text><text x="325" y="280">0.5</text>
+      <text x="480" y="280">1.0</text><text x="635" y="280">1.5</text>
+      <text x="790" y="280">2.0 s</text>
+    </g>
+    <text x="27" y="74">A sends</text><text x="27" y="115">B sends</text>
+    <text x="27" y="189">Sink hears A</text><text x="27" y="230">Sink hears B</text>
+    <path d="M170 77l31 90m279-90 31 90m-93-49 31 90m279-90 31 90" fill="none" stroke="#698799" stroke-width="2" stroke-dasharray="4 4"/>
+    <g fill="#185983">
+      <rect x="170" y="53" width="310" height="26" rx="5"/>
+      <rect x="201" y="168" width="310" height="26" rx="5"/>
+    </g>
+    <g fill="#008274">
+      <rect x="418" y="94" width="310" height="26" rx="5"/>
+      <rect x="449" y="209" width="310" height="26" rx="5"/>
+    </g>
+    <path d="M449 168h62v67h-62Z" fill="#ffb448" fill-opacity=".92" stroke="#a0450d" stroke-width="2"/>
+    <path d="M449 163v-6h62v6" stroke="#a0450d" fill="none" stroke-width="2"/>
+    <rect x="408" y="125" width="144" height="30" rx="8" fill="#ffedd0"/>
+    <text x="480" y="147" font-weight="bold" text-anchor="middle" fill="#903c0d">0.2 s overlap</text>
+    <text x="325" y="32" font-weight="bold" text-anchor="middle">1 s on air</text>
+  </g>
+</svg>
