@@ -351,6 +351,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeDbrHandoff"
+        name = "Observation handoff from DBR to a DTN gateway"
+        description = "Carry a serialized observation through DBR and submit its original bytes to the local observation gateway."
+        initiallyEnabled = "true"
+        requires = "UnderwaterForwarding MaritimeDtnGateway"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.maritimedbr"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeDtnGateway"
         name = "Delay-tolerant observation gateway selector"
         description = "Adds local research bundle admission to the UDP and TER observation selector."

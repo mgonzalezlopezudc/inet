@@ -1,0 +1,296 @@
+%description:
+Check a DBR source's serialized maritime observation through a unique sink delivery and local DTN gateway admission.
+
+%file: monitor.cc
+#include <iostream>
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+
+class MarineDbrDuplicateSender : public cSimpleModule, public cListener, public UdpSocket::ICallback
+{
+    UdpSocket socket;
+    cMessage *timer = nullptr;
+    Packet *copy = nullptr;
+
+  protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+    int numInitStages() const override { return NUM_INIT_STAGES; }
+    void initialize(int stage) override
+    {
+        if (stage != INITSTAGE_APPLICATION_LAYER)
+            return;
+        timer = new cMessage("duplicate");
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        socket.bind(5556);
+        socket.setBroadcast(true);
+        getParentModule()->getSubmodule("app", 0)->subscribe("packetSent", this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    {
+        if (!par("enabled").boolValue())
+            return;
+        Enter_Method_Silent();
+        copy = check_and_cast<const Packet *>(object)->dup();
+        scheduleAt(simTime() + SimTime(200, SIMTIME_MS), timer);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == timer) {
+            socket.sendTo(copy, Ipv4Address::ALLONES_ADDRESS, 5555);
+            copy = nullptr;
+        }
+        else
+            socket.processMessage(message);
+    }
+
+    void socketDataArrived(UdpSocket *, Packet *packet) override { delete packet; }
+    void socketErrorArrived(UdpSocket *, Indication *indication) override { delete indication; }
+    void socketClosed(UdpSocket *) override {}
+
+  public:
+    ~MarineDbrDuplicateSender() override { unsubscribeAll(); cancelAndDelete(timer); delete copy; }
+};
+
+Define_Module(MarineDbrDuplicateSender);
+
+class MarineDbrHandoffMonitor : public cSimpleModule, public cListener
+{
+    int scenario = 0;
+    int sourceCount = 0;
+    int sinkCount = 0;
+    int handoffs = 0;
+    int gatewayCount = 0;
+    int dtnCount = 0;
+    std::vector<uint8_t> original;
+
+  protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+    void initialize() override
+    {
+        scenario = par("scenario");
+        auto network = getParentModule();
+        network->getSubmodule("source")->getSubmodule("app", 0)->subscribe("packetSent", this);
+        auto gateway = network->getSubmodule("gateway");
+        gateway->getSubmodule("app", 0)->subscribe("packetReceived", this);
+        gateway->getSubmodule("app", 1)->subscribe("observationHandoff", this);
+        gateway->getSubmodule("app", 2)->subscribe("packetReceived", this);
+        gateway->getSubmodule("app", 2)->subscribe("dtnHandoff", this);
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
+    {
+        const auto packet = check_and_cast<const Packet *>(object);
+        auto bytes = packet->peekDataAsBytes()->getBytes();
+        const auto app = component->getParentModule()->getName();
+        if (std::string_view(app) == "source") {
+            ++sourceCount;
+            if (bytes.size() < 30)
+                throw cRuntimeError("Truncated DBR source packet");
+            original.assign(bytes.begin() + 30, bytes.end());
+            return;
+        }
+        const auto index = check_and_cast<cModule *>(component)->getIndex();
+        if (index == 0) {
+            ++sinkCount;
+            if (bytes.size() < 30 || std::vector<uint8_t>(bytes.begin() + 30, bytes.end()) != original)
+                throw cRuntimeError("DBR changed the source observation");
+            return;
+        }
+        if (bytes != original)
+            throw cRuntimeError("The gateway did not receive the original observation bytes");
+        Packet observation("checked observation", makeShared<BytesChunk>(bytes));
+        simtime_t created;
+        const auto header = MarineObservationCodec::readHeader(observation, 128, simTime(), created);
+        if (!header || header->getSourceId() != 42 || header->getSequence() != 0 ||
+            created != SimTime(1) || header->getPayloadLength() != 5)
+            throw cRuntimeError("Observation identity or creation time changed");
+        if (index == 1)
+            ++handoffs;
+        else if (signal == cComponent::registerSignal("dtnHandoff"))
+            ++dtnCount;
+        else
+            ++gatewayCount;
+    }
+
+    void finish() override
+    {
+        const bool positive = scenario == 0 || scenario == 6;
+        if (sourceCount != 1 || sinkCount != (scenario != 2) ||
+            handoffs != positive || gatewayCount != positive || dtnCount != positive)
+            throw cRuntimeError("Unexpected handoff counts in scenario %d: %d %d %d %d %d",
+                                scenario, sourceCount, sinkCount, handoffs, gatewayCount, dtnCount);
+        std::cout << "DBR observation handoff passed scenario " << scenario << std::endl;
+    }
+
+  public:
+    ~MarineDbrHandoffMonitor() override { unsubscribeAll(); }
+};
+
+Define_Module(MarineDbrHandoffMonitor);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.common.SimpleModule;
+import inet.linklayer.vdes.ter.VdeTerMac;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple MarineDbrDuplicateSender extends SimpleModule like IApp
+{
+    parameters:
+        bool enabled;
+        @class(::MarineDbrDuplicateSender);
+    gates:
+        input socketIn @labels(UdpCommand/up);
+        output socketOut @labels(UdpCommand/down);
+}
+
+simple MarineDbrHandoffMonitor extends SimpleModule
+{
+    parameters:
+        int scenario;
+        @class(::MarineDbrHandoffMonitor);
+}
+
+module MarineDbrGatewayHost extends StandardHost
+{
+    parameters:
+        numApps = 4;
+    submodules:
+        agent: BundleProtocolAgent;
+        ter: VdeTerMac;
+    connections allowunconnected:
+        app[0].observationOut --> app[1].observationIn;
+        app[2].dtnRequestOut --> agent.producerIn++;
+        agent.producerOut++ --> app[2].dtnResultIn;
+        app[3].bundleOut --> agent.bundleIn;
+        app[2].vdeSocketOut --> ter.appIn;
+        ter.appOut --> app[2].vdeSocketIn;
+}
+
+network MarineDbrHandoffFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        source: StandardHost;
+        gateway: MarineDbrGatewayHost;
+        monitor: MarineDbrHandoffMonitor;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineDbrHandoffFixture
+sim-time-limit = 3s
+simtime-resolution = ns
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "case-${scenario}.sca"
+*.monitor.scenario = ${scenario=0..6}
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.source.numApps = 2
+*.source.numWlanInterfaces = 1
+*.gateway.numWlanInterfaces = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.source.mobility.initialZ = -120m
+*.gateway.mobility.initialZ = -90m
+*.source.app[0].typename = ${sourceType="MarineDbrObservationForwarder","UnderwaterDbr","MarineDbrObservationForwarder","MarineDbrObservationForwarder","MarineDbrObservationForwarder","MarineDbrObservationForwarder","MarineDbrObservationForwarder" ! scenario}
+*.source.app[1].typename = "MarineDbrDuplicateSender"
+*.source.app[1].enabled = ${scenario} == 6
+*.source.app[0].originId = 42
+*.source.app[0].depth = 120m
+*.source.app[0].initialHopBudget = 1
+*.source.app[0].payload = "water"
+*.source.app[0].recordCount = 1
+*.source.app[0].startTime = 1s
+*.source.app[0].maxPayloadBytes = ${scenario} == 4 ? 27B : 204B
+*.gateway.app[0].typename = "UnderwaterDbr"
+*.gateway.app[0].originId = 43
+*.gateway.app[0].depth = 90m
+*.gateway.app[0].sink = true
+*.source.app[0].maxAge = ${scenario} == 2 ? 10ms : 30s
+*.gateway.app[0].maxAge = ${scenario} == 2 ? 10ms : 30s
+*.gateway.app[1].typename = "MarineDbrObservationAdapter"
+*.gateway.app[1].gatewayModule = "^.app[2]"
+*.gateway.app[2].typename = "MarineDtnMultiBearerGateway"
+*.gateway.app[2].localAddress = ${scenario} == 5 ? "192.0.2.1" : "127.0.0.1"
+*.gateway.app[2].localPort = 2000
+*.gateway.app[2].outputAddress = "127.0.0.1"
+*.gateway.app[2].outputPort = 2001
+*.gateway.app[2].destAddress = "127.0.0.1"
+*.gateway.app[2].destPort = 3000
+*.gateway.app[2].egressIpv4Mtu = 1500B
+*.gateway.app[2].shoreStationId = 244000001
+*.gateway.app[2].availability = "40s 41s"
+*.gateway.app[2].vdeAvailability = "40s 41s"
+*.gateway.app[2].maxRecordAge = ${scenario} == 2 ? 10ms : ${scenario} == 3 ? 31s : 30s
+*.gateway.app[2].dtnProducerId = "observations"
+*.gateway.app[2].dtnDestination = "dtn://shore/app"
+*.gateway.app[2].dtnAvailability = "0s 10s"
+*.gateway.app[3].typename = "BundleUdpCla"
+*.gateway.app[3].agentModule = "^.agent"
+*.gateway.app[3].localPort = 9010
+*.gateway.agent.sourceEid = "dtn://gateway/"
+*.gateway.agent.epochOffsetMs = 1000
+*.gateway.agent.udpClaModule = "^.app[3]"
+*.gateway.agent.producerIds = "observations"
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.analogModel.defaultSensitivity = -55dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..6
+%exitcode: 1
+
+%contains: stdout
+DBR observation handoff passed scenario 0
+
+%contains: stdout
+DBR observation handoff passed scenario 1
+
+%contains: stdout
+DBR observation handoff passed scenario 2
+
+%contains: stdout
+DBR observation handoff passed scenario 6
+
+%contains: stderr
+DBR sink and observation gateway must have matching finite age limits
+
+%contains: stderr
+Underwater forwarding source payload exceeds the configured IPv4 budget
+
+%contains: stderr
+DBR observation gateway requires an IPv4 address local to this node
+
+%contains: case-0.sca
+scalar MarineDbrHandoffFixture.gateway.app[2] dtnAdmitted 1
+
+%contains: case-1.sca
+scalar MarineDbrHandoffFixture.gateway.app[1] refused 1
+
+%contains: case-2.sca
+scalar MarineDbrHandoffFixture.gateway.app[0] expired 1
+
+%contains: case-6.sca
+scalar MarineDbrHandoffFixture.gateway.app[0] duplicate 1

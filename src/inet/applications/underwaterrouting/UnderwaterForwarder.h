@@ -16,6 +16,22 @@
 
 namespace inet {
 
+class INET_API UnderwaterObservationIndication : public cMessage
+{
+  public:
+    uint32_t originId;
+    uint64_t sequence;
+    simtime_t created;
+    simtime_t expiry;
+    std::vector<uint8_t> payload;
+
+    UnderwaterObservationIndication(uint32_t origin, uint64_t sequence, simtime_t created, simtime_t expiry,
+                                    const std::vector<uint8_t>& payload) :
+        cMessage("underwater observation indication"), originId(origin), sequence(sequence),
+        created(created), expiry(expiry), payload(payload) {}
+    UnderwaterObservationIndication *dup() const override { return new UnderwaterObservationIndication(*this); }
+};
+
 class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
 {
   private:
@@ -142,6 +158,8 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     void clearState();
 
   protected:
+    virtual std::vector<uint8_t> buildSourcePayload(uint32_t origin, uint64_t sequence, simtime_t created,
+                                                    const std::vector<uint8_t>& payload) const { return payload; }
     void initialize(int stage) override;
     void handleMessageWhenUp(cMessage *message) override;
     void handleStartOperation(LifecycleOperation *operation) override;

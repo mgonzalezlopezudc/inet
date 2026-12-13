@@ -112,3 +112,7 @@ The [matched policy comparison](../../../../../showcases/maritimegatewayvde/adap
 accounts for all four offers under each policy. All arrived within 50 s.
 The energy-weighted policy sent one observation over SAT that arrived
 after 30 s. Attempt costs are configured scenario inputs.
+
+The [DBR handoff test](../../../../../tests/protocol/underwaterrouting/marine-dbr-observation-handoff.md)
+checks original observation bytes and creation time, duplicate suppression,
+expiry, local gateway binding and bundle agent admission.

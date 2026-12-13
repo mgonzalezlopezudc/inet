@@ -251,7 +251,10 @@ void UnderwaterForwarder::handleStartOperation(LifecycleOperation *)
     auto minimumMtu = std::max(IPV4_MIN_MTU, IPV4_UDP_BYTES + headerBytes());
     if (acousticInterface == nullptr || acousticInterface->getMtu() < minimumMtu)
         throw cRuntimeError("Underwater forwarding requires an IPv4 interface with at least %d B MTU", minimumMtu);
-    if (remaining > 0 && sourcePayload.size() > std::min(maxPayloadBytes,
+    if (gate("observationOut")->isConnected() && (!sink || algorithm != DBR))
+        throw cRuntimeError("Underwater observation output requires a DBR sink");
+    const auto sourceSize = remaining > 0 ? buildSourcePayload(originId, nextSequence, simTime(), sourcePayload).size() : 0;
+    if (sourceSize > std::min(maxPayloadBytes,
             static_cast<size_t>(acousticInterface->getMtu() - IPV4_UDP_BYTES - headerBytes())))
         throw cRuntimeError("Underwater forwarding source payload exceeds the configured IPv4 budget");
     socket.setOutputGate(gate("socketOut"));
@@ -522,7 +525,11 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
     if (sourceDue == now) {
         if (nextSequence == std::numeric_limits<uint64_t>::max() || maxAge > SimTime::getMaxTime() - now)
             throw cRuntimeError("Underwater forwarding source identity or deadline overflow");
-        Record record{{originId, nextSequence++}, initialHopBudget, depthMm, now, now + maxAge, sourcePayload};
+        auto payload = buildSourcePayload(originId, nextSequence, now, sourcePayload);
+        if (payload.size() > std::min(maxPayloadBytes,
+                static_cast<size_t>(acousticInterface->getMtu() - IPV4_UDP_BYTES - headerBytes())))
+            throw cRuntimeError("Underwater forwarding source payload exceeds the configured IPv4 budget");
+        Record record{{originId, nextSequence++}, initialHopBudget, depthMm, now, now + maxAge, std::move(payload)};
         record.source = vbfPosition;
         record.target = vbfTarget;
         submit(record, initialHopBudget, depthMm);
@@ -671,6 +678,9 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
         delivered.emplace(record->id, *record);
         sinkUnique++;
+        if (gate("observationOut")->isConnected())
+            send(new UnderwaterObservationIndication(record->id.first, record->id.second, record->created,
+                                                      record->expiry, record->payload), "observationOut");
         emit(packetReceivedSignal, packet);
     }
     if (algorithm == DBR && progressMm <= 0) {

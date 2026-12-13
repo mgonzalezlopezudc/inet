@@ -625,3 +625,12 @@ and its eligible bearers. The readiness bits are 1 for UDP, 2 for TER and
 the bearer and request ID over the lifetime of the service socket.
 The event object is borrowed during signal delivery. Count shore reception
 separately because service completion does not prove delivery.
+
+To carry observations over depth-based routing, enable
+:literal:`MaritimeDbrHandoff` and use :ned:`MarineDbrObservationForwarder`
+at the source. Connect the DBR sink's :literal:`observationOut` gate
+directly to :literal:`observationIn` on :ned:`MarineDbrObservationAdapter`
+within the same node. Set :literal:`gatewayModule` to the local observation
+gateway with a bound IPv4 address. Match the sink's :literal:`maxAge`
+to the gateway's :literal:`maxRecordAge`. The adapter preserves creation
+time. The gateway applies its usual queue admission checks.

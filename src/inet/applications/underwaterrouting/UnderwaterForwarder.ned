@@ -56,6 +56,7 @@ simple UnderwaterForwarder extends SimpleModule like IApp
     gates:
         input socketIn @labels(UdpCommand/up);
         output socketOut @labels(UdpCommand/down);
+        output observationOut @loose; // Unique, validated local sink delivery.
 }
 
 simple UnderwaterFlooding extends UnderwaterForwarder
