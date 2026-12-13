@@ -32,7 +32,7 @@ struct BundleIdentity
 class INET_API BundleStore
 {
   public:
-    enum class Admission { ACCEPTED, INVALID, DUPLICATE, CONFLICT, FULL };
+    enum class Admission { ACCEPTED, INVALID, DUPLICATE, CONFLICT, FULL, ROUTING_DELETED };
 
     struct AdmissionResult
     {
@@ -51,18 +51,21 @@ class INET_API BundleStore
     friend class BundleProtocolAgent;
 
     using BlockRange = std::pair<size_t, size_t>;
+    enum class ReleaseDisposition { COMPLETED, ROUTING_DELETED };
 
     struct Entry
     {
         uint64_t expiryMs;
         std::optional<std::vector<uint8_t>> wire;
         BlockRange previousNode{};
+        ReleaseDisposition disposition = ReleaseDisposition::COMPLETED;
     };
 
     static bool equalExceptPreviousNode(const std::vector<uint8_t>& first, BlockRange firstNode,
                                         const std::vector<uint8_t>& second, BlockRange secondNode);
     AdmissionResult admitDecoded(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded, uint64_t nowMs,
                                  std::optional<uint64_t> expiryCap);
+    std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs, ReleaseDisposition disposition);
 
     std::map<BundleIdentity, Entry> entries;
     size_t maxRecords, maxTombstones, maxBytes;

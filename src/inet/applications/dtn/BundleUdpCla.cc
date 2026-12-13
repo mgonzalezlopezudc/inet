@@ -271,16 +271,19 @@ std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
         }
     }
     std::optional<Candidate> best;
-    if (!nextAllowed)
-        return best;
-    const auto earliest = std::max(*nextAllowed, simTime());
     const auto order = [&](const Candidate& item) {
         return std::tuple(item.readyTime, item.admissionTime, item.identity, !item.direct, contacts[item.contactIndex].peerIndex);
     };
     for (const auto& [identity, record] : records) {
         auto route = routes.find(record.destination);
-        if (!spray && !blindReplication && route == routes.end())
+        if (!spray && !blindReplication && route == routes.end()) {
+            if (record.eligibleForRoutingDeletion)
+                return Candidate{identity, record.admissionTime, 0, simTime(), false, BundleStatusReason::NO_KNOWN_ROUTE};
             continue;
+        }
+        if (!nextAllowed)
+            continue;
+        const auto earliest = std::max(*nextAllowed, simTime());
         for (size_t i = 0; i < contacts.size(); ++i) {
             const auto& contact = contacts[i];
             const auto readyTime = std::max(earliest, contact.open);
@@ -320,6 +323,10 @@ void BundleUdpCla::serviceContact()
     while (auto candidate = findCandidate()) {
         if (candidate->readyTime > simTime())
             break;
+        if (candidate->routingFailure) {
+            agent->deleteRoutingFailure(candidate->identity, *candidate->routingFailure);
+            continue;
+        }
         const auto& peer = peers[contacts[candidate->contactIndex].peerIndex];
         const auto data = agent->prepareForwardingData(candidate->identity);
         const auto limit = std::min(maxBundleBytes, peer.pathMtu - IPV4_UDP_HEADER_BYTES);

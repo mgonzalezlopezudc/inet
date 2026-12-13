@@ -31,6 +31,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         std::optional<BundleDecodeResult::HopCountBlock> hopCountBlock;
         std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite;
         bool forwardingReported = false;
+        bool eligibleForRoutingDeletion = false;
     };
 
   private:
@@ -83,6 +84,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool enableReceptionReports = false;
     bool enableForwardingReports = false;
     bool enableDeletionReports = false;
+    bool deleteOnNoKnownRoute = false;
     uint64_t deliveryReportLifetimeMs = 0;
     size_t deliveryReportsGenerated = 0;
     size_t deliveryReportsReceived = 0;
@@ -107,6 +109,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t delivered = 0;
     size_t expired = 0;
     size_t expiredBytes = 0;
+    size_t deletedNoKnownRoute = 0;
+    size_t routingDeletionReplays = 0;
     size_t peakStoredBytes = 0;
     size_t stoppedDiscards = 0;
     size_t udpSubmitted = 0;
@@ -141,7 +145,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
                         uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO,
                         std::optional<BundleDecodeResult::HopCountBlock> hopCount = std::nullopt,
-                        std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite = std::nullopt);
+                        std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite = std::nullopt,
+                        bool administrative = false);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
     void reportHopLimitExceeded(const BundleDecodeResult& subject, uint64_t nowMs);
     void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
@@ -163,6 +168,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
   public:
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
+    void deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason);
     bool usesCreditTransfers() const { return initialCredits != 0; }
     BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);

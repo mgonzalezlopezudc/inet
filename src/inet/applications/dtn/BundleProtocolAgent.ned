@@ -30,7 +30,8 @@ simple BundleProtocolAgent extends SimpleModule
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
         bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.
         bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
-        bool enableDeletionReports = default(false); // Enable the supported lifetime and Hop Count deletion reports.
+        bool enableDeletionReports = default(false); // Enable deletion reports for supported reasons.
+        bool deleteOnNoKnownRoute = default(false); // Delete whole data bundles with no route in the owning static UDP layer.
         int deliveryReportLifetimeMs = default(60000);
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         bool bpsecWaypoint = default(false); // Dedicated keyless UDP relay for primary-and-payload BIB with Hop Count.

@@ -1,0 +1,3 @@
+BPv7 static UDP can delete bundles with no known route
+
+The opt-in deleteOnNoKnownRoute setting releases an admitted whole data bundle when the static UDP route table has no entry for its remote destination. The agent can emit a requested deletion report with reason 6 and suppresses repeated offers for the deleted identity until its original expiry.

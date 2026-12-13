@@ -47,7 +47,8 @@ bool validStatusReason(BundleStatusAssertion assertion, uint64_t reason, bool fr
 {
     if (assertion == BundleStatusAssertion::DELETION)
         return reason == static_cast<uint8_t>(BundleStatusReason::LIFETIME_EXPIRED) ||
-               (!fragment && reason == static_cast<uint8_t>(BundleStatusReason::HOP_LIMIT_EXCEEDED));
+               (!fragment && (reason == static_cast<uint8_t>(BundleStatusReason::NO_KNOWN_ROUTE) ||
+                              reason == static_cast<uint8_t>(BundleStatusReason::HOP_LIMIT_EXCEEDED)));
     return assertion >= BundleStatusAssertion::RECEPTION && assertion <= BundleStatusAssertion::DELIVERY &&
            reason == static_cast<uint8_t>(BundleStatusReason::NO_ADDITIONAL_INFORMATION);
 }

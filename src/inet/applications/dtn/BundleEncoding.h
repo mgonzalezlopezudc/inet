@@ -39,7 +39,12 @@ struct BundlePrimaryBlock
 
 enum class BundleStatusAssertion { RECEPTION = 0, FORWARDING = 1, DELIVERY = 2, DELETION = 3 };
 
-enum class BundleStatusReason : uint8_t { NO_ADDITIONAL_INFORMATION = 0, LIFETIME_EXPIRED = 1, HOP_LIMIT_EXCEEDED = 9 };
+enum class BundleStatusReason : uint8_t {
+    NO_ADDITIONAL_INFORMATION = 0,
+    LIFETIME_EXPIRED = 1,
+    NO_KNOWN_ROUTE = 6,
+    HOP_LIMIT_EXCEEDED = 9
+};
 
 using BundleFragmentExtent = std::pair<uint64_t, uint64_t>;
 

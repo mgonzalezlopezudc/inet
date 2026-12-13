@@ -79,6 +79,8 @@ BundleStore::AdmissionResult BundleStore::admitDecoded(std::vector<uint8_t>&& wi
     auto existing = entries.find(identity);
     if (existing != entries.end()) {
         const auto& retained = existing->second;
+        if (retained.disposition == ReleaseDisposition::ROUTING_DELETED)
+            return {Admission::ROUTING_DELETED, decoded.status, std::nullopt};
         const bool duplicate = !retained.wire || equalExceptPreviousNode(*retained.wire, retained.previousNode, wire, previousNode);
         return {duplicate ? Admission::DUPLICATE : Admission::CONFLICT, decoded.status, std::nullopt};
     }
@@ -156,6 +158,11 @@ BundleStore::Admission BundleStore::admitFragmentSet(std::vector<std::vector<uin
 
 std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& identity, uint64_t nowMs)
 {
+    return release(identity, nowMs, ReleaseDisposition::COMPLETED);
+}
+
+std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& identity, uint64_t nowMs, ReleaseDisposition disposition)
+{
     expire(nowMs);
     auto existing = entries.find(identity);
     if (existing == entries.end() || !existing->second.wire)
@@ -166,6 +173,7 @@ std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& i
     auto result = std::move(wire);
     wire.reset();
     existing->second.previousNode = {};
+    existing->second.disposition = disposition;
     return result;
 }
 

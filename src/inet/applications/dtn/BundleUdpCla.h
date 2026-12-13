@@ -43,6 +43,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
         size_t contactIndex;
         simtime_t readyTime;
         bool direct = false;
+        std::optional<BundleStatusReason> routingFailure = std::nullopt;
     };
 
     using Marker = std::pair<BundleIdentity, size_t>;
