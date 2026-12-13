@@ -112,6 +112,10 @@ time, endpoint clocks, and reply turnaround.
 
 **Review artifact and scope:** No protocol change; docs and analysis.
 
+**Executed:** The offline tank comparison reports position error and
+RMS fit residual at each replay tick using 32 fixed seeds and an
+exact control. It verifies expiry at 16 ns. [Results and reproduction](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#seeded-tank-comparison).
+
 ## 5. Acceptance and closeout
 
 Local synthetic measurements produce a valid estimate only in supported geometry; invalid geometry and missing measurements are explicit. Ground truth is not accessible to consuming algorithms except in labeled ideal baseline or evaluation. No real-world positioning accuracy claim.

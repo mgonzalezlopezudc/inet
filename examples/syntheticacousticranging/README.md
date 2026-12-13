@@ -17,6 +17,29 @@ Pass the same validated observations to `estimate_static_position.replay_estimat
 
 The comparison command uses that age limit and horizon. Its CSV reports one row per evaluation, including the distance error evaluated against the fixture position after estimation. The exact trace gives zero error and residual at 0 and 5 ns. With seed 7 the two biased estimates remain valid and show nonzero error and residual. Both traces become insufficient at 16 ns and leave the residual and error fields blank.
 
+## Position error across seeds
+
+The figure compares the exact control with 32 synthetic traces generated
+using seeds 0 through 31 and the same four tank references. Each seeded
+trace supplies one estimate at 0 ns and one at 5 ns. Each curve therefore
+uses 32 estimates at a single tick. The two curves share the same seeds.
+Range errors are uniformly distributed between 10 and 30 mm by
+construction.
+
+![Cumulative position error and fit residual distributions at 0 and 5 ns, with the exact control at zero](range-error-distribution.png)
+
+The median position errors were 15.907 mm at 0 ns and 16.629 mm at 5 ns.
+The corresponding median RMS fit residuals were 23.102 mm and
+22.086 mm. All 64 noisy estimates were valid. At 16 ns every trace,
+including the exact control, returned insufficient observations.
+These results describe the synthetic bias model and lab geometry.
+
+With Matplotlib installed, run the plot script from the repository root.
+
+```sh
+python3 -B examples/syntheticacousticranging/plot_range_seed_sweep.py /tmp/range-error-distribution.png
+```
+
 ## Replay in OMNeT++
 
 With the `SyntheticAcousticRanging` feature enabled, run

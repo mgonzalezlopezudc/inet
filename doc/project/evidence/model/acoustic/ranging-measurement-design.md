@@ -75,3 +75,24 @@ none of those contracts.
 
 The U14-C3 timestamp investigation is closed. The optional exchange is
 deferred. The laboratory estimator uses the pre-generated range trace.
+
+## Seeded tank comparison
+
+U14-C4 replays the generated four-reference tank traces for seeds 0
+through 31 and an exact control. Each seed contributes one estimate
+at 0 ns and one at 5 ns. The distribution for each tick uses 32
+estimates and each tick uses the same seeds. The range generator adds
+a uniform positive bias between 0.01 and 0.03 m. Replay uses a 10 ns
+age limit and a 16 ns horizon.
+
+| Evaluation | Valid seeded estimates | Median position error | Median RMS fit residual |
+|---|---:|---:|---:|
+| 0 ns | 32 of 32 | 15.907 mm | 23.102 mm |
+| 5 ns | 32 of 32 | 16.629 mm | 22.086 mm |
+
+Both exact estimates have zero error and zero residual. Every trace
+reports insufficient observations at 16 ns, with no remaining usable
+sample. The script checks these statuses and evaluates position error
+against the fixture truth only after estimation. All 16 Python tests
+passed, and the same environment reproduced the PNG byte for byte.
+[Reproduction and figure](../../../../../examples/syntheticacousticranging/README.md#position-error-across-seeds).
