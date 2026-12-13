@@ -1,0 +1,441 @@
+%description:
+Compose the imported moving channel with paired acoustic PER radios. Check that
+an eligible completion uses the departure snapshot and commits exactly once.
+
+%file: dataset/a.trace
+0 0 0 -10 12 12 0 -10
+%file: dataset/b.trace
+0 150 0 -10 12 162 0 -10
+%file: dataset/source.txt
+Synthetic moving radio timing fixture. Asymmetric effective links.
+%file: dataset/links.csv
+tx_id,rx_id,time_s,frequency_hz,power_gain,delay_s,delay_spread_s
+a,b,0,9440,.0001,.10,0
+a,b,0,13600,.0001,.10,0
+a,b,5,9440,.00004,.12,0
+a,b,5,13600,.00004,.12,0
+a,b,10,9440,.00008,.08,0
+a,b,10,13600,.00008,.08,0
+b,a,0,9440,.00005,.11,0
+b,a,0,13600,.00005,.11,0
+b,a,5,9440,0,.11,
+b,a,5,13600,0,.11,
+b,a,10,9440,.00005,.11,0
+b,a,10,13600,.00005,.11,0
+%file: dataset/manifest.json
+{
+  "schemaVersion": 2,
+  "datasetId": "synthetic-reversed-arrival",
+  "sources": [
+    {
+      "name": "source.txt",
+      "sha256": "82214221c2a057484d34e0ce5a86352e9be40e5077955124a69aecb34f7f05db",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "synthetic-v1",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "relativeTrackPath": "a.trace",
+      "sha256": "8267fdd5ce1a6cf2dc9aefed516a3f73886948861719f7936552e9c06ee58de2"
+    },
+    {
+      "id": "b",
+      "relativeTrackPath": "b.trace",
+      "sha256": "369b5f7d28e7199e4e48f881ee3aab8dc5b933315fb465418275ff90313ecc74"
+    }
+  ],
+  "positionToleranceM": 0,
+  "linksSha256": "caa6cef4a30edf1077b2362c643679627dc981b116fc971abd373e31e4b24015",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440,
+    13600
+  ],
+  "referenceFrequencyHz": 11520,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.12",
+  "maxPacketDurationSeconds": "0.02",
+  "maxSnapshotAgeSeconds": "5",
+  "interpolationIntervals": [
+    {"txId": "a", "rxId": "b", "leftTimeSeconds": "5", "rightTimeSeconds": "10"}
+  ]
+}
+
+%file: profile.txt
+schema=acoustic-per-v1
+profileId=synthetic-replay
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=13600
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: profile-b.txt
+schema=acoustic-per-v1
+profileId=synthetic-mismatch
+conditioning=conditional-on-attempt
+snirUnits=dB
+statistic=mean
+centerFrequencyHz=11520
+bandwidthHz=4160
+bitrateBps=13600
+payloadBits=40
+frameBits=136
+modulation=synthetic
+encoding=synthetic
+channel=stationary-awgn
+window=whole
+sensitivityConvention=synthetic-equivalent-power
+provenance=synthetic-fixture
+license=fixture
+toolVersion=fixture
+seed=42
+trials=1
+uncertainty=not-calibrated
+
+%file: zero.csv
+snir_db,per
+-100,0
+100,0
+
+%file: one.csv
+snir_db,per
+-100,1
+100,1
+
+%file: half.csv
+snir_db,per
+-100,0.5
+100,0.5
+
+%file: probe.cc
+#include <cmath>
+#include <memory>
+
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/acousticper/AcousticPerReceiver.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class ImportedAcousticPerProbe : public cSimpleModule, public cListener
+{
+  private:
+    enum Scenario { ZERO_PER, ONE_PER, ABORT, MISMATCH, LATE_INTERFERENCE };
+
+    cMessage *departure = nullptr;
+    cMessage *inspect = nullptr;
+    cMessage *change = nullptr;
+    IRadio *receiver = nullptr;
+    IRadioMedium *medium = nullptr;
+    const ITransmission *wanted = nullptr;
+    uint64_t initialDraws = 0;
+    int scenario = ZERO_PER;
+    int wantedArrivals = 0;
+    int lateArrivals = 0;
+    int packetCount = 0;
+
+    static simtime_t wantedStart() { return SimTime(10100, SIMTIME_MS); }
+    static simtime_t wantedEnd() { return SimTime(10110, SIMTIME_MS); }
+
+    uint64_t draws() const
+    {
+        return check_and_cast<const AcousticPerReceiver *>(receiver->getReceiver())->getRNG(0)->getNumbersDrawn() - initialDraws;
+    }
+
+    bool shouldCommit() const { return scenario != ABORT && scenario != MISMATCH; }
+
+    void expectUnavailable()
+    {
+        if (!wanted)
+            throw cRuntimeError("Expected the wanted transmission to be registered");
+        try {
+            medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+        }
+        catch (const cRuntimeError& error) {
+            if (std::string(error.what()).find("Acoustic PER outcome is unavailable") != std::string::npos)
+                return;
+            throw;
+        }
+        throw cRuntimeError("Unexpected acoustic PER decision");
+    }
+
+    void offer(const char *name)
+    {
+        auto packet = new Packet(name, makeShared<BitCountChunk>(b(40)));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+        send(packet, "sourceOut");
+    }
+
+    void initialize() override
+    {
+        auto network = getParentModule();
+        scenario = network->par("scenario").intValue();
+        receiver = check_and_cast<IRadio *>(network->getSubmodule("receiver"));
+        initialDraws = draws();
+        auto radioMedium = network->getSubmodule("radioMedium");
+        medium = check_and_cast<IRadioMedium *>(radioMedium);
+        radioMedium->subscribe(IRadioMedium::signalAddedSignal, this);
+        radioMedium->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        departure = new cMessage("wanted departure");
+        inspect = new cMessage("pre-completion query");
+        change = new cMessage("reception control");
+        scheduleAt(SimTime(9980, SIMTIME_MS), departure);
+        scheduleAt(wantedStart() + SimTime(1, SIMTIME_MS), inspect);
+        if (scenario == ABORT)
+            scheduleAt(wantedStart() + SimTime(3, SIMTIME_MS), change);
+        else if (scenario == LATE_INTERFERENCE)
+            scheduleAt(SimTime(10022, SIMTIME_MS), change);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        if (message == departure)
+            offer("wanted");
+        else if (message == inspect) {
+            expectUnavailable();
+            if (draws() != 0)
+                throw cRuntimeError("A pre-completion query consumed a PER draw");
+        }
+        else if (message == change) {
+            if (scenario == ABORT)
+                receiver->setRadioMode(IRadio::RADIO_MODE_TRANSMITTER);
+            else
+                offer("late");
+        }
+        else {
+            const std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            const auto time = packet->getTag<SignalTimeInd>();
+            const auto per = packet->getTag<ErrorRateInd>();
+            const double expected = scenario == LATE_INTERFERENCE ? 0.5 : scenario == ONE_PER ? 1 : 0;
+            if (!shouldCommit() || std::string(packet->getName()) != "wanted" ||
+                time->getStartTime() != wantedStart() || time->getEndTime() != wantedEnd() || simTime() != wantedEnd() ||
+                per->getPacketErrorRate() != expected || packet->getDataLength() != b(40) ||
+                (scenario != LATE_INTERFERENCE && packet->hasBitError() != (scenario == ONE_PER)))
+                throw cRuntimeError("Unexpected imported PER packet result");
+            const double snir = packet->getTag<SnirInd>()->getAverageSnir();
+            const double expectedSnir = scenario == LATE_INTERFERENCE ? 0.2 * 40 + 0.8 * (40.0 / 81) : 40;
+            if (!std::isfinite(snir) || std::abs(snir - expectedSnir) > 1e-8)
+                throw cRuntimeError("Mean SNIR %g disagrees with imported power and overlap, expected %g", snir, expectedSnir);
+            packetCount++;
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t id, cObject *value, cObject *) override
+    {
+        if (id == IRadioMedium::signalAddedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            if (std::string(transmission->getPacket()->getName()) == "wanted")
+                wanted = transmission;
+        }
+        else if (id == IRadioMedium::signalArrivalEndedSignal) {
+            const auto reception = check_and_cast<const IReception *>(value);
+            if (reception->getReceiverRadio() != receiver)
+                return;
+            const auto transmission = reception->getTransmission();
+            const bool wantedFrame = transmission == wanted;
+            const auto start = wantedFrame ? wantedStart() : SimTime(10102, SIMTIME_MS);
+            const auto end = start + SimTime(10, SIMTIME_MS);
+            const auto analog = check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
+            const double power = analog->computeMinPower(start, end).get();
+            if (reception->getStartTime() != start || reception->getEndTime() != end || simTime() != end ||
+                !std::isfinite(power) || std::abs(power - (wantedFrame ? 40e-12 : 80e-12)) > 1e-18)
+                throw cRuntimeError("Unexpected imported snapshot delay or power");
+            if (!wantedFrame) {
+                lateArrivals++;
+                return;
+            }
+
+            wantedArrivals++;
+            if (!shouldCommit())
+                expectUnavailable();
+            else {
+                const auto before = draws();
+                const bool success = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+                const bool reread = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
+                if (success != reread || draws() != before ||
+                    (scenario != LATE_INTERFERENCE && success != (scenario == ZERO_PER)))
+                    throw cRuntimeError("Imported PER completion was not cached");
+            }
+        }
+    }
+
+    using cListener::finish;
+
+    void finish() override
+    {
+        const int expectedLate = scenario == LATE_INTERFERENCE ? 1 : 0;
+        if (wantedArrivals != 1 || lateArrivals != expectedLate || packetCount != shouldCommit() || draws() != expectedLate)
+            throw cRuntimeError("Unexpected imported PER case counts: arrivals %d, late arrivals %d, packets %d",
+                                wantedArrivals, lateArrivals, packetCount);
+        EV << "Imported acoustic PER case " << scenario << " verified\n";
+    }
+
+  public:
+    ~ImportedAcousticPerProbe() override
+    {
+        unsubscribeAll();
+        cancelAndDelete(departure);
+        cancelAndDelete(inspect);
+        cancelAndDelete(change);
+    }
+};
+Define_Module(ImportedAcousticPerProbe);
+
+%file: test.ned
+import inet.physicallayer.wireless.acousticimport.AcousticChannelData;
+import inet.physicallayer.wireless.acousticimport.MobileAcousticMobility;
+import inet.physicallayer.wireless.acousticper.AcousticPerMedium;
+import inet.physicallayer.wireless.acousticper.AcousticPerRadio;
+
+module ImportedPerTestMedium extends AcousticPerMedium
+{
+    parameters:
+        propagation.typename = "ImportedAcousticPropagation";
+        propagation.channelDataModule = "^.channelData";
+        pathLoss.typename = "ImportedAcousticPathLoss";
+        pathLoss.channelDataModule = "^.channelData";
+        analogModel.typename = "ImportedAcousticMediumAnalogModel";
+        analogModel.attenuateWithCenterFrequency = true;
+        rangeFilter = "";
+        neighborCache.typename = "";
+        obstacleLoss.typename = "";
+        transmissionPurgeMode = "timer";
+    submodules:
+        channelData: AcousticChannelData {
+            datasetDirectory = "dataset";
+            endpointBindings = "a=^.^.source b=^.^.receiver";
+            preloadMobileTracks = true;
+            mobileReplayEnabled = true;
+        }
+}
+
+simple ImportedAcousticPerProbe
+{
+    parameters:
+        @class(::ImportedAcousticPerProbe);
+    gates:
+        output sourceOut;
+        input receiverIn;
+}
+
+network ImportedAcousticPerFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        radioMedium: ImportedPerTestMedium;
+        sourcePosition: MobileAcousticMobility;
+        receiverPosition: MobileAcousticMobility;
+        source: AcousticPerRadio { antenna.mobilityModule = "^.^.sourcePosition"; }
+        receiver: AcousticPerRadio { antenna.mobilityModule = "^.^.receiverPosition"; }
+        probe: ImportedAcousticPerProbe;
+    connections allowunconnected:
+        probe.sourceOut --> source.upperLayerIn;
+        receiver.upperLayerOut --> probe.receiverIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedAcousticPerFixture
+simtime-resolution = ns
+sim-time-limit = 11s
+output-scalar-file = "results/run-${runnumber}.sca"
+seed-set = 42
+num-rngs = 2
+*.receiver.receiver.rng-0 = 1
+*.scenario = ${case=0..4}
+*.sourcePosition.endpointId = "a"
+*.receiverPosition.endpointId = "b"
+*.sourcePosition.traceFile = "dataset/a.trace"
+*.receiverPosition.traceFile = "dataset/b.trace"
+*.*Position.channelDataModule = "^.radioMedium.channelData"
+*.*Position.subjectModule = ""
+*.*Position.constraintAreaMinZ = -100m
+*.*Position.constraintAreaMaxZ = 0m
+*.*Position.faceForward = false
+*.source.initialRadioMode = "transmitter"
+*.receiver.initialRadioMode = "receiver"
+*.receiver.profileId = "synthetic-replay"
+*.*.payloadLength = 40b
+*.*.profileBitrate = 13600bps
+*.source.metadataFile = ${sourceMetadata="profile.txt","profile.txt","profile.txt","profile-b.txt","profile.txt" ! case}
+*.source.profileId = ${sourceProfile="synthetic-replay","synthetic-replay","synthetic-replay","synthetic-mismatch","synthetic-replay" ! case}
+*.receiver.metadataFile = "profile.txt"
+*.source.tableFile = "half.csv"
+*.receiver.tableFile = ${table="zero.csv","one.csv","half.csv","half.csv","half.csv" ! case}
+**.transmitter.bitrate = 13600bps
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 30ms
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+
+%extraargs: -r 0..4
+%contains: stdout
+Run statistics: total 5, successful 5
+%contains: stdout
+Imported acoustic PER case 0 verified
+%contains: stdout
+Imported acoustic PER case 1 verified
+%contains: stdout
+Imported acoustic PER case 2 verified
+%contains: stdout
+Imported acoustic PER case 3 verified
+%contains: stdout
+Imported acoustic PER case 4 verified
+%contains: results/run-0.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1
+%contains: results/run-1.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1
+%contains: results/run-2.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 0
+%contains: results/run-3.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 0
+%contains: results/run-4.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1

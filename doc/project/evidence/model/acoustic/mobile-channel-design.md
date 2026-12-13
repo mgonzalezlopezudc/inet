@@ -71,3 +71,31 @@ The native suite, both showcase runs and the Power-disabled U15 comparison
 are recorded under `/opt/workspace-opt/inet-maritime-followon.fLb3cP/`.
 
 A one-process-per-size sweep ran on Python 3.14 using two directed links, evenly spaced one-second knots and two frequency rows per knot. GNU time reported peak RSS of 22,204 KiB for 100 groups, 23,268 KiB for 1,000 groups and 36,120 KiB for 10,000 groups. The corresponding wall times were 0.07, 0.13 and 0.64 s. The input byte cap limits serialized files. These measurements include the interpreter and parser allocations. The run inputs are under `/tmp/tmp.KORjxEK1KS`.
+
+## Synthetic imported PER composition
+
+A test-local medium extends `AcousticPerMedium` and uses the existing
+imported propagation, path loss, dimensional analog model and channel
+data modules. Both radios use the paired PER implementation. The medium
+retains ownership of the whole-frame completion decision.
+[Composition and control cases](../../../../../tests/module/ImportedAcousticPer_1.test).
+
+On the hashed tracks, the wanted 10 ms frame departs at 9.98 s and
+arrives from 10.100 to 10.110 s with 40 pW. The snapshot changes at
+10 s, before the gain is first needed for reception. A late frame
+departs at 10.022 s and arrives from 10.102 to 10.112 s with 80 pW.
+With 1 pW background noise, the wanted frame's mean SNIR under overlap
+is `0.2 × 40 + 0.8 × (40 / 81)`, about 8.395. The packet's mean SNIR
+matches this value.
+
+The zero-PER and one-PER cases each recorded one attempt and used no
+random draws. The overlapping case recorded one attempt and used one
+draw at a synthetic PER of 0.5. An early query could not obtain a
+decision, and two queries after eligible completion returned the cached
+outcome. Changing the receiver to transmit mode before completion or
+sending an incompatible profile yielded zero attempts and draws.
+
+The five-case composition fixture and the separate PER receiver and
+mobile replay fixtures passed in debug and release. This qualifies the
+synthetic composition. Empirical PER with moving replay still needs
+matched trials and a qualified motion-conditioned calibration domain.
