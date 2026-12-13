@@ -38,6 +38,14 @@ class INET_API BundleProtocolAgent : public ApplicationBase
   private:
     friend class BundleUdpCla;
 
+    struct ScheduledSnapshot
+    {
+        size_t wireBytes;
+        std::string destination;
+        simtime_t expiry;
+    };
+    std::optional<ScheduledSnapshot> getScheduledSnapshot(const BundleIdentity& identity) const;
+
     struct Service
     {
         int gateIndex;

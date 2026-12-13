@@ -22,6 +22,10 @@ simple BundleUdpCla extends SimpleModule like IApp
         int sprayLedgerCapacity = default(64); // Each of the outgoing and incoming ledgers.
         int sprayAttempts = default(2); // Total submissions per offer, paced like other data.
         string contacts = default(""); // Space-separated peer index, opening and closing decimal seconds triples.
+        bool scheduledRouting = default(false); // Use the static contact-plan research routing profile.
+        int contactPlanVersion = default(1);
+        string contactPlanFile = default("");
+        string scheduledPeerNodes = default(""); // Canonical node IDs in peer order.
         string pacingSeconds = default("1");
         int maxBundleBytes @unit(B) = default(65507B);
         @class(BundleUdpCla);

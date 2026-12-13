@@ -4,6 +4,7 @@
 
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleUdpCla.h"
+#include "inet/applications/dtn/BundleContactRouting.h"
 #include "inet/applications/dtn/IBundleSecurity.h"
 
 #include <algorithm>
@@ -156,6 +157,24 @@ bool BundleProtocolAgent::isRepresentableExpiry(uint64_t expiryMs) const
     return expiryMs >= epochOffsetMs && expiryMs - epochOffsetMs <= SimTime::getMaxTime().raw() / ticksPerMs;
 }
 
+std::optional<BundleProtocolAgent::ScheduledSnapshot> BundleProtocolAgent::getScheduledSnapshot(const BundleIdentity& identity) const
+{
+    const auto record = forwardingRecords.find(identity);
+    const auto entry = store->entries.find(identity);
+    if (record == forwardingRecords.end() || entry == store->entries.end() || !entry->second.wire ||
+        entry->second.expiryMs <= getCurrentDtnTime())
+        return std::nullopt;
+    const auto decoded = BundleEncoding::decode(*entry->second.wire, getCurrentDtnTime());
+    if (!BundleContactRouting::eligible(decoded, record->second.ageBlock || record->second.hopCountBlock ||
+                                                record->second.previousNodeRewrite))
+        return std::nullopt;
+    const auto expiry = BundleContactRouting::deadline(entry->second.expiryMs, epochOffsetMs, ticksPerMs);
+    const auto destination = BundleContactRouting::nodeForEndpoint(decoded.primary.destination);
+    if (!expiry || !destination)
+        return std::nullopt;
+    return ScheduledSnapshot{entry->second.wire->size(), *destination, *expiry};
+}
+
 bool BundleProtocolAgent::isUnknownLocalService(const std::string& destination) const
 {
     return BundleEncoding::isSameNode(destination, sourceEid) && services.find(destination) == services.end();
@@ -252,8 +271,10 @@ void BundleProtocolAgent::scheduleExpiry()
         cancelEvent(expiryTimer);
         return;
     }
-    const auto raw = (*next - epochOffsetMs) * ticksPerMs;
-    const auto expiry = SimTime::fromRaw(raw);
+    const auto expiryValue = BundleContactRouting::deadline(*next, epochOffsetMs, ticksPerMs);
+    if (!expiryValue)
+        throw cRuntimeError("Bundle expiry is outside the simulation time domain");
+    const auto expiry = *expiryValue;
     if (!expiryTimer->isScheduled() || expiryTimer->getArrivalTime() != expiry)
         rescheduleAt(expiry, expiryTimer);
 }

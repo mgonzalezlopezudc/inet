@@ -10,6 +10,7 @@
 #include <set>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/dtn/BundleContactRouting.h"
 #include "inet/applications/dtn/BundleStore.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
@@ -17,6 +18,18 @@
 namespace inet::dtn {
 
 class BundleProtocolAgent;
+
+class INET_API BundleScheduledSubmission : public cObject
+{
+  public:
+    std::string contactId;
+    simtime_t start;
+    simtime_t finish;
+    simtime_t arrival;
+
+    BundleScheduledSubmission(const BundleContactRouting::Route& route) :
+        contactId(route.firstContactId), start(route.start), finish(route.finish), arrival(route.arrival) {}
+};
 
 class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallback
 {
@@ -44,6 +57,15 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
         simtime_t readyTime;
         bool direct = false;
         std::optional<BundleStatusReason> routingFailure = std::nullopt;
+    };
+
+    struct ScheduledCandidate
+    {
+        BundleIdentity identity;
+        simtime_t admissionTime;
+        size_t peerIndex;
+        size_t wireBytes;
+        BundleContactRouting::Route route;
     };
 
     using Marker = std::pair<BundleIdentity, size_t>;
@@ -85,6 +107,14 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     size_t offerAcknowledgments = 0;
     size_t refusedOffers = 0;
     std::optional<simtime_t> nextAllowed = SIMTIME_ZERO;
+    bool scheduledRouting = false;
+    bool scheduledPlanLoaded = false;
+    std::string scheduledLocalNode;
+    std::string savedPlanFile;
+    std::string savedPeerConfiguration;
+    std::string savedNodeConfiguration;
+    std::vector<BundleContactRouting::Contact> scheduledPlan;
+    std::map<std::string, simtime_t> scheduledCursors;
     simtime_t pacing;
     size_t maxBundleBytes = 0;
     bool blindReplication = false;
@@ -104,6 +134,8 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     void clearContactState();
     bool hasTimelyContact(size_t peerIndex, simtime_t expiry) const;
     std::optional<Candidate> findCandidate();
+    std::optional<ScheduledCandidate> findScheduledCandidate();
+    void serviceScheduledContact();
     void scheduleContact();
     void serviceContact();
     void submitCreditOffer(const Candidate& candidate, const Ptr<const BytesChunk>& data);

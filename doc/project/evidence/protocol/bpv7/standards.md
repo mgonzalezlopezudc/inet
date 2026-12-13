@@ -149,3 +149,15 @@ for flags in (4, 0x24, 0x4006):
 ```
 
 In the golden bundle the primary CRC is `c1dee542` and the payload CRC is `6c831d64`. The CRC-32C standard check value for `123456789` is `e3069283`. The native unit test includes the full byte vectors, legal inner indefinite arrays, missing BIB and Bundle Age, exact length bounds, truncation, CRC corruption and lifetime boundaries. [BundleEncoding_1.test](../../../../../tests/unit/BundleEncoding_1.test).
+
+## Scheduled UDP forwarding
+
+[RFC 9171 §5.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.4)
+leaves route selection to the implementation. The static graph, estimated
+service time, peer filtering and one local attempt are INET research choices.
+They imply neither CCSDS SABR conformance nor successful remote receipt.
+The [routing cases](../../../../../tests/protocol/dtn/bundle-scheduled-routing.md)
+exercise a limited node mapping, including only decimal two-component IPN
+addresses in the supported range. [RFC 9758](https://www.rfc-editor.org/rfc/rfc9758.html)
+defines broader IPN semantics. Existing encoding, status-report policy and
+identity retention remain in force.

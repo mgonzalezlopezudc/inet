@@ -137,6 +137,12 @@ void BundleTcpCla::initialize(int stage)
     if (stage != INITSTAGE_LOCAL)
         return;
     agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
+    const char *udpPath = agent->par("udpClaModule").stringValue();
+    if (*udpPath) {
+        auto udp = agent->getModuleByPath(udpPath);
+        if (udp && udp->par("scheduledRouting").boolValue())
+            throw cRuntimeError("Scheduled UDP routing cannot be combined with TCPCL");
+    }
     if (agent->par("bpsecWaypoint").boolValue() || agent->par("acceptBpsecWaypointHopCount").boolValue())
         throw cRuntimeError("The BPSec waypoint profile requires a UDP convergence layer");
     if (agent->par("deleteOnNoKnownRoute").boolValue() || agent->par("deleteOnNoTimelyContact").boolValue())

@@ -496,3 +496,35 @@ The model also contains a host component that groups the applications
 and the LLC and MAC components together (:ned:`EthernetHost`). This node
 does not contain higher layer protocols; it generates Ethernet traffic
 directly. By default, it is configured to use half-duplex MAC (CSMA/CD).
+
+Scheduled bundle forwarding
+---------------------------
+
+The research :ned:`BundleUdpCla` can choose its next hop from a static
+contact plan. Keep the existing IPv4 peer triples and give each peer one
+canonical node ID, in the same order. For example, the sensor in the
+``CollectionScheduled`` configuration uses the following settings::
+
+    *.sensor.app[0].peers = "relay%ppp0 9020 256"
+    **.app[0].routes = ""
+    **.app[0].contacts = ""
+    **.app[0].cla.scheduledRouting = true
+    **.app[0].cla.contactPlanFile = "contacts.csv"
+    *.sensor.app[0].cla.scheduledPeerNodes = "dtn://relay/"
+
+Use the same file at each node, relative to the run directory.
+The first two rows in ``showcases/dtncollection/contacts.csv`` are::
+
+    contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+    collect,dtn://sensor/,dtn://relay/,5,10,1000000,0.001
+
+Use unique contact IDs and nonoverlapping transmission windows per sender.
+Times are exact simulation seconds. The logical service interval includes
+the bundle and 28 bytes of UDP and IPv4 headers. A transfer may finish at
+window close, but predicted arrival must precede expiry. The next node
+recomputes its route when it receives the bundle. Each agent attempts only
+one local handoff per retained identity, even after downstream loss.
+
+Use accurate clocks and unprotected, unfragmented bundles without mutable
+forwarding extensions. Keep TCPCL, replication, static deletion and
+residence limits disabled. The model reserves no remote capacity.

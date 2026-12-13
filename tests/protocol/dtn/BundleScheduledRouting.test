@@ -1,0 +1,314 @@
+%description:
+Exercise the scheduled BPv7 UDP convergence layer over all three native PPP links.
+Observe wire, exact contact forecast, link departure and application delivery.
+
+%file: ScheduledRouting.cc
+#include "../../BundleScheduledTestSupport.h"
+#include "inet/applications/dtn/BundleEncoding.h"
+
+namespace BundleScheduledTest {
+
+namespace {
+
+enum Scenario {
+    TWO_HOP, CAPACITY, CURSOR, CLA_CURSOR, BPA_CURSOR, CLA_PACE, BPA_PACE,
+    CLA_MARKER, BPA_MARKER, OUTAGE, MTU_BLOCK, MTU_ALTERNATIVE,
+    REPLACE_BEFORE_TIMER, REPLACE_AFTER_TIMER, EARLY_CONFLICT,
+    DOWN_BEFORE_EXPIRY, DOWN_AFTER_EXPIRY, NO_TIMELY_ROUTE, PREVIOUS_NODE,
+    ALLOCATOR_SOURCE, ALLOCATOR_REPORT_TO, ZERO_CREATION, EXPIRY_OVERFLOW
+};
+
+std::vector<uint8_t> observation(uint64_t creation, uint64_t lifetime = 12000, const char *source = "ipn:1.0")
+{
+    return BundleEncoding::encode({"ipn:3.1", source, creation, 0, lifetime},
+                                  {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
+}
+
+} // namespace
+
+NodePlan makeNodePlan(int scenario, int role)
+{
+    constexpr int64_t SECOND = 1000000000;
+    constexpr int64_t PPP = 1752000;
+    NodePlan plan;
+    const auto direct = [&](int64_t tick, const auto& wire, const char *contact = "ad") {
+        plan.submissions.push_back({tick, contact, tick + SECOND, tick + SECOND, wire, 94});
+    };
+    const auto deliver = [&](int64_t tick, const auto& wire, uint64_t creation, const char *source = "ipn:1.0") {
+        plan.receptions.push_back({tick, wire});
+        plan.deliveries.push_back({tick, creation, source});
+    };
+    const auto remote = [&](int64_t tick, const auto& wire, short priority = 0) {
+        plan.injections.push_back({tick, wire, "10.0.4.2", 4556, priority});
+        plan.receptions.push_back({tick, wire});
+    };
+    if (scenario == TWO_HOP || scenario == MTU_ALTERNATIVE) {
+        const auto start = scenario == TWO_HOP ? 0 : SECOND;
+        if (role == 0) {
+            plan.offers.push_back({0, 1000, 0});
+            plan.submissions.push_back({start, "ab", start + SECOND, 5 * SECOND, initialWire, 94});
+        }
+        else if (role == 1) {
+            plan.receptions.push_back({start + PPP, initialWire});
+            plan.submissions.push_back({3 * SECOND, "bd", 4 * SECOND, 5 * SECOND, initialWire, 94});
+        }
+        else
+            deliver(3 * SECOND + PPP, initialWire, 1000);
+    }
+    else if (scenario >= CAPACITY && scenario <= BPA_PACE) {
+        const bool sameTick = scenario <= CURSOR;
+        const bool pace = scenario >= CLA_PACE;
+        if (role == 0) {
+            plan.offers = {{0, 1000, 0}, sameTick ? Offer{0, 1000, 1} : Offer{501000000, 1501, 0}};
+            direct(0, initialWire, pace ? "ad1" : "ad");
+            if (pace)
+                direct(2 * SECOND, observation(1501), "ad2");
+        }
+        else if (role == 2) {
+            deliver(PPP, initialWire, 1000);
+            if (pace)
+                deliver(2 * SECOND + PPP, observation(1501), 1501);
+        }
+    }
+    else if (scenario == CLA_MARKER || scenario == BPA_MARKER) {
+        const auto wire = observation(1000, 12000, "ipn:4.0");
+        if (role == 0) {
+            remote(0, wire);
+            direct(0, wire, "ad1");
+            if (scenario == BPA_MARKER) {
+                remote(501000000, wire);
+                direct(2 * SECOND, wire, "ad2");
+            }
+        }
+        else if (role == 2) {
+            deliver(PPP, wire, 1000, "ipn:4.0");
+            if (scenario == BPA_MARKER)
+                plan.receptions.push_back({2 * SECOND + PPP, wire});
+        }
+    }
+    else if (scenario == OUTAGE || scenario == MTU_BLOCK || scenario == NO_TIMELY_ROUTE) {
+        if (role == 0) {
+            plan.offers.push_back({0, 1000, 0});
+            if (scenario == OUTAGE)
+                direct(1250000000, initialWire);
+        }
+        else if (role == 2 && scenario == OUTAGE)
+            deliver(1250000000 + PPP, initialWire, 1000);
+    }
+    else if (scenario >= REPLACE_BEFORE_TIMER && scenario <= DOWN_AFTER_EXPIRY) {
+        const auto original = observation(1000, 1500, "ipn:4.0");
+        const auto replacement = observation(1000, 12000, "ipn:4.0");
+        const bool replaced = scenario == REPLACE_BEFORE_TIMER || scenario == REPLACE_AFTER_TIMER;
+        if (role == 0) {
+            remote(0, original);
+            direct(0, original);
+            if (scenario <= EARLY_CONFLICT) {
+                remote(scenario == EARLY_CONFLICT ? 1500999999 : 1501000000, replacement,
+                       scenario == REPLACE_AFTER_TIMER ? 2 : 0);
+                if (replaced)
+                    direct(2 * SECOND, replacement);
+            }
+        }
+        else if (role == 2) {
+            deliver(PPP, original, 1000, "ipn:4.0");
+            if (replaced)
+                deliver(2 * SECOND + PPP, replacement, 1000, "ipn:4.0");
+        }
+    }
+    else if (role == 0 && scenario >= PREVIOUS_NODE && scenario <= EXPIRY_OVERFLOW) {
+        auto wire = observation(1000, 12000, "ipn:4.0");
+        if (scenario == PREVIOUS_NODE) {
+            // Valid CRC-32C Previous Node extension for ipn:23.0.
+            const auto previous = hex("860605000245820282170044a5b33c5b");
+            wire.insert(wire.begin() + 31, previous.begin(), previous.end());
+        }
+        else if (scenario == ALLOCATOR_SOURCE)
+            wire = observation(1000, 12000, "ipn:23.4.0");
+        else if (scenario == ALLOCATOR_REPORT_TO) {
+            // A cross-node report-to with valid CRC is rejected at BPA admission.
+            wire = hex("9f89071a00040004028202820301820282040082028318170400821903e800192ee044d74d38ea"
+                       "860101000250000102030405060708090a0b0c0d0e0f44cb6b0867ff");
+        }
+        else if (scenario == ZERO_CREATION) {
+            // Zero creation with an Age block whose encoded age is zero.
+            wire = hex("9f8907040282028203018202820400820100820000192ee0445a516a7e"
+                       "86070500024100441088daf1860101000250000102030405060708090a0b0c0d0e0f44cb6b0867ff");
+        }
+        else
+            wire = observation(1000, 10000000000000ULL, "ipn:4.0");
+        remote(0, wire);
+    }
+    return plan;
+}
+
+} // namespace BundleScheduledTest
+
+%prerun-command: cp ../../BundleScheduledFixture.ned fixture.ned
+%file: two-hop.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ab,ipn:1.0,ipn:2.0,0,5,696,1
+bd,ipn:2.0,ipn:3.0,3,6,696,1
+ad,ipn:1.0,ipn:3.0,6,9,696,1
+%file: capacity.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,1,696,0
+%file: cursor.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,1.75,696,0
+%file: pace.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad1,ipn:1.0,ipn:3.0,0,1,696,0
+ad2,ipn:1.0,ipn:3.0,1,4,696,0
+%file: marker.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad1,ipn:1.0,ipn:3.0,0,1,696,0
+ad2,ipn:1.0,ipn:3.0,2,4,696,0
+ea,ipn:4.0,ipn:1.0,0,5,696,0
+%file: outage.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,1,3,696,0
+%file: mtu-alternative.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,1,696,1
+ab,ipn:1.0,ipn:2.0,1,2,696,1
+bd,ipn:2.0,ipn:3.0,3,6,696,1
+%file: replacement.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,5,696,0
+ea,ipn:4.0,ipn:1.0,0,5,696,0
+%file: not-timely.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,12,14,696,0
+%file: eligibility.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,12,696,0
+%inifile: omnetpp.ini
+[General]
+network = BundleScheduledFixture
+simtime-resolution = ns
+sim-time-limit = ${case} == 15 ? 1.500999999s : (${case} == 16 ? 1.501000001s : 13s)
+output-scalar-file = "results/case-${case}.sca"
+cmdenv-express-mode = false
+cmdenv-stop-batch-on-error = false
+**.probe.cmdenv-log-level = INFO
+**.cmdenv-log-level = WARN
+*.configurator.addStaticRoutes = true
+**.forwarding = false
+**.numApps = 1
+**.app[0].typename = "BundleScheduledFixtureApp"
+*.origin.app[0].scenario = ${case=0..28}
+*.relay.app[0].scenario = ${case}
+*.receiver.app[0].scenario = ${case}
+*.origin.app[0].role = 0
+*.relay.app[0].role = 1
+*.receiver.app[0].role = 2
+*.origin.app[0].sourceEid = "ipn:1.0"
+*.relay.app[0].sourceEid = "ipn:2.0"
+*.receiver.app[0].sourceEid = "ipn:3.0"
+*.origin.app[0].serviceEid = "ipn:1.1"
+*.relay.app[0].serviceEid = "ipn:2.1"
+*.receiver.app[0].serviceEid = "ipn:3.1"
+*.origin.app[0].localPort = 9010
+*.relay.app[0].localPort = 9020
+*.receiver.app[0].localPort = 9030
+**.ppp[*].ppp.mtu = 256B
+*.origin.app[0].cla.scheduledRouting = true
+*.relay.app[0].cla.scheduledRouting = ${case} == 0 || ${case} == 11
+*.receiver.app[0].cla.scheduledRouting = true
+*.origin.app[0].cla.peers = ${case} == 0 ? "relay%ppp0 9020 87 receiver%ppp1 9030 87" : ${case} == 11 ? "relay%ppp0 9020 87 receiver%ppp1 9030 86" : ${case} == 10 ? "receiver%ppp1 9030 86" : ${case} >= 18 && ${case} <= 22 ? "receiver%ppp1 9030 128 10.0.4.2 4556 128" : (${case} == 7 || ${case} == 8 || (${case} >= 12 && ${case} <= 16)) ? "receiver%ppp1 9030 87 10.0.4.2 4556 87" : "receiver%ppp1 9030 87"
+*.relay.app[0].cla.peers = ${case} == 0 || ${case} == 11 ? "origin%ppp0 9010 87 receiver%ppp0 9030 87" : ""
+*.receiver.app[0].cla.peers = ${case} == 0 || ${case} == 11 ? "origin%ppp1 9010 87 relay%ppp1 9020 87" : "origin%ppp1 9010 87"
+*.origin.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:2.0 ipn:3.0" : (${case} == 7 || ${case} == 8 || (${case} >= 12 && ${case} <= 16) || (${case} >= 18 && ${case} <= 22)) ? "ipn:3.0 ipn:4.0" : "ipn:3.0"
+*.relay.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:1.0 ipn:3.0" : ""
+*.receiver.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:1.0 ipn:2.0" : "ipn:1.0"
+*.relay.app[0].cla.contactPlanFile = ${case} == 0 ? "two-hop.csv" : ${case} == 11 ? "mtu-alternative.csv" : ""
+**.cla.contactPlanFile = ${case} == 0 ? "two-hop.csv" : ${case} == 1 || ${case} == 10 || ${case} >= 23 ? "capacity.csv" : ${case} <= 4 ? "cursor.csv" : ${case} <= 6 ? "pace.csv" : ${case} <= 8 ? "marker.csv" : ${case} == 9 ? "outage.csv" : ${case} == 11 ? "mtu-alternative.csv" : ${case} <= 16 ? "replacement.csv" : ${case} == 17 ? "not-timely.csv" : "eligibility.csv"
+*.origin.app[0].cla.pacingSeconds = ${case} == 5 || ${case} == 6 || (${case} >= 12 && ${case} <= 16) ? "2" : "0.25"
+*.scenarioManager.script = ${case} == 3 || ${case} == 5 || ${case} == 7 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='0.5s' module='origin.app[0].cla'/></scenario>") : ${case} == 4 || ${case} == 6 || ${case} == 8 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/><startup t='0.5s' module='origin.app[0].agent'/></scenario>") : ${case} == 9 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='1.25s' module='origin.app[0].cla'/></scenario>") : ${case} == 15 || ${case} == 16 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/></scenario>") : xml("<scenario/>")
+*.origin.app[0].agent.deleteOnNoKnownRoute = ${case} == 23
+*.origin.app[0].agent.deleteOnNoTimelyContact = ${case} == 24
+*.origin.app[0].agent.maxDataBundleResidence = ${case} == 25 ? 100ms : 0ms
+*.origin.app[0].cla.sprayCopies = ${case} == 26 ? 4 : 0
+*.origin.app[0].agent.attachPreviousNode = ${case} == 27
+*.origin.app[0].agent.forwardHopCount = ${case} == 28
+*.origin.app[0].cla.sprayPeerNodes = ${case} == 26 ? "ipn:3.0" : ""
+
+%extraargs: -r 0..28
+%exitcode: 1
+
+%contains-regex: stdout
+Scheduled checks passed for scenario 0
+.*
+Scheduled checks passed for scenario 1
+.*
+Scheduled checks passed for scenario 2
+.*
+Scheduled checks passed for scenario 3
+.*
+Scheduled checks passed for scenario 4
+.*
+Scheduled checks passed for scenario 5
+.*
+Scheduled checks passed for scenario 6
+.*
+Scheduled checks passed for scenario 7
+.*
+Scheduled checks passed for scenario 8
+.*
+Scheduled checks passed for scenario 9
+.*
+Scheduled checks passed for scenario 10
+.*
+Scheduled checks passed for scenario 11
+.*
+Scheduled checks passed for scenario 12
+.*
+Scheduled checks passed for scenario 13
+.*
+Scheduled checks passed for scenario 14
+.*
+Scheduled checks passed for scenario 15
+.*
+Scheduled checks passed for scenario 16
+.*
+Scheduled checks passed for scenario 17
+.*
+Scheduled checks passed for scenario 18
+.*
+Scheduled checks passed for scenario 19
+.*
+Scheduled checks passed for scenario 20
+.*
+Scheduled checks passed for scenario 21
+.*
+Scheduled checks passed for scenario 22
+.*
+Run statistics: total 29, successful 23, errors 6
+%contains: stderr
+Invalid scheduled UDP routing configuration
+%contains: results/case-1.sca
+scalar BundleScheduledFixture.origin.app[0].agent expired 2
+%contains: results/case-8.sca
+scalar BundleScheduledFixture.receiver.app[0].agent duplicates 1
+%contains: results/case-10.sca
+scalar BundleScheduledFixture.origin.app[0].cla refusedSize 0
+%contains: results/case-10.sca
+scalar BundleScheduledFixture.origin.app[0].agent udpRefused 0
+%contains: results/case-14.sca
+scalar BundleScheduledFixture.origin.app[0].agent conflicts 1
+%contains: results/case-15.sca
+scalar BundleScheduledFixture.origin.app[0].cla submissionMarkers 1
+%contains: results/case-16.sca
+scalar BundleScheduledFixture.origin.app[0].cla submissionMarkers 0
+%contains: results/case-17.sca
+scalar BundleScheduledFixture.origin.app[0].agent expired 1
+%contains: results/case-18.sca
+scalar BundleScheduledFixture.origin.app[0].agent accepted 1
+%contains: results/case-19.sca
+scalar BundleScheduledFixture.origin.app[0].agent accepted 1
+%contains: results/case-20.sca
+scalar BundleScheduledFixture.origin.app[0].agent refused 1
+%contains: results/case-21.sca
+scalar BundleScheduledFixture.origin.app[0].agent accepted 1
+%contains: results/case-22.sca
+scalar BundleScheduledFixture.origin.app[0].agent refused 1

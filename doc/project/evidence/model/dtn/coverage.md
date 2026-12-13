@@ -62,3 +62,10 @@ The `Delivered` and `Expired` showcase configurations both ran with the isolated
 ## Investigations
 
 The copy-credit analysis identifies the two indistinguishable loss histories and tests conservation for a four-credit fixture. The standards investigation identifies proposed TCPCLv4 and BPA work, including exact contact and session-init bytes and split/coalesced stimuli. The investigations define gates for future implementations. [Copy-credit ambiguity](spray-and-wait-investigation.md) · [Future standards acceptance](../../protocol/bpv7/future-acceptance.md).
+
+## Static contact plans
+
+[Scheduled forwarding](../../../../../tests/protocol/dtn/bundle-scheduled-routing.md)
+checks the UDP path, wire and contact accounting, including local capacity
+and incompatible TCPCL configuration. Predicted service does not alter PPP
+serialization. A plan without a timely path leaves the record for expiry.

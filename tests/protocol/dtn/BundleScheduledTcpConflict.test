@@ -1,0 +1,79 @@
+%description:
+Check that a bundle agent cannot run scheduled UDP and TCPCL forwarding
+concurrently. Both convergence-layer initialization orders are exercised.
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+module BundleScheduledTcpConflictApp like IApp
+{
+    parameters:
+        bool tcpFirst;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "ipn:1.0";
+            epochOffsetMs = 1000;
+            udpClaModule = "^.udp";
+        }
+        earlyTcp: BundleTcpCla if tcpFirst {
+            agentModule = "^.agent";
+            peerNodeId = "ipn:3.0";
+        }
+        udp: BundleUdpCla {
+            agentModule = "^.agent";
+            localPort = 9010;
+            peers = "receiver 9030 87";
+            scheduledRouting = true;
+            scheduledPeerNodes = "ipn:3.0";
+            contactPlanFile = "contacts.csv";
+        }
+        lateTcp: BundleTcpCla if !tcpFirst {
+            agentModule = "^.agent";
+            peerNodeId = "ipn:3.0";
+        }
+    connections allowunconnected:
+        socketIn --> udp.socketIn;
+        udp.socketOut --> socketOut;
+        udp.bundleOut --> agent.bundleIn;
+}
+
+network BundleScheduledTcpConflictFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        origin: StandardHost;
+        receiver: StandardHost;
+    connections:
+        origin.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> receiver.pppg++;
+}
+
+%file: contacts.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ad,ipn:1.0,ipn:3.0,0,1,696,0
+%inifile: omnetpp.ini
+[General]
+network = BundleScheduledTcpConflictFixture
+sim-time-limit = 1s
+simtime-resolution = ns
+cmdenv-stop-batch-on-error = false
+*.origin.numApps = 1
+*.origin.app[0].typename = "BundleScheduledTcpConflictApp"
+*.origin.app[0].tcpFirst = ${tcpFirst=false,true}
+*.receiver.numApps = 0
+
+%extraargs: -r 0..1
+%exitcode: 1
+%contains: stderr
+Scheduled UDP routing cannot be combined with TCPCL -- in module (inet::dtn::BundleTcpCla) BundleScheduledTcpConflictFixture.origin.app[0].lateTcp
+%contains: stderr
+Scheduled UDP routing cannot be combined with TCPCL -- in module (inet::dtn::BundleTcpCla) BundleScheduledTcpConflictFixture.origin.app[0].earlyTcp
+%contains: stdout
+Run statistics: total 2, errors 2

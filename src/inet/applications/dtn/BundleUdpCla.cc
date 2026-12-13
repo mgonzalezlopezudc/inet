@@ -5,6 +5,8 @@
 #include "inet/applications/dtn/BundleUdpCla.h"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <string_view>
 
 #include "inet/applications/dtn/BundleContactTime.h"
@@ -100,6 +102,10 @@ void BundleUdpCla::loadConfiguration()
     maxBundleBytes = bytes;
     blindReplication = par("blindReplication");
     spray = par("sprayCopies").intValue() != 0;
+    const bool requestedScheduled = par("scheduledRouting").boolValue();
+    if (started && requestedScheduled != scheduledRouting)
+        throw cRuntimeError("Cannot change scheduled routing on restart");
+    scheduledRouting = requestedScheduled;
     const auto peerFields = cStringTokenizer(par("peers").stringValue()).asVector();
     const auto routeFields = cStringTokenizer(par("routes").stringValue()).asVector();
     const auto contactFields = cStringTokenizer(par("contacts").stringValue()).asVector();
@@ -115,6 +121,70 @@ void BundleUdpCla::loadConfiguration()
         if (std::any_of(peers.begin(), peers.end(), [&](const Peer& peer) { return peer.address == address && peer.port == peerPort; }))
             throw cRuntimeError("Duplicate UDP peer tuple");
         peers.push_back({address, static_cast<int>(peerPort), static_cast<size_t>(mtu), {}});
+    }
+    const std::string planFile = par("contactPlanFile").stdstringValue();
+    const std::string configuredNodes = par("scheduledPeerNodes").stdstringValue();
+    if (!scheduledRouting && (!planFile.empty() || !configuredNodes.empty()))
+        throw cRuntimeError("Contact plan inputs require scheduled routing");
+    if (scheduledRouting) {
+        const auto nodes = cStringTokenizer(configuredNodes.c_str()).asVector();
+        const auto own = BundleContactRouting::nodeForEndpoint(agent->par("sourceEid").stdstringValue());
+        const char *agentCla = agent->par("udpClaModule").stringValue();
+        if (planFile.empty() || par("contactPlanVersion").intValue() != 1 || !own ||
+            nodes.size() != peers.size() || !*agentCla || agent->getModuleByPath(agentCla) != this ||
+            blindReplication || spray || !routeFields.empty() || !contactFields.empty() ||
+            *par("sprayPeerNodes").stringValue() || deleteOnNoKnownRoute || deleteOnNoTimelyContact ||
+            agent->par("maxDataBundleResidence").intValue() != 0 ||
+            agent->par("attachPreviousNode").boolValue() || agent->par("forwardHopCount").boolValue() ||
+            agent->par("forwardFragments").boolValue() || agent->par("bpsecWaypoint").boolValue() ||
+            agent->par("acceptBpsecWaypointHopCount").boolValue() || *agent->par("securityModule").stringValue() ||
+            agent->par("fragmentPayloadBytes").intValue() != 0 || agent->par("refragmentPayloadBytes").intValue() != 0 ||
+            agent->par("maxReassemblyBytes").intValue() != 0)
+            throw cRuntimeError("Invalid scheduled UDP routing configuration");
+        std::set<std::string> configured;
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            if (!BundleContactRouting::isCanonicalNode(nodes[i]) || nodes[i] == *own || !configured.insert(nodes[i]).second)
+                throw cRuntimeError("Invalid scheduled UDP peer node");
+            peers[i].node = nodes[i];
+        }
+        if (!scheduledPlanLoaded) {
+            std::ifstream input(planFile, std::ios::binary);
+            if (!input)
+                throw cRuntimeError("Cannot open scheduled contact plan");
+            std::string text;
+            char buffer[4096];
+            while (input.read(buffer, sizeof(buffer)) || input.gcount()) {
+                text.append(buffer, input.gcount());
+                if (text.size() > 4195328)
+                    throw cRuntimeError("Scheduled contact plan exceeds size limit");
+            }
+            if (!input.eof())
+                throw cRuntimeError("Cannot read scheduled contact plan");
+            scheduledPlan = BundleContactRouting::parsePlan(text);
+            savedPlanFile = planFile;
+            savedPeerConfiguration = par("peers").stdstringValue();
+            savedNodeConfiguration = configuredNodes;
+            scheduledLocalNode = *own;
+            scheduledPlanLoaded = true;
+        }
+        else if (savedPlanFile != planFile || savedPeerConfiguration != par("peers").stdstringValue() ||
+                 savedNodeConfiguration != configuredNodes || scheduledLocalNode != *own)
+            throw cRuntimeError("Scheduled contact configuration changed on restart");
+        bool localPresent = false;
+        std::set<std::string> neighbors;
+        for (const auto& contact : scheduledPlan) {
+            if (contact.from == *own) {
+                localPresent = true;
+                neighbors.insert(contact.to);
+            }
+            if (contact.to == *own) {
+                localPresent = true;
+                neighbors.insert(contact.from);
+            }
+        }
+        if (!localPresent || !std::includes(configured.begin(), configured.end(), neighbors.begin(), neighbors.end()) ||
+            !gate("socketOut")->isPathOK())
+            throw cRuntimeError("Scheduled contact plan and local peer bindings disagree");
     }
     if (spray) {
         const auto capacity = par("sprayLedgerCapacity").intValue();
@@ -194,7 +264,8 @@ void BundleUdpCla::clearContactState()
     refusals.clear();
     offers.clear();
     admissions.clear();
-    nextAllowed = SIMTIME_ZERO;
+    if (!scheduledRouting)
+        nextAllowed = SIMTIME_ZERO;
 }
 
 void BundleUdpCla::handleStopOperation(LifecycleOperation *)
@@ -288,8 +359,61 @@ std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
     return best;
 }
 
+std::optional<BundleUdpCla::ScheduledCandidate> BundleUdpCla::findScheduledCandidate()
+{
+    if (!socket || !nextAllowed)
+        return std::nullopt;
+    for (const auto& contact : scheduledPlan)
+        if (contact.close <= simTime())
+            scheduledCursors.erase(contact.id);
+    const auto& records = agent->getForwardingRecords();
+    std::optional<ScheduledCandidate> best;
+    for (const auto& [identity, record] : records) {
+        if (record.udpAttempted)
+            continue;
+        const auto snapshot = agent->getScheduledSnapshot(identity);
+        if (!snapshot || snapshot->wireBytes > maxBundleBytes)
+            continue;
+        std::set<std::string> firstContacts;
+        for (const auto& contact : scheduledPlan) {
+            if (contact.from != scheduledLocalNode)
+                continue;
+            const auto peer = std::find_if(peers.begin(), peers.end(), [&](const Peer& item) { return item.node == contact.to; });
+            if (peer != peers.end() && BundleContactRouting::fitsPeer(snapshot->wireBytes, maxBundleBytes, peer->pathMtu))
+                firstContacts.insert(contact.id);
+        }
+        const auto route = BundleContactRouting::route(scheduledPlan, scheduledLocalNode, snapshot->destination,
+            simTime(), snapshot->expiry, snapshot->wireBytes + IPV4_UDP_HEADER_BYTES,
+            scheduledCursors, nextAllowed, firstContacts);
+        if (!route)
+            continue;
+        const auto contact = std::find_if(scheduledPlan.begin(), scheduledPlan.end(), [&](const auto& item) {
+            return item.id == route->firstContactId;
+        });
+        ASSERT(contact != scheduledPlan.end());
+        const auto peer = std::find_if(peers.begin(), peers.end(), [&](const Peer& item) { return item.node == contact->to; });
+        ASSERT(peer != peers.end());
+        ScheduledCandidate candidate{identity, record.admissionTime, static_cast<size_t>(peer - peers.begin()),
+                                     snapshot->wireBytes, *route};
+        if (!best || std::tie(candidate.route.start, candidate.admissionTime, candidate.identity) <
+                     std::tie(best->route.start, best->admissionTime, best->identity))
+            best = std::move(candidate);
+    }
+    return best;
+}
+
 void BundleUdpCla::scheduleContact()
 {
+    if (scheduledRouting) {
+        const auto candidate = findScheduledCandidate();
+        if (candidate) {
+            if (!contactTimer->isScheduled() || contactTimer->getArrivalTime() != candidate->route.start)
+                rescheduleAt(candidate->route.start, contactTimer);
+        }
+        else
+            cancelEvent(contactTimer);
+        return;
+    }
     if (auto candidate = findCandidate()) {
         if (!contactTimer->isScheduled() || contactTimer->getArrivalTime() != candidate->readyTime)
             rescheduleAt(candidate->readyTime, contactTimer);
@@ -300,6 +424,10 @@ void BundleUdpCla::scheduleContact()
 
 void BundleUdpCla::serviceContact()
 {
+    if (scheduledRouting) {
+        serviceScheduledContact();
+        return;
+    }
     while (auto candidate = findCandidate()) {
         if (candidate->readyTime > simTime())
             break;
@@ -343,6 +471,39 @@ void BundleUdpCla::serviceContact()
         break;
     }
     scheduleContact();
+}
+
+void BundleUdpCla::serviceScheduledContact()
+{
+    const auto candidate = findScheduledCandidate();
+    if (!candidate || candidate->route.start != simTime()) {
+        scheduleContact();
+        return;
+    }
+    const auto data = agent->prepareForwardingData(candidate->identity);
+    if (!data || data->getByteArraySize() != candidate->wireBytes)
+        throw cRuntimeError("Scheduled forwarding wire changed during preparation");
+    const auto peer = peers.at(candidate->peerIndex);
+    if (!BundleContactRouting::fitsPeer(candidate->wireBytes, maxBundleBytes, peer.pathMtu))
+        throw cRuntimeError("Scheduled forwarding size changed during service");
+    auto packet = new Packet("bundle", data);
+    packet->addTag<FragmentationReq>()->setDontFragment(true);
+    std::unique_ptr<Packet> observation(hasListeners(bundleSubmittedSignal) ? packet->dup() : nullptr);
+    socket->sendTo(packet, peer.address, peer.port);
+    agent->markUdpAttempt(candidate->identity);
+    scheduledCursors[candidate->route.firstContactId] = candidate->route.finish;
+    if (pacing > SimTime::getMaxTime() - simTime())
+        nextAllowed.reset();
+    else
+        nextAllowed = simTime() + pacing;
+    ++submitted;
+    submittedBytes += candidate->wireBytes;
+    agent->recordUdpDisposition(true);
+    scheduleContact();
+    if (observation) {
+        BundleScheduledSubmission details(candidate->route);
+        emit(bundleSubmittedSignal, observation.get(), &details);
+    }
 }
 
 void BundleUdpCla::sendDatagram(Packet *packet, const Peer& peer, bool submittedBundle)
@@ -511,7 +672,14 @@ void BundleUdpCla::finish()
     recordScalar("refusedIngressSize", refusedIngressSize);
     recordScalar("received", received);
     recordScalar("socketErrors", socketErrors);
-    recordScalar("submissionMarkers", submissions.size());
+    if (scheduledRouting) {
+        size_t count = 0;
+        for (const auto& entry : agent->forwardingRecords)
+            count += entry.second.udpAttempted;
+        recordScalar("submissionMarkers", count);
+    }
+    else
+        recordScalar("submissionMarkers", submissions.size());
     recordScalar("refusalMarkers", refusals.size());
     if (spray) {
         recordScalar("creditsDebited", debited);
