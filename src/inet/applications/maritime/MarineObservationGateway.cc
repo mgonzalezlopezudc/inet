@@ -196,14 +196,41 @@ void MarineObservationGateway::rescheduleService()
         scheduleAt(*next, serviceTimer);
 }
 
-MarineObservationGateway::QueuedRecord MarineObservationGateway::takeHeadForSubmission()
+size_t MarineObservationGateway::selectQueuedRecord() const
 {
-    auto record = std::move(queue.front());
-    queue.pop_front();
+    ASSERT(!queue.empty());
+    if (submissionsUntilOldestFirst <= 1)
+        return 0;
+    auto earliest = std::min_element(queue.begin(), queue.end(),
+        [](const QueuedRecord& first, const QueuedRecord& second) {
+            if (!first.deadline)
+                return false;
+            return !second.deadline || *first.deadline < *second.deadline;
+        });
+    return std::distance(queue.begin(), earliest);
+}
+
+MarineObservationGateway::QueuedRecord MarineObservationGateway::takeQueuedRecord(size_t index)
+{
+    ASSERT(index < queue.size());
+    auto it = queue.begin() + index;
+    auto record = std::move(*it);
+    queue.erase(it);
     queuedBytes -= record.data->getChunkLength().get<B>();
+    return record;
+}
+
+void MarineObservationGateway::chargeSubmission()
+{
     auto now = simTime();
     nextEligible = serviceInterval > SimTime::getMaxTime() - now ? std::nullopt : std::optional(now + serviceInterval);
     submissionsAttempted++;
+}
+
+MarineObservationGateway::QueuedRecord MarineObservationGateway::takeHeadForSubmission()
+{
+    auto record = takeQueuedRecord(0);
+    chargeSubmission();
     return record;
 }
 
@@ -225,6 +252,11 @@ void MarineObservationGateway::submitHead()
         std::rotate(queue.begin(), earliest, std::next(earliest));
     }
     auto record = takeHeadForSubmission();
+    submitUdpRecord(std::move(record));
+}
+
+void MarineObservationGateway::submitUdpRecord(QueuedRecord record)
+{
     if (!outputSocket.isOpen() || !gate("socketOut")->isPathOK())
         recordEvent(LOCAL_DROP);
     else {

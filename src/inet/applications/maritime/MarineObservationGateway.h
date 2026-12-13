@@ -76,6 +76,10 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     virtual std::optional<simtime_t> getNextServiceTime() const;
     void rescheduleService();
     virtual void submitHead();
+    size_t selectQueuedRecord() const;
+    QueuedRecord takeQueuedRecord(size_t index);
+    void chargeSubmission();
+    void submitUdpRecord(QueuedRecord record);
     QueuedRecord takeHeadForSubmission();
     void emitQueueLength();
     void emitQueueWait(const QueuedRecord& record);
