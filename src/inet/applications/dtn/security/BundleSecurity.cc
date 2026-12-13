@@ -17,6 +17,7 @@ class BundleSecurity : public cSimpleModule, public IBundleSecurity
   private:
     std::string localNode, peerNode;
     bool confidentiality = false;
+    bool primaryIntegrity = false;
     uint32_t noncePrefix = 0;
     uint64_t counter = 0;
     std::vector<uint8_t> key;
@@ -29,6 +30,7 @@ class BundleSecurity : public cSimpleModule, public IBundleSecurity
     const std::string& getLocalNode() const override { return localNode; }
     const std::string& getPeerNode() const override { return peerNode; }
     bool encryptsPayload() const override { return confidentiality; }
+    bool protectsPrimary() const override { return primaryIntegrity; }
     std::vector<uint8_t> sign(const std::vector<uint8_t>& input) const override;
     bool verify(const std::vector<uint8_t>& input, const std::vector<uint8_t>& signature) const override;
     std::vector<uint8_t> nextIv() override;
@@ -44,7 +46,9 @@ void BundleSecurity::initialize()
 {
     const auto local = BundleEncoding::normalizeAdministrativeEndpoint(par("localNode").stringValue());
     const auto peer = BundleEncoding::normalizeAdministrativeEndpoint(par("peerNode").stringValue());
-    confidentiality = par("mode").stdstringValue() == "confidentiality";
+    const auto mode = par("mode").stdstringValue();
+    confidentiality = mode == "confidentiality";
+    primaryIntegrity = mode == "primaryAndPayloadIntegrity";
     const auto prefix = par("noncePrefix").intValue();
     const std::string_view hex = par("keyHex").stringValue();
     if (!local || !peer || local == peer || hex.size() != (confidentiality ? 32 : 96) ||

@@ -168,11 +168,58 @@ void appendByteString(std::vector<uint8_t>& wire, const std::vector<uint8_t>& by
     wire.insert(wire.end(), bytes.begin(), bytes.end());
 }
 
+void appendPrimaryBlock(std::vector<uint8_t>& wire, const BundlePrimaryBlock& primary,
+                        const std::optional<BundleDecodeResult::Fragment>& fragment, bool includeCrc)
+{
+    const auto start = wire.size();
+    appendHead(wire, ARRAY, 8 + (fragment ? 2 : 0) + (includeCrc ? 1 : 0));
+    wire.push_back(7);
+    uint64_t flags = fragment ? IS_FRAGMENT : MUST_NOT_FRAGMENT;
+    if (primary.administrative)
+        flags |= IS_ADMINISTRATIVE;
+    if (primary.requestDeliveryReport)
+        flags |= REPORT_DELIVERY;
+    if (primary.requestReceptionReport)
+        flags |= REPORT_RECEPTION;
+    if (primary.requestForwardingReport)
+        flags |= REPORT_FORWARDING;
+    if (primary.requestDeletionReport)
+        flags |= REPORT_DELETION;
+    if (primary.reportStatusTime)
+        flags |= REPORT_STATUS_TIME;
+    appendHead(wire, 0, flags);
+    wire.push_back(includeCrc ? 2 : 0);
+    appendEid(wire, primary.destination);
+    appendEid(wire, primary.source);
+    if (primary.reportTo == "dtn:none")
+        wire.insert(wire.end(), {0x82, 1, 0});
+    else
+        appendEid(wire, primary.reportTo);
+    wire.push_back(0x82);
+    appendHead(wire, 0, primary.creationMs);
+    appendHead(wire, 0, primary.sequence);
+    appendHead(wire, 0, primary.lifetimeMs);
+    if (fragment) {
+        appendHead(wire, 0, fragment->offset);
+        appendHead(wire, 0, fragment->totalAduLength);
+    }
+    if (includeCrc)
+        appendCrc(wire, start);
+}
+
 std::vector<uint8_t> securityInput(const std::vector<uint8_t>& wire, size_t primaryEnd, bool encrypt)
 {
     std::vector<uint8_t> input{SECURITY_SCOPE};
     input.insert(input.end(), wire.begin() + 1, wire.begin() + primaryEnd);
     input.insert(input.end(), {1, 1, 0, encrypt ? BCB : BIB, SECURITY_NUMBER, static_cast<uint8_t>(encrypt ? 1 : 0)});
+    return input;
+}
+
+std::vector<uint8_t> primaryIntegrityInput(const std::vector<uint8_t>& wire, size_t primaryEnd)
+{
+    // The primary target skips the primary-copy and target-header scope fields.
+    std::vector<uint8_t> input{SECURITY_SCOPE, BIB, SECURITY_NUMBER, 0};
+    input.insert(input.end(), wire.begin() + 1, wire.begin() + primaryEnd);
     return input;
 }
 
@@ -380,6 +427,7 @@ class BundleReader
         std::string source;
         std::vector<uint8_t> iv;
         std::vector<uint8_t> result;
+        std::vector<uint8_t> primaryResult;
     };
 
     void expectUnsigned(uint64_t expected)
@@ -402,11 +450,18 @@ class BundleReader
         return {wire.begin() + cursor - length, wire.begin() + cursor};
     }
 
-    SecurityBlock readSecurity(bool encrypt)
+    SecurityBlock readSecurity(bool encrypt, bool protectPrimary)
     {
         SecurityBlock block;
-        expectArray(1);
-        expectUnsigned(1); // Payload target.
+        expectArray(protectPrimary ? 2 : 1);
+        const auto firstTarget = readHead(0);
+        if (protectPrimary) {
+            if (firstTarget > 1)
+                throw BundleDecodeStatus::UNSUPPORTED;
+            expectUnsigned(1 - firstTarget);
+        }
+        else if (firstTarget != 1)
+            throw BundleDecodeStatus::UNSUPPORTED;
         expectUnsigned(encrypt ? 2 : 1);
         expectUnsigned(1); // Context parameters present.
         block.source = readEid();
@@ -424,11 +479,18 @@ class BundleReader
         expectArray(2);
         expectUnsigned(encrypt ? 4 : 3);
         expectUnsigned(SECURITY_SCOPE);
-        expectArray(1);
-        expectArray(1);
-        expectArray(2);
-        expectUnsigned(1);
-        block.result = readFixedBytes(encrypt ? 16 : 48);
+        expectArray(protectPrimary ? 2 : 1);
+        const auto readResult = [&]() {
+            expectArray(1);
+            expectArray(2);
+            expectUnsigned(1);
+            return readFixedBytes(encrypt ? 16 : 48);
+        };
+        if (firstTarget == 0)
+            block.primaryResult = readResult();
+        block.result = readResult();
+        if (protectPrimary && firstTarget == 1)
+            block.primaryResult = readResult();
         if (cursor != wire.size() || unsupported || unvalidated)
             throw BundleDecodeStatus::MALFORMED;
         return block;
@@ -449,6 +511,10 @@ class BundleReader
             throw BundleDecodeStatus::MALFORMED;
         const auto flags = result.rawPrimaryFlags = readHead(0);
         const auto primaryCrcType = readHead(0);
+        const bool encrypt = security && security->encryptsPayload();
+        const bool protectPrimary = security && security->protectsPrimary();
+        if (encrypt && protectPrimary)
+            throw BundleDecodeStatus::UNSUPPORTED;
         auto& primary = result.primary;
         primary.destination = readEid();
         primary.source = readEid();
@@ -471,7 +537,7 @@ class BundleReader
             result.fragment = BundleDecodeResult::Fragment{readHead(0), readHead(0)};
             unvalidated |= !supportFragments || primaryCrcType != 2;
         }
-        finishBlock(primaryCount, fragment ? 10 : 8, primaryCrcType, primaryStart, false, plainWholeData);
+        finishBlock(primaryCount, fragment ? 10 : 8, primaryCrcType, primaryStart, protectPrimary, plainWholeData);
         result.primaryEnd = cursor;
         if (((administrative || anonymous) && (flags & REPORT_REQUESTS)) ||
             (anonymous && !(flags & MUST_NOT_FRAGMENT)))
@@ -498,7 +564,6 @@ class BundleReader
         std::set<uint64_t> blockNumbers;
         bool seenPayload = false;
         bool seenBib = false;
-        const bool encrypt = security && security->encryptsPayload();
         std::optional<SecurityBlock> protection;
         size_t payloadDataField = 0;
         size_t payloadDataEnd = 0;
@@ -536,7 +601,7 @@ class BundleReader
                 result.payloadLength = length;
                 seenPayload = true;
                 unvalidated |= fragment && crcType != 2;
-                if (security && (blockFlags || crcType != (encrypt ? 0 : 2)))
+                if (security && (blockFlags || crcType != (encrypt || protectPrimary ? 0 : 2)))
                     unsupported = true;
             }
             else if (type == 6 && plainWholeData) {
@@ -581,13 +646,13 @@ class BundleReader
                 if (protection || number != SECURITY_NUMBER || crcType != 2 || blockFlags != (encrypt ? 1 : 0))
                     throw BundleDecodeStatus::UNSUPPORTED;
                 const std::vector<uint8_t> bytes(wire.begin() + cursor - length, wire.begin() + cursor);
-                protection = BundleReader(bytes).readSecurity(encrypt);
+                protection = BundleReader(bytes).readSecurity(encrypt, protectPrimary);
             }
             else {
                 seenBib |= type == 11;
                 unvalidated = true;
             }
-            finishBlock(count, 5, crcType, blockStart, encrypt && type == 1, type == 1 && plainWholeData);
+            finishBlock(count, 5, crcType, blockStart, (encrypt || protectPrimary) && type == 1, type == 1 && plainWholeData);
             if (type == 6 && result.previousNodeBlock)
                 result.previousNodeBlock->end = cursor;
             else if (type == 7)
@@ -596,7 +661,8 @@ class BundleReader
                 result.hopCountBlock->end = cursor;
         }
         if (readByte() != BREAK || cursor != wire.size() || !seenPayload ||
-            (primaryCrcType == 0 && !seenBib) || (primary.creationMs == 0 && !result.ageBlock))
+            (primaryCrcType == 0 && !seenBib && !(protectPrimary && protection)) ||
+            (primary.creationMs == 0 && !result.ageBlock))
             throw BundleDecodeStatus::MALFORMED;
         if (fragment && supportFragments) {
             const auto [offset, total] = *result.fragment;
@@ -612,7 +678,7 @@ class BundleReader
         while (blockNumbers.count(result.firstUnusedBlockNumber))
             ++result.firstUnusedBlockNumber;
         if (security) {
-            if (!protection || administrative || fragment || flags != MUST_NOT_FRAGMENT || primaryCrcType != 2 ||
+            if (!protection || administrative || fragment || flags != MUST_NOT_FRAGMENT || primaryCrcType != (protectPrimary ? 0 : 2) ||
                 result.ageBlock || result.hopCountBlock || primary.source != security->getPeerNode() ||
                 protection->source != primary.source || !BundleEncoding::isSameNode(primary.destination, security->getLocalNode()))
                 throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
@@ -627,7 +693,10 @@ class BundleReader
             }
             else {
                 input.insert(input.end(), wire.begin() + payloadDataField, wire.begin() + payloadDataEnd);
-                if (!security->verify(input, protection->result))
+                const bool validPrimary = !protectPrimary ||
+                    security->verify(primaryIntegrityInput(wire, result.primaryEnd), protection->primaryResult);
+                const bool validPayload = security->verify(input, protection->result);
+                if (!validPrimary || !validPayload)
                     throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
                 plaintext->assign(begin, begin + result.payloadLength);
             }
@@ -785,37 +854,8 @@ std::vector<uint8_t> BundleEncoding::encode(const BundlePrimaryBlock& primary, c
 {
     std::vector<uint8_t> wire;
     wire.reserve(getEncodedSize(primary, payload.size(), fragment));
-    wire.insert(wire.end(), {INDEFINITE_ARRAY, static_cast<uint8_t>(fragment ? 0x8b : 0x89), 7});
-    uint64_t flags = fragment ? IS_FRAGMENT : MUST_NOT_FRAGMENT;
-    if (primary.administrative)
-        flags |= IS_ADMINISTRATIVE;
-    if (primary.requestDeliveryReport)
-        flags |= REPORT_DELIVERY;
-    if (primary.requestReceptionReport)
-        flags |= REPORT_RECEPTION;
-    if (primary.requestForwardingReport)
-        flags |= REPORT_FORWARDING;
-    if (primary.requestDeletionReport)
-        flags |= REPORT_DELETION;
-    if (primary.reportStatusTime)
-        flags |= REPORT_STATUS_TIME;
-    appendHead(wire, 0, flags);
-    wire.push_back(2);
-    appendEid(wire, primary.destination);
-    appendEid(wire, primary.source);
-    if (primary.reportTo == "dtn:none")
-        wire.insert(wire.end(), {0x82, 1, 0});
-    else
-        appendEid(wire, primary.reportTo);
-    wire.push_back(0x82);
-    appendHead(wire, 0, primary.creationMs);
-    appendHead(wire, 0, primary.sequence);
-    appendHead(wire, 0, primary.lifetimeMs);
-    if (fragment) {
-        appendHead(wire, 0, fragment->offset);
-        appendHead(wire, 0, fragment->totalAduLength);
-    }
-    appendCrc(wire, 1);
+    wire.push_back(INDEFINITE_ARRAY);
+    appendPrimaryBlock(wire, primary, fragment, true);
     const auto blockStart = wire.size();
     wire.insert(wire.end(), {0x86, 1, 1, 0, 2});
     appendHead(wire, BYTES, payload.size());
@@ -935,7 +975,18 @@ std::optional<std::vector<uint8_t>> BundleEncoding::protect(const std::vector<ui
         record.primary.source != security.getLocalNode() || !isSameNode(record.primary.destination, security.getPeerNode()))
         return std::nullopt;
     const bool encrypt = security.encryptsPayload();
-    auto input = securityInput(wire, record.primaryEnd, encrypt);
+    const bool protectPrimary = security.protectsPrimary();
+    if (encrypt && protectPrimary)
+        return std::nullopt;
+    std::vector<uint8_t> output;
+    if (protectPrimary) {
+        output.push_back(INDEFINITE_ARRAY);
+        appendPrimaryBlock(output, record.primary, std::nullopt, false);
+    }
+    else
+        output.assign(wire.begin(), wire.begin() + record.primaryEnd);
+    const auto primaryEnd = output.size();
+    auto input = securityInput(output, primaryEnd, encrypt);
     const auto begin = wire.begin() + record.payloadOffset;
     std::vector<uint8_t> payload(begin, begin + record.payloadLength);
     std::vector<uint8_t> iv, result;
@@ -947,7 +998,10 @@ std::optional<std::vector<uint8_t>> BundleEncoding::protect(const std::vector<ui
         appendByteString(input, payload);
         result = security.sign(input);
     }
-    std::vector<uint8_t> asb{0x81, 1, static_cast<uint8_t>(encrypt ? 2 : 1), 1};
+    std::vector<uint8_t> asb{static_cast<uint8_t>(protectPrimary ? 0x82 : 0x81)};
+    if (protectPrimary)
+        asb.push_back(0);
+    asb.insert(asb.end(), {1, static_cast<uint8_t>(encrypt ? 2 : 1), 1});
     appendEid(asb, record.primary.source);
     if (encrypt) {
         asb.insert(asb.end(), {0x83, 0x82, 1});
@@ -956,14 +1010,19 @@ std::optional<std::vector<uint8_t>> BundleEncoding::protect(const std::vector<ui
     }
     else
         asb.insert(asb.end(), {0x82, 0x82, 1, 6, 0x82, 3, SECURITY_SCOPE});
-    asb.insert(asb.end(), {0x81, 0x81, 0x82, 1});
-    appendByteString(asb, result);
+    asb.push_back(protectPrimary ? 0x82 : 0x81);
+    const auto appendResult = [&](const std::vector<uint8_t>& tag) {
+        asb.insert(asb.end(), {0x81, 0x82, 1});
+        appendByteString(asb, tag);
+    };
+    if (protectPrimary)
+        appendResult(security.sign(primaryIntegrityInput(output, primaryEnd)));
+    appendResult(result);
 
-    std::vector<uint8_t> output(wire.begin(), wire.begin() + record.primaryEnd);
     output.insert(output.end(), {0x86, encrypt ? BCB : BIB, SECURITY_NUMBER, static_cast<uint8_t>(encrypt ? 1 : 0), 2});
     appendByteString(output, asb);
-    appendCrc(output, record.primaryEnd);
-    if (encrypt) {
+    appendCrc(output, primaryEnd);
+    if (encrypt || protectPrimary) {
         output.insert(output.end(), {0x85, 1, 1, 0, 0});
         appendByteString(output, payload);
         output.push_back(BREAK);

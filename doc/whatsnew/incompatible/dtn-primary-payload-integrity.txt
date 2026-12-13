@@ -1,0 +1,5 @@
+Bundle security can require integrity of the primary block and payload
+
+The opt-in BundleSecurity primaryAndPayloadIntegrity mode sends one BPSec integrity block with separate HMAC-SHA-384 results for the primary block and payload. The configured destination requires both results to pass verification before admitting a whole data bundle.
+
+Custom C++ implementations of IBundleSecurity must implement protectsPrimary(). See the migration guide.

@@ -4,6 +4,7 @@ Requires the optional BundleSecurity feature and OpenSSL.
 
 %file: fault.cc
 #include <algorithm>
+#include <fstream>
 
 #include "inet/applications/dtn/BundleEncoding.h"
 #include "inet/common/checksum/Checksum.h"
@@ -17,6 +18,25 @@ class BundleProtectionFault : public cSimpleModule
 {
     int submissions = 0;
     std::vector<uint8_t> first;
+
+    static std::vector<uint8_t> readHex(const std::string& hex)
+    {
+        std::vector<uint8_t> bytes;
+        for (size_t i = 0; i < hex.size(); i += 2)
+            bytes.push_back(std::stoul(hex.substr(i, 2), nullptr, 16));
+        return bytes;
+    }
+
+    static std::vector<uint8_t> twoTargetVector(int mode)
+    {
+        std::ifstream input("primary-payload-vectors.txt");
+        int index;
+        std::string name, hex;
+        while (input >> index >> name >> hex)
+            if (index == mode)
+                return readHex(hex);
+        throw cRuntimeError("Missing BIB vector for mode %d", mode);
+    }
 
     virtual void handleMessage(cMessage *msg) override
     {
@@ -33,8 +53,7 @@ class BundleProtectionFault : public cSimpleModule
             const std::string hex = encrypted ?
                 "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40440130cbce860c020102583b810102018201692f2f73656e736f722f8382014c000000010000000000000000820201820407818182015099e0bf68c11fdc88ecd2492bfbaa3fa14416f70579850101000041c9ff" :
                 "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40440130cbce860b020002584d810101018201692f2f73656e736f722f828201068203078181820158303fe51e38690254bb857b4adc00bebf7ed3ed793c2b22a17cbdb3d7b564e12f0418eaef64c8eebebe4552a737a3958cd944830d9867860101000241aa446c831d64ff";
-            for (size_t i = 0; i < hex.size(); i += 2)
-                first.push_back(std::stoul(hex.substr(i, 2), nullptr, 16));
+            first = mode >= 7 && mode != 19 ? twoTargetVector(7) : readHex(hex);
             if (first != bytes)
                 throw cRuntimeError("Wire differs from the independently calculated BPSec bundle");
         }
@@ -51,6 +70,8 @@ class BundleProtectionFault : public cSimpleModule
             for (size_t i = 0; i < 4; ++i)
                 bytes[bytes.size() - 5 + i] = crc >> (24 - 8 * i);
         }
+        else if ((mode >= 7 && mode <= 18) || mode == 21)
+            bytes = twoTargetVector(mode);
         if (mode >= 4) {
             packet->removeAtFront(packet->getDataLength());
             packet->insertAtBack(makeShared<BytesChunk>(bytes));
@@ -66,6 +87,21 @@ class BundleProtectionFault : public cSimpleModule
 };
 
 Define_Module(BundleProtectionFault);
+
+%file: primary-payload-vectors.txt
+7 both 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44260e62a8850101000041aaff
+8 reordered_pairs 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382010001018201692f2f73656e736f722f82820106820307828182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f81820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d144a986ac3b850101000041aaff
+9 swapped_results 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f82820106820307828182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f81820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d1449df7aa77850101000041aaff
+10 changed_lifetime 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c41860b020002588382000101018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44260e62a8850101000041aaff
+11 changed_payload 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44260e62a8850101000041abff
+12 bad_second_result 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d1818201583000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044cd8f00ea850101000041aaff
+13 missing_primary_target 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002584d810101018201692f2f73656e736f722f82820106820307818182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f443c668236850101000041aaff
+14 duplicate_payload_target 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382010101018201692f2f73656e736f722f82820106820307828182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f8182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44f32d5592850101000041aaff
+15 too_few_results 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002584e82000101018201692f2f73656e736f722f828201068203078181820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d144a50eee8f850101000041aaff
+16 unknown_target 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000301018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44c1c0a595850101000041aaff
+17 wrong_source 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f782f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f4453f22abb850101000041aaff
+18 wrong_key 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f828201068203078281820158307e4bbaab810f2274880ecf347fab954df49eac069df137b6fb553a5ab4c7bb588bfe4f39013b654860b2f1c878baa1d18182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44260e62a8850101000041aaff
+21 wrapped_primary_result 9f8807040082016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821907d000199c40860b020002588382000101018201692f2f73656e736f722f8282010682030782818201583082e7596d8637283f4bd73b390d6e088fba7f502992b7e4583a009a5b0b90869618fbcfaafa0950c606a8970b4d82cf778182015830e49600e9cc65fc2ab2e36fd32bd5b8adc011d0f6df01c0a311922b3ccb4217885d5849403c4f39c7d6d960b955cb192f44f7795244850101000041aaff
 
 %file: fixture.ned
 import inet.applications.contract.IApp;
@@ -152,16 +188,17 @@ simtime-resolution = ns
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
 **.app[0].typename = "BundleProtectionApp"
-**.app[0].mode = ${case=0..6}
+**.app[0].mode = ${case=0..21}
 *.sensor.app[0].sender = true
 *.sink.app[0].sender = false
-**.security.mode = ${case} == 1 || ${case} == 3 || ${case} == 5 ? "confidentiality" : "integrity"
-*.sink.app[0].security.keyHex = ${case} == 2 ? "100102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f" : ${case} == 3 ? "100102030405060708090a0b0c0d0e0f" : ${case} == 1 || ${case} == 5 ? "000102030405060708090a0b0c0d0e0f" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"
+*.sensor.app[0].security.mode = ${case} >= 7 && ${case} != 19 ? "primaryAndPayloadIntegrity" : ${case} == 1 || ${case} == 3 || ${case} == 5 ? "confidentiality" : "integrity"
+*.sink.app[0].security.mode = ${case} >= 7 && ${case} != 20 ? "primaryAndPayloadIntegrity" : ${case} == 1 || ${case} == 3 || ${case} == 5 ? "confidentiality" : "integrity"
+*.sink.app[0].security.keyHex = ${case} == 18 ? "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" : ${case} == 2 ? "100102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f" : ${case} == 3 ? "100102030405060708090a0b0c0d0e0f" : ${case} == 1 || ${case} == 5 ? "000102030405060708090a0b0c0d0e0f" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"
 *.sensor.app[0].security.keyHex = ${case} == 1 || ${case} == 3 || ${case} == 5 ? "000102030405060708090a0b0c0d0e0f" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"
 
-%extraargs: -r 0..6
+%extraargs: -r 0..21
 %contains: stdout
-Run statistics: total 7, successful 7
+Run statistics: total 22, successful 22
 %contains: case-0.sca
 scalar BundleProtectionFixture.sink.app[0].agent delivered 1
 %contains: case-0.sca
@@ -179,4 +216,38 @@ scalar BundleProtectionFixture.sink.app[0].agent refused 2
 %contains: case-5.sca
 scalar BundleProtectionFixture.sink.app[0].agent refused 2
 %contains: case-6.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-7.sca
+scalar BundleProtectionFixture.sink.app[0].agent delivered 1
+%contains: case-7.sca
+scalar BundleProtectionFixture.sink.app[0].agent duplicates 1
+%contains: case-8.sca
+scalar BundleProtectionFixture.sink.app[0].agent delivered 1
+%contains: case-8.sca
+scalar BundleProtectionFixture.sink.app[0].agent duplicates 1
+%contains: case-9.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-10.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-11.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-12.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-13.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-14.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-15.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-16.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-17.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-18.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-19.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-20.sca
+scalar BundleProtectionFixture.sink.app[0].agent refused 2
+%contains: case-21.sca
 scalar BundleProtectionFixture.sink.app[0].agent refused 2

@@ -14,6 +14,7 @@ class INET_API IBundleSecurity
     virtual const std::string& getLocalNode() const = 0;
     virtual const std::string& getPeerNode() const = 0;
     virtual bool encryptsPayload() const = 0;
+    virtual bool protectsPrimary() const = 0;
     virtual std::vector<uint8_t> sign(const std::vector<uint8_t>& input) const = 0;
     virtual bool verify(const std::vector<uint8_t>& input, const std::vector<uint8_t>& signature) const = 0;
     virtual std::vector<uint8_t> nextIv() = 0;

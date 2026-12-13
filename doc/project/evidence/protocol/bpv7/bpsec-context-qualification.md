@@ -21,22 +21,13 @@ dependency.
 The verifier also constructs the scope-zero inputs for the primary block
 and Bundle Age block in RFC 9173 Appendix A.3.3. Their block numbers are
 0 and 2, respectively. Independent HMAC-SHA-256 calculations match both
-published results. Swapping the targets or the results alone causes both
-checks to fail. Reordering both lists together preserves the pairing.
-Changing only the primary lifetime or advancing the age from 300 ms to
-301 ms invalidates only the result for that target.
-[RFC 9173 §A.3.3](https://www.rfc-editor.org/rfc/rfc9173.html#section-a.3.3).
-
-For native admission of this multi-target profile, the codec would need
-to resolve each listed block number to one existing block, require unique
-integrity operations, and map each result by its position in the target
-list. It would also need explicit support for the example's SHA variant,
-scope, and security source. A bounded destination profile that requires
-both targets would admit the bundle only after both operations succeed.
-The receive tests would need missing and repeated target cases, mismatched
-target and result counts, and a bundle whose first result passes while the
-second fails.
-[RFC 9172 §§3.3–3.6](https://www.rfc-editor.org/rfc/rfc9172.html#section-3.3) · [RFC 9173 §3](https://www.rfc-editor.org/rfc/rfc9173.html#section-3).
+results when the primary input uses the raw CBOR array. The verifier
+also reproduces the published primary hash over the extra byte-string
+wrapper identified in reported erratum 9192. With the canonical inputs,
+swapping targets or results alone causes both checks to fail. Reordering
+both lists together preserves the pairing. Changing the primary lifetime
+or advancing the age from 300 ms to 301 ms invalidates only the result
+for that target. [RFC 9172 §4](https://www.rfc-editor.org/rfc/rfc9172.html#section-4) · [RFC 9173 §A.3.3](https://www.rfc-editor.org/rfc/rfc9173.html#section-a.3.3) · [Reported erratum 9192](https://mailarchive.ietf.org/arch/msg/dtn/lxsq7lJOxZxyFhU5PPDB9iUv_UE/).
 
 A relay that needs to advance Bundle Age must qualify its handling of a
 BIB that covers the age value. Re-encoding the Age block and updating
@@ -44,14 +35,15 @@ its CRC would still invalidate the original HMAC. The verifier's age
 mutation supplies a negative control for that boundary. Forwarding a
 bundle protected this way requires an explicit security policy for
 mutable targets and an independent forwarding test.
-[RFC 9172 §6](https://www.rfc-editor.org/rfc/rfc9172.html#section-6).
+[RFC 9172 §§5.1.2 and 7](https://www.rfc-editor.org/rfc/rfc9172.html#section-5.1.2).
 
 ## Native whole-bundle protection
 
 The optional `BundleSecurity` feature links OpenSSL. A configured
-security module selects one fixed peer and mode. Integrity uses
-BIB-HMAC-SHA-384. Confidentiality uses BCB-AES-128-GCM with a
-configured per-sender nonce prefix and an increasing counter retained
+security module selects one fixed peer and mode. The `integrity` mode uses
+BIB-HMAC-SHA-384 with the payload as its sole target. The `confidentiality`
+mode uses BCB-AES-128-GCM with a configured per-sender nonce prefix and
+an increasing counter retained
 across application restart. Both modes use scope seven. The BPA
 binds the primary and security source to the configured endpoint and
 verifies the protected payload before admitting it. A configured
@@ -68,8 +60,37 @@ payload with its CRC recomputed. The seven cases passed in debug
 and release. Enable `BundleSecurity` with `opp_featuretool` before
 building and running the fixture.
 
-The profile keeps the ordinary in-memory store representation and
-protects egress. It covers a single payload target at the configured
-destination. Key management, protection at rest and secured
-forwarding, multiple security targets, fragments and administrative
-bundles are outside this profile.
+### Primary block and payload integrity
+
+The opt-in `primaryAndPayloadIntegrity` mode produces a single
+BIB-HMAC-SHA-384 with scope seven for block 0 (primary) and block 1
+(payload). Both targets have CRC type zero on the wire and the BIB has
+CRC-32C. Each target has its own HMAC. The primary target's input
+includes the BIB header fields and the canonical primary block's
+deterministic CBOR array. The payload target's input includes the
+canonical primary block, payload and BIB header fields, and the CBOR
+payload byte string. [RFC 9172 §§3.3–3.6](https://www.rfc-editor.org/rfc/rfc9172.html#section-3.3) · [RFC 9173 §§3.7–3.8](https://www.rfc-editor.org/rfc/rfc9173.html#section-3.7).
+
+The acceptor requires both target numbers exactly once and pairs each
+target with the result at the same list position. It binds the BIB source
+and primary source to the configured peer, and the primary destination to
+the local endpoint. Both HMAC checks must pass before the BPA admits the
+bundle and reconstructs its ordinary CRC-protected store representation.
+
+The independent verifier's `--two-target-vectors` option emits the wire
+vectors used in the native fixture. The fixture checks the sender's wire
+image, paired reordering, swapped results, changed primary and payload
+values, a valid first result followed by an invalid second result, a
+wrapped-primary result with a valid payload result, missing or repeated
+targets, mismatched result counts, an unknown target, a mismatched
+security source, a wrong key, and incompatible mode settings
+in both directions. Accepted retransmissions deliver one ADU. Refused
+offers report rejection for each transmission.
+
+All 22 native cases passed in debug and release, including seven legacy
+controls. The test executables linked the matching INET libraries and
+compiled the production OpenSSL provider directly into each runner.
+
+The native modes cover directly addressed whole data bundles. Mutable
+extension targets, key management, protection at rest, secured forwarding,
+fragments and administrative bundles remain outside the profiles.
