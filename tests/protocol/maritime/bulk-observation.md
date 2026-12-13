@@ -44,6 +44,24 @@ All eight bulk cases passed in both native debug and release under
 `opp_test`. The two builds and test logs are under
 `/tmp/inet-native-maritime-adapters.pPnDM2`.
 
+## Same-instance restart
+
+The lifecycle cases use the same production UDP path and stop only the
+shore application's instance. Both objects use a creation time of 1 s
+and an expiry of 4 s.
+
+| Case | Stimulus | Observation |
+|---|---|---|
+| Restart before expiry | The first segment arrives before shutdown at 1.5 s. The gateway submits the second segment during downtime, then again at 3 s after startup at 2.5 s. The app stops and starts again at 3.1 and 3.2 s, then both segments replay before the original expiry. A further segment departs at 4.25 s. | One byte-identical object completes between 3 and 3.1 s, confirming the segment sent during downtime did not complete it. The second restart preserves its completion identity for the two duplicate segments. The sink rejects the late segment as expired, and zero bytes remain reserved. |
+| Restart after expiry | One segment arrives before shutdown at 1.5 s. The app starts again at 4.25 s with no subsequent arrivals. | Startup releases the expired partial assembly. The sink records one expired object, zero expired segments, zero completions, and zero reserved bytes. |
+
+These controls pass along with the original eight cases in debug and
+release using `opp_test` in
+`/opt/workspace-opt/inet-u15-bulk-lifecycle.L6FHLB`. They exercise the
+existing sink behavior. In a separate debug run, omitting the restart
+script makes the first case fail its completion-time assertion at
+2.00001642 s, when the segment intended for downtime completes the object.
+
 The [bulk observatory showcase](../../../showcases/maritimegatewayvde/README.md#bulk-observatory)
 also runs the production endpoints across acoustic UDP, acknowledged TER
 and wired UDP to shore. Both segments completed TER service and reached

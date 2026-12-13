@@ -4,6 +4,8 @@ reconstruct them at a dedicated UDP sink. Compare an actual bulk source
 with independent fault vectors.
 
 %file: probe.cc
+#include <array>
+
 #include "inet/applications/maritime/MarineObservationSource.h"
 
 using namespace inet;
@@ -18,7 +20,8 @@ class BulkObservationInjector : public MarineObservationSource
         }
         auto mode = par("scenario").intValue();
         size_t number = nextSequence;
-        size_t index = mode == 1 ? number < 2 : mode == 2 ? number == 2 : mode == 5 ? false : number != 0;
+        size_t index = mode == 1 ? number < 2 : mode == 2 ? number == 2 : mode == 5 ? false :
+            mode == 8 ? number != 0 && number != 3 : number != 0;
         uint8_t objectId = mode == 5 ? number + 7 : 7;
         std::vector<uint8_t> bytes {
             1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, objectId,
@@ -35,8 +38,15 @@ class BulkObservationInjector : public MarineObservationSource
         }
         bytes.insert(bytes.end(), length, badContent ? 'y' : 'x');
         sendObservation(makeShared<BytesChunk>(std::move(bytes)), SimTime(1));
-        if (remaining > 0)
-            scheduleAfter(sendInterval, sendTimer);
+        if (remaining > 0) {
+            if (mode == 8) {
+                const std::array<simtime_t, 5> nextSendTimes = {SimTime(2), SimTime(3), SimTime(3250, SIMTIME_MS),
+                    SimTime(3500, SIMTIME_MS), SimTime(4250, SIMTIME_MS)};
+                scheduleAt(nextSendTimes.at(number), sendTimer);
+            }
+            else
+                scheduleAfter(sendInterval, sendTimer);
+        }
     }
 };
 
@@ -53,8 +63,11 @@ class BulkObservationObserver : public cSimpleModule, public cListener
     {
         auto packet = check_and_cast<Packet *>(value);
         const auto bytes = packet->peekDataAsBytes()->getBytes();
-        if (bytes != std::vector<uint8_t>(par("scenario").intValue() == 7 ? 65536 : 171, 'x'))
+        auto scenario = par("scenario").intValue();
+        if (bytes != std::vector<uint8_t>(scenario == 7 ? 65536 : 171, 'x'))
             throw cRuntimeError("Reassembly changed bulk observation bytes");
+        if (scenario == 8 && (simTime() <= SimTime(3) || simTime() >= SimTime(3100, SIMTIME_MS)))
+            throw cRuntimeError("Bulk observation completed outside the first restart interval");
         completed++;
     }
 
@@ -63,7 +76,7 @@ class BulkObservationObserver : public cSimpleModule, public cListener
     virtual void finish() override
     {
         auto scenario = par("scenario").intValue();
-        if (completed != (scenario <= 1 || scenario == 7 ? 1 : 0))
+        if (completed != (scenario <= 1 || scenario == 7 || scenario == 8 ? 1 : 0))
             throw cRuntimeError("Unexpected complete object count");
     }
 };
@@ -73,6 +86,7 @@ Define_Module(BulkObservationObserver);
 
 %file: fixture.ned
 import inet.applications.maritime.MarineObservationSource;
+import inet.common.scenario.ScenarioManager;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.EthernetLink;
 import inet.node.inet.StandardHost;
@@ -95,6 +109,7 @@ network MarineBulkObservationFixture
 {
     submodules:
         configurator: Ipv4NetworkConfigurator;
+        scenarioManager: ScenarioManager;
         sensor: StandardHost;
         buoy: StandardHost;
         shore: StandardHost;
@@ -103,6 +118,23 @@ network MarineBulkObservationFixture
         sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> buoy.ethg++;
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
 }
+
+%file: steady.xml
+<scenario/>
+
+%file: restart-before-expiry.xml
+<scenario>
+    <shutdown t="1.5s" module="shore.app[0]"/>
+    <startup t="2.5s" module="shore.app[0]"/>
+    <shutdown t="3.1s" module="shore.app[0]"/>
+    <startup t="3.2s" module="shore.app[0]"/>
+</scenario>
+
+%file: restart-after-expiry.xml
+<scenario>
+    <shutdown t="1.5s" module="shore.app[0]"/>
+    <startup t="4.25s" module="shore.app[0]"/>
+</scenario>
 
 %inifile: omnetpp.ini
 [General]
@@ -118,13 +150,14 @@ output-scalar-file = "case-${case}.sca"
   <interface hosts='buoy' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
   <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
 </config>")
-**.scenario = ${case=0..7}
+**.scenario = ${case=0..9}
+*.scenarioManager.script = xmldoc(${lifecycle="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart-before-expiry.xml","restart-after-expiry.xml" ! case})
 *.*.numApps = 1
-*.sensor.app[0].typename = ${source="MarineBulkObservationSource","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector" ! case}
+*.sensor.app[0].typename = ${source="MarineBulkObservationSource","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector","BulkObservationInjector" ! case}
 *.sensor.app[0].sourceId = 42
 *.sensor.app[0].objectId = 7
 *.sensor.app[0].objectPayload = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-*.sensor.app[0].recordCount = ${records=0,3,3,2,2,5,2,386 ! case}
+*.sensor.app[0].recordCount = ${records=0,3,3,2,2,5,2,386,6,1 ! case}
 *.sensor.app[0].startTime = 1s
 *.sensor.app[0].sendInterval = ${case} == 7 ? 1ms : 0.1s
 *.sensor.app[0].localAddress = "10.1.0.1"
@@ -139,15 +172,15 @@ output-scalar-file = "case-${case}.sca"
 *.buoy.app[0].destAddress = "10.2.0.2"
 *.buoy.app[0].destPort = 3000
 *.buoy.app[0].maxPayloadBytes = 194B
-*.buoy.app[0].availability = ${window="", "", "", "", "2s 3s", "", "", "" ! case}
+*.buoy.app[0].availability = ${window="", "", "", "", "2s 3s", "", "", "", "", "" ! case}
 *.buoy.app[0].serviceInterval = ${case} == 7 ? 1ms : 0.1s
 *.shore.app[0].typename = "MarineBulkObservationSink"
 *.shore.app[0].localPort = 3000
 *.shore.app[0].maximumAge = ${case} == 4 ? 1s : 3s
 
-%extraargs: -r 0..7
+%extraargs: -r 0..9
 %contains: stdout
-Run statistics: total 8, successful 8
+Run statistics: total 10, successful 10
 
 %contains: case-0.sca
 scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
@@ -226,4 +259,28 @@ scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
 %contains: case-7.sca
 scalar MarineBulkObservationFixture.shore.app[0] completedObjectBytes 65536
 %contains: case-7.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.buoy.app[0] submitted 6
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 1
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjectBytes 171
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] duplicateSegments 2
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredSegments 1
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredObjects 0
+%contains: case-8.sca
+scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0
+
+%contains: case-9.sca
+scalar MarineBulkObservationFixture.shore.app[0] completedObjects 0
+%contains: case-9.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredObjects 1
+%contains: case-9.sca
+scalar MarineBulkObservationFixture.shore.app[0] expiredSegments 0
+%contains: case-9.sca
 scalar MarineBulkObservationFixture.shore.app[0] reservedBytes 0

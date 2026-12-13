@@ -128,6 +128,10 @@ and sink use the qualified segment format through the existing wired
 UDP gateway. The bulk TER showcase reconstructs 320 B from two segments
 and includes shore expiry and unbound-port controls.
 [Bulk protocol fixture](../../tests/protocol/maritime/bulk-observation.md).
+The same-instance restart controls verify that the sink completes a retained
+partial object, suppresses replays of a retained completion identity, and
+clears incomplete state when startup follows the original deadline.
+[Restart evidence](../../tests/protocol/maritime/bulk-observation.md#same-instance-restart).
 The published profile passed reduced-feature debug and release closeout
 with Power disabled. [Release evidence](../../doc/project/evidence/model/acoustic/maritime-feature-isolation.md#bulk-and-allocated-sat-closeout).
 
