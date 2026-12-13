@@ -16,5 +16,6 @@ Release: |release|
    ch-tags
    ch-sockets
    ch-80211
+   ch-maritime
    ch-testing
    ch-authors-guide

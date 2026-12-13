@@ -134,11 +134,29 @@ of parameters:
 
 -  :ned:`TwoRayInterference` refines the above for inter-vehicle communication.
 
+-  :ned:`LossyTwoRayInterference` adds the direct and reflected fields
+   over a flat surface at Z = 0. Antenna height, conductivity and
+   polarization affect cancellation. Use local Cartesian coordinates.
+
+-  :ned:`SphericalEarthDiffractionPathLoss` models a smooth spherical
+   surface. Use WGS84 Earth-centered, Earth-fixed positions, positive
+   antenna heights above the configured sea level and frequencies of
+   at least 10 MHz. Check the model's diffraction-domain restrictions
+   before interpreting a long path.
+
 -  :ned:`RicianFading` is a stochastic model for the anomaly caused by partial cancellation of a signal by itself.
 
 -  :ned:`RayleighFading` is a stochastic model for heavily built-up urban environments when there is no dominant propagation along the line of sight.
 
 -  :ned:`NakagamiFading` further refines the above two models for cellular systems.
+
+For the two maritime surface models use an unrestricted medium.
+Compare ``FreeSpace`` with ``LossyFlatSea`` in
+``showcases/wireless/maritimepropagation``. At 1 km the reflected
+signal can reduce received power even though another path reaches
+the antenna. ``SphericalEarth`` uses a different geometry. See the
+:docs:`propagation experiment <showcases/wireless/maritimepropagation/doc/index.html>`
+and :doc:`ch-acoustic` for links below the surface.
 
 The following example replaces the default free-space path loss model with log normal shadowing:
 

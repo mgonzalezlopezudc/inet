@@ -11,6 +11,11 @@ Overview
 The INET Framework contains the implementation of several MAC protocols
 for wireless sensor networks (WSNs), including B-MAC, L-MAC, and X-MAC.
 
+For acoustic sensors, start with :doc:`ch-underwater`. There the
+travel time between two senders can exceed a carrier-sense interval.
+The same topology can compare immediate, slotted and assigned access,
+or reserve the channel using requests and grants or a second tone band.
+
 To create a wireless node with a specific MAC protocol, a node type
 that has a wireless interface can be used and the interface type can be set
 to the appropriate type. For example, :ned:`WirelessHost` is a node type which

@@ -411,6 +411,13 @@ The meaning is that the given node gets to :math:`(xk,yk)` at
 :math:`tk`. There’s no separate notation for wait, so x and y
 coordinates will be repeated there.
 
+With ``is3D = true`` each entry is a quadruple ``(t, x, y, z)``.
+For example, ``0 0 0 -20 10 0 0 -40 15 0 0 -40`` describes a descent
+from 20 to 40 m depth in ten seconds followed by a five-second dwell
+when the surface is at zero. Inspect the first Z value before measuring
+range. A horizontal trail alone cannot show this movement. See
+:doc:`ch-underwater` for prepared tracks and a live sampling mission.
+
 Ns2MotionMobility
 ^^^^^^^^^^^^^^^^^
 

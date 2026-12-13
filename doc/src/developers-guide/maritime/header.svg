@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>A marine observation on the wire</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">A marine observation on the wire</text>
+<rect x="43" y="104" width="27" height="72" rx="3" fill="#103550"/>
+<text x="57.5" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">1</text>
+<text x="43" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">0</text>
+<text x="57.5" y="201" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">1 B</text>
+<rect x="72" y="104" width="114" height="72" rx="3" fill="#2856a1"/>
+<text x="130" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">Source</text>
+<text x="72" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">1</text>
+<text x="130" y="201" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">4 B</text>
+<rect x="188" y="104" width="230" height="72" rx="3" fill="#00776f"/>
+<text x="304" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">Sequence</text>
+<text x="188" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">5</text>
+<text x="304" y="201" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">8 B</text>
+<rect x="420" y="104" width="230" height="72" rx="3" fill="#2856a1"/>
+<text x="536" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">Created (ns)</text>
+<text x="420" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">13</text>
+<text x="536" y="201" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">8 B</text>
+<rect x="652" y="104" width="56" height="72" rx="3" fill="#103550"/>
+<text x="681" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">Size</text>
+<text x="652" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">21</text>
+<text x="681" y="201" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">2 B</text>
+<rect x="710" y="104" width="85" height="72" rx="3" fill="#00776f"/>
+<text x="753.5" y="146" fill="white" font-size="16" text-anchor="middle" font-weight="700">Data</text>
+<text x="710" y="92" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">23</text>
+<path d="M43 219 L710 219" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<path d="M43 212 L43 226" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<path d="M710 212 L710 226" stroke="#103550" stroke-width="2" stroke-dasharray="none"/>
+<text x="374" y="249" fill="#103550" font-size="19" text-anchor="middle" font-weight="700">23 bytes of header</text>
+<text x="420" y="298" fill="#00776f" font-size="17" text-anchor="middle" font-weight="700">Version 1   •   Network byte order   •   Payload size in bytes</text>
+</svg>

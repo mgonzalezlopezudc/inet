@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>The relay stores a bundle between contacts</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">The relay stores a bundle between contacts</text>
+<path d="M173 77 L173 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="173" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">0 s</text>
+<path d="M275.5 77 L275.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="275.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">5 s</text>
+<path d="M378 77 L378 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="378" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">10 s</text>
+<path d="M480.5 77 L480.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="480.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">15 s</text>
+<path d="M583 77 L583 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="583" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">20 s</text>
+<path d="M685.5 77 L685.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="685.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">25 s</text>
+<path d="M788 77 L788 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<text x="788" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">30 s</text>
+<rect x="275.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4"/>
+<text x="326.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
+<rect x="685.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4"/>
+<text x="736.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
+<text x="26" y="113" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Source</text>
+<text x="26" y="176" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Relay</text>
+<text x="26" y="239" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Destination</text>
+<path d="M193.5 107 L275.5 107" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
+<circle cx="193.5" cy="107" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<path d="M275.5 107 L275.5 170" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M275.5 170 L685.5 170" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
+<circle cx="275.5" cy="170" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<path d="M685.5 170 L685.5 233" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M685.5 233 L788 233" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
+<circle cx="685.5" cy="233" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
+<path d="M501 78 L501 261" stroke="#ad501d" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="501" y="65" fill="#ad501d" font-size="16" text-anchor="middle" font-weight="700">Short lifetime</text>
+<text x="521.5" y="199" fill="#00776f" font-size="16" text-anchor="start" font-weight="500">Still waiting</text>
+<text x="188.5" y="141" fill="#103550" font-size="15" text-anchor="start" font-weight="500">Created</text>
+</svg>

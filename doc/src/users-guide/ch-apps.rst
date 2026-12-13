@@ -497,145 +497,15 @@ and the LLC and MAC components together (:ned:`EthernetHost`). This node
 does not contain higher layer protocols; it generates Ethernet traffic
 directly. By default, it is configured to use half-duplex MAC (CSMA/CD).
 
-Scheduled bundle forwarding
----------------------------
+Maritime applications
+---------------------
 
-The research :ned:`BundleUdpCla` can choose its next hop from a static
-contact plan. Keep the existing IPv4 peer triples and give each peer one
-canonical node ID, in the same order. For example, the sensor in the
-``CollectionScheduled`` configuration uses the following settings::
+An underwater measurement may travel through several applications before it
+reaches shore. Start with :doc:`ch-observations` to choose the source,
+gateway and sink. The following two applications supply information that a
+gateway cannot infer from a packet alone.
 
-    *.sensor.app[0].peers = "relay%ppp0 9020 256"
-    **.app[0].routes = ""
-    **.app[0].contacts = ""
-    **.app[0].cla.scheduledRouting = true
-    **.app[0].cla.contactPlanFile = "contacts.csv"
-    *.sensor.app[0].cla.scheduledPeerNodes = "dtn://relay/"
-
-Use the same file at each node, relative to the run directory.
-The first two rows in ``showcases/dtncollection/contacts.csv`` are::
-
-    contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
-    collect,dtn://sensor/,dtn://relay/,5,10,1000000,0.001
-
-Use unique contact IDs and nonoverlapping transmission windows per sender.
-Times are exact simulation seconds. The logical service interval includes
-the bundle and 28 bytes of UDP and IPv4 headers. A transfer may finish at
-window close, but predicted arrival must precede expiry. The next node
-recomputes its route when it receives the bundle. Each agent attempts only
-one local handoff per retained identity, even after downstream loss.
-
-Use accurate clocks and unprotected, unfragmented bundles without mutable
-forwarding extensions. Keep TCPCL, replication, static deletion and
-residence limits disabled. The model reserves no remote capacity.
-
-Sequential acoustic ranging
-----------------------------
-
-Set ``acquisitionMode = "sequential"`` on the initiating
-:ned:`SyntheticRangingEndpoint`. Each line in ``anchorList`` gives the
-responder ID, a unique survey reference and its clock rate. For example::
-
-    *.requester.endpoint.initiator = true
-    *.requester.endpoint.acquisitionMode = "sequential"
-    *.requester.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
-    *.requester.endpoint.acquisitionStartTime = 100ms
-    *.requester.endpoint.interAnchorInterval = 10ms
-
-A response or timeout advances acquisition. Leave the default external
-mode in place when another module triggers exchanges.
-
-The :ned:`RuntimeRangePositionEstimator` needs at least four
-noncoplanar survey references in the same frame. Give each reference its
-Cartesian coordinates in metres, for example::
-
-    *.requester.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
-    *.requester.estimator.maxObservationAge = 5.5s
-    *.requester.estimator.maxRangeResidual = 0.1m
-
-The estimator discards stale samples and rejects ill-conditioned geometry
-and excessive residuals. A common error in surveyed positions can bias
-a fit even when its residual is small.
-
-Maritime observation service
-----------------------------
-
-On :ned:`MarineMultiBearerGateway`, set ``exactRecordSelection = true``
-to evaluate both UDP and terrestrial VDE against the same queued record.
-With ``udpOldestFirstInterval = 3``, two earliest-deadline submissions
-are followed by one oldest-first submission. Ties follow arrival order.
-Zero keeps FIFO. A record waiting for service keeps its place in the
-queue until submission or expiry. The DTN variant requires the legacy
-policy.
-
-With distinct acoustic and optical IPv4 interfaces, destinations and an
-optical availability window configured on :ned:`MarineObservationSource`,
-the following example selects an eligible bearer for each observation::
-
-    *.source.app[0].bearerSelectionMode = "adaptive"
-    *.source.app[0].bearerUtilityMetric = "delay"
-    *.source.app[0].adaptiveRecordAge = 10s
-    *.source.app[0].acousticDeliveryProbability = 0.9
-    *.source.app[0].acousticEstimatedDelay = 2s
-    *.source.app[0].acousticAttemptEnergy = 1J
-    *.source.app[0].opticalDeliveryProbability = 0.8
-    *.source.app[0].opticalEstimatedDelay = 1s
-    *.source.app[0].opticalAttemptEnergy = 0.2J
-
-The score is probability divided by estimated delay (at least one tick)
-or, with ``bearerUtilityMetric = "energy"``, by attempt energy bounded
-below by ``bearerEnergyFloor``. Both metrics require all six estimates.
-Set ``bearerSwitchMargin`` to 0.1 to keep a still-eligible previous
-choice unless another score exceeds it by more than ten percent.
-A zero age disables the prediction deadline. A positive age starts at
-the oldest sample for a batch. The bulk source uses legacy mode only.
-
-Enable adaptive gateway selection with both ``exactRecordSelection = true``
-and ``bearerSelectionMode = "adaptive"``. Configure the same three
-estimates for each of the ``udp`` and ``ter`` prefixes. The gateway
-uses the queued record's absolute deadline and local service windows.
-A successful service submission does not guarantee shore reception.
-
-On :ned:`MarineSatMultiBearerGateway`, configure the ``sat`` estimates too.
-SAT must be bound, have no outstanding request and have room in its
-submission history. A full history delays SAT until a slot expires.
-Other ready bearers remain eligible. The gateway discards a duplicate of
-a live SAT identity before ranking, without charging the service interval.
-The history limit and record lifetime must both be positive.
-
-Bind the two modules reciprocally within a node to feed the estimator
-from committed exchanges::
-
-    *.requester.endpoint.estimatorModule = "^.estimator"
-    *.requester.estimator.producerModule = "^.endpoint"
-
-The frame identifier and reference sets must agree. Stopping the requester
-withdraws its observations. Restart requires fresh exchanges. The estimator
-does not change node mobility or forwarding decisions.
-
-Maritime observation delivery
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Enable :literal:`AdaptiveObservationShowcase` to run the configurations in
-:literal:`showcases/maritimegatewayvde/adaptive`. Select :literal:`ShoreSat`
-to follow a single observation through allocated satellite service.
-At the gateway, :literal:`bearerHandoff` identifies the selected record
-and its eligible bearers. The readiness bits are 1 for UDP, 2 for TER and
-4 for SAT. For TER and SAT, correlate :literal:`bearerCompletion` with
-the bearer and request ID over the lifetime of the service socket.
-The event object is borrowed during signal delivery. Count shore reception
-separately because service completion does not prove delivery.
-
-To carry observations over depth-based routing, enable
-:literal:`MaritimeDbrHandoff` and use :ned:`MarineDbrObservationForwarder`
-at the source. Connect the DBR sink's :literal:`observationOut` gate
-directly to :literal:`observationIn` on :ned:`MarineDbrObservationAdapter`
-within the same node. Set :literal:`gatewayModule` to the local observation
-gateway with a bound IPv4 address. Match the sink's :literal:`maxAge`
-to the gateway's :literal:`maxRecordAge`. The adapter preserves creation
-time. The gateway applies its usual queue admission checks.
-
-The :literal:`ScheduledObservationShowcase` feature provides a working
-example in :literal:`showcases/scheduledobservation`. Run
-:literal:`DbrLive`, :literal:`NoRelay` and :literal:`NoFix` to compare
-shore delivery with the same four source observations.
+* A ranging endpoint times exchanges with surveyed anchors. To feed a
+  position estimate to a depth-based relay, see :doc:`ch-underwater`.
+* A bundle agent stores application data between contacts. To configure
+  a contact plan, storage limits and transfer services, see :doc:`ch-bundles`.

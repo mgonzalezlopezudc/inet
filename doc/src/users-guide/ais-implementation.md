@@ -1,5 +1,10 @@
 # Maritime AIS in INET
 
+For configuration and receiver measurements, start with the
+[AIS chapter](ch-ais.rst). For callback ownership, lifecycle and test
+selection, see the [developer walkthrough](../developers-guide/ch-maritime-radio.rst).
+This companion note preserves the original measurements and inspector views.
+
 The Automatic Identification System (AIS) lets ships broadcast their identity,
 position, and motion over VHF. INET models what each vessel can hear, how it
 chooses when to transmit, and which reports a shore station decodes. Shore can
@@ -182,6 +187,11 @@ For example, launch `inet -u Qtenv -c ShoreControl` in `examples/ais`, or
 [Mobility showcase](../../../showcases/ais/vesselmobility/doc/index.rst)
 
 ## Qtenv captures
+
+These captures show the original display symbols. The
+[current vessel legend](../../../showcases/underwater/figures/maritime-icons.svg)
+and [chart exercise](../../../showcases/ais/chart/doc/index.rst) show
+the symbols used in the current examples.
 
 **Passing vessels.** `OpposingTraffic` at 144.212 s, just after the vessels
 pass. The trails show their routes and the white arrows show opposite

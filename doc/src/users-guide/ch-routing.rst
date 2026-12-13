@@ -271,6 +271,14 @@ A single :ned:`Bgp` instance serves one address family.
 Relay depth in underwater routing
 ---------------------------------
 
+The UDP forwarding overlay in :doc:`ch-underwater` makes its own
+relay decision. To compare it with IP route discovery, enable AODV
+and run ``AodvAcoustic`` and ``AodvDefaultTimers`` with ``aodv.ini``
+from ``showcases/underwaterrouting``. Both deliver the three data
+packets in the supplied sparse layout. They use four and six control
+frames respectively. Count control airtime even when delivery agrees.
+``AodvVoid`` moves the relay beyond acoustic range.
+
 A dedicated :ned:`UnderwaterDbr` relay can obtain depth from a local
 producer. Set ``useLiveDepth = true``, name that module in
 ``depthAdapterModule`` and configure ``dbrEstimateFrame``. Leave the replay

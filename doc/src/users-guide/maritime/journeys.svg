@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Two journeys to shore</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Two journeys to shore</text>
+<rect x="12" y="56" width="816" height="266" rx="12" fill="#d7eaf3"/>
+<path d="M12 154 Q170 145 336 156 T655 151 V322 H24 Q12 322 12 310Z" fill="#0e455f"/><path d="M614 151L700 128L815 129L828 138V310Q828 322 816 322H572Z" fill="#92c8b7"/>
+<g transform="translate(102 141) rotate(0) scale(1.35) translate(-20 -20)"><g id="cargo" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
+      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
+    </g></g>
+<g transform="translate(702 106) rotate(0) scale(1.35) translate(-20 -20)"><g id="coaststation" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
+      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
+      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
+    </g></g>
+<g transform="translate(767 193) rotate(0) scale(1.2) translate(-20 -20)"><g id="shore" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" fill="#e3f6fa"/>
+      <path d="M4 17l10-6 10 6M24 11h5m-5 6v17"/><path d="M10 34V23h8v11m10-9h4v4h-4Z" fill="#218eab"/>
+    </g></g>
+<g transform="translate(96 264) rotate(0) scale(1.25) translate(-20 -20)"><g id="sensor" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+<g transform="translate(263 222) rotate(0) scale(1.18) translate(-20 -20)"><g id="relay" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 3l15 9v16l-15 9-15-9V12Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M20 3l15 9v16l-15 9-15-9V12Z" fill="#ffc451"/>
+      <path d="M12 16h16l-5-5m5 13H12l5 5" fill="none" stroke-width="3"/>
+    </g></g>
+<g transform="translate(476 142) rotate(0) scale(1.4) translate(-20 -20)"><g id="buoy" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+<path d="M141 128 L664 101" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(664 101) rotate(-2.9552847339341985)" fill="#2856a1"/>
+<text x="388" y="91" fill="#2856a1" font-size="19" text-anchor="middle" font-weight="700">AIS position report</text>
+<text x="102" y="93" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Ship</text>
+<text x="738" y="72" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">Coast station</text>
+<path d="M128 257 L235 230" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(235 230) rotate(-14.162168055312756)" fill="#46d0c0"/>
+<path d="M290 214 L445 161" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(445 161) rotate(-18.877378480961482)" fill="#46d0c0"/>
+<text x="96" y="310" fill="white" font-size="16" text-anchor="middle" font-weight="700">Sensor</text>
+<text x="263" y="269" fill="white" font-size="16" text-anchor="middle" font-weight="700">Relay</text>
+<text x="475" y="194" fill="white" font-size="16" text-anchor="middle" font-weight="700">Gateway</text>
+<text x="380" y="285" fill="#46d0c0" font-size="18" text-anchor="middle" font-weight="700">Acoustic hops</text>
+<path d="M504 147 L739 190" stroke="#ecab36" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(739 190) rotate(10.36919961974298)" fill="#ecab36"/>
+<text x="526" y="220" fill="white" font-size="17" text-anchor="middle" font-weight="700">Surface link</text>
+<text x="757" y="238" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Shore</text>
+</svg>

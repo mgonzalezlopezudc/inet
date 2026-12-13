@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>Message 8 across two stations</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Message 8 across two stations</text>
+<rect x="22" y="62" width="178" height="38" rx="6" fill="#2856a1"/>
+<text x="111" y="87" fill="white" font-size="17" text-anchor="middle" font-weight="700">Application</text>
+<path d="M111 100 L111 307" stroke="#9bb2bf" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="227" y="62" width="178" height="38" rx="6" fill="#2856a1"/>
+<text x="316" y="87" fill="white" font-size="17" text-anchor="middle" font-weight="700">Local MAC</text>
+<path d="M316 100 L316 307" stroke="#9bb2bf" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="432" y="62" width="178" height="38" rx="6" fill="#2856a1"/>
+<text x="521" y="87" fill="white" font-size="17" text-anchor="middle" font-weight="700">Radio port</text>
+<path d="M521 100 L521 307" stroke="#9bb2bf" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="637" y="62" width="178" height="38" rx="6" fill="#00776f"/>
+<text x="726" y="87" fill="white" font-size="17" text-anchor="middle" font-weight="700">Peer application</text>
+<path d="M726 100 L726 307" stroke="#9bb2bf" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="213.5" y="137" fill="#2856a1" font-size="16" text-anchor="middle" font-weight="700">broadcast()</text>
+<path d="M111 150 L316 150" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(316 150) rotate(0)" fill="#2856a1"/>
+<text x="418.5" y="185" fill="#2856a1" font-size="16" text-anchor="middle" font-weight="700">Radio handoff</text>
+<path d="M316 198 L521 198" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(521 198) rotate(0)" fill="#2856a1"/>
+<text x="213.5" y="237" fill="#2856a1" font-size="16" text-anchor="middle" font-weight="700">Local result</text>
+<path d="M316 250 L111 250" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(111 250) rotate(180)" fill="#2856a1"/>
+<text x="623.5" y="277" fill="#00776f" font-size="16" text-anchor="middle" font-weight="700">Decoded data</text>
+<path d="M521 290 L726 290" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 0L-13 -7V7Z" transform="translate(726 290) rotate(0)" fill="#00776f"/>
+<text x="28" y="303" fill="#103550" font-size="15" text-anchor="start" font-weight="500">Time ↓</text>
+<text x="627" y="222" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Radio path</text>
+<text x="627" y="244" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">and decoding</text>
+</svg>

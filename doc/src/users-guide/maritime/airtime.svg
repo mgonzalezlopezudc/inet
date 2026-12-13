@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<title>A 72-byte report over 150 m of water</title>
+<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
+<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">A 72-byte report over 150 m of water</text>
+<path d="M172 83 L172 257" stroke="#91afbc" stroke-width="2" stroke-dasharray="4 4"/>
+<path d="M217.70000000000005 83 L217.70000000000005 257" stroke="#91afbc" stroke-width="2" stroke-dasharray="4 4"/>
+<path d="M711.2600000000001 83 L711.2600000000001 257" stroke="#91afbc" stroke-width="2" stroke-dasharray="4 4"/>
+<path d="M756.9599999999999 83 L756.9599999999999 257" stroke="#91afbc" stroke-width="2" stroke-dasharray="4 4"/>
+<g transform="translate(50 108) rotate(0) scale(1) translate(-20 -20)"><g id="sensor" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
+      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
+      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
+      <path d="M19 19v6" stroke="white"/>
+    </g></g>
+<text x="81" y="113" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Sensor</text>
+<rect x="172" y="85" width="539.26" height="46" rx="6" fill="#2856a1"/>
+<text x="441" y="115" fill="white" font-size="20" text-anchor="middle" font-weight="700">1.180 s on the channel</text>
+<g transform="translate(50 217) rotate(0) scale(1) translate(-20 -20)"><g id="buoy" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
+      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
+      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
+      <path d="M18 7h4" stroke="white"/>
+    </g></g>
+<text x="81" y="222" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Buoy</text>
+<rect x="217.70000000000005" y="194" width="539.26" height="46" rx="6" fill="#00776f"/>
+<text x="486.70000000000005" y="224" fill="white" font-size="20" text-anchor="middle" font-weight="700">1.180 s on the channel</text>
+<text x="172" y="72" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">1.000 s</text>
+<text x="217.70000000000005" y="283" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">1.100 s</text>
+<text x="711.2600000000001" y="72" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">2.180 s</text>
+<text x="756.9599999999999" y="283" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">2.280 s</text>
+<path d="M172 131 L217.70000000000005 194" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<path d="M711.2600000000001 131 L756.9599999999999 194" stroke="#2856a1" stroke-width="3" stroke-dasharray="none"/>
+<text x="464" y="169" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Propagation shifts both edges by 100 ms</text>
+<text x="464" y="313" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">Simulation time</text>
+</svg>

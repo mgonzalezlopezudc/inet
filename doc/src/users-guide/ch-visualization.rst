@@ -14,6 +14,47 @@ path loss, transport connections, routing table routes, and many more.
 Visualization is implemented as a collection of configurable INET modules that
 can be added to simulations at will.
 
+.. _ug:sec:visualization:maritime:
+
+Vessel tracks and received positions
+-------------------------------------
+
+In ``showcases/ais/vesselmobility``, run ``TrackedOpposingTraffic``
+in Qtenv. Start with the vessel's current position and compare it with
+the last report at shore. The trail follows motion in the simulation.
+The shore estimate can lag after a turn or grow stale during an outage.
+Use :ned:`AisVesselTooltipVisualizer` with the receiver whose knowledge
+you want to display. In this example the visualizer and ships are
+siblings.
+
+.. code-block:: ned
+
+   vesselTooltipVisualizer: AisVesselTooltipVisualizer {
+       parameters:
+           vesselModuleVector = "ship";
+           receiverReportingModule = "^.shore.reporting";
+   }
+
+The network fixes those two parameters in NED. The tracking
+configuration also enables the shore tracker and sets
+``*.vesselTooltipVisualizer.trackerModule = "^.shore.tracker"``
+in the INI file. For a geographic chart, use
+``inet --release -u Qtenv -i images -c SyntheticTraffic -r 0`` in
+``examples/mobility/maritime``. The local image path supplies the
+chart. The INET image path supplies the ship icons. Set the mobility
+module's ``updateDisplayStringIconRotation`` to rotate the bow with
+orientation. Read distances from mobility coordinates because the
+symbols keep a fixed size on screen.
+
+.. figure:: maritime/chart.svg
+   :width: 100%
+   :alt: The cargo ship heads northwest and the tanker southeast, then both dwell.
+
+   The last two fixes are at the same point on each track. The
+   overlapping positions represent three minutes without motion.
+   The :docs:`chart exercise <showcases/ais/chart/doc/index.html>`
+   works through the first leg from the actual geographic fixes.
+
 .. _ug:sec:visualization:network-communication:
 
 Visualizing Network Communication

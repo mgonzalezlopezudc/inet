@@ -1,13 +1,44 @@
-Maritime AIS, ASM and VDE
+VHF data exchange (VDES)
 ========================
 
-The maritime VHF Data Exchange System (VDES) model combines Class A AIS
-and application-specific messages (ASM) over a shared packet-level VHF
-medium. Use :ned:`VdesVessel` for direct-UTC ships and :ned:`VdesBaseStation`
-for fixed shore equipment. Give each station a unique MMSI, a mobility
+The VHF Data Exchange System (VDES) model combines Class A Automatic
+Identification System (AIS) reports, application-specific messages (ASM)
+and VHF data exchange (VDE) on a shared packet-level medium. Terrestrial
+VDE (VDE-TER) links ships and coastal stations. Satellite VDE (VDE-SAT)
+extends service beyond coastal coverage.
+
+Use :ned:`VdesVessel` for direct-UTC ships and :ned:`VdesBaseStation`
+for fixed shore equipment. Give each station a unique Maritime Mobile Service
+Identity (MMSI), a mobility
 module, and the same UTC epoch. Connect them through a
 :ned:`VdesRadioMedium` and provide an anchored geographic coordinate
 system. Legacy AIS stations can use the same medium.
+
+Choose the service
+------------------
+
+Enable ``Vdes`` with ``VdesExamples`` for the examples below. Run from
+``examples/vdes``. A station can host several services. Choose by what the
+application needs to know at completion.
+
+* For routine position reporting use :doc:`ch-ais`.
+* To move an application broadcast off the AIS channels, run
+  ``AisAsmOffloading`` and compare the two values of ``offload``.
+* For an addressed upload under shore control, start with
+  ``VdeTerControlled``. Outside coverage try ``VdeTerAutonomous``.
+* When the next reachable station is a satellite, start with
+  ``VdeSatAccess`` before adding a long data transfer.
+
+.. figure:: maritime/vdes.webp
+   :width: 95%
+   :alt: Three vessels share the coverage of a terrestrial station and a satellite.
+
+   Qtenv view of ``SharedChannelsWithAllocation``, run 1 in
+   ``showcases/vdes``. Ship 1 has a satellite acknowledgment pending
+   while the coast station has assigned an overlapping terrestrial resource.
+
+Application-specific messages
+-----------------------------
 
 Use ``AsmSocket`` to send an ordinary broadcast, a finite or recurring
 scheduled broadcast, an addressed message or a geographical multicast.
@@ -32,7 +63,7 @@ RF follow the configured co-site loss policy. The examples use the
 conservative profile and retain these observations when measuring
 performance.
 
-The examples/vdes configurations demonstrate mixed AIS/ASM operation,
+The ``examples/vdes`` configurations demonstrate mixed AIS/ASM operation,
 paired Message 8 and ASM offloading workloads, and a denser traffic case.
 
 Terrestrial VDE
@@ -65,6 +96,28 @@ ID 17 and 19 switching. The radio model accounts for occupied symbols
 and uses flat scalar bands and functional SNIR thresholds. Quantitative
 mode or receiver comparisons require calibrated error curves.
 
+Measure the effect of feedback
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In ``VdeTerRateAdaptation`` the ship offers 16,000 bytes and shore offers
+15,000 bytes. Keep those lengths fixed by overriding the same configuration.
+From ``examples/vdes`` run both modes.
+
+.. code-block:: sh
+
+   for mode in false true; do
+       inet --release -u Cmdenv -c VdeTerRateAdaptation -r 0 \
+           "--**.terMac.adaptiveMode=$mode" --result-dir="results/$mode" \
+           --cmdenv-express-mode=false --cmdenv-event-banners=false > "$mode.log"
+       grep 'terApp\]' "$mode.log"
+   done
+
+The ship submits at 35 s. Its upload reaches shore around 54.613 s with
+feedback disabled and 45.013 s with feedback enabled. A decoded
+recommendation can change a future assignment. It cannot change a burst
+already on the air. Time the final confirmation separately from receiver
+delivery.
+
 Satellite VDE
 -------------
 
@@ -96,7 +149,7 @@ operation. ``IntegratedVdes`` combines all four services and has a
 matched control with VDE application traffic disabled. ``VdesScalability``
 varies fleet size and includes a bounded stop/restart case.
 
-The :docs:`Maritime VDES showcases <showcases/vdes/index>` include
+Enable ``VdesShowcases`` for the :docs:`VDES experiments <showcases/vdes/index.html>`. They include
 measured comparisons for ASM offloading, terrestrial bulletin expiry,
 satellite visibility and shared-channel admission.
 
