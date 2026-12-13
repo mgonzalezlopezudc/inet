@@ -10,6 +10,7 @@
 #include "inet/clock/contract/IClock.h"
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/common/lifecycle/OperationalBase.h"
+#include "inet/linklayer/flexray/FlexRayBufferEvent.h"
 #include "inet/linklayer/flexray/FlexRayClockCorrection.h"
 #include "inet/linklayer/flexray/FlexRayClusterConfiguration.h"
 #include "inet/linklayer/flexray/FlexRayCommandReq_m.h"
@@ -41,6 +42,7 @@ class INET_API FlexRayController : public OperationalBase
         bool waitForIdle = false;
         bool contentError = false;
         bool frameSent = false;
+        bool snapshotValid = false;
     };
 
     struct DynamicChannel {
@@ -92,6 +94,7 @@ class INET_API FlexRayController : public OperationalBase
     FlexRayClockCorrection::Term offsetTerm, rateTerm;
     int appliedRate = 0;
     int missingDoubleCycles = 0;
+    int passiveRecoveryPairs = 0;
     ClockEvent *wakeupTimer = nullptr;
     ClockEvent *wakeupNoiseTimer = nullptr;
     std::array<bool, 2> driverAwake = {};
@@ -118,6 +121,7 @@ class INET_API FlexRayController : public OperationalBase
     simsignal_t frameAssembledSignal;
     simsignal_t frameRejectedSignal;
     simsignal_t hostWriteRejectedSignal;
+    simsignal_t bufferEventSignal;
     simsignal_t frameSentSignal;
     std::array<simsignal_t, 2> dynamicSlotSignals;
     simsignal_t dynamicOverrunSignal;
@@ -167,6 +171,7 @@ class INET_API FlexRayController : public OperationalBase
     void beginCycleMeasurements();
     void measureStaticSlot();
     void calculateClockCorrection();
+    int countStartupPairs() const;
     void advanceCycle();
     int getMacrotick() const;
     void handleHostCommand(const FlexRayCommandReq& request);

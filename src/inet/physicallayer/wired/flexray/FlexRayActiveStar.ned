@@ -20,6 +20,8 @@ simple FlexRayActiveStar extends SimpleModule
         @signal[starState](type=long);
         @signal[branchForwarded](type=cPacket);
         @signal[branchShortened](type=long);
+        @signal[branchStateChanged](type=long);
+        @statistic[branchStateChanged](record=vector?);
     gates:
         inout branch[];
 }

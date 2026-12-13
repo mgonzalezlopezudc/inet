@@ -1,0 +1,140 @@
+%description:
+Verify FlexRayEventRecorder records wireReceptionStarted and wireReceptionUpdated
+events to wire-events.tsv, requires hasStatus=true on observed wire PHYs,
+and records NodeStatus interruptions into manifest.json["wireOperationalInterruptions"].
+
+%file: WireRecordingTest.cc
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "inet/common/INETDefs.h"
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+
+using namespace omnetpp;
+using namespace inet;
+
+namespace wirerecordingtest {
+
+class PreClean : public cSimpleModule
+{
+  protected:
+    void initialize() override { std::filesystem::remove_all("results/wirerec_test"); }
+};
+
+Define_Module(PreClean);
+
+class WireRecordingDriver : public cSimpleModule, public LifecycleController
+{
+  protected:
+    void initialize() override
+    {
+        scheduleAt(SimTime(30, SIMTIME_MS), new cMessage("stopNode2"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        delete msg;
+        cModule *node2 = getParentModule()->getSubmodule("node", 2);
+        LifecycleOperation::StringMap params;
+        auto *op = new ModuleStopOperation();
+        op->initialize(node2, params);
+        initiateOperation(op);
+    }
+
+    void finish() override
+    {
+        std::ifstream tsv("results/wirerec_test/rec-wire-events.tsv");
+        if (!tsv.is_open())
+            throw cRuntimeError("Expected results/wirerec_test/rec-wire-events.tsv to exist");
+        std::ostringstream ss;
+        ss << tsv.rdbuf();
+        std::string text = ss.str();
+        if (text.rfind("time\tsource\tevent\ttransmissionId\tduration\tisFrame\n", 0) != 0)
+            throw cRuntimeError("Unexpected wire-events.tsv header");
+        if (text.find("WireRecordingNetwork.node[1].flexray.phyA\treceptionStarted\t") == std::string::npos ||
+            text.find("WireRecordingNetwork.node[2].flexray.phyA\treceptionStarted\t") == std::string::npos)
+            throw cRuntimeError("Missing expected wire receptionStarted rows");
+
+        std::ifstream man("results/wirerec_test/rec-manifest.json");
+        if (!man.is_open())
+            throw cRuntimeError("Expected rec-manifest.json to exist");
+        std::ostringstream ms;
+        ms << man.rdbuf();
+        std::string manText = ms.str();
+        if (manText.find("\"completed\": true") == std::string::npos ||
+            manText.find("\"wire\": [\"WireRecordingNetwork.node[1].flexray.phyA\", \"WireRecordingNetwork.node[2].flexray.phyA\"]") == std::string::npos ||
+            manText.find("\"wireOperationalInterruptions\": {") == std::string::npos ||
+            manText.find("\"WireRecordingNetwork.node[2].flexray.phyA\": [") == std::string::npos ||
+            manText.find("\"WireRecordingNetwork.node[1].flexray.phyA\": [") != std::string::npos)
+            throw cRuntimeError("Unexpected wire manifest or wireOperationalInterruptions content:\n%s", manText.c_str());
+
+        EV_INFO << "Verified FlexRay wire event recording\n";
+    }
+};
+
+Define_Module(WireRecordingDriver);
+
+} // namespace wirerecordingtest
+
+%file: WireRecordingTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.applications.flexray.measurement.FlexRayEventRecorder;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple PreClean
+{
+    @class(::wirerecordingtest::PreClean);
+}
+
+simple WireRecordingDriver
+{
+    @class(::wirerecordingtest::WireRecordingDriver);
+}
+
+network WireRecordingNetwork
+{
+    submodules:
+        preClean: PreClean;
+        configuration: FlexRayClusterConfiguration;
+        node[3]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = false;
+            hasStatus = true;
+        }
+        tapA[3]: WireJunction;
+        recorder: FlexRayEventRecorder;
+        driver: WireRecordingDriver;
+    connections allowunconnected:
+        for i = 0..2 {
+            node[i].channelA <--> FlexRayWire <--> tapA[i].port++;
+        }
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        tapA[1].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[2].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = WireRecordingNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 45ms
+seed-set = 0
+*.node[*].host.typename = "FlexRayDemoApp"
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms'/></traffic>")
+*.recorder.enabled = true
+*.recorder.outputDir = "results/wirerec_test"
+*.recorder.outputPrefix = "rec"
+*.recorder.wireSources = "node[1].flexray.phyA node[2].flexray.phyA"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='A' pdListenTimeout='20000' pDelayCompensationA='10'/></cluster>")
+
+%contains: stdout
+Verified FlexRay wire event recording

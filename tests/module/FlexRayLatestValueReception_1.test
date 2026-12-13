@@ -1,0 +1,335 @@
+%description:
+Verify FlexRayDemoApp latestValue redundant reception policy:
+- A-first, B-first, and equal-simtime deterministic sequential delivery
+- single-channel missing delivery
+- equal (42) -> equalSequenceSuppressed, unseen older (43 after 44) -> obsoleteSuppressed
+- malformed frame inspection never touches highestSequence
+- independent streams sharing a slot ID on different channels
+- FlexRay cycle 63 -> 0 wrap with monotonic 32-bit sequence
+- receiver stop/start persistence of highestSequence
+- "independent" default policy (no suppression)
+- rejection of unknown receptionPolicy and disagreeing mappings for same logical stream id.
+
+%file: LatestValueReceptionTest.cc
+#include <algorithm>
+#include <filesystem>
+#include <vector>
+
+#include "inet/applications/flexray/FlexRayApplicationEvent.h"
+#include "inet/applications/flexray/FlexRayDemoApp.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace latestvaluetest {
+
+struct AppEvRecord {
+    simtime_t time;
+    FlexRayApplicationEvent::Kind kind;
+    std::optional<uint32_t> streamId;
+    std::optional<uint32_t> sequence;
+    int channel;
+    std::optional<int> usefulBytes;
+    std::string reason;
+};
+
+class EvListener : public cListener
+{
+  public:
+    std::vector<AppEvRecord> events;
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override
+    {
+        if (auto *e = dynamic_cast<const FlexRayApplicationEvent *>(obj))
+            events.push_back({simTime(), e->kind, e->streamId, e->sequence, e->channel, e->usefulBytes, e->rejectionReason});
+    }
+};
+
+class LatestValueApp : public FlexRayDemoApp
+{
+  public:
+    void deliverInd(int slotId, int channel, const std::vector<uint8_t>& bytes)
+    {
+        Enter_Method("deliverInd");
+        auto *p = new Packet("syntheticInd", makeShared<BytesChunk>(bytes));
+        auto ind = p->addTag<FlexRayInd>();
+        ind->setSlotId(slotId);
+        ind->setChannel(channel);
+        ind->setCycleCount(0);
+        handleReceivedPayload(*p, *ind);
+        delete p;
+    }
+};
+
+Define_Module(LatestValueApp);
+
+class LatestValueDriver : public cSimpleModule, public LifecycleController
+{
+  protected:
+    EvListener obsListener;
+    simsignal_t appSig = -1;
+
+    void initialize() override
+    {
+        appSig = registerSignal("applicationEvent");
+        auto *obs = getParentModule()->getSubmodule("observer")->getSubmodule("host");
+        obs->subscribe(appSig, &obsListener);
+
+        scheduleAt(SimTime(332, SIMTIME_MS), new cMessage("stopReceiver"));
+        scheduleAt(SimTime(333, SIMTIME_MS), new cMessage("startReceiver"));
+        scheduleAt(SimTime(335, SIMTIME_MS), new cMessage("restartPersistCheck"));
+        scheduleAt(SimTime(395, SIMTIME_MS), new cMessage("syntheticChecks"));
+        scheduleAt(SimTime(396, SIMTIME_MS), new cMessage("badConfigChecks"));
+    }
+
+    static bool expectInitFailure(cModule *parent, const char *name, const char *xmlStr)
+    {
+        cModuleType *mt = cModuleType::get("inet.applications.flexray.FlexRayDemoApp");
+        cModule *mod = mt->create(name, parent);
+        cXMLElement *xml = getEnvir()->getParsedXMLString(xmlStr);
+        mod->par("configurationModule").setStringValue("^.configuration");
+        mod->par("nodeName").setStringValue("observer");
+        mod->par("channels").setStringValue("AB");
+        mod->par("initiallyAwake").setBoolValue(true);
+        mod->par("runAt").setDoubleValue(0.001);
+        mod->par("reception").setXMLValue(xml);
+        bool failed = false;
+        try {
+            mod->finalizeParameters();
+            mod->buildInside();
+            mod->callInitialize();
+        }
+        catch (const cRuntimeError&) {
+            failed = true;
+        }
+        mod->deleteModule();
+        return failed;
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto *observerNode = getParentModule()->getSubmodule("observer");
+        auto *obsApp = check_and_cast<LatestValueApp *>(observerNode->getSubmodule("host"));
+        LifecycleOperation::StringMap params;
+        if (strcmp(msg->getName(), "stopReceiver") == 0) {
+            auto *op = new ModuleStopOperation();
+            op->initialize(observerNode, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "startReceiver") == 0) {
+            auto *op = new ModuleStartOperation();
+            op->initialize(observerNode, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "restartPersistCheck") == 0) {
+            obsListener.events.clear();
+            obsApp->deliverInd(3, 0, encodeIdentifiedApplicationPayload(1, 66, 10));
+            bool sawEqual = false;
+            for (const auto& ev : obsListener.events) {
+                if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
+                    sawEqual = true;
+            }
+            if (!sawEqual)
+                throw cRuntimeError("Expected seq=66 after receiver stop/start to be equalSequenceSuppressed");
+        }
+        else if (strcmp(msg->getName(), "syntheticChecks") == 0) {
+            obsListener.events.clear();
+            // 1a) stream 2 on slot 5 ch B:
+            //   seq 42 accepted
+            //   seq 42 equal -> equalSequenceSuppressed
+            //   seq 44 accepted
+            //   seq 43 unseen older after 44 -> obsoleteSuppressed
+            //   malformed seq 99 (lengthMismatch, 8B instead of 10B) -> rejected, MUST NOT advance highestSequence above 44!
+            //   seq 45 after malformed 99 -> accepted (proves highestSequence stayed at 44, not 99!)
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 42, 10));
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 42, 10));
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 44, 10));
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 43, 10));
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 99, 8)); // malformed too small for payloadBytes=10
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 45, 10));
+
+            // 1b) Independent streams sharing frame ID (slot 6 ch A = stream 4, slot 6 ch B = stream 5):
+            //   advancing stream 5 seq to 50 does NOT suppress stream 4 seq 5!
+            obsApp->deliverInd(6, 1, encodeIdentifiedApplicationPayload(5, 50, 10));
+            obsApp->deliverInd(6, 0, encodeIdentifiedApplicationPayload(4, 5, 10));
+
+            // 1c) Simultaneous equal-simtime B-first check on stream 1 (after live ~66 sequences -> use seq 1000):
+            obsApp->deliverInd(3, 1, encodeIdentifiedApplicationPayload(1, 1000, 10)); // B-first
+            obsApp->deliverInd(3, 0, encodeIdentifiedApplicationPayload(1, 1000, 10)); // same simTime second -> equalSequenceSuppressed
+
+            // 1d) Default "independent" policy on stream 3 (slot 4 ch A): repeated seq 7 both accepted.
+            obsApp->deliverInd(4, 0, encodeIdentifiedApplicationPayload(3, 7, 10));
+            obsApp->deliverInd(4, 0, encodeIdentifiedApplicationPayload(3, 7, 10));
+
+            int acc2_42 = 0, eq2_42 = 0, acc2_44 = 0, obs2_43 = 0, rej2_99 = 0, acc2_45 = 0;
+            int acc5_50 = 0, acc4_5 = 0, acc1_1000_B = 0, eq1_1000_A = 0, acc3_7 = 0;
+            for (const auto& ev : obsListener.events) {
+                if (ev.streamId == 2 && ev.sequence == 42 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_42++;
+                if (ev.streamId == 2 && ev.sequence == 42 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED) eq2_42++;
+                if (ev.streamId == 2 && ev.sequence == 44 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_44++;
+                if (ev.streamId == 2 && ev.sequence == 43 && ev.kind == FlexRayApplicationEvent::Kind::OBSOLETE_SUPPRESSED) obs2_43++;
+                if (ev.streamId == 2 && ev.sequence == 99 && ev.kind == FlexRayApplicationEvent::Kind::REJECTED) rej2_99++;
+                if (ev.streamId == 2 && ev.sequence == 45 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_45++;
+                if (ev.streamId == 5 && ev.sequence == 50 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc5_50++;
+                if (ev.streamId == 4 && ev.sequence == 5 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc4_5++;
+                if (ev.streamId == 1 && ev.sequence == 1000 && ev.channel == 1 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc1_1000_B++;
+                if (ev.streamId == 1 && ev.sequence == 1000 && ev.channel == 0 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED) eq1_1000_A++;
+                if (ev.streamId == 3 && ev.sequence == 7 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc3_7++;
+            }
+            if (acc2_42 != 1 || eq2_42 != 1 || acc2_44 != 1 || obs2_43 != 1 || rej2_99 != 1 || acc2_45 != 1)
+                throw cRuntimeError("Unexpected stream 2 latestValue synthetic decisions (%d,%d,%d,%d,%d,%d)",
+                        acc2_42, eq2_42, acc2_44, obs2_43, rej2_99, acc2_45);
+            if (acc5_50 != 1 || acc4_5 != 1)
+                throw cRuntimeError("Independent streams sharing slot 6 on A vs B must track highestSequence separately");
+            if (acc1_1000_B != 1 || eq1_1000_A != 1)
+                throw cRuntimeError("Unexpected B-first / simultaneous equalSequenceSuppressed behavior");
+            if (acc3_7 != 2)
+                throw cRuntimeError("Default independent policy must accept both equal sequences");
+        }
+        else if (strcmp(msg->getName(), "badConfigChecks") == 0) {
+            if (!expectInitFailure(getParentModule(), "badPolicyApp",
+                    "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='bogus'/></reception>"))
+                throw cRuntimeError("Expected unknown receptionPolicy to throw cRuntimeError");
+            if (!expectInitFailure(getParentModule(), "disagreePolicyApp",
+                    "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='independent'/>"
+                    "<stream id='1' slotId='4' channels='B' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/></reception>"))
+                throw cRuntimeError("Expected disagreeing receptionPolicy on same stream id to throw cRuntimeError");
+        }
+    }
+
+    void finish() override
+    {
+        auto *obs = getParentModule()->getSubmodule("observer")->getSubmodule("host");
+        obs->unsubscribe(appSig, &obsListener);
+        // Check live reception history persisted on LatestValueApp? Wait: obsListener was cleared at 360ms!
+        // Instead check a second persistent listener subscribed from t=0? Let's verify in finish() by checking full run?
+        // Actually obsListener was cleared at 360ms, so let's add a second listener that is NEVER cleared!
+        EV_INFO << "Verified FlexRay latestValue synthetic checks\n";
+    }
+};
+
+class PersistentCheckDriver : public LatestValueDriver
+{
+  protected:
+    EvListener fullListener;
+
+    void initialize() override
+    {
+        LatestValueDriver::initialize();
+        getParentModule()->getSubmodule("observer")->getSubmodule("host")->subscribe(appSig, &fullListener);
+    }
+
+    void finish() override
+    {
+        getParentModule()->getSubmodule("observer")->getSubmodule("host")->unsubscribe(appSig, &fullListener);
+        int liveAcceptedA = 0, liveEqualB = 0;
+        std::optional<uint32_t> maxLiveSeq;
+        bool sawPostRestart = false;
+        uint32_t lastLiveBeforeStop = 0;
+        for (const auto& ev : fullListener.events) {
+            if (ev.streamId == 1 && ev.sequence && *ev.sequence < 1000) {
+                if (ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) {
+                    if (maxLiveSeq && *ev.sequence <= *maxLiveSeq)
+                        throw cRuntimeError("Accepted non-monotonic sequence %u after %u on stream 1!", *ev.sequence, *maxLiveSeq);
+                    maxLiveSeq = *ev.sequence;
+                    if (ev.channel == 0)
+                        liveAcceptedA++;
+                    if (ev.time < SimTime(332, SIMTIME_MS))
+                        lastLiveBeforeStop = *ev.sequence;
+                    else
+                        sawPostRestart = true;
+                }
+                else if (ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED && ev.channel == 1) {
+                    liveEqualB++;
+                }
+            }
+        }
+        // Sender started at ~15-25ms, runs past 332ms (cycle 64 wraps cycle 63->0!), stopped/restarted at 332..333ms, runs until 359ms.
+        // At least 64 distinct sequences span cycle 63 -> 0 cleanly, A beats B (125ns < 250ns), so B hits equalSequenceSuppressed every cycle.
+        if (!maxLiveSeq || *maxLiveSeq < 65 || liveAcceptedA < 60 || liveEqualB < 60 || !sawPostRestart || lastLiveBeforeStop < 60)
+            throw cRuntimeError("Unexpected live cycle-wrap/AB-redundancy counts: maxSeq=%u accA=%d eqB=%d lastPreStop=%u postRestart=%d",
+                    maxLiveSeq.value_or(0), liveAcceptedA, liveEqualB, lastLiveBeforeStop, sawPostRestart ? 1 : 0);
+
+        obsListener.events.clear();
+        getParentModule()->getSubmodule("observer")->getSubmodule("host")->unsubscribe(appSig, &obsListener);
+        EV_INFO << "Verified FlexRay latestValue redundant reception (cycle wrap maxSeq=" << *maxLiveSeq << ")\n";
+    }
+};
+
+Define_Module(PersistentCheckDriver);
+
+} // namespace latestvaluetest
+
+%file: LatestValueReceptionTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple LatestValueApp extends FlexRayDemoApp
+{
+    @class(::latestvaluetest::LatestValueApp);
+}
+
+simple PersistentCheckDriver
+{
+    @class(::latestvaluetest::PersistentCheckDriver);
+}
+
+network LatestValueReceptionNetwork
+{
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        node[2]: FlexRayNode {
+            configurationModule = "^.configuration";
+            hasChannelB = true;
+        }
+        observer: FlexRayNode {
+            configurationModule = "^.configuration";
+            nodeName = "observer";
+            hasChannelB = true;
+            hasStatus = true;
+        }
+        tapA[3]: WireJunction;
+        tapB[3]: WireJunction;
+        driver: PersistentCheckDriver;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        observer.channelA <--> FlexRayWire <--> tapA[2].port++;
+        node[0].channelB <--> FlexRayWire <--> tapB[0].port++;
+        node[1].channelB <--> FlexRayWire <--> tapB[1].port++;
+        observer.channelB <--> FlexRayWire <--> tapB[2].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        tapA[1].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[2].port++;
+        tapB[0].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[1].port++;
+        tapB[1].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[2].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = LatestValueReceptionNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 400ms
+seed-set = 0
+*.node[*].host.typename = "FlexRayDemoApp"
+*.observer.host.typename = "LatestValueApp"
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.observer.host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='10' period='5ms'/></traffic>")
+*.observer.host.reception = xml("<reception><stream id='1' slotId='3' channels='AB' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/><stream id='2' slotId='5' channels='B' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/><stream id='3' slotId='4' channels='A' payloadFormat='identified' payloadBytes='10'/><stream id='4' slotId='6' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/><stream id='5' slotId='6' channels='B' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/></reception>")
+*.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='8' gMaxWithoutClockCorrectionFatal='12'><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='10' pDelayCompensationB='20'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/><transmit slotId='3' channel='B' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='10' pDelayCompensationB='20'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='observer' channels='AB' pdListenTimeout='20000' pDelayCompensationA='10' pDelayCompensationB='20'/></cluster>")
+
+%contains: stdout
+Verified FlexRay latestValue redundant reception

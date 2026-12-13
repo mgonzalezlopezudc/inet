@@ -72,4 +72,26 @@ Run from ``showcases/flexray/synchronization``.
    inet --debug -u Cmdenv -c NominalClocks -r 0
    inet --debug -u Cmdenv -c OscillatorDrift -r 0
 
+Scripted runtime drift steps
+----------------------------
+
+Three additional configurations extend ``NominalClocks`` with ``ScenarioManager``
+to inject calibrated oscillator frequency steps during network idle time (NIT)
+after 100 ms:
+
+- ``NominalReference`` runs an inert script across nominal oscillators.
+- ``FrequencyStep`` steps ECU 0 to ``+100 ppm`` at ``107.034 ms`` (cycle 16 NIT).
+- ``TemporaryFrequencyStep`` steps ECU 0 to ``+100 ppm`` at ``107.034 ms`` and
+  restores ``0 ppm`` at ``127.034 ms`` (cycle 20 NIT).
+
+Both step timestamps fall inside quiescent NIT windows without overlapping wire
+activity on ECU 0's PHY. Plot the step response with
+``python3 ../analyze.py synchronization-steps``:
+
+.. code-block:: sh
+
+   inet --debug -u Cmdenv -c NominalReference -r 0
+   inet --debug -u Cmdenv -c FrequencyStep -r 0
+   inet --debug -u Cmdenv -c TemporaryFrequencyStep -r 0
+
 :download:`Simulation configuration <../omnetpp.ini>`.

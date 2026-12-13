@@ -9,12 +9,13 @@
 #include <memory>
 
 #include "inet/common/SimpleModule.h"
+#include "inet/common/scenario/IScriptable.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWakeupDetector.h"
 #include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 
 namespace inet::flexray {
 
-class INET_API FlexRayActiveStar : public SimpleModule
+class INET_API FlexRayActiveStar : public SimpleModule, public IScriptable
 {
   protected:
     struct Ingress {
@@ -46,9 +47,11 @@ class INET_API FlexRayActiveStar : public SimpleModule
     simsignal_t starStateSignal;
     simsignal_t branchForwardedSignal;
     simsignal_t branchShortenedSignal;
+    simsignal_t branchStateChangedSignal;
 
     void initialize(int stage) override;
     void handleMessage(cMessage *message) override;
+    void processCommand(const cXMLElement& node) override;
     void acceptSignal(FlexRayWireSignal *signal);
     void selectIngress(Ingress& input);
     void propagateUpdate(Ingress& input, const FlexRayWireSignal& update);

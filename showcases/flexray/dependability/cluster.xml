@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<cluster gMaxWithoutClockCorrectionPassive="1" gMaxWithoutClockCorrectionFatal="4">
+    <node name="node[0]" channels="AB" pKeySlotID="1" pdListenTimeout="4000"
+          pDelayCompensationA="10" pDelayCompensationB="10" pAllowHaltDueToClock="true">
+        <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+        <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+        <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="continuous"/>
+        <transmit slotId="3" channel="B" headerCrc="0x5D2" mode="continuous"/>
+    </node>
+    <node name="node[1]" channels="AB" pKeySlotID="2" pdListenTimeout="20000"
+          pDelayCompensationA="10" pDelayCompensationB="10" pAllowHaltDueToClock="true">
+        <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+        <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+    </node>
+    <node name="node[2]" channels="AB" pdListenTimeout="20000"
+          pDelayCompensationA="10" pDelayCompensationB="10"
+          pAllowPassiveToActive="1" pAllowHaltDueToClock="true"/>
+</cluster>

@@ -21,7 +21,8 @@ sequenceDiagram
 | Fixture | Observation |
 | --- | --- |
 | [Static action point](FlexRayStaticActionPoint.test) | Cycle 63 uses the assembled odd value and cycle 0 uses the even value. Cycle 1 carries the replacement. Invalidating the even entry yields a null frame in cycle 2. |
-| [Single-shot buffer](FlexRayStaticSingleShot.test) | Sending the saved version preserves a replacement written after assembly. Sending the replacement invalidates it for the next cycle. |
+| [Single-shot buffer](FlexRayStaticSingleShot.test) | Sending the saved version preserves a replacement written after assembly. Sending the replacement invalidates it for the next cycle and emits `snapshotResolved` (`frameSent=1`) ahead of `bufferCleared(singleShotConsumed)` while omitting snapshot events on the cycle 2 null frame. |
+| [Buffer outcomes](FlexRayBufferOutcomes.test) | Bare `FlexRay` fixture checking `bufferUpdated`, `bufferInvalidated`, `snapshotSelected`, `snapshotResolved` (`frameSent=0`/`1`), `bufferCleared(lifecycle/singleShotConsumed)`, `writeRejected`, and null-frame snapshot omission across static, dynamic cutoff, and stop lifecycle paths. |
 | [Null frame](FlexRayStaticNullFrame.test) | An empty buffer still emits a zero-filled eight-word frame. The receiver indicates only the later data frame. |
 | [Dual channel](FlexRayStaticDualChannel.test) | Both redundant copies have channel-specific CRCs. An A-only disturbance leaves B delivery intact. |
 | [Frame validation](FlexRayFrameValidation.test) | Replay a valid frame, then wrong CRC, wrong frame ID, truncated encoding, boundary crossing and invalid flag combinations. The reserved-bit control remains valid. |

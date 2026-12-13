@@ -1,0 +1,187 @@
+%description:
+Verify ScenarioManager scripted oscillator drift steps on ConstantDriftOscillator
+with FlexRayController cycle timing (no TX/RX, sync disabled):
+- monotonic local clock across step transitions (step-25ns, step, step+25ns)
+- observed driftRateChanged events (0 -> +100 -> 0 ppm)
+- cycleStarted boundaries match independent piecewise rate integral within 1 nominal microtick (25ns)
+- unaffected control node stays on nominal 5ms grid.
+
+%includes:
+#include "FlexRayTestSupport.h"
+#include "inet/clock/contract/IClock.h"
+#include <cmath>
+#include <vector>
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    struct DriftListener : public cListener {
+        std::vector<std::pair<simtime_t, double>> events;
+        void receiveSignal(cComponent *, simsignal_t, double value, cObject *) override {
+            events.emplace_back(simTime(), value);
+        }
+    };
+    struct CycleListener : public cListener {
+        std::vector<std::pair<simtime_t, long>> events;
+        void receiveSignal(cComponent *, simsignal_t, long value, cObject *) override {
+            events.emplace_back(simTime(), value);
+        }
+    };
+    struct ZeroCounter : public cListener {
+        int count = 0;
+        void receiveSignal(cComponent *, simsignal_t, long, cObject *) override { count++; }
+        void receiveSignal(cComponent *, simsignal_t, cObject *, cObject *) override { count++; }
+    };
+
+    auto driftListener = std::make_shared<DriftListener>();
+    auto cycle0 = std::make_shared<CycleListener>();
+    auto cycle1 = std::make_shared<CycleListener>();
+    auto txRxCounter = std::make_shared<ZeroCounter>();
+    auto clockSamples = std::make_shared<std::vector<clocktime_t>>();
+
+    auto driftSig = cComponent::registerSignal("driftRateChanged");
+    auto cycleSig = cComponent::registerSignal("cycleStarted");
+    auto txSig = cComponent::registerSignal("frameTransmissionStarted");
+    auto rxSig = cComponent::registerSignal("packetReceivedFromLower");
+
+    // Independent piecewise rate integral of clock time from epoch tEpoch = 10us with segments:
+    //   [0, 2.010ms): rate = 1.0
+    //   [2.010ms, 12.010ms): rate = 1.0001 (+100 ppm)
+    //   [12.010ms, inf): rate = 1.0
+    auto clockAdvanceFrom = [](double tSec) -> double {
+        constexpr double tEpoch = 10e-6;
+        constexpr double tStep1 = 2.010e-3;
+        constexpr double tStep2 = 12.010e-3;
+        double s = std::max(tEpoch, 0.0);
+        double clockSec = 0.0;
+        if (tSec > s) {
+            double end0 = std::min(tSec, tStep1);
+            if (end0 > s)
+                clockSec += (end0 - s) * 1.0;
+            double start1 = std::max(s, tStep1);
+            double end1 = std::min(tSec, tStep2);
+            if (end1 > start1)
+                clockSec += (end1 - start1) * 1.0001;
+            double start2 = std::max(s, tStep2);
+            if (tSec > start2)
+                clockSec += (tSec - start2) * 1.0;
+        }
+        return clockSec;
+    };
+
+    auto sampleClock = [&clockSamples](double tSec) {
+        return action().at(tSec).run<cModule>("node[0].clock", [clockSamples](cModule& mod) {
+            auto *clk = check_and_cast<IClock *>(&mod);
+            clockSamples->push_back(clk->getClockTime());
+        });
+    };
+
+    return ProtocolTest("flexray_scripted_drift")
+        .act(action().at(0).run<cModule>("node[0].clock.oscillator", [driftListener, driftSig](cModule& osc) {
+            osc.subscribe(driftSig, driftListener.get());
+        }))
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [cycle0, cycleSig](FlexRayController& cc) {
+            cc.subscribe(cycleSig, cycle0.get());
+        }))
+        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [cycle1, cycleSig](FlexRayController& cc) {
+            cc.subscribe(cycleSig, cycle1.get());
+        }))
+        .act(action().at(0).run<cModule>("node[0].flexray.phyA", [txRxCounter, txSig](cModule& phy) {
+            phy.subscribe(txSig, txRxCounter.get());
+        }))
+        .act(action().at(0).run<cModule>("node[1].host", [txRxCounter, rxSig](cModule& host) {
+            host.subscribe(rxSig, txRxCounter.get());
+        }))
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
+        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
+
+        // Step 1 at 2.010ms: check clock around step - 25ns, step, step + 25ns
+        .act(sampleClock(2.010e-3 - 25e-9))
+        .act(sampleClock(2.010e-3))
+        .act(sampleClock(2.010e-3 + 25e-9))
+
+        // Step 2 at 12.010ms: check clock around step - 25ns, step, step + 25ns
+        .act(sampleClock(12.010e-3 - 25e-9))
+        .act(sampleClock(12.010e-3))
+        .act(sampleClock(12.010e-3 + 25e-9))
+
+        .act(action().at(21e-3).run<cModule>("node[0].clock.oscillator",
+            [driftListener, cycle0, cycle1, txRxCounter, clockSamples, driftSig, cycleSig, txSig, rxSig, clockAdvanceFrom](cModule& osc) {
+                osc.unsubscribe(driftSig, driftListener.get());
+                osc.getParentModule()->getParentModule()->getSubmodule("flexray")->getSubmodule("controller")->unsubscribe(cycleSig, cycle0.get());
+                auto *net = osc.getParentModule()->getParentModule()->getParentModule();
+                net->getSubmodule("node", 1)->getSubmodule("flexray")->getSubmodule("controller")->unsubscribe(cycleSig, cycle1.get());
+                osc.getParentModule()->getParentModule()->getSubmodule("flexray")->getSubmodule("phyA")->unsubscribe(txSig, txRxCounter.get());
+                net->getSubmodule("node", 1)->getSubmodule("host")->unsubscribe(rxSig, txRxCounter.get());
+
+                if (txRxCounter->count != 0)
+                    throw cRuntimeError("Expected zero TX/RX events, got %d", txRxCounter->count);
+
+                // Monotonic local clock samples around steps 1 and 2
+                if (clockSamples->size() != 6 ||
+                    !((*clockSamples)[0] < (*clockSamples)[1] && (*clockSamples)[1] < (*clockSamples)[2]) ||
+                    !((*clockSamples)[3] < (*clockSamples)[4] && (*clockSamples)[4] < (*clockSamples)[5]))
+                    throw cRuntimeError("Local clock failed monotonicity check across drift steps");
+
+                // Observed driftRateChanged: initial 0 at t=0, +100 at 2.010ms, 0 at 12.010ms
+                if (driftListener->events.size() < 2)
+                    throw cRuntimeError("Expected driftRateChanged events");
+                bool sawStep100 = false, sawRestore0 = false;
+                for (const auto& [t, rate] : driftListener->events) {
+                    if (t == SimTime(2010, SIMTIME_US) && std::abs(rate - 100.0) < 1e-9)
+                        sawStep100 = true;
+                    if (t == SimTime(12010, SIMTIME_US) && std::abs(rate - 0.0) < 1e-9)
+                        sawRestore0 = true;
+                }
+                if (!sawStep100 || !sawRestore0)
+                    throw cRuntimeError("Missing expected driftRateChanged step (+100 at 2.010ms) or restore (0 at 12.010ms)");
+
+                // Compare cycle 0..4 on node[0] against independent piecewise integral (tolerance <= 25ns = 1 nominal microtick)
+                if (cycle0->events.size() < 5)
+                    throw cRuntimeError("Expected at least 5 cycleStarted events on node[0], got %zu", cycle0->events.size());
+                for (int c = 0; c < 5; c++) {
+                    if (cycle0->events[c].second != c)
+                        throw cRuntimeError("Unexpected cycle index %ld at pos %d", cycle0->events[c].second, c);
+                    double measClock = clockAdvanceFrom(cycle0->events[c].first.dbl());
+                    double expectedClock = c * 5e-3;
+                    if (std::abs(measClock - expectedClock) > 26e-9)
+                        throw cRuntimeError("Cycle %d deviates from piecewise rate integral: t=%s err=%g",
+                                c, cycle0->events[c].first.str().c_str(), measClock - expectedClock);
+                }
+                // Check cycle 1 explicit analytical boundary ~5.009700030ms (within 25ns)
+                double errC1 = std::abs(cycle0->events[1].first.dbl() - (2.010e-3 + 3e-3 / 1.0001));
+                if (errC1 > 26e-9)
+                    throw cRuntimeError("Cycle 1 boundary error %g > 26ns", errC1);
+
+                // Unchanged control node[1] stays on exact nominal grid 10us + c * 5ms
+                if (cycle1->events.size() < 5)
+                    throw cRuntimeError("Expected at least 5 cycleStarted events on control node[1]");
+                for (int c = 0; c < 5; c++) {
+                    simtime_t nom = SimTime(10, SIMTIME_US) + c * SimTime(5, SIMTIME_MS);
+                    if (cycle1->events[c].first != nom)
+                        throw cRuntimeError("Control node[1] cycle %d shifted: %s != %s",
+                                c, cycle1->events[c].first.str().c_str(), nom.str().c_str());
+                }
+            }));
+}
+
+%activity:
+EV << "flexray_scripted_drift compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 25ms
+seed-set = 0
+*.hasScenarioManager = true
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.scenarioManager.script = xml("<scenario><at t='2.010ms'><set-oscillator module='node[0].clock.oscillator' drift-rate='100'/></at><at t='12.010ms'><set-oscillator module='node[0].clock.oscillator' drift-rate='0'/></at></scenario>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_scripted_drift: PASS

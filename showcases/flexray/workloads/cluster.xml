@@ -1,0 +1,61 @@
+<?xml version="1.0"?>
+<clusters>
+    <continuousA>
+        <cluster>
+            <node name="node[0]" channels="AB" pKeySlotID="1" pdListenTimeout="4000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="continuous"/>
+            </node>
+            <node name="node[1]" channels="AB" pKeySlotID="2" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+                <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+            </node>
+            <node name="node[2]" channels="AB" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10"/>
+        </cluster>
+    </continuousA>
+    <singleShotA>
+        <cluster>
+            <node name="node[0]" channels="AB" pKeySlotID="1" pdListenTimeout="4000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="singleShot"/>
+            </node>
+            <node name="node[1]" channels="AB" pKeySlotID="2" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+                <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+            </node>
+            <node name="node[2]" channels="AB" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10"/>
+        </cluster>
+    </singleShotA>
+    <dynamicA>
+        <cluster>
+            <node name="node[0]" channels="AB" pKeySlotID="1" pdListenTimeout="4000" pLatestTx="188" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="87" channel="A" payloadWords="8" headerCrc="0x520" mode="continuous"/>
+            </node>
+            <node name="node[1]" channels="AB" pKeySlotID="2" pdListenTimeout="20000" pLatestTx="188" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+                <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+                <transmit slotId="86" channel="A" payloadWords="8" headerCrc="0x4D5" mode="continuous"/>
+            </node>
+            <node name="node[2]" channels="AB" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10"/>
+        </cluster>
+    </dynamicA>
+    <redundantAB>
+        <cluster>
+            <node name="node[0]" channels="AB" pKeySlotID="1" pdListenTimeout="4000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+                <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="continuous"/>
+                <transmit slotId="3" channel="B" headerCrc="0x5D2" mode="continuous"/>
+            </node>
+            <node name="node[1]" channels="AB" pKeySlotID="2" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10">
+                <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+                <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+            </node>
+            <node name="node[2]" channels="AB" pdListenTimeout="20000" pDelayCompensationA="10" pDelayCompensationB="10"/>
+        </cluster>
+    </redundantAB>
+</clusters>

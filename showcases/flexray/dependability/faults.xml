@@ -1,0 +1,56 @@
+<faults>
+    <Reference>
+        <scenario/>
+    </Reference>
+    <ChannelAFault>
+        <scenario>
+            <at t="100.130ms">
+                <set-link-state module="faultLinkA" enabled="false"/>
+            </at>
+            <at t="120.130ms">
+                <set-link-state module="faultLinkA" enabled="true"/>
+            </at>
+        </scenario>
+    </ChannelAFault>
+    <RecoverableTargetIsolation>
+        <scenario>
+            <at t="100.130ms">
+                <set-link-state module="faultLinkA" enabled="false"/>
+                <set-link-state module="faultLinkB" enabled="false"/>
+            </at>
+            <at t="120.130ms">
+                <set-link-state module="faultLinkA" enabled="true"/>
+                <set-link-state module="faultLinkB" enabled="true"/>
+            </at>
+        </scenario>
+    </RecoverableTargetIsolation>
+    <FatalTargetIsolation>
+        <scenario>
+            <at t="100.130ms">
+                <set-link-state module="faultLinkA" enabled="false"/>
+                <set-link-state module="faultLinkB" enabled="false"/>
+            </at>
+            <at t="150.130ms">
+                <set-link-state module="faultLinkA" enabled="true"/>
+                <set-link-state module="faultLinkB" enabled="true"/>
+            </at>
+        </scenario>
+    </FatalTargetIsolation>
+    <CorruptedRedundantCopy>
+        <scenario>
+            <at t="100.205ms">
+                <corrupt-next-frame module="faultLinkA" ingressPort="0" bitIndex="64"/>
+            </at>
+        </scenario>
+    </CorruptedRedundantCopy>
+    <StarBranchIsolation>
+        <scenario>
+            <at t="100.130ms">
+                <set-branch-state module="starB" branch="2" enabled="false"/>
+            </at>
+            <at t="120.130ms">
+                <set-branch-state module="starB" branch="2" enabled="true"/>
+            </at>
+        </scenario>
+    </StarBranchIsolation>
+</faults>

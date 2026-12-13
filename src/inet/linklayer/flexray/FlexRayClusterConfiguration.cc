@@ -186,7 +186,7 @@ void FlexRayClusterConfiguration::readSchedule(const cXMLElement& cluster)
                     std::max(0, 40 * (node.macroInitialOffset[channel] - cycle.actionPoint) - compensation));
         }
         requireMode(*element, "pKeySlotOnlyEnabled", "false");
-        requireMode(*element, "pAllowPassiveToActive", "0");
+        node.allowPassiveToActive = readInteger(*element, "pAllowPassiveToActive", 0, 31, 0);
 
         for (auto entry = element->getFirstChild(); entry != nullptr; entry = entry->getNextSibling()) {
             if (strcmp(entry->getTagName(), "transmit") != 0)

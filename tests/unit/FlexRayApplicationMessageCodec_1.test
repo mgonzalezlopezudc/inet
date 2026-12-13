@@ -1,0 +1,45 @@
+%description:
+Check FlexRayApplicationIdentity big-endian encoding/decoding (reference id=1, seq=42),
+8-byte minimum frame, uint32 max value, short-buffer rejection, and odd/small length errors.
+
+%includes:
+#include "inet/applications/flexray/FlexRayApplicationIdentity.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+%activity:
+auto ref = encodeIdentifiedApplicationPayload(1, 42, 8);
+std::vector<uint8_t> expectedRef = {0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x2A};
+if (ref != expectedRef)
+    throw cRuntimeError("Reference id=1, seq=42 encoding mismatch");
+auto dec = decodeIdentifiedApplicationHeader(ref);
+if (!dec || dec->streamId != 1 || dec->sequence != 42)
+    throw cRuntimeError("Reference header decode mismatch");
+
+auto maxEnc = encodeIdentifiedApplicationPayload(UINT32_MAX, UINT32_MAX, 16);
+if (maxEnc.size() != 16 || maxEnc[8] != 0 || maxEnc[15] != 0)
+    throw cRuntimeError("Unexpected 16-byte identified padding");
+auto decMax = decodeIdentifiedApplicationHeader(maxEnc);
+if (!decMax || decMax->streamId != UINT32_MAX || decMax->sequence != UINT32_MAX)
+    throw cRuntimeError("UINT32_MAX round-trip failed");
+
+if (decodeIdentifiedApplicationHeader({0, 1, 2, 3, 4, 5, 6}).has_value())
+    throw cRuntimeError("7-byte payload must not decode a header");
+
+for (int bad : {0, 6, 9}) {
+    bool caught = false;
+    try {
+        encodeIdentifiedApplicationPayload(1, 0, bad);
+    }
+    catch (const cRuntimeError&) {
+        caught = true;
+    }
+    if (!caught)
+        throw cRuntimeError("Expected error for payloadBytes=%d", bad);
+}
+
+EV << "Verified FlexRay application message codec\n";
+
+%contains: stdout
+Verified FlexRay application message codec

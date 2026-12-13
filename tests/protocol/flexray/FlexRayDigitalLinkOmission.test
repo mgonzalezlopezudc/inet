@@ -1,0 +1,212 @@
+%description:
+Verify FlexRayFaultLink wire-level transparency (equal timestamps, encoding offsets,
+sync deviations, shortening, and overlap against a direct link), bidirectional A/B
+omission, disable-after-admission + shortening, omission + shortening, and restore
+during omission + shortening without OMNeT++ kernel transmission errors.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+namespace {
+
+class SignalWireTap : public cListener
+{
+  public:
+    std::vector<simtime_t> syncs;
+    std::vector<simtime_t> offsets;
+    std::vector<simtime_t> encDurations;
+
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override
+    {
+        syncs.push_back(SimTime(value, SIMTIME_NS));
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *obj, cObject *) override
+    {
+        if (auto wire = dynamic_cast<FlexRayWireSignal *>(obj)) {
+            offsets.push_back(wire->encodingOffset);
+            encDurations.push_back(wire->encodingDuration);
+        }
+    }
+};
+
+} // namespace
+
+Define_ProtocolTestProgram()
+{
+    auto directTap = std::make_shared<SignalWireTap>();
+    auto faultTap = std::make_shared<SignalWireTap>();
+    auto directDynId = std::make_shared<long>(-1);
+    auto faultDynId = std::make_shared<long>(-1);
+    auto admitId = std::make_shared<long>(-1);
+    auto omitId = std::make_shared<long>(-1);
+    auto restoreOmitId = std::make_shared<long>(-1);
+
+    return ProtocolTest("flexray_digital_link_omission")
+        // Start synchronized controllers on transparency pairs (direct vs faultLinkA) and AB omission pair.
+        .act(FlexRayTestSupport::epoch("directPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("directPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("transPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("transPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
+        .act(FlexRayTestSupport::epoch("omitPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(FlexRayTestSupport::epoch("omitPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
+        .act(action().at(0).run<FlexRayPhy>("directPair.node[1].flexray.phyA", [directTap](FlexRayPhy& phy) {
+            phy.subscribe("wireReceptionStarted", directTap.get());
+            phy.getParentModule()->getSubmodule("controller")->subscribe("syncMeasured", directTap.get());
+        }))
+        .act(action().at(0).run<FlexRayPhy>("transPair.node[1].flexray.phyA", [faultTap](FlexRayPhy& phy) {
+            phy.subscribe("wireReceptionStarted", faultTap.get());
+            phy.getParentModule()->getSubmodule("controller")->subscribe("syncMeasured", faultTap.get());
+        }))
+        .act(FlexRayTestSupport::write("directPair.node[0].host", SimTime(1, SIMTIME_US), 1, 0, {10, 20}))
+        .act(FlexRayTestSupport::write("transPair.node[0].host", SimTime(1, SIMTIME_US), 1, 0, {10, 20}))
+        .act(FlexRayTestSupport::write("directPair.node[1].host", SimTime(1, SIMTIME_US), 2, 0, {30, 40}))
+        .act(FlexRayTestSupport::write("transPair.node[1].host", SimTime(1, SIMTIME_US), 2, 0, {30, 40}))
+        .act(FlexRayTestSupport::write("omitPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {1, 2}))
+        .act(FlexRayTestSupport::write("omitPair.node[0].host", SimTime(1, SIMTIME_US), 2, 1, {1, 2}))
+        .act(FlexRayTestSupport::write("omitPair.node[1].host", SimTime(1, SIMTIME_US), 3, 0, {3, 4}))
+        .act(FlexRayTestSupport::write("omitPair.node[1].host", SimTime(1, SIMTIME_US), 3, 1, {3, 4}))
+
+        // linkStateChanged checks on omitPair.faultLinkA (disable at 2 ms, restore at 12 ms).
+        .meanwhile(exactlyTimes(1, on("omitPair.faultLinkA").signal("linkStateChanged").filterValue(0).within(0.0021)))
+        .meanwhile(exactlyTimes(1, on("omitPair.faultLinkA").signal("linkStateChanged").filterValue(1).within(0.0121)))
+
+        // Transparency overlap + shortening test in dynamic segment (~3 ms): both direct and faultLink match identically.
+        .act(action().at(3.010e-3).run<FlexRayPhy>("directPair.node[0].flexray.phyA", [directDynId](FlexRayPhy& phy) {
+            *directDynId = FlexRayTestSupport::sendFrame(phy, 86, 0, 0, true, false, false, false, false, false, -1, true, 2);
+        }))
+        .act(action().at(3.010e-3).run<FlexRayPhy>("transPair.node[0].flexray.phyA", [faultDynId](FlexRayPhy& phy) {
+            *faultDynId = FlexRayTestSupport::sendFrame(phy, 86, 0, 0, true, false, false, false, false, false, -1, true, 2);
+        }))
+        .act(action().at(3.014e-3).run<FlexRayPhy>("directPair.node[0].flexray.phyA", [directDynId](FlexRayPhy& phy) {
+            FlexRayTestSupport::shorten(phy, *directDynId);
+        }))
+        .act(action().at(3.014e-3).run<FlexRayPhy>("transPair.node[0].flexray.phyA", [faultDynId](FlexRayPhy& phy) {
+            FlexRayTestSupport::shorten(phy, *faultDynId);
+        }))
+
+        // 3.5 ms: Shortening interaction matrices across faultLinkA on three dedicated isolated pairs.
+        // a) Disable after admission + shortening: link enabled at 3.500ms, frame starts, link disabled at 3.504ms, shortened at 3.508ms.
+        .act(action().at(3.500e-3).run<FlexRayPhy>("admitDisablePair.node[0].flexray.phyA", [admitId](FlexRayPhy& phy) {
+            *admitId = FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
+        }))
+        .act(action().at(3.508e-3).run<FlexRayPhy>("admitDisablePair.node[0].flexray.phyA", [admitId](FlexRayPhy& phy) {
+            FlexRayTestSupport::shorten(phy, *admitId);
+        }))
+
+        // b) Omission + shortening: link disabled at 3.600ms, frame starts 3.605ms, shortened 3.609ms (no kernel error!).
+        .act(action().at(3.605e-3).run<FlexRayPhy>("omitShortenPair.node[0].flexray.phyA", [omitId](FlexRayPhy& phy) {
+            *omitId = FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
+        }))
+        .act(action().at(3.609e-3).run<FlexRayPhy>("omitShortenPair.node[0].flexray.phyA", [omitId](FlexRayPhy& phy) {
+            FlexRayTestSupport::shorten(phy, *omitId);
+        }))
+
+        // c) Restore during omission + shortening: link disabled 3.700ms, frame starts 3.705ms, enabled 3.708ms, shortened 3.711ms.
+        .act(action().at(3.705e-3).run<FlexRayPhy>("restoreOmitPair.node[0].flexray.phyA", [restoreOmitId](FlexRayPhy& phy) {
+            *restoreOmitId = FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
+        }))
+        .act(action().at(3.711e-3).run<FlexRayPhy>("restoreOmitPair.node[0].flexray.phyA", [restoreOmitId](FlexRayPhy& phy) {
+            FlexRayTestSupport::shorten(phy, *restoreOmitId);
+        }))
+
+        // Verify shortening interaction outcomes at 4.0 ms:
+        .act(action().at(4.000e-3).run<FlexRayTestHost>("admitDisablePair.node[1].host", [](FlexRayTestHost& h) {
+            if (h.receivedStarts[0].size() != 1 || h.updates[0].size() != 1)
+                throw cRuntimeError("Admitted frame before disable must forward both start and shortening update");
+        }))
+        .act(action().at(4.001e-3).run<FlexRayTestHost>("omitShortenPair.node[1].host", [](FlexRayTestHost& h) {
+            if (!h.receivedStarts[0].empty() || !h.updates[0].empty())
+                throw cRuntimeError("Omitted frame + shorten must not appear at receiver");
+        }))
+        .act(action().at(4.002e-3).run<FlexRayTestHost>("restoreOmitPair.node[1].host", [](FlexRayTestHost& h) {
+            if (!h.receivedStarts[0].empty() || !h.updates[0].empty())
+                throw cRuntimeError("Frame omitted before restore + shorten must not appear at receiver");
+        }))
+
+        // Compare transparency (directPair vs transPair) after cycle 0 & 1 and dynamic shortening at 10.5 ms,
+        // and verify AB bidirectional omission across cycles 0..3 at 16 ms.
+        .act(action().at(16.000e-3).run<FlexRayTestHost>("directPair.node[1].host", [directTap, faultTap](FlexRayTestHost& dHost) {
+            auto tHost = check_and_cast<FlexRayTestHost *>(dHost.getParentModule()->getParentModule()->getParentModule()
+                    ->getSubmodule("transPair")->getSubmodule("node", 1)->getSubmodule("host"));
+            if (dHost.receivedStarts[0] != tHost->receivedStarts[0] || dHost.updates[0] != tHost->updates[0] ||
+                directTap->offsets != faultTap->offsets || directTap->encDurations != faultTap->encDurations ||
+                directTap->syncs != faultTap->syncs || dHost.receivedStarts[0].empty())
+                throw cRuntimeError("FlexRayFaultLink must be bit- and timing-transparent when enabled");
+        }))
+        .act(action().at(16.100e-3).run<FlexRayTestHost>("omitPair.node[1].host", [](FlexRayTestHost& h) {
+            // node[1] receives node[0]'s slot 2 on A in cycles 0 and 3 only (size 2), and on B in all cycles 0..3 (size 4).
+            if (h.receivedStarts[0].size() != 2 || h.receivedStarts[1].size() != 4)
+                throw cRuntimeError("Expected A=2 and B=4 receptions on node[1] (got %zu, %zu)",
+                        h.receivedStarts[0].size(), h.receivedStarts[1].size());
+            if (h.receivedStarts[0][0] >= SimTime(1, SIMTIME_MS) || h.receivedStarts[0][1] < SimTime(15, SIMTIME_MS))
+                throw cRuntimeError("Unexpected A cycle timestamps on node[1]");
+        }))
+        .act(action().at(16.200e-3).run<FlexRayTestHost>("omitPair.node[0].host", [](FlexRayTestHost& h) {
+            // Reverse direction: node[0] receives node[1]'s slot 3 on A in cycles 0 and 3 only (size 2), B in all 4 (size 4).
+            if (h.receivedStarts[0].size() != 2 || h.receivedStarts[1].size() != 4)
+                throw cRuntimeError("Expected reverse A=2 and B=4 receptions on node[0] (got %zu, %zu)",
+                        h.receivedStarts[0].size(), h.receivedStarts[1].size());
+        }));
+}
+
+%activity:
+EV << "flexray_digital_link_omission compiled\n";
+
+%file: test.ned
+import inet.common.scenario.ScenarioManager;
+import inet.tests.flexray.FlexRayFaultLinkPair;
+
+network FlexRayDigitalLinkOmissionNetwork
+{
+    submodules:
+        scenarioManager: ScenarioManager;
+        directPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = false;
+        }
+        transPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        omitPair: FlexRayFaultLinkPair {
+            dualChannel = true;
+            useFaultLinkA = true;
+        }
+        admitDisablePair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        omitShortenPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+        restoreOmitPair: FlexRayFaultLinkPair {
+            dualChannel = false;
+            useFaultLinkA = true;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FlexRayDigitalLinkOmissionNetwork
+simtime-resolution = fs
+sim-time-limit = 20ms
+seed-set = 0
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.omitPair.faultLinkA.linkStateChanged.result-recording-modes = +vector
+*.scenarioManager.script = xml("<scenario><at t='100us'><set-link-state module='omitShortenPair.faultLinkA' enabled='false'/><set-link-state module='restoreOmitPair.faultLinkA' enabled='false'/></at><at t='2ms'><set-link-state module='omitPair.faultLinkA' enabled='false'/></at><at t='3.504ms'><set-link-state module='admitDisablePair.faultLinkA' enabled='false'/></at><at t='3.708ms'><set-link-state module='restoreOmitPair.faultLinkA' enabled='true'/></at><at t='12ms'><set-link-state module='omitPair.faultLinkA' enabled='true'/></at></scenario>")
+*.directPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node></cluster>")
+*.transPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/></node></cluster>")
+*.omitPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB'><transmit slotId='2' channel='A' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='AB'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/><transmit slotId='3' channel='B' headerCrc='0x5d2' mode='continuous'/></node></cluster>")
+*.admitDisablePair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+*.omitShortenPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+*.restoreOmitPair.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_digital_link_omission: PASS

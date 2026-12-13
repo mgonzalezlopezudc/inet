@@ -43,10 +43,11 @@ void FlexRayController::setState(State next)
 
 void FlexRayController::beginCycleMeasurements()
 {
-    if (synchronize && cycleCount % 2 == 0) {
-        int localSyncId = sendingStartupFrames() || state == NORMAL_ACTIVE || state == NORMAL_PASSIVE ? node->keySlotId : 0;
-        correction.beginPair(cycle->syncFrameIdCountMax, localSyncId);
-        startupIdentities.clear();
+    if (synchronize) {
+        bool includeLocal = node->keySlotId != 0 && (sendingStartupFrames() || state == NORMAL_ACTIVE);
+        correction.beginCycle(cycle->syncFrameIdCountMax, node->keySlotId, cycleCount, includeLocal, node->channels);
+        if (cycleCount % 2 == 0)
+            startupIdentities.clear();
     }
 }
 
@@ -97,6 +98,16 @@ void FlexRayController::calculateClockCorrection()
     }
 }
 
+int FlexRayController::countStartupPairs() const
+{
+    int pairs = 0;
+    for (const auto& [id, channels] : startupIdentities) {
+        if (id != node->keySlotId && (channels[0] & channels[1]) != 0)
+            pairs++;
+    }
+    return pairs;
+}
+
 void FlexRayController::advanceCycle()
 {
     auto nextStart = timeAtMacrotick(cycle->macroPerCycle);
@@ -105,25 +116,83 @@ void FlexRayController::advanceCycle()
         return;
     if (synchronize && !wasStarting) {
         bool odd = cycleCount % 2 != 0;
-        bool outOfBounds = offsetTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS ||
-            (odd && rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS);
-        if (odd) {
-            bool missing = offsetTerm.status == FlexRayClockCorrection::MISSING_TERM ||
-                rateTerm.status == FlexRayClockCorrection::MISSING_TERM;
-            missingDoubleCycles = missing ? missingDoubleCycles + 1 : 0;
+        auto result = offsetTerm.status;
+        if (odd && (rateTerm.status == FlexRayClockCorrection::EXCEEDS_BOUNDS ||
+                (result == FlexRayClockCorrection::VALID && rateTerm.status == FlexRayClockCorrection::MISSING_TERM)))
+            result = rateTerm.status;
+        if (odd)
             appliedRate = rateTerm.value;
+        if (state == NORMAL_ACTIVE) {
+            if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
+                EV_WARN << "Clock correction lost in cycle " << cycleCount
+                        << ", correction out of bounds=1, consecutive double cycles with missing terms="
+                        << missingDoubleCycles << endl;
+                if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                passiveRecoveryPairs = 0;
+                setState(NORMAL_PASSIVE);
+            }
+            else if (odd && result == FlexRayClockCorrection::VALID) {
+                missingDoubleCycles = 0;
+            }
+            else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
+                missingDoubleCycles++;
+                if (missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
+                    EV_WARN << "Clock correction lost in cycle " << cycleCount
+                            << ", correction out of bounds=0, consecutive double cycles with missing terms="
+                            << missingDoubleCycles << endl;
+                bool fatal = missingDoubleCycles >= cycle->maxWithoutClockCorrectionFatal;
+                if (fatal && node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive) {
+                    passiveRecoveryPairs = 0;
+                    setState(NORMAL_PASSIVE);
+                }
+            }
         }
-        bool fatal = outOfBounds || missingDoubleCycles >= cycle->maxWithoutClockCorrectionFatal;
-        if (state == NORMAL_ACTIVE && (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive))
-            EV_WARN << "Clock correction lost in cycle " << cycleCount << ", correction out of bounds="
-                    << outOfBounds << ", consecutive double cycles with missing terms=" << missingDoubleCycles << endl;
-        if (fatal && node->allowHaltDueToClock) {
-            setState(HALT);
-            running = false;
-            return;
+        else if (state == NORMAL_PASSIVE) {
+            if (result == FlexRayClockCorrection::EXCEEDS_BOUNDS) {
+                if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                passiveRecoveryPairs = 0;
+            }
+            else if (odd && result == FlexRayClockCorrection::MISSING_TERM) {
+                passiveRecoveryPairs = 0;
+                if (missingDoubleCycles < cycle->maxWithoutClockCorrectionFatal - 1) {
+                    missingDoubleCycles++;
+                }
+                else if (node->allowHaltDueToClock) {
+                    setState(HALT);
+                    running = false;
+                    return;
+                }
+                else {
+                    missingDoubleCycles = std::max(0, cycle->maxWithoutClockCorrectionFatal - 1);
+                }
+            }
+            else if (odd && result == FlexRayClockCorrection::VALID) {
+                missingDoubleCycles = 0;
+                if (node->allowPassiveToActive > 0) {
+                    if (passiveRecoveryPairs < node->allowPassiveToActive - 1) {
+                        passiveRecoveryPairs++;
+                    }
+                    else {
+                        int required = node->keySlotId != 0 ? 1 : 2;
+                        if (countStartupPairs() >= required)
+                            setState(NORMAL_ACTIVE);
+                    }
+                }
+            }
         }
-        if (fatal || missingDoubleCycles >= cycle->maxWithoutClockCorrectionPassive)
-            setState(NORMAL_PASSIVE);
     }
     else if (synchronize && cycleCount % 2 != 0)
         appliedRate = rateTerm.value;

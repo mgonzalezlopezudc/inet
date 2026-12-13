@@ -1,0 +1,304 @@
+%description:
+Verify FlexRayDemoApp configured periodic multi-stream traffic (<traffic>):
+periodic timing, cycleRepetition/cycleOffset tags, identical A/B payloads,
+2-byte big-endian counter reset across stop/start lifecycle, dynamic buffer
+length validation, and rejection of invalid XML/buffer/legacy combinations.
+
+%file: MultiStreamTrafficTest.cc
+#include "inet/common/IProtocolRegistrationListener.h"
+#include "inet/common/MessageDispatcher.h"
+#include "inet/common/lifecycle/LifecycleController.h"
+#include "inet/common/lifecycle/ModuleOperations.h"
+#include "inet/common/lifecycle/NodeStatus.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/linklayer/flexray/FlexRayReq_m.h"
+#include "inet/applications/flexray/FlexRayDemoApp.h"
+
+using namespace inet;
+using namespace inet::flexray;
+
+namespace multistreamtraffictest {
+
+struct RecordedWrite {
+    simtime_t time;
+    int slotId;
+    int channel;
+    int cycleRepetition;
+    int cycleOffset;
+    std::vector<uint8_t> bytes;
+};
+
+class RecordingDispatcher : public MessageDispatcher
+{
+  public:
+    std::vector<RecordedWrite> writes;
+
+  protected:
+    void arrived(cMessage *message, cGate *gate, const SendOptions& options, simtime_t time) override
+    {
+        if (auto packet = dynamic_cast<Packet *>(message); packet != nullptr && packet->findTag<FlexRayReq>() != nullptr) {
+            const auto& req = packet->getTag<FlexRayReq>();
+            writes.push_back({time, req->getSlotId(), req->getChannel(), req->getCycleRepetition(),
+                    req->getCycleOffset(), packet->peekDataAsBytes()->getBytes()});
+        }
+        MessageDispatcher::arrived(message, gate, options, time);
+    }
+};
+
+Define_Module(RecordingDispatcher);
+
+class DummyFlexRayLower : public cSimpleModule, public DefaultProtocolRegistrationListener
+{
+  protected:
+    void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL)
+            registerProtocol(flexrayProtocol, gate("out"), SP_INDICATION);
+    }
+    void handleMessage(cMessage *msg) override { delete msg; }
+};
+
+Define_Module(DummyFlexRayLower);
+
+class TrafficValidationDriver : public cSimpleModule, public LifecycleController
+{
+  protected:
+    static void expectTrafficError(const char *trafficXml, const char *nodeName, const char *substr,
+            int staticSlot = 0, const char *channels = "AB")
+    {
+        auto sys = cSimulation::getActiveSimulation()->getSystemModule();
+        auto appType = cModuleType::get("inet.applications.flexray.FlexRayDemoApp");
+        auto lowType = cModuleType::get("DummyFlexRayLower");
+        auto low = lowType->create("tmpLower", sys);
+        auto app = appType->create("tmpApp", sys);
+        app->par("configurationModule") = "^.configuration";
+        app->par("nodeName") = nodeName;
+        app->par("channels") = channels;
+        app->par("initiallyAwake") = true;
+        app->par("runAt").setDoubleValue(0.001);
+        app->par("staticSlot") = staticSlot;
+        app->par("traffic").setXMLValue(getEnvir()->getParsedXMLString(trafficXml));
+        low->finalizeParameters();
+        app->finalizeParameters();
+        low->buildInside();
+        app->buildInside();
+        app->gate("flexrayOut")->connectTo(low->gate("in"));
+        low->gate("out")->connectTo(app->gate("flexrayIn"));
+        std::string err;
+        try {
+            low->callInitialize();
+            app->callInitialize();
+        }
+        catch (const cRuntimeError& e) {
+            err = e.what();
+        }
+        app->deleteModule();
+        low->deleteModule();
+        if (err.empty() || err.find(substr) == std::string::npos)
+            throw cRuntimeError("Expected traffic error containing '%s' for %s, got '%s'", substr, trafficXml, err.c_str());
+    }
+
+    void initialize() override
+    {
+        expectTrafficError("<invalid/>", "node[0]", "<traffic>");
+        expectTrafficError("<traffic><bad/></traffic>", "node[0]", "Unexpected element");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms' foo='1'/></traffic>",
+                "node[0]", "Unknown attribute");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='BA' payloadBytes='4' period='5ms'/></traffic>",
+                "node[0]", "channels");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='3' period='5ms'/></traffic>",
+                "node[0]", "payloadBytes");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms'/></traffic>",
+                "node[0]", "staticSlot", 3);
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms'/><stream id='1' slotId='4' channels='A' cycleRepetition='4' cycleOffset='1' payloadBytes='4' period='10ms'/></traffic>",
+                "node[0]", "Duplicate FlexRay stream id");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' period='5ms'/><stream id='2' slotId='3' channels='AB' payloadBytes='4' period='5ms'/></traffic>",
+                "node[0]", "share buffer");
+        expectTrafficError("<traffic><stream id='1' slotId='5' channels='A' payloadBytes='4' period='5ms'/></traffic>",
+                "node[0]", "No matching transmit buffer");
+        expectTrafficError("<traffic><stream id='1' slotId='2' channels='B' payloadBytes='4' period='5ms'/></traffic>",
+                "node[1]", "unattached channel");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' cycleRepetition='3' payloadBytes='4' period='5ms'/></traffic>",
+                "node[0]", "No matching transmit buffer");
+        expectTrafficError("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='18' period='5ms'/></traffic>",
+                "node[0]", "exceeds slot capacity");
+        expectTrafficError("<traffic><stream id='1' slotId='87' channels='A' cycleRepetition='8' payloadBytes='4' period='5ms'/></traffic>",
+                "node[1]", "must equal buffer capacity", 0, "A");
+
+        scheduleAt(SimTime(12, SIMTIME_MS), new cMessage("stopNode"));
+        scheduleAt(SimTime(13, SIMTIME_MS), new cMessage("startNode"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        std::unique_ptr<cMessage> owner(msg);
+        auto node0 = getParentModule()->getSubmodule("node", 0);
+        LifecycleOperation::StringMap params;
+        if (strcmp(msg->getName(), "stopNode") == 0) {
+            auto op = new ModuleStopOperation();
+            op->initialize(node0, params);
+            initiateOperation(op);
+        }
+        else if (strcmp(msg->getName(), "startNode") == 0) {
+            auto op = new ModuleStartOperation();
+            op->initialize(node0, params);
+            initiateOperation(op);
+        }
+    }
+
+    void finish() override
+    {
+        auto disp = check_and_cast<RecordingDispatcher *>(
+                getParentModule()->getSubmodule("node", 0)->getSubmodule("dispatcher"));
+        // Pre-stop: runAt=1ms. Stream 1 (slot 3, AB, period 5ms, phase 1ms) fires at 2ms, 7ms -> counters 0, 1 on A and B.
+        // Stream 2 (slot 4, A, rep=4, off=1, period 10ms, phase 0ms) fires at 1ms, 11ms -> counters 0, 1.
+        // Stopped at 12ms; restarted at 13ms (t_RUN=13ms): Stream 1 fires at 14ms, 19ms, 24ms (counters 0, 1, 2);
+        // Stream 2 fires at 13ms, 23ms (counters 0, 1).
+        std::vector<RecordedWrite> s1A, s1B, s2;
+        for (const auto& w : disp->writes) {
+            if (w.slotId == 3 && w.channel == 0) s1A.push_back(w);
+            else if (w.slotId == 3 && w.channel == 1) s1B.push_back(w);
+            else if (w.slotId == 4 && w.channel == 0) s2.push_back(w);
+        }
+        if (s1A.size() != 5 || s1B.size() != 5 || s2.size() != 4)
+            throw cRuntimeError("Unexpected stream write counts: s1A=%zu, s1B=%zu, s2=%zu",
+                    s1A.size(), s1B.size(), s2.size());
+        for (size_t i = 0; i < s1A.size(); i++) {
+            if (s1A[i].time != s1B[i].time || s1A[i].bytes != s1B[i].bytes ||
+                s1A[i].bytes != std::vector<uint8_t>{0, static_cast<uint8_t>(i < 2 ? i : i - 2), 0, 0})
+                throw cRuntimeError("Mismatch on AB counter write %zu", i);
+        }
+        std::vector<simtime_t> expectedS2 = {SimTime(1, SIMTIME_MS), SimTime(11, SIMTIME_MS), SimTime(13, SIMTIME_MS), SimTime(23, SIMTIME_MS)};
+        for (size_t i = 0; i < s2.size(); i++) {
+            if (s2[i].time != expectedS2[i] || s2[i].cycleRepetition != 4 || s2[i].cycleOffset != 1 ||
+                s2[i].bytes != std::vector<uint8_t>{0, static_cast<uint8_t>(i < 2 ? i : i - 2), 0, 0, 0, 0})
+                throw cRuntimeError("Mismatch on slot 4 counter write %zu", i);
+        }
+
+        auto disp1 = check_and_cast<RecordingDispatcher *>(
+                getParentModule()->getSubmodule("node", 1)->getSubmodule("dispatcher"));
+        if (disp1->writes.empty() || disp1->writes[0].slotId != 87 || disp1->writes[0].cycleRepetition != 8 ||
+                disp1->writes[0].bytes.size() != 2)
+            throw cRuntimeError("Expected dynamic slot 87 2-byte write on node[1]");
+        EV_INFO << "Verified configured periodic multi-stream traffic\n";
+    }
+};
+
+Define_Module(TrafficValidationDriver);
+
+} // namespace multistreamtraffictest
+
+%file: MultiStreamTrafficTest.ned
+import inet.applications.flexray.FlexRayDemoApp;
+import inet.clock.model.OscillatorBasedClock;
+import inet.clock.oscillator.ConstantDriftOscillator;
+import inet.common.MessageDispatcher;
+import inet.linklayer.flexray.FlexRayClusterConfiguration;
+import inet.linklayer.flexray.FlexRayInterface;
+import inet.networklayer.common.InterfaceTable;
+import inet.node.base.NodeBase;
+import inet.node.flexray.FlexRayNode;
+import inet.physicallayer.wired.common.WireJunction;
+import inet.physicallayer.wired.flexray.FlexRayWire;
+
+simple RecordingDispatcher extends MessageDispatcher
+{
+    @class(::multistreamtraffictest::RecordingDispatcher);
+}
+
+simple DummyFlexRayLower
+{
+    @class(::multistreamtraffictest::DummyFlexRayLower);
+    gates:
+        input in;
+        output out;
+}
+
+simple TrafficValidationDriver
+{
+    @class(::multistreamtraffictest::TrafficValidationDriver);
+}
+
+module RecordedFlexRayNode extends NodeBase
+{
+    parameters:
+        string configurationModule;
+        string configurationPath = absPath(configurationModule);
+        string nodeName = default(fullName());
+        bool hasChannelA = default(true);
+        bool hasChannelB = default(false);
+        bool initiallyAwake = default(true);
+        string localClockPath = absPath(".clock");
+        clock.typename = default("OscillatorBasedClock");
+        clock.oscillator.typename = default("ConstantDriftOscillator");
+        clock.oscillator.nominalTickLength = default(25ns);
+    gates:
+        inout channelA;
+        inout channelB;
+    submodules:
+        host: FlexRayDemoApp;
+        interfaceTable: InterfaceTable;
+        dispatcher: RecordingDispatcher {
+            interfaceTableModule = "^.interfaceTable";
+        }
+        flexray: FlexRayInterface {
+            configurationModule = parent.configurationPath;
+            nodeName = parent.nodeName;
+            clockModule = parent.localClockPath;
+            hasChannelA = parent.hasChannelA;
+            hasChannelB = parent.hasChannelB;
+            initiallyAwake = parent.initiallyAwake;
+        }
+    connections allowunconnected:
+        host.flexrayOut --> dispatcher.in++;
+        dispatcher.out++ --> host.flexrayIn;
+        dispatcher.out++ --> flexray.hostIn;
+        flexray.hostOut --> dispatcher.in++;
+        channelA <--> flexray.channelA if hasChannelA;
+        channelB <--> flexray.channelB if hasChannelB;
+}
+
+network MultiStreamTrafficNetwork
+{
+    submodules:
+        configuration: FlexRayClusterConfiguration;
+        driver: TrafficValidationDriver;
+        node[2]: RecordedFlexRayNode {
+            configurationModule = "^.configuration";
+        }
+        observer: FlexRayNode {
+            configurationModule = "^.configuration";
+            nodeName = "node[2]";
+        }
+        tapA[3]: WireJunction;
+        tapB[2]: WireJunction;
+    connections allowunconnected:
+        node[0].channelA <--> FlexRayWire <--> tapA[0].port++;
+        node[1].channelA <--> FlexRayWire <--> tapA[1].port++;
+        observer.channelA <--> FlexRayWire <--> tapA[2].port++;
+        node[0].channelB <--> FlexRayWire <--> tapB[0].port++;
+        tapA[0].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[1].port++;
+        tapA[1].port++ <--> FlexRayWire { delay = 125ns; } <--> tapA[2].port++;
+        tapB[0].port++ <--> FlexRayWire { delay = 250ns; } <--> tapB[1].port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MultiStreamTrafficNetwork
+ned-path = .;../../../../src
+simtime-resolution = fs
+sim-time-limit = 25ms
+seed-set = 0
+*.node[0].hasChannelB = true
+*.node[0].host.coldstarter = true
+*.node[1].host.coldstarter = true
+*.node[*].host.runAt = 1ms
+*.observer.host.typename = "FlexRayDemoApp"
+*.observer.host.runAt = 1ms
+*.node[0].host.traffic = xml("<traffic><stream id='1' slotId='3' channels='AB' payloadBytes='4' period='5ms' phase='1ms'/><stream id='2' slotId='4' channels='A' cycleRepetition='4' cycleOffset='1' payloadBytes='6' period='10ms'/></traffic>")
+*.node[1].host.traffic = xml("<traffic><stream id='3' slotId='87' channels='A' cycleRepetition='8' payloadBytes='2' period='10ms'/></traffic>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/><transmit slotId='3' channel='B' headerCrc='0x5D2' mode='continuous'/><transmit slotId='4' channel='A' cycleRepetition='4' cycleOffset='1' headerCrc='0x019' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='87' channel='A' cycleRepetition='8' payloadWords='1' headerCrc='0x602' mode='continuous'/></node><node name='node[2]' channels='A' pDelayCompensationA='7'/></cluster>")
+
+%contains: stdout
+Verified configured periodic multi-stream traffic

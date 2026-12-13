@@ -20,6 +20,7 @@ simple FlexRayController extends SimpleModule
         @signal[frameAssembled](type=inet::Packet);
         @signal[frameRejected](type=string);
         @signal[hostWriteRejected](type=string);
+        @signal[bufferEvent](type=cObject);
         @signal[frameSent](type=inet::Packet);
         @signal[dynamicSlotA](type=long);
         @signal[dynamicSlotB](type=long);
@@ -44,6 +45,12 @@ simple FlexRayController extends SimpleModule
         @statistic[controllerState](record=vector);
         @statistic[dynamicSlotA](record=vector);
         @statistic[dynamicSlotB](record=vector);
+        @statistic[offsetCorrection](record=vector?);
+        @statistic[offsetCorrectionStatus](record=vector?);
+        @statistic[rateCorrection](record=vector?);
+        @statistic[rateCorrectionStatus](record=vector?);
+        @statistic[syncMeasured](record=vector?);
+        @statistic[staticSlotStarted](record=vector?);
     gates:
         input hostIn;
         output hostOut;
