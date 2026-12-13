@@ -16,6 +16,36 @@ library. The AES check uses `cryptography` 46.0.5 in the recorded
 run. The verifier uses the public RFC keys and does not add a C++
 dependency.
 
+## Multi-target integrity vector
+
+The verifier also constructs the scope-zero inputs for the primary block
+and Bundle Age block in RFC 9173 Appendix A.3.3. Their block numbers are
+0 and 2, respectively. Independent HMAC-SHA-256 calculations match both
+published results. Swapping the targets or the results alone causes both
+checks to fail. Reordering both lists together preserves the pairing.
+Changing only the primary lifetime or advancing the age from 300 ms to
+301 ms invalidates only the result for that target.
+[RFC 9173 §A.3.3](https://www.rfc-editor.org/rfc/rfc9173.html#section-a.3.3).
+
+For native admission of this multi-target profile, the codec would need
+to resolve each listed block number to one existing block, require unique
+integrity operations, and map each result by its position in the target
+list. It would also need explicit support for the example's SHA variant,
+scope, and security source. A bounded destination profile that requires
+both targets would admit the bundle only after both operations succeed.
+The receive tests would need missing and repeated target cases, mismatched
+target and result counts, and a bundle whose first result passes while the
+second fails.
+[RFC 9172 §§3.3–3.6](https://www.rfc-editor.org/rfc/rfc9172.html#section-3.3) · [RFC 9173 §3](https://www.rfc-editor.org/rfc/rfc9173.html#section-3).
+
+A relay that needs to advance Bundle Age must qualify its handling of a
+BIB that covers the age value. Re-encoding the Age block and updating
+its CRC would still invalidate the original HMAC. The verifier's age
+mutation supplies a negative control for that boundary. Forwarding a
+bundle protected this way requires an explicit security policy for
+mutable targets and an independent forwarding test.
+[RFC 9172 §6](https://www.rfc-editor.org/rfc/rfc9172.html#section-6).
+
 ## Native whole-bundle protection
 
 The optional `BundleSecurity` feature links OpenSSL. A configured

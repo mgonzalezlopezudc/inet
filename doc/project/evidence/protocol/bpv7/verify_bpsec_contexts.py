@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Reproduce the public payload protection fixtures in RFC 9173 Appendix A."""
+"""Reproduce selected public protection fixtures in RFC 9173 Appendix A."""
 
 import argparse
 import hmac
@@ -34,6 +34,34 @@ def verify_integrity():
     print("RFC 9173 A.1 and A.4 HMAC results and five protected field mutations verified")
 
 
+def verify_multiple_targets():
+    # Appendix A.3.3 uses scope zero and HMAC-SHA-256 over the primary and Bundle Age blocks.
+    primary_input = bytes([0, 0x58, len(PRIMARY)]) + PRIMARY
+    age_input = bytes([0, 0x43, 0x19]) + (300).to_bytes(2, "big")
+    inputs = {0: primary_input, 2: age_input}
+    targets = (0, 2)
+    results = (
+        bytes.fromhex("cac6ce8e4c5dae57988b757e49a6dd1431dc04763541b2845098265bc817241b"),
+        bytes.fromhex("3ed614c0d97f49b3633627779aa18a338d212bf3c92b97759d9739cd50725596"),
+    )
+
+    def matching_results(targets, results, inputs):
+        return tuple(
+            hmac.compare_digest(hmac.digest(KEY, inputs[target], "sha256"), result)
+            for target, result in zip(targets, results, strict=True)
+        )
+
+    assert matching_results(targets, results, inputs) == (True, True)
+    assert matching_results(targets[::-1], results[::-1], inputs) == (True, True)
+    assert matching_results(targets[::-1], results, inputs) == (False, False)
+    assert matching_results(targets, results[::-1], inputs) == (False, False)
+    changed_lifetime = bytes([primary_input[-1] + 1])
+    assert matching_results(targets, results, {**inputs, 0: primary_input[:-1] + changed_lifetime}) == (False, True)
+    next_age_input = age_input[:-2] + (301).to_bytes(2, "big")
+    assert matching_results(targets, results, {**inputs, 2: next_age_input}) == (True, False)
+    print("RFC 9173 A.3.3 two-target HMAC results, pairing and independent mutations verified")
+
+
 def verify_confidentiality():
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -63,6 +91,7 @@ def main():
     parser.add_argument("--aes", action="store_true", help="also check AES-GCM using cryptography")
     args = parser.parse_args()
     verify_integrity()
+    verify_multiple_targets()
     if args.aes:
         verify_confidentiality()
 
