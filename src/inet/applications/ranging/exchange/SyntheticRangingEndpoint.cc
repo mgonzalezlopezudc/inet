@@ -4,9 +4,15 @@
 
 #include "inet/applications/ranging/exchange/SyntheticRangingEndpoint.h"
 
+#include <algorithm>
 #include <cmath>
+#include <charconv>
 #include <limits>
 #include <memory>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <locale>
 
 #include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
 #include "inet/clock/base/ClockBase.h"
@@ -33,6 +39,7 @@ SyntheticRangingEndpoint::~SyntheticRangingEndpoint()
     unsubscribeAll();
     cancelAndDelete(deadlineTimer);
     cancelAndDelete(replyTimer);
+    cancelAndDelete(acquisitionTimer);
 }
 
 void SyntheticRangingEndpoint::preDelete(cComponent *root)
@@ -54,6 +61,12 @@ void SyntheticRangingEndpoint::initialize(int stage)
     }
     if (stage != INITSTAGE_LOCAL)
         return;
+    initiator = par("initiator");
+    const auto mode = par("acquisitionMode").stdstringValue();
+    sequential = mode == "sequential";
+    const auto list = par("anchorList").stdstringValue();
+    if ((mode != "external" && !sequential) || (!sequential && !list.empty()) || (sequential && !initiator))
+        throw cRuntimeError("Invalid synthetic ranging acquisition mode");
     const auto requester = par("requesterId").intValue();
     const auto responder = par("responderId").intValue();
     initiatorClockRate = par("initiatorClockRate").doubleValue();
@@ -64,15 +77,57 @@ void SyntheticRangingEndpoint::initialize(int stage)
     frameId = par("frameId").stdstringValue();
     referenceId = par("referenceId").stdstringValue();
     if (SimTime::getScaleExp() != -9 || requester <= 0 || requester > UINT16_MAX ||
-        responder <= 0 || responder > UINT16_MAX || requester == responder ||
+        (!sequential && (responder <= 0 || responder > UINT16_MAX || requester == responder)) ||
         !std::isfinite(initiatorClockRate) || initiatorClockRate <= 0 ||
-        !std::isfinite(responderClockRate) || responderClockRate <= 0 ||
+        (!sequential && (!std::isfinite(responderClockRate) || responderClockRate <= 0)) ||
         !std::isfinite(soundSpeed) || soundSpeed <= 0 || responseTimeout <= SIMTIME_ZERO ||
-        turnaround < CLOCKTIME_ZERO || frameId.empty() || referenceId.empty())
+        turnaround < CLOCKTIME_ZERO || frameId.empty() || (!sequential && referenceId.empty()))
         throw cRuntimeError("Invalid synthetic ranging configuration");
-    initiator = par("initiator");
     requesterId = requester;
     responderId = responder;
+    if (sequential) {
+        acquisitionStartTime = par("acquisitionStartTime");
+        interAnchorInterval = par("interAnchorInterval");
+        if (acquisitionStartTime < SIMTIME_ZERO || interAnchorInterval <= SIMTIME_ZERO || list.empty())
+            throw cRuntimeError("Invalid synthetic ranging acquisition timing or anchor list");
+        std::set<unsigned> ids;
+        std::set<std::string> references;
+        const std::regex referencePattern("[A-Za-z0-9_-]{1,64}");
+        const std::regex ratePattern("[+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+        size_t begin = 0;
+        while (begin < list.size()) {
+            const auto end = list.find('\n', begin);
+            const auto line = list.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
+            const auto comma1 = line.find(',');
+            const auto comma2 = comma1 == std::string::npos ? std::string::npos : line.find(',', comma1 + 1);
+            if (comma1 == std::string::npos || comma2 == std::string::npos || line.find(',', comma2 + 1) != std::string::npos)
+                throw cRuntimeError("Invalid synthetic ranging anchor record");
+            const auto idText = line.substr(0, comma1);
+            const auto reference = line.substr(comma1 + 1, comma2 - comma1 - 1);
+            const auto rateText = line.substr(comma2 + 1);
+            unsigned id = 0;
+            const auto parsed = std::from_chars(idText.data(), idText.data() + idText.size(), id);
+            double rate = 0;
+            std::istringstream input(rateText);
+            input.imbue(std::locale::classic());
+            input >> std::noskipws >> rate;
+            if (idText.empty() || parsed.ec != std::errc{} || parsed.ptr != idText.data() + idText.size() ||
+                id == 0 || id > UINT16_MAX || id == requesterId || !ids.insert(id).second ||
+                !std::regex_match(reference, referencePattern) || !references.insert(reference).second ||
+                !std::regex_match(rateText, ratePattern) || !input || !input.eof() || !std::isfinite(rate) || rate <= 0)
+                throw cRuntimeError("Invalid synthetic ranging anchor record");
+            anchors.push_back({static_cast<uint16_t>(id), reference, rate});
+            if (anchors.size() > 64)
+                throw cRuntimeError("Too many synthetic ranging anchors");
+            if (end == std::string::npos)
+                break;
+            begin = end + 1;
+        }
+        if (responseTimeout.raw() > (SimTime::getMaxTime().raw() / static_cast<int64_t>(anchors.size())) - interAnchorInterval.raw())
+            throw cRuntimeError("Synthetic ranging acquisition round exceeds simulation range");
+        acquisitionTimer = new cMessage("ranging acquisition");
+        acquisitionTimer->setSchedulingPriority(1);
+    }
     radioModule = gate("radioOut")->getPathEndGate()->getOwnerModule();
     auto clockModule = getModuleByPath(par("clockModule").stringValue());
     clock = check_and_cast<ClockBase *>(clockModule);
@@ -167,11 +222,48 @@ void SyntheticRangingEndpoint::invalidateRequest()
         publishObservation(false);
     else
         EV_WARN << "Synthetic ranging request expired before transmission completed" << EV_ENDL;
+    advanceAcquisition();
+}
+
+void SyntheticRangingEndpoint::advanceAcquisition()
+{
+    if (!sequential || !isUp())
+        return;
+    anchorIndex = (anchorIndex + 1) % anchors.size();
+    if (interAnchorInterval > SimTime::getMaxTime() - simTime())
+        throw cRuntimeError("Synthetic ranging acquisition time exceeds simulation range");
+    scheduleAt(simTime() + interAnchorInterval, acquisitionTimer);
+}
+
+void SyntheticRangingEndpoint::startRequest()
+{
+    if (!initiator || pending || awaitingTransmission || activeTransmission != -1 || !canTransmit()) {
+        ++acquisitionFailures;
+        EV_WARN << "Synthetic ranging request could not be submitted" << EV_ENDL;
+        advanceAcquisition();
+        return;
+    }
+    if (sequential) {
+        const auto& anchor = anchors[anchorIndex];
+        responderId = anchor.responderId;
+        referenceId = anchor.referenceId;
+        responderClockRate = anchor.clockRate;
+    }
+    if (nextSequence == UINT64_MAX || responseTimeout > SimTime::getMaxTime() - simTime())
+        throw cRuntimeError("Synthetic ranging request sequence or deadline exhausted");
+    pendingSequence = ++nextSequence;
+    pending = true;
+    requestEnded = false;
+    deadline = simTime() + responseTimeout;
+    scheduleAt(deadline, deadlineTimer);
+    submitFrame({Kind::REQUEST, requesterId, responderId, pendingSequence, 0});
 }
 
 void SyntheticRangingEndpoint::clearExchange()
 {
     cancelEvent(deadlineTimer);
+    if (acquisitionTimer)
+        cancelEvent(acquisitionTimer);
     if (replyTimer->getClock())
         replyTimer->getClockForUpdate()->cancelClockEvent(replyTimer);
     pending = requestEnded = replyPending = awaitingTransmission = false;
@@ -181,6 +273,10 @@ void SyntheticRangingEndpoint::clearExchange()
 
 void SyntheticRangingEndpoint::handleMessageWhenUp(cMessage *message)
 {
+    if (message == acquisitionTimer) {
+        startRequest();
+        return;
+    }
     if (message == deadlineTimer) {
         invalidateRequest();
         return;
@@ -205,18 +301,10 @@ void SyntheticRangingEndpoint::handleMessageWhenUp(cMessage *message)
     }
     if (message->arrivedOn("requestIn")) {
         delete message;
-        if (!initiator || pending || awaitingTransmission || activeTransmission != -1 || !canTransmit()) {
-            EV_WARN << "Synthetic ranging request could not be submitted" << EV_ENDL;
-            return;
-        }
-        if (nextSequence == UINT64_MAX)
-            throw cRuntimeError("Synthetic ranging request sequence exhausted");
-        pendingSequence = ++nextSequence;
-        pending = true;
-        requestEnded = false;
-        deadline = simTime() + responseTimeout;
-        scheduleAt(deadline, deadlineTimer);
-        submitFrame({Kind::REQUEST, requesterId, responderId, pendingSequence, 0});
+        if (sequential)
+            ++acquisitionFailures;
+        else
+            startRequest();
         return;
     }
     if (message->arrivedOn("radioIn")) {
@@ -263,6 +351,7 @@ void SyntheticRangingEndpoint::receivePacket(Packet *packet)
         cancelEvent(deadlineTimer);
         pending = requestEnded = false;
         publishObservation(true, distanceM);
+        advanceAcquisition();
     }
 }
 
@@ -341,6 +430,18 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
 
 void SyntheticRangingEndpoint::handleStartOperation(LifecycleOperation *)
 {
+    if (sequential) {
+        anchorIndex = 0;
+        if (startedOnce && interAnchorInterval > SimTime::getMaxTime() - simTime())
+            throw cRuntimeError("Synthetic ranging restart exceeds simulation range");
+        scheduleAt(std::max(acquisitionStartTime, simTime() + (startedOnce ? interAnchorInterval : SIMTIME_ZERO)), acquisitionTimer);
+        startedOnce = true;
+    }
+}
+
+void SyntheticRangingEndpoint::finish()
+{
+    recordScalar("acquisitionFailures", acquisitionFailures);
 }
 
 void SyntheticRangingEndpoint::handleStopOperation(LifecycleOperation *)

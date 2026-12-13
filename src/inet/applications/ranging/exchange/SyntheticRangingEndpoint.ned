@@ -21,6 +21,10 @@ simple SyntheticRangingEndpoint extends SimpleModule
         double soundSpeed @unit(mps) = default(1500mps);
         double responseTimeout @unit(s) = default(0.7s);
         double turnaround @unit(s) = default(0.06s);
+        string acquisitionMode = default("external"); // external trigger or sequential anchor list
+        string anchorList = default(""); // LF-separated responderId,referenceId,clockRate
+        double acquisitionStartTime @unit(s) = default(0s);
+        double interAnchorInterval @unit(s) = default(10ms);
         @class(SyntheticRangingEndpoint);
         @lifecycleSupport;
         @display("i=block/timer");

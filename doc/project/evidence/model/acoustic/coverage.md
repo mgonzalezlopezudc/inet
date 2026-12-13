@@ -28,3 +28,11 @@ or conformance, nor does it validate a modem's packet error performance.
 Feature isolation, chart regression and statistical regression are separate
 integration checks; this evidence does not claim they have been run. Optional
 PER profiles and their plots remain outside this analytical branch.
+
+## Sequential laboratory ranging
+
+The [restart fixture](../../../../../tests/protocol/ranging/synthetic-multi-anchor-exchange.md)
+uses private request and reply frames. The requester restarts at the first
+anchor with a new sequence number. The
+[module fixture](../../../../../tests/module/SyntheticMultiAnchorRanging_1.test)
+checks missing responders and a stale reply.

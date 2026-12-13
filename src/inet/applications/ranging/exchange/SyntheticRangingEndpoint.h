@@ -28,6 +28,11 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
         uint64_t sequence;
         uint64_t turnaroundNs;
     };
+    struct Anchor {
+        uint16_t responderId;
+        std::string referenceId;
+        double clockRate;
+    };
 
     static const simsignal_t observationGroupSignal;
     bool initiator = false;
@@ -44,6 +49,14 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     cModule *radioModule = nullptr;
     cMessage *deadlineTimer = nullptr;
     ClockEvent *replyTimer = nullptr;
+    cMessage *acquisitionTimer = nullptr;
+    std::vector<Anchor> anchors;
+    size_t anchorIndex = 0;
+    simtime_t acquisitionStartTime;
+    simtime_t interAnchorInterval;
+    bool sequential = false;
+    bool startedOnce = false;
+    long acquisitionFailures = 0;
 
     uint64_t nextSequence = 0;
     uint64_t pendingSequence = 0;
@@ -79,9 +92,12 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     void clearExchange();
     void publishObservation(bool valid, double valueM = 0);
     void invalidateRequest();
+    void startRequest();
+    void advanceAcquisition();
 
   protected:
     virtual void initialize(int stage) override;
+    virtual void finish() override;
     virtual void preDelete(cComponent *root) override;
     virtual void handleMessageWhenUp(cMessage *message) override;
     virtual void handleMessageWhenDown(cMessage *message) override;

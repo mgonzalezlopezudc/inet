@@ -1,0 +1,164 @@
+%description:
+Exercise sequential ranging through real whole-frame radios. The second anchor
+is absent, so its timeout must advance to the third without overlapping work.
+
+%file: probe.cc
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/common/Protocol.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class MultiAnchorProbe : public cSimpleModule, public cListener
+{
+    int requests = 0;
+    int observations = 0;
+    cMessage *injectionTimer = nullptr;
+    simsignal_t observationSignal;
+  protected:
+    virtual void initialize() override {
+        getParentModule()->getSubmodule("firstRadio")->subscribe(transmissionStartedSignal, this);
+        observationSignal = registerSignal("observationGroup");
+        getParentModule()->getSubmodule("requester")->subscribe(observationSignal, this);
+        injectionTimer = new cMessage("inject stale reply");
+        scheduleAt(SimTime(1800, SIMTIME_MS), injectionTimer);
+    }
+    virtual void handleMessage(cMessage *msg) override {
+        if (msg == injectionTimer) {
+            std::vector<uint8_t> bytes = {1, 2, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 2,
+                                          0, 0, 0, 0, 3, 147, 135, 0};
+            auto packet = new Packet("stale reply", makeShared<BytesChunk>(bytes));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "injectionOut");
+        }
+        else
+            delete msg;
+    }
+    virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override {
+        if (signal == observationSignal) {
+            auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+            const auto& item = group->getObservations().at(0);
+            if (++observations == 1) {
+                if (!item.valid || item.referenceId != "a" || group->getObservationTime() != SimTime(372, SIMTIME_MS) || simTime() != SimTime(744, SIMTIME_MS))
+                    throw cRuntimeError("Unexpected first observation");
+            }
+            else if (observations == 2) {
+                if (item.valid || item.referenceId != "b" || group->getObservationTime() != SimTime(1026, SIMTIME_MS) || simTime() != SimTime(1454, SIMTIME_MS))
+                    throw cRuntimeError("Unexpected timeout observation");
+            }
+            else if (observations == 3) {
+                if (item.valid || item.referenceId != "c" || group->getObservationTime() != SimTime(1736, SIMTIME_MS) || simTime() != SimTime(2164, SIMTIME_MS))
+                    throw cRuntimeError("Stale reply changed the pending exchange");
+            }
+            else
+                throw cRuntimeError("Unexpected extra observation");
+        }
+        else if (signal == transmissionStartedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto bytes = transmission->getPacket()->peekDataAt<BytesChunk>(B(12), B(22))->getBytes();
+            const int expectedMs[] = {100, 754, 1464};
+            if (requests >= 3 || simTime() != SimTime(expectedMs[requests], SIMTIME_MS) || bytes[1] != 1 || bytes[4] != 0 || bytes[5] != requests + 2 || bytes[13] != requests + 1)
+                throw cRuntimeError("Unexpected request key or time");
+            ++requests;
+        }
+    }
+    using cListener::finish;
+    virtual void finish() override {
+        if (requests != 3 || observations != 3)
+            throw cRuntimeError("Unexpected acquisition count");
+        EV << "Sequential ranging verified" << endl;
+    }
+  public:
+    virtual ~MultiAnchorProbe() { unsubscribeAll(); cancelAndDelete(injectionTimer); }
+};
+Define_Module(MultiAnchorProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.model.SettableClock;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple MultiAnchorProbe {
+    @class(::MultiAnchorProbe);
+    gates:
+        output injectionOut;
+        input injectionIn;
+}
+network MultiAnchorFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        firstPosition: StationaryMobility;
+        secondPosition: StationaryMobility;
+        firstClock: SettableClock;
+        secondClock: SettableClock;
+        firstRadio: GenericRadio { antenna.mobilityModule = "^.^.firstPosition"; }
+        secondRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
+        injectionRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
+        requester: SyntheticRangingEndpoint { initiator = true; clockModule = "^.firstClock"; }
+        responder: SyntheticRangingEndpoint { clockModule = "^.secondClock"; }
+        probe: MultiAnchorProbe;
+    connections allowunconnected:
+        requester.radioOut --> firstRadio.upperLayerIn;
+        firstRadio.upperLayerOut --> requester.radioIn;
+        responder.radioOut --> secondRadio.upperLayerIn;
+        secondRadio.upperLayerOut --> responder.radioIn;
+        probe.injectionOut --> injectionRadio.upperLayerIn;
+        injectionRadio.upperLayerOut --> probe.injectionIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MultiAnchorFixture
+simtime-resolution = ns
+sim-time-limit = 2165ms
+cmdenv-stop-batch-on-error = false
+*.scenario = ${case=0..5}
+*.requester.requesterId = 1
+*.requester.responderId = 1
+*.requester.referenceId = ""
+*.requester.acquisitionMode = ${case} == 4 ? "external" : "sequential"
+*.requester.anchorList = ${case} == 1 ? "2,a,1\n2,b,1" : ${case} == 2 ? "2,a,1\n3,b,nan" : ${case} == 3 ? "1,a,1" : "2,a,1\n3,b,1\n4,c,1"
+*.requester.acquisitionStartTime = 100ms
+*.requester.interAnchorInterval = ${case} == 5 ? 5000000000s : 10ms
+*.responder.requesterId = 1
+*.responder.responderId = 2
+**.oscillator.nominalTickLength = 1ms
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.secondPosition.initialX = 30m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%extraargs: -r 0..5
+%exitcode: 1
+%contains: stdout
+Sequential ranging verified
+%contains: stdout
+Run statistics: total 6, successful 1, errors 5
+%contains: stderr
+Invalid synthetic ranging

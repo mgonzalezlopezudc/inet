@@ -1,0 +1,130 @@
+%description:
+Exercise a real sequential ranging exchange across a stop and restart. A pending
+request is canceled and the restarted sequence returns to the first anchor.
+
+%file: probe.cc
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class MultiAnchorProbe : public cSimpleModule, public cListener
+{
+    int requests = 0;
+    int observations = 0;
+    simsignal_t observationSignal;
+  protected:
+    virtual void initialize() override {
+        getParentModule()->getSubmodule("firstRadio")->subscribe(transmissionStartedSignal, this);
+        observationSignal = registerSignal("observationGroup");
+        getParentModule()->getSubmodule("requester")->subscribe(observationSignal, this);
+    }
+    virtual void handleMessage(cMessage *msg) override { delete msg; }
+    virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override {
+        if (signal == observationSignal) {
+            auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+            const auto& item = group->getObservations().at(0);
+            if (++observations == 1) {
+                if (!item.valid || item.referenceId != "a" || group->getObservationTime() != SimTime(372, SIMTIME_MS) || simTime() != SimTime(744, SIMTIME_MS))
+                    throw cRuntimeError("Unexpected first observation");
+            }
+            else if (observations == 2) {
+                if (!item.valid || item.referenceId != "a" || group->getObservationTime() != SimTime(1532, SIMTIME_MS) || simTime() != SimTime(1904, SIMTIME_MS))
+                    throw cRuntimeError("Unexpected timeout observation");
+            }
+            else
+                throw cRuntimeError("Unexpected extra observation");
+        }
+        else if (signal == transmissionStartedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto bytes = transmission->getPacket()->peekDataAt<BytesChunk>(B(12), B(22))->getBytes();
+            const int expectedMs[] = {100, 754, 1260};
+            const int expectedResponders[] = {2, 3, 2};
+            if (requests >= 3 || simTime() != SimTime(expectedMs[requests], SIMTIME_MS) || bytes[1] != 1 || bytes[4] != 0 || bytes[5] != expectedResponders[requests] || bytes[13] != requests + 1)
+                throw cRuntimeError("Unexpected request key or time");
+            ++requests;
+        }
+    }
+    using cListener::finish;
+    virtual void finish() override {
+        if (requests != 3 || observations != 2)
+            throw cRuntimeError("Unexpected acquisition count");
+        EV << "Sequential ranging restart verified" << endl;
+    }
+  public:
+    virtual ~MultiAnchorProbe() { unsubscribeAll(); }
+};
+Define_Module(MultiAnchorProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.model.SettableClock;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple MultiAnchorProbe { @class(::MultiAnchorProbe); }
+network MultiAnchorFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        scenarioManager: ScenarioManager;
+        firstPosition: StationaryMobility;
+        secondPosition: StationaryMobility;
+        firstClock: SettableClock;
+        secondClock: SettableClock;
+        firstRadio: GenericRadio { antenna.mobilityModule = "^.^.firstPosition"; }
+        secondRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
+        requester: SyntheticRangingEndpoint { initiator = true; clockModule = "^.firstClock"; }
+        responder: SyntheticRangingEndpoint { clockModule = "^.secondClock"; }
+        probe: MultiAnchorProbe;
+    connections allowunconnected:
+        requester.radioOut --> firstRadio.upperLayerIn;
+        firstRadio.upperLayerOut --> requester.radioIn;
+        responder.radioOut --> secondRadio.upperLayerIn;
+        secondRadio.upperLayerOut --> responder.radioIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MultiAnchorFixture
+simtime-resolution = ns
+sim-time-limit = 1905ms
+*.scenarioManager.script = xml("<scenario><shutdown t='1s' module='requester'/><startup t='1.25s' module='requester'/></scenario>")
+*.requester.requesterId = 1
+*.requester.responderId = 1
+*.requester.referenceId = ""
+*.requester.acquisitionMode = "sequential"
+*.requester.anchorList = "2,a,1\n3,b,1\n4,c,1"
+*.requester.acquisitionStartTime = 100ms
+*.responder.requesterId = 1
+*.responder.responderId = 2
+**.oscillator.nominalTickLength = 1ms
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.secondPosition.initialX = 30m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%contains: stdout
+Sequential ranging restart verified

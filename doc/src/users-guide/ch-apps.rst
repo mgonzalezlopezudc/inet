@@ -528,3 +528,19 @@ one local handoff per retained identity, even after downstream loss.
 Use accurate clocks and unprotected, unfragmented bundles without mutable
 forwarding extensions. Keep TCPCL, replication, static deletion and
 residence limits disabled. The model reserves no remote capacity.
+
+Sequential acoustic ranging
+----------------------------
+
+Set ``acquisitionMode = "sequential"`` on the initiating
+:ned:`SyntheticRangingEndpoint`. Each line in ``anchorList`` gives the
+responder ID, a unique survey reference and its clock rate. For example::
+
+    *.requester.endpoint.initiator = true
+    *.requester.endpoint.acquisitionMode = "sequential"
+    *.requester.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
+    *.requester.endpoint.acquisitionStartTime = 100ms
+    *.requester.endpoint.interAnchorInterval = 10ms
+
+A response or timeout advances acquisition. Leave the default external
+mode in place when another module triggers exchanges.
