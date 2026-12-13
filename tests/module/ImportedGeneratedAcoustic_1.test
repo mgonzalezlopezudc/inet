@@ -3,6 +3,8 @@ Replay datasets generated from the qualified BELLHOP profile through the actual
 imported medium. The moving controls depart one tick before and at a snapshot.
 
 %includes:
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
 #include <cmath>
 #include <filesystem>
 #include <string>
@@ -132,7 +134,7 @@ sim-time-limit = 7s
 const auto network = getParentModule();
 const int scenario = network->par("scenario").intValue();
 const auto expected = std::filesystem::canonical(scenario ? "../../data/acoustic-generated/moving/playback" : "../../data/acoustic-generated/fixed/playback");
-ASSERT(std::filesystem::is_regular_file(expected / "manifest.json"));
+REQUIRE(std::filesystem::is_regular_file(expected / "manifest.json"));
 auto tx = network->getSubmodule("radio", 0);
 auto rx = network->getSubmodule("radio", 1);
 GeneratedAcousticProbe probe;
@@ -146,10 +148,10 @@ sendDirect(packet, departure, SIMTIME_ZERO, tx->gate("upperLayerIn"));
 wait(6);
 const int64_t delay = scenario == 0 ? 100000001 : scenario == 1 ? 100666665 : 103333332;
 const double gain = scenario == 0 ? 0.0000881124988398824 : scenario == 1 ? 0.0000869592975283734 : 0.0000825649316218125;
-ASSERT(probe.receptions == 1);
-ASSERT(probe.transmitted == departure && probe.delivered == 1);
-ASSERT(probe.start == departure + SimTime::fromRaw(delay));
-ASSERT(std::abs(probe.receivedPower - 1e-6 * gain) < 1e-18);
+REQUIRE(probe.receptions == 1);
+REQUIRE(probe.transmitted == departure && probe.delivered == 1);
+REQUIRE(probe.start == departure + SimTime::fromRaw(delay));
+REQUIRE(std::abs(probe.receivedPower - 1e-6 * gain) < 1e-18);
 EV << "generated acoustic replay passed scenario " << scenario << endl;
 
 %extraargs: -r 0..2

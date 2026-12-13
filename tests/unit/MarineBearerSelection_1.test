@@ -7,6 +7,8 @@ network = Test
 simtime-resolution = ns
 
 %includes:
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
 #include <limits>
 #include "inet/applications/maritime/MarineBearerSelection.h"
 
@@ -21,34 +23,34 @@ auto choose = [&](UtilityMetric metric = UtilityMetric::DELAY, double margin = 0
                   std::optional<BearerId> previous = std::nullopt, simtime_t deadline = SimTime(20)) {
     return selectBearer(values, SimTime(10), deadline, metric, 1e-9, margin, previous);
 };
-ASSERT(choose() == BearerId::OPTICAL);
+REQUIRE(choose() == BearerId::OPTICAL);
 values[1].ready = false;
-ASSERT(choose() == BearerId::ACOUSTIC);
+REQUIRE(choose() == BearerId::ACOUSTIC);
 values[1].ready = true;
 values[1].probability = 0.2;
-ASSERT(choose() == BearerId::ACOUSTIC);
-ASSERT(!choose(UtilityMetric::DELAY, 0, std::nullopt, SimTime(12)));
+REQUIRE(choose() == BearerId::ACOUSTIC);
+REQUIRE(!choose(UtilityMetric::DELAY, 0, std::nullopt, SimTime(12)));
 values[1].delay = SimTime(5);
 values[1].probability = 0.8;
-ASSERT(choose() == BearerId::OPTICAL); // Equal score, lower energy.
-ASSERT(choose(UtilityMetric::DELAY, 0, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
+REQUIRE(choose() == BearerId::OPTICAL); // Equal score, lower energy.
+REQUIRE(choose(UtilityMetric::DELAY, 0, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
 values[1].probability = 0.88;
-ASSERT(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
+REQUIRE(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
 values[0].ready = false;
-ASSERT(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::OPTICAL);
+REQUIRE(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::OPTICAL);
 values[0].ready = true;
 values[0].energy = 0.1;
-ASSERT(choose(UtilityMetric::ENERGY) == BearerId::ACOUSTIC);
+REQUIRE(choose(UtilityMetric::ENERGY) == BearerId::ACOUSTIC);
 values[0].delay = SIMTIME_ZERO;
-ASSERT(choose() == BearerId::ACOUSTIC);
+REQUIRE(choose() == BearerId::ACOUSTIC);
 values[0].probability = 0;
 values[1].probability = 0;
-ASSERT(!choose());
+REQUIRE(!choose());
 values[0].probability = std::numeric_limits<double>::quiet_NaN();
 bool rejected = false;
 try { choose(); }
 catch (const cRuntimeError&) { rejected = true; }
-ASSERT(rejected);
+REQUIRE(rejected);
 EV << "Marine bearer selection verified\n";
 
 %contains: stdout

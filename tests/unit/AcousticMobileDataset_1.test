@@ -2,6 +2,8 @@
 Validate the version 2 acoustic dataset, check bounded file parsing and distinguish SHA-256 mismatch from validly hashed malformed tracks.
 
 %includes:
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
 #include <fstream>
 #include <functional>
 #include "inet/physicallayer/wireless/acousticimport/AcousticChannelData.h"
@@ -96,27 +98,27 @@ using namespace inet;
 using namespace inet::physicallayer;
 using channelimport::sha256;
 
-ASSERT(sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-ASSERT(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-ASSERT(sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+REQUIRE(sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+REQUIRE(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+REQUIRE(sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 std::string binary;
 for (int value = 0; value < 256; ++value)
     binary.push_back(static_cast<char>(value));
-ASSERT(sha256(binary) == "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880");
+REQUIRE(sha256(binary) == "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880");
 
 const auto read = [](const char *name) {
     std::ifstream input(name, std::ios::binary);
-    ASSERT(input.good());
+    REQUIRE(input.good());
     return std::string(std::istreambuf_iterator<char>(input), {});
 };
 const auto write = [](const char *name, const std::string& contents) {
     std::ofstream output(name, std::ios::binary);
-    ASSERT(output.write(contents.data(), contents.size()).good());
+    REQUIRE(output.write(contents.data(), contents.size()).good());
 };
 const auto replace = [](std::string text, const std::string& oldText, const std::string& value) {
     const auto at = text.find(oldText);
-    ASSERT(at != std::string::npos);
+    REQUIRE(at != std::string::npos);
     text.replace(at, oldText.size(), value);
     return text;
 };
@@ -125,7 +127,7 @@ const auto rejects = [](const std::function<void()>& test, const char *reason) {
         test();
     }
     catch (const cRuntimeError& error) {
-        ASSERT(std::string(error.what()).find(reason) != std::string::npos);
+        REQUIRE(std::string(error.what()).find(reason) != std::string::npos);
         return;
     }
     throw cRuntimeError("Expected failure for %s", reason);
@@ -142,18 +144,18 @@ const auto delayLimit = SimTime(120, SIMTIME_MS);
 const auto cacheLimit = SimTime(30, SIMTIME_MS);
 const auto tick = SimTime::fromRaw(1);
 const auto bounds = ImportedAcousticPropagation::computeTimeBounds(SimTime(12), packetLimit, delayLimit, cacheLimit);
-ASSERT(bounds.latestArrivalEnd == SimTime(12140, SIMTIME_MS) - tick);
-ASSERT(bounds.latestRetention == SimTime(12170, SIMTIME_MS) - tick);
+REQUIRE(bounds.latestArrivalEnd == SimTime(12140, SIMTIME_MS) - tick);
+REQUIRE(bounds.latestRetention == SimTime(12170, SIMTIME_MS) - tick);
 const auto latestSafeDeparture = SimTime::getMaxTime() - packetLimit - delayLimit - cacheLimit;
-ASSERT(ImportedAcousticPropagation::computeTimeBounds(latestSafeDeparture + tick, packetLimit, delayLimit,
+REQUIRE(ImportedAcousticPropagation::computeTimeBounds(latestSafeDeparture + tick, packetLimit, delayLimit,
         cacheLimit).latestRetention == SimTime::getMaxTime());
 rejects([&]() { ImportedAcousticPropagation::computeTimeBounds(latestSafeDeparture + tick + tick,
         packetLimit, delayLimit, cacheLimit); }, "Latest cache retention");
-ASSERT(dataset.mobileTracks.size() == 2 && dataset.links.size() == 2);
-ASSERT(dataset.mobileTracks.at("a").playback == std::vector<double>({0, 0, 0, -10, 12, 12, 0, -10}));
-ASSERT(dataset.mobileTracks.at("a").times.back() == SimTime(12));
-ASSERT(dataset.lookup("a", "b", SimTime(5) - SimTime::fromRaw(1)).time == SIMTIME_ZERO);
-ASSERT(dataset.lookup("a", "b", SimTime(5)).time == SimTime(5));
+REQUIRE(dataset.mobileTracks.size() == 2 && dataset.links.size() == 2);
+REQUIRE(dataset.mobileTracks.at("a").playback == std::vector<double>({0, 0, 0, -10, 12, 12, 0, -10}));
+REQUIRE(dataset.mobileTracks.at("a").times.back() == SimTime(12));
+REQUIRE(dataset.lookup("a", "b", SimTime(5) - SimTime::fromRaw(1)).time == SIMTIME_ZERO);
+REQUIRE(dataset.lookup("a", "b", SimTime(5)).time == SimTime(5));
 rejects([]() { Data::readDataset("dataset"); }, "Unknown member");
 
 Data::LoadLimits limits;
@@ -189,7 +191,7 @@ for (size_t position = shifted.find(",5,"); position != std::string::npos;
     shifted.replace(position, 3, ",5.000000001,");
 write("dataset/links.csv", shifted);
 write("dataset/manifest.json", replace(manifest, sha256(links), sha256(shifted)));
-ASSERT(load().lookup("a", "b", SimTime(5)).time == SIMTIME_ZERO);
+REQUIRE(load().lookup("a", "b", SimTime(5)).time == SIMTIME_ZERO);
 const auto tooLate = replace(shifted, "a,b,5.000000001,9440", "a,b,5.000000002,9440");
 write("dataset/links.csv", tooLate);
 write("dataset/manifest.json", replace(manifest, sha256(links), sha256(tooLate)));
@@ -217,14 +219,14 @@ auto& snapshots = interpolated.links.at({"a", "b"});
 snapshots[1].delay = SimTime(120, SIMTIME_MS);
 snapshots[2].delay = SimTime(80, SIMTIME_MS);
 const auto midpoint = SimTime(7500, SIMTIME_MS);
-ASSERT(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", midpoint, false))->delay == SimTime(120, SIMTIME_MS));
-ASSERT(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay == SimTime(100, SIMTIME_MS));
-ASSERT(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", SimTime(5), true))->delay == SimTime(120, SIMTIME_MS));
+REQUIRE(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", midpoint, false))->delay == SimTime(120, SIMTIME_MS));
+REQUIRE(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay == SimTime(100, SIMTIME_MS));
+REQUIRE(std::get<const Data::Snapshot *>(interpolated.selectSnapshot("a", "b", SimTime(5), true))->delay == SimTime(120, SIMTIME_MS));
 for (const auto& [leftDelay, rightDelay, expected] : std::vector<std::tuple<int, int, int>>{
         {100, 101, 100}, {101, 102, 102}, {101, 100, 100}}) {
     snapshots[1].delay = SimTime::fromRaw(leftDelay);
     snapshots[2].delay = SimTime::fromRaw(rightDelay);
-    ASSERT(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay.raw() == expected);
+    REQUIRE(std::get<Data::Snapshot>(interpolated.selectSnapshot("a", "b", midpoint, true)).delay.raw() == expected);
 }
 withIntervals(interval + "," + interval);
 rejects(load, "Duplicate interpolation interval");

@@ -1,6 +1,6 @@
 # Adaptive acoustic and optical observation egress
 
-> **Kind:** report · **Status:** draft · **Seal:** none · **Owns:** — · **Stands on:** [the maritime plan](../../../plan/pending/maritime-next-five.md) and [the legacy optical fixture](multi-bearer-optical.md)
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [the maritime plan](../../../plan/pending/maritime-next-five.md) and [the legacy optical fixture](multi-bearer-optical.md)
 
 H2 extends the private observation source with one adaptive decision at generation. The source checks the actual interfaces and MTUs, the optical submission window, and the estimated arrival against the exclusive observation deadline. It chooses one eligible interface by configured utility. For a batch, the earliest member's generation time owns the age budget. The envelope keeps the flush time. The existing source supports a fixed optical preference and separate batch framing tests. The parent lacks utility selection and the oldest-member deadline.
 
@@ -49,4 +49,4 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
 
 Repeat in release with the matching optical and acoustic feature profile. The adaptive fixture expects fifteen successful simulations and its one bulk-source initialization diagnostic. These tests use injected policy estimates and deterministic geometry. They do not measure maritime link reliability.
 
-The full-feature debug build with OMNeT++ 6.5.0 completed all fifteen positive runs and emitted the expected bulk initialization diagnostic. `opp_test check` passed against the captured output in `/tmp/maritime11/hfinal-check.sW6fZm/MarineAdaptiveOptical`. The legacy optical and bulk fixtures passed in the full-feature debug run.
+The full-feature debug and release builds with OMNeT++ 6.5.0 completed all fifteen positive runs and emitted the expected bulk initialization diagnostic. The legacy optical and bulk fixtures passed in both modes.

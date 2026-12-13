@@ -3,6 +3,8 @@ Exercise the gateway's exact queue selection and extraction without changing
 its legacy service policy.
 
 %file: probe.cc
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
 #include "inet/applications/maritime/MarineObservationGateway.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 
@@ -22,14 +24,14 @@ class MarineGatewayQueueSelectionProbe : public MarineObservationGateway
         queue.push_back({item, SimTime(3), SimTime(5)});
         queuedBytes = 9;
         submissionsUntilOldestFirst = 2;
-        ASSERT(selectQueuedRecord() == 1);
+        REQUIRE(selectQueuedRecord() == 1);
         auto selected = takeQueuedRecord(1);
-        ASSERT(selected.enqueuedAt == SimTime(2) && queue.size() == 2 && queuedBytes == 6);
-        ASSERT(selectQueuedRecord() == 1);
+        REQUIRE(selected.enqueuedAt == SimTime(2) && queue.size() == 2 && queuedBytes == 6);
+        REQUIRE(selectQueuedRecord() == 1);
         submissionsUntilOldestFirst = 1;
-        ASSERT(selectQueuedRecord() == 0);
+        REQUIRE(selectQueuedRecord() == 0);
         selected = takeQueuedRecord(0);
-        ASSERT(selected.enqueuedAt == SimTime(1) && queue.size() == 1 && queuedBytes == 3);
+        REQUIRE(selected.enqueuedAt == SimTime(1) && queue.size() == 1 && queuedBytes == 3);
         queue.clear();
         queuedBytes = 0;
         submissionsUntilOldestFirst = 0;

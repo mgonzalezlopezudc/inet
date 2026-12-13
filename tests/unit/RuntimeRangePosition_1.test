@@ -3,6 +3,8 @@ Check runtime ranging geometry against independently specified tetrahedra,
 translated coordinates, rank boundaries and residual acceptance.
 
 %includes:
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
 #include <array>
 #include <cmath>
 #include <limits>
@@ -19,9 +21,9 @@ const std::vector<Row> exact = {
     {{{4, 4, 4}}, std::sqrt(27.0)}
 };
 auto result = Solver::solveRanges(exact, 0.1);
-ASSERT(result.status == Solver::Status::VALID && result.position && result.residual);
+REQUIRE(result.status == Solver::Status::VALID && result.position && result.residual);
 for (double coordinate : *result.position)
-    ASSERT(std::abs(coordinate - 1) < 1e-8);
+    REQUIRE(std::abs(coordinate - 1) < 1e-8);
 
 auto shifted = exact;
 for (auto& row : shifted) {
@@ -30,35 +32,35 @@ for (auto& row : shifted) {
     row.first[2] += 100000;
 }
 result = Solver::solveRanges(shifted, 0.1);
-ASSERT(result.status == Solver::Status::VALID && result.position);
-ASSERT(std::abs((*result.position)[0] - 100001) < 1e-8);
-ASSERT(std::abs((*result.position)[1] + 99999) < 1e-8);
-ASSERT(std::abs((*result.position)[2] - 100001) < 1e-8);
+REQUIRE(result.status == Solver::Status::VALID && result.position);
+REQUIRE(std::abs((*result.position)[0] - 100001) < 1e-8);
+REQUIRE(std::abs((*result.position)[1] + 99999) < 1e-8);
+REQUIRE(std::abs((*result.position)[2] - 100001) < 1e-8);
 
 auto coplanar = exact;
 for (auto& row : coplanar)
     row.first[2] = 0;
-ASSERT(Solver::solveRanges(coplanar, 0.1).status == Solver::Status::RANK_DEFICIENT);
+REQUIRE(Solver::solveRanges(coplanar, 0.1).status == Solver::Status::RANK_DEFICIENT);
 auto nearRank = exact;
 nearRank.resize(4);
 nearRank[3].first[2] = 3.6e-10;
-ASSERT(Solver::solveRanges(nearRank, 0.1).status == Solver::Status::RANK_DEFICIENT);
+REQUIRE(Solver::solveRanges(nearRank, 0.1).status == Solver::Status::RANK_DEFICIENT);
 nearRank[3].first[2] = 4.4e-10;
 nearRank[3].second = std::hypot(std::sqrt(2.0), 1.0 - 4.4e-10);
-ASSERT(Solver::solveRanges(nearRank, 0.1).status == Solver::Status::VALID);
+REQUIRE(Solver::solveRanges(nearRank, 0.1).status == Solver::Status::VALID);
 const std::vector<Row> pivoted = {
     {{{0, 0, 0}}, std::sqrt(3.0)}, {{{0, 0, 10}}, std::sqrt(83.0)},
     {{{0, 3, 0}}, std::sqrt(6.0)}, {{{2, 0, 0}}, std::sqrt(3.0)}
 };
 auto pivotedResult = Solver::solveRanges(pivoted, 0.1);
-ASSERT(pivotedResult.status == Solver::Status::VALID && pivotedResult.position);
+REQUIRE(pivotedResult.status == Solver::Status::VALID && pivotedResult.position);
 for (double coordinate : *pivotedResult.position)
-    ASSERT(std::abs(coordinate - 1) < 1e-8);
+    REQUIRE(std::abs(coordinate - 1) < 1e-8);
 
 auto biased = exact;
 biased.back().second += 2;
 auto permissive = Solver::solveRanges(biased, 10);
-ASSERT(permissive.status == Solver::Status::VALID && permissive.position && permissive.residual);
+REQUIRE(permissive.status == Solver::Status::VALID && permissive.position && permissive.residual);
 double square = 0;
 for (const auto& [anchor, range] : biased) {
     const auto& position = *permissive.position;
@@ -66,15 +68,15 @@ for (const auto& [anchor, range] : biased) {
     square += residual * residual;
 }
 const double threshold = std::sqrt(square / biased.size());
-ASSERT(Solver::solveRanges(biased, threshold).status == Solver::Status::VALID);
-ASSERT(Solver::solveRanges(biased, std::nextafter(threshold, 0.0)).status == Solver::Status::RESIDUAL_EXCEEDED);
-ASSERT(Solver::solveRanges(std::vector<Row>(exact.begin(), exact.begin() + 3), 0.1).status == Solver::Status::INSUFFICIENT);
+REQUIRE(Solver::solveRanges(biased, threshold).status == Solver::Status::VALID);
+REQUIRE(Solver::solveRanges(biased, std::nextafter(threshold, 0.0)).status == Solver::Status::RESIDUAL_EXCEEDED);
+REQUIRE(Solver::solveRanges(std::vector<Row>(exact.begin(), exact.begin() + 3), 0.1).status == Solver::Status::INSUFFICIENT);
 auto invalid = exact;
 invalid[0].second = std::numeric_limits<double>::quiet_NaN();
-ASSERT(Solver::solveRanges(invalid, 0.1).status == Solver::Status::INVALID_SOLUTION);
+REQUIRE(Solver::solveRanges(invalid, 0.1).status == Solver::Status::INVALID_SOLUTION);
 invalid = exact;
 invalid[0].first[0] = 1000001;
-ASSERT(Solver::solveRanges(invalid, 0.1).status == Solver::Status::INVALID_SOLUTION);
+REQUIRE(Solver::solveRanges(invalid, 0.1).status == Solver::Status::INVALID_SOLUTION);
 EV << "Runtime range geometry verified" << endl;
 
 %contains: stdout

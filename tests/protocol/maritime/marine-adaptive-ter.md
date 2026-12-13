@@ -1,6 +1,6 @@
 # Deadline-aware choice between UDP and terrestrial VDE
 
-> **Kind:** report · **Status:** draft · **Seal:** none · **Owns:** — · **Stands on:** [the maritime plan](../../../plan/pending/maritime-next-five.md) and [exact record selection](marine-selected-record.md)
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [the maritime plan](../../../plan/pending/maritime-next-five.md) and [exact record selection](marine-selected-record.md)
 
 H3t ranks the currently ready UDP and TER paths for the queue record chosen by H0. For the delay metric the score is configured final-delivery probability divided by estimated delay, with a one-tick lower bound on delay. The rule admits a path only if its predicted arrival precedes the exclusive record deadline. The H0 parent can choose by static preference in this fixture and has no adaptive configuration.
 
@@ -43,6 +43,6 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
     -w '^tests/protocol/maritime$' -f 'MarineDtnGateway\.test$'
 ```
 
-Use the VDES gateway profile for the first selector and add the DTN gateway for the second. Repeat in release with the corresponding library. The adaptive TER fixture expects four successful simulations and its one unsupported-mode diagnostic.
+Use the VDES gateway profile for the first selector and add the DTN gateway, PPP and queueing for the second. Repeat in release with the corresponding library. The adaptive TER fixture expects four successful simulations and its one unsupported-mode diagnostic.
 
-The full-feature debug build with OMNeT++ 6.5.0 completed all four positive runs and emitted the expected SAT initialization diagnostic. `opp_test check` passed against the captured output in `/tmp/maritime11/hfinal-check.sW6fZm/MarineAdaptiveTer`. The mixed DTN fixture passed in the full-feature debug run, including both initialization guards.
+The full-feature debug and release builds with OMNeT++ 6.5.0 completed all four positive runs and emitted the expected SAT initialization diagnostic. The mixed DTN fixture passed in both modes, including both initialization guards.

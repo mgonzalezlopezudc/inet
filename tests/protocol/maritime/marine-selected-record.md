@@ -1,6 +1,6 @@
 # Exact record selection for UDP and terrestrial VDE
 
-> **Kind:** report · **Status:** draft · **Seal:** none · **Owns:** — · **Stands on:** [the H0 plan](../../../plan/pending/maritime-next-five.md#h2-commit-series) and [the legacy gateway fixture](multi-bearer-gateway.md)
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [the H0 plan](../../../plan/pending/maritime-next-five.md#h2-commit-series) and [the legacy gateway fixture](multi-bearer-gateway.md)
 
 The local gateway selects one unexpired queue record per service opportunity. It evaluates both bearers against that record's own serialized size and commits the same record. With interval \(K \ge 2\), accepted handoffs reserve every \(K\)th opportunity for FIFO. Each intervening selection takes the earliest deadline and breaks equal deadlines in admission order. A wait or queue expiry consumes no opportunity. This contract adds a selection policy to the private observation model. The real TER service still handles its own binding, allocation, data transfer and acknowledgment.
 
@@ -53,4 +53,4 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
 
 Repeat with `-m release` using the matching libraries. The first selector runs in the VDES gateway profile. The DTN fixture requires the mixed profile. The suite expects exactly one intentional initialization error in the standalone selection fixture. The shared counter is observable through the three-record permutation and handoff counts. The fixture does not establish access to a future RF slot from an open application window.
 
-The full-feature debug build with OMNeT++ 6.5.0 completed all nine selection runs and emitted the expected SAT initialization diagnostic. `opp_test check` passed against the captured results in `/tmp/maritime11/hfinal-check.sW6fZm/MarineSelectedRecord`. The legacy UDP/TER and mixed DTN fixtures also passed in the full-feature debug run.
+The full-feature debug and release builds with OMNeT++ 6.5.0 completed all nine selection runs and emitted the expected SAT initialization diagnostic. The legacy UDP/TER and mixed DTN fixtures also passed in both modes.
