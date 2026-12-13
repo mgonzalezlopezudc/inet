@@ -390,6 +390,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "RuntimeRoutingShowcase"
+        name = "Runtime depth routing comparison"
+        description = "Compare fixed, replayed and live relay depth with passive radio measurements."
+        initiallyEnabled = "true"
+        requires = "RuntimeUnderwaterRanging"
+        recommended = ""
+        labels = "wireless showcases"
+        nedPackages = "inet.applications.ranging.recording inet.showcases.underwaterranging"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "UnderwaterForwarding"
         name = "Underwater observation forwarding"
         description = "Private one-hop IPv4 UDP broadcast overlay for acoustic observation forwarding."

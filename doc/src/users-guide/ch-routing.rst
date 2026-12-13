@@ -292,3 +292,10 @@ height from ``surfaceZ``, rounds to the nearest millimetre with half
 ties upward, and withdraws out-of-range or unavailable estimates.
 Its validity ends with the oldest contributing observation.
 
+The RuntimeRoutingShowcase feature includes three matched configurations
+in ``showcases/underwaterranging``. DbrIdeal uses true relay depth,
+DbrReplayBias uses a fixed biased estimate, and DbrLive applies that
+survey bias to a position fitted from simulated packet exchanges. Compare
+them with the ``--runtime-estimates`` option of the underwater routing
+summary script. The source depth is a controlled synthetic input.
+

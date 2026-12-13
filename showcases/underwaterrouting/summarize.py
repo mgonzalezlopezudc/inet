@@ -5,6 +5,8 @@
 
 import argparse
 import csv
+import json
+import math
 import shlex
 import sys
 from bisect import bisect_right
@@ -27,6 +29,8 @@ VECTOR_NAMES = {
     "submission:vector", "delivery:vector", "transmissionState:vector",
     "packetSent:vector(packetBytes)", "packetReceived:vector(packetBytes)",
 }
+RUNTIME_CONFIGURATIONS = ("DbrIdeal", "DbrReplayBias", "DbrLive")
+RUNTIME_TICKS = 10_000_000_000
 PREAMBLE = Decimal("0.01")
 BITRATE = 19600
 TICK = Decimal("0.000000001")
@@ -145,14 +149,126 @@ def summarize_aodv(configuration, directory):
     )
 
 
+def summarize_runtime(configuration, directory):
+    """Reconcile passive packet, position and radio captures for one 10 s run."""
+    path = directory / (configuration + "-#0.csv")
+    with path.open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if not rows or rows[-1]["event"] != "finish" or int(rows[-1]["tick"]) != RUNTIME_TICKS:
+        raise ValueError(f"{path} lacks its complete 10 s capture")
+    offers, relays, receipts = {}, {}, {}
+    states, active, airtime = [], {}, defaultdict(lambda: [0, 0, 0, 0])
+    previous_tick = -1
+    for row in rows:
+        tick = int(row["tick"])
+        if tick < previous_tick or not 0 <= tick <= RUNTIME_TICKS:
+            raise ValueError(f"{path} has unordered or out-of-range events")
+        previous_tick = tick
+        event, node = row["event"], row["node"]
+        if event in ("sent", "received"):
+            identity = (int(row["origin"]), int(row["sequence"]))
+            created = int(row["created_tick"])
+            if identity[0] != 42 or created > tick:
+                raise ValueError(f"{path} has an invalid packet identity or creation time")
+            target = offers if event == "sent" and node == "sourceModule" else (
+                relays if event == "sent" and node == "relayModule" else (
+                    receipts if event == "received" and node == "sinkModule" else None))
+            if target is not None:
+                if identity in target:
+                    raise ValueError(f"{path} has a duplicate {event} for {identity}")
+                target[identity] = (tick, created)
+        elif event == "estimate":
+            status = int(row["status"])
+            if status == 5:
+                xyz = tuple(float(row[k]) for k in ("x", "y", "z"))
+                if not all(math.isfinite(x) for x in xyz):
+                    raise ValueError(f"{path} has a nonfinite position")
+                expiry = int(row["expiry_tick"])
+                oldest = int(row["oldest_tick"])
+                if oldest > tick or expiry <= tick:
+                    raise ValueError(f"{path} has a stale valid estimate")
+                error = math.dist(xyz, (0, 0, -90))
+            else:
+                expiry, error = tick, None
+            states.append((tick, status, expiry, error))
+        elif event in ("tx_start", "tx_end"):
+            identity = (node, int(row["tx_id"]))
+            size = int(row["bytes"])
+            if size <= 0:
+                raise ValueError(f"{path} has an invalid transmission size")
+            if event == "tx_start":
+                if identity in active:
+                    raise ValueError(f"{path} has duplicate transmission start {identity}")
+                active[identity] = (tick, size)
+                airtime[node][0] += 1
+                airtime[node][1] += size
+            else:
+                if identity not in active:
+                    raise ValueError(f"{path} has an unmatched transmission end {identity}")
+                start, initial_size = active.pop(identity)
+                if tick < start or size != initial_size:
+                    raise ValueError(f"{path} has an inconsistent transmission {identity}")
+                airtime[node][2] += tick - start
+    for (node, _), (start, _) in active.items():
+        airtime[node][2] += RUNTIME_TICKS - start
+        airtime[node][3] += 1
+    expected = {(42, i) for i in range(4)}
+    if set(offers) != expected or [offers[(42, i)][0] for i in range(4)] != [
+            2_430_000_000, 4_430_000_000, 6_430_000_000, 8_430_000_000]:
+        raise ValueError(f"{path} does not contain the four configured offers")
+    if not set(receipts) <= set(relays) <= set(offers):
+        raise ValueError(f"{path} has an unmatched relay or sink identity")
+    expected_relay_sequences = {
+        "DbrIdeal": set(), "DbrReplayBias": {0, 1, 2, 3}, "DbrLive": {1, 3},
+    }
+    if configuration in expected_relay_sequences:
+        expected_relay_ids = {(42, i) for i in expected_relay_sequences[configuration]}
+        if set(relays) != expected_relay_ids or set(receipts) != expected_relay_ids:
+            raise ValueError(f"{path} does not match the pinned forwarding outcomes")
+        for identity in expected_relay_ids:
+            if relays[identity][0] != offers[identity][0] + 870_000_000 or receipts[identity][0] != offers[identity][0] + 940_000_000:
+                raise ValueError(f"{path} does not match the pinned relay and arrival times")
+    for identity, (tick, created) in relays.items():
+        if created != offers[identity][1] or tick < offers[identity][0]:
+            raise ValueError(f"{path} has an inconsistent relay record")
+    for identity, (tick, created) in receipts.items():
+        if created != offers[identity][1] or tick < relays[identity][0]:
+            raise ValueError(f"{path} has an inconsistent sink record")
+    if not states or states[0][0] != 0:
+        raise ValueError(f"{path} lacks its initial estimator state")
+    valid_ticks, weighted_error = 0, 0.0
+    for i, (start, status, expiry, error) in enumerate(states):
+        end = states[i + 1][0] if i + 1 < len(states) else RUNTIME_TICKS
+        if status == 5:
+            duration = max(0, min(end, expiry, RUNTIME_TICKS) - start)
+            valid_ticks += duration
+            weighted_error += duration * error
+    delays = [(tick - offers[key][0]) / 1e9 for key, (tick, _) in receipts.items()]
+    ages = [(tick - created) / 1e9 for tick, created in receipts.values()]
+    attempted = sum(values[0] for node, values in airtime.items() if node.endswith(".relay.rangingRadio"))
+    radio_summary = {node: {"frames": a[0], "bytes": a[1], "airtime_s": a[2] / 1e9, "incomplete": a[3]}
+                     for node, a in sorted(airtime.items())}
+    return (configuration, len(offers), len(relays), len(receipts), len(offers) - len(receipts),
+            sum(delays) / len(delays) if delays else "", sum(ages) / len(ages) if ages else "",
+            valid_ticks / RUNTIME_TICKS, weighted_error / valid_ticks if valid_ticks else "",
+            attempted, json.dumps(radio_summary, sort_keys=True, separators=(",", ":")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--aodv", action="store_true", help="summarize the three AODV controls")
     group.add_argument("--estimate-bias", action="store_true", help="summarize the six static estimate comparisons")
+    group.add_argument("--runtime-estimates", action="store_true", help="summarize the three live ranging comparisons")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
+    if args.runtime_estimates:
+        writer.writerow(("configuration", "offered", "forwarded", "delivered", "missing",
+                         "mean_latency_s", "mean_age_s", "valid_fraction", "mean_position_error_m",
+                         "ranging_attempts", "radio_totals"))
+        writer.writerows(summarize_runtime(configuration, args.results) for configuration in RUNTIME_CONFIGURATIONS)
+        return
     if args.aodv:
         writer.writerow((
             "configuration", "generated", "delivered", "pdr", "mean_latency_s",

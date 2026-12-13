@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<depthTrace frameId="tank">
+  <estimate timeNs="0" depthMm="4000" validUntilNs="11000000000"/>
+</depthTrace>

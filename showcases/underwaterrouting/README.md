@@ -99,3 +99,20 @@ payload size, offer times and radio settings. It uses unicast UDP
 datagrams with synthetic byte contents and its own control traffic.
 
 The [qualification evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#aodv-showcase) records the route and timer settings verified in debug and release.
+
+## Runtime relay estimates
+
+The separate [runtime ranging comparison](../underwaterranging/) keeps the IP
+topology, four offers, biased anchor survey and ranging workload fixed. It
+compares a 90 m configured relay depth with a 4 m replay and a live position
+estimate. A passive recorder captures the observation identities, estimator
+revisions and individual radio transmissions. Run the three configurations
+into one results directory, then call:
+
+```sh
+python3 ../underwaterrouting/summarize.py --runtime-estimates results
+```
+
+The position error uses the fixed laboratory relay position as ground truth.
+The displayed frame bytes and airtime include separately identified ranging
+and IP radios. Electrical energy and field accuracy are outside this model.

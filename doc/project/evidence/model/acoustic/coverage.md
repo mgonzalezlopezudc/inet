@@ -94,3 +94,9 @@ broadcast overlay models depth-based forwarding without a field modem.
 The [coupled ranging and DBR test](../../../../../tests/protocol/underwaterrouting/runtime-dbr-estimate.md)
 checks real radio exchange, frame matching, a biased survey, loss of a fix
 and independent restarts. Ranging and IP traffic use isolated media.
+
+The [runtime comparison](../../../../../showcases/underwaterranging/README.md)
+uses four deterministic offers and a 10 s observation interval. A passive
+recorder distinguishes packet IDs, position validity and radio airtime.
+The survey offset makes the relay appear shallower than the source.
+Delivery differences here do not establish an accuracy benefit.
