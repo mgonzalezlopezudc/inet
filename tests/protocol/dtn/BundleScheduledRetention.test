@@ -1,0 +1,172 @@
+%description:
+Exercise late reception, recomputation after outage, duplicate suppression and
+local or returned expiry reports with the scheduled UDP convergence layer.
+
+%file: ScheduledRetention.cc
+#include "../../BundleScheduledTestSupport.h"
+#include "inet/applications/dtn/BundleEncoding.h"
+
+namespace BundleScheduledTest {
+
+namespace {
+
+enum Scenario { LATE_RETURN, REBIND, REPORT_WITHOUT_RETURN, REPORT_WITH_RETURN, REPORTS_DISABLED };
+
+std::vector<uint8_t> delayedWire()
+{
+    return BundleEncoding::encode({"ipn:3.1", "ipn:1.0", 1200, 0, 12000},
+                                  {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
+}
+
+std::vector<uint8_t> subjectWire()
+{
+    BundlePrimaryBlock primary{"ipn:3.1", "ipn:1.0", 1000, 0, 12000};
+    primary.reportTo = "ipn:1.0";
+    primary.requestDeletionReport = true;
+    return BundleEncoding::encode(primary, {0xaa});
+}
+
+// Independently encoded report, including CRC-32C on both blocks.
+const auto reportWire = hex("9f8907060282028201008202820200820100821932c90019ea6044a6b5cf9d"
+                           "8601010002578201848481f481f481f481f5018202820100821903e80044bcd3c9b3ff");
+
+} // namespace
+
+NodePlan makeNodePlan(int scenario, int role)
+{
+    constexpr int64_t SECOND = 1000000000;
+    constexpr int64_t PPP = 1752000;
+    NodePlan plan;
+    if (scenario == LATE_RETURN) {
+        if (role == 0) {
+            plan.offers.push_back({0, 1000, 0});
+            plan.submissions.push_back({0, "ab", SECOND, 4 * SECOND, initialWire, 94});
+            plan.receptions.push_back({5 * SECOND + PPP, initialWire});
+        }
+        else if (role == 1) {
+            plan.receptions.push_back({4500000000, initialWire});
+            plan.submissions.push_back({5 * SECOND, "ba", 6 * SECOND, 9 * SECOND, initialWire, 94});
+        }
+    }
+    else if (scenario == REBIND) {
+        const auto wire = delayedWire();
+        if (role == 0) {
+            plan.offers.push_back({200000000, 1200, 0});
+            plan.submissions.push_back({6 * SECOND, "ad", 7 * SECOND, 8 * SECOND, wire, 94});
+        }
+        else if (role == 2) {
+            plan.receptions.push_back({6 * SECOND + PPP, wire});
+            plan.deliveries.push_back({6 * SECOND + PPP, 1200});
+        }
+    }
+    else if (role == 1) {
+        const auto subject = subjectWire();
+        plan.injections.push_back({200000000, subject, "origin%ppp0", 9010});
+        plan.receptions.push_back({200000000, subject});
+        if (scenario == REPORT_WITH_RETURN)
+            plan.submissions.push_back({13 * SECOND, "ba", 14 * SECOND, 14 * SECOND, reportWire, 101});
+    }
+    else if (role == 0 && scenario == REPORT_WITH_RETURN) {
+        plan.receptions.push_back({13001808000, reportWire});
+        plan.reportReceivedAt = 13001808000;
+    }
+    return plan;
+}
+
+} // namespace BundleScheduledTest
+
+%prerun-command: cp ../../BundleScheduledFixture.ned fixture.ned
+
+%file: late-return.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ab,ipn:1.0,ipn:2.0,0,2,696,0
+bd,ipn:2.0,ipn:3.0,3,4,696,0
+ba,ipn:2.0,ipn:1.0,5,7,696,0
+ad,ipn:1.0,ipn:3.0,8,10,696,0
+%file: two-hop.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ab,ipn:1.0,ipn:2.0,0,5,696,1
+bd,ipn:2.0,ipn:3.0,3,6,696,1
+ad,ipn:1.0,ipn:3.0,6,9,696,1
+%file: absent-return.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ab,ipn:1.0,ipn:2.0,0,2,696,0
+%file: available-return.csv
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+ab,ipn:1.0,ipn:2.0,0,2,696,0
+ba,ipn:2.0,ipn:1.0,13,15,752,0
+%inifile: omnetpp.ini
+[General]
+network = BundleScheduledFixture
+simtime-resolution = ns
+sim-time-limit = ${case} <= 1 ? 13s : 73s
+output-scalar-file = "results/case-${case}.sca"
+cmdenv-express-mode = false
+**.probe.cmdenv-log-level = INFO
+**.cmdenv-log-level = WARN
+*.configurator.addStaticRoutes = true
+**.forwarding = false
+**.numApps = 1
+**.app[0].typename = "BundleScheduledFixtureApp"
+*.origin.app[0].scenario = ${case=0..4}
+*.relay.app[0].scenario = ${case}
+*.receiver.app[0].scenario = ${case}
+*.origin.app[0].role = 0
+*.relay.app[0].role = 1
+*.receiver.app[0].role = 2
+*.origin.app[0].sourceEid = "ipn:1.0"
+*.relay.app[0].sourceEid = "ipn:2.0"
+*.receiver.app[0].sourceEid = "ipn:3.0"
+*.origin.app[0].serviceEid = "ipn:1.1"
+*.relay.app[0].serviceEid = "ipn:2.1"
+*.receiver.app[0].serviceEid = "ipn:3.1"
+*.origin.app[0].localPort = 9010
+*.relay.app[0].localPort = 9020
+*.receiver.app[0].localPort = 9030
+**.ppp[*].ppp.mtu = 256B
+*.originRelayDelay = ${case} == 0 ? 4.499248s : 1ms
+*.origin.app[0].cla.scheduledRouting = true
+*.relay.app[0].cla.scheduledRouting = true
+*.receiver.app[0].cla.scheduledRouting = ${case} <= 1
+*.origin.app[0].cla.peers = ${case} <= 1 ? "relay%ppp0 9020 87 receiver%ppp1 9030 87" : "relay%ppp0 9020 128"
+*.relay.app[0].cla.peers = ${case} <= 1 ? "origin%ppp0 9010 87 receiver%ppp0 9030 87" : "origin%ppp0 9010 128"
+*.receiver.app[0].cla.peers = ${case} <= 1 ? "origin%ppp1 9010 87 relay%ppp1 9020 87" : ""
+*.origin.app[0].cla.scheduledPeerNodes = ${case} <= 1 ? "ipn:2.0 ipn:3.0" : "ipn:2.0"
+*.relay.app[0].cla.scheduledPeerNodes = ${case} <= 1 ? "ipn:1.0 ipn:3.0" : "ipn:1.0"
+*.receiver.app[0].cla.scheduledPeerNodes = ${case} <= 1 ? "ipn:1.0 ipn:2.0" : ""
+*.receiver.app[0].cla.contactPlanFile = ${case} == 0 ? "late-return.csv" : ${case} == 1 ? "two-hop.csv" : ""
+**.cla.contactPlanFile = ${case} == 0 ? "late-return.csv" : ${case} == 1 ? "two-hop.csv" : ${case} == 3 ? "available-return.csv" : "absent-return.csv"
+*.origin.app[0].agent.enableDeletionReports = ${case} >= 2
+*.relay.app[0].agent.enableDeletionReports = ${case} == 2 || ${case} == 3
+*.scenarioManager.script = ${case} == 1 ? xml("<scenario><shutdown t='0.1s' module='origin.app[0].cla'/><startup t='5s' module='origin.app[0].cla'/></scenario>") : xml("<scenario/>")
+
+%extraargs: -r 0..4
+
+%contains-regex: stdout
+Scheduled checks passed for scenario 0
+.*
+Scheduled checks passed for scenario 1
+.*
+Scheduled checks passed for scenario 2
+.*
+Scheduled checks passed for scenario 3
+.*
+Scheduled checks passed for scenario 4
+%contains: results/case-0.sca
+scalar BundleScheduledFixture.origin.app[0].agent duplicates 1
+%contains: results/case-0.sca
+scalar BundleScheduledFixture.origin.app[0].agent expired 1
+%contains: results/case-0.sca
+scalar BundleScheduledFixture.relay.app[0].agent expired 1
+%contains: results/case-2.sca
+scalar BundleScheduledFixture.relay.app[0].agent deletionReportsGenerated 1
+%contains: results/case-2.sca
+scalar BundleScheduledFixture.relay.app[0].agent expired 2
+%contains: results/case-2.sca
+scalar BundleScheduledFixture.origin.app[0].agent deletionReportsReceived 0
+%contains: results/case-3.sca
+scalar BundleScheduledFixture.relay.app[0].agent deletionReportsGenerated 1
+%contains: results/case-3.sca
+scalar BundleScheduledFixture.origin.app[0].agent deletionReportsReceived 1
+%contains: results/case-4.sca
+scalar BundleScheduledFixture.relay.app[0].agent expired 1

@@ -69,3 +69,7 @@ The copy-credit analysis identifies the two indistinguishable loss histories and
 checks the UDP path, wire and contact accounting, including local capacity
 and incompatible TCPCL configuration. Predicted service does not alter PPP
 serialization. A plan without a timely path leaves the record for expiry.
+
+[Retention controls](../../../../../tests/protocol/dtn/bundle-scheduled-retention.md)
+cover return-path suppression after a missed forecast, CLA rebind, local
+report generation and the separate return contact needed for receipt.
