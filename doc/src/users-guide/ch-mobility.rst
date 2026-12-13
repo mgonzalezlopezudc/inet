@@ -82,86 +82,139 @@ the following policies:
 SUMO traffic
 ------------
 
-The road viewer in ``showcases/mobility/sumo/roads`` draws a SUMO network's lane
-centerlines and junction outlines in Qtenv. It uses the default INET build and
-requires only the network XML file. The Cartesian coordinates in the file
-already include SUMO's network offset.
+INET integrates with Eclipse SUMO to drive vehicle and pedestrian mobility,
+dynamic host lifecycles, traffic-light observations, physical radio
+obstructions, and 2D/3D Qtenv road visualizations. For C++ architecture,
+step-execution ordering, and extending observations or closed-loop controllers,
+see :doc:`/developers-guide/ch-sumo`.
 
-For planar roads, traffic models, and signal heads in Qtenv's 3D view, see
-the :docs:`SUMO 3D showcase <showcases/mobility/sumo/doc/index.html#sumo-qtenv-3d>`.
+.. graphviz:: figures/sumo_architecture.dot
+   :align: center
+   :caption: Dataflow between Eclipse SUMO, :ned:`SumoScenarioManager`, mobility/node managers, and Qtenv visualizers.
 
-The live showcase in ``showcases/mobility/sumo/basic`` requires Linux, the
-``sumo`` executable, the matching C++ headers, and the shared ``libtracicpp``
-library. The reference setup uses Eclipse SUMO 1.25.0 from Ubuntu 26.04's
-``sumo=1.25.0+dfsg1-1build2`` package, which installs all three parts.
-The host must allow ``pidfd_open`` and ``pidfd_getfd`` for the process's own
-child so INET can verify the TraCI listener before connecting.
+Operating modes and build prerequisites
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-From the INET root, enable the live showcase and rebuild. The feature tool
-also enables its ``SumoTraCI`` dependency.
+Three modes are supported:
+
+1. **Static road viewer**: :ned:`SumoRoadNetworkCanvasVisualizer` (2D) and
+   :ned:`SumoRoadNetworkOsgVisualizer` (3D) render a SUMO ``.net.xml`` road
+   network directly in Qtenv without live SUMO or external SUMO libraries. The
+   Cartesian coordinates in ``.net.xml`` already include SUMO's network offset.
+2. **Live TraCI backend** (``backend = "traci"``, feature ``SumoTraCI``):
+   :ned:`SumoScenarioManager` launches one headless ``sumo`` child process per
+   OMNeT++ process and communicates over IPv4 loopback. On Linux, this requires
+   the ``sumo`` executable, matching C++ headers, ``libtracicpp``, and kernel
+   support for ``pidfd_open`` / ``pidfd_getfd`` on the process's own child to
+   verify the TraCI listener before connecting.
+3. **Embedded libsumo backend** (``backend = "embedded"``, optional feature
+   ``SumoEmbedded``): links ``libsumocpp`` to run SUMO in-process with no child
+   process or socket IPC, producing identical traffic steps and deliveries.
+
+Only one active SUMO session is permitted per OMNeT++ process across both live
+backends. From the INET root, enable the desired feature and rebuild:
 
 .. code-block:: sh
 
    opp_featuretool enable SumoShowcases
+   # Optional in-process libsumo backend:
+   opp_featuretool enable -r SumoEmbedded
    make makefiles
    make -j"$(nproc)"
-   cd showcases/mobility/sumo/basic
-   inet -u Qtenv
 
-Use ``inet -u Cmdenv`` for the same simulation from the command line.
-The scenario manager starts one headless SUMO child per OMNeT++ process and
-connects via IPv4 loopback. SUMO 1.25.0's server listens on all IPv4
-interfaces. Each native SUMO step publishes a snapshot before ordinary
-network events at the same instant.
+Step scheduling and coordinate mapping
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Each :ned:`SumoMobility` binds to a specific vehicle ID and uses the sampled
-front-bumper position on the XY plane. Set its initial position, initial INET
-yaw, and maximum speed bound in the scenario configuration. The mobility
-holds the latest sample between steps and stays at the last pose with zero
-velocity and acceleration after the vehicle arrives.
+:ned:`SumoScenarioManager` advances SUMO one whole-millisecond native step at a
+time using a step timer with scheduling priority ``-1``. Each traffic snapshot
+is therefore published **before** ordinary priority-``0`` network events at the
+same simulation timestamp. Between steps, bound mobility modules hold their
+latest sampled pose (zero-order hold) and report discontinuous position updates
+so :ned:`RadioMedium` bypasses stale neighbor-cache entries.
 
-When a scenario sets ``hostType`` on :ned:`SumoNodeManager`, it equips each
-sampled vehicle by default. Set ``vehicleIds`` or ``vehicleTypeIds`` to space-separated lists
-to restrict selection. A car must match both lists when both are set.
-``equipmentRate`` selects a fraction of the eligible IDs using
-``equipmentSeed``. The rate is a per-vehicle probability, and an eligible
-car's selection is fixed for its trip. Cars without an INET host remain in
-SUMO traffic. In the crossing advisory, a rate of 0.5 with equipment seed 42
-gives ``northCar`` a radio while ``eastCar`` remains background traffic.
+SUMO's Cartesian vehicle position represents the center of the front bumper on
+the ground plane (``z = 0``), and SUMO heading (clockwise from north) maps to
+INET yaw via ``90° − heading``.
 
-Enable ``observePedestrians`` on :ned:`SumoScenarioManager` to sample poses
-during walks and on-foot stops. Person departure and arrival events cover
-the whole trip. Waiting to board and riding yield no pedestrian pose.
-Set ``displayPedestrianMarkers`` on :ned:`SumoTrafficCanvasVisualizer` to
-show sampled pedestrians without INET mobility bindings.
+Predefined and dynamic hosts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To equip a predefined host, select :ned:`SumoPedestrianMobility` and set
-``personId``, ``sumoManagerModule``, and a finite ``maxSpeed``. Its antenna
-uses the sampled XY on the ground plane. The host uses its configured
-initial pose until the first sample, and holds its last pose with zero
-velocity during gaps. To create hosts dynamically, set ``pedestrianHostType``
-on the node manager. The host type supplies settable ``personId`` and
-``sumoManagerModule`` parameters and a :ned:`SumoPedestrianMobility` submodule
-named ``mobility``. Set ``pedestrianIds`` to restrict the selection, or leave
-it empty to equip all usable samples that lack a predefined binding.
-Dynamic hosts are removed when their samples disappear and recreated if
-samples return. A pedestrian-only node manager can leave ``hostType`` empty.
+Road users can be bound to network hosts in two ways:
 
-On :ned:`SumoScenarioManager`, enable ``observeVehicleLanes`` to sample the
-edge, lane and next controlled movement. Enable ``observeTrafficLightTiming``
-to sample phase timing for the controllers in ``trafficLightIds``. Enter
-space-separated E2 detector IDs in ``laneAreaDetectorIds`` to publish their
-last-step vehicle and halting counts. Define the detectors in a SUMO
-additional file referenced by the SUMO configuration.
+- **Predefined hosts**: Place a host in NED with :ned:`SumoMobility` (setting
+  :par:`vehicleId`, :par:`sumoManagerModule`, and :par:`maxSpeed`) or
+  :ned:`SumoPedestrianMobility` (setting :par:`personId`,
+  :par:`sumoManagerModule`, and :par:`maxSpeed`). The host uses its configured
+  initial pose until the first sample and holds its last pose with zero
+  velocity and acceleration after arrival or during pedestrian pose gaps.
+- **Dynamic hosts**: Configure :ned:`SumoNodeManager` with :par:`hostType` (for
+  vehicles) and/or :par:`pedestrianHostType` (for pedestrians). When a road
+  user becomes active, the node manager instantiates a host in the parent's
+  ``vehicle[]`` or ``pedestrian[]`` submodule vector and deletes it upon
+  arrival (or when a pedestrian leaves walking/waiting stages).
 
-To run SUMO in the INET process, enable the optional ``SumoEmbedded`` feature
-with ``opp_featuretool enable -r SumoEmbedded``, regenerate the Makefiles and
-rebuild INET. The same package supplies the shared ``libsumocpp`` library.
-Select it with ``*.sumoManager.backend = "embedded"`` in the live showcase.
-An OMNeT++ process can have one active session across the two backends.
+To equip only a subset of SUMO vehicles, filter by :par:`vehicleIds` and/or
+:par:`vehicleTypeIds`, or set :par:`equipmentRate` (in ``[0, 1]``) with
+:par:`equipmentSeed`. Selection is deterministic per vehicle ID and independent
+of entry order. Unequipped road users remain in SUMO traffic and can be
+displayed as background markers.
 
-The :docs:`SUMO showcases <showcases/mobility/sumo/doc/index.html>` demonstrate
-roadside telemetry, radio obstruction by a building, and signalized crossings.
+Observations, physical environment, and closed-loop control
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Optional observations on :ned:`SumoScenarioManager` expose richer traffic state
+to applications and visualizers:
+
+- :par:`observePedestrians`: samples walking and on-foot waiting pedestrians
+  along with trip departure and arrival events.
+- :par:`observeVehicleLanes`: samples each vehicle's edge, lane, lane position,
+  and nearest upcoming traffic signal.
+- :par:`trafficLightIds` and :par:`observeTrafficLightTiming`: sample
+  red/yellow/green signal states, program IDs, phase indices, and next-switch
+  timestamps.
+- :par:`laneAreaDetectorIds`: samples last-step vehicle and halting counts for
+  E2 detectors defined in a SUMO additional file.
+
+Applications can close the loop with SUMO by issuing speed, route, or traffic
+light phase requests (for example, :ned:`SumoHazardWarningApp` and
+:ned:`SumoSignalAdvisoryReceiver`). Requests queued before a step's timestamp
+are submitted at the end of that step and take effect in the following step.
+
+To model radio shadowing from moving vehicles alongside static obstacles, use
+:ned:`SumoPhysicalEnvironment`, which dynamically updates vehicle body and
+cabin cuboids from the active snapshot.
+
+2D and 3D Qtenv visualization
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+INET provides matching 2D canvas and 3D OSG visualizers for SUMO scenarios:
+
+- **2D Canvas**: :ned:`SumoRoadNetworkCanvasVisualizer` (centerlines or
+  width-aware road surfaces, sidewalks, and crosswalks via
+  :par:`displayRoadSurfaces`), :ned:`SumoTrafficCanvasVisualizer` (rotating
+  icons for unbound vehicles and pedestrians), and
+  :ned:`SumoTrafficLightCanvasVisualizer` (movement arrows or compact 3-lamp /
+  ``WALK``--``WAIT`` signal heads via :par:`displaySignalHeads`).
+- **3D OSG** (requires ``VisualizationOsg`` and ``SumoOsgVisualization``):
+  :ned:`SumoRoadNetworkOsgVisualizer`, :ned:`SumoTrafficOsgVisualizer`, and
+  :ned:`SumoTrafficLightOsgVisualizer`.
+
+.. figure:: figures/sumo_qtenv_crossing_2d.png
+   :align: center
+   :width: 85%
+
+   Qtenv 2D canvas view of a signalized SUMO crossing with vehicle markers,
+   a pedestrian host, a roadside unit, and ``WALK``/``WAIT`` signal heads.
+
+.. figure:: figures/sumo_qtenv_crossing_3d.png
+   :align: center
+   :width: 85%
+
+   Qtenv 3D OSG view of the same signalized crossing at the same simulation
+   timestamp.
+
+Licensing note
+~~~~~~~~~~~~~~
 
 SUMO is installed separately and linked dynamically. SUMO's source is
 available under EPL-2.0 or, under its secondary-license terms,
@@ -242,6 +295,18 @@ life.
 
 -  :ned:`AnsimMobility` replays XML trace files from the ANSim (Ad-Hoc
    Network Simulation) tool.
+
+Traffic Co-Simulation
+^^^^^^^^^^^^^^^^^^^^^
+
+Traffic co-simulation models couple node motion directly to an external
+microscopic traffic simulator.
+
+-  :ned:`SumoMobility` binds a node to a vehicle simulated in Eclipse SUMO
+   via :ned:`SumoScenarioManager` (see :ref:`ug:sec:mobility:sumo`).
+
+-  :ned:`SumoPedestrianMobility` binds a node to a pedestrian simulated in
+   Eclipse SUMO when pedestrian observation is enabled.
 
 Stochastic
 ^^^^^^^^^^

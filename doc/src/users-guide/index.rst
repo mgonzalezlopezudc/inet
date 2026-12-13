@@ -34,8 +34,11 @@ extend INET with new protocols or other components using C++, the
    ch-ppp
    ch-ethernet
    ch-10base-t1s
+   ch-can
+   ch-flexray
    ch-tsn
    ch-80211
+   ch-its-g5
    ch-802154
    ch-sensor-macs
    ch-clock

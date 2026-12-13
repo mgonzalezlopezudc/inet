@@ -1,0 +1,28 @@
+digraph sumo_architecture {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  sumo [label="Eclipse SUMO\n(TraCI child process or embedded libsumo)", shape=box3d, fillcolor="#fef3c7", color="#d97706"];
+  netxml [label="SUMO Road Network (.net.xml)", shape=note, fillcolor="#f1f5f9"];
+  mgr [label="SumoScenarioManager\n(Step timer prio -1, Snapshot, Control queue)", fillcolor="#eff6ff", color="#3b82f6"];
+
+  mob [label="SumoMobility &\nSumoPedestrianMobility", fillcolor="#ecfdf5", color="#10b981"];
+  nodemgr [label="SumoNodeManager\n(Dynamic vehicle[] / pedestrian[])", fillcolor="#ecfdf5", color="#10b981"];
+  env [label="SumoPhysicalEnvironment\n(Dynamic vehicle cuboids)", fillcolor="#f5f3ff", color="#7c3aed"];
+  vis [label="2D Canvas & 3D OSG Visualizers\n(Roads, unbound traffic, signal heads)", fillcolor="#fdf2f8", color="#db2777"];
+  host [label="INET Vehicle / Pedestrian Hosts\n(Radios & Applications)", fillcolor="#dcfce7", color="#16a34a"];
+
+  sumo -> mgr [label="step observations"];
+  mgr -> sumo [label="queued speed/route/phase requests"];
+  mgr -> mob [label="sampled poses"];
+  mgr -> nodemgr [label="stepCompleted"];
+  nodemgr -> host [label="create / remove"];
+  mob -> host [label="IMobility pose"];
+  host -> mgr [label="closed-loop requests", style=dashed];
+  mgr -> env [label="active vehicle poses"];
+  mgr -> vis [label="live snapshot"];
+  netxml -> vis [label="lane geometry & signal links"];
+}

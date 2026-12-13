@@ -1,0 +1,39 @@
+digraph flexray_topologies {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  subgraph cluster_bus {
+    label="Passive Bus Topology (Channel A)";
+    style="rounded,dashed";
+    color="#3b82f6";
+    b_n1 [label="FlexRayNode 1", fillcolor="#eff6ff"];
+    b_n2 [label="FlexRayNode 2", fillcolor="#eff6ff"];
+    b_n3 [label="FlexRayNode 3", fillcolor="#eff6ff"];
+    t1 [label="WireJunction", shape=diamond, fillcolor="#fef3c7", color="#d97706"];
+    t2 [label="WireJunction", shape=diamond, fillcolor="#fef3c7", color="#d97706"];
+    b_n1 -> t1 [dir=both, label="FlexRayWire"];
+    t1 -> t2 [dir=both, label="FlexRayWire"];
+    b_n2 -> t1 [dir=both];
+    t2 -> b_n3 [dir=both];
+    { rank=same; t1; t2 }
+  }
+
+  subgraph cluster_star {
+    label="Active Star Topology (Dual Channel A & B)";
+    style="rounded,dashed";
+    color="#10b981";
+    s_n1 [label="FlexRayNode 1\n(A & B)", fillcolor="#ecfdf5"];
+    s_n2 [label="FlexRayNode 2\n(A & B)", fillcolor="#ecfdf5"];
+    s_n3 [label="FlexRayNode 3\n(A only)", fillcolor="#ecfdf5"];
+    starA [label="FlexRayActiveStar\n(Channel A)", shape=hexagon, fillcolor="#dcfce7", color="#16a34a"];
+    starB [label="FlexRayActiveStar\n(Channel B)", shape=hexagon, fillcolor="#e0e7ff", color="#4f46e5"];
+    s_n1 -> starA [dir=both, label="channelA"];
+    s_n2 -> starA [dir=both];
+    s_n3 -> starA [dir=both];
+    s_n1 -> starB [dir=both, label="channelB"];
+    s_n2 -> starB [dir=both];
+  }
+}

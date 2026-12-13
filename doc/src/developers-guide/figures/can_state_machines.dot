@@ -1,0 +1,43 @@
+digraph can_state_machines {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=ellipse, style=filled, fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  subgraph cluster_mac {
+    label="CanMac::MacTxState";
+    style="rounded,dashed";
+    color="#3b82f6";
+    m_idle [label="IDLE", fillcolor="#dcfce7", color="#16a34a"];
+    m_bid [label="BIDDING", fillcolor="#eff6ff", color="#3b82f6"];
+    m_tx [label="TRANSMITTING", fillcolor="#fef9c3", color="#ca8a04"];
+    m_wait [label="WAITING_BUS_IDLE", fillcolor="#ffedd5", color="#ea580c"];
+
+    m_idle -> m_bid [label="pull/peek queue\nsend ARB_BID"];
+    m_bid -> m_tx [label="ARB_WON"];
+    m_bid -> m_wait [label="ARB_LOST / ARB_DEFERRED"];
+    m_tx -> m_idle [label="TX_ACKED / BUS_OFF\nor retry limit"];
+    m_tx -> m_wait [label="ACK/TX error\n(retry)"];
+    m_wait -> m_idle [label="BUS_IDLE"];
+  }
+
+  subgraph cluster_bus {
+    label="CanBus::BusPhase";
+    style="rounded,dashed";
+    color="#dc2626";
+    b_idle [label="IDLE", fillcolor="#dcfce7", color="#16a34a"];
+    b_arb [label="ARBITRATION", fillcolor="#eff6ff", color="#3b82f6"];
+    b_data [label="DATA", fillcolor="#fef9c3", color="#ca8a04"];
+    b_err [label="ERROR_OVERLOAD", fillcolor="#fee2e2", color="#dc2626"];
+    b_ifs [label="IFS", fillcolor="#f1f5f9", color="#64748b"];
+
+    b_idle -> b_arb [label="first ARB_BID"];
+    b_arb -> b_data [label="arbTimer expires\n(winner selected)"];
+    b_data -> b_ifs [label="frameEndTimer\n(ACK OK)"];
+    b_data -> b_err [label="collision / active ERROR_FRAME\n/ ACK_ERROR"];
+    b_err -> b_ifs [label="errorEndTimer\n(14..20 nom bits)"];
+    b_ifs -> b_err [label="OVERLOAD_FRAME\n(≤ 2 consecutive)"];
+    b_ifs -> b_idle [label="3 nom bits\n(broadcast BUS_IDLE)"];
+  }
+}

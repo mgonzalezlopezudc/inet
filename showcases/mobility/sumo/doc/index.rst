@@ -147,7 +147,7 @@ with no stops in these runs. ``eastCar`` takes 21.90 s in all three.
 .. _sumo-qtenv-3d:
 
 Viewing the crossing in 3D
--------------------------
+--------------------------
 
 Build OMNeT++ with Qtenv and OpenSceneGraph support (``WITH_QTENV=yes`` and
 ``WITH_OSG=yes``). From the INET root, enable ``SumoOsgShowcases`` and rebuild.

@@ -1,0 +1,40 @@
+digraph flexray_architecture {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  cfg [label="FlexRayClusterConfiguration\n(Shared XML schedule & validation)", shape=note, fillcolor="#f1f5f9"];
+  clk [label="OscillatorBasedClock\n(ConstantDriftOscillator, 25 ns tick)", fillcolor="#f5f3ff", color="#7c3aed"];
+  host [label="IFlexRayHost (e.g., FlexRayDemoApp)\nFlexRayCommandReq / FlexRayReq", fillcolor="#ecfdf5", color="#10b981"];
+
+  subgraph cluster_ctrl {
+    label="FlexRayController";
+    style="rounded,filled";
+    fillcolor="#eff6ff";
+    color="#3b82f6";
+    poc [label="POC State Machine &\nStatic/Dynamic Slot Scheduler"];
+    sync [label="FlexRayClockCorrection\n(FTM Offset/Rate, Bresenham Grid)"];
+    bufs [label="Transmit Buffers\n(continuous / singleShot)"];
+    poc -> sync [dir=both];
+    poc -> bufs [dir=both];
+  }
+
+  phyA [label="FlexRayPhy (Channel A)\n+ FlexRayWakeupDetector", fillcolor="#e0e7ff", color="#4f46e5"];
+  phyB [label="FlexRayPhy (Channel B)\n+ FlexRayWakeupDetector", fillcolor="#e0e7ff", color="#4f46e5"];
+  med [label="FlexRayWire + WireJunction / FlexRayActiveStar / FlexRayFaultLink", shape=box3d, fillcolor="#fef3c7", color="#d97706"];
+  rec [label="FlexRayEventRecorder\n(TSV traces & JSON manifest)", style="rounded,dashed,filled", fillcolor="#fdf2f8", color="#db2777"];
+
+  cfg -> poc [style=dashed, label="schedule"];
+  clk -> poc [style=dashed, label="ClockEvent timers"];
+  clk -> phyA [style=dashed, label="4 µT/bit"];
+  clk -> phyB [style=dashed];
+  host -> poc [dir=both, label="FlexRayReq/Ind\nCommandReq/StatusInd"];
+  poc -> phyA [dir=both, label="FlexRayPhyCommand / Event"];
+  poc -> phyB [dir=both, label="FlexRayPhyCommand / Event"];
+  phyA -> med [dir=both, label="FlexRayWireSignal"];
+  phyB -> med [dir=both];
+  poc -> rec [style=dotted, label="signals"];
+  phyA -> rec [style=dotted];
+}

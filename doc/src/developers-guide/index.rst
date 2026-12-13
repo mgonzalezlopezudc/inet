@@ -16,5 +16,9 @@ Release: |release|
    ch-tags
    ch-sockets
    ch-80211
+   ch-can
+   ch-flexray
+   ch-its-g5
+   ch-sumo
    ch-testing
    ch-authors-guide

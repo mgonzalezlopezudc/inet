@@ -1,0 +1,35 @@
+digraph itsg5_architecture {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  fac [label="Facilities Services\n(CamService, DenmService, MapemService, SpatemService)\nOwn BtpSocket + BtpSocket::ICallback", fillcolor="#ecfdf5", color="#10b981"];
+  btp [label="Btp (IBtpSocketService)\nBtpProtocol::getBtpBPortProtocolGroup()", fillcolor="#f0fdf4", color="#16a34a"];
+  gn [label="GeoNetworking\nEtherType 0x8947, getNextHeaderProtocolGroup()\nBeacons, SHB, Greedy/Simple GBC, Global CBR", fillcolor="#fef9c3", color="#ca8a04"];
+  pos [label="ItsPosition\n(IMobility + IGeographicCoordinateSystem)", fillcolor="#f1f5f9"];
+
+  subgraph cluster_mac {
+    label="ItsG5Interface (Profile 1: 802.11p / Profile 2: 802.11bd NGV)";
+    style="rounded,filled";
+    fillcolor="#eff6ff";
+    color="#3b82f6";
+    llc [label="Ieee80211LlcLpd / ItsG5Llc\n(IIeee80211LlcProtocolSelector)"];
+    mac [label="Ieee80211Mac / ItsG5Mac + ItsG5Tx\n(Hcf + Ieee80211MgmtOcb)"];
+    rate [label="QosRateSelection / ItsG5RateSelection\n(Ieee80211NgvMode)"];
+    dcc [label="ItsG5Dcc\n(IDataTransmissionAdmission)", fillcolor="#fee2e2", color="#dc2626"];
+    cbr [label="ItsG5LocalBusyRatio /\nItsG5RadioEnvironmentMeasurement"];
+    llc -> mac [dir=both];
+    rate -> mac [style=dashed];
+    dcc -> mac [style=dashed, label="canEverAdmit /\ngetEarliestStart"];
+    cbr -> dcc [style=dashed, label="localChannelBusyRatio"];
+  }
+
+  fac -> btp [dir=both, label="BtpReq / BtpInd\nSocketInd"];
+  btp -> gn [dir=both, label="GeoNetworkingReq / Ind"];
+  gn -> llc [dir=both, label="MacAddressReq / UserPriorityReq"];
+  pos -> gn [style=dashed];
+  gn -> dcc [style=dashed, label="globalChannelBusyRatio"];
+  dcc -> fac [style=dashed, label="effectiveChannelBusyRatio"];
+}

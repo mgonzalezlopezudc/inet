@@ -30,10 +30,22 @@ network interfaces are as follows.
 
 -  :ned:`EthernetInterface` represents an :protocol:`Ethernet` interface
 
+-  :ned:`EthernetPlcaInterface` represents an Ethernet 10BASE-T1S multidrop
+   interface with PLCA (see :doc:`ch-10base-t1s`)
+
+-  :ned:`CanInterface` represents a CAN / CAN FD / CAN XL bus interface
+   (see :doc:`ch-can`)
+
+-  :ned:`FlexRayInterface` represents a dual-channel FlexRay communication
+   controller and PHY interface (see :doc:`ch-flexray`)
+
 -  :ned:`PppInterface` is for wired links using :protocol:`PPP`
 
 -  :ned:`Ieee80211Interface` represents a Wi-Fi (:protocol:`IEEE 802.11`)
    interface
+
+-  :ned:`ItsG5Interface` represents an ETSI ITS-G5 (IEEE 802.11p / 802.11bd
+   OCB) vehicular interface with DCC (see :doc:`ch-its-g5`)
 
 -  :ned:`Ieee802154NarrowbandInterface` and :ned:`Ieee802154UwbIrInterface`
    represent an :protocol:`IEEE 802.15.4` interface

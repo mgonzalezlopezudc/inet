@@ -1,0 +1,17 @@
+digraph sumo_step_sequence {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  s1 [label="1. stepTimer fires (scheduling priority -1)\nsession->advance(observeVehicleLanes)", fillcolor="#fef3c7", color="#d97706"];
+  s2 [label="2. validateObservation()\nCheck ms clock, reject teleports, NaN, silent disappearance", fillcolor="#eff6ff", color="#3b82f6"];
+  s3 [label="3. readOptionalObservations()\nPedestrians, initial vehicle types, traffic lights/timing, E2 detectors", fillcolor="#eff6ff", color="#3b82f6"];
+  s4 [label="4. commitSnapshot()\nCheck maxSpeed & constraintArea; swap Snapshot;\nupdate bound SumoMobility / SumoPedestrianMobility;\nemit mobilityStateChangedSignal", fillcolor="#ecfdf5", color="#10b981"];
+  s5 [label="5. emit(stepCompletedSignal, snapshot.time)\nSumoNodeManager removes arrived/gap hosts\nand creates/initializes newly active hosts", fillcolor="#e0e7ff", color="#4f46e5"];
+  s6 [label="6. submitTrafficRequests()\nSend queued Speed/Route/Phase requests with requestedAt < snapshot.time", fillcolor="#fdf2f8", color="#db2777"];
+  s7 [label="7. Reschedule stepTimer at simTime() + stepLength (priority -1)\nOrdinary priority-0 OMNeT++ network events at this timestamp now run", fillcolor="#dcfce7", color="#16a34a"];
+
+  s1 -> s2 -> s3 -> s4 -> s5 -> s6 -> s7;
+}

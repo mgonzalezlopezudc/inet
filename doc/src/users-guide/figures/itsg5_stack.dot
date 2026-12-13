@@ -1,0 +1,58 @@
+digraph itsg5_stack {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  subgraph cluster_station {
+    label="ItsStation (OBU or RSU)";
+    style="rounded,dashed";
+    color="#64748b";
+
+    subgraph cluster_fac {
+      label="Facilities Layer";
+      style="rounded,filled";
+      fillcolor="#ecfdf5";
+      color="#10b981";
+      cam [label="CamService\n(port 2001)"];
+      denm [label="DenmService\n(port 2002)"];
+      mapem [label="MapemService\n(port 2003, opt.)"];
+      spatem [label="SpatemService\n(port 2004, opt.)"];
+    }
+
+    btp [label="Btp (BTP-A / BTP-B)", fillcolor="#f0fdf4", color="#16a34a"];
+    gn [label="GeoNetworking\n(Beacons, SHB, GeoBroadcast, Global CBR)", fillcolor="#fef9c3", color="#ca8a04"];
+    pos [label="ItsPosition\n(Mobility + Geographic Coord.)", fillcolor="#f1f5f9"];
+
+    subgraph cluster_access {
+      label="ItsG5Interface (5.9 GHz, 10 MHz OCB)";
+      style="rounded,filled";
+      fillcolor="#eff6ff";
+      color="#3b82f6";
+      llc [label="LLC\n(Profile 1: Ieee80211LlcLpd\nProfile 2: ItsG5Llc EPD/SNAP)"];
+      mac [label="MAC + Ieee80211MgmtOcb\n(Profile 1: 802.11p\nProfile 2: 802.11bd NGV)"];
+      dcc [label="ItsG5Dcc\n(Airtime & Off-Time Admission)", fillcolor="#fee2e2", color="#dc2626"];
+      cbr [label="CBR Observer\n(LocalBusyRatio / REM)"];
+      radio [label="Ieee80211ScalarRadio"];
+      llc -> mac [dir=both];
+      mac -> radio [dir=both];
+      dcc -> mac [label="admission", style=dashed];
+      cbr -> dcc [label="local CBR", style=dashed];
+    }
+
+    cam -> btp [dir=both];
+    denm -> btp [dir=both];
+    mapem -> btp [dir=both];
+    spatem -> btp [dir=both];
+    btp -> gn [dir=both, label="BtpReq / GeoNetworkingReq"];
+    gn -> llc [dir=both, label="EtherType 0x8947"];
+    pos -> gn [style=dashed, label="LPV"];
+    pos -> cam [style=dashed];
+    gn -> dcc [style=dashed, label="global CBR"];
+    dcc -> cam [style=dashed, label="effective CBR\n(optional feedback)"];
+  }
+
+  medium [label="Ieee80211ScalarRadioMedium (band5_9GHz)", shape=box3d, fillcolor="#f8fafc", color="#475569"];
+  radio -> medium [dir=both];
+}

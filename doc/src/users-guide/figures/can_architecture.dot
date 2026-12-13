@@ -1,0 +1,43 @@
+digraph can_architecture {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  subgraph cluster_node {
+    label="CanNode (ECU)";
+    style="rounded,dashed";
+    color="#64748b";
+
+    app [label="CanApp (app[0..n])", fillcolor="#ecfdf5", color="#10b981"];
+    at [label="MessageDispatcher (at)", fillcolor="#f1f5f9"];
+    isotp [label="IsoTp (optional)\nISO 15765-2", style="rounded,dashed,filled", fillcolor="#fef3c7", color="#d97706"];
+    li [label="MessageDispatcher (li)", fillcolor="#f1f5f9"];
+
+    subgraph cluster_iface {
+      label="CanInterface (can[0..m])";
+      style="rounded,filled";
+      fillcolor="#eff6ff";
+      color="#3b82f6";
+      queue [label="PacketQueue / CanLatestValueQueue\n(CanIdPacketComparator)"];
+      mac [label="CanMac\n(CSMA/CR, Acceptance Filter, TEC/REC)"];
+      phy [label="CanPhy\n(Bit Timing, Stuffing, Fault Injection)"];
+      queue -> mac [label="pull"];
+      mac -> phy [dir=both, label="CanSignal"];
+    }
+
+    app -> at [dir=both];
+    at -> isotp [dir=both, label="IsoTpReq / IsoTpInd"];
+    at -> li [dir=both, label="direct CAN"];
+    isotp -> li [dir=both, label="CanReq / CanInd"];
+    li -> queue [label="egress"];
+    mac -> li [label="ingress"];
+  }
+
+  bus [label="CanBus\n(Shared Wired-AND Medium, Arbitration & Bus Phases)", shape=box3d, fillcolor="#fef2f2", color="#ef4444"];
+  peer [label="Other CanNode ECUs", style="rounded,filled", fillcolor="#f8fafc"];
+
+  phy -> bus [dir=both, label="cang[0] ↔ port[]"];
+  bus -> peer [dir=both];
+}

@@ -1,0 +1,16 @@
+digraph can_error_states {
+  rankdir=LR;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=ellipse, style=filled, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  active [label="Error Active\nTEC < 128 and REC < 128\n(Active Error Flags)", fillcolor="#dcfce7", color="#16a34a"];
+  passive [label="Error Passive\nTEC ≥ 128 or REC ≥ 128\n(Passive Flags, 8-bit Suspend,\nFD ESI = 1)", fillcolor="#fef9c3", color="#ca8a04"];
+  busoff [label="Bus-Off\nTEC > 255\n(Withdrawn from Bus)", fillcolor="#fee2e2", color="#dc2626"];
+
+  active -> passive [label="TEC ≥ 128\nor REC ≥ 128"];
+  passive -> active [label="TEC ≤ 127\nand REC ≤ 127"];
+  passive -> busoff [label="TEC > 255"];
+  busoff -> active [label="automaticBusOffRestart\n128 × 11 recessive bits\n(TEC = REC = 0)"];
+}

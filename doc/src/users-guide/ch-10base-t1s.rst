@@ -10,10 +10,10 @@ Collision Avoidance (PLCA) protocol.
 Overview
 --------
 
-The Ethernet 10BASE-T1S model is a distinct implementation from the INET Framework's default Ethernet model. Although
-the default The 10BASE-T1S model re-implements the default model's CSMA/CD functionality to have separate CSMA/CD MAC
+The Ethernet 10BASE-T1S model is a distinct implementation from the INET Framework's default Ethernet model. It
+re-implements the default model's CSMA/CD functionality to have separate CSMA/CD MAC
 and CSMA/CD PHY layers. This separation is essential for incorporating the Physical Layer Collision Avoidance (PLCA)
-protocol between the MAC and PHY layers. The new model is geared towards multidrop link topologies and it offers the
+protocol between the MAC and PHY layers. The model is geared towards multidrop link topologies and offers the
 following modules for this purpose:
 
 - :ned:`EthernetPlcaHost` models a network node suitable for use in multidrop links
@@ -40,6 +40,10 @@ Multidrop links
 To construct an Ethernet 10BASE-T1S multidrop link, connect multiple :ned:`EthernetPlcaHost` modules together. Utilize
 :ned:`EthernetMultidropLink` channels and :ned:`WireJunction` modules to establish the network topology. Set the cable
 length for each connection to define the signal propagation delay.
+
+.. graphviz:: figures/plca_multidrop.dot
+   :align: center
+   :caption: Ethernet 10BASE-T1S multidrop bus topology and :ned:`EthernetPlcaInterface` layer stack.
 
 For mixed networks, you can incorporate other network node modules like :ned:`StandardHost`, :ned:`EthernetSwitch`, or
 :ned:`TsnSwitch`. Replace their network interface directed towards the multidrop link with an :ned:`EthernetPlcaInterface`

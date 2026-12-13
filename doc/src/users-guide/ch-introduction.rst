@@ -15,14 +15,15 @@ is especially useful for designing and validating new protocols or
 exploring new or exotic scenarios.
 
 A wide class of communication networks are supported by INET, including wired,
-wireless, mobile, ad hoc, and sensor networks. Models for the
+wireless, mobile, ad hoc, automotive, and sensor networks. Models for the
 Internet stack (TCP, UDP, IPv4, IPv6, OSPF, BGP, etc.), link layer
-protocols (Ethernet, PPP, IEEE 802.11, various sensor MAC protocols,
+protocols (Ethernet, 10BASE-T1S, TSN, CAN/CAN FD/CAN XL with ISO-TP, FlexRay,
+PPP, IEEE 802.11, ETSI ITS-G5/GeoNetworking, various sensor MAC protocols,
 etc.), refined support for the wireless physical layer, MANET routing
 protocols, DiffServ, MPLS with LDP and RSVP-TE signaling, several
 application models, and many other protocols and components are included. Support is also
-provided for node mobility, advanced visualization, network
-emulation, and more.
+provided for node mobility (including Eclipse SUMO traffic co-simulation),
+advanced visualization, network emulation, and more.
 
 INET serves as a base for several other simulation frameworks which extend it
 into specific directions, such as vehicular networks,

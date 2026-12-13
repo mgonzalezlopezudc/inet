@@ -1,0 +1,12 @@
+digraph flexray_cycle {
+  rankdir=LR;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=record, style=filled, fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  cycle [
+    label="{FlexRay Communication Cycle (cycleCount = 0..gCycleCountMax)|{Static Segment\n(gNumberOfStaticSlots × gdStaticSlot)\nFixed TDMA on Ch A & B|Dynamic Segment\n(gNumberOfMinislots × gdMinislot)\nIndependent Ch A / Ch B minislots|Symbol Window\n(gdSymbolWindow)|Network Idle Time (NIT)\n(gdNIT)\nClock Correction (odd cycles)}}"
+    fillcolor="#eff6ff", color="#3b82f6"
+  ];
+}

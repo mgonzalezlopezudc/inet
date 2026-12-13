@@ -1,0 +1,29 @@
+digraph sumo_classes {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=record, style=filled, fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=9];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  session [label="{\<\<abstract\>\>\nSumoSession|+ advance()\l+ requestSpeed()\l+ requestRoute()\l+ requestTrafficLightPhase()\l}", fillcolor="#fef3c7", color="#d97706"];
+  traci [label="{SumoTraCISession|posix_spawnp + pidfd_getfd\llibtraci over 127.0.0.1\l}"];
+  embedded [label="{SumoEmbeddedSession|Register_Class dynamic factory\lin-process libsumo\l}"];
+
+  mgr [label="{SumoScenarioManager|- unique_ptr\<SumoSession\> session\l- Snapshot snapshot\l|+ getSnapshot()\l+ requestTrafficLightPhase()\l}", fillcolor="#eff6ff", color="#3b82f6"];
+  nodemgr [label="{SumoNodeManager|listens to stepCompleted\lmanages vehicle[] & pedestrian[]\l}", fillcolor="#e0e7ff", color="#4f46e5"];
+
+  mobbase [label="{MobilityBase|+ isPositionContinuous()}", fillcolor="#f1f5f9"];
+  vmob [label="{SumoMobility|+ isPositionContinuous() = false\l+ requestSpeed() / releaseSpeedControl()\l+ requestRoute() / getApproach()\l}", fillcolor="#ecfdf5", color="#10b981"];
+  pmob [label="{SumoPedestrianMobility|+ isPositionContinuous() = false\l}", fillcolor="#ecfdf5", color="#10b981"];
+  med [label="{RadioMedium|- discontinuouslyMovingRadios\l|bypasses neighborCache when non-empty\l}", fillcolor="#fdf2f8", color="#db2777"];
+
+  traci -> session [arrowhead=empty];
+  embedded -> session [arrowhead=empty];
+  mgr -> session [dir=back, arrowtail=diamond, label="owns 0..1"];
+  mgr -> vmob [style=dashed, label="binds by vehicleId"];
+  mgr -> pmob [style=dashed, label="binds by personId"];
+  nodemgr -> mgr [style=dashed, label="stepCompleted"];
+  vmob -> mobbase [arrowhead=empty];
+  pmob -> mobbase [arrowhead=empty];
+  med -> vmob [style=dotted, label="checks isPositionContinuous()"];
+}

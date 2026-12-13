@@ -1,0 +1,47 @@
+digraph plca_multidrop {
+  rankdir=LR;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=10];
+  edge [fontname="Helvetica", fontsize=9, color="#334155"];
+
+  subgraph cluster_host1 {
+    label="EthernetPlcaHost (Node 0 — Coordinator)";
+    style="rounded,dashed";
+    color="#64748b";
+    fillcolor="#ffffff";
+    subgraph cluster_iface1 {
+      label="EthernetPlcaInterface";
+      style="rounded,filled";
+      fillcolor="#eff6ff";
+      color="#3b82f6";
+      mac1 [label="EthernetCsmaMac"];
+      plca1 [label="EthernetPlca\n(localNodeId = 0)"];
+      phy1 [label="EthernetCsmaPhy"];
+      mac1 -> plca1 [dir=both];
+      plca1 -> phy1 [dir=both];
+    }
+  }
+
+  j1 [label="WireJunction", shape=diamond, fillcolor="#fef3c7", color="#d97706"];
+  j2 [label="WireJunction", shape=diamond, fillcolor="#fef3c7", color="#d97706"];
+
+  subgraph cluster_host2 {
+    label="EthernetPlcaHost (Node 1)";
+    style="rounded,dashed";
+    color="#64748b";
+    iface2 [label="EthernetPlcaInterface\n(MAC ↔ PLCA ↔ PHY)", fillcolor="#eff6ff", color="#3b82f6"];
+  }
+
+  subgraph cluster_host3 {
+    label="EthernetPlcaHost (Node N)";
+    style="rounded,dashed";
+    color="#64748b";
+    iface3 [label="EthernetPlcaInterface\n(MAC ↔ PLCA ↔ PHY)", fillcolor="#eff6ff", color="#3b82f6"];
+  }
+
+  phy1 -> j1 [dir=both, label="EthernetMultidropLink"];
+  j1 -> iface2 [dir=both];
+  j1 -> j2 [dir=both, label="EthernetMultidropLink\n(trunk cable)"];
+  j2 -> iface3 [dir=both];
+}

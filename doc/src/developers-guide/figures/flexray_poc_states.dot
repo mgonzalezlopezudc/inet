@@ -1,0 +1,68 @@
+digraph flexray_poc_states {
+  rankdir=TB;
+  fontsize=10;
+  fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fillcolor="#f8fafc", color="#475569", fontname="Helvetica", fontsize=9];
+  edge [fontname="Helvetica", fontsize=8, color="#334155"];
+
+  config [label="CONFIG", fillcolor="#f1f5f9"];
+  ready [label="READY", fillcolor="#eff6ff", color="#3b82f6"];
+
+  subgraph cluster_wakeup {
+    label="Wakeup Path";
+    style="rounded,dashed";
+    color="#d97706";
+    w_listen [label="WAKEUP_LISTEN", fillcolor="#fef3c7"];
+    w_send [label="WAKEUP_SEND", fillcolor="#fef3c7"];
+    w_detect [label="WAKEUP_DETECT", fillcolor="#fef3c7"];
+    w_listen -> w_send [label="channel idle"];
+    w_send -> w_detect [label="collision"];
+  }
+
+  subgraph cluster_coldstart {
+    label="Coldstart Leader Path";
+    style="rounded,dashed";
+    color="#10b981";
+    c_listen [label="COLDSTART_LISTEN", fillcolor="#ecfdf5"];
+    c_col [label="COLDSTART_COLLISION_RESOLUTION", fillcolor="#ecfdf5"];
+    c_cons [label="COLDSTART_CONSISTENCY_CHECK", fillcolor="#ecfdf5"];
+    c_gap [label="COLDSTART_GAP", fillcolor="#ecfdf5"];
+    c_listen -> c_col [label="send CAS"];
+    c_col -> c_cons [label="4 cycles"];
+    c_cons -> c_gap [label="retry gap"];
+    c_gap -> c_col;
+  }
+
+  subgraph cluster_integ {
+    label="Integrator / Follower Path";
+    style="rounded,dashed";
+    color="#6366f1";
+    i_listen [label="INTEGRATION_LISTEN", fillcolor="#e0e7ff"];
+    i_init [label="INITIALIZE_SCHEDULE", fillcolor="#e0e7ff"];
+    i_check [label="INTEGRATION_COLDSTART_CHECK", fillcolor="#e0e7ff"];
+    i_join [label="COLDSTART_JOIN", fillcolor="#e0e7ff"];
+    i_cons [label="INTEGRATION_CONSISTENCY_CHECK", fillcolor="#e0e7ff"];
+    i_listen -> i_init [label="startup pair"];
+    i_init -> i_check [label="grid locked"];
+    i_check -> i_join [label="coldstarter"];
+    i_check -> i_cons [label="non-coldstarter"];
+  }
+
+  active [label="NORMAL_ACTIVE", fillcolor="#dcfce7", color="#16a34a"];
+  passive [label="NORMAL_PASSIVE", fillcolor="#fef9c3", color="#ca8a04"];
+  halt [label="HALT", fillcolor="#fee2e2", color="#dc2626"];
+
+  config -> ready [label="CONFIG_COMPLETE"];
+  ready -> w_listen [label="WAKEUP"];
+  w_send -> ready [label="pattern sent"];
+  w_detect -> ready;
+  ready -> c_listen [label="RUN (coldstarter)"];
+  ready -> i_listen [label="RUN (integrator)"];
+  c_cons -> active [label="peer verified"];
+  i_join -> active [label="3 cycles"];
+  i_cons -> active [label="2 valid pairs"];
+  active -> passive [label="sync passive limit"];
+  passive -> active [label="pAllowPassiveToActive"];
+  active -> halt [label="fatal sync / HALT"];
+  passive -> halt [label="fatal sync / HALT"];
+}
