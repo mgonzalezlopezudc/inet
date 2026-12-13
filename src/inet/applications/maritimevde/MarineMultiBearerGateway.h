@@ -4,6 +4,7 @@
 #define __INET_MARINEMULTIBEARERGATEWAY_H
 
 #include "inet/applications/maritime/MarineObservationGateway.h"
+#include "inet/applications/maritime/MarineBearerSelection.h"
 #include "inet/linklayer/vdes/ter/VdeSocket.h"
 
 namespace inet {
@@ -31,14 +32,16 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
 
   protected:
     enum class ServiceDisposition { SUBMIT, DROP_DUPLICATE, WAIT, NO_WORK };
-    enum class ServiceBearer { UDP, TER };
     struct ServiceDecision {
         std::optional<size_t> index;
         ServiceDisposition disposition = ServiceDisposition::NO_WORK;
-        std::optional<ServiceBearer> bearer;
+        std::optional<marineobservation::BearerId> bearer;
         std::optional<simtime_t> next;
     };
     bool exactRecordSelection = false;
+    marineobservation::BearerSelectionConfig selectionConfig;
+    std::vector<marineobservation::BearerEstimate> bearerEstimates;
+    std::optional<marineobservation::BearerId> previousBearer;
     ServiceDecision previewExactService() const;
     void submitExactRecord(const ServiceDecision& decision);
     std::optional<simtime_t> getNextUdpTime(int bytes) const;

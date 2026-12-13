@@ -64,6 +64,8 @@ void MarineDtnMultiBearerGateway::initialize(int stage)
 {
     MarineMultiBearerGateway::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
+        if (selectionConfig.adaptive)
+            throw cRuntimeError("Adaptive bearer selection is not supported by the DTN gateway");
         if (exactRecordSelection)
             throw cRuntimeError("Exact record selection is not supported by the DTN gateway");
         dtnProducerId = par("dtnProducerId").stringValue();

@@ -28,8 +28,15 @@ void MarineMultiBearerGateway::initialize(int stage)
         preferVde = par("preferVde");
         vdeAvailability = marineobservation::readAvailability(par("vdeAvailability"));
         exactRecordSelection = par("exactRecordSelection");
+        selectionConfig = marineobservation::readBearerSelectionConfig(this);
         if (udpOldestFirstInterval && !exactRecordSelection)
             throw cRuntimeError("Multi-bearer deadline ordering requires exactRecordSelection");
+        if (selectionConfig.adaptive && !exactRecordSelection)
+            throw cRuntimeError("Adaptive bearer selection requires exactRecordSelection");
+        bearerEstimates = {
+            marineobservation::readBearerEstimate(this, "udp", marineobservation::BearerId::UDP, selectionConfig.adaptive),
+            marineobservation::readBearerEstimate(this, "ter", marineobservation::BearerId::TER, selectionConfig.adaptive)
+        };
     }
 }
 
@@ -104,9 +111,16 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     auto ter = getNextTerTime(bytes);
     bool udpReady = udp == simTime();
     bool terReady = ter == simTime();
-    std::optional<ServiceBearer> selected;
-    if (udpReady || terReady)
-        selected = udpReady && (!terReady || !preferVde) ? ServiceBearer::UDP : ServiceBearer::TER;
+    std::optional<marineobservation::BearerId> selected;
+    if (selectionConfig.adaptive) {
+        auto estimates = bearerEstimates;
+        estimates[0].ready = udpReady;
+        estimates[1].ready = terReady;
+        selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
+                selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
+    }
+    else if (udpReady || terReady)
+        selected = udpReady && (!terReady || !preferVde) ? marineobservation::BearerId::UDP : marineobservation::BearerId::TER;
     if (selected)
         return {index, ServiceDisposition::SUBMIT, selected, simTime()};
     std::optional<simtime_t> next;
@@ -121,7 +135,8 @@ void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision
     ASSERT(decision.index && decision.bearer && decision.disposition == ServiceDisposition::SUBMIT);
     auto record = takeQueuedRecord(*decision.index);
     chargeSubmission();
-    if (*decision.bearer == ServiceBearer::UDP) {
+    previousBearer = decision.bearer;
+    if (*decision.bearer == marineobservation::BearerId::UDP) {
         submitUdpRecord(std::move(record));
     }
     else {
@@ -148,6 +163,7 @@ bool MarineMultiBearerGateway::canFinishStop() const
 
 void MarineMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
 {
+    previousBearer.reset();
     if (restartBlocked)
         throw cRuntimeError("Cannot restart the gateway without confirmation that its previous TER binding was closed");
     if (!gate("vdeSocketIn")->isPathOK() || !gate("vdeSocketOut")->isPathOK())

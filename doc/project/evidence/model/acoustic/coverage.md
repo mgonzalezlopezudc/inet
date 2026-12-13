@@ -50,3 +50,7 @@ limits. It distinguishes shore receipt from terminal TER acknowledgment.
 [Adaptive source controls](../../../../../tests/protocol/maritime/marine-adaptive-optical.md)
 check IPv4 egress, batch age and receiver identity. Scores use configured
 estimates. No online channel measurement or energy accounting is implied.
+
+[UDP and TER selection](../../../../../tests/protocol/maritime/marine-adaptive-ter.md)
+checks utility decisions on an exact record and the unsupported SAT and
+DTN guards. A local UDP handoff cannot establish downstream delivery.

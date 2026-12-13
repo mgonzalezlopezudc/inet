@@ -589,3 +589,9 @@ Set ``bearerSwitchMargin`` to 0.1 to keep a still-eligible previous
 choice unless another score exceeds it by more than ten percent.
 A zero age disables the prediction deadline. A positive age starts at
 the oldest sample for a batch. The bulk source uses legacy mode only.
+
+Enable adaptive gateway selection with both ``exactRecordSelection = true``
+and ``bearerSelectionMode = "adaptive"``. Configure the same three
+estimates for each of the ``udp`` and ``ter`` prefixes. The gateway
+uses the queued record's absolute deadline and local service windows.
+A successful service submission does not guarantee shore reception.

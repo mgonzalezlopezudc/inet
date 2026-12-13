@@ -79,6 +79,8 @@ void MarineSatMultiBearerGateway::initialize(int stage)
 {
     MarineMultiBearerGateway::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
+        if (selectionConfig.adaptive)
+            throw cRuntimeError("Adaptive bearer selection is not supported by the SAT gateway");
         if (exactRecordSelection)
             throw cRuntimeError("Exact record selection is not supported by the SAT gateway");
         auto configuredDestination = par("satDestinationId").intValue();

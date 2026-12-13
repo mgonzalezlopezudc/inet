@@ -1,0 +1,219 @@
+%description:
+Compare UDP and acknowledged terrestrial VDE service for the same queued
+record and candidate inputs. An exclusive deadline suppresses both submits.
+
+%file: fixture.cc
+#include "../../record-selection-fixture.h"
+
+%file: fixture.ned
+import inet.applications.maritime.MarineObservationSource;
+import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.vdes.VdesRadioMedium;
+
+simple RecordSelectionSource extends MarineObservationSource
+{
+    parameters:
+        int bodyBytes;
+        double createdAt @unit(s);
+        @class(::RecordSelectionSource);
+}
+
+simple RecordSelectionProbe
+{
+    parameters:
+        int mode;
+        @class(::RecordSelectionProbe);
+    gates:
+        input commandIn;
+        input indicationIn;
+        output commandOut;
+        output indicationOut;
+}
+
+module RecordSelectionGateway extends StandardHost
+{
+    gates:
+        input terIn;
+        output terOut;
+    connections allowunconnected:
+        terIn --> app[0].vdeSocketIn;
+        app[0].vdeSocketOut --> terOut;
+}
+
+module RecordSelectionVessel extends VdesVessel
+{
+    parameters:
+        enableTer = true;
+        hasTerApp = false;
+    gates:
+        input commandIn;
+        output indicationOut;
+    connections allowunconnected:
+        commandIn --> terMac.appIn;
+        terMac.appOut --> indicationOut;
+}
+
+network RecordSelectionFixture
+{
+    parameters:
+        **.terMac.reuseFreeDataForRac = false;
+    submodules:
+        geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
+            sceneLatitude = 52deg;
+            sceneLongitude = 4.5deg;
+        }
+        radioMedium: VdesRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        probe: RecordSelectionProbe;
+        sensor: StandardHost;
+        gateway: RecordSelectionGateway;
+        vessel: RecordSelectionVessel {
+            mmsi = 244001001;
+            utcEpochSeconds = 946684800;
+        }
+        baseStation: VdesBaseStation {
+            mmsi = 244000001;
+            utcEpochSeconds = 946684800;
+            enableTer = true;
+            hasTerApp = true;
+        }
+        shoreBridge: StandardHost;
+        shore: StandardHost;
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        shoreBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
+        gateway.terOut --> probe.commandIn;
+        probe.commandOut --> vessel.commandIn;
+        vessel.indicationOut --> probe.indicationIn;
+        probe.indicationOut --> gateway.terIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RecordSelectionFixture
+simtime-resolution = ps
+sim-time-limit = 24s
+seed-set = 0
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${case}.sca"
+**.cmdenv-log-level = warn
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.vessel.mobility.initialX = 200m
+*.baseStation.mobility.initialX = 0m
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.configurator.config = xml("<config> \
+  <interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/> \
+  <interface hosts='shoreBridge' names='eth0' address='10.3.0.1' netmask='255.255.255.0'/> \
+  <interface hosts='shore' names='eth1' address='10.3.0.2' netmask='255.255.255.0'/> \
+</config>")
+*.sensor.numApps = 3
+*.sensor.app[*].typename = "RecordSelectionSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[1].sourceId = 43
+*.sensor.app[2].sourceId = 44
+*.sensor.app[0].localPort = 1000
+*.sensor.app[1].localPort = 1001
+*.sensor.app[2].localPort = 1002
+*.sensor.app[0].startTime = 11s
+*.sensor.app[1].startTime = 12s
+*.sensor.app[2].startTime = 12.5s
+*.sensor.app[0].recordCount = 1
+*.sensor.app[*].maxPayloadBytes = 194B
+*.sensor.app[*].localAddress = "10.1.0.1"
+*.sensor.app[*].destAddress = "10.1.0.2"
+*.sensor.app[*].destPort = 2000
+*.gateway.numApps = 1
+*.gateway.app[0].shoreStationId = 244000001
+*.gateway.app[0].localAddress = "10.1.0.2"
+*.gateway.app[0].localPort = 2000
+*.gateway.app[0].outputAddress = "10.2.0.1"
+*.gateway.app[0].outputPort = 2001
+*.gateway.app[0].destAddress = "10.2.0.2"
+*.gateway.app[0].destPort = 3000
+*.gateway.app[0].maxPayloadBytes = 194B
+*.gateway.app[0].egressIpv4Mtu = 244B
+*.gateway.app[0].maxRecordAge = 10s
+*.gateway.app[0].serviceInterval = 1s
+*.gateway.app[0].queueCapacity = 3
+*.gateway.app[0].queueByteCapacity = 649B
+*.gateway.app[0].availability = "13s 21s"
+*.gateway.app[0].preferVde = false
+*.gateway.app[0].exactRecordSelection = true
+*.gateway.app[0].satDestinationId = 270544960
+*.gateway.app[0].satAvailability = "13s 21s"
+*.baseStation.terMac.bulletinIntervalFrames = 2
+*.baseStation.terApp.typename = "MarineVdeTerReceiver"
+*.baseStation.terApp.shipStationId = 244001001
+*.baseStation.terApp.udpEgressModule = "^.^.shoreBridge.app[0]"
+*.shoreBridge.numApps = 1
+*.shoreBridge.app[0].typename = "MarineVdeUdpEgress"
+*.shoreBridge.app[0].outputAddress = "10.3.0.1"
+*.shoreBridge.app[0].outputPort = 2001
+*.shoreBridge.app[0].destAddress = "10.3.0.2"
+*.shoreBridge.app[0].destPort = 3000
+*.shore.numApps = 1
+*.shore.app[0].typename = "MarineObservationSink"
+*.shore.app[0].localPort = 3000
+*.shore.app[0].maxPayloadBytes = 194B
+*.probe.mode = ${mode=10,11,12,13,14 ! case}
+*.sensor.app[0].bodyBytes = 11
+*.sensor.app[1].bodyBytes = 0
+*.sensor.app[2].bodyBytes = 0
+*.sensor.app[0].createdAt = 10s
+*.sensor.app[1].createdAt = 10s
+*.sensor.app[2].createdAt = 10s
+*.sensor.app[1].recordCount = 0
+*.sensor.app[2].recordCount = 0
+*.gateway.app[0].vdeAvailability = "13s 21s"
+*.gateway.app[0].udpOldestFirstInterval = 2
+*.gateway.app[0].typename = ${gatewayType="MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineMultiBearerGateway","MarineSatMultiBearerGateway" ! case}
+description = "${case=PreferTer,PreferUdp,BothLate,StaticExact,SatAdaptiveGuard}"
+
+*.gateway.app[0].bearerSelectionMode = ${mode} == 13 ? "legacy" : "adaptive"
+*.gateway.app[0].udpDeliveryProbability = ${mode} == 13 ? -1 : (${mode} == 10 ? 0.1 : 1)
+*.gateway.app[0].terDeliveryProbability = ${mode} == 13 ? -1 : (${mode} == 10 ? 0.95 : 1)
+*.gateway.app[0].udpEstimatedDelay = ${mode} == 13 ? -1s : (${mode} == 12 ? 7s : 1s)
+*.gateway.app[0].terEstimatedDelay = ${mode} == 13 ? -1s : (${mode} == 12 ? 7s : 5s)
+*.gateway.app[0].udpAttemptEnergy = ${mode} == 13 ? -1J : 1J
+*.gateway.app[0].terAttemptEnergy = ${mode} == 13 ? -1J : 3J
+
+%extraargs: -r 0..4
+%exitcode: 1
+
+%contains: stdout
+Run statistics: total 5, successful 4, errors 1
+
+%contains: stderr
+Adaptive bearer selection is not supported by the SAT gateway
+
+%contains: PreferTer.sca
+scalar RecordSelectionFixture.gateway.app[0] vdeSubmitted 1
+
+%contains: PreferTer.sca
+scalar RecordSelectionFixture.gateway.app[0] submissionsAttempted 1
+
+%contains: PreferUdp.sca
+scalar RecordSelectionFixture.gateway.app[0] vdeSubmitted 0
+
+%contains: PreferUdp.sca
+scalar RecordSelectionFixture.shore.app[0] unique 1
+
+%contains: BothLate.sca
+scalar RecordSelectionFixture.gateway.app[0] expiredInQueue 1
+
+%contains: BothLate.sca
+scalar RecordSelectionFixture.gateway.app[0] submissionsAttempted 0
