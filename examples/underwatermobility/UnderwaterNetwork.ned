@@ -15,12 +15,12 @@ network UnderwaterNetwork
         @figure[depth](type=label; pos=8,280; text="Survey depth 20–30 m"; anchor=sw; color=black);
     submodules:
         buoy: StandardHost {
-            @display("p=150,150;i=misc/sensor");
+            @display("p=150,150;i=maritime/buoy");
         }
         sensor: StandardHost {
-            @display("p=250,250;i=misc/sensor2");
+            @display("p=250,250;i=maritime/sensor");
         }
         survey: StandardHost {
-            @display("p=50,50;i=misc/sensor");
+            @display("p=50,50;i=maritime/auv");
         }
 }

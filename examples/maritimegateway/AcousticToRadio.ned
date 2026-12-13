@@ -15,7 +15,13 @@ network AcousticToRadio
         configurator: Ipv4NetworkConfigurator;
         acousticMedium: AcousticRadioMedium;
         surfaceMedium: UnitDiskRadioMedium;
-        sensor: StandardHost;
-        buoy: StandardHost;
-        shore: StandardHost;
+        sensor: StandardHost {
+            @display("i=maritime/sensor");
+        }
+        buoy: StandardHost {
+            @display("i=maritime/buoy");
+        }
+        shore: StandardHost {
+            @display("i=maritime/shore");
+        }
 }

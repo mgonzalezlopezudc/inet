@@ -14,9 +14,15 @@ network AcousticToWired
     submodules:
         configurator: Ipv4NetworkConfigurator;
         acousticMedium: AcousticRadioMedium;
-        sensor: StandardHost;
-        buoy: StandardHost;
-        shore: StandardHost;
+        sensor: StandardHost {
+            @display("i=maritime/sensor");
+        }
+        buoy: StandardHost {
+            @display("i=maritime/buoy");
+        }
+        shore: StandardHost {
+            @display("i=maritime/shore");
+        }
     connections:
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
 }

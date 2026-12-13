@@ -17,9 +17,11 @@ network AcousticAnalytical
         receiverPosition: StationaryMobility;
         source: GenericRadio {
             antenna.mobilityModule = "^.^.sourcePosition";
+            @display("i=maritime/sensor");
         }
         receiver: GenericRadio {
             antenna.mobilityModule = "^.^.receiverPosition";
+            @display("i=maritime/buoy");
         }
         generator: ActivePacketSource;
         sink: PassivePacketSink;

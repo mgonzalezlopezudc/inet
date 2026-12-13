@@ -4,6 +4,9 @@ package inet.examples.ais;
 
 import inet.visualizer.canvas.integrated.IntegratedCanvasVisualizer;
 
+// Adds a chart view to the AIS harbor so the reported vessel motion can be inspected
+// against the scene.
+//
 network ChartedAisHarbor extends AisHarbor
 {
     parameters:

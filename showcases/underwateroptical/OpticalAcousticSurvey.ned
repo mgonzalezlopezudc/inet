@@ -5,6 +5,9 @@ package inet.showcases.underwateroptical;
 import inet.examples.underwateroptical.OpticalSurvey;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 
+// Adds an acoustic path to the optical survey so the source can select between two
+// underwater interfaces.
+//
 network OpticalAcousticSurvey extends OpticalSurvey
 {
     submodules:

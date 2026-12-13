@@ -10,6 +10,9 @@ import inet.physicallayer.wireless.generic.GenericRadio;
 import inet.queueing.sink.PassivePacketSink;
 import inet.queueing.source.ActivePacketSource;
 
+// Replays imported acoustic paths between stationary radios. The third radio lets the
+// scenario exercise another endpoint on the same medium.
+//
 network ImportedChannelReplay
 {
     parameters:
@@ -35,11 +38,11 @@ network ImportedChannelReplay
         }
         transmitter: GenericRadio {
             antenna.mobilityModule = "^.^.sourcePosition";
-            @display("p=160,170");
+            @display("p=160,170;i=maritime/sensor");
         }
         receiver: GenericRadio {
             antenna.mobilityModule = "^.^.buoyPosition";
-            @display("p=445,170");
+            @display("p=445,170;i=maritime/buoy");
         }
         thirdRadio: GenericRadio {
             antenna.mobilityModule = "^.^.thirdPosition";

@@ -4,6 +4,9 @@ package inet.examples.syntheticacousticranging;
 
 import inet.applications.ranging.SyntheticRangeReplay;
 
+// Replays groups of range observations at their recorded times in a single coordinate
+// frame.
+//
 network SyntheticRangeLab
 {
     submodules:

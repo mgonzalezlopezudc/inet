@@ -7,6 +7,9 @@ import inet.node.inet.Router;
 import inet.node.inet.StandardHost;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 
+// Connects a sensor to a sink through a relay with a separate acoustic medium on each
+// hop.
+//
 network StaticRelay
 {
     submodules:
@@ -14,12 +17,12 @@ network StaticRelay
         secondMedium: AcousticRadioMedium;
         configurator: Ipv4NetworkConfigurator;
         sensor: StandardHost {
-            @display("p=100,200;i=misc/sensor");
+            @display("p=100,200;i=maritime/sensor");
         }
         relay: Router {
-            @display("p=300,200");
+            @display("p=300,200;i=maritime/relay");
         }
         sink: StandardHost {
-            @display("p=500,200;i=misc/sensor");
+            @display("p=500,200;i=maritime/buoy");
         }
 }

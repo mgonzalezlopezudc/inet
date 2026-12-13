@@ -6,17 +6,23 @@ import inet.mobility.single.UnderwaterMissionMobility;
 import inet.power.consumer.SurveyPropulsionEnergyConsumer;
 import inet.power.storage.SimpleEpEnergyStorage;
 
+// Answers a sampling request after a configured delay so the mission can leave the
+// sampling waypoint early.
+//
 simple UnderwaterSampleCompletionTimer
 {
     parameters:
-        double completionDelay @unit(s);
+        double completionDelay @unit(s); // Time from a sampling request to its completion indication.
         @class(UnderwaterSampleCompletionTimer);
 }
 
+// Drives propulsion power from mission phase changes. Compare a completed sample with a
+// dwell timeout to see how the departure path changes energy use.
+//
 network LivePropulsionSurvey
 {
     parameters:
-        bool completeEarly;
+        bool completeEarly; // Enable the timer that completes sampling before the dwell timeout.
         @display("bgb=300,180");
     submodules:
         propulsion: SurveyPropulsionEnergyConsumer {
@@ -41,8 +47,8 @@ network LivePropulsionSurvey
             dwellDuration = 3s;
             completedLegDuration = 5s;
             timedOutLegDuration = 5s;
-            @statistic[missionPhase](source=underwaterMissionPhaseChanged; record=vector; interpolationmode=sample-hold);
-            @display("i=misc/sensor;p=50,50");
+            @statistic[missionPhase](source=underwaterMissionPhaseChanged; record=vector; interpolationmode=sample-hold); // Mission phase held until the next transition, from approach through parking.
+            @display("i=maritime/auv;p=50,50");
         }
         sampler: UnderwaterSampleCompletionTimer if completeEarly {
             completionDelay = 2s;

@@ -4,6 +4,8 @@ package inet.showcases.ais.vesselmobility;
 
 import inet.visualizer.canvas.integrated.IntegratedCanvasVisualizer;
 
+// Adds a geographic chart to the vessel motion and reporting display.
+//
 network ChartedAisVesselMobilityShowcase extends AisVesselMobilityShowcase
 {
     parameters:

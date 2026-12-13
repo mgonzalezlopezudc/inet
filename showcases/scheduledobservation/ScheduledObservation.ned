@@ -18,10 +18,13 @@ import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.generic.GenericRadio;
 import inet.linklayer.vdes.ter.VdeTerMac;
 
+// Combines a routing relay with a ranging endpoint and estimator. Enable live depth to
+// feed the local solution into depth-based forwarding.
+//
 module ScheduledRangingRelay extends StandardHost
 {
     parameters:
-        bool liveDepth = default(false);
+        bool liveDepth = default(false); // Supply depth from the local position estimator through the adapter.
     submodules:
         clock: SettableClock;
         rangingRadio: GenericRadio {
@@ -44,10 +47,13 @@ module ScheduledRangingRelay extends StandardHost
         rangingRadio.upperLayerOut --> endpoint.radioIn;
 }
 
+// Provides a fixed reference for the relay's acoustic ranging exchange on the dedicated
+// ranging medium.
+//
 module ScheduledRangingAnchor
 {
     parameters:
-        int anchorId;
+        int anchorId; // Responder identifier used to associate replies with this anchor.
         @networkNode;
     submodules:
         mobility: StationaryMobility;
@@ -63,6 +69,9 @@ module ScheduledRangingAnchor
         radio.upperLayerOut --> endpoint.radioIn;
 }
 
+// Connects local underwater delivery to an observation gateway with a bundle agent and
+// terrestrial VDE service gates.
+//
 module ScheduledSurfaceHost extends StandardHost
 {
     parameters:
@@ -79,6 +88,8 @@ module ScheduledSurfaceHost extends StandardHost
         ter.appOut --> app[2].vdeSocketIn;
 }
 
+// Stores received bundles for forwarding over a later contact.
+//
 module ScheduledBundleRelay extends StandardHost
 {
     parameters:
@@ -89,6 +100,8 @@ module ScheduledBundleRelay extends StandardHost
         app[0].bundleOut --> agent.bundleIn;
 }
 
+// Registers the shore observation sink with the local bundle agent for final delivery.
+//
 module ScheduledBundleShore extends StandardHost
 {
     parameters:
@@ -101,9 +114,13 @@ module ScheduledBundleShore extends StandardHost
         agent.consumerOut++ --> app[1].bundleIn;
 }
 
+// Traces a sensor record through underwater forwarding, a surface gateway and scheduled
+// bundle contacts to shore. A separate medium carries the relay's ranging exchanges.
+//
 network ScheduledObservation
 {
     types:
+        // Wired path between bundle nodes with 1 Mbps capacity and 1 ms propagation delay.
         channel Wire extends ned.DatarateChannel
         {
             datarate = 1Mbps;
@@ -114,12 +131,24 @@ network ScheduledObservation
         acousticMedium: ImportedAcousticRadioMedium;
         rangingMedium: AcousticRadioMedium;
         scenarioManager: ScenarioManager;
-        source: StandardHost;
-        relay: ScheduledRangingRelay;
-        sink: ScheduledSurfaceHost;
-        anchor[4]: ScheduledRangingAnchor;
-        dtnRelay: ScheduledBundleRelay;
-        shore: ScheduledBundleShore;
+        source: StandardHost {
+            @display("i=maritime/sensor");
+        }
+        relay: ScheduledRangingRelay {
+            @display("i=maritime/relay");
+        }
+        sink: ScheduledSurfaceHost {
+            @display("i=maritime/buoy");
+        }
+        anchor[4]: ScheduledRangingAnchor {
+            @display("i=maritime/anchor");
+        }
+        dtnRelay: ScheduledBundleRelay {
+            @display("i=maritime/relay");
+        }
+        shore: ScheduledBundleShore {
+            @display("i=maritime/shore");
+        }
         recorder: ScheduledObservationRecorder {
             sourceModule = "^.source.app[0]";
             relayModule = "^.relay.app[0]";

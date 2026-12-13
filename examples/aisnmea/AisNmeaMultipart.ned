@@ -9,6 +9,9 @@ import inet.node.ais.AisBaseStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
+// Pairs NMEA export with AIS measurements so a multipart report can be matched to the
+// sentences received over UDP.
+//
 network AisNmeaMultipart
 {
     submodules:
@@ -16,9 +19,11 @@ network AisNmeaMultipart
         radioMedium: AisRadioMedium;
         shore: AisBaseStation {
             mmsi = 1234500;
+            @display("i=maritime/coaststation");
         }
         ship[3]: AisVessel {
             mmsi = 244001001 + index;
+            @display("i=maritime/cargo");
         }
         recorder: AisNmeaRecorder {
             stationModule = "^.ship[0]";

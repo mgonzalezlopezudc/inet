@@ -8,6 +8,9 @@ import inet.node.ais.AisBaseStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
+// Exports reports from the simulated harbor as NMEA sentences over loopback UDP during a
+// real-time run.
+//
 network AisNmeaLive
 {
     submodules:
@@ -15,9 +18,11 @@ network AisNmeaLive
         radioMedium: AisRadioMedium;
         shore: AisBaseStation {
             mmsi = 1234500;
+            @display("i=maritime/coaststation");
         }
         ship: AisVessel {
             mmsi = 244001001;
+            @display("i=maritime/cargo");
         }
         recorder: AisNmeaRecorder {
             stationModule = "^.ship";

@@ -10,6 +10,9 @@ import inet.queueing.filter.ContentBasedFilter;
 import inet.queueing.sink.PassivePacketSink;
 import inet.queueing.source.ActivePacketSource;
 
+// Measures reception over a direct acoustic path while changing modem timing and link
+// parameters.
+//
 network ModemTimingSweep
 {
     parameters:
@@ -29,13 +32,13 @@ network ModemTimingSweep
         }
         service: FixedModemTimingTx {
             mobilityModule = "^.^.^.sourcePosition";
-            @statistic[serviceAttempts](source=transmissionStarted; record=count);
-            @display("p=183,110");
+            @statistic[serviceAttempts](source=transmissionStarted; record=count); // Number of modem transmissions started, including unsuccessful receptions.
+            @display("p=183,110;i=maritime/sensor");
         }
         receiver: FixedAcousticModemRadio {
             antenna.mobilityModule = "^.^.receiverPosition";
             initialRadioMode = "receiver";
-            @display("p=420,110");
+            @display("p=420,110;i=maritime/buoy");
         }
         validReception: ContentBasedFilter {
             packetFilter = expr(!hasBitError);

@@ -8,6 +8,9 @@ import inet.node.inet.StandardHost;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.common.contract.packetlevel.IRadioMedium;
 
+// Displays an acoustic collection scene with a buoy forwarding observations to shore over
+// Ethernet.
+//
 network ChartedGateway
 {
     parameters:
@@ -22,19 +25,19 @@ network ChartedGateway
             @display("p=365,110");
         }
         survey: StandardHost {
-            @display("p=50,50;i=misc/sensor2;t=Survey start,n");
+            @display("p=50,50;i=maritime/auv;t=Survey start,n");
         }
         sensor: StandardHost {
-            @display("p=250,250;i=misc/sensor2");
+            @display("p=250,250;i=maritime/sensor");
         }
         buoy: StandardHost {
             @display("p=150,150;i=maritime/buoy");
         }
         vessel: StandardHost {
-            @display("p=100,200;i=misc/sailboat");
+            @display("p=100,200;i=maritime/cargo");
         }
         shore: StandardHost {
-            @display("p=290,100");
+            @display("p=290,100;i=maritime/shore");
         }
     connections:
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;

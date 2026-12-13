@@ -10,10 +10,13 @@ import inet.visualizer.canvas.ais.AisVesselTooltipVisualizer;
 import inet.visualizer.canvas.mobility.MobilityCanvasVisualizer;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
+// Displays vessel motion together with AIS information available at the selected
+// receiver. Tooltips help compare current motion with the last received report.
+//
 network AisVesselMobilityShowcase
 {
     parameters:
-        int fleetSize = default(1);
+        int fleetSize = default(1); // Number of vessels in the simulated fleet.
         @display("bgb=840,460,#3e7891");
     submodules:
         geographicCoordinateSystem: <default("Wgs84AnchoredGeographicCoordinateSystem")> like IGeographicCoordinateSystem {

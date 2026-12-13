@@ -2,6 +2,14 @@
 
 This example shows vessel positions, trails, projected velocity arrows and stationary coastal infrastructure on an offline chart of A Coruña. It uses a shared WGS84 ECEF coordinate system and great-circle interpolation between waypoints. The chart provides geographic context for the simulation.
 
+## Reading the chart
+
+![Maritime node and vessel symbols](../../../showcases/underwater/figures/maritime-icons.svg)
+
+Use the outline to follow a vessel through a turn. A cargo ship carries a rectangular grid of containers, a tanker has two circular tanks and a passenger ship has a long windowed cabin. The pointed end faces right before rotation. Only the vessel symbol turns. Zoom changes the chart scale while each symbol keeps its screen size.
+
+The [legend](../../../showcases/underwater/figures/maritime-icons.svg) is the source artwork. Each named group occupies a 40 × 40 square in local coordinates. With CairoSVG installed, run `python3 showcases/underwater/render_icons.py` from the INET root to regenerate the transparent PNGs under `images/maritime`.
+
 ## Synthetic traffic
 
 Load the OMNeT++ and INET environments and run these commands from this directory. The supplied map and tracks require no downloads at simulation time.

@@ -8,10 +8,13 @@ import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
+// Combines a shore station and a configurable fleet on one AIS medium. The shared
+// geographic coordinate system maps vessel motion to reported positions.
+//
 network AisHarbor
 {
     parameters:
-        int fleetSize = default(3);
+        int fleetSize = default(3); // Number of vessels in the simulated fleet.
         @display("bgb=900,480,#3e7891");
     submodules:
         geographicCoordinateSystem: <default("Wgs84AnchoredGeographicCoordinateSystem")> like IGeographicCoordinateSystem {

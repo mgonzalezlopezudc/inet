@@ -12,7 +12,7 @@ import inet.visualizer.canvas.integrated.IntegratedCanvasVisualizer;
 network MaritimeNetwork
 {
     parameters:
-        int numVessels;
+        int numVessels; // Number of mobile vessels displayed on the chart.
         @figure[mapCredit](type=label; text="Chart © OpenSeaMap (CC BY-SA 2.0) · Map data © OpenStreetMap contributors (ODbL, openstreetmap.org/copyright)"; pos=8,8; anchor=nw; halo=true; zIndex=1);
     submodules:
         coordinateSystem: Wgs84EcefGeographicCoordinateSystem {

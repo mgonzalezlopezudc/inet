@@ -45,6 +45,8 @@ module AisPhyMonitor
         }
 }
 
+// Displays radio activity and report counts for the AIS reception experiment.
+//
 module AisPhyVisualization
 {
     parameters:
@@ -83,10 +85,13 @@ module AisPhyVisualization
         }
 }
 
+// Sends AIS frames toward a monitoring station. Enable the second transmitter to compare
+// reception with and without overlapping traffic.
+//
 network AisPhyShowcase
 {
     parameters:
-        bool hasInterferer = default(true);
+        bool hasInterferer = default(true); // Include the second transmitter in the reception experiment.
         @display("bgb=600,247,#254b61");
         @figure[description](type=text; pos=18,47; font=,10,bold; color=#edf8fc);
     submodules:
@@ -103,12 +108,12 @@ network AisPhyShowcase
         source: AisBaseStation {
             parameters:
                 mmsi = 1234500;
-                @display("i=maritime/coaststation,#8ae0fc,85");
+                @display("i=maritime/coaststation,#8ae0fc,35");
         }
         interferer: AisBaseStation if hasInterferer {
             parameters:
                 mmsi = 1234501;
-                @display("i=maritime/coaststation,#ffb362,85");
+                @display("i=maritime/coaststation,#ffb362,35");
         }
         monitor: AisPhyMonitor;
         visualizer: AisPhyVisualization {
