@@ -1,0 +1,368 @@
+%description:
+Exercise the production 22-byte synthetic ranging exchange over a fixed
+GenericRadio path, including real clock and lifecycle events.
+
+%file: probe.cc
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/clock/model/SettableClock.h"
+#include "inet/common/Protocol.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/generic/GenericRadio.h"
+
+#include <cmath>
+
+namespace SyntheticRangingEndpointFixture {
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class FixtureRadio : public GenericRadio
+{
+  protected:
+    cMessage *getIdleTransmissionTimer() override
+    {
+        auto timer = GenericRadio::getIdleTransmissionTimer();
+        if (par("transmitBeforeDeadline").boolValue())
+            timer->setSchedulingPriority(-1);
+        return timer;
+    }
+
+    cMessage *createReceptionTimer(WirelessSignal *signal) const override
+    {
+        auto timer = GenericRadio::createReceptionTimer(signal);
+        if (par("receiveBeforeDeadline").boolValue())
+            timer->setSchedulingPriority(-1);
+        return timer;
+    }
+
+    void sendUp(Packet *packet) override
+    {
+        if (par("receiveBeforeDeadline").boolValue())
+            packet->setSchedulingPriority(-1);
+        GenericRadio::sendUp(packet);
+    }
+};
+
+Define_Module(FixtureRadio);
+
+class ExchangeProbe : public cSimpleModule, public cListener
+{
+  private:
+    enum Scenario {
+        ALIGNED, RESPONDER_FAST, MISSING, WRONG_SEQUENCE, LATE, TIMER_FIRST, PACKET_FIRST,
+        INITIATOR_STEP, RESPONDER_STEP, STOP_START, CRASH_START, INITIATOR_FAST,
+        BOTH_FAST, LAST_VALID, RESTART_WITH_BUSY_RADIO, PENDING_AT_FINISH, REQUEST_DEADLINE_FIRST, REQUEST_TX_FIRST,
+        IDEAL_CLOCK_PENDING_AT_FINISH
+    };
+
+    int scenario = 0;
+    cModule *firstRadio = nullptr;
+    cModule *secondRadio = nullptr;
+    cModule *injectionRadio = nullptr;
+    cModule *requester = nullptr;
+    cMessage *requestTimer = nullptr;
+    cMessage *controlTimer = nullptr;
+    int requestTriggers = 0;
+    int requestTransmissions = 0;
+    int endedRequests = 0;
+    int replyTransmissions = 0;
+    int replyReceptions = 0;
+    int observations = 0;
+    simsignal_t observationSignal;
+
+    static simtime_t ms(int value) { return SimTime(value, SIMTIME_MS); }
+    bool restarts() const { return scenario == STOP_START || scenario == CRASH_START || scenario == RESTART_WITH_BUSY_RADIO; }
+    bool valid() const { return scenario == ALIGNED || scenario == RESPONDER_FAST ||
+        (scenario >= STOP_START && scenario <= RESTART_WITH_BUSY_RADIO); }
+    bool responderFast() const { return scenario == RESPONDER_FAST || scenario == BOTH_FAST; }
+    bool responderSilent() const { return scenario == MISSING || scenario == RESPONDER_STEP; }
+    bool finishesPending() const { return scenario == PENDING_AT_FINISH || scenario == IDEAL_CLOCK_PENDING_AT_FINISH; }
+    int replyStartMs() const
+    {
+        return scenario == LATE ? 572 : responderFast() ? 422 : 452;
+    }
+
+    static std::vector<uint8_t> expectedBytes(bool reply, uint8_t sequence, uint32_t turnaroundNs)
+    {
+        // All case sequences and turnarounds fit in the selected low-order bytes.
+        return {1, static_cast<uint8_t>(reply ? 2 : 1), 0x12, 0x34, 0xab, 0xcd,
+                0, 0, 0, 0, 0, 0, 0, sequence,
+                0, 0, 0, 0, static_cast<uint8_t>(turnaroundNs >> 24),
+                static_cast<uint8_t>(turnaroundNs >> 16), static_cast<uint8_t>(turnaroundNs >> 8),
+                static_cast<uint8_t>(turnaroundNs)};
+    }
+
+  protected:
+    void initialize() override
+    {
+        scenario = getParentModule()->par("scenario");
+        firstRadio = getParentModule()->getSubmodule("firstRadio");
+        secondRadio = getParentModule()->getSubmodule("secondRadio");
+        injectionRadio = getParentModule()->getSubmodule("injectionRadio");
+        requester = getParentModule()->getSubmodule("requester");
+        firstRadio->subscribe(transmissionStartedSignal, this);
+        firstRadio->subscribe(transmissionEndedSignal, this);
+        firstRadio->subscribe(receptionEndedSignal, this);
+        secondRadio->subscribe(transmissionStartedSignal, this);
+        if (injectionRadio)
+            injectionRadio->subscribe(transmissionStartedSignal, this);
+        observationSignal = registerSignal("observationGroup");
+        requester->subscribe(observationSignal, this);
+        requestTimer = new cMessage("submit synthetic range request");
+        scheduleAt(ms(100), requestTimer);
+        if (scenario == WRONG_SEQUENCE || scenario == INITIATOR_STEP || scenario == RESPONDER_STEP || finishesPending()) {
+            controlTimer = new cMessage("apply exchange stimulus");
+            scheduleAt(ms(scenario == WRONG_SEQUENCE ? 452 : scenario == RESPONDER_STEP ? 420 : 410), controlTimer);
+        }
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg->arrivedOn("injectionIn"))
+            delete msg;
+        else if (msg == requestTimer) {
+            send(new cMessage("range request"), "requestOut");
+            ++requestTriggers;
+            if (requestTriggers == 1 && restarts())
+                scheduleAt(ms(scenario == RESTART_WITH_BUSY_RADIO ? 300 : 900), requestTimer);
+            else if (requestTriggers == 2 && scenario == RESTART_WITH_BUSY_RADIO)
+                scheduleAt(ms(900), requestTimer);
+        }
+        else if (msg == controlTimer && scenario == WRONG_SEQUENCE) {
+            auto packet = new Packet("wrong sequence", makeShared<BytesChunk>(expectedBytes(true, 2, 60000000)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+            send(packet, "injectionOut");
+        }
+        else if (msg == controlTimer && finishesPending())
+            endSimulation();
+        else if (msg == controlTimer) {
+            auto clock = check_and_cast<SettableClock *>(
+                getParentModule()->getSubmodule(scenario == INITIATOR_STEP ? "firstClock" : "secondClock"));
+            clock->setClockTime(clock->getClockTime() + SIMTIME_AS_CLOCKTIME(ms(5)), ppm(0), false);
+        }
+        else
+            throw cRuntimeError("Unexpected probe message");
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override
+    {
+        if (signal == observationSignal) {
+            const auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+            const auto& samples = group->getObservations();
+            const int observationTick = restarts() ? 1172 : 372;
+            const int resultTick = restarts() ? 1544 : valid() ? replyStartMs() + 292 :
+                scenario == INITIATOR_STEP ? 410 : scenario == TIMER_FIRST || scenario == PACKET_FIRST ? 744 : 800;
+            if (++observations != 1 || group->getFrameId() != "tank" ||
+                group->getObservationTime() != ms(observationTick) || simTime() != ms(resultTick) ||
+                samples.size() != 1 || samples.front().referenceId != "reference" ||
+                samples.front().valid != valid() || !std::isfinite(samples.front().valueM) ||
+                std::abs(samples.front().valueM - (valid() ? 30.0 : 0.0)) > 1e-8)
+                throw cRuntimeError("Unexpected synthetic range result in case %d at %s", scenario, simTime().str().c_str());
+            if (scenario == TIMER_FIRST || scenario == PACKET_FIRST) {
+                if (replyReceptions != (scenario == PACKET_FIRST ? 1 : 0))
+                    throw cRuntimeError("Unexpected deadline and reply event order");
+            }
+        }
+        else if (signal == receptionEndedSignal) {
+            const auto reception = check_and_cast<const IReception *>(value);
+            const auto packet = check_and_cast<const Packet *>(details);
+            const auto expectedStart = ms(replyStartMs() + 20 + 800 * replyReceptions);
+            if (source != firstRadio || reception->getStartTime() != expectedStart ||
+                reception->getEndTime() != expectedStart + ms(272) || packet->hasBitError() ||
+                packet->getDataLength() != B(22))
+                throw cRuntimeError("Unexpected physical reply arrival");
+            ++replyReceptions;
+        }
+        else if (signal == transmissionEndedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            if (source != firstRadio || transmission->getEndTime() != ms(372 + 800 * endedRequests) ||
+                simTime() != transmission->getEndTime())
+                throw cRuntimeError("Unexpected physical request completion");
+            ++endedRequests;
+        }
+        else if (signal == transmissionStartedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const bool reply = source != firstRadio;
+            const auto sequence = source == injectionRadio ? 2 : 1 + (reply ? replyTransmissions : requestTransmissions);
+            const auto gateDelay = reply ? SimTime(getParentModule()->par("responderGateDelay")) : SIMTIME_ZERO;
+            const auto start = ms((reply ? replyStartMs() : 100) + 800 * (reply ? replyTransmissions : requestTransmissions)) + gateDelay;
+            const auto bytes = transmission->getPacket()->peekDataAt<BytesChunk>(B(12), B(22));
+            const uint32_t turnaroundNs = !reply ? 0 : scenario == LATE ? 180000000 : 60000000;
+            if (transmission->getStartTime() != start || transmission->getEndTime() != start + ms(272) ||
+                transmission->getPacket()->getDataLength() != B(34) || bytes->getBytes() != expectedBytes(reply, sequence, turnaroundNs))
+                throw cRuntimeError("Unexpected 22-byte wire image or actual radio departure in case %d", scenario);
+            if (reply)
+                ++replyTransmissions;
+            else
+                ++requestTransmissions;
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        const int expectedRequests = restarts() ? 2 : 1;
+        const int expectedReplies = responderSilent() || finishesPending() ? 0 : expectedRequests;
+        const int expectedObservations = scenario >= PENDING_AT_FINISH ? 0 : 1;
+        if (requestTransmissions != expectedRequests || endedRequests != expectedRequests || replyTransmissions != expectedReplies ||
+            replyReceptions != expectedReplies || observations != expectedObservations)
+            throw cRuntimeError("Unexpected exchange counts in case %d: %d requests, %d replies, %d receptions, %d observations",
+                    scenario, requestTransmissions, replyTransmissions, replyReceptions, observations);
+        EV << "Synthetic ranging endpoint verified in case " << scenario << endl;
+    }
+
+  public:
+    ~ExchangeProbe() override
+    {
+        unsubscribeAll();
+        cancelAndDelete(requestTimer);
+        cancelAndDelete(controlTimer);
+    }
+};
+
+Define_Module(ExchangeProbe);
+
+} // namespace SyntheticRangingEndpointFixture
+
+%file: test.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.contract.IClock;
+import inet.clock.model.SettableClock;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple ExchangeProbe
+{
+    parameters:
+        @class(::SyntheticRangingEndpointFixture::ExchangeProbe);
+    gates:
+        output requestOut;
+        output injectionOut @loose;
+        input injectionIn @loose;
+}
+
+module FixtureRadio extends GenericRadio
+{
+    parameters:
+        bool receiveBeforeDeadline = default(false);
+        bool transmitBeforeDeadline = default(false);
+        @class(::SyntheticRangingEndpointFixture::FixtureRadio);
+}
+
+network SyntheticRangingEndpointFixture
+{
+    parameters:
+        int scenario;
+        double responderGateDelay @unit(s) = default(0s);
+        double requesterDeliveryDelay @unit(s) = default(0s);
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        scenarioManager: ScenarioManager;
+        firstPosition: StationaryMobility;
+        secondPosition: StationaryMobility;
+        firstClock: SettableClock;
+        secondClock: <default(scenario == 18 ? "inet.clock.model.IdealClock" : "inet.clock.model.SettableClock")> like IClock;
+        firstRadio: FixtureRadio {
+            antenna.mobilityModule = "^.^.firstPosition";
+        }
+        secondRadio: GenericRadio {
+            antenna.mobilityModule = "^.^.secondPosition";
+        }
+        injectionRadio: GenericRadio if scenario == 3 {
+            antenna.mobilityModule = "^.^.secondPosition";
+        }
+        requester: SyntheticRangingEndpoint {
+            initiator = true;
+            clockModule = "^.firstClock";
+        }
+        responder: SyntheticRangingEndpoint {
+            initiator = false;
+            clockModule = "^.secondClock";
+        }
+        probe: ExchangeProbe;
+    connections allowunconnected:
+        probe.requestOut --> requester.requestIn;
+        requester.radioOut --> firstRadio.upperLayerIn;
+        firstRadio.upperLayerOut --> { delay = parent.requesterDeliveryDelay; } --> requester.radioIn;
+        responder.radioOut --> { delay = parent.responderGateDelay; } --> secondRadio.upperLayerIn;
+        secondRadio.upperLayerOut --> responder.radioIn;
+        probe.injectionOut --> injectionRadio.upperLayerIn if scenario == 3;
+        injectionRadio.upperLayerOut --> probe.injectionIn if scenario == 3;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = SyntheticRangingEndpointFixture
+simtime-resolution = ns
+sim-time-limit = 1700ms
+seed-set = 0
+*.scenario = ${case=0..18}
+*.scenarioManager.script = ${case} == 9 ? xml("<scenario><shutdown t='460ms' module='requester'/><startup t='500ms' module='requester'/></scenario>") : ${case} == 10 ? xml("<scenario><crash t='460ms' module='requester'/><startup t='500ms' module='requester'/></scenario>") : ${case} == 14 ? xml("<scenario><shutdown t='220ms' module='requester'/><startup t='260ms' module='requester'/></scenario>") : xml("<scenario/>")
+*.firstRadio.receiveBeforeDeadline = ${case} == 6
+*.firstRadio.transmitBeforeDeadline = ${case} == 17
+*.firstClock.initialClockTime = 17ms
+*.secondClock.initialClockTime = 37ms
+*.firstClock.oscillator.driftRate = ${case} == 11 || ${case} == 12 ? 1000000ppm : 0ppm
+*.secondClock.oscillator.driftRate = ${case} == 1 || ${case} == 12 ? 1000000ppm : 0ppm
+**.oscillator.nominalTickLength = 1ms
+**.initiatorClockRate = ${case} == 11 || ${case} == 12 ? 2 : 1
+**.responderClockRate = ${case} == 1 || ${case} == 12 ? 2 : 1
+*.requester.requesterId = 4660
+*.responder.requesterId = ${case} == 2 || ${case} == 3 ? 4661 : 4660
+**.responderId = 43981
+**.frameId = "tank"
+**.referenceId = "reference"
+**.soundSpeed = 1500mps
+*.requester.responseTimeout = ${case} == 5 || ${case} == 6 ? 644ms : ${case} == 13 ? 644000001ns : ${case} == 16 || ${case} == 17 ? 272ms : 700ms
+*.responder.turnaround = ${case} == 4 ? 180ms : 60ms
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.secondPosition.initialX = 30m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+[Config DeferredDeparture]
+*.responderGateDelay = 10ms
+
+[Config DeferredDelivery]
+*.requesterDeliveryDelay = 10ms
+
+%extraargs: -r 0..18
+%contains: stdout
+Synthetic ranging endpoint verified in case 0
+%contains: stdout
+Synthetic ranging endpoint verified in case 6
+%contains: stdout
+Synthetic ranging endpoint verified in case 10
+%contains: stdout
+Synthetic ranging endpoint verified in case 14
+%contains: stdout
+Synthetic ranging endpoint verified in case 15
+%contains: stdout
+Synthetic ranging endpoint verified in case 17
+%contains: stdout
+Synthetic ranging endpoint verified in case 18
+%contains: stdout
+Run statistics: total 19, successful 19

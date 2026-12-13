@@ -26,6 +26,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "SyntheticAcousticRangingExchange"
+        name = "Synthetic static range exchange"
+        description = "Two-way packet timing for static laboratory acoustic fixtures."
+        initiallyEnabled = "true"
+        requires = "SyntheticAcousticRanging Clock GenericRadio"
+        recommended = ""
+        labels = "applications wireless"
+        nedPackages = "inet.applications.ranging.exchange"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "OpticalAcousticComparison"
         name = "Optical and acoustic survey comparison"
         description = "Matched survey workloads on fixed optical and acoustic routes."

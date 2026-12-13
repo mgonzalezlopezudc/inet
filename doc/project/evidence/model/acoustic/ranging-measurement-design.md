@@ -191,10 +191,10 @@ conversion of a static estimator result. Run
 `python3 -B doc/project/evidence/model/acoustic/verify_synthetic_ranging_contract.py -v`.
 [Exact research vectors](verify_synthetic_ranging_contract.py).
 
-#### Candidate synthetic module contract
+#### Synthetic endpoint contract
 
-Place the endpoint in `src/inet/applications/ranging` as a directly
-wired owner of a whole-frame GenericRadio pair and its local clock.
+The [endpoint](../../../../../src/inet/applications/ranging/exchange/SyntheticRangingEndpoint.ned)
+is wired directly to its own whole-frame GenericRadio and local clock.
 Keep one pending initiator request and one responder wait in their
 respective endpoints. Extend the existing local radio signal path.
 Record the request transmit end and the corresponding reply receive
@@ -236,9 +236,30 @@ at 100 ms and completes transmit at 372 ms. The reply starts at
 452 ms, arrives at 472 ms and completes at 744 ms. The candidate's
 default exclusive deadline is 800 ms. Each equality control
 overrides the deadline to 744 ms, with one control for each order
-of deadline timer and packet completion. These are candidate-wire
-oracle values. The native fixture still uses its four-byte test
-encoding.
+of deadline timer and packet completion. These are independent wire
+oracle values. The earlier packet-timing fixture uses its separate
+four-byte encoding.
+
+`SyntheticRangingEndpoint` is available under the
+`SyntheticAcousticRangingExchange` feature. Send a trigger to the
+initiator's `requestIn` gate while it is idle. Both endpoints use local
+clocks with periodic clock-time telemetry disabled. Configure their two
+fixed rates independently and use nanosecond simulation resolution.
+The supported lab scenario uses stationary links, undelayed radio
+gates and a responder whose radio can depart on the selected tick.
+The endpoint emits `observationGroup` with the observation timestamp
+and validity described below. Trace replay remains a separate feature
+dependency with its own NED model.
+
+The [native acceptance fixture](../../../../../tests/module/synthetic-ranging-endpoint.md)
+passed all 19 cases in debug and release. The nominal exchange
+reported 30 m with an observation time of 372 ms. The two
+configuration probes rejected delayed departure and delayed upper-gate
+delivery. The original timing, clock, trace-replay and Slotted FAMA
+fixtures passed alongside it.
+The IdealClock teardown control ends with a pending responder timer.
+The endpoint cancels that timer during pre-deletion while the clock
+still exists. The pre-fix release crashed during network cleanup.
 
 #### Observation and DBR boundary
 

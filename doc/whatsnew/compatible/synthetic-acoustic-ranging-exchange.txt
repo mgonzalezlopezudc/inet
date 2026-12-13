@@ -1,0 +1,3 @@
+Static acoustic laboratory fixtures can exchange synthetic range requests
+
+The SyntheticRangingEndpoint module exchanges a fixed request and reply over a directly connected GenericRadio. It uses configured clock rates and actual radio events to publish a typed synthetic range observation. Enable the SyntheticAcousticRangingExchange feature to use the endpoint with a local clock.

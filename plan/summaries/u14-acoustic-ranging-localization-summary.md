@@ -33,6 +33,7 @@ Illustrative expected behavior, not an executed simulation result.
 | U14-C1 | acoustic: expose qualified synthetic range observations | C0 approval |
 | U14-C2 | sensing: estimate static sensor position from synthetic measurements | C1 |
 | U14-C3 | Local arrival timestamps and static synthetic packet timing verified, including deadline and identity controls | C0 |
+| U14-C3 follow-up | Reusable two-endpoint laboratory exchange with a typed range observation | C3 qualification |
 | U14-C4 | sensing: demonstrate synthetic position error in a tank fixture | C2 |
 
 Missing, stale or invalid-marked synthetic measurements are excluded; malformed input is invalid. Insufficient valid records return insufficient, not a position.
@@ -43,9 +44,10 @@ Local synthetic measurements produce a valid estimate only in supported geometry
 
 **Dependencies:** U5 coordinate convention. See the [closed packet timestamp investigation](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation) for the scope of C3.
 
-The solver uses a static synthetic laboratory trace. The separate
-packet-timing fixture qualifies local clock arithmetic and reply handling
-without exposing a production measurement interface. [Packet timing evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#synthetic-packet-timing-qualification)
+The solver uses a static synthetic laboratory trace. The optional
+packet exchange publishes a synthetic observation from a directly
+connected pair of lab radios. The native fixture checks request and
+reply timing, deadline order and lifecycle. [Packet exchange evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#synthetic-endpoint-contract)
 
 **Technical references:** No universal interoperable acoustic ranging protocol is assumed. Use standard time-of-flight geometry, existing INET clock semantics and a source-qualified civilian acoustic positioning reference (e.g. [WHOI acoustic communications group](https://acomms.whoi.edu/)) at C0. JANUS ranging applications require authoritative application mapping under U1; do not invent JANUS fields or claim compatibility. All models and examples are restricted to synthetic environmental sensor networks.
 
