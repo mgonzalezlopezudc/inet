@@ -38,6 +38,9 @@ class INET_API BundleContactRouting
     static std::optional<std::string> nodeForEndpoint(const std::string& endpoint);
     static bool isCanonicalNode(const std::string& node);
     static std::vector<Contact> parsePlan(const std::string& text);
+    static std::optional<simtime_t> deadline(uint64_t expiryMs, uint64_t epochOffsetMs, int64_t ticksPerMs);
+    static bool eligible(const BundleDecodeResult& decoded, bool rewritePending);
+    static bool fitsPeer(size_t wireBytes, size_t maxBundleBytes, size_t pathMtu);
     static std::optional<Route> route(const std::vector<Contact>& contacts, const std::string& local,
                                       const std::string& destination, simtime_t now, simtime_t expiry,
                                       size_t budgetBytes, const std::map<std::string, simtime_t>& cursors,

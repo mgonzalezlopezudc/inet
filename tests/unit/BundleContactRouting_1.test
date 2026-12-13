@@ -40,6 +40,13 @@ const std::string plan =
     "ad,dtn://a/,dtn://d/,6,9,800,1\n";
 const auto contacts = Routing::parsePlan(plan);
 ASSERT(contacts.size() == 3);
+const auto shuffled = Routing::parsePlan(
+    "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
+    "ad,dtn://a/,dtn://d/,6,9,800,1\n"
+    "bd,dtn://b/,dtn://d/,3,6,800,1\n"
+    "ab,dtn://a/,dtn://b/,0,5,800,1\n");
+ASSERT(shuffled[0].id == contacts[0].id && shuffled[1].id == contacts[1].id &&
+       shuffled[2].id == contacts[2].id);
 const char *inetRoot = std::getenv("INET_ROOT");
 if (!inetRoot)
     throw cRuntimeError("INET_ROOT is required to locate the shared routing oracle");
@@ -71,12 +78,31 @@ while (std::getline(input, line)) {
 ASSERT(count == 4);
 ASSERT(Routing::nodeForEndpoint("ipn:23.1") == "ipn:23.0");
 ASSERT(Routing::nodeForEndpoint("ipn:23.2") == "ipn:23.0");
+ASSERT(Routing::nodeForEndpoint("ipn:0.23.1") == "ipn:23.0");
 ASSERT(!Routing::nodeForEndpoint("ipn:1.23.1"));
 ASSERT(!Routing::isCanonicalNode("ipn:23.1"));
 ASSERT(!Routing::isCanonicalNode("ipn:023.0"));
 ASSERT(Routing::nodeForEndpoint("dtn://a/service") == "dtn://a/");
 ASSERT(!Routing::nodeForEndpoint("dtn:none"));
 ASSERT(Routing::nodeForEndpoint("ipn:24.1") != Routing::nodeForEndpoint("ipn:23.1"));
+ASSERT(Routing::deadline(4101, 1000, SimTime(1, SIMTIME_MS).raw()) == SimTime(3101, SIMTIME_MS));
+ASSERT(!Routing::deadline(999, 1000, SimTime(1, SIMTIME_MS).raw()));
+ASSERT(!Routing::deadline(UINT64_MAX, 1000, SimTime(1, SIMTIME_MS).raw()));
+ASSERT(!Routing::fitsPeer(59, 65507, 86));
+ASSERT(Routing::fitsPeer(59, 65507, 87));
+ASSERT(!Routing::fitsPeer(59, 58, 87));
+ASSERT(!Routing::fitsPeer(1, 100, 27));
+BundlePrimaryBlock primary{"ipn:23.1", "ipn:1.0", 1000, 0, 1000};
+const auto wire = BundleEncoding::encode(primary, {0xaa});
+auto decoded = BundleEncoding::decode(wire, 1000);
+ASSERT(Routing::eligible(decoded, false));
+ASSERT(!Routing::eligible(decoded, true));
+const auto restrictedReport = decoded;
+decoded.primary.reportTo = "ipn:1.23.1";
+ASSERT(!Routing::eligible(decoded, false));
+decoded = restrictedReport;
+decoded.primary.creationMs = 0;
+ASSERT(!Routing::eligible(decoded, false));
 const auto slow = Routing::parsePlan(
     "contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s\n"
     "a,ipn:1.0,ipn:2.0,0,1000,3,0\n");
@@ -131,6 +157,14 @@ const std::vector<std::string> badRows = {
     "a,ipn:1.0,ipn:2.0,0,86401,800,0",
     "a,ipn:1.0,ipn:2.0,0,1,-1,0"
 };
+bool duplicateIdRejected = false;
+try {
+    Routing::parsePlan(plan + "ab,dtn://b/,dtn://a/,10,11,800,0\n");
+}
+catch (const cRuntimeError&) {
+    duplicateIdRejected = true;
+}
+ASSERT(duplicateIdRejected);
 for (const auto& bad : badRows) {
     bool rejected = false;
     try {

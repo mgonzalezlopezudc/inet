@@ -135,6 +135,29 @@ std::vector<BundleContactRouting::Contact> BundleContactRouting::parsePlan(const
     return contacts;
 }
 
+std::optional<simtime_t> BundleContactRouting::deadline(uint64_t expiryMs, uint64_t epochOffsetMs, int64_t ticksPerMs)
+{
+    if (ticksPerMs <= 0 || expiryMs < epochOffsetMs ||
+        expiryMs - epochOffsetMs > static_cast<uint64_t>(SimTime::getMaxTime().raw() / ticksPerMs))
+        return std::nullopt;
+    return SimTime::fromRaw((expiryMs - epochOffsetMs) * ticksPerMs);
+}
+
+bool BundleContactRouting::eligible(const BundleDecodeResult& decoded, bool rewritePending)
+{
+    return decoded.status == BundleDecodeStatus::ACCEPTED && decoded.primary.creationMs != 0 &&
+           !decoded.fragment && !decoded.ageBlock && !decoded.hopCountBlock && !decoded.previousNodeBlock &&
+           !rewritePending && nodeForEndpoint(decoded.primary.source) && nodeForEndpoint(decoded.primary.destination) &&
+           (decoded.primary.reportTo == "dtn:none" || nodeForEndpoint(decoded.primary.reportTo));
+}
+
+bool BundleContactRouting::fitsPeer(size_t wireBytes, size_t maxBundleBytes, size_t pathMtu)
+{
+    constexpr size_t IPV4_UDP_HEADER_BYTES = 28;
+    return wireBytes <= maxBundleBytes && pathMtu >= IPV4_UDP_HEADER_BYTES &&
+           wireBytes <= pathMtu - IPV4_UDP_HEADER_BYTES;
+}
+
 std::optional<BundleContactRouting::Route> BundleContactRouting::route(
     const std::vector<Contact>& contacts, const std::string& local, const std::string& destination,
     simtime_t now, simtime_t expiry, size_t budgetBytes, const std::map<std::string, simtime_t>& cursors,
