@@ -79,3 +79,9 @@ compare starts one nanosecond before and exactly at the 5 s knot.
 A packet already in flight retains its departure row. The
 [generation instructions](../../../../../examples/acousticchannels/README.md)
 identify the single qualified solver binary and its limitations.
+
+The [matched replays](../../../../../showcases/acousticmobilereplay/README.md)
+send three isolated observations each. The comparison derives normalized
+power from linear SNIR in known noise and uses receiver application identity
+for delivery. RMS spread stays metadata. No waveform or measured-link
+performance claim follows from these controls.

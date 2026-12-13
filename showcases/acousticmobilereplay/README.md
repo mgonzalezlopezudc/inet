@@ -27,3 +27,34 @@ fixture_parent="$(mktemp -d)"
 python3 examples/acousticchannels/scripts/generate_mobile_channel_fixture.py "$fixture_parent/dataset"
 diff -r "$fixture_parent/dataset" showcases/acousticmobilereplay/dataset
 ```
+
+## Generated BELLHOP comparison
+
+With the mobile replay showcase and channel importer enabled, run these
+commands in this directory. The checked fixtures require no solver at run
+time. Use a matching release build or substitute `--debug`.
+
+```sh
+runs="$(mktemp -d)"
+for config in AnalyticFixedReplay GeneratedFixedReplay AnalyticMovingReplay GeneratedMovingReplay; do
+    mkdir "$runs/$config"
+    inet --release -u Cmdenv -f generated.ini -c "$config" -r 0 --result-dir="$runs/$config" || exit 1
+done
+python3 ../acousticchannels/plot_comparison.py --generated "$runs" --output "$runs/plots"
+```
+
+The [comparison reader](../acousticchannels/README.md) needs Matplotlib
+and NumPy. Keep one run per directory, including the scalar, vector and
+communication log files. The receiver is 150 m away in the fixed controls.
+In the moving controls it travels from x = 150 to 155 to 160 m at 0, 5
+and 12 s. Both nodes stay 10 m below the surface. The analytical medium
+evaluates distance at departure. Generated replay holds the latest snapshot
+at or before departure. All three offers fall on snapshot ticks.
+
+The fixed and moving fixtures require 6 and 30 directed solver jobs
+respectively, plus 28 numerical controls per generation. At 150 m the
+generated delay is 100.000001 ms and the effective gain is 8.81125e-5.
+The direct analytical model gives 100 ms and 5.16526e-4. The generated
+model sums the two ray powers incoherently and uses the first arrival.
+The [generator](../../examples/acousticchannels/README.md) gives the
+qualified profile and reproduction commands.

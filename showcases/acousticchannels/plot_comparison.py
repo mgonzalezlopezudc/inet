@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Plot the timestamps and power recorded by the two replay configurations."""
+"""Compare recorded propagation delay and power for fixed or moving replay."""
 
 import argparse
 import csv
@@ -11,10 +11,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from omnetpp.scave import results
 
 
 def vector(module, name):
+    from omnetpp.scave import results
     rows = results.get_vectors(f'module =~ "**.{module}" AND name =~ "{name}:vector"')
     if len(rows) != 1:
         raise ValueError(f"Expected one {module}.{name} vector, found {len(rows)}")
@@ -22,6 +22,7 @@ def vector(module, name):
 
 
 def packet_results(path, source_power, noise_power):
+    from omnetpp.scave import results
     results.set_inputs([str(path)])
     tx = vector("transmitter", "transmissionState")
     rx = vector("receiver", "receptionState")
@@ -40,9 +41,18 @@ def packet_results(path, source_power, noise_power):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("result_directory", type=Path)
-    parser.add_argument("output_directory", type=Path)
+    parser.add_argument("result_directory", type=Path, nargs="?")
+    parser.add_argument("output_directory", type=Path, nargs="?")
+    parser.add_argument("--generated", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.generated or args.output:
+        if not (args.generated and args.output) or args.result_directory or args.output_directory:
+            parser.error("use --generated RUN_DIRECTORY --output OUTPUT_DIRECTORY")
+        from generatedcomparison import render
+        return render(args.generated, args.output, plt)
+    if not args.result_directory or not args.output_directory:
+        parser.error("both legacy result and output directories are required")
     args.output_directory.mkdir(parents=True, exist_ok=True)
 
     fig, (delay_axis, loss_axis) = plt.subplots(2, 1, sharex=True, figsize=(7.1, 5.2), layout="constrained")

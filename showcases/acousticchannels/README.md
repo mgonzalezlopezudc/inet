@@ -14,6 +14,25 @@ All six observations reached their sinks. These are deterministic points
 from one run per configuration. Variation in the imported result comes
 from the prescribed table, whose values are illustrative.
 
+## Compare generated channels
+
+Run the [fixed and moving controls](../acousticmobilereplay/README.md)
+and use their common results directory as RUN_DIRECTORY.
+
+```sh
+python3 testcomparison.py
+python3 plot_comparison.py --generated RUN_DIRECTORY --output NEW_DIRECTORY
+```
+
+The CSV joins application offers to radio transmissions by sequence, radio
+arrivals by transmission ID and deliveries by sequence. An arrival alone
+does not establish delivery. A missing delivery at 12 s counts as lost and
+an age over 1 s counts as late. Power gain comes from the isolated receiver's
+linear minimum SNIR times the noise-to-transmit power ratio. Overlapping
+signals would invalidate that calculation. The chart compares propagation
+delay and power loss. RMS spread comes from the departure snapshot and
+does not extend the received signal.
+
 ## Reproduce the comparison
 
 Run `AnalyticReplay` and `ImportedReplay` from this directory with the
