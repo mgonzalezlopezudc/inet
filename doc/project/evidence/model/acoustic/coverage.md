@@ -85,3 +85,8 @@ send three isolated observations each. The comparison derives normalized
 power from linear SNIR in known noise and uses receiver application identity
 for delivery. RMS spread stays metadata. No waveform or measured-link
 performance claim follows from these controls.
+
+The [scripted DBR test](../../../../../tests/protocol/underwaterrouting/live-dbr-depth.md)
+uses real UDP ingress, a typed producer and exact deadlines. It separates
+a replacement from a withdrawal and checks relay restart. The private
+broadcast overlay models depth-based forwarding without a field modem.

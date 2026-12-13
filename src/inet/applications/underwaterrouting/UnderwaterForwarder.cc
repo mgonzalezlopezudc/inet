@@ -93,6 +93,12 @@ Define_Module(UnderwaterForwarder);
 void UnderwaterForwarder::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
+    if (stage == INITSTAGE_TRANSPORT_LAYER && useLiveDepth) {
+        auto adapter = getModuleByPath(par("depthAdapterModule").stringValue());
+        if (!adapter || adapter == this || getContainingNode(adapter) != getContainingNode(this))
+            throw cRuntimeError("Live DBR depth requires a same-node adapter");
+        depthAdapterId = adapter->getId();
+    }
     if (stage != INITSTAGE_LOCAL)
         return;
     auto configuredOrigin = par("originId").intValue();
@@ -171,6 +177,10 @@ void UnderwaterForwarder::initialize(int stage)
     sinkCapacity = par("sinkCapacity").intValue();
     relay = par("relay");
     sink = par("sink");
+    useLiveDepth = par("useLiveDepth");
+    const auto adapterPath = par("depthAdapterModule").stdstringValue();
+    if ((useLiveDepth && adapterPath.empty()) || (!useLiveDepth && !adapterPath.empty()))
+        throw cRuntimeError("Live DBR depth requires exactly one configured adapter");
     loadDepthTrace();
     auto payload = par("payload").stdstringValue();
     sourcePayload.assign(payload.begin(), payload.end());
@@ -184,6 +194,12 @@ void UnderwaterForwarder::loadDepthTrace()
     const auto trace = par("dbrEstimateTrace").xmlValue();
     if (!trace || std::string_view(trace->getTagName()) != "depthTrace" || hasTraceText(*trace))
         throw cRuntimeError("Invalid DBR depth trace root");
+    if (useLiveDepth) {
+        if (algorithm != DBR || !relay || sink || remaining > 0 || frame.empty() ||
+            !trace->getAttributes().empty() || trace->getFirstChild())
+            throw cRuntimeError("Live DBR depth requires a dedicated relay, a frame and an empty trace");
+        return;
+    }
     if (frame.empty() && trace->getAttributes().empty() && !trace->getFirstChild())
         return;
     if (algorithm != DBR || !relay || sink || remaining > 0)
@@ -255,10 +271,44 @@ void UnderwaterForwarder::clearState()
     accepting = false;
     cancelEvent(timer);
     sourceDue.reset();
+    if (useLiveDepth)
+        activeDepthEstimate.reset();
     stoppedDiscards += pending.size();
     pending.clear();
     forwarded.clear();
     delivered.clear();
+}
+
+void UnderwaterForwarder::updateLiveDepth(uint32_t newDepthMm, simtime_t exclusiveExpiry)
+{
+    const auto caller = getSimulation()->getContextModule();
+    Enter_Method_Silent();
+    if (!useLiveDepth || depthAdapterId == -1 || !caller || caller->getId() != depthAdapterId)
+        throw cRuntimeError("Unauthorized live DBR depth producer");
+    if (!accepting)
+        return;
+    if (exclusiveExpiry <= simTime())
+        throw cRuntimeError("Live DBR depth expiry must be in the future");
+    expire();
+    if (!activeDepthEstimate || activeDepthEstimate->depthMm != newDepthMm ||
+        activeDepthEstimate->expiry != exclusiveExpiry)
+        activeDepthEstimate = DepthEstimate{newDepthMm, exclusiveExpiry};
+    scheduleNext();
+}
+
+void UnderwaterForwarder::withdrawLiveDepth()
+{
+    const auto caller = getSimulation()->getContextModule();
+    Enter_Method_Silent();
+    if (!useLiveDepth || depthAdapterId == -1 || !caller || caller->getId() != depthAdapterId)
+        throw cRuntimeError("Unauthorized live DBR depth producer");
+    if (!accepting)
+        return;
+    expire();
+    activeDepthEstimate.reset();
+    estimateDiscards += pending.size();
+    pending.clear();
+    scheduleNext();
 }
 
 void UnderwaterForwarder::handleStopOperation(LifecycleOperation *)
@@ -535,7 +585,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     auto pendingEntry = pending.find(record->id);
     auto localDepthMm = depthMm;
-    if (!depthUpdates.empty()) {
+    if (useLiveDepth || !depthUpdates.empty()) {
         if (pendingEntry != pending.end())
             localDepthMm = pendingEntry->second.localDepthMm;
         else if (activeDepthEstimate)
@@ -702,7 +752,7 @@ void UnderwaterForwarder::finish()
     recordScalar("outOfRange", outOfRange);
     recordScalar("cancelled", cancelled);
     recordScalar("advanced", advanced);
-    if (!depthUpdates.empty()) {
+    if (useLiveDepth || !depthUpdates.empty()) {
         recordScalar("estimateUnavailable", estimateUnavailable);
         recordScalar("estimateDiscards", estimateDiscards);
     }

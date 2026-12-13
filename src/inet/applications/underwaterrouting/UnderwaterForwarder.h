@@ -81,6 +81,8 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     long double vbfThreshold = 0;
     uint32_t originId = 0;
     uint32_t depthMm = 0;
+    bool useLiveDepth = false;
+    int depthAdapterId = -1;
     std::vector<DepthUpdate> depthUpdates;
     size_t nextDepthUpdate = 0;
     std::optional<DepthEstimate> activeDepthEstimate;
@@ -151,6 +153,8 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     void finish() override;
 
   public:
+    void updateLiveDepth(uint32_t depthMm, simtime_t exclusiveExpiry);
+    void withdrawLiveDepth();
     ~UnderwaterForwarder() override { if (timer != nullptr) cancelAndDelete(timer); }
 };
 

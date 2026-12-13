@@ -268,3 +268,18 @@ A single :ned:`Bgp` instance serves one address family.
    *.routerX.bgp.routingTableModule = "^.ipv6.routingTable"
    *.routerX.bgp.routerId = "1.1.1.1"
 
+Relay depth in underwater routing
+---------------------------------
+
+A dedicated :ned:`UnderwaterDbr` relay can obtain depth from a local
+producer. Set ``useLiveDepth = true``, name that module in
+``depthAdapterModule`` and configure ``dbrEstimateFrame``. Leave the replay
+trace empty. Only that producer can set a depth in millimetres and its
+exclusive expiry or withdraw the estimate.
+
+The relay starts without a depth. It admits a record only with a fresh
+estimate and retains the depth and expiry used to calculate the hold.
+A later fix cannot extend that hold's validity. Withdrawal cancels pending
+forwards. Restart clears live depth and waits for another update.
+Static depth and trace replay remain available with live input disabled.
+
