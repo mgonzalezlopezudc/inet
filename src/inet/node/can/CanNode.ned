@@ -15,17 +15,27 @@ import inet.node.base.NodeBase;
 import inet.protocolelement.contract.IProtocolLayer;
 
 //
-// Lightweight CAN ECU network node containing InterfaceTable, optional
-// PcapRecorder, generic IApp slots (defaulting to CanApp), MessageDispatchers,
-// and one or more CanInterface submodules.
+// Lightweight CAN ECU network node combining applications, optional ISO-TP
+// transport, CAN interfaces, and optional SocketCAN PCAP recording.
+//
+// Extends ~NodeBase with an ~InterfaceTable, optional ~PcapRecorder instances
+// (writing SocketCAN DLT 227 PCAP traces via `CanSocketCanPcapRecorderHelper`),
+// `numApps` generic ~IApp slots (defaulting to ~CanApp), ~MessageDispatcher
+// layers (`at` and `li`), an optional ~IProtocolLayer `isotp` submodule (such
+// as ~IsoTp), and `numCanInterfaces` ~ICanInterface submodules (defaulting to
+// ~CanInterface). When `isotp` is instantiated (`typename != ""`), traffic
+// between `at` and `li` flows through `isotp`; otherwise `at` connects
+// directly to `li`.
+//
+// @see ~CanInterface, ~CanApp, ~IsoTp, ~CanBus
 //
 module CanNode extends NodeBase
 {
     parameters:
-        bool recordPcap = default(false);
-        int numPcapRecorders = default(recordPcap ? 1 : 0);
-        int numApps = default(0);
-        int numCanInterfaces = default(1);
+        bool recordPcap = default(false); // enable SocketCAN PCAP packet capture on CAN interfaces
+        int numPcapRecorders = default(recordPcap ? 1 : 0); // number of PcapRecorder submodules (defaults to 1 when recordPcap is true)
+        int numApps = default(0); // number of application submodules instantiated in app[]
+        int numCanInterfaces = default(1); // number of CAN interfaces and external cang[] bus gates
         pcapRecorder[*].pcapFile = default("${resultdir}/${configname}-#${runnumber}" + fullPath() + ".pcap");
         pcapRecorder[*].fileFormat = default("pcap");
         pcapRecorder[*].moduleNamePatterns = default("can[*]");
@@ -36,7 +46,7 @@ module CanNode extends NodeBase
         *.interfaceTableModule = default(absPath(".interfaceTable"));
         @display("i=device/card");
     gates:
-        inout cang[numCanInterfaces] @allowUnconnected;
+        inout cang[numCanInterfaces] @allowUnconnected; // bidirectional physical CAN bus gates wired to each can[] interface
     submodules:
         interfaceTable: InterfaceTable {
             @display("p=125,200;is=s");

@@ -9,14 +9,19 @@ package inet.linklayer.can.contract;
 import inet.linklayer.contract.INetworkInterface;
 
 //
-// Interface for CAN network interface modules.
+// Module interface for Controller Area Network (CAN) network interfaces.
+//
+// Extends ~INetworkInterface with upper-layer packet gates and a bidirectional
+// `phys` gate for attachment to a shared wired CAN bus (~ICanBus).
+//
+// @see ~CanInterface, ~ICanMac, ~ICanPhy, ~ICanBus
 //
 moduleinterface ICanInterface extends INetworkInterface
 {
     parameters:
         @display("i=block/ifcard");
     gates:
-        input upperLayerIn;
-        output upperLayerOut;
-        inout phys;
+        input upperLayerIn; // input gate for outgoing packets from upper layers
+        output upperLayerOut; // output gate delivering received CAN frames to upper layers
+        inout phys; // bidirectional physical connection to the shared CAN bus
 }

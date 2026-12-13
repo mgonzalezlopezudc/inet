@@ -9,7 +9,12 @@ package inet.linklayer.can.contract;
 import inet.linklayer.contract.IMacProtocol;
 
 //
-// Interface for CAN MAC protocol modules.
+// Module interface for Controller Area Network (CAN) MAC protocol controllers.
+//
+// Extends ~IMacProtocol for CAN MAC implementations (such as ~CanMac) operating
+// between an upper transmit queue or dispatcher and an ~ICanPhy transceiver.
+//
+// @see ~CanMac, ~ICanInterface, ~ICanPhy
 //
 moduleinterface ICanMac extends IMacProtocol
 {

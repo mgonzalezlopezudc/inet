@@ -7,21 +7,31 @@ package inet.linklayer.flexray;
 import inet.common.Module;
 import inet.physicallayer.wired.flexray.FlexRayPhy;
 
-// One controller with an independently wired PHY for each attached channel.
+//
+// Compound FlexRay network interface combining one ~FlexRayController with an independent ~FlexRayPhy per attached channel.
+//
+// Instantiates a single `controller` submodule (~FlexRayController) and
+// conditionally creates `phyA` (for Channel A when `hasChannelA` is `true`) and
+// `phyB` (for Channel B when `hasChannelB` is `true`), forwarding the cluster
+// configuration, node identity, local clock reference, and initial driver state
+// to its submodules.
+//
+// @see ~FlexRayNode, ~FlexRayController, ~FlexRayPhy, ~FlexRayWire
+//
 module FlexRayInterface extends Module
 {
     parameters:
-        string configurationModule;
-        string nodeName;
-        string clockModule;
-        bool hasChannelA;
-        bool hasChannelB;
-        bool initiallyAwake;
+        string configurationModule; // Path to the shared ~FlexRayClusterConfiguration module.
+        string nodeName; // Node name matching a `<node>` entry in the cluster schedule.
+        string clockModule; // Path to the node's ~OscillatorBasedClock module.
+        bool hasChannelA; // Enables instantiation and wiring of the Channel A ~FlexRayPhy (`phyA`).
+        bool hasChannelB; // Enables instantiation and wiring of the Channel B ~FlexRayPhy (`phyB`).
+        bool initiallyAwake; // Whether attached channel bus drivers start awake (`true`) or asleep (`false`).
     gates:
-        input hostIn;
-        output hostOut;
-        inout channelA;
-        inout channelB;
+        input hostIn; // Host-side input connected to `controller.hostIn`.
+        output hostOut; // Host-side output connected from `controller.hostOut`.
+        inout channelA; // Bidirectional wired physical connection for Channel A (used when `hasChannelA` is `true`).
+        inout channelB; // Bidirectional wired physical connection for Channel B (used when `hasChannelB` is `true`).
     submodules:
         controller: FlexRayController {
             configurationModule = parent.configurationModule;

@@ -14,40 +14,61 @@ void doParsimUnpacking(omnetpp::cCommBuffer *buffer, Denm& denm);
 
 namespace inet::its;
 
+//
+// Unique identifier of a DENM hazard event action.
+//
+// Combines the originating station ID and a station-local sequence number per
+// ETSI TS 103 831.
+//
+// @see ~DenmPacket, ~DenmService
+//
 struct DenmActionId
 {
     @existingClass;
     @descriptor(readonly);
     @packetData;
-    uint32_t stationId;
-    uint16_t sequenceNumber;
+    uint32_t stationId; // Originating 32-bit ITS station identifier.
+    uint16_t sequenceNumber; // 16-bit sequence number allocated by the originating station.
 }
 
+//
+// Delta geographic offset used in DENM approaching-path event traces.
+//
+// @see ~DenmPacket, ~ReferencePosition
+//
 struct RelativePosition
 {
     @existingClass;
     @descriptor(readonly);
     @packetData;
-    int32_t latitude;
-    int32_t longitude;
-    int16_t altitude;
+    int32_t latitude; // Delta latitude relative to `eventPosition` in 1e-7 degrees.
+    int32_t longitude; // Delta longitude relative to `eventPosition` in 1e-7 degrees.
+    int16_t altitude; // Delta altitude relative to `eventPosition` in centimeters.
 }
 
+//
+// ETSI TS 103 831 Release 2 Decentralized Environmental Notification Message (DENM) PDU chunk.
+//
+// Wraps a UPER-serializable `inet::its::Denm` payload for ~DenmService over
+// BTP-B (port 2002) and exposes read-only descriptor fields reflecting the
+// encoded DENM values.
+//
+// @see ~DenmService, ~DenmEventSource, ~DenmActionId, ~ReferencePosition, ~RelativePosition
+//
 class DenmPacket extends FieldsChunk
 {
     @descriptor(readonly);
     @packetData;
-    // These fields expose the codec value stored below.
-    DenmActionId actionId @custom @nopack;
-    int64_t detectionTime @custom @nopack;
-    int64_t referenceTime @custom @nopack;
-    ReferencePosition eventPosition @custom @nopack;
-    uint32_t validityDuration @custom @nopack;
-    uint8_t stationType @custom @nopack;
-    bool cancellation @custom @nopack;
-    uint8_t informationQuality @custom @nopack;
-    uint8_t subCause @custom @nopack;
-    RelativePosition approachingPath[] @custom @nopack;
+    DenmActionId actionId @custom @nopack; // Unique ~DenmActionId identifying this event action.
+    int64_t detectionTime @custom @nopack; // Event detection `TimestampIts` in milliseconds since the ITS epoch.
+    int64_t referenceTime @custom @nopack; // Most recent update or cancellation `TimestampIts` in milliseconds since the ITS epoch.
+    ReferencePosition eventPosition @custom @nopack; // Geographic ~ReferencePosition of the reported event.
+    uint32_t validityDuration @custom @nopack; // Event validity duration in seconds from `detectionTime`.
+    uint8_t stationType @custom @nopack; // Originating station's ETSI `TrafficParticipantType` (5 = passenger car, 15 = RSU).
+    bool cancellation @custom @nopack; // True if this DENM cancels an active action, false for origination or update.
+    uint8_t informationQuality @custom @nopack; // Information quality confidence level (0..7).
+    uint8_t subCause @custom @nopack; // Stationary-vehicle sub-cause code (default 2).
+    RelativePosition approachingPath[] @custom @nopack; // Trace of ~RelativePosition offsets approaching the hazard location.
 }
 
 cplusplus(DenmPacket) {{

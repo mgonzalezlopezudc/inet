@@ -7,14 +7,19 @@
 package inet.physicallayer.wired.can;
 
 //
-// Interface for CAN physical-layer transceiver modules.
+// Module interface for Controller Area Network (CAN) physical-layer transceivers.
+//
+// Connects a CAN MAC controller (`upperLayerIn` and `upperLayerOut`) to a
+// shared wired CAN bus (`phys`).
+//
+// @see ~CanPhy, ~ICanMac, ~ICanBus, ~ICanInterface
 //
 moduleinterface ICanPhy
 {
     parameters:
         @display("i=block/wrxtx");
     gates:
-        input upperLayerIn;
-        output upperLayerOut;
-        inout phys;
+        input upperLayerIn; // input gate from the CAN MAC sublayer
+        output upperLayerOut; // output gate to the CAN MAC sublayer
+        inout phys; // bidirectional physical connection to the shared CAN bus
 }

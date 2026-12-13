@@ -12,23 +12,33 @@ import inet.linklayer.flexray.contract.IFlexRayHost;
 import inet.networklayer.common.InterfaceTable;
 import inet.node.base.NodeBase;
 
-// FlexRay ECU with a local oscillator and a dispatcher for its host endpoint.
+//
+// FlexRay Electronic Control Unit (ECU) node with a local drift-modeled oscillator, message dispatcher, host application, and FlexRay interface.
+//
+// Extends ~NodeBase with an ~OscillatorBasedClock driven by a
+// ~ConstantDriftOscillator (25 ns nominal microtick), an ~InterfaceTable, a
+// ~MessageDispatcher, an optional host application implementing ~IFlexRayHost
+// (`host`), and a ~FlexRayInterface (`flexray`) supporting Channel A,
+// Channel B, or dual-channel operation.
+//
+// @see ~FlexRayInterface, ~FlexRayController, ~FlexRayClusterConfiguration, ~IFlexRayHost, ~FlexRayDemoApp, ~OscillatorBasedClock, ~ConstantDriftOscillator
+//
 module FlexRayNode extends NodeBase
 {
     parameters:
-        string configurationModule;
-        string configurationPath = absPath(configurationModule);
-        string nodeName = default(fullName());
-        bool hasChannelA = default(true);
-        bool hasChannelB = default(false);
-        bool initiallyAwake = default(true);
-        string localClockPath = absPath(".clock");
-        clock.typename = default("OscillatorBasedClock");
-        clock.oscillator.typename = default("ConstantDriftOscillator");
-        clock.oscillator.nominalTickLength = default(25ns);
+        string configurationModule; // Path (relative or absolute) to the shared ~FlexRayClusterConfiguration module.
+        string configurationPath = absPath(configurationModule); // Resolved absolute path of `configurationModule` forwarded to submodules.
+        string nodeName = default(fullName()); // Node identifier matching a `<node>` entry in the cluster schedule (defaults to `fullName()`).
+        bool hasChannelA = default(true); // Enables attachment to FlexRay Channel A.
+        bool hasChannelB = default(false); // Enables attachment to FlexRay Channel B.
+        bool initiallyAwake = default(true); // Whether attached channel bus drivers start awake (`true`) or asleep awaiting remote wakeup (`false`).
+        string localClockPath = absPath(".clock"); // Resolved absolute path to this node's `.clock` submodule.
+        clock.typename = default("OscillatorBasedClock"); // Clock module type used for FlexRay microtick and cycle timing.
+        clock.oscillator.typename = default("ConstantDriftOscillator"); // Oscillator type driving the local clock.
+        clock.oscillator.nominalTickLength = default(25ns); // Nominal oscillator microtick duration required by the FlexRay controller and PHY.
     gates:
-        inout channelA;
-        inout channelB;
+        inout channelA; // Bidirectional physical wire interface for FlexRay Channel A (active when `hasChannelA` is `true`).
+        inout channelB; // Bidirectional physical wire interface for FlexRay Channel B (active when `hasChannelB` is `true`).
     submodules:
         host: <default("")> like IFlexRayHost if typename != "";
         interfaceTable: InterfaceTable;

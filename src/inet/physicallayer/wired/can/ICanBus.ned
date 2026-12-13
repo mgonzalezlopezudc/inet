@@ -7,12 +7,17 @@
 package inet.physicallayer.wired.can;
 
 //
-// Interface for shared wired CAN bus modules.
+// Module interface for shared wired Controller Area Network (CAN) bus modules.
+//
+// Exposes a bidirectional `port[]` gate vector interconnecting ~ICanPhy
+// transceivers over a shared wired-AND CAN medium.
+//
+// @see ~CanBus, ~ICanPhy, ~ICanInterface
 //
 moduleinterface ICanBus
 {
     parameters:
         @display("i=misc/node_vs");
     gates:
-        inout port[];
+        inout port[]; // bidirectional bus port vector connecting attached CAN transceivers
 }
