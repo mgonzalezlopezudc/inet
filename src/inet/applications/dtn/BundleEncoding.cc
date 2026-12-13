@@ -278,7 +278,7 @@ class BundleReader
     }
 
     void finishBlock(std::optional<uint64_t> count, uint64_t fields, uint64_t crcType, size_t blockStart,
-                     bool allowAbsentCrc = false)
+                     bool allowAbsentCrc, bool allowCrc16)
     {
         if (crcType > 2)
             throw BundleDecodeStatus::MALFORMED;
@@ -292,7 +292,7 @@ class BundleReader
         finishArray(count, fields + 1);
         if (crcLength != (crcType == 2 ? 4 : 2))
             throw BundleDecodeStatus::MALFORMED;
-        if (crcType == 1) {
+        if (crcType == 1 && !allowCrc16) {
             unvalidated = true;
             return;
         }
@@ -300,9 +300,20 @@ class BundleReader
         for (size_t i = 0; i < crcLength; ++i)
             expected = (expected << 8) | wire[offset + i];
         const uint8_t zeroes[4] = {};
-        auto actual = crc32c(wire.data() + blockStart, offset - blockStart);
-        actual = crc32c(zeroes, sizeof(zeroes), actual);
-        actual = crc32c(wire.data() + offset + crcLength, cursor - offset - crcLength, actual);
+        const auto suffix = wire.data() + offset + crcLength;
+        const auto suffixLength = cursor - offset - crcLength;
+        uint32_t actual;
+        if (crcType == 1) {
+            // X-25 uses the reflected CCITT polynomial with all-one initialization and final XOR.
+            auto state = crc16_ccitt(wire.data() + blockStart, offset - blockStart, UINT16_MAX);
+            state = crc16_ccitt(zeroes, crcLength, state);
+            actual = crc16_ccitt(suffix, suffixLength, state) ^ UINT16_MAX;
+        }
+        else {
+            auto state = crc32c(wire.data() + blockStart, offset - blockStart);
+            state = crc32c(zeroes, crcLength, state);
+            actual = crc32c(suffix, suffixLength, state);
+        }
         if (actual != expected)
             throw BundleDecodeStatus::BAD_CRC;
     }
@@ -448,6 +459,7 @@ class BundleReader
         primary.lifetimeMs = readHead(0);
         const bool fragment = flags & 1;
         const bool administrative = primary.administrative = flags & IS_ADMINISTRATIVE;
+        const bool plainWholeData = !security && !fragment && !administrative;
         primary.requestDeliveryReport = flags & REPORT_DELIVERY;
         primary.requestReceptionReport = flags & REPORT_RECEPTION;
         primary.requestForwardingReport = flags & REPORT_FORWARDING;
@@ -458,7 +470,7 @@ class BundleReader
             result.fragment = BundleDecodeResult::Fragment{readHead(0), readHead(0)};
             unvalidated |= !supportFragments || primaryCrcType != 2;
         }
-        finishBlock(primaryCount, fragment ? 10 : 8, primaryCrcType, primaryStart);
+        finishBlock(primaryCount, fragment ? 10 : 8, primaryCrcType, primaryStart, false, plainWholeData);
         result.primaryEnd = cursor;
         if (((administrative || anonymous) && (flags & REPORT_REQUESTS)) ||
             (anonymous && !(flags & MUST_NOT_FRAGMENT)))
@@ -562,7 +574,7 @@ class BundleReader
                 seenBib |= type == 11;
                 unvalidated = true;
             }
-            finishBlock(count, 5, crcType, blockStart, encrypt && type == 1);
+            finishBlock(count, 5, crcType, blockStart, encrypt && type == 1, type == 1 && plainWholeData);
             if (type == 7)
                 result.ageBlock->end = cursor;
             else if (type == 10)

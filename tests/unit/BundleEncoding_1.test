@@ -37,6 +37,22 @@ ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
 ASSERT(decoded.primary.source == primary.source && decoded.primary.destination == primary.destination);
 ASSERT(decoded.primary.creationMs == 1000 && decoded.primary.sequence == 0 && decoded.primary.lifetimeMs == 2000);
 ASSERT(decoded.payloadLength == 1 && golden.at(decoded.payloadOffset) == 0xaa);
+const auto crc16Wire = fromHex("9f8907040182016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d042315d860101000141aa42e60eff");
+const auto crc16Decoded = BundleEncoding::decode(crc16Wire, 1000);
+if (crc16Decoded.status != BundleDecodeStatus::ACCEPTED || crc16Decoded.primary.source != primary.source ||
+    crc16Decoded.primary.destination != primary.destination || crc16Decoded.payloadLength != 1 ||
+    crc16Wire.at(crc16Decoded.payloadOffset) != 0xaa)
+    throw cRuntimeError("Independent BPv7 X-25 CRC-16 vector did not decode");
+for (const auto offset : {crc16Decoded.primaryEnd - 1, crc16Decoded.payloadOffset}) {
+    auto corrupt = crc16Wire;
+    corrupt.at(offset) ^= 1;
+    if (BundleEncoding::decode(corrupt, 1000).status != BundleDecodeStatus::BAD_CRC)
+        throw cRuntimeError("BPv7 accepted an invalid X-25 CRC-16");
+}
+auto mixedCrc = std::vector<uint8_t>(golden.begin(), golden.begin() + decoded.primaryEnd);
+mixedCrc.insert(mixedCrc.end(), crc16Wire.begin() + crc16Decoded.primaryEnd, crc16Wire.end());
+if (BundleEncoding::decode(mixedCrc, 1000).status != BundleDecodeStatus::ACCEPTED)
+    throw cRuntimeError("BPv7 did not accept different valid CRC types on primary and payload");
 const auto ignored = BundleEncoding::decode(ignoredFlags, 1000);
 ASSERT(ignored.status == BundleDecodeStatus::ACCEPTED);
 ASSERT(ignored.rawPrimaryFlags == 0x200004 && ignored.rawPayloadFlags == 0x80);

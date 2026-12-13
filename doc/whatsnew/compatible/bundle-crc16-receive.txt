@@ -1,0 +1,5 @@
+BPv7 X-25 CRC-16 reception
+
+The BPv7 research profile accepts X-25 CRC-16 on the primary and payload
+blocks of unprotected whole data bundles. Local bundle generation
+continues emitting CRC-32C.

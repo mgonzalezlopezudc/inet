@@ -181,15 +181,21 @@ Opt-in static forwarding advances one CRC-32C Hop Count block on
 each outgoing whole data bundle and coexists with the Age block.
 The profile keeps remote hop exhaustion as an admission refusal
 and preserves local delivery at the limit.
+The receive-only X-25 CRC-16 extension covers primary and payload
+blocks of unprotected whole data bundles. Native UDP verifies intact
+forwarding and refusal of corrupt primary and payload blocks.
 Broader TCPCL policies, other deletion reasons and wider BPSec
 processing remain separate work.
 [BPv7 endpoint evidence](../../doc/project/evidence/protocol/bpv7/standards.md#ipn-endpoint-profile).
 [Hop Count evidence](../../doc/project/evidence/protocol/bpv7/standards.md#hop-count-forwarding-profile).
 [Hop Count reviewer fixture and comparison](../../tests/protocol/dtn/bundle-format.md#hop-count-forwarding-controls).
+[Native TCPCL Hop Count control](../../tests/protocol/dtn/bundle-tcp-hop-count.md).
+[CRC-16 receive controls](../../tests/protocol/dtn/bundle-format.md#x-25-crc-16-receive-controls).
 [Local reassembly evidence](../../doc/project/evidence/protocol/bpv7/fragment-reassembly.md).
 [Native TCPCLv4 evidence](../../doc/project/evidence/model/dtn/tcpclv4-qualification.md#production-session-and-hdtn-interoperation).
 [Delivery status reports](../../doc/project/evidence/protocol/bpv7/delivery-status-reports.md).
 [BPSec qualification and native profile](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md).
+[Offline multi-target BPSec qualification](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md#multi-target-integrity-vector).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 

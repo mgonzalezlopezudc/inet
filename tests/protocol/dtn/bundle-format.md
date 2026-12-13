@@ -74,3 +74,32 @@ passed in current debug and release builds.
 
 The Hop Count wire controls exercise UDP directly. TCPCL uses the
 same forwarding preparation path and has separate regression coverage.
+
+## X-25 CRC-16 receive controls
+
+A raw sender offers three independent cases through the same UDP relay
+and registered destination. The valid case uses a 16-bit X-25 CRC
+for both primary and payload. The relay forwards the bytes intact and
+the sink receives the ADU once. One case changes the primary CRC.
+Another changes the payload while retaining its original checksum.
+Neither corrupt input leaves a forwarding record at the relay.
+
+All fourteen scenarios passed in debug and release. A separate run
+linked the same fixture against the parent release library,
+`9c935f193e`. Its valid CRC-16 case failed the expected transfer and
+delivery count because the relay refused the format before retention.
+The existing CRC-32C control and both corrupt-input refusal controls
+passed against the parent and updated libraries.
+
+```mermaid
+sequenceDiagram
+    participant S as Raw UDP sender
+    participant R as Static relay
+    participant D as Registered destination
+    S->>R: Valid CRC-16 data bundle
+    R->>D: Identical wire at the contact
+    S->>R: Separate controls with one bad CRC
+    Note over R: Each control is refused before retention
+```
+
+[RFC 9171 §§4.2.1–4.2.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.1) · [Independent check values](../../../doc/project/evidence/protocol/bpv7/standards.md#independent-wire-vectors).

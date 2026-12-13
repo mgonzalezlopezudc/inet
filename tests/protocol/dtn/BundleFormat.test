@@ -26,6 +26,14 @@ std::vector<uint8_t> fromHex(std::string_view hex)
 
 std::vector<uint8_t> expectedWire(int scenario, bool afterForwarding = false)
 {
+    if (scenario >= 11) {
+        auto wire = fromHex("9f8907040182016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d042315d860101000141aa42e60eff");
+        if (scenario == 12)
+            wire.at(43) ^= 1;
+        if (scenario == 13)
+            wire.at(wire.size() - 5) ^= 1;
+        return wire;
+    }
     if (scenario == 9) {
         const auto age = afterForwarding ? "8607020002431901f344e9d5a551" : "86070200024100446bf35568";
         const auto hop = afterForwarding ? "860a0310024582181818184441d0e605" : "860a0310024482181817449d8aef5c";
@@ -187,7 +195,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
 
     void finish() override
     {
-        const bool forwarded = scenario != 7 && scenario != 8 && scenario != 10;
+        const bool forwarded = scenario != 7 && scenario != 8 && scenario != 10 && scenario != 12 && scenario != 13;
         const int expectedSubmissions = role == 1 && forwarded ? (scenario == 6 ? 2 : 1) : 0;
         if (submissions != expectedSubmissions || deliveries != (role == 2 && forwarded ? 1 : 0))
             throw cRuntimeError("Unexpected transfer or delivery count through the configured relay");
@@ -195,7 +203,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
             const auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
             const bool retained = !agent->getForwardingRecords().empty();
             if (retained != (forwarded || scenario == 10))
-                throw cRuntimeError("Unexpected relay retention after Hop Count or MTU check");
+                throw cRuntimeError("Unexpected relay retention after wire admission or MTU check");
         }
         if (role == 2)
             EV << "Wire checks passed for scenario " << scenario << "\n";
@@ -308,7 +316,7 @@ cmdenv-express-mode = false
 *.sensor.app[0].typename = "BundleFormatSender"
 *.relay.app[0].typename = "BundleFormatApp"
 *.receiver.app[0].typename = "BundleFormatApp"
-*.sensor.app[0].scenario = ${case=0..10}
+*.sensor.app[0].scenario = ${case=0..13}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.relay.app[0].role = 1
@@ -327,10 +335,10 @@ cmdenv-express-mode = false
 *.relay.app[0].cla.pacingSeconds = "0.1"
 *.receiver.app[0].contacts = ""
 *.relay.app[0].maxBundleBytes = ${case} == 3 ? 64B : ${case} == 10 ? 74B : 65507B
-*.relay.app[0].agent.forwardHopCount = ${case} >= 6 && ${case} != 8
+*.relay.app[0].agent.forwardHopCount = ${case} >= 6 && ${case} <= 10 && ${case} != 8
 **.ppp[*].ppp.mtu = ${case} == 0 || ${case} >= 5 ? 120B : 93B
 
-%extraargs: -r 0..10
+%extraargs: -r 0..13
 
 %contains-regex: stdout
 Wire checks passed for scenario 0
@@ -354,6 +362,12 @@ Wire checks passed for scenario 8
 Wire checks passed for scenario 9
 .*
 Wire checks passed for scenario 10
+.*
+Wire checks passed for scenario 11
+.*
+Wire checks passed for scenario 12
+.*
+Wire checks passed for scenario 13
 
 %contains: results/General-case=0-#0.sca
 scalar BundleFormatFixture.relay.app[0].agent refused 5
