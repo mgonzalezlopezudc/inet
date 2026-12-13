@@ -94,6 +94,12 @@ void BundleProtocolAgent::initialize(int stage)
             throw cRuntimeError("Previous Node attachment requires a node ID, unprotected bundles and static routes");
         bpsecWaypoint = par("bpsecWaypoint");
         acceptBpsecWaypointHopCount = par("acceptBpsecWaypointHopCount");
+        const auto residenceLimit = par("maxDataBundleResidence").intValue();
+        if (residenceLimit < 0 ||
+            (residenceLimit && (security || bpsecWaypoint || acceptBpsecWaypointHopCount || initialCredits ||
+                                fragmentPayloadBytes || forwardFragments || maxReassemblyBytes)))
+            throw cRuntimeError("A data bundle residence cap requires unprotected whole bundles without credit transfers");
+        maxDataBundleResidenceMs = residenceLimit;
         deleteOnNoKnownRoute = par("deleteOnNoKnownRoute");
         deleteOnNoTimelyContact = par("deleteOnNoTimelyContact");
         if ((deleteOnNoKnownRoute || deleteOnNoTimelyContact) &&
@@ -230,7 +236,7 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
         }
     }
     for (const auto& subject : reportSubjects)
-        generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, subject.fragmentExtent);
+        generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, subject.fragmentExtent, subject.reason);
 }
 
 void BundleProtocolAgent::scheduleExpiry()
@@ -427,7 +433,10 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     std::vector<uint8_t> adu(length);
     for (size_t i = 0; i < length; ++i)
         adu[i] = request.getAdu(i);
-    const auto result = store->admit(BundleEncoding::encode(primary, adu), nowMs);
+    auto wire = BundleEncoding::encode(primary, adu);
+    const auto result = maxDataBundleResidenceMs ?
+        admitWithResidenceLimit(std::move(wire), BundleEncoding::decode(wire, nowMs), nowMs) :
+        store->admit(std::move(wire), nowMs);
     if (!result.acceptedIdentity) {
         sendResult(request, result.outcome == BundleStore::Admission::FULL ? BUNDLE_FULL : BUNDLE_INVALID);
         return;
@@ -624,11 +633,15 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
         ++conflicts;
         return BundleStore::Admission::CONFLICT;
     }
-    const auto result = store->admit(std::move(wire), nowMs, std::nullopt, forwardFragments);
+    const auto result = maxDataBundleResidenceMs && !decoded.primary.administrative ?
+        admitWithResidenceLimit(std::move(wire), decoded, nowMs) :
+        store->admit(std::move(wire), nowMs, std::nullopt, forwardFragments);
     if (result.outcome == BundleStore::Admission::DUPLICATE)
         ++duplicates;
     else if (result.outcome == BundleStore::Admission::ROUTING_DELETED)
         ++routingDeletionReplays;
+    else if (result.outcome == BundleStore::Admission::TRAFFIC_PARED)
+        ++trafficParedReplays;
     else if (result.outcome == BundleStore::Admission::CONFLICT)
         ++conflicts;
     else if (result.acceptedIdentity) {
@@ -654,6 +667,14 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
     else
         ++refused;
     return result.outcome;
+}
+
+BundleStore::AdmissionResult BundleProtocolAgent::admitWithResidenceLimit(std::vector<uint8_t>&& wire,
+                                                                        const BundleDecodeResult& decoded, uint64_t nowMs)
+{
+    ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED && decoded.expiryMs > nowMs);
+    const auto expiry = nowMs + std::min(maxDataBundleResidenceMs, decoded.expiryMs - nowMs);
+    return store->admitDecoded(std::move(wire), decoded, nowMs, expiry, true);
 }
 
 BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments)
@@ -1090,6 +1111,8 @@ void BundleProtocolAgent::finish()
         recordScalar("deletedNoTimelyContact", deletedNoTimelyContact);
     if (deleteOnNoKnownRoute || deleteOnNoTimelyContact)
         recordScalar("routingDeletionReplays", routingDeletionReplays);
+    if (maxDataBundleResidenceMs)
+        recordScalar("trafficParedReplays", trafficParedReplays);
     recordScalar("peakStoredBytes", peakStoredBytes);
     recordScalar("stoppedDiscards", stoppedDiscards);
     recordScalar("storedRecords", store->getRecordCount());

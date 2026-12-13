@@ -240,16 +240,20 @@ if (decodedNoTimelyContact.status != BundleDecodeStatus::ACCEPTED || !decodedNoT
     decodedNoTimelyContact.statusReport->reason != BundleStatusReason::NO_TIMELY_CONTACT ||
     decodedNoTimelyContact.statusReport->statusTimeMs != 4101)
     throw cRuntimeError("No-timely-contact deletion reason did not round-trip");
-for (const auto& [report, payload] : {std::pair{hopDeletion, hopDeletionPayload},
+auto paredDeletion = hopDeletion;
+paredDeletion.reason = BundleStatusReason::TRAFFIC_PARED;
+const auto paredDeletionPayload = fromHex("8201848481f481f481f482f51910050a8201692f2f73656e736f722f821907d000");
+for (const auto& [report, payload] : {std::pair{paredDeletion, paredDeletionPayload},
+                                     std::pair{hopDeletion, hopDeletionPayload},
                                      std::pair{untimedHopDeletion, untimedHopDeletionPayload}}) {
     if (BundleEncoding::encodeStatusReport(report) != payload)
-        throw cRuntimeError("Hop-limit report disagrees with the independent CBOR vector");
+        throw cRuntimeError("Deletion report disagrees with the independent CBOR vector");
     const auto decoded = BundleEncoding::decode(BundleEncoding::encode(reportPrimary, payload), 4101);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !decoded.statusReport ||
         decoded.statusReport->assertion != BundleStatusAssertion::DELETION ||
         decoded.statusReport->statusTimeMs != report.statusTimeMs ||
-        decoded.statusReport->reason != BundleStatusReason::HOP_LIMIT_EXCEEDED)
-        throw cRuntimeError("Hop-limit deletion reason did not round-trip");
+        decoded.statusReport->reason != report.reason)
+        throw cRuntimeError("Deletion reason did not round-trip");
 }
 const auto fragmentReceptionPayload = fromHex("8201868481f581f481f481f4008201692f2f73656e736f722f821907d0000202");
 const auto fragmentForwardingPayload = fromHex("8201868481f482f519100581f481f4008201692f2f73656e736f722f821907d0000401");
@@ -290,17 +294,21 @@ invalidForwardingReason.reason = BundleStatusReason::NO_TIMELY_CONTACT;
 invalidReason(invalidForwardingReason);
 invalidFragmentReason.reason = BundleStatusReason::NO_TIMELY_CONTACT;
 invalidReason(invalidFragmentReason);
+invalidForwardingReason.reason = BundleStatusReason::TRAFFIC_PARED;
+invalidReason(invalidForwardingReason);
+invalidFragmentReason.reason = BundleStatusReason::TRAFFIC_PARED;
+invalidReason(invalidFragmentReason);
 auto invalidDeletionReason = hopDeletion;
 invalidDeletionReason.reason = BundleStatusReason::NO_ADDITIONAL_INFORMATION;
 invalidReason(invalidDeletionReason);
-invalidDeletionReason.reason = static_cast<BundleStatusReason>(10);
+invalidDeletionReason.reason = static_cast<BundleStatusReason>(11);
 invalidReason(invalidDeletionReason);
 auto forwardingWithHopReason = forwardingPayload;
 forwardingWithHopReason[15] = 9;
 auto fragmentWithHopReason = fragmentDeletionPayload;
 fragmentWithHopReason[15] = 9;
 auto unknownDeletionReason = hopDeletionPayload;
-unknownDeletionReason[15] = 10;
+unknownDeletionReason[15] = 11;
 auto deletionWithoutReason = hopDeletionPayload;
 deletionWithoutReason[15] = 0;
 auto forwardingWithLifetimeReason = forwardingPayload;

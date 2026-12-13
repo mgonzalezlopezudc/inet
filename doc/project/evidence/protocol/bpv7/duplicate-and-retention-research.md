@@ -100,7 +100,7 @@ Previous Node.
 | Hop limit exceeded, reason 9 | Implemented for a validated plain whole data bundle strictly above its limit. | A local recipient accepts at the limit. The equal-limit forwarding guard, disabled forwarding profile and invalid CRC do not cause reason 9. [Implementation evidence](delivery-status-reports.md#hop-count-deletion) |
 | No known route, reason 6 | `deleteOnNoKnownRoute` declares forwarding failure when there is no configured static route. | A route with a later usable contact survives. [Native UDP fixture](../../../../../tests/protocol/dtn/bundle-no-route-report.md) |
 | No timely contact, reason 7 | `deleteOnNoTimelyContact` requires a known next hop and no remaining paced submission time strictly before expiry and window close. | A contact at the last valid tick remains eligible. A prior local submission or deterministic refusal preserves lifetime handling, including after a CLA-only restart. [Native fixture](../../../../../tests/protocol/dtn/bundle-no-timely-contact-report.md) |
-| Traffic pared, reason 10 | A local lifetime override causes the retained bundle to expire ahead of its original lifetime | Expiry at its original lifetime continues to produce reason 1. |
+| Traffic pared, reason 10 | `maxDataBundleResidence` optionally caps an admitted unprotected whole data bundle's remaining lifetime at the BPA. Expiry at the shorter cap produces reason 10. | The original expiry produces reason 1, including a tie with the cap. A pared identity stays reserved until the original expiry. [Native fixture](../../../../../tests/protocol/dtn/bundle-traffic-pared.md) |
 
 Before adding another reason, carry it through the typed assertion,
 independent wire vectors and the consumer indication. Let the BPA

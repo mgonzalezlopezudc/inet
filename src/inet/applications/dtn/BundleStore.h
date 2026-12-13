@@ -32,7 +32,7 @@ struct BundleIdentity
 class INET_API BundleStore
 {
   public:
-    enum class Admission { ACCEPTED, INVALID, DUPLICATE, CONFLICT, FULL, ROUTING_DELETED };
+    enum class Admission { ACCEPTED, INVALID, DUPLICATE, CONFLICT, FULL, ROUTING_DELETED, TRAFFIC_PARED };
 
     struct AdmissionResult
     {
@@ -45,13 +45,14 @@ class INET_API BundleStore
     {
         BundlePrimaryBlock primary;
         std::optional<BundleFragmentExtent> fragmentExtent;
+        std::optional<BundleStatusReason> reason = std::nullopt;
     };
 
   private:
     friend class BundleProtocolAgent;
 
     using BlockRange = std::pair<size_t, size_t>;
-    enum class ReleaseDisposition { COMPLETED, ROUTING_DELETED };
+    enum class ReleaseDisposition { COMPLETED, ROUTING_DELETED, TRAFFIC_PARED };
 
     struct Entry
     {
@@ -59,12 +60,15 @@ class INET_API BundleStore
         std::optional<std::vector<uint8_t>> wire;
         BlockRange previousNode{};
         ReleaseDisposition disposition = ReleaseDisposition::COMPLETED;
+        std::optional<uint64_t> originalExpiryMs = std::nullopt;
+
+        void retire(ReleaseDisposition reason);
     };
 
     static bool equalExceptPreviousNode(const std::vector<uint8_t>& first, BlockRange firstNode,
                                         const std::vector<uint8_t>& second, BlockRange secondNode);
     AdmissionResult admitDecoded(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded, uint64_t nowMs,
-                                 std::optional<uint64_t> expiryCap);
+                                 std::optional<uint64_t> expiryCap, bool trafficParing = false);
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs, ReleaseDisposition disposition);
 
     std::map<BundleIdentity, Entry> entries;

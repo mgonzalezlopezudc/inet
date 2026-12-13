@@ -65,7 +65,7 @@ BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uin
 }
 
 BundleStore::AdmissionResult BundleStore::admitDecoded(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
-                                                      uint64_t nowMs, std::optional<uint64_t> expiryCap)
+                                                      uint64_t nowMs, std::optional<uint64_t> expiryCap, bool trafficParing)
 {
     expire(nowMs);
     if (decoded.status != BundleDecodeStatus::ACCEPTED)
@@ -81,6 +81,8 @@ BundleStore::AdmissionResult BundleStore::admitDecoded(std::vector<uint8_t>&& wi
         const auto& retained = existing->second;
         if (retained.disposition == ReleaseDisposition::ROUTING_DELETED)
             return {Admission::ROUTING_DELETED, decoded.status, std::nullopt};
+        if (retained.disposition == ReleaseDisposition::TRAFFIC_PARED)
+            return {Admission::TRAFFIC_PARED, decoded.status, std::nullopt};
         const bool duplicate = !retained.wire || equalExceptPreviousNode(*retained.wire, retained.previousNode, wire, previousNode);
         return {duplicate ? Admission::DUPLICATE : Admission::CONFLICT, decoded.status, std::nullopt};
     }
@@ -89,7 +91,8 @@ BundleStore::AdmissionResult BundleStore::admitDecoded(std::vector<uint8_t>&& wi
 
     // Both capacities share one entry. Its bytes may be released earlier than its identity.
     size_t size = wire.size();
-    entries.emplace(identity, Entry{expires, std::move(wire), previousNode});
+    const auto originalExpiry = trafficParing && expires < decoded.expiryMs ? std::optional(decoded.expiryMs) : std::nullopt;
+    entries.emplace(identity, Entry{expires, std::move(wire), previousNode, ReleaseDisposition::COMPLETED, originalExpiry});
     recordCount++;
     byteCount += size;
     return {Admission::ACCEPTED, decoded.status, identity};
@@ -161,19 +164,27 @@ std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& i
     return release(identity, nowMs, ReleaseDisposition::COMPLETED);
 }
 
+void BundleStore::Entry::retire(ReleaseDisposition reason)
+{
+    wire.reset();
+    previousNode = {};
+    disposition = reason;
+    if (originalExpiryMs) {
+        expiryMs = *originalExpiryMs;
+        originalExpiryMs.reset();
+    }
+}
+
 std::optional<std::vector<uint8_t>> BundleStore::release(const BundleIdentity& identity, uint64_t nowMs, ReleaseDisposition disposition)
 {
     expire(nowMs);
     auto existing = entries.find(identity);
     if (existing == entries.end() || !existing->second.wire)
         return std::nullopt;
-    auto& wire = existing->second.wire;
-    byteCount -= wire->size();
+    byteCount -= existing->second.wire->size();
     recordCount--;
-    auto result = std::move(wire);
-    wire.reset();
-    existing->second.previousNode = {};
-    existing->second.disposition = disposition;
+    auto result = std::move(existing->second.wire);
+    existing->second.retire(disposition);
     return result;
 }
 
@@ -181,21 +192,31 @@ size_t BundleStore::expire(uint64_t nowMs, std::vector<ExpiredReportSubject> *re
 {
     size_t expiredRecords = 0;
     for (auto it = entries.begin(); it != entries.end();) {
-        if (nowMs < it->second.expiryMs) {
+        auto& entry = it->second;
+        if (nowMs < entry.expiryMs) {
             ++it;
             continue;
         }
-        if (it->second.wire) {
+        if (entry.wire) {
             if (reportSubjects) {
                 // This copy passed admission and remained valid through the preceding millisecond.
-                auto decoded = BundleEncoding::decode(*it->second.wire, it->second.expiryMs - 1,
+                auto decoded = BundleEncoding::decode(*entry.wire, entry.expiryMs - 1,
                                                       BundleEncoding::MAX_BUNDLE_BYTES, it->first.fragmentExtent.has_value());
-                if (decoded.primary.requestDeletionReport)
-                    reportSubjects->push_back({std::move(decoded.primary), it->first.fragmentExtent});
+                if (decoded.primary.requestDeletionReport) {
+                    const auto reason = entry.originalExpiryMs ? std::optional(BundleStatusReason::TRAFFIC_PARED) : std::nullopt;
+                    reportSubjects->push_back({std::move(decoded.primary), it->first.fragmentExtent, reason});
+                }
             }
-            byteCount -= it->second.wire->size();
+            byteCount -= entry.wire->size();
             recordCount--;
             expiredRecords++;
+            if (entry.originalExpiryMs) {
+                entry.retire(ReleaseDisposition::TRAFFIC_PARED);
+                if (nowMs < entry.expiryMs) {
+                    ++it;
+                    continue;
+                }
+            }
         }
         it = entries.erase(it);
     }

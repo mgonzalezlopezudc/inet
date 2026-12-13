@@ -65,8 +65,9 @@ discard volatile state without generating these reports. The UDP fixture
 checks a source-local report, a remote report with independent wire bytes
 and no delivery after expiry. Producers can request either report and
 receive the resulting indication through `dispositionReportOut`.
-The whole-data profile also supports reason 9 for Hop Count and
-reasons 6 and 7 for opt-in static UDP routing deletion.
+The whole-data profile also supports reason 9 for Hop Count,
+reasons 6 and 7 for opt-in static UDP routing deletion, and reason 10
+when a BPA residence override causes earlier expiry.
 [Static UDP dispositions and controls](duplicate-and-retention-research.md#forwarding-failure-and-deletion).
 [RFC 9171 §§5.5 and 5.10](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.10).
 

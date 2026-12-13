@@ -44,7 +44,8 @@ enum class BundleStatusReason : uint8_t {
     LIFETIME_EXPIRED = 1,
     NO_KNOWN_ROUTE = 6,
     NO_TIMELY_CONTACT = 7,
-    HOP_LIMIT_EXCEEDED = 9
+    HOP_LIMIT_EXCEEDED = 9,
+    TRAFFIC_PARED = 10
 };
 
 using BundleFragmentExtent = std::pair<uint64_t, uint64_t>;

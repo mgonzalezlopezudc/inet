@@ -1,0 +1,3 @@
+BPv7 data residence can be capped locally
+
+The opt-in maxDataBundleResidence setting limits how long the Bundle Protocol Agent retains an unprotected whole data bundle. When the override expires before the original lifetime, the agent can emit a requested deletion report with reason 10. The wire lifetime and the original duplicate-suppression horizon are preserved.

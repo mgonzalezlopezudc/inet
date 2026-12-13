@@ -141,6 +141,8 @@ void BundleTcpCla::initialize(int stage)
         throw cRuntimeError("The BPSec waypoint profile requires a UDP convergence layer");
     if (agent->par("deleteOnNoKnownRoute").boolValue() || agent->par("deleteOnNoTimelyContact").boolValue())
         throw cRuntimeError("Static UDP routing deletion cannot be combined with TCPCL");
+    if (agent->par("maxDataBundleResidence").intValue() != 0)
+        throw cRuntimeError("The data bundle residence cap cannot be combined with TCPCL");
     const auto own = BundleEncoding::normalizeEndpoint(agent->par("sourceEid").stringValue(), true);
     const auto peer = BundleEncoding::normalizeEndpoint(par("peerNodeId").stringValue(), true);
     const auto localLimit = par("transferMru").intValue();

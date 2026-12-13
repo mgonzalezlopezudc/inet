@@ -31,6 +31,7 @@ simple BundleProtocolAgent extends SimpleModule
         bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.
         bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
         bool enableDeletionReports = default(false); // Enable deletion reports for supported reasons.
+        int maxDataBundleResidence @unit(ms) = default(0ms); // Optional exclusive residence cap for unprotected whole data bundles. Zero disables it.
         bool deleteOnNoKnownRoute = default(false); // Delete whole data bundles with no route in the owning static UDP layer.
         bool deleteOnNoTimelyContact = default(false); // Delete whole data bundles when the configured next hop has no submission window before expiry.
         int deliveryReportLifetimeMs = default(60000);

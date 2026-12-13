@@ -222,6 +222,14 @@ reporting, replay, pacing, exact expiry and CLA-only restart.
 [Native no-route controls](../../tests/protocol/dtn/bundle-no-route-report.md) ·
 [Native no-timely-contact controls](../../tests/protocol/dtn/bundle-no-timely-contact-report.md).
 
+The opt-in BPA data residence cap implements a local lifetime override
+for admitted unprotected whole data bundles. The store uses the earlier
+of the cap and the original expiry, without rewriting the primary
+block. Earlier expiry produces reason 10 and reserves the identity
+through its original expiry. A tie uses reason 1.
+[Native traffic-paring controls](../../tests/protocol/dtn/bundle-traffic-pared.md) ·
+[RFC 9171 §5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5).
+
 The native waypoint profile enables a dedicated keyless static UDP
 relay to advance an unprotected Hop Count while preserving a
 primary-plus-payload BIB. The opt-in destination validates both HMACs

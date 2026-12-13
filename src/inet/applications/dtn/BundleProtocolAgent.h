@@ -87,6 +87,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool enableReceptionReports = false;
     bool enableForwardingReports = false;
     bool enableDeletionReports = false;
+    uint64_t maxDataBundleResidenceMs = 0;
     bool deleteOnNoKnownRoute = false;
     bool deleteOnNoTimelyContact = false;
     uint64_t deliveryReportLifetimeMs = 0;
@@ -116,6 +117,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t deletedNoKnownRoute = 0;
     size_t deletedNoTimelyContact = 0;
     size_t routingDeletionReplays = 0;
+    size_t trafficParedReplays = 0;
     size_t peakStoredBytes = 0;
     size_t stoppedDiscards = 0;
     size_t udpSubmitted = 0;
@@ -123,6 +125,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
 
     uint64_t getCurrentDtnTime() const;
     bool isRepresentableExpiry(uint64_t expiryMs) const;
+    BundleStore::AdmissionResult admitWithResidenceLimit(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
+                                                        uint64_t nowMs);
     bool isUnknownLocalService(const std::string& destination) const;
     bool supportsHopCount(const BundleDecodeResult& decoded) const;
     void markUdpAttempt(const BundleIdentity& identity);
