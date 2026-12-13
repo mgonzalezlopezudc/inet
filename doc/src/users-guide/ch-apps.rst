@@ -567,3 +567,25 @@ are followed by one oldest-first submission. Ties follow arrival order.
 Zero keeps FIFO. A record waiting for service keeps its place in the
 queue until submission or expiry. The SAT and DTN variants require the
 legacy policy.
+
+With distinct acoustic and optical IPv4 interfaces, destinations and an
+optical availability window configured on :ned:`MarineObservationSource`,
+the following example selects an eligible bearer for each observation::
+
+    *.source.app[0].bearerSelectionMode = "adaptive"
+    *.source.app[0].bearerUtilityMetric = "delay"
+    *.source.app[0].adaptiveRecordAge = 10s
+    *.source.app[0].acousticDeliveryProbability = 0.9
+    *.source.app[0].acousticEstimatedDelay = 2s
+    *.source.app[0].acousticAttemptEnergy = 1J
+    *.source.app[0].opticalDeliveryProbability = 0.8
+    *.source.app[0].opticalEstimatedDelay = 1s
+    *.source.app[0].opticalAttemptEnergy = 0.2J
+
+The score is probability divided by estimated delay (at least one tick)
+or, with ``bearerUtilityMetric = "energy"``, by attempt energy bounded
+below by ``bearerEnergyFloor``. Both metrics require all six estimates.
+Set ``bearerSwitchMargin`` to 0.1 to keep a still-eligible previous
+choice unless another score exceeds it by more than ten percent.
+A zero age disables the prediction deadline. A positive age starts at
+the oldest sample for a batch. The bulk source uses legacy mode only.

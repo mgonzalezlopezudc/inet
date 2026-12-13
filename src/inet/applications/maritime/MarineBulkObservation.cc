@@ -52,6 +52,8 @@ class MarineBulkObservationSource : public MarineObservationSource
     {
         MarineObservationSource::initialize(stage);
         if (stage == INITSTAGE_LOCAL) {
+            if (selectionConfig.adaptive)
+                throw cRuntimeError("Adaptive bearer selection is not supported by the bulk source");
             object = par("objectPayload").stdstringValue();
             auto configuredId = par("objectId").intValue();
             if (object.empty() || object.size() > MAX_OBJECT_BYTES || configuredId < 0)

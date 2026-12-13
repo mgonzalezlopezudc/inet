@@ -37,6 +37,17 @@ void MarineObservationSource::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
+        selectionConfig = marineobservation::readBearerSelectionConfig(this);
+        adaptiveRecordAge = selectionConfig.adaptive ? marineobservation::readDuration(par("adaptiveRecordAge")) : SIMTIME_ZERO;
+        if (selectionConfig.adaptive && adaptiveRecordAge < SIMTIME_ZERO)
+            throw cRuntimeError("Invalid adaptive record age");
+        if (selectionConfig.adaptive && (par("opticalInterface").stdstringValue().empty() ||
+                par("acousticInterface").stdstringValue().empty()))
+            throw cRuntimeError("Adaptive source selection requires both interfaces");
+        bearerEstimates = {
+            marineobservation::readBearerEstimate(this, "acoustic", marineobservation::BearerId::ACOUSTIC, selectionConfig.adaptive),
+            marineobservation::readBearerEstimate(this, "optical", marineobservation::BearerId::OPTICAL, selectionConfig.adaptive)
+        };
         auto configuredSourceId = par("sourceId").intValue();
         if (configuredSourceId <= 0 || configuredSourceId > std::numeric_limits<uint32_t>::max())
             throw cRuntimeError("sourceId must be a nonzero 32-bit unsigned integer");
@@ -208,8 +219,10 @@ void MarineObservationSource::flushBatch()
     auto bytes = MarineObservationBatch::encode(pendingBatch, *timestamp, maxBatchItems, maxBatchBytes);
     if (!bytes)
         throw cRuntimeError("Internal observation batch encoding error");
+    auto oldest = MarineObservationCodec::decodeTimestamp(pendingBatch.front().generationNs);
+    ASSERT(oldest.has_value());
     pendingBatch.clear();
-    sendObservation(makeShared<BytesChunk>(std::move(*bytes)));
+    sendObservation(makeShared<BytesChunk>(std::move(*bytes)), simTime(), *oldest);
 }
 
 void MarineObservationSource::discardBatch()
@@ -222,6 +235,7 @@ void MarineObservationSource::discardBatch()
 
 void MarineObservationSource::handleStartOperation(LifecycleOperation *)
 {
+    previousBearer.reset();
     auto address = L3AddressResolver().resolve(par("localAddress"));
     destination = L3AddressResolver().resolve(par("destAddress"));
     auto localPort = par("localPort").intValue();
@@ -270,8 +284,10 @@ void MarineObservationSource::configureBearers(const L3Address& acousticSource)
     opticalBearer = {optical->getInterfaceId(), opticalAddress};
 }
 
-const MarineObservationSource::Bearer *MarineObservationSource::chooseBearer(int datagramBytes) const
+const MarineObservationSource::Bearer *MarineObservationSource::chooseBearer(int datagramBytes, simtime_t policyTime) const
 {
+    if (selectionConfig.adaptive && (!socket.isOpen() || !gate("socketOut")->isPathOK()))
+        return nullptr;
     auto eligible = [&](const Bearer& bearer) {
         const auto interface = bearerInterfaces->findInterfaceById(bearer.interfaceId);
         if (!interface || !interface->isUp() || !interface->hasCarrier())
@@ -279,10 +295,27 @@ const MarineObservationSource::Bearer *MarineObservationSource::chooseBearer(int
         return !interface->getIpv4Address().isUnspecified() &&
                (interface->getMtu() == 0 || datagramBytes <= interface->getMtu());
     };
-    if (marineobservation::getNextServiceTime(simTime(), simTime(), opticalAvailability) == simTime() &&
-        eligible(opticalBearer))
+    bool opticalReady = marineobservation::getNextServiceTime(simTime(), simTime(), opticalAvailability) == simTime() && eligible(opticalBearer);
+    bool acousticReady = eligible(acousticBearer);
+    if (selectionConfig.adaptive) {
+        std::optional<simtime_t> deadline;
+        if (adaptiveRecordAge > SIMTIME_ZERO) {
+            if (adaptiveRecordAge > SimTime::getMaxTime() - policyTime)
+                return nullptr;
+            deadline = policyTime + adaptiveRecordAge;
+            if (*deadline <= simTime())
+                return nullptr;
+        }
+        auto estimates = bearerEstimates;
+        estimates[0].ready = acousticReady;
+        estimates[1].ready = opticalReady;
+        auto chosen = marineobservation::selectBearer(estimates, simTime(), deadline, selectionConfig.metric,
+                selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
+        return !chosen ? nullptr : *chosen == marineobservation::BearerId::OPTICAL ? &opticalBearer : &acousticBearer;
+    }
+    if (opticalReady)
         return &opticalBearer;
-    return eligible(acousticBearer) ? &acousticBearer : nullptr;
+    return acousticReady ? &acousticBearer : nullptr;
 }
 
 void MarineObservationSource::handleMessageWhenUp(cMessage *message)
@@ -311,6 +344,11 @@ void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& obser
 
 void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt)
 {
+    sendObservation(observationPayload, generatedAt, generatedAt);
+}
+
+void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt, simtime_t policyTime)
+{
     auto creationTime = MarineObservationCodec::encodeTimestamp(generatedAt);
     if (!creationTime || nextSequence == std::numeric_limits<uint64_t>::max())
         throw cRuntimeError("Observation creation time or next sequence is outside the wire format");
@@ -327,12 +365,21 @@ void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& obser
         emit(packetSentSignal, packet.get());
         socket.sendTo(packet.release(), destination, destinationPort);
     }
-    else if (const auto bearer = chooseBearer(20 + 8 + packet->getByteLength())) {
+    else if (const auto bearer = chooseBearer(20 + 8 + packet->getByteLength(), policyTime)) {
         const auto interface = bearerInterfaces->getInterfaceById(bearer->interfaceId);
         packet->addTag<InterfaceReq>()->setInterfaceId(bearer->interfaceId);
         packet->addTag<L3AddressReq>()->setSrcAddress(interface->getIpv4Address());
-        emit(packetSentSignal, packet.get());
-        socket.sendTo(packet.release(), bearer->destination, destinationPort);
+        if (selectionConfig.adaptive) {
+            std::unique_ptr<Packet> observation(hasListeners(packetSentSignal) ? packet->dup() : nullptr);
+            socket.sendTo(packet.release(), bearer->destination, destinationPort);
+            previousBearer = bearer == &opticalBearer ? marineobservation::BearerId::OPTICAL : marineobservation::BearerId::ACOUSTIC;
+            if (observation)
+                emit(packetSentSignal, observation.get());
+        }
+        else {
+            emit(packetSentSignal, packet.get());
+            socket.sendTo(packet.release(), bearer->destination, destinationPort);
+        }
     }
     else {
         refused++;

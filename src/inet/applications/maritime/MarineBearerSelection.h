@@ -28,6 +28,8 @@ struct BearerSelectionConfig {
     double energyFloor = 1e-9;
 };
 
+INET_API BearerSelectionConfig readBearerSelectionConfig(cComponent *component);
+INET_API BearerEstimate readBearerEstimate(cComponent *component, const char *prefix, BearerId id, bool adaptive);
 
 // Selects from a snapshot. The caller commits history only after handoff.
 INET_API std::optional<BearerId> selectBearer(const std::vector<BearerEstimate>& candidates,

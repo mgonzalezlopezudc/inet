@@ -1,3 +1,3 @@
 Maritime observation bearer selection
 
-MarineMultiBearerGateway can choose one queued observation by deadline and check that same record against UDP and terrestrial VDE service limits. The selection helper ranks eligible bearers by expected success per unit of delay or energy.
+MarineMultiBearerGateway can choose one queued observation by deadline and check that same record against UDP and terrestrial VDE service limits. MarineObservationSource can select acoustic or optical egress from configured delay, energy and delivery probability.

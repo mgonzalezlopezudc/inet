@@ -46,3 +46,7 @@ geometry checks do not establish accuracy on moving platforms.
 [Exact record selection](../../../../../tests/protocol/maritime/marine-selected-record.md)
 tests the selected bytes, deadline and bearer across two different size
 limits. It distinguishes shore receipt from terminal TER acknowledgment.
+
+[Adaptive source controls](../../../../../tests/protocol/maritime/marine-adaptive-optical.md)
+check IPv4 egress, batch age and receiver identity. Scores use configured
+estimates. No online channel measurement or energy accounting is implied.

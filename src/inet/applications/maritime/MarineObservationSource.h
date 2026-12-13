@@ -6,6 +6,7 @@
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/applications/maritime/MarineObservationBatch.h"
 #include "inet/applications/maritime/MarineObservationTiming.h"
+#include "inet/applications/maritime/MarineBearerSelection.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/contract/IInterfaceTable.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
@@ -26,6 +27,10 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     IInterfaceTable *bearerInterfaces = nullptr;
     std::vector<marineobservation::AvailabilityInterval> opticalAvailability;
     Bearer acousticBearer, opticalBearer;
+    marineobservation::BearerSelectionConfig selectionConfig;
+    std::vector<marineobservation::BearerEstimate> bearerEstimates;
+    std::optional<marineobservation::BearerId> previousBearer;
+    simtime_t adaptiveRecordAge;
     uint64_t refused = 0;
     int destinationPort = -1;
     uint32_t sourceId = 0;
@@ -65,8 +70,9 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     void discardBatch();
     void sendObservation(const Ptr<const BytesChunk>& observationPayload);
     void sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt);
+    void sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt, simtime_t policyTime);
     void configureBearers(const L3Address& acousticSource);
-    const Bearer *chooseBearer(int datagramBytes) const;
+    const Bearer *chooseBearer(int datagramBytes, simtime_t policyTime) const;
 
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int stage) override;

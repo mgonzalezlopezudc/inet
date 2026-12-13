@@ -17,6 +17,17 @@ simple MarineObservationSource extends SimpleModule like IApp
         string acousticInterface = default(""); // Uses localAddress and destAddress.
         string opticalDestAddress = default("");
         string opticalAvailability = default(""); // Sorted pairs of exact times, for example "2s 4s".
+        string bearerSelectionMode = default("legacy"); // legacy or adaptive
+        string bearerUtilityMetric = default("delay"); // delay or energy
+        double bearerSwitchMargin = default(0);
+        double bearerEnergyFloor @unit(J) = default(1e-9J);
+        double adaptiveRecordAge @unit(s) = default(0s); // Zero disables the prediction deadline.
+        double acousticDeliveryProbability = default(-1);
+        double acousticEstimatedDelay @unit(s) = default(-1s);
+        double acousticAttemptEnergy @unit(J) = default(-1J);
+        double opticalDeliveryProbability = default(-1);
+        double opticalEstimatedDelay @unit(s) = default(-1s);
+        double opticalAttemptEnergy @unit(J) = default(-1J);
         int sourceId;
         string payload = default("");
         int maxPayloadBytes @unit(B) = default(1449B);

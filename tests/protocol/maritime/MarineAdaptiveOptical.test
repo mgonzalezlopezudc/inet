@@ -1,0 +1,314 @@
+%description:
+Trace adaptive source selection through UDP, the selected acoustic or optical
+radio, and final observation delivery. Check oldest-member batch expiry and
+reset of hysteresis after a source restart.
+
+%file: observer.cc
+#include <algorithm>
+#include <array>
+#include <iostream>
+
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/common/Simsignals.h"
+#include "inet/networklayer/ipv4/Ipv4Header_m.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class AdaptiveOpticalProbe : public cSimpleModule, public cListener
+{
+    struct ExpectedOffer
+    {
+        uint64_t timeNs;
+        int bodyBytes;
+        int interfaceIndex;
+        bool shouldArrive;
+        bool launched = false;
+        bool arrived = false;
+        std::vector<uint8_t> wire;
+    };
+
+    std::vector<ExpectedOffer> offers;
+    std::vector<std::pair<uint64_t, uint64_t>> batchItems;
+    std::array<cModule *, 2> radios;
+    int testCase = -1;
+
+    using cListener::finish;
+
+    void initialize() override
+    {
+        testCase = par("testCase");
+        constexpr int optical = 0, acoustic = 1, refused = -1;
+        switch (testCase) {
+            case 0:
+            case 2: offers = {{2000000000, 10, optical, true}}; break;
+            case 1: offers = {{2000000000, 10, acoustic, true}}; break;
+            case 3: offers = {{4000000000, 10, acoustic, true}}; break;
+            case 4: offers = {{2000000000, 10, optical, false}}; break;
+            case 5: offers = {{2000000000, 29, optical, true}}; break;
+            case 6: offers = {{2000000000, 30, acoustic, true}}; break;
+            case 7: offers = {{2000000000, 31, refused, false}}; break;
+            case 8: offers = {{3000000000, 75, refused, false}}; break;
+            case 9: offers = {{2999999999, 75, optical, true}}; break;
+            case 10:
+            case 11: offers = {{2000000000, 10, refused, false}}; break;
+            case 12: offers = {{2000000000, 0, optical, true}}; break;
+            case 13:
+            case 14:
+                offers = {{1000000000, 10, acoustic, true},
+                          {2500000000, 10, testCase == 13 ? optical : acoustic, true}};
+                break;
+            case 15: break;
+            default: throw cRuntimeError("Invalid fixture case");
+        }
+        const auto source = getParentModule()->getSubmodule("source");
+        for (size_t i = 0; i < radios.size(); i++) {
+            radios[i] = source->getSubmodule("wlan", i)->getSubmodule("radio");
+            radios[i]->subscribe(transmissionStartedSignal, this);
+        }
+        const auto sourceApp = source->getSubmodule("app", 0);
+        sourceApp->subscribe(packetSentSignal, this);
+        sourceApp->subscribe("observationRefused", this);
+        const auto sinkApp = getParentModule()->getSubmodule("sink")->getSubmodule("app", 0);
+        sinkApp->subscribe(packetReceivedSignal, this);
+        sinkApp->subscribe("batchItemReceived", this);
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == transmissionStartedSignal) {
+            // PHY and link headers together occupy 35 B in this fixture.
+            const auto packet = check_and_cast<const ITransmission *>(value)->getPacket();
+            const auto wire = packet->peekAt<BytesChunk>(B(63), packet->getDataLength() - B(63))->getBytes();
+            auto offer = std::find_if(offers.begin(), offers.end(), [&wire](const ExpectedOffer& expected) {
+                return expected.wire == wire;
+            });
+            if (offer == offers.end() || offer->launched || offer->interfaceIndex < 0 ||
+                component != radios[offer->interfaceIndex])
+                throw cRuntimeError("Unexpected egress interface, bytes or duplicate radio departure");
+            const auto ip = packet->peekAt<Ipv4Header>(B(35), B(20));
+            const bool optical = offer->interfaceIndex == 0;
+            if (!ip->getDontFragment() || ip->getMoreFragments() || ip->getFragmentOffset() != 0 ||
+                ip->getTotalLengthField() != B(51 + offer->bodyBytes) ||
+                ip->getSrcAddress() != Ipv4Address(optical ? "10.0.0.1" : "10.0.1.1") ||
+                ip->getDestAddress() != Ipv4Address(optical ? "10.0.0.2" : "10.0.1.2"))
+                throw cRuntimeError("Unexpected IPv4 datagram on the selected interface");
+            offer->launched = true;
+            return;
+        }
+
+        const auto packet = check_and_cast<const Packet *>(value);
+        const auto header = packet->peekAtFront<MarineObservationHeader>();
+        if (header->getSourceId() != 42 || header->getVersion() != 1)
+            throw cRuntimeError("Unexpected source identity");
+        if (signal == registerSignal("batchItemReceived")) {
+            if (header->getPayloadLength() != 18)
+                throw cRuntimeError("Unexpected numeric sample size");
+            batchItems.emplace_back(header->getSequence(), header->getCreationTimeNs());
+            return;
+        }
+        const auto wire = packet->peekDataAsBytes()->getBytes();
+        auto& offer = offers.at(header->getSequence());
+        if (header->getCreationTimeNs() != offer.timeNs || header->getPayloadLength() != offer.bodyBytes ||
+            wire.size() != size_t(23 + offer.bodyBytes))
+            throw cRuntimeError("Generation time or wire size changed");
+        if (signal == packetReceivedSignal) {
+            if (!offer.shouldArrive || !offer.launched || offer.arrived || offer.wire != wire)
+                throw cRuntimeError("Unexpected observation delivery");
+            offer.arrived = true;
+        }
+        else {
+            const bool accepted = signal == packetSentSignal;
+            if (!offer.wire.empty() || accepted != (offer.interfaceIndex >= 0) || simTime().raw() != int64_t(offer.timeNs))
+                throw cRuntimeError("Unexpected source disposition or duplicate identity");
+            offer.wire = wire;
+        }
+    }
+
+    void finish() override
+    {
+        if (testCase == 15)
+            throw cRuntimeError("The bulk source unexpectedly accepted adaptive mode");
+        for (const auto& offer : offers)
+            if (offer.wire.empty() || offer.launched != (offer.interfaceIndex >= 0) || offer.arrived != offer.shouldArrive)
+                throw cRuntimeError("Missing or unexpected observation outcome");
+        const std::vector<std::pair<uint64_t, uint64_t>> expectedBatch = testCase == 9 ?
+            std::vector<std::pair<uint64_t, uint64_t>>{{0, 1000000000}, {1, 2000000000}} :
+            std::vector<std::pair<uint64_t, uint64_t>>{};
+        if (batchItems != expectedBatch)
+            throw cRuntimeError("Unexpected batch sample identities or generation times");
+        std::cout << "Adaptive optical case " << testCase << " verified" << std::endl;
+    }
+
+  public:
+    ~AdaptiveOpticalProbe() override { unsubscribeAll(); }
+};
+
+Define_Module(AdaptiveOpticalProbe);
+
+%file: network.ned
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.opticalradio.OpticalRadioMedium;
+
+simple AdaptiveOpticalProbe
+{
+    parameters:
+        int testCase;
+        @class(::AdaptiveOpticalProbe);
+}
+
+network AdaptiveOpticalFixture
+{
+    submodules:
+        observer: AdaptiveOpticalProbe;
+        scenarioManager: ScenarioManager;
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        opticalMedium: OpticalRadioMedium;
+        source: StandardHost;
+        sink: StandardHost;
+}
+
+%file: interfaces.xml
+<config>
+    <interface hosts="source" names="wlan0" address="10.0.0.1" netmask="255.255.255.0"/>
+    <interface hosts="sink" names="wlan0" address="10.0.0.2" netmask="255.255.255.0"/>
+    <interface hosts="source" names="wlan1" address="10.0.1.1" netmask="255.255.255.0"/>
+    <interface hosts="sink" names="wlan1" address="10.0.1.2" netmask="255.255.255.0"/>
+    <wireless id="optical" hosts="source sink" interfaces="wlan0"/>
+    <wireless id="acoustic" hosts="source sink" interfaces="wlan1"/>
+    <route hosts="source" destination="10.0.0.2" netmask="255.255.255.255" gateway="*" interface="wlan0"/>
+    <route hosts="source" destination="10.0.1.2" netmask="255.255.255.255" gateway="*" interface="wlan1"/>
+</config>
+
+%file: samples.csv
+timeNs,valueC
+1000000000,10
+2000000000,11
+%file: restart.xml
+<scenario>
+    <shutdown t="1.5s" module="source.app[0]"/>
+    <startup t="2.5s" module="source.app[0]"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = AdaptiveOpticalFixture
+sim-time-limit = 5s
+seed-set = 0
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${test}.sca"
+simtime-resolution = ns
+*.observer.testCase = ${case=0..15 ! test}
+*.configurator.config = xmldoc("interfaces.xml")
+*.configurator.addStaticRoutes = false
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+**.numWlanInterfaces = 2
+**.wlan[0].typename = "OpticalInterface"
+**.wlan[0].mac.mtu = ${case} >= 5 && ${case} <= 7 ? 80B : 256B
+**.wlan[0].radio.radioMediumModule = "opticalMedium"
+**.wlan[0].emittedPower = 1W
+**.wlan[0].sensitivity = 10uW
+**.wlan[1].typename = "AcousticInterface"
+**.wlan[1].mac.mtu = ${case} >= 5 && ${case} <= 7 ? 81B : 256B
+**.wlan[1].bitrate = 10kbps
+**.wlan[1].radio.radioMediumModule = "acousticMedium"
+**.wlan[1].radio.receiver.analogModel.defaultSensitivity = -130dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.opticalMedium.propagation.refractiveIndex = 1.33
+*.opticalMedium.pathLoss.wavelength = 520nm
+*.opticalMedium.pathLoss.beamHalfAngle = 20deg
+*.opticalMedium.pathLoss.fieldOfViewHalfAngle = 20deg
+*.opticalMedium.pathLoss.apertureArea = 0.01m2
+*.opticalMedium.pathLoss.extinctionCoefficient = 0.1per_m
+*.opticalMedium.pathLoss.minimumDistance = 5m
+*.opticalMedium.mediumLimitCache.maxTransmissionDuration = 2ms
+*.source.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+*.sink.mobility.initialX = 10m
+*.sink.mobility.initialHeading = ${case} == 4 ? 0deg : 180deg
+**.mobility.initFromDisplayString = false
+**.mobility.updateFromDisplayString = false
+**.mobility.initialX = 0m
+**.mobility.initialY = 0m
+**.mobility.initialZ = -5m
+**.mobility.constraintAreaMinZ = -100m
+**.mobility.constraintAreaMaxZ = 0m
+*.source.hasStatus = true
+*.source.numApps = 1
+*.source.app[0].typename = ${sourceType="MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineObservationSource","MarineBulkObservationSource" ! test}
+*.source.app[0].sourceId = 42
+*.source.app[0].localAddress = "10.0.1.1"
+*.source.app[0].localPort = 1000
+*.source.app[0].destAddress = "10.0.1.2"
+*.source.app[0].destPort = 3000
+*.source.app[0].acousticInterface = "wlan1"
+*.source.app[0].opticalInterface = "wlan0"
+*.source.app[0].opticalDestAddress = "10.0.0.2"
+*.source.app[0].opticalAvailability = ${case} == 13 || ${case} == 14 ? "2s 4s" : "1s 4s"
+*.source.app[0].payload = substring("1234567890123456789012345678901", 0, ${case} >= 5 && ${case} <= 7 ? ${case} + 24 : (${case} == 8 || ${case} == 9 || ${case} >= 12 && ${case} != 13 && ${case} != 14 ? 0 : 10))
+*.source.app[0].startTime = ${case} == 3 ? 4s : (${case} == 13 || ${case} == 14 ? 1s : 2s)
+*.source.app[0].recordCount = ${case} == 13 || ${case} == 14 ? 2 : 1
+*.source.app[0].sendInterval = 1.5s
+*.sink.numApps = 1
+*.sink.app[0].typename = "MarineObservationSink"
+*.sink.app[0].localPort = 3000
+*.scenarioManager.script = ${case} == 13 ? xmldoc("restart.xml") : xml("<scenario/>")
+*.source.app[0].objectPayload = "temperature"
+*.source.app[0].maxPayloadBytes = 128B
+*.source.app[0].bearerSelectionMode = ${case} == 0 ? "legacy" : "adaptive"
+*.source.app[0].bearerUtilityMetric = ${case} >= 2 && ${case} <= 9 || ${case} == 12 ? "energy" : "delay"
+*.source.app[0].bearerSwitchMargin = ${case} == 13 || ${case} == 14 ? 1 : 0
+*.source.app[0].adaptiveRecordAge = ${case} == 8 || ${case} == 9 ? 2s : (${case} == 0 || ${case} == 11 ? 0s : 30s)
+*.source.app[0].acousticDeliveryProbability = ${case} == 0 ? -1 : (${case} == 10 ? 0 : 0.95)
+*.source.app[0].opticalDeliveryProbability = ${case} == 0 ? -1 : (${case} == 10 ? 0 : (${case} == 13 || ${case} == 14 ? 0.30 : 0.10))
+*.source.app[0].acousticEstimatedDelay = ${case} == 0 ? -1s : (${case} == 11 ? 9223372036s : (${case} == 8 || ${case} == 9 ? 0s : 4s))
+*.source.app[0].opticalEstimatedDelay = ${case} == 0 ? -1s : (${case} == 11 ? 9223372036s : (${case} == 8 || ${case} == 9 ? 0s : 1s))
+*.source.app[0].acousticAttemptEnergy = ${case} == 0 ? -1J : 2J
+*.source.app[0].opticalAttemptEnergy = ${case} == 0 ? -1J : 0.05J
+*.source.app[0].sampleTrace = ${case} == 8 || ${case} == 9 ? "samples.csv" : ""
+*.source.app[0].maxBatchItems = ${case} == 8 || ${case} == 9 ? 3 : 0
+*.source.app[0].reportEverySample = true
+*.source.app[0].maxBatchWait = ${case} == 9 ? "1.999999999s" : "2s"
+*.sink.app[0].maxBatchItems = ${case} == 8 || ${case} == 9 ? 3 : 0
+*.sink.app[0].maxItemAge = 30s
+*.sink.app[0].maxPayloadBytes = 128B
+*.sink.app[0].numericPayload = false
+description = "${test=StaticOptical,WeightedDelay,WeightedEnergy,AtWindowClose,Misaligned,OpticalMtu,AcousticMtu,NeitherMtu,OldestMemberEqual,OldestMemberBefore,ZeroProbability,PredictionOverflow,EmptyPayload,Restart,RetainedHysteresis,BulkGuard}"
+
+%extraargs: -r 0..15
+%exitcode: 1
+
+%contains: stdout
+Run statistics: total 16, successful 15, errors 1
+
+%contains: stderr
+Adaptive bearer selection is not supported by the bulk source
+
+%contains: OldestMemberEqual.sca
+scalar AdaptiveOpticalFixture.source.app[0] generated 1
+
+%contains: OldestMemberEqual.sca
+scalar AdaptiveOpticalFixture.source.app[0] refused 1
+
+%contains: OldestMemberEqual.sca
+scalar AdaptiveOpticalFixture.sink.app[0] uniqueBatchItems 0
+
+%contains: OldestMemberBefore.sca
+scalar AdaptiveOpticalFixture.source.app[0] generated 1
+
+%contains: OldestMemberBefore.sca
+scalar AdaptiveOpticalFixture.sink.app[0] uniqueBatchItems 2
+
+%contains: OldestMemberBefore.sca
+scalar AdaptiveOpticalFixture.sink.app[0] uniquePayloadBytes 75
+
+%contains: Misaligned.sca
+scalar AdaptiveOpticalFixture.sink.app[0] unique 0
