@@ -213,6 +213,64 @@ earlier arrival was masked by local transmission. This qualifies the
 existing binary policy for these cases. Inferring multiplicity would
 need a new local observable and separate controls.
 
+### Distinct-frequency pilot experiment
+
+T-Lohi §II-A3 describes counting where concurrently sent tones reach
+the receiver at distinct times. It gives a separate detection-only
+example where tones collide at a receiver. Even a coherent receiver
+cannot determine how many identical tones arrived at the same instant
+with unknown gains. Two coincident half-amplitude, same-phase bursts
+produce the same complex samples as one full-amplitude burst. Equal
+gains with opposing phases yield the same samples as silence in the
+ideal linear model. [Syed, Ye and Heidemann, §II-A3 and Fig. 1](https://ant.isi.edu/~johnh/PAPERS/Syed08a.pdf)
+
+The [offline pilot experiment](verify_tone_pilots.py) assigns each of
+four fixture peers a distinct frequency. It uses ideal synthetic IQ at
+8,000 samples/s, 40-sample rectangular envelopes, a single path with
+constant complex gain, and sample-aligned arrivals from 10 to 100 ms.
+Offsets of −1,200, −400, 400 and 1,200 Hz are relative to the 11.52 kHz
+centre of the existing tone profile. Each peer sends at most one burst
+per round. Received amplitudes are in the normalized interval
+[0.5, 1.0], and complex noise magnitude is at most 0.02 per sample.
+
+The receiver scans every possible 40-sample window for each pilot.
+It compares the normalized magnitude of the complex projection to
+0.25. It returns an incomplete observation if listening samples are
+missing. It sees only the samples and the preassigned frequencies.
+For a partial overlap of two pilots with frequency difference
+`deltaF`, the absolute projection from a unit interfering amplitude
+is bounded by `1 / (40 * abs(sin(pi * deltaF / 8000)))`. This follows
+from the magnitude bound for a contiguous geometric sum. Summing the
+three possible interferers and the bounded noise gives at most
+0.224336 for an absent pilot. In a fully aligned window for a present
+pilot, subtracting this same bound from the smallest allowed amplitude
+gives at least 0.275664.
+
+All 56 seeded runs matched the assigned active sets across silence,
+both delay bounds, coincidence, adjacency, overlap and the allowed
+amplitude spread. The largest observed absent score was 0.104708 and
+the smallest present score was 0.497168. A single amplitude-5 pilot
+added a false detection on a neighbour through leakage from a partial
+window. A pilot of amplitude 0.20 fell below the threshold. Assigning
+the same frequency to adjacent bursts produced only one detected
+pilot. A half-duplex mask produced an incomplete result.
+
+This experiment qualifies a bounded private pilot observable. Its
+frequency allocation, receiver sample access and amplitude bounds are
+model assumptions. The rectangular envelopes specify an ideal test
+input, and spectral occupancy, fractional sampling, frequency error,
+multipath, near–far performance and receiver energy remain unqualified.
+The current aggregate-power port has no complex sample input. A native
+pilot profile would need a separate signal and receiver contract,
+including code reuse and the policy for masked observations.
+
+Run both offline controls from the repository root.
+
+```sh
+python3 doc/project/evidence/model/acoustic/verify_tone_observation.py
+python3 doc/project/evidence/model/acoustic/verify_tone_pilots.py
+```
+
 ## Production acoustic tone access
 
 `AcousticTonePort` sends a 5 ms, 1 µW PHY pulse on the configured
