@@ -44,7 +44,7 @@ Two moving trajectory-associated endpoints use the correct directed departure sn
 
 **Dependencies:** U3 fixed replay, U5 prepared mobility; U7 only for calibrated extension.
 
-**Important limits:** Fixed departure geometry and bounded trajectory domain, threshold receiver. Interpolation ownership and imported PER remain gated.
+**Important limits:** The threshold path uses departure geometry and a bounded trajectory domain. Optional interpolation uses qualified adjacent intervals. Imported PER remains gated.
 
 **Technical references:** [Bellhop Acoustics Toolbox](https://github.com/oalib-acoustics/Acoustics-Toolbox) (existing qualified revision in U3); [Watermark channel benchmark](https://www.ffi.no/en/research/projects/watermark) (candidate, existing U3 diagnostic evidence controls scope); [WOSS](https://woss.dei.unipd.it/) optional offline external tool. No standard requires a particular packet-level acoustic channel abstraction; preserve U3 conventions and independently qualify physical claims.
 

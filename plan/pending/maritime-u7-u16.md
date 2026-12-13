@@ -63,16 +63,16 @@ Use topic branches/worktrees per package; single integration owner for `.oppfeat
 
 | Package | Independently releasable core | Optional / blocked / deferred |
 |---|---|---|
-| U7 | Documented FSK Rate 0 offline timing descriptor | Production timing C1a and synthetic energy C1b optional; empirical PER and hardware power/turnaround require matched evidence; mode adaptation deferred |
-| U8 | UDP overlay flooding and DBR | VBF source qualification; native routing and other algorithms deferred |
-| U9 | Restricted BP wire/store/paced UDP contact relay | Blind replication optional; Spray and Wait, TCPCL, remaining RFC/BPSec work investigation/deferred |
-| U10 | Bounded ideal-clock Slotted FAMA profile | NACK requires corrupt-frame qualification; T-Lohi detector gate; other MACs deferred |
-| U11 | v2 moving track replay with threshold PHY | Interpolation optional; imported PER composition and empirical replay gated |
+| U7 | Documented FSK Rate 0 offline timing descriptor | Fixed-duration radio composition and synthetic energy are available. Empirical PER and hardware power and turnaround require matching evidence. Mode adaptation is deferred. |
+| U8 | UDP overlay flooding and DBR | Fixed-pipe VBF, HH-VBF and MANET comparisons are available. Synthetic estimates coupled to forwarding require a separate investigation. |
+| U9 | Restricted BP wire/store/paced UDP contact relay | Bounded replication, TCPCLv4, status reports and single-target BPSec profiles are available. Broader protocol coverage requires separate qualification. |
+| U10 | Bounded ideal-clock Slotted FAMA profile | Protected-DATA NACK and binary T-Lohi are available. General contender counting requires a different detector. |
+| U11 | v2 moving track replay with threshold PHY | Opt-in interpolation and offline motion diagnostics are available. Imported PER composition and empirical replay remain gated. |
 | U12 | Analytical LOS optical power and packet interface | Empirical optical reception and hybrid policy optional |
-| U13 | Offline civilian tracks and playback | Runtime missions and propulsion accounting optional; energy-constrained control deferred |
-| U14 | Synthetic laboratory measurements and result validation | Solver qualification. Optional packet exchange deferred. |
-| U15 | Event workload and freshness metrics | Batching optional, priority/aggregation/bulk deferred |
-| U16 | Independent UDP and VDE-TER end-to-end scenarios | Local selector optional; optical/DTN require accepted dependencies; SAT investigation only |
+| U13 | Offline civilian tracks and playback | Live mission phases and propulsion accounting are available. External 3D co-simulation and energy-constrained control remain separate. |
+| U14 | Synthetic laboratory measurements and result validation | The offline solver and native observation replay are qualified. Optional packet exchange is deferred. |
+| U15 | Event workload and freshness metrics | Batching, UDP deadline ordering and bounded bulk transfer are available. Each uses its configured application and gateway profile. |
+| U16 | Independent UDP and VDE-TER end-to-end scenarios | The opt-in UDP/TER/SAT selector, optical source selection and bounded DTN integration are available. SAT uses configured allocated service and contact windows. |
 
 Every C0 records concrete source paths and effective configurations, independently calculated acceptance conditions and remaining blockers. The core decisions specify the intended core; C0 may reject an infeasible composition but may not silently change the approved design. Record one outcome per gate: qualified (evidence supports proposal), revision required (material change needs approval), blocked (missing evidence/capability), or not applicable (existing implementation already satisfies requirement, with proof). Only qualified or evidenced not applicable permits dependent work under approved scope. Use per-commit reviewer artifacts and parent controls; no code approval follows from plan review alone. U7/U11 combined PER composition and U9/U16 store-admission handoff have explicit gates. Individual summaries are authoritative human explanations; `human-summaries.md` is generated for distribution, not a second maintained repository source. Keep historical pinned evidence URLs; when integrating, resolve current internal links relative to the chosen repository layout.
 
@@ -136,16 +136,16 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
 
 | Package | Implemented and checked in this increment | Evidence and remaining boundary |
 |---|---|---|
-| U7 | Documented timing descriptor, offline comparison and synthetic electrical profile | [Qualification](../../doc/project/evidence/model/acoustic/modem-profile-qualification.md). Production fixed-duration timing, measured PER and switching require separate qualification. |
+| U7 | Documented timing descriptor, offline comparison, fixed-duration radio service and synthetic electrical profile | [Qualification](../../doc/project/evidence/model/acoustic/modem-profile-qualification.md). Measured PER and hardware switching require separate qualification. |
 | U8 | Acoustic IPv4 UDP flooding, DBR and matched forwarding comparison | [Routing design and tests](../../doc/project/evidence/model/acoustic/underwater-routing-design.md). |
-| U9 | Restricted BP wire codec, bounded store, local agent, paced UDP contacts, bounded blind replication and a disconnected-collection showcase | [Coverage](../../doc/project/evidence/model/dtn/coverage.md). Full BPv7 forwarding conformance and TCPCL remain separate work. |
+| U9 | Restricted BP wire codec, bounded store, local agent, paced UDP contacts, bounded blind replication and a disconnected-collection showcase | [Coverage](../../doc/project/evidence/model/dtn/coverage.md). The extension table lists the qualified TCPCLv4 and BP profiles and their remaining boundaries. |
 | U10 | Private reservation frames, Slotted FAMA exchange and bounded retries | [Design and framing evidence](../../doc/project/evidence/model/acoustic/slotted-fama-design.md) · [Matched MAC comparison](../../doc/project/evidence/model/acoustic/reservation-comparison.md) · [T-Lohi detector qualification](../../doc/project/evidence/model/acoustic/t-lohi-design.md). |
-| U11 | Offline v2 validation, verified track binding, live hold-last packet replay and matched analysis | [Dataset and live replay evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md). |
+| U11 | Offline v2 validation, verified track binding, hold-last replay, opt-in interpolation, offline motion diagnostics and matched analysis | [Dataset and live replay evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md) · [Motion diagnostics](../../doc/project/evidence/model/acoustic/maritime-follow-on-qualification.md#u11-diagnostic-reproduction). |
 | U12 | Optical LOS model, packet radio and UDP interface, with mobile and matched-bearer showcases | [Optical design and tests](../../doc/project/evidence/model/optical/optical-link-design.md). |
-| U13 | Survey and current track generation, scheduled and live propulsion accounting, event-driven mission mobility, and offline mobility and acoustic collection showcases | [Mission and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md). External co-simulation remains separate. |
+| U13 | Survey and current track generation, event-driven mission mobility, scheduled and live propulsion accounting, and survey and collection showcases | [Mission and playback evidence](../../doc/project/evidence/model/acoustic/auv-mission-design.md) · [Live propulsion showcase](../../showcases/underwatermobility/README.md#live-propulsion-accounting). External co-simulation remains separate. |
 | U14 | Offline trace, native observation replay, static laboratory estimate and comparison | [Measurement, replay and solver evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md). The static estimator is offline. C3 verified local simulated arrival times and deferred the optional exchange. [Timestamp evidence](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#packet-timestamp-investigation). |
 | U15 | Numeric workload, freshness analysis, bounded batching and reporting comparison | [Workload evidence and forwarding investigation](../../doc/project/evidence/model/acoustic/sensor-workload-design.md). |
-| U16 | Independent UDP and VDE-TER showcase configurations, UDP admission bounds, a UDP/VDE selector, dual-interface source selection, DTN handoff and matched workload benchmarks | Graceful app-only restart delivered to shore. Coordinated shutdown with the vessel MAC completed close and rebind. A separate staggered-stop control delivered after bulletin reacquisition. Separate simultaneous stop commands failed in both orders. A bound app-only crash can recover after the running MAC confirms closure of the old socket. The DTN fixture covers app-only stop and crash accounting. [Composition evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md) · [DTN protocol evidence](../../tests/protocol/maritime/marine-dtn-gateway.md). |
+| U16 | Independent UDP and VDE-TER showcase configurations, UDP admission bounds, an opt-in UDP/TER/SAT selector, dual-interface source selection, DTN handoff and matched workload benchmarks | Both separate same-tick TER shutdown orders are covered by the subsequent repair. A bound app-only crash can recover after the running MAC confirms closure of the old socket. The DTN fixture covers app-only stop and crash accounting. [Composition evidence](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md) · [DTN protocol evidence](../../tests/protocol/maritime/marine-dtn-gateway.md). |
 
 [Reduced-feature verification](../../doc/project/evidence/model/acoustic/maritime-feature-isolation.md) records independent debug and release builds and fixtures for U8, U9, U10 and U12. The U16 [selector fixture](../../tests/protocol/maritime/multi-bearer-gateway.md) covers graceful lifecycle cases and [bounded app crash recovery](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#bound-application-crash-recovery).
 
@@ -172,7 +172,7 @@ The maintainer requested implementation of Revision 21 against parent `1c42ceef0
   gaps and indistinguishable coincident arrivals. The current observable
   remains insufficient for general contender counts. [Detector evidence](../../doc/project/evidence/model/acoustic/t-lohi-design.md).
 - **U15-C4** exposes a reserved oldest-first service opportunity on the
-  base UDP gateway and specifies a candidate bulk header and bounds.
+  base UDP gateway and implements the qualified bounded bulk format.
   [U15 evidence](../../doc/project/evidence/model/acoustic/sensor-workload-design.md).
 - **U16** repairs both orders of the separate same-tick TER shutdown.
   A new SAT control shows that sender expiry can follow complete downlink

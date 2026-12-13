@@ -46,7 +46,7 @@ Legacy periodic observations unchanged. Event workload produces expected generat
 
 **Dependencies:** U6 observation applications; U4 acoustic optional; U9 and U16 later integration.
 
-**Important limits:** Warm-up initializes AoI; metrics use observation identity. Batching optional, service limit explicit; bulk and priority investigation only.
+**Important limits:** Warm-up initializes AoI, and metrics use observation identity. Batching, UDP deadline ordering and bounded bulk transfer use opt-in service profiles and explicit limits.
 
 **Technical references:** Existing version-1 observation header is project-local, not an industry standard. [RFC 768 UDP](https://www.rfc-editor.org/rfc/rfc768), [RFC 791 IPv4](https://www.rfc-editor.org/rfc/rfc791) apply to existing carrier stack. [Yates et al., Age of Information: An Introduction and Survey](https://doi.org/10.1109/JSAC.2021.3065072) is informative metric literature. No SWE/MQTT/CoAP compliance assumed; external encoding/transport standards require separate scope.
 

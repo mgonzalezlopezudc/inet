@@ -109,6 +109,10 @@ Use the separate 4.999999999/5 s boundary runs and the 9.98/10 s two-packet prod
 
 **Review artifact and scope:** Numerical/module verification, no protocol change.
 
+**Executed:** Opt-in interpolation uses one departure-bound snapshot
+for delay and gain. The runtime and dataset fixtures cover time and
+cache boundaries. [Interpolation evidence](../../doc/project/evidence/model/acoustic/mobile-channel-design.md#optional-time-interpolation).
+
 Test delayed reception queries across the snapshot boundary while both bound radios remain registered. Assert exact interpolation at 7.5 s gives .10 s/.00006, one calculation per directed departure, and cache reclamation at the supported lifetime boundary. Use midpoint delay controls 100/101 ticks → 100, 101/102 → 102 and 101/100 → 100, with original values at exact knots. Verify v1/v2 hold controls. Block until actual owner and cleanup probe approved.
 
 ### U11-C4 — `acoustic: qualify multipath and motion reception diagnostics`
@@ -131,6 +135,6 @@ Test delayed reception queries across the snapshot boundary while both bound rad
 
 Two moving trajectory-associated endpoints use the correct directed departure snapshot and preserve valid arrival timing; invalid bindings rejected. Existing fixed-endpoint replay is unaffected. No measured replay label without absolute power/timing evidence.
 
-**Coverage limits / blockers:** Trajectory replay is not arbitrary live mobility or waveform simulation. Interpolation and empirical reception remain gated; normalized Watermark impulse responses alone cannot supply absolute loss/delay.
+**Coverage limits / blockers:** Trajectory replay uses prepared tracks and qualified snapshot intervals. Empirical reception remains gated because normalized Watermark impulse responses lack absolute loss and delay.
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.

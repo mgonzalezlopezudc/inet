@@ -48,7 +48,7 @@ At least two actual surface bearer alternatives carry the same civilian observat
 
 **Dependencies:** U6 UDP and VDE-TER scenarios. U12, U9 and U15 are optional. U8 needs a separate observation adapter. U14 has no runtime consumer here.
 
-**Important limits:** Core separate UDP and VDE-TER runs; selector/optical/DTN optional. Satellite is investigation only. No fallback after uncertain handoff.
+**Important limits:** The core has independent UDP and VDE-TER runs. The opt-in selector supports UDP, TER and configured allocated SAT. Optical source selection and DTN admission have separate profiles. An uncertain handoff is terminal for the record.
 
 **Technical references:** [ITU-R M.1371-6 AIS](https://www.itu.int/rec/R-REC-M.1371/en), [ITU-R M.2092 VDES](https://www.itu.int/rec/R-REC-M.2092/en) (pin M.2092-2 against existing VDES evidence; do not silently switch editions), RFC 768/791 carrier stack, [RFC 9171](https://www.rfc-editor.org/rfc/rfc9171) for U9 subset and explicit gaps. JANUS U1 selected edition and U6 event mapping only. AIS is situational-awareness traffic, not a general observation bearer. VDES service success does not prove end application delivery.
 
