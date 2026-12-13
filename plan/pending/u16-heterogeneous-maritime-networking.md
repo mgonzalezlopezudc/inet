@@ -158,6 +158,10 @@ live identity even if a terrestrial window subsequently opens.
 [Satellite qualification](../../doc/project/evidence/model/acoustic/heterogeneous-gateway-design.md#u16-c5-allocated-satellite-observation).
 The published profile passed reduced-feature debug and release closeout,
 including the existing terrestrial chart reference.
+Paired selector runs also verify service at the exact 65 s pacing
+tick. Closing the SAT window at that tick causes queue expiry.
+Closing it 1 ps later allows SAT submission and shore delivery.
+[Contact-boundary controls](../../tests/protocol/maritime/sat-multi-bearer-gateway.md).
 [Release evidence](../../doc/project/evidence/model/acoustic/maritime-feature-isolation.md#bulk-and-allocated-sat-closeout).
 
 ### U16-C6 — `maritime: publish integrated civilian sensor-network benchmarks`

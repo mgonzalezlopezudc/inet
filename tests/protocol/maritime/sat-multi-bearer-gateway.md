@@ -45,8 +45,18 @@ Seed zero and 1 ps ticks were used throughout.
 | Graceful selector app restart | One SAT interruption, one suppressed replay and one delivery of a new record by UDP |
 | SAT limit one byte below the record length | Queue expiry without submission |
 | SAT window closes before ingress | Queue expiry without submission |
+| SAT window closes at the next paced service tick | UDP delivers the first record. The second expires in the queue with no SAT attempt. |
+| SAT window closes one tick after the next paced service tick | UDP delivers the first record. The second submits to SAT at 65 s and reaches shore. |
 
-All nine cases passed in native debug and release under `opp_test`.
+The last two cases admit two distinct records before 64 s. The open UDP
+window takes the first at 64 s and pacing makes the second eligible at
+65 s. The UDP window has then closed, and the TER window opens after
+the second record's deadline. End the SAT interval at 65 s, then repeat
+with its end at 65.000000000001 s. The observer checks exact submission
+times. Gateway and shore scalars account for both accepted records
+through queue expiry or actual shore delivery.
+
+All eleven cases passed in native debug and release under `opp_test`.
 The fixture uses the existing allocated uplink and a fixed 2 s ground
 delay. Coverage prediction and simultaneous independent app and vessel
 shutdown are outside this fixture.
