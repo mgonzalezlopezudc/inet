@@ -20,5 +20,6 @@ Infrastructure:
 
    networknode/doc/index
    environment/doc/index
+   ../../maritimeosg/doc/index
    earth/doc/index
 
