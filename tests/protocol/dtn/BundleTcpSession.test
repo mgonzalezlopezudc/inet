@@ -125,7 +125,7 @@ class SecondBundleProducer : public cSimpleModule
     {
         const std::unique_ptr<cMessage> owner(msg);
         if (const auto indication = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
-            if (indication->getLifetimeExpired() || !indication->getHasStatusTime())
+            if (indication->getLifetimeExpired() || indication->getReasonCode() != 0 || !indication->getHasStatusTime())
                 throw cRuntimeError("Expected a timed forwarding report");
             if (indication->getSubjectIsFragment()) {
                 const BundleFragmentExtent extent{indication->getSubjectFragmentOffset(), indication->getSubjectFragmentLength()};

@@ -66,6 +66,7 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
         if (auto indication = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
             const bool fragmentCase = testCase == 14 || testCase >= 16;
             if (!producer || (testCase != 12 && !fragmentCase) || !indication->getLifetimeExpired() ||
+                indication->getReasonCode() != 1 ||
                 std::string(indication->getSubjectSource()) != "dtn://sensor/" ||
                 indication->getSubjectCreationMs() != 2000 || indication->getSubjectSequence() != 0 ||
                 indication->getSubjectIsFragment() != fragmentCase || !indication->getHasStatusTime() ||

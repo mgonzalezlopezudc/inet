@@ -99,7 +99,7 @@ Previous Node.
 
 | Candidate | Trigger to qualify | Control |
 |---|---|---|
-| Hop limit exceeded, reason 9 | A validated Hop Count is strictly above the limit. For a separate local forwarding guard, specify whether refusing the next hop at equality declares forwarding failure. | A local recipient accepts at the limit. A disabled forwarding profile or invalid CRC is a separate disposition. |
+| Hop limit exceeded, reason 9 | Implemented for a validated plain whole data bundle strictly above its limit. | A local recipient accepts at the limit. The equal-limit forwarding guard, disabled forwarding profile and invalid CRC do not cause reason 9. [Implementation evidence](delivery-status-reports.md#hop-count-deletion) |
 | No known route, reason 6 | An enabled policy declares forwarding failure with no configured eligible route | A route with a later usable contact survives. An absence of an open contact alone is insufficient. |
 | No timely contact, reason 7 | A route exists but the enabled policy determines that no allowed attempt fits before exclusive expiry | A contact at the last valid submission tick can still be eligible. A transient pacing hold or one unusable contact needs distinct evidence. |
 | Traffic pared, reason 10 | A local lifetime override causes the retained bundle to expire ahead of its original lifetime | Expiry at its original lifetime continues to produce reason 1. |
@@ -110,8 +110,9 @@ commit deletion and collection of an eligible report subject once.
 The CLA supplies local feasibility or transfer dispositions. Verify
 request and generation gates, exact retention release, bounded
 report admission, no report loops, and precedence when expiry and
-a terminal forwarding decision coincide. Current wire generation
-and parsing implement reason 1 for the deletion assertion.
+a terminal forwarding decision coincide. The deletion assertion
+supports reason 1 for lifetime expiry and reason 9 for whole-bundle
+Hop Count deletion.
 If an early-deletion policy retains identity-only state, give that
 state its own disposition. A retransmission must not gain a TCPCL
 completion outcome merely because a refused or deleted identity was

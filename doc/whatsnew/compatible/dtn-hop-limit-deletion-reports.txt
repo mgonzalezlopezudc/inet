@@ -1,0 +1,3 @@
+BPv7 can report bundles that exceed their Hop Count limit
+
+The opt-in deletion report profile returns reason 9 when a validated whole data bundle arrives with Hop Count strictly above the limit. The consumer indication exposes the BPv7 reason code. A bounded identity reservation suppresses repeat reports while preserving admission of a later valid copy.

@@ -1,0 +1,349 @@
+%description:
+Check bounded Hop Count deletion reports over independent UDP contacts.
+
+%file: HopLimitProbe.cc
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/applications/dtn/BundleProtocolAgent.h"
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+static std::vector<uint8_t> fromHex(std::string_view hex)
+{
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+}
+
+static std::vector<uint8_t> subject(int scenario, bool acceptable, uint64_t sequence = 0)
+{
+    const bool local = scenario == 1 || scenario == 9;
+    const bool request = scenario != 2;
+    BundlePrimaryBlock primary{local ? "dtn://relay/app" : "dtn://sink/app",
+                               "dtn://sensor/", 1000, sequence, scenario == 10 ? 100ULL : 2000ULL};
+    if (request) {
+        primary.reportTo = "dtn://sensor/";
+        primary.requestDeletionReport = true;
+        primary.reportStatusTime = true;
+        if (scenario == 0) {
+            primary.requestReceptionReport = true;
+            primary.requestForwardingReport = true;
+        }
+    }
+    auto wire = BundleEncoding::encode(primary, {0xaa});
+    const auto decoded = BundleEncoding::decode(wire, 1000);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED)
+        throw cRuntimeError("Could not encode subject");
+    // Independent CRC-32C Hop Count blocks with limit 24 and counts 23, 24 and 25.
+    const auto hop = fromHex(acceptable ? "860a021002448218181744ad58d739" :
+                             scenario == 1 || scenario == 5 ? "860a0210024582181818184415d7b343" :
+                                                               "860a02100245821818181944fae7d85a");
+    wire.insert(wire.begin() + decoded.primaryEnd, hop.begin(), hop.end());
+    if (scenario == 4)
+        wire.at(decoded.primaryEnd + hop.size() - 1) ^= 1;
+    return wire;
+}
+
+class HopLimitSender : public cSimpleModule
+{
+    UdpSocket socket;
+    cMessage *timer = nullptr;
+    int step = 0;
+    int scenario = 0;
+
+    void submit(bool acceptable, uint64_t sequence = 0)
+    {
+        socket.sendTo(new Packet("Hop Count subject", makeShared<BytesChunk>(subject(scenario, acceptable, sequence))),
+                      L3AddressResolver().resolve("relay%ppp0"), 9020);
+    }
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        timer = new cMessage("offer");
+        scheduleAt(SimTime(200, SIMTIME_MS), timer);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg != timer) {
+            delete msg;
+            return;
+        }
+        if (step == 0) {
+            socket.setOutputGate(gate("socketOut"));
+            socket.bind(9011);
+            submit(false);
+            if (scenario == 0 || scenario == 6 || scenario == 8)
+                scheduleAt(SimTime(300, SIMTIME_MS), timer);
+        }
+        else if (step == 1) {
+            submit(false, scenario == 8 ? 1 : 0);
+            if (scenario == 6)
+                scheduleAt(SimTime(400, SIMTIME_MS), timer);
+        }
+        else
+            submit(true);
+        ++step;
+    }
+
+  public:
+    ~HopLimitSender() override { cancelAndDelete(timer); }
+};
+
+class HopLimitProbe : public cSimpleModule, public cListener
+{
+    int role = 0;
+    int scenario = 0;
+    int reports = 0;
+    int reportSubmissions = 0;
+    int deliveries = 0;
+    cMessage *registration = nullptr;
+
+    bool expectsReport() const { return scenario == 0 || scenario == 6 || scenario == 8 || scenario == 9; }
+
+    void initialize() override
+    {
+        role = par("role");
+        scenario = par("scenario");
+        if (role != 0) {
+            registration = new cMessage("register");
+            scheduleAt(SimTime(100, SIMTIME_MS), registration);
+        }
+        if (role == 1)
+            getParentModule()->getSubmodule("cla")->subscribe("bundleSubmitted", this);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == registration) {
+            auto request = new BundleRegistration("register service");
+            request->setEndpoint(role == 1 ? "dtn://relay/app" : "dtn://sink/app");
+            request->setActive(true);
+            send(request, "registrationOut");
+            return;
+        }
+        const std::unique_ptr<cMessage> owner(msg);
+        if (auto result = dynamic_cast<BundleRegistrationResult *>(msg)) {
+            if (!result->getAccepted())
+                throw cRuntimeError("Service registration failed");
+        }
+        else if (auto report = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
+            if (role != 0 || !expectsReport() || report->getLifetimeExpired() ||
+                report->getReasonCode() != 9 || !report->getHasStatusTime() ||
+                report->getStatusTimeMs() != 1201 || report->getSubjectIsFragment() ||
+                std::string(report->getReporter()) != "dtn://relay/" ||
+                std::string(report->getSubjectSource()) != "dtn://sensor/" ||
+                report->getSubjectCreationMs() != 1000 || report->getSubjectSequence() != 0)
+                throw cRuntimeError("Unexpected Hop Count deletion report");
+            ++reports;
+        }
+        else if (auto delivery = dynamic_cast<BundleDelivery *>(msg)) {
+            if (!((role == 1 && scenario == 1) || (role == 2 && scenario == 6)) ||
+                delivery->getAduArraySize() != 1 || delivery->getAdu(0) != 0xaa)
+                throw cRuntimeError("Unexpected local bundle delivery");
+            ++deliveries;
+        }
+        else
+            throw cRuntimeError("Unexpected probe message");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        const auto packet = check_and_cast<Packet *>(value);
+        const auto data = packet->peekDataAsBytes()->getBytes();
+        const auto decoded = BundleEncoding::decode(data, 1000 + simTime().inUnit(SIMTIME_MS));
+        if (decoded.primary.destination == "dtn://sensor/") {
+            const auto expected = fromHex(
+                "9f890706028201692f2f73656e736f722f8201682f2f72656c61792f820100821904b10019ea6044884508ee"
+                "860101000258218201848481f481f481f482f51904b1098201692f2f73656e736f722f821903e80044ba32b258ff");
+            if (!decoded.statusReport || decoded.statusReport->assertion != BundleStatusAssertion::DELETION ||
+                !decoded.statusReport->reason || static_cast<int>(*decoded.statusReport->reason) != 9 ||
+                decoded.statusReport->subjectSequence != 0 || decoded.statusReport->statusTimeMs != 1201 ||
+                data != expected)
+                throw cRuntimeError("Wrong submitted Hop Count report, status %d, report %d, reason %d, time %llu",
+                                    static_cast<int>(decoded.status), decoded.statusReport.has_value(),
+                                    decoded.statusReport && decoded.statusReport->reason ?
+                                        static_cast<int>(*decoded.statusReport->reason) : -1,
+                                    decoded.statusReport && decoded.statusReport->statusTimeMs ?
+                                        static_cast<unsigned long long>(*decoded.statusReport->statusTimeMs) : 0ULL);
+            ++reportSubmissions;
+        }
+        else if (scenario != 6 || decoded.primary.destination != "dtn://sink/app" ||
+                 !decoded.hopCountBlock || decoded.hopCountBlock->count != 24)
+            throw cRuntimeError("Unexpected forwarded subject");
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        const int expectedReports = expectsReport() ? 1 : 0;
+        const int expectedDeliveries = (role == 1 && scenario == 1) || (role == 2 && scenario == 6);
+        if (reports != (role == 0 ? expectedReports : 0) ||
+            reportSubmissions != (role == 1 ? expectedReports : 0) ||
+            deliveries != expectedDeliveries)
+            throw cRuntimeError("Unexpected Hop Count report or delivery counts in case %d, role %d: %d %d %d",
+                                scenario, role, reports, reportSubmissions, deliveries);
+        if (role == 0)
+            EV << "Hop Count report verified for case " << scenario << endl;
+    }
+
+  public:
+    ~HopLimitProbe() override { unsubscribeAll(); cancelAndDelete(registration); }
+};
+
+Define_Module(HopLimitSender);
+Define_Module(HopLimitProbe);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple HopLimitSender like IApp
+{
+    parameters:
+        int scenario;
+        @class(::HopLimitSender);
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+simple HopLimitProbe
+{
+    parameters:
+        int scenario;
+        int role;
+        @class(::HopLimitProbe);
+    gates:
+        output registrationOut;
+        input consumerIn;
+        input dispositionIn;
+}
+
+module HopLimitApp like IApp
+{
+    parameters:
+        int scenario;
+        int role;
+        string sourceEid;
+        string serviceEid;
+        string peers;
+        string routes;
+        string contacts;
+        int localPort;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sourceEid;
+            epochOffsetMs = 1000;
+            localServiceEids = parent.serviceEid;
+            udpClaModule = "^.cla";
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            peers = parent.peers;
+            routes = parent.routes;
+            contacts = parent.contacts;
+            localPort = parent.localPort;
+        }
+        probe: HopLimitProbe {
+            role = parent.role;
+            scenario = parent.scenario;
+        }
+    connections allowunconnected:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        if role != 0 {
+            probe.registrationOut --> agent.registrationIn++;
+            agent.consumerOut++ --> probe.consumerIn;
+        }
+        agent.dispositionReportOut --> probe.dispositionIn;
+}
+
+network BundleHopLimitReportFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        relay: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> relay.pppg++;
+        relay.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleHopLimitReportFixture
+sim-time-limit = 1100ms
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+*.sensor.numApps = 2
+**.numApps = 1
+*.sensor.app[0].typename = "HopLimitApp"
+*.sensor.app[1].typename = "HopLimitSender"
+*.relay.app[0].typename = "HopLimitApp"
+*.receiver.app[0].typename = "HopLimitApp"
+**.app[*].scenario = ${case=0..11}
+*.sensor.app[0].role = 0
+*.relay.app[0].role = 1
+*.receiver.app[0].role = 2
+*.sensor.app[0].sourceEid = "dtn://sensor/"
+*.relay.app[0].sourceEid = "dtn://relay/"
+*.receiver.app[0].sourceEid = "dtn://sink/"
+*.sensor.app[0].serviceEid = ""
+*.relay.app[0].serviceEid = "dtn://relay/app"
+*.receiver.app[0].serviceEid = "dtn://sink/app"
+*.sensor.app[0].localPort = 9010
+*.relay.app[0].localPort = 9020
+*.receiver.app[0].localPort = 9030
+*.sensor.app[0].peers = "relay%ppp0 9020 256"
+*.relay.app[0].peers = "sensor 9011 256 sensor 9010 256 receiver 9030 256"
+*.receiver.app[0].peers = "relay%ppp1 9020 256"
+*.sensor.app[0].routes = ""
+*.relay.app[0].routes = "dtn://sensor/ 1 dtn://sink/app 2"
+*.receiver.app[0].routes = ""
+*.sensor.app[0].contacts = ""
+*.relay.app[0].contacts = "1 0.6 0.7 2 0.8 0.9"
+*.receiver.app[0].contacts = ""
+*.relay.app[0].cla.pacingSeconds = "0.1"
+*.relay.app[0].agent.forwardHopCount = ${case} != 11
+*.relay.app[0].agent.enableDeletionReports = ${case} != 3
+*.relay.app[0].agent.enableReceptionReports = ${case} == 0
+*.relay.app[0].agent.enableForwardingReports = ${case} == 0
+*.sensor.app[0].agent.enableDeletionReports = true
+*.relay.app[0].agent.maxHopLimitReportSubjects = ${case} == 7 ? 0 : ${case} == 8 ? 1 : 128
+seed-set = 0
+
+%extraargs: -r 0..11
+%contains: stdout
+Run statistics: total 12, successful 12
+%contains: case-0.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsGenerated 1
+%contains: case-0.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent receptionReportsGenerated 0
+%contains: case-0.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent forwardingReportsGenerated 0
+%contains: case-6.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsGenerated 1
+%contains: case-7.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsGenerated 0
+%contains: case-11.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsGenerated 0
+%contains: case-8.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsRefused 1
+%contains: case-10.sca
+scalar BundleHopLimitReportFixture.relay.app[0].agent deletionReportsGenerated 0

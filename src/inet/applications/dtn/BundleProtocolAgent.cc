@@ -36,16 +36,18 @@ void BundleProtocolAgent::initialize(int stage)
         const auto reassemblyBudget = par("maxReassemblyBytes").intValue();
         const auto reassemblyLimit = par("maxReassemblies").intValue();
         const auto reassemblyReportLimit = par("maxReassemblyReportSubjects").intValue();
+        const auto hopLimitReportLimit = par("maxHopLimitReportSubjects").intValue();
         const auto fragmentPayload = par("fragmentPayloadBytes").intValue();
         const auto refragmentPayload = par("refragmentPayloadBytes").intValue();
         if (!configuredSource || offset <= 0 ||
             maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0 || reassemblyBudget < 0 ||
-            (reassemblyBudget > 0 && reassemblyLimit <= 0) || reassemblyReportLimit < 0 || fragmentPayload < 0 ||
+            (reassemblyBudget > 0 && reassemblyLimit <= 0) || reassemblyReportLimit < 0 || hopLimitReportLimit < 0 || fragmentPayload < 0 ||
             fragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES) || refragmentPayload < 0 ||
             refragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES))
             throw cRuntimeError("Invalid bundle agent configuration");
         maxReassemblyBytes = reassemblyBudget;
         maxReassemblyReportSubjects = reassemblyReportLimit;
+        maxHopLimitReportSubjects = hopLimitReportLimit;
         if (maxReassemblyBytes)
             maxReassemblies = reassemblyLimit;
         fragmentPayloadBytes = fragmentPayload;
@@ -184,6 +186,12 @@ bool BundleProtocolAgent::reportEnabled(BundleStatusAssertion assertion) const
 
 void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
 {
+    for (auto entry = hopLimitReportSubjects.begin(); entry != hopLimitReportSubjects.end();) {
+        if (entry->second <= nowMs)
+            entry = hopLimitReportSubjects.erase(entry);
+        else
+            ++entry;
+    }
     std::vector<BundleStore::ExpiredReportSubject> reportSubjects;
     for (auto entry = reassemblies.begin(); entry != reassemblies.end();) {
         if (entry->second.expiry <= nowMs) {
@@ -224,6 +232,9 @@ void BundleProtocolAgent::scheduleExpiry()
     for (const auto& entry : reassemblies)
         if (!next || entry.second.expiry < *next)
             next = entry.second.expiry;
+    for (const auto& entry : hopLimitReportSubjects)
+        if (!next || entry.second < *next)
+            next = entry.second;
     if (!next) {
         cancelEvent(expiryTimer);
         return;
@@ -242,6 +253,7 @@ void BundleProtocolAgent::clearVolatileState()
     pendingLocalDelivery.clear();
     forwardingRecords.clear();
     reassemblies.clear();
+    hopLimitReportSubjects.clear();
     reassemblyBytes = 0;
     reassemblyReportSubjects = 0;
     for (auto& service : services)
@@ -529,10 +541,18 @@ BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_
     const auto decoded = BundleEncoding::decode(*incoming, nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
                                                supportFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
-        !acceptsDestination(decoded) || !supportsHopCount(decoded) ||
+        !acceptsDestination(decoded) ||
         (decoded.previousNodeBlock && !services.count(decoded.primary.destination) &&
          udpCla && udpCla->par("blindReplication").boolValue())) {
         ++refused;
+        return BundleStore::Admission::INVALID;
+    }
+    if (!supportsHopCount(decoded)) {
+        ++refused;
+        const auto& hop = *decoded.hopCountBlock;
+        if (hop.count > hop.limit && !decoded.primary.administrative &&
+            (forwardHopCount || services.count(decoded.primary.destination)))
+            reportHopLimitExceeded(decoded, nowMs);
         return BundleStore::Admission::INVALID;
     }
     if (!decoded.fragment)
@@ -820,8 +840,26 @@ void BundleProtocolAgent::deliver(const BundleIdentity& identity, int gateIndex,
         generateStatusReport(decoded.primary, BundleStatusAssertion::DELIVERY, nowMs);
 }
 
+void BundleProtocolAgent::reportHopLimitExceeded(const BundleDecodeResult& subject, uint64_t nowMs)
+{
+    if (!enableDeletionReports || !subject.primary.requestDeletionReport)
+        return;
+    const auto identity = BundleIdentity::fromDecoded(subject);
+    if (hopLimitReportSubjects.count(identity))
+        return;
+    if (hopLimitReportSubjects.size() >= maxHopLimitReportSubjects) {
+        ++deletionReportsRefused;
+        return;
+    }
+    // Reserve the report independently of bundle admission. A valid copy may still arrive.
+    hopLimitReportSubjects.emplace(identity, subject.expiryMs);
+    generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, std::nullopt,
+                         BundleStatusReason::HOP_LIMIT_EXCEEDED);
+}
+
 void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
-                                               std::optional<BundleFragmentExtent> fragmentExtent)
+                                               std::optional<BundleFragmentExtent> fragmentExtent,
+                                               std::optional<BundleStatusReason> reason)
 {
     const auto selectCounter = [assertion](size_t& reception, size_t& forwarding, size_t& delivery, size_t& deletion) -> size_t& {
         switch (assertion) {
@@ -842,7 +880,7 @@ void BundleProtocolAgent::generateStatusReport(const BundlePrimaryBlock& subject
     const uint64_t sequence = lastCreationMs == nowMs ? lastSequence + 1 : 0;
     BundlePrimaryBlock primary{subject.reportTo, sourceEid, nowMs, sequence, deliveryReportLifetimeMs};
     primary.administrative = true;
-    BundleStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt, assertion, fragmentExtent};
+    BundleStatusReport report{subject.source, subject.creationMs, subject.sequence, std::nullopt, assertion, fragmentExtent, reason};
     if (subject.reportStatusTime)
         report.statusTimeMs = nowMs;
     const auto result = store->admit(BundleEncoding::encode(primary, BundleEncoding::encodeStatusReport(report)), nowMs);
@@ -884,7 +922,8 @@ void BundleProtocolAgent::receiveStatusReport(const BundleIdentity& identity, ui
             indication->setSubjectFragmentOffset(report.fragmentExtent->first);
             indication->setSubjectFragmentLength(report.fragmentExtent->second);
         }
-        indication->setLifetimeExpired(deleted);
+        indication->setLifetimeExpired(report.reason == BundleStatusReason::LIFETIME_EXPIRED);
+        indication->setReasonCode(static_cast<uint8_t>(report.reason.value()));
         indication->setHasStatusTime(report.statusTimeMs.has_value());
         indication->setStatusTimeMs(report.statusTimeMs.value_or(0));
         send(indication, "dispositionReportOut");

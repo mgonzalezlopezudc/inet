@@ -65,7 +65,7 @@ discard volatile state without generating these reports. The UDP fixture
 checks a source-local report, a remote report with independent wire bytes
 and no delivery after expiry. Producers can request either report and
 receive the resulting indication through `dispositionReportOut`.
-Other deletion reasons remain outside this profile.
+A separate whole-bundle Hop Count control supports reason 9.
 [RFC 9171 §§5.5 and 5.10](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.10).
 
 ## Fragment reception and forwarding
@@ -129,3 +129,33 @@ passed in debug and release.
 The parent release fails the new incomplete-assembly case because it
 emits no destination expiry reports. The existing retained-record and
 shutdown controls still pass on the parent.
+
+## Hop Count deletion
+
+The existing `enableDeletionReports` setting also enables reason 9
+for an accepted wire format whose validated Hop Count is strictly above
+its limit. The subject must be an unexpired, unprotected whole data
+bundle addressed to a configured local service, or received by an
+enabled static Hop Count relay. It must request a deletion report.
+The agent refuses the offending copy before normal storage, forwarding
+or delivery. At equality the local agent can deliver. A static relay's
+equal-limit forwarding guard generates no Hop Count report.
+[RFC 9171 §§4.4.3, 5.10 and 6.1.1](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.3).
+
+The agent reserves the first report attempt's subject identity until
+that subject's exclusive expiry. The independent `maxHopLimitReportSubjects`
+cap bounds this state. Exhausting it counts a refused report.
+The reservation prevents repeated attempts even if the report itself
+cannot enter the store. It leaves normal bundle duplicate state
+available for a later valid copy. Stop and crash clear the reservation.
+Malformed, expired or disabled-profile input and subjects without a
+deletion request produce no report.
+
+The report uses its own administrative bundle identity and the
+requested subject timestamp semantics. The disposition indication
+exposes reason 9 through `reasonCode`; `lifetimeExpired` continues to
+identify reason 1. Forwarding reports use reason 0.
+The native fixture passed all 12 cases in both debug and release.
+The existing lifetime and forwarding fixtures also checked that
+the consumer sees reason 1 and reason 0 respectively.
+[Native Hop Count report cases](../../../../../tests/protocol/dtn/bundle-hop-limit-report.md).

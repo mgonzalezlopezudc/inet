@@ -21,6 +21,7 @@ simple BundleProtocolAgent extends SimpleModule
         int maxReassemblyBytes @unit(B) = default(0B); // ADU-byte budget for CRC-32C fragments addressed to local services.
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         int maxReassemblyReportSubjects = default(128); // Pending fragment expiry report subjects across local reassemblies.
+        int maxHopLimitReportSubjects = default(128); // Identities reserved to suppress repeated hop-limit deletion reports.
         int fragmentPayloadBytes @unit(B) = default(0B); // Maximum payload of each locally originated fragment.
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
         bool forwardHopCount = default(false); // Advance CRC-32C Hop Count on static forwarding of whole bundles.
@@ -29,7 +30,7 @@ simple BundleProtocolAgent extends SimpleModule
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
         bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.
         bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
-        bool enableDeletionReports = default(false); // Report expiry of a retained whole bundle.
+        bool enableDeletionReports = default(false); // Enable the supported lifetime and Hop Count deletion reports.
         int deliveryReportLifetimeMs = default(60000);
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         bool bpsecWaypoint = default(false); // Dedicated keyless UDP relay for primary-and-payload BIB with Hop Count.

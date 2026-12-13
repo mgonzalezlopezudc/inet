@@ -35,7 +35,6 @@ constexpr uint64_t REPORT_DELIVERY = 0x20000;
 constexpr uint64_t REPORT_DELETION = 0x40000;
 constexpr uint64_t REPORT_REQUESTS = 0x74000;
 constexpr uint64_t REFRAGMENTABLE_FLAGS = IS_FRAGMENT | REPORT_STATUS_TIME | REPORT_RECEPTION | REPORT_FORWARDING | REPORT_DELETION;
-constexpr uint64_t LIFETIME_EXPIRED_REASON = 1;
 constexpr uint64_t UNSUPPORTED_PRIMARY_FLAGS = 0x74063;
 constexpr uint64_t UNSUPPORTED_CANONICAL_FLAGS = 0x17;
 constexpr uint64_t REMOVE_IF_UNPROCESSED = 0x10;
@@ -43,6 +42,15 @@ constexpr uint8_t BIB = 11;
 constexpr uint8_t BCB = 12;
 constexpr uint8_t SECURITY_NUMBER = 2;
 constexpr uint8_t SECURITY_SCOPE = 7;
+
+bool validStatusReason(BundleStatusAssertion assertion, uint64_t reason, bool fragment)
+{
+    if (assertion == BundleStatusAssertion::DELETION)
+        return reason == static_cast<uint8_t>(BundleStatusReason::LIFETIME_EXPIRED) ||
+               (!fragment && reason == static_cast<uint8_t>(BundleStatusReason::HOP_LIMIT_EXCEEDED));
+    return assertion >= BundleStatusAssertion::RECEPTION && assertion <= BundleStatusAssertion::DELIVERY &&
+           reason == static_cast<uint8_t>(BundleStatusReason::NO_ADDITIONAL_INFORMATION);
+}
 
 struct IpnEndpoint
 {
@@ -413,10 +421,11 @@ class BundleReader
         if (cursor != wire.size())
             throw BundleDecodeStatus::MALFORMED;
         if (multipleAssertions || !assertion || (fragmentExtent && *assertion == static_cast<size_t>(BundleStatusAssertion::DELIVERY)) ||
-            reason != (*assertion == static_cast<size_t>(BundleStatusAssertion::DELETION) ? LIFETIME_EXPIRED_REASON : 0) ||
+            !validStatusReason(static_cast<BundleStatusAssertion>(*assertion), reason, fragmentExtent.has_value()) ||
             !BundleEncoding::isSupportedSource(source))
             throw BundleDecodeStatus::UNSUPPORTED;
-        return {source, creation, sequence, statusTime, static_cast<BundleStatusAssertion>(*assertion), fragmentExtent};
+        return {source, creation, sequence, statusTime, static_cast<BundleStatusAssertion>(*assertion), fragmentExtent,
+                static_cast<BundleStatusReason>(reason)};
     }
 
     bool unsupported = false;
@@ -769,6 +778,10 @@ std::vector<uint8_t> BundleEncoding::encodeStatusReport(const BundleStatusReport
 {
     if (!isSupportedSource(report.subjectSource))
         throw std::invalid_argument("Invalid status report subject");
+    const auto reason = report.reason.value_or(report.assertion == BundleStatusAssertion::DELETION ?
+        BundleStatusReason::LIFETIME_EXPIRED : BundleStatusReason::NO_ADDITIONAL_INFORMATION);
+    if (!validStatusReason(report.assertion, static_cast<uint8_t>(reason), report.fragmentExtent.has_value()))
+        throw std::invalid_argument("Unsupported status report reason");
     if (report.fragmentExtent) {
         const auto [offset, length] = *report.fragmentExtent;
         if (!length || length > UINT64_MAX - offset ||
@@ -785,7 +798,7 @@ std::vector<uint8_t> BundleEncoding::encodeStatusReport(const BundleStatusReport
         if (asserted && report.statusTimeMs)
             appendHead(payload, 0, *report.statusTimeMs);
     }
-    payload.push_back(report.assertion == BundleStatusAssertion::DELETION ? LIFETIME_EXPIRED_REASON : 0);
+    payload.push_back(static_cast<uint8_t>(reason));
     appendEid(payload, report.subjectSource);
     payload.push_back(0x82);
     appendHead(payload, 0, report.subjectCreationMs);

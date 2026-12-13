@@ -61,11 +61,13 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     std::map<BundleIdentity, std::string> pendingLocalDelivery;
     std::map<BundleIdentity, ForwardingRecord> forwardingRecords;
     std::map<BundleIdentity, Reassembly> reassemblies;
+    std::map<BundleIdentity, uint64_t> hopLimitReportSubjects;
     size_t maxReassemblyBytes = 0;
     size_t maxReassemblies = 0;
     size_t reassemblyBytes = 0;
     size_t maxReassemblyReportSubjects = 0;
     size_t reassemblyReportSubjects = 0;
+    size_t maxHopLimitReportSubjects = 0;
     size_t reassembledDelivered = 0;
     size_t fragmentPayloadBytes = 0;
     size_t refragmentPayloadBytes = 0;
@@ -141,8 +143,10 @@ class INET_API BundleProtocolAgent : public ApplicationBase
                         std::optional<BundleDecodeResult::HopCountBlock> hopCount = std::nullopt,
                         std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite = std::nullopt);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
+    void reportHopLimitExceeded(const BundleDecodeResult& subject, uint64_t nowMs);
     void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
-                              std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt);
+                              std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt,
+                              std::optional<BundleStatusReason> reason = std::nullopt);
     void receiveStatusReport(const BundleIdentity& identity, uint64_t nowMs);
     void sendDelivery(const BundleIdentity& identity, const std::string& destination,
                       const uint8_t *adu, size_t length, int gateIndex);

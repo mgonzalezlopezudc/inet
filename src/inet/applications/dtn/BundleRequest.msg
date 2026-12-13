@@ -92,6 +92,7 @@ message BundleDispositionReportIndication
     uint64_t subjectFragmentOffset = 0;
     uint64_t subjectFragmentLength = 0;
     bool lifetimeExpired;
+    uint8_t reasonCode = 0; // BPv7 status reason. Zero denotes forwarding in this profile.
     bool hasStatusTime;
     uint64_t statusTimeMs;
 }

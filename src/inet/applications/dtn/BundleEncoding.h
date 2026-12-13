@@ -39,6 +39,8 @@ struct BundlePrimaryBlock
 
 enum class BundleStatusAssertion { RECEPTION = 0, FORWARDING = 1, DELIVERY = 2, DELETION = 3 };
 
+enum class BundleStatusReason : uint8_t { NO_ADDITIONAL_INFORMATION = 0, LIFETIME_EXPIRED = 1, HOP_LIMIT_EXCEEDED = 9 };
+
 using BundleFragmentExtent = std::pair<uint64_t, uint64_t>;
 
 struct BundleStatusReport
@@ -49,6 +51,7 @@ struct BundleStatusReport
     std::optional<uint64_t> statusTimeMs;
     BundleStatusAssertion assertion;
     std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt;
+    std::optional<BundleStatusReason> reason = std::nullopt;
 };
 
 enum class BundleDecodeStatus

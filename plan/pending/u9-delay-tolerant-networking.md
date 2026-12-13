@@ -225,6 +225,15 @@ targets, unknown extensions and additional BPSec policy need separate
 qualification.
 [Waypoint policy research](../../doc/project/evidence/protocol/bpv7/bpsec-waypoint-policy.md).
 
+The Hop Count follow-up implements deletion reason 9 for a validated
+plain whole bundle strictly above its limit. The existing reporting
+option controls generation. A separate bounded subject reservation
+suppresses repeat reporting while allowing a valid copy to be
+admitted. The fixture checks local delivery at equality and the
+static relay's equal-limit refusal separately.
+[Hop Count report evidence](../../doc/project/evidence/protocol/bpv7/delivery-status-reports.md#hop-count-deletion) ·
+[Native acceptance cases](../../tests/protocol/dtn/bundle-hop-limit-report.md).
+
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 
 **Depends on:** C3; C4 and C5 optional. **Change / ownership:** Use a local synthetic producer and registered consumer with opaque ADUs in the wired showcase. Keep observation adaptation in U16-C4.
