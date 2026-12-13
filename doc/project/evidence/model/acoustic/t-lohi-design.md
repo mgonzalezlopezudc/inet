@@ -153,6 +153,41 @@ the listener's packet sensitivity above those input powers. No bursts
 reach its data gate. A production tone representation and the MAC
 have separate production fixtures below.
 
+### Receiver-local aggregate power
+
+The same native fixture also checks the aggregate in-band power
+available from `computeInterference` and `computeNoise` for one
+nanosecond at each millisecond sample. It uses the noise model's
+maximum power over that interval and samples only while the listener's
+transmitter is idle. The observation path uses the listener's position
+and band and the medium's aggregate. It reads no transmitter identity
+or count. An independent spreading and absorption calculation checks
+the expected power for every available sample, including the 1 fW
+background and the off-band control.
+
+At 120 m, the expected received power of a 1 µW burst is approximately
+0.729528 nW above the background. Three five-millisecond bursts with
+arrivals at 80, 82 and 86 ms produce these samples relative to the
+start of the round.
+
+| Sample ticks | Power above background |
+|---|---:|
+| 80–81 | 0.729528 nW |
+| 82–84 | 1.459057 nW |
+| 85 | 0.729528 nW |
+| 86 | 1.459057 nW |
+| 87–90 | 0.729528 nW |
+
+The binary path sees one continuous busy episode. The power changes
+expose the staggered onsets in this controlled case. Two fully
+coincident 1 µW bursts and one otherwise identical 2 µW burst
+still match the same expected power trace at every sample. When own
+transmission covers ticks 5–14, the samples are unavailable, including
+the entire earliest-arrival control. These results qualify the
+receiver's aggregate power as an observable and leave general contender
+counting gated. All eight native cases passed in debug and release.
+[Native observation fixture](../../../../../tests/module/AcousticToneObservation_1.test).
+
 ## Production acoustic tone access
 
 `AcousticTonePort` sends a 5 ms, 1 µW PHY pulse on the configured

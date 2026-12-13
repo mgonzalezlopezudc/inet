@@ -1,16 +1,22 @@
 %description:
 Check a synchronized reservation window through the production acoustic
-listening decision. Generic radio bursts provide controlled in-band and
-off-band energy without adding a production tone transmitter.
+listening decision and a test-local aggregate power observation. Generic
+radio bursts provide controlled in-band and off-band input.
 
 %file: probe.cc
+#include <cmath>
+#include <optional>
+
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/mobility/contract/IMobility.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IAntenna.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IInterference.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IListening.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IListeningDecision.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IMediumAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INoise.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReceiver.h"
@@ -24,6 +30,7 @@ class AcousticToneObservationProbe : public cSimpleModule
     IRadio *listener = nullptr;
     std::vector<int> busyTicks;
     std::vector<int> unavailableTicks;
+    std::vector<std::optional<double>> powerSamples;
     int tick = 0;
     int scenario = 0;
 
@@ -32,6 +39,35 @@ class AcousticToneObservationProbe : public cSimpleModule
         auto packet = new Packet("test energy burst", makeShared<BytesChunk>(std::vector<uint8_t>(bytes)));
         packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::udp);
         send(packet, gateName);
+    }
+
+    static double singleBurstPower(double distance)
+    {
+        // Independent spreading and Thorp reference at the center frequency.
+        constexpr double frequencySquared = 11.52 * 11.52;
+        const double absorption = 0.11 * frequencySquared / (1 + frequencySquared) +
+            44 * frequencySquared / (4100 + frequencySquared) + 0.000275 * frequencySquared + 0.003;
+        return 1e-6 * std::pow(distance, -1.5) * std::pow(10, -absorption * (distance - 1) / 10000);
+    }
+
+    void sample()
+    {
+        if (listener->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING) {
+            unavailableTicks.push_back(tick);
+            powerSamples.emplace_back(std::nullopt);
+            return;
+        }
+        const auto position = listener->getAntenna()->getMobility()->getCurrentPosition();
+        const auto end = simTime() + SimTime::fromRaw(1);
+        const std::unique_ptr<const IListening> listening(listener->getReceiver()->createListening(
+            listener, simTime(), end, position, position));
+        const auto medium = listener->getMedium();
+        const std::unique_ptr<const IListeningDecision> decision(medium->listenOnMedium(listener, listening.get()));
+        if (decision->isListeningPossible())
+            busyTicks.push_back(tick);
+        const std::unique_ptr<const IInterference> interference(medium->computeInterference(listener, listening.get()));
+        const std::unique_ptr<const INoise> noise(medium->getAnalogModel()->computeNoise(listening.get(), interference.get()));
+        powerSamples.emplace_back(noise->computeMaxPower(simTime(), end).get());
     }
 
     virtual void initialize() override
@@ -55,19 +91,16 @@ class AcousticToneObservationProbe : public cSimpleModule
             if (scenario == 3)
                 transmit("alternateOut", 1);
             transmit("listenerOut", scenario == 6 ? 27 : 1);
+            tick = scenario == 7 ? 2 : 5;
+        }
+        else if (tick == 2) {
+            transmit("alternateOut", 1);
             tick = 5;
         }
         else {
-            if (listener->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING)
-                unavailableTicks.push_back(tick);
-            else {
-                const auto position = listener->getAntenna()->getMobility()->getCurrentPosition();
-                const std::unique_ptr<const IListening> listening(listener->getReceiver()->createListening(
-                    listener, simTime(), simTime() + SimTime::fromRaw(1), position, position));
-                const std::unique_ptr<const IListeningDecision> decision(listener->getMedium()->listenOnMedium(listener, listening.get()));
-                if (decision->isListeningPossible())
-                    busyTicks.push_back(tick);
-            }
+            if (scenario == 7 && tick == 6)
+                transmit("sourceOut", 1);
+            sample();
             ++tick;
         }
         if (tick < 105)
@@ -79,13 +112,36 @@ class AcousticToneObservationProbe : public cSimpleModule
         const std::vector<int> early{10, 11, 12, 13, 14};
         const std::vector<int> late{100, 101, 102, 103, 104};
         const std::vector<int> coincident{80, 81, 82, 83, 84};
+        const std::vector<int> staggered{80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90};
         const std::vector<int> masked{5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
         const std::vector<int> empty;
         const auto& expected = scenario == 1 ? early : scenario == 2 ? late :
-            scenario == 3 || scenario == 4 ? coincident : empty;
+            scenario == 3 || scenario == 4 ? coincident : scenario == 7 ? staggered : empty;
         if (busyTicks != expected || unavailableTicks != (scenario == 6 ? masked : empty))
             throw cRuntimeError("Unexpected acoustic observation windows in scenario %d", scenario);
-        EV_INFO << "Acoustic listening window verified in case " << scenario << endl;
+
+        constexpr double backgroundPower = 1e-15;
+        const double burstPower = singleBurstPower(scenario == 1 ? 15 : scenario == 2 ? 150 : 120);
+        if (powerSamples.size() != 100)
+            throw cRuntimeError("Expected 100 sample positions");
+        for (int tick = 5; tick < 105; ++tick) {
+            const auto power = powerSamples.at(tick - 5);
+            if (scenario == 6 && tick < 15) {
+                if (power.has_value())
+                    throw cRuntimeError("Power was observed while transmitting at tick %d", tick);
+                continue;
+            }
+            int level = std::find(expected.begin(), expected.end(), tick) == expected.end() ? 0 : 1;
+            if ((scenario == 3 || scenario == 4) && level > 0)
+                level = 2;
+            if (scenario == 7 && ((tick >= 82 && tick < 85) || tick == 86))
+                level = 2;
+            const double expectedPower = backgroundPower + level * burstPower;
+            if (!power || !std::isfinite(*power) || std::abs(*power - expectedPower) > expectedPower * 1e-8)
+                throw cRuntimeError("Unexpected acoustic power in scenario %d at tick %d: got %.12g W, expected %.12g W",
+                    scenario, tick, power.value_or(-1), expectedPower);
+        }
+        EV_INFO << "Acoustic listening window and aggregate power verified in case " << scenario << endl;
     }
 
   public:
@@ -149,7 +205,7 @@ cmdenv-express-mode = false
 **.cmdenv-log-level = warn
 **.initFromDisplayString = false
 **.subjectModule = ""
-*.sourcePosition.initialX = ${case=0..6} == 2 ? 150m : ${case} == 3 || ${case} == 4 ? 120m : 15m
+*.sourcePosition.initialX = ${case=0..7} == 2 ? 150m : ${case} == 3 || ${case} == 4 || ${case} == 7 ? 120m : 15m
 **.initialX = 0m
 **.initialY = 0m
 **.initialZ = 0m
@@ -170,6 +226,8 @@ cmdenv-express-mode = false
 *.radioMedium.backgroundNoise.power = -120dBm
 *.probe.scenario = ${case}
 
-%extraargs: -r 0..6
+%extraargs: -r 0..7
 %contains: stdout
-Run statistics: total 7, successful 7
+Acoustic listening window and aggregate power verified in case 7
+%contains: stdout
+Run statistics: total 8, successful 8
