@@ -1,0 +1,3 @@
+Static laboratory estimates can supply DBR depth replay
+
+The synthetic range example includes an exporter that converts a validated measurement trace into positive-down DBR depth estimates. It derives exclusive validity from the oldest usable observation and writes an explicit withdrawal when the solver has no valid result.

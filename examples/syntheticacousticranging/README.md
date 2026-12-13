@@ -13,9 +13,29 @@ Each generation command creates a new file. Supplying a seed adds a positive err
 
 Use the frame ID `static-lab` and reference IDs `origin`, `east`, `south` and `up` with `load_trace`, then pass its immutable output to `replay_ticks`. Each replay iteration yields a timestamp in nanoseconds and all observations at that timestamp. See the [fixture geometry and validation contract](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md).
 
-Pass the same validated observations to `estimate_static_position.replay_estimates` to evaluate the four-reference fixture. Supply an inclusive horizon and a positive age limit in nanoseconds. The estimator reports status, the newest usable observation time and, for a valid result, the estimated position. It reports the RMS fit residual when available. Run with an age limit of 10 ns and horizon of 16 ns to see the estimate age out after the last input.
+Pass the same validated observations to `estimate_static_position.replay_estimates` to evaluate the four-reference fixture. Supply an inclusive horizon and a positive age limit in nanoseconds. The estimator reports status, the oldest and newest usable observation times and, for a valid result, the estimated position. It reports the RMS fit residual when available. Run with an age limit of 10 ns and horizon of 16 ns to see the estimate age out after the last input.
 
 The comparison command uses that age limit and horizon. Its CSV reports one row per evaluation, including the distance error evaluated against the fixture position after estimation. The exact trace gives zero error and residual at 0 and 5 ns. With seed 7 the two biased estimates remain valid and show nonzero error and residual. Both traces become insufficient at 16 ns and leave the residual and error fields blank.
+
+## Export depth estimates for DBR
+
+From the repository root, convert the exact CSV generated above into
+the relay's depth trace.
+
+```sh
+python3 examples/syntheticacousticranging/export_dbr_depth.py \
+    /tmp/static-lab-exact.csv /tmp/static-lab-depth.xml \
+    --frame static-lab --surface-z-m 5 --max-age-ns 10 --end-ns 16
+```
+
+Set `dbrEstimateFrame = "static-lab"` and select the new XML with
+`dbrEstimateTrace = xmldoc(...)` on a dedicated DBR relay. The
+surface height is interpreted in the static lab's z-up frame. The
+exporter emits positive-down millimetres and an exclusive expiry
+derived from the oldest usable observation in a valid estimate.
+An unavailable estimate emits a withdrawal. The evaluation horizon
+limits which rows are emitted. Each estimate carries its own expiry
+independently of that horizon. [Native DBR handoff controls](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#static-range-solver-handoff)
 
 ## Position error across seeds
 

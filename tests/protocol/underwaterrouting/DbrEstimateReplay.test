@@ -56,7 +56,7 @@ class DbrEstimateReplayInjector : public ApplicationBase, public cListener
         network->getSubmodule("relay")->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
         network->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
         network->getSubmodule("acousticMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
-        offers.push_back({930, 7, 1, 120000});
+        offers.push_back({930, 7, 1, scenario >= 13 ? 34000u : 120000u});
         if (scenario == 1 || scenario == 4 || scenario == 5 || scenario == 6)
             offers.push_back({1030, 7, 3, 150000});
         else if (scenario == 2)
@@ -67,6 +67,8 @@ class DbrEstimateReplayInjector : public ApplicationBase, public cListener
             offers.push_back({1230, 8, 1, 120000});
         if (scenario == 6)
             offers.push_back({1830, 8, 1, 120000});
+        if (scenario == 15)
+            offers.push_back({1830, 8, 1, 34000});
         scheduleAt(SimTime(offers.front().sendMs, SIMTIME_MS), timer);
     }
 
@@ -127,6 +129,8 @@ class DbrEstimateReplayInjector : public ApplicationBase, public cListener
             expectedSubmissions.emplace_back(SimTime(1800, SIMTIME_MS), 7, 90000, 0);
         if (scenario == 7 || scenario == 8)
             expectedSubmissions.emplace_back(SimTime(1900, SIMTIME_MS), 8, 60000, 0);
+        if (scenario == 14)
+            expectedSubmissions.emplace_back(SimTime(1800, SIMTIME_MS), 7, 4000, 0);
         std::vector<simtime_t> expectedDepartures;
         auto expectedReceipts = expectedSubmissions;
         for (auto& delivery : expectedReceipts) {
@@ -221,6 +225,38 @@ network DbrEstimateReplayFixture
     <estimate timeNs="1100000000" depthMm="90000" validUntilNs="1100000000"/>
 </depthTrace>
 
+%file: solver-input.csv
+frameId,referenceId,timeNs,valueM,valid
+static-lab,origin,0,1.7320508075688772,1
+static-lab,east,0,3.3166247903554,1
+static-lab,south,0,3.3166247903554,1
+static-lab,up,5,3.3166247903554,1
+%file: solver-withdraw-input.csv
+frameId,referenceId,timeNs,valueM,valid
+static-lab,origin,0,1.7320508075688772,1
+static-lab,east,0,3.3166247903554,1
+static-lab,south,0,3.3166247903554,1
+static-lab,up,5,3.3166247903554,1
+static-lab,origin,1500000000,0,0
+%file: solver-expires.xml
+<?xml version='1.0' encoding='utf-8'?>
+<depthTrace frameId="static-lab">
+  <withdraw timeNs="0" />
+  <estimate timeNs="5" depthMm="4000" validUntilNs="1800000000" />
+</depthTrace>
+%file: solver-after.xml
+<?xml version='1.0' encoding='utf-8'?>
+<depthTrace frameId="static-lab">
+  <withdraw timeNs="0" />
+  <estimate timeNs="5" depthMm="4000" validUntilNs="1800000001" />
+</depthTrace>
+%file: solver-withdraw.xml
+<?xml version='1.0' encoding='utf-8'?>
+<depthTrace frameId="static-lab">
+  <withdraw timeNs="0" />
+  <estimate timeNs="5" depthMm="4000" validUntilNs="2500000001" />
+  <withdraw timeNs="1500000000" />
+</depthTrace>
 %inifile: omnetpp.ini
 [General]
 network = DbrEstimateReplayFixture
@@ -241,12 +277,12 @@ output-scalar-file = "${resultdir}/case-${scenario}.sca"
 *.relay.mobility.initialZ = -90m
 *.sink.mobility.initialZ = -60m
 *.injector.app[0].typename = "DbrEstimateReplayInjector"
-*.injector.app[0].scenario = ${scenario=0..12}
+*.injector.app[0].scenario = ${scenario=0..15}
 *.relay.app[0].typename = "UnderwaterDbr"
 *.relay.app[0].originId = 43
 *.relay.app[0].relay = true
-*.relay.app[0].dbrEstimateFrame = "fixture-depth"
-*.relay.app[0].dbrEstimateTrace = xmldoc(${trace="steady.xml","steady.xml","steady.xml","steady.xml","expires.xml","after.xml","withdraw.xml","steady.xml","steady.xml","frame.xml","depth.xml","duplicate.xml","validity.xml" ! scenario})
+*.relay.app[0].dbrEstimateFrame = ${scenario} >= 13 ? "static-lab" : "fixture-depth"
+*.relay.app[0].dbrEstimateTrace = xmldoc(${trace="steady.xml","steady.xml","steady.xml","steady.xml","expires.xml","after.xml","withdraw.xml","steady.xml","steady.xml","frame.xml","depth.xml","duplicate.xml","validity.xml","solver-expires.xml","solver-after.xml","solver-withdraw.xml" ! scenario})
 *.sink.app[0].typename = "UnderwaterDbr"
 *.sink.app[0].originId = 44
 *.sink.app[0].depth = 30m
@@ -263,12 +299,18 @@ output-scalar-file = "${resultdir}/case-${scenario}.sca"
 **.arp.typename = "GlobalArp"
 **.checksumMode = "computed"
 
-%extraargs: -r 0..12
+%extraargs: -r 0..15
 %exitcode: 1
 %contains: stdout
 DBR estimate replay passed scenario 8
 %contains: stdout
-Run statistics: total 13, successful 9, errors 4
+DBR estimate replay passed scenario 13
+%contains: stdout
+DBR estimate replay passed scenario 14
+%contains: stdout
+DBR estimate replay passed scenario 15
+%contains: stdout
+Run statistics: total 16, successful 12, errors 4
 %contains: stderr
 DBR depth trace requires a matching nonempty frame and at least one row
 %contains: stderr
@@ -291,3 +333,11 @@ scalar DbrEstimateReplayFixture.relay.app[0] estimateUnavailable 1
 scalar DbrEstimateReplayFixture.relay.app[0] stoppedDiscards 1
 %contains: results/case-8.sca
 scalar DbrEstimateReplayFixture.relay.app[0] stoppedDiscards 1
+%contains: results/case-13.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-14.sca
+scalar DbrEstimateReplayFixture.relay.app[0] relaySubmitted 1
+%contains: results/case-15.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-15.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateUnavailable 1

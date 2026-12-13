@@ -284,10 +284,13 @@ exclusive validity is the oldest contributing observation plus the
 admitted age plus one representable tick. An invalid solution can emit
 a withdrawal. The oracle's 5 m surface and 1 m estimated z produce
 4,000 mm at tick 5 with exclusive validity at tick 11, even though its
-youngest observation arrives at tick 5. The current solver result keeps
-only that youngest timestamp. A reusable adapter needs oldest
-contribution or equivalent explicit validity metadata before generating
-relay rows, and its output still needs a native replay control.
+youngest observation arrives at tick 5. The solver now retains both
+ends of the usable observation interval.
+The [depth exporter](../../../../../examples/syntheticacousticranging/export_dbr_depth.py)
+creates the existing native DBR trace format. The composed test
+regenerates its XML from the static CSV inputs and checks forwarding
+at the exclusive validity boundary and after explicit withdrawal.
+[Native DBR handoff](../../../../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#static-range-solver-handoff).
 [Observation group](../../../../../src/inet/applications/ranging/SyntheticRangeObservationGroup.h) · [DBR input contract](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr).
 
 ## Seeded tank comparison

@@ -29,6 +29,7 @@ class Estimate:
     status: Status
     position_m: tuple[float, float, float] | None = None
     residual_m: float | None = None
+    oldest_observation_time_ns: int | None = None
 
 
 def _solve(usable):
@@ -80,11 +81,15 @@ def evaluate_snapshot(
         if row.valid and now_ns - row.time_ns <= max_age_ns
     }
     observation_time = max((row.time_ns for row in usable.values()), default=None)
+    oldest_observation_time = min((row.time_ns for row in usable.values()), default=None)
     if len(usable) < 4:
-        return Estimate(FIXTURE_FRAME, observation_time, Status.INSUFFICIENT)
+        return Estimate(FIXTURE_FRAME, observation_time, Status.INSUFFICIENT,
+                        oldest_observation_time_ns=oldest_observation_time)
     if len(geometry) != 4 or references != dict(FIXTURE_GEOMETRY):
-        return Estimate(FIXTURE_FRAME, observation_time, Status.DEGENERATE)
-    failure = Estimate(FIXTURE_FRAME, observation_time, Status.SOLVER_FAILURE)
+        return Estimate(FIXTURE_FRAME, observation_time, Status.DEGENERATE,
+                        oldest_observation_time_ns=oldest_observation_time)
+    failure = Estimate(FIXTURE_FRAME, observation_time, Status.SOLVER_FAILURE,
+                       oldest_observation_time_ns=oldest_observation_time)
     try:
         position = _solve(usable)
         if not all(map(math.isfinite, position)):
@@ -96,8 +101,10 @@ def evaluate_snapshot(
     if not math.isfinite(residual):
         return failure
     if residual > FIXTURE_TOLERANCE_M:
-        return Estimate(FIXTURE_FRAME, observation_time, Status.INCONSISTENT, residual_m=residual)
-    return Estimate(FIXTURE_FRAME, observation_time, Status.VALID, position, residual)
+        return Estimate(FIXTURE_FRAME, observation_time, Status.INCONSISTENT, residual_m=residual,
+                        oldest_observation_time_ns=oldest_observation_time)
+    return Estimate(FIXTURE_FRAME, observation_time, Status.VALID, position, residual,
+                    oldest_observation_time_ns=oldest_observation_time)
 
 
 def replay_estimates(observations: tuple[RangeObservation, ...], end_ns: int, max_age_ns: int):

@@ -32,6 +32,7 @@ class StaticPositionTest(unittest.TestCase):
         self.assertEqual(list(estimates), [0, 5, 11, 16])
         self.assertEqual(estimates[5].position_m, (1, 1, 1))
         self.assertEqual(estimates[5].observation_time_ns, 5)
+        self.assertEqual(estimates[5].oldest_observation_time_ns, 0)
         self.assertEqual(estimates[5].residual_m, 0)
         self.assertEqual(evaluate_snapshot(rows, 10, 10).status, Status.VALID)
         for tick, latest in ((11, 5), (16, None)):
@@ -47,6 +48,7 @@ class StaticPositionTest(unittest.TestCase):
             (11, Status.VALID), (16, Status.INSUFFICIENT),
         ])
         self.assertEqual(estimates[2][1].observation_time_ns, 11)
+        self.assertEqual(estimates[2][1].oldest_observation_time_ns, 5)
 
     def test_unavailable_row_hides_the_prior_reading_until_restored(self):
         rows = exact_rows()

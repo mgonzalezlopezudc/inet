@@ -182,14 +182,16 @@ prepared estimate trace for a stationary civilian sensor experiment.
 This first profile uses synthetic positive-down depth updates in the
 scenario frame. The trace owns timestamps, validity and frame metadata.
 The forwarder owns eligibility, pending records and submission. U14's
-native replay currently provides range observations. Its offline estimate
-contains the newest contributing timestamp. A U14 adapter needs the
-oldest contributing timestamp or an explicit validity boundary and a
-qualified frame mapping before it can provide this trace.
+native replay provides range observations. Its offline estimate now
+carries the oldest usable observation time alongside the newest time.
+The exporter uses the oldest time to determine the estimate's
+exclusive expiry.
 The [offline handoff control](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#observation-and-dbr-boundary)
 derives 4,000 mm from the static tank result and bounds its exclusive
-validity by the oldest contributing observation. Native solver-to-relay
-integration still needs an explicit validity field.
+validity by the oldest contributing observation. The [native handoff
+fixture](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#static-range-solver-handoff)
+replays the generated XML and independently checks the exact expiry
+tick, a one-nanosecond extension, and explicit withdrawal.
 
 **Change surface.** The existing DBR app accepts one validated trace
 per dedicated relay with strictly increasing
