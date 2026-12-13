@@ -5,6 +5,7 @@ rejection through a bound module in the same event context.
 %file: fixture.cc
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #include <cmath>
+#include <limits>
 
 using namespace inet;
 
@@ -36,6 +37,20 @@ class EstimatorProbe : public cSimpleModule
     }
     virtual void handleMessage(cMessage *) override {
         using Status = RuntimeRangePositionEstimator::Status;
+        if (scenario == 4) {
+            if (step++ == 0) {
+                add(0, {{"e", 0, false}});
+                add(2, {{"a", std::sqrt(3.0), true}, {"b", std::sqrt(11.0), true},
+                        {"c", std::sqrt(11.0), true}, {"d", std::sqrt(11.0), true}});
+                scheduleAt(SimTime(11, SIMTIME_NS), timer);
+                return;
+            }
+            const auto fix = estimator->getResult();
+            if (fix.status != Status::VALID || fix.references.size() != 4 || fix.expiry != SimTime(13, SIMTIME_NS))
+                throw cRuntimeError("Expiry of a noncontributing marker invalidated a fresh fit");
+            EV << "Runtime range estimator verified" << endl;
+            return;
+        }
         if (step == 0) {
             if (scenario != 0) {
                 add(2, {{"a", std::sqrt(3.0), true}, {"b", std::sqrt(11.0), true},
@@ -63,11 +78,23 @@ class EstimatorProbe : public cSimpleModule
                 throw cRuntimeError("Expected five-anchor fix");
             for (double value : *result.position)
                 if (std::abs(value - 1) > 1e-8) throw cRuntimeError("Incorrect tetrahedron solution");
-            bool rejected = false;
-            try { add(2, {{"b", 10, true}, {"unknown", 1, true}}); }
-            catch (cRuntimeError&) { rejected = true; }
-            if (!rejected || estimator->getResult().position != result.position)
-                throw cRuntimeError("Invalid group changed estimator state");
+            auto requireRejected = [&](const Group& group) {
+                bool rejected = false;
+                try { estimator->acceptObservationGroup(*this, group); }
+                catch (cRuntimeError&) { rejected = true; }
+                const auto current = estimator->getResult();
+                if (!rejected || current.position != result.position || current.expiry != result.expiry ||
+                    current.references != result.references)
+                    throw cRuntimeError("Invalid group changed estimator state");
+            };
+            const std::vector<Group::Observation> bad = {{"unknown", 1, true}, {"a", 1, true}, {"c", -1, true},
+                {"c", 2000001, true}, {"c", std::numeric_limits<double>::quiet_NaN(), true}};
+            for (const auto& item : bad)
+                requireRejected(Group("tank", simTime(), {{"a", 10, true}, item}));
+            requireRejected(Group("other", simTime(), {{"a", 10, true}}));
+            requireRejected(Group("tank", simTime(), {}));
+            requireRejected(Group("tank", SimTime::fromRaw(-1), {{"a", 10, true}}));
+            requireRejected(Group("tank", simTime() + SimTime::fromRaw(1), {{"a", 10, true}}));
             scheduleAt(SimTime(11, SIMTIME_NS), timer);
         }
         else if (step == 1) {
@@ -126,13 +153,13 @@ network RuntimeRangePositionFixture
 network = RuntimeRangePositionFixture
 simtime-resolution = ns
 sim-time-limit = 15ns
-*.scenario = ${case=0..3}
+*.scenario = ${case=0..4}
 *.estimator.anchorPositions = ${case} == 1 ? "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,4,4,0\ne,8,8,0" : ${case} == 3 ? "a,100000,-100000,100000\nb,100004,-100000,100000\nc,100000,-99996,100000\nd,100000,-100000,100004\ne,100004,-99996,100004" : "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4\ne,4,4,4"
 *.estimator.maxObservationAge = 10ns
 *.estimator.maxRangeResidual = 0.1m
 
-%extraargs: -r 0..3
+%extraargs: -r 0..4
 %contains: stdout
 Runtime range estimator verified
 %contains: stdout
-Run statistics: total 4, successful 4
+Run statistics: total 5, successful 5

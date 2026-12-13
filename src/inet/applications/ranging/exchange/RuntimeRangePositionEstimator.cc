@@ -310,7 +310,7 @@ RuntimeRangePositionEstimator::Result RuntimeRangePositionEstimator::getResult()
     }
     auto copy = result;
     for (const auto& [id, sample] : samples) {
-        if (sample.expiry <= simTime()) {
+        if (sample.valid && sample.expiry <= simTime()) {
             copy = {};
             copy.status = Status::EXPIRED;
             break;

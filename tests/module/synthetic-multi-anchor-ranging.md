@@ -11,9 +11,8 @@ and unavailable observation groups. The test does not model field accuracy or
 overlapping transmissions. Before sequential acquisition existed, this
 configuration could not initiate a round without external request messages.
 
-The focused debug run selected `SyntheticMultiAnchorRanging_1.test` and
-completed one positive and five expected-rejection configurations. The
-relevant output is `/tmp/maritime11/modulesfinal-debug.log`.
+The debug and release runs selected `SyntheticMultiAnchorRanging_1.test` and
+completed one positive and five expected-rejection configurations.
 
 `RuntimeRangePosition_1.test` drives a bound estimator directly. It checks a
 tetrahedral five-anchor fit, rejects an invalid group without changing the
@@ -33,9 +32,9 @@ Four configuration cases reject a missing reciprocal path, a different frame,
 different anchor identities and two endpoints claiming one estimator. These
 are laboratory observations and do not establish field accuracy.
 
-In the same debug selection, `RuntimeRangePosition_1.test` completed four
-configurations and `RuntimeRangePositionLinked_1.test` completed seven
+In both build modes, `RuntimeRangePosition_1.test` completed five
+configurations. The fifth queries a valid fix at the expiry tick of an
+unavailable observation. Only the four contributing ranges determine when
+the fix expires. In both modes, `RuntimeRangePositionLinked_1.test` completed seven
 positive and four expected-rejection configurations. The focused pure solver
-unit test also passed in `/tmp/maritime11/unitsfinal-debug.log`. These runs
-used the debug library rebuilt in `/tmp/maritime11/debug4`. Release-mode
-results remain to be recorded.
+unit test also passed in both modes.

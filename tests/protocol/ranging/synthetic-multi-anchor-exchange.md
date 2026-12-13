@@ -22,9 +22,10 @@ sequenceDiagram
 The fixture checks the transmitted private wire keys, radio start times and
 both observations. The previous endpoint required an external trigger and did
 not provide this automatic sequence. The assertion does not establish field
-accuracy. The debug protocol run passed the restart case with the rebuilt
-library. Run from the INET root in the active simulation environment.
+accuracy. The restart case passed in debug and release. Run from the INET root in the active simulation environment.
 
 ```sh
-opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m debug -w '^tests/protocol/ranging -f '(^|/)SyntheticMultiAnchorExchange\.test
+opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m debug -w '^tests/protocol/ranging
+``` -f '(^|/)SyntheticMultiAnchorExchange\.test
+```
 ```
