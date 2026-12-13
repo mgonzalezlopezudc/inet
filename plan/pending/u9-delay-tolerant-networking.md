@@ -230,6 +230,14 @@ through its original expiry. A tie uses reason 1.
 [Native traffic-paring controls](../../tests/protocol/dtn/bundle-traffic-pared.md) ·
 [RFC 9171 §5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5).
 
+The isolated TCPCL expiry probe shows that an ACK of the first segment
+can trigger a new segment after the BPA has deleted its retained copy.
+The cap remains unavailable with TCPCL. Qualification for that
+combination requires a sender-side deadline that stops new segments,
+handles session termination and restart, and distinguishes a late
+intermediate ACK from final completion of bytes already submitted.
+[TCPCL residence expiry evidence](../../doc/project/evidence/protocol/bpv7/tcpcl-residence-expiry.md).
+
 The native waypoint profile enables a dedicated keyless static UDP
 relay to advance an unprotected Hop Count while preserving a
 primary-plus-payload BIB. The opt-in destination validates both HMACs

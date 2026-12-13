@@ -1,0 +1,291 @@
+%description:
+Research control for a sender BPA residence cap crossing an active two-segment TCPCLv4 transfer.
+
+%file: observer.cc
+#include "inet/applications/dtn/BundleEncoding.h"
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/transportlayer/tcp_common/TcpHeader_m.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class TcpResidenceObserver : public cSimpleModule, public cListener
+{
+    struct Stream
+    {
+        std::optional<uint32_t> nextSequence;
+        std::vector<uint8_t> unread;
+        bool contact = true;
+    };
+
+    struct Message
+    {
+        simtime_t time;
+        uint8_t flags;
+        uint64_t length;
+    };
+
+    Tcpclv4StreamFramer framer{48, 1024};
+    Stream sent;
+    Stream received;
+    std::vector<Message> segments;
+    std::vector<Message> acknowledgements;
+    std::vector<uint8_t> wire;
+    std::optional<simtime_t> deletionTime;
+    std::optional<simtime_t> forwardingTime;
+    bool admitted = false;
+    int caseNumber = 0;
+    simtime_t cap;
+
+    static uint64_t readUnsigned(const std::vector<uint8_t>& bytes, size_t offset, size_t width)
+    {
+        uint64_t result = 0;
+        for (size_t i = 0; i < width; ++i)
+            result = (result << 8) | bytes.at(offset + i);
+        return result;
+    }
+
+    void initialize() override
+    {
+        caseNumber = par("caseNumber");
+        cap = par("cap");
+        auto host = getParentModule()->getParentModule();
+        host->getSubmodule("tcp")->subscribe(packetSentToLowerSignal, this);
+        host->getSubmodule("ipv4")->getSubmodule("ip")->subscribe(packetSentToUpperSignal, this);
+        auto request = new BundleRequest("sample observation");
+        request->setProducerId("sample");
+        request->setDestination("dtn://sink/app");
+        request->setRequestId(1);
+        request->setLifetimeMs(40000);
+        request->setRequestDeletionReport(true);
+        request->setRequestForwardingReport(true);
+        request->setReportStatusTime(true);
+        request->setAduArraySize(1);
+        request->setAdu(0, 0xaa);
+        sendDelayed(request, SimTime(1), "requestOut");
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        const std::unique_ptr<cMessage> owner(msg);
+        if (const auto result = dynamic_cast<BundleRequestResult *>(msg)) {
+            if (admitted || result->getOutcome() != BUNDLE_ACCEPTED || result->getCreationMs() != 2000 ||
+                result->getSequence() != 0)
+                throw cRuntimeError("Unexpected local bundle admission");
+            admitted = true;
+            return;
+        }
+        const auto report = check_and_cast<BundleDispositionReportIndication *>(msg);
+        auto& time = report->getReasonCode() == 10 ? deletionTime : forwardingTime;
+        if (time || !report->getHasStatusTime() || report->getLifetimeExpired() || report->getSubjectIsFragment() ||
+            report->getStatusTimeMs() != static_cast<uint64_t>(1000 + simTime().inUnit(SIMTIME_MS)) ||
+            report->getSubjectCreationMs() != 2000 || report->getSubjectSequence() != 0 ||
+            std::string(report->getReporter()) != "dtn://sensor/" ||
+            std::string(report->getSubjectSource()) != "dtn://sensor/" ||
+            (report->getReasonCode() != 0 && report->getReasonCode() != 10))
+            throw cRuntimeError("Unexpected local bundle disposition report");
+        time = simTime();
+    }
+
+    using cListener::receiveSignal;
+    void receiveSignal(cComponent *, simsignal_t id, cObject *object, cObject *) override
+    {
+        const bool outbound = id == packetSentToLowerSignal;
+        auto& stream = outbound ? sent : received;
+        const auto packet = check_and_cast<Packet *>(object);
+        const auto header = packet->peekAtFront<tcp::TcpHeader>();
+        if ((outbound ? header->getDestPort() : header->getSrcPort()) != 4556)
+            return;
+        const auto length = packet->getDataLength() - header->getChunkLength();
+        if (length == b(0))
+            return;
+        const auto sequence = header->getSequenceNo();
+        if (stream.nextSequence && sequence != *stream.nextSequence)
+            throw cRuntimeError("Expected an in-order non-retransmitted test stream");
+        stream.nextSequence = sequence + B(length).get();
+        const auto payload = packet->peekDataAt<BytesChunk>(header->getChunkLength(), length);
+        const auto& bytes = payload->getBytes();
+        stream.unread.insert(stream.unread.end(), bytes.begin(), bytes.end());
+        while (!stream.unread.empty()) {
+            const auto frameLength = stream.contact ? framer.contactLength(stream.unread) : framer.messageLength(stream.unread);
+            if (!frameLength)
+                return;
+            const std::vector<uint8_t> frame(stream.unread.begin(), stream.unread.begin() + *frameLength);
+            stream.unread.erase(stream.unread.begin(), stream.unread.begin() + *frameLength);
+            if (stream.contact) {
+                stream.contact = false;
+                continue;
+            }
+            if (outbound && frame.front() == 1) {
+                if (readUnsigned(frame, 2, 8) != 0)
+                    throw cRuntimeError("Wrong outbound transfer ID");
+                const auto dataOffset = (frame[1] & 2) ? 14 + readUnsigned(frame, 10, 4) + 8 : 18;
+                const auto length = readUnsigned(frame, dataOffset - 8, 8);
+                if (dataOffset + length != frame.size())
+                    throw cRuntimeError("Inconsistent observed segment length");
+                segments.push_back({simTime(), frame[1], length});
+                wire.insert(wire.end(), frame.begin() + dataOffset, frame.end());
+            }
+            else if (!outbound && frame.front() == 2) {
+                if (readUnsigned(frame, 2, 8) != 0)
+                    throw cRuntimeError("Wrong acknowledged transfer ID");
+                acknowledgements.push_back({simTime(), frame[1], readUnsigned(frame, 10, 8)});
+            }
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        if (!admitted || !sent.unread.empty() || !received.unread.empty() ||
+            segments.size() != 2 || acknowledgements.size() != 2 ||
+            segments[0].flags != 2 || segments[1].flags != 1 || segments[0].length != 48 ||
+            acknowledgements[0].flags != 2 || acknowledgements[1].flags != 1 ||
+            acknowledgements[0].length != segments[0].length || acknowledgements[1].length != wire.size() ||
+            !(segments[0].time < acknowledgements[0].time && acknowledgements[0].time <= segments[1].time &&
+              segments[1].time < acknowledgements[1].time))
+            throw cRuntimeError("Unexpected transfer trace");
+        const auto decoded = BundleEncoding::decode(wire, 2200);
+        if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.primary.lifetimeMs != 40000 ||
+            decoded.payloadLength != 1 || wire.at(decoded.payloadOffset) != 0xaa)
+            throw cRuntimeError("Unexpected reassembled wire");
+        EV << "TCPCL residence trace: case=" << caseNumber << " start=" << segments[0].time
+           << " prefixAck=" << acknowledgements[0].time << " end=" << segments[1].time
+           << " finalAck=" << acknowledgements[1].time << " expiry=" << deletionTime.value_or(SIMTIME_ZERO)
+           << " forwarding=" << forwardingTime.value_or(SIMTIME_ZERO) << " wireBytes=" << wire.size() << "\n";
+        const bool completeBeforeExpiry = caseNumber < 2;
+        if (deletionTime.has_value() != (cap != SIMTIME_ZERO) || forwardingTime.has_value() != completeBeforeExpiry ||
+            (deletionTime && *deletionTime != SimTime(1) + cap) ||
+            (forwardingTime && *forwardingTime != acknowledgements[1].time))
+            throw cRuntimeError("Unexpected timing of the BPA reports");
+        if (deletionTime) {
+            const auto expiry = *deletionTime;
+            if (caseNumber == 1 && !(acknowledgements[1].time < expiry))
+                throw cRuntimeError("Positive control did not finish before expiry");
+            if (caseNumber == 2 && !(segments[0].time < expiry && expiry < acknowledgements[0].time))
+                throw cRuntimeError("Prefix ACK did not cross expiry");
+            if (caseNumber == 3 && !(segments[1].time < expiry && expiry < acknowledgements[1].time))
+                throw cRuntimeError("Final ACK did not cross expiry");
+        }
+    }
+
+  public:
+    ~TcpResidenceObserver() override { unsubscribeAll(); }
+};
+
+Define_Module(TcpResidenceObserver);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleExampleEndpoint;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple ResidenceProbeTcpCla extends BundleTcpCla
+{
+    parameters:
+        @class(::inet::dtn::ResidenceProbeTcpCla);
+}
+
+simple TcpResidenceObserver
+{
+    parameters:
+        int caseNumber;
+        double cap @unit(s);
+        @class(::TcpResidenceObserver);
+    gates:
+        output requestOut;
+        input resultIn;
+        input dispositionIn;
+}
+
+module ResidenceProbeApp like IApp
+{
+    parameters:
+        bool active;
+        bool bypassGuard = default(false);
+        string sourceEid;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sourceEid;
+            epochOffsetMs = 1000;
+            producerIds = parent.active ? "sample" : "";
+            localServiceEids = parent.active ? "" : parent.sourceEid + "app";
+            enableDeletionReports = parent.active;
+            enableForwardingReports = parent.active;
+        }
+        cla: <default(bypassGuard ? "ResidenceProbeTcpCla" : "BundleTcpCla")> like IApp;
+        observer: TcpResidenceObserver if active;
+        endpoint: BundleExampleEndpoint if !active {
+            role = "consume";
+        }
+    connections allowunconnected:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        observer.requestOut --> agent.producerIn++ if active;
+        agent.producerOut++ --> observer.resultIn if active;
+        agent.dispositionReportOut --> observer.dispositionIn if active;
+        endpoint.registrationOut --> agent.registrationIn++ if !active;
+        agent.consumerOut++ --> endpoint.consumerIn if !active;
+}
+
+network BundleTcpResidenceFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 100Mbps; delay = 5ms; } <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleTcpResidenceFixture
+sim-time-limit = 1400ms
+simtime-resolution = ns
+seed-set = 0
+output-scalar-file = "case-${case}.sca"
+**.numApps = 1
+**.app[0].typename = "ResidenceProbeApp"
+**.tcp.nagleEnabled = false
+**.tcp.delayedAcksEnabled = false
+*.sensor.app[0].active = true
+*.sensor.app[0].sourceEid = "dtn://sensor/"
+*.sensor.app[0].observer.caseNumber = ${case=0..3}
+*.sensor.app[0].observer.cap = ${case} == 0 ? 0ms : ${case} == 1 ? 250ms : ${case} == 2 ? 45ms : 55ms
+*.sensor.app[0].agent.maxDataBundleResidence = ${case} == 0 ? 0ms : ${case} == 1 ? 250ms : ${case} == 2 ? 45ms : 55ms
+*.sensor.app[0].bypassGuard = ${case} != 0
+*.sensor.app[0].cla.active = true
+*.sensor.app[0].cla.peerAddress = "receiver"
+*.sensor.app[0].cla.peerNodeId = "dtn://sink/"
+*.sensor.app[0].cla.connectDelay = 1010ms
+*.receiver.app[0].active = false
+*.receiver.app[0].sourceEid = "dtn://sink/"
+*.receiver.app[0].cla.peerNodeId = "dtn://sensor/"
+**.cla.agentModule = "^.agent"
+**.cla.segmentMru = 48B
+
+%extraargs: -r 0..3
+%contains: stdout
+Run statistics: total 4, successful 4
+%contains: case-0.sca
+scalar BundleTcpResidenceFixture.receiver.app[0].agent delivered 1
+%contains: case-1.sca
+scalar BundleTcpResidenceFixture.receiver.app[0].agent delivered 1
+%contains: case-2.sca
+scalar BundleTcpResidenceFixture.receiver.app[0].agent delivered 1
+%contains: case-2.sca
+scalar BundleTcpResidenceFixture.sensor.app[0].cla acknowledged 1
+%contains: case-3.sca
+scalar BundleTcpResidenceFixture.receiver.app[0].agent delivered 1
+%contains: case-3.sca
+scalar BundleTcpResidenceFixture.sensor.app[0].cla acknowledged 1
