@@ -1,0 +1,85 @@
+%description:
+A vehicle dives vertically in a 120 m water column. Rotate the view during
+the dive and check both retained samples after the vehicle has stopped.
+
+%file: test.cc
+#include "inet/common/INETDefs.h"
+
+namespace MaritimeCanvasVisualizer_1 {
+
+using namespace inet;
+
+class SurveyChecker : public cSimpleModule
+{
+  protected:
+    virtual void initialize() override
+    {
+        scheduleAt(1.5, new cMessage("rotate"));
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        delete message;
+        getParentModule()->getSubmodule("visualizer")->par("azimuth").setDoubleValue(90);
+    }
+
+    virtual void finish() override
+    {
+        auto canvas = getParentModule()->getCanvas();
+        auto trail = check_and_cast<cPolylineFigure *>(canvas->getFigureByPath("maritime.trail"));
+        auto marker = canvas->getFigureByPath("maritime.contact");
+        std::cout << "TRAIL " << trail->getNumPoints();
+        for (int i = 0; i < trail->getNumPoints(); i++) {
+            auto point = trail->getPoint(i);
+            std::cout << " (" << point.x << "," << point.y << ")";
+        }
+        std::cout << " MARKER " << marker->getTransform().t1 << " " << marker->getTransform().t2 << std::endl;
+    }
+};
+
+Define_Module(SurveyChecker);
+
+} // namespace MaritimeCanvasVisualizer_1
+
+%file: test.ned
+import inet.mobility.single.BonnMotionMobility;
+import inet.visualizer.canvas.scene.MaritimeCanvasVisualizer;
+
+simple SurveyChecker
+{
+}
+
+module Diver
+{
+    submodules:
+        mobility: BonnMotionMobility;
+}
+
+network Test
+{
+    submodules:
+        visualizer: MaritimeCanvasVisualizer;
+        dive: Diver;
+        checker: SurveyChecker;
+}
+
+%file: dive.trace
+0 0 0 0 2 0 0 -60
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+ned-path = .;../../../../src
+sim-time-limit = 3s
+cmdenv-fake-gui = true
+*.visualizer.vehicleFilter = "**.dive.mobility"
+*.visualizer.trailLength = 2
+*.dive.mobility.is3D = true
+*.dive.mobility.nodeId = 0
+*.dive.mobility.traceFile = "dive.trace"
+*.dive.mobility.updateInterval = 1s
+*.dive.mobility.updateDisplayString = false
+*.dive.mobility.displayStringTextFormat = ""
+
+%contains: stdout
+TRAIL 2 (116,190) (116,256) MARKER 116 256

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package inet.showcases.maritimeosg;
+
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.visualizer.osg.scene.MaritimeOsgVisualizer;
+
+network OceanSurvey
+{
+    @display("bgb=300,300");
+    submodules:
+        visualizer: MaritimeOsgVisualizer {
+            @display("p=30,30");
+        }
+        radioMedium: AcousticRadioMedium {
+            @display("p=140,30");
+        }
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=250,30");
+        }
+        vessel[1]: StandardHost {
+            @display("p=51,183;i=maritime/asv");
+        }
+        buoy[1]: StandardHost {
+            @display("p=231,210;i=maritime/buoy");
+        }
+        vehicle[1]: StandardHost {
+            @display("p=66,93;i=misc/sensor");
+        }
+        sensor[3]: StandardHost {
+            @display("p=45,265,row,105;i=misc/sensor2");
+        }
+}

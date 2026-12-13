@@ -36,6 +36,7 @@ Infrastructure:
    :maxdepth: 1
 
    mobility/doc/index
+   maritime/doc/index
 .. osgdemo/doc/index
 
 

@@ -2529,6 +2529,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeOsgShowcase"
+        name = "Maritime OSG survey"
+        description = "A tracked underwater survey and acoustic telemetry in a three-dimensional ocean scene."
+        initiallyEnabled = "false"
+        requires = "AcousticNetworking VisualizationOsg"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.showcases.maritimeosg"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "VisualizationOsgShowcases"
         name = "Visualization OSG (3D) showcases"
         description = "Showcases that demonstrate the 3D visualization of state and behavior
