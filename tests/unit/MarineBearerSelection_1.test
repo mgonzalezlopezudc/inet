@@ -1,0 +1,55 @@
+%description:
+Verify deadline-aware bearer ranking, deterministic ties and hysteresis.
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = ns
+
+%includes:
+#include <limits>
+#include "inet/applications/maritime/MarineBearerSelection.h"
+
+%activity:
+using namespace inet;
+using namespace inet::marineobservation;
+std::vector<BearerEstimate> values = {
+    {BearerId::ACOUSTIC, 0.8, SimTime(5), 2, true},
+    {BearerId::OPTICAL, 0.9, SimTime(2), 1, true}
+};
+auto choose = [&](UtilityMetric metric = UtilityMetric::DELAY, double margin = 0,
+                  std::optional<BearerId> previous = std::nullopt, simtime_t deadline = SimTime(20)) {
+    return selectBearer(values, SimTime(10), deadline, metric, 1e-9, margin, previous);
+};
+ASSERT(choose() == BearerId::OPTICAL);
+values[1].ready = false;
+ASSERT(choose() == BearerId::ACOUSTIC);
+values[1].ready = true;
+values[1].probability = 0.2;
+ASSERT(choose() == BearerId::ACOUSTIC);
+ASSERT(!choose(UtilityMetric::DELAY, 0, std::nullopt, SimTime(12)));
+values[1].delay = SimTime(5);
+values[1].probability = 0.8;
+ASSERT(choose() == BearerId::OPTICAL); // Equal score, lower energy.
+ASSERT(choose(UtilityMetric::DELAY, 0, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
+values[1].probability = 0.88;
+ASSERT(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::ACOUSTIC);
+values[0].ready = false;
+ASSERT(choose(UtilityMetric::DELAY, 0.2, BearerId::ACOUSTIC) == BearerId::OPTICAL);
+values[0].ready = true;
+values[0].energy = 0.1;
+ASSERT(choose(UtilityMetric::ENERGY) == BearerId::ACOUSTIC);
+values[0].delay = SIMTIME_ZERO;
+ASSERT(choose() == BearerId::ACOUSTIC);
+values[0].probability = 0;
+values[1].probability = 0;
+ASSERT(!choose());
+values[0].probability = std::numeric_limits<double>::quiet_NaN();
+bool rejected = false;
+try { choose(); }
+catch (const cRuntimeError&) { rejected = true; }
+ASSERT(rejected);
+EV << "Marine bearer selection verified\n";
+
+%contains: stdout
+Marine bearer selection verified
