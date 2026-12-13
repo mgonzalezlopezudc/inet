@@ -1,0 +1,101 @@
+%description:
+Compare the current bundle store with a test-local Previous Node duplicate policy.
+
+%includes:
+#include "inet/applications/dtn/BundleStore.h"
+
+%activity:
+using namespace inet::dtn;
+using Admission = BundleStore::Admission;
+
+const auto fromHex = [](std::string_view hex) {
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+};
+const auto base = fromHex("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee542"
+                          "860101000241aa446c831d64ff");
+const auto ignoredFlags = fromHex("9f89071a002000040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100"
+                                  "821903e8001907d044cd6d19cb86010118800241aa44b8a6d9cfff");
+const auto node23 = fromHex("860605000245820282170044a5b33c5b");
+const auto node24 = fromHex("86060500024682028218180044c817537c");
+const auto addBeforePayload = [](const auto& wire, const auto& block) {
+    const auto decoded = BundleEncoding::decode(wire, 1000);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED)
+        throw cRuntimeError("Invalid fixture input");
+    auto extended = wire;
+    extended.insert(extended.begin() + decoded.payloadBlockStart, block.begin(), block.end());
+    return extended;
+};
+const auto via23 = addBeforePayload(base, node23);
+const auto via24 = addBeforePayload(base, node24);
+const auto hop = addBeforePayload(base, fromHex("860a021002448218640044db675d49"));
+const auto via23WithHop = addBeforePayload(hop, node23);
+
+// Keep every byte of the accepted wire except the fully validated type-6 block.
+const auto project = [](const auto& wire, const BundleDecodeResult& decoded) {
+    auto projection = wire;
+    if (decoded.previousNodeBlock) {
+        const auto& node = *decoded.previousNodeBlock;
+        projection.erase(projection.begin() + node.start, projection.begin() + node.end);
+    }
+    return projection;
+};
+const auto compare = [&](const auto& first, const auto& offer, uint64_t nowMs) {
+    const auto incoming = BundleEncoding::decode(offer, nowMs);
+    if (incoming.status != BundleDecodeStatus::ACCEPTED)
+        return Admission::INVALID;
+    const auto retained = BundleEncoding::decode(first, 1000);
+    if (retained.status != BundleDecodeStatus::ACCEPTED)
+        throw cRuntimeError("Invalid retained fixture input");
+    const auto retainedIdentity = BundleIdentity::fromDecoded(retained);
+    const auto incomingIdentity = BundleIdentity::fromDecoded(incoming);
+    if (retainedIdentity < incomingIdentity || incomingIdentity < retainedIdentity)
+        throw cRuntimeError("Fixture compares different identities");
+    return project(first, retained) == project(offer, incoming) ? Admission::DUPLICATE : Admission::CONFLICT;
+};
+const auto control = [&](const auto& first, const auto& offer, Admission current, Admission candidate, uint64_t nowMs = 1200) {
+    BundleStore store(1, 1, first.size());
+    const auto original = store.admit(std::vector<uint8_t>(first), 1000);
+    if (!original.acceptedIdentity ||
+        store.admit(std::vector<uint8_t>(offer), nowMs).outcome != current ||
+        compare(first, offer, nowMs) != candidate ||
+        store.getRecordCount() != 1 || store.getTombstoneCount() != 1 ||
+        store.getByteCount() != first.size() || store.getNextExpiry() != 3001 ||
+        *store.findWire(*original.acceptedIdentity) != first)
+        throw cRuntimeError("Unexpected duplicate disposition or retained-state change");
+};
+
+control(via23, via23, Admission::DUPLICATE, Admission::DUPLICATE);
+control(via23, via24, Admission::CONFLICT, Admission::DUPLICATE);
+control(via23, base, Admission::CONFLICT, Admission::DUPLICATE);
+control(base, via24, Admission::CONFLICT, Admission::DUPLICATE);
+control(via23WithHop, addBeforePayload(hop, node24), Admission::CONFLICT, Admission::DUPLICATE);
+control(via23WithHop, via24, Admission::CONFLICT, Admission::CONFLICT);
+control(via23, addBeforePayload(ignoredFlags, node24), Admission::CONFLICT, Admission::CONFLICT);
+auto primary = BundleEncoding::decode(base, 1000).primary;
+control(via23, addBeforePayload(BundleEncoding::encode(primary, {0xab}), node24),
+        Admission::CONFLICT, Admission::CONFLICT);
+primary.reportTo = "dtn://sensor/";
+primary.requestDeletionReport = true;
+control(via23, addBeforePayload(BundleEncoding::encode(primary, {0xaa}), node24),
+        Admission::CONFLICT, Admission::CONFLICT);
+auto corrupt = via24;
+corrupt.at(BundleEncoding::decode(via24, 1000).previousNodeBlock->end - 1) ^= 1;
+control(via23, corrupt, Admission::INVALID, Admission::INVALID);
+control(via23, via24, Admission::CONFLICT, Admission::DUPLICATE, 3000);
+
+BundleStore store(1, 1, via23.size());
+const auto original = store.admit(std::vector<uint8_t>(via23), 1000);
+if (!original.acceptedIdentity || store.release(*original.acceptedIdentity, 1200) != via23 ||
+    store.admit(std::vector<uint8_t>(via24), 1200).outcome != Admission::DUPLICATE ||
+    store.getNextExpiry() != 3001 || store.getRecordCount() != 0 ||
+    store.admit(std::vector<uint8_t>(via24), 3001).wireStatus != BundleDecodeStatus::EXPIRED ||
+    store.getNextExpiry())
+    throw cRuntimeError("Unexpected tombstone or lifetime boundary");
+
+EV << "Previous Node duplicate research controls passed\n";
+
+%contains: stdout
+Previous Node duplicate research controls passed
