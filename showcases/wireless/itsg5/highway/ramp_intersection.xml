@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<intersection id="101" region="1" revision="1" light="n_ramp_meter" x="130" y="-26">
+    <lane id="1" sumoId="ramp_approach_0" direction="ingress">
+        <node east="-488" north="-110"/>
+        <node east="-977" north="-220"/>
+        <connection egress="2" group="1" linkIndex="0"/>
+    </lane>
+    <lane id="2" sumoId="ramp_accel_0" direction="egress">
+        <node east="380" north="85"/>
+        <node east="640" north="140"/>
+    </lane>
+</intersection>

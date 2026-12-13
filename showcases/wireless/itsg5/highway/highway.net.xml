@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-13T22:36:53.771548+01:00 by Eclipse SUMO netconvert 1.25.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="highway.nod.xml"/>
+        <edge-files value="highway.edg.xml"/>
+        <connection-files value="highway.con.xml"/>
+        <tllogic-files value="highway.tll.xml"/>
+    </input>
+
+    <output>
+        <write-metadata value="false"/>
+        <output-file value="highway.net.xml"/>
+    </output>
+
+    <processing>
+        <offset.disable-normalization value="true"/>
+    </processing>
+
+    <junctions>
+        <no-turnarounds value="true"/>
+    </junctions>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="0.00,0.00" convBoundary="0.00,-48.00,700.00,2.25" origBoundary="0.00,-48.00,700.00,2.25" projParameter="!"/>
+
+    <edge id=":n_hazard_0" function="internal">
+        <lane id=":n_hazard_0_0" index="0" speed="36.11" length="0.10" width="3.50" shape="540.00,-11.00 540.00,-11.00"/>
+        <lane id=":n_hazard_0_1" index="1" speed="36.11" length="0.10" width="3.50" shape="540.00,-7.50 540.00,-7.50"/>
+        <lane id=":n_hazard_0_2" index="2" speed="36.11" length="0.10" width="3.50" shape="540.00,-4.00 540.00,-4.00"/>
+    </edge>
+    <edge id=":n_overpass_0" function="internal">
+        <lane id=":n_overpass_0_0" index="0" speed="36.11" length="0.10" width="3.50" shape="380.00,-11.00 380.00,-11.00"/>
+        <lane id=":n_overpass_0_1" index="1" speed="36.11" length="0.10" width="3.50" shape="380.00,-7.50 380.00,-7.50"/>
+        <lane id=":n_overpass_0_2" index="2" speed="36.11" length="0.10" width="3.50" shape="380.00,-4.00 380.00,-4.00"/>
+    </edge>
+    <edge id=":n_ramp_merge_0" function="internal">
+        <lane id=":n_ramp_merge_0_0" index="0" speed="30.55" length="38.77" width="3.50" shape="177.60,-15.47 183.56,-14.33 193.04,-12.85 204.41,-11.55 216.06,-11.00"/>
+    </edge>
+    <edge id=":n_ramp_merge_1" function="internal">
+        <lane id=":n_ramp_merge_1_0" index="0" speed="36.11" length="38.66" width="3.50" shape="177.39,-11.00 216.06,-11.00"/>
+        <lane id=":n_ramp_merge_1_1" index="1" speed="36.11" length="38.66" width="3.50" shape="177.39,-7.50 216.06,-7.50"/>
+        <lane id=":n_ramp_merge_1_2" index="2" speed="36.11" length="38.66" width="3.50" shape="177.39,-4.00 216.06,-4.00"/>
+    </edge>
+    <edge id=":n_ramp_meter_0" function="internal">
+        <lane id=":n_ramp_meter_0_0" index="0" speed="20.84" length="0.30" width="3.75" shape="129.85,-26.03 130.15,-25.97"/>
+    </edge>
+    <edge id=":n_wb_mid_0" function="internal">
+        <lane id=":n_wb_mid_0_0" index="0" speed="36.11" length="0.10" width="3.50" shape="380.00,11.00 380.00,11.00"/>
+        <lane id=":n_wb_mid_0_1" index="1" speed="36.11" length="0.10" width="3.50" shape="380.00,7.50 380.00,7.50"/>
+        <lane id=":n_wb_mid_0_2" index="2" speed="36.11" length="0.10" width="3.50" shape="380.00,4.00 380.00,4.00"/>
+    </edge>
+
+    <edge id="eb_east" from="n_hazard" to="n_eb_e" priority="3">
+        <lane id="eb_east_0" index="0" speed="36.11" length="160.00" width="3.50" shape="540.00,-11.00 700.00,-11.00"/>
+        <lane id="eb_east_1" index="1" speed="36.11" length="160.00" width="3.50" shape="540.00,-7.50 700.00,-7.50"/>
+        <lane id="eb_east_2" index="2" speed="36.11" length="160.00" width="3.50" shape="540.00,-4.00 700.00,-4.00"/>
+    </edge>
+    <edge id="eb_hazard" from="n_overpass" to="n_hazard" priority="3">
+        <lane id="eb_hazard_0" index="0" speed="36.11" length="160.00" width="3.50" shape="380.00,-11.00 540.00,-11.00"/>
+        <lane id="eb_hazard_1" index="1" speed="36.11" length="160.00" width="3.50" shape="380.00,-7.50 540.00,-7.50"/>
+        <lane id="eb_hazard_2" index="2" speed="36.11" length="160.00" width="3.50" shape="380.00,-4.00 540.00,-4.00"/>
+    </edge>
+    <edge id="eb_mid" from="n_ramp_merge" to="n_overpass" priority="3">
+        <lane id="eb_mid_0" index="0" speed="36.11" length="163.94" width="3.50" shape="216.06,-11.00 380.00,-11.00"/>
+        <lane id="eb_mid_1" index="1" speed="36.11" length="163.94" width="3.50" shape="216.06,-7.50 380.00,-7.50"/>
+        <lane id="eb_mid_2" index="2" speed="36.11" length="163.94" width="3.50" shape="216.06,-4.00 380.00,-4.00"/>
+    </edge>
+    <edge id="eb_west" from="n_eb_w" to="n_ramp_merge" priority="3">
+        <lane id="eb_west_0" index="0" speed="36.11" length="177.39" width="3.50" shape="0.00,-11.00 177.39,-11.00"/>
+        <lane id="eb_west_1" index="1" speed="36.11" length="177.39" width="3.50" shape="0.00,-7.50 177.39,-7.50"/>
+        <lane id="eb_west_2" index="2" speed="36.11" length="177.39" width="3.50" shape="0.00,-4.00 177.39,-4.00"/>
+    </edge>
+    <edge id="ramp_accel" from="n_ramp_meter" to="n_ramp_merge" priority="2" spreadType="center" shape="130.00,-26.00 168.00,-17.50 194.00,-12.00 210.00,-11.00">
+        <lane id="ramp_accel_0" index="0" speed="25.00" length="48.60" width="3.75" shape="130.15,-25.97 168.00,-17.50 177.60,-15.47"/>
+    </edge>
+    <edge id="ramp_approach" from="n_ramp_start" to="n_ramp_meter" priority="1" spreadType="center" shape="30.00,-48.00 80.00,-37.00 130.00,-26.00">
+        <lane id="ramp_approach_0" index="0" speed="16.67" length="102.24" width="3.75" shape="30.00,-48.00 80.00,-37.00 129.85,-26.03"/>
+    </edge>
+    <edge id="wb_east" from="n_wb_e" to="n_wb_mid" priority="3">
+        <lane id="wb_east_0" index="0" speed="36.11" length="320.00" width="3.50" shape="700.00,11.00 380.00,11.00"/>
+        <lane id="wb_east_1" index="1" speed="36.11" length="320.00" width="3.50" shape="700.00,7.50 380.00,7.50"/>
+        <lane id="wb_east_2" index="2" speed="36.11" length="320.00" width="3.50" shape="700.00,4.00 380.00,4.00"/>
+    </edge>
+    <edge id="wb_west" from="n_wb_mid" to="n_wb_w" priority="3">
+        <lane id="wb_west_0" index="0" speed="36.11" length="380.00" width="3.50" shape="380.00,11.00 0.00,11.00"/>
+        <lane id="wb_west_1" index="1" speed="36.11" length="380.00" width="3.50" shape="380.00,7.50 0.00,7.50"/>
+        <lane id="wb_west_2" index="2" speed="36.11" length="380.00" width="3.50" shape="380.00,4.00 0.00,4.00"/>
+    </edge>
+
+    <tlLogic id="n_ramp_meter" type="static" programID="0" offset="0">
+        <phase duration="3"  state="r"/>
+        <phase duration="6"  state="G"/>
+        <phase duration="2"  state="y"/>
+    </tlLogic>
+
+    <junction id="n_eb_e" type="dead_end" x="700.00" y="-2.25" incLanes="eb_east_0 eb_east_1 eb_east_2" intLanes="" shape="700.00,-12.75 700.00,-2.25"/>
+    <junction id="n_eb_w" type="dead_end" x="0.00" y="-2.25" incLanes="" intLanes="" shape="0.00,-2.25 0.00,-12.75"/>
+    <junction id="n_hazard" type="priority" x="540.00" y="-2.25" incLanes="eb_hazard_0 eb_hazard_1 eb_hazard_2" intLanes=":n_hazard_0_0 :n_hazard_0_1 :n_hazard_0_2" shape="540.00,-2.25 540.00,-12.75 540.00,-2.25">
+        <request index="0" response="000" foes="000" cont="0"/>
+        <request index="1" response="000" foes="000" cont="0"/>
+        <request index="2" response="000" foes="000" cont="0"/>
+    </junction>
+    <junction id="n_overpass" type="priority" x="380.00" y="-2.25" incLanes="eb_mid_0 eb_mid_1 eb_mid_2" intLanes=":n_overpass_0_0 :n_overpass_0_1 :n_overpass_0_2" shape="380.00,-2.25 380.00,-12.75 380.00,-2.25">
+        <request index="0" response="000" foes="000" cont="0"/>
+        <request index="1" response="000" foes="000" cont="0"/>
+        <request index="2" response="000" foes="000" cont="0"/>
+    </junction>
+    <junction id="n_ramp_merge" type="priority" x="210.00" y="-2.25" incLanes="ramp_accel_0 eb_west_0 eb_west_1 eb_west_2" intLanes=":n_ramp_merge_0_0 :n_ramp_merge_1_0 :n_ramp_merge_1_1 :n_ramp_merge_1_2" shape="216.06,-2.25 216.06,-12.75 207.83,-12.81 201.74,-13.06 196.73,-13.56 191.76,-14.39 185.78,-15.63 177.72,-17.36 177.48,-13.58 177.39,-12.75 177.39,-2.25">
+        <request index="0" response="1110" foes="1110" cont="0"/>
+        <request index="1" response="0000" foes="0001" cont="0"/>
+        <request index="2" response="0000" foes="0001" cont="0"/>
+        <request index="3" response="0000" foes="0001" cont="0"/>
+    </junction>
+    <junction id="n_ramp_meter" type="traffic_light" x="130.00" y="-26.00" incLanes="ramp_approach_0" intLanes=":n_ramp_meter_0_0" shape="129.74,-24.14 130.56,-27.80 130.26,-27.86 129.45,-24.20">
+        <request index="0" response="0" foes="0" cont="0"/>
+    </junction>
+    <junction id="n_ramp_start" type="dead_end" x="30.00" y="-48.00" incLanes="" intLanes="" shape="29.60,-46.17 30.40,-49.83"/>
+    <junction id="n_wb_e" type="dead_end" x="700.00" y="2.25" incLanes="" intLanes="" shape="700.00,2.25 700.00,12.75"/>
+    <junction id="n_wb_mid" type="priority" x="380.00" y="2.25" incLanes="wb_east_0 wb_east_1 wb_east_2" intLanes=":n_wb_mid_0_0 :n_wb_mid_0_1 :n_wb_mid_0_2" shape="380.00,12.75 380.00,2.25 380.00,12.75">
+        <request index="0" response="000" foes="000" cont="0"/>
+        <request index="1" response="000" foes="000" cont="0"/>
+        <request index="2" response="000" foes="000" cont="0"/>
+    </junction>
+    <junction id="n_wb_w" type="dead_end" x="0.00" y="2.25" incLanes="wb_west_0 wb_west_1 wb_west_2" intLanes="" shape="0.00,12.75 0.00,2.25"/>
+
+    <connection from="eb_hazard" to="eb_east" fromLane="0" toLane="0" via=":n_hazard_0_0" dir="s" state="M"/>
+    <connection from="eb_hazard" to="eb_east" fromLane="1" toLane="1" via=":n_hazard_0_1" dir="s" state="M"/>
+    <connection from="eb_hazard" to="eb_east" fromLane="2" toLane="2" via=":n_hazard_0_2" dir="s" state="M"/>
+    <connection from="eb_mid" to="eb_hazard" fromLane="0" toLane="0" via=":n_overpass_0_0" dir="s" state="M"/>
+    <connection from="eb_mid" to="eb_hazard" fromLane="1" toLane="1" via=":n_overpass_0_1" dir="s" state="M"/>
+    <connection from="eb_mid" to="eb_hazard" fromLane="2" toLane="2" via=":n_overpass_0_2" dir="s" state="M"/>
+    <connection from="eb_west" to="eb_mid" fromLane="0" toLane="0" via=":n_ramp_merge_1_0" dir="s" state="M"/>
+    <connection from="eb_west" to="eb_mid" fromLane="1" toLane="1" via=":n_ramp_merge_1_1" dir="s" state="M"/>
+    <connection from="eb_west" to="eb_mid" fromLane="2" toLane="2" via=":n_ramp_merge_1_2" dir="s" state="M"/>
+    <connection from="ramp_accel" to="eb_mid" fromLane="0" toLane="0" via=":n_ramp_merge_0_0" dir="s" state="m"/>
+    <connection from="ramp_approach" to="ramp_accel" fromLane="0" toLane="0" via=":n_ramp_meter_0_0" tl="n_ramp_meter" linkIndex="0" dir="s" state="O"/>
+    <connection from="wb_east" to="wb_west" fromLane="0" toLane="0" via=":n_wb_mid_0_0" dir="s" state="M"/>
+    <connection from="wb_east" to="wb_west" fromLane="1" toLane="1" via=":n_wb_mid_0_1" dir="s" state="M"/>
+    <connection from="wb_east" to="wb_west" fromLane="2" toLane="2" via=":n_wb_mid_0_2" dir="s" state="M"/>
+
+    <connection from=":n_hazard_0" to="eb_east" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_hazard_0" to="eb_east" fromLane="1" toLane="1" dir="s" state="M"/>
+    <connection from=":n_hazard_0" to="eb_east" fromLane="2" toLane="2" dir="s" state="M"/>
+    <connection from=":n_overpass_0" to="eb_hazard" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_overpass_0" to="eb_hazard" fromLane="1" toLane="1" dir="s" state="M"/>
+    <connection from=":n_overpass_0" to="eb_hazard" fromLane="2" toLane="2" dir="s" state="M"/>
+    <connection from=":n_ramp_merge_0" to="eb_mid" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_ramp_merge_1" to="eb_mid" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_ramp_merge_1" to="eb_mid" fromLane="1" toLane="1" dir="s" state="M"/>
+    <connection from=":n_ramp_merge_1" to="eb_mid" fromLane="2" toLane="2" dir="s" state="M"/>
+    <connection from=":n_ramp_meter_0" to="ramp_accel" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_wb_mid_0" to="wb_west" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":n_wb_mid_0" to="wb_west" fromLane="1" toLane="1" dir="s" state="M"/>
+    <connection from=":n_wb_mid_0" to="wb_west" fromLane="2" toLane="2" dir="s" state="M"/>
+
+</net>

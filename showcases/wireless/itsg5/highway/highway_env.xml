@@ -1,0 +1,69 @@
+<environment>
+    <object id="1" name="ground-1" position="center 350 0 -0.5" shape="cuboid 1900 1600 1" orientation="0 0 0" material="concrete"/>
+    <object id="2" name="median-barrier-2" position="center 350 0 0.42" shape="cuboid 700 0.5 0.84" orientation="0 0 0" material="concrete"/>
+    <object id="3" name="overpass-deck-3" position="center 340 0 6" shape="cuboid 12 72 1.1" orientation="0 0 0" material="concrete"/>
+    <object id="4" name="overpass-pier-center-4" position="center 340 0 2.725" shape="cuboid 4.6 1.15 5.45" orientation="0 0 0" material="concrete"/>
+    <object id="5" name="overpass-pier-south-5" position="center 340 -17.8 2.725" shape="cuboid 4.4 1.25 5.45" orientation="0 0 0" material="concrete"/>
+    <object id="6" name="overpass-pier-north-6" position="center 340 17.8 2.725" shape="cuboid 4.4 1.25 5.45" orientation="0 0 0" material="concrete"/>
+    <object id="7" name="barrier-plinth-7" position="center 240 15.8 0.6" shape="cuboid 150 0.34 1.2" orientation="0 0 0" material="concrete"/>
+    <object id="8" name="barrier-glass-8" position="center 240 15.8 2.45" shape="cuboid 150 0.14 2.5" orientation="0 0 0" material="glass"/>
+    <object id="9" name="barrier-plinth-9" position="center 434 15.8 0.6" shape="cuboid 124 0.34 1.2" orientation="0 0 0" material="concrete"/>
+    <object id="10" name="barrier-glass-10" position="center 434 15.8 2.45" shape="cuboid 124 0.14 2.5" orientation="0 0 0" material="glass"/>
+    <object id="11" name="barrier-plinth-11" position="center 271.5 -15.8 0.6" shape="cuboid 87 0.34 1.2" orientation="0 0 0" material="concrete"/>
+    <object id="12" name="barrier-glass-12" position="center 271.5 -15.8 2.45" shape="cuboid 87 0.14 2.5" orientation="0 0 0" material="glass"/>
+    <object id="13" name="barrier-plinth-13" position="center 429 -15.8 0.6" shape="cuboid 114 0.34 1.2" orientation="0 0 0" material="concrete"/>
+    <object id="14" name="barrier-glass-14" position="center 429 -15.8 2.45" shape="cuboid 114 0.14 2.5" orientation="0 0 0" material="glass"/>
+    <object id="15" name="breakdown-car-15" position="center 543 -13.8 0.75" shape="cuboid 4.5 1.82 1.5" orientation="0 0 0" material="aluminium"/>
+    <object id="16" name="control-hut-16" position="center 556 -24.5 1.9" shape="cuboid 10.5 7 3.8" orientation="0 0 0" material="brick"/>
+    <object id="17" name="control-hut-roof-17" position="center 556 -24.5 4" shape="cuboid 11.1 7.6 0.45" orientation="0 0 0" material="concrete"/>
+    <object id="18" name="trunk-18" position="center 48 22 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="19" name="crown-19" position="center 48 22 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="20" name="trunk-20" position="center 82 26 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="21" name="crown-21" position="center 82 26 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="22" name="trunk-22" position="center 122 23 2.432" shape="cuboid 0.32 0.32 4.94" orientation="0 0 0" material="wood"/>
+    <object id="23" name="crown-23" position="center 122 23 7.6" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="24" name="trunk-24" position="center 158 25 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="25" name="crown-25" position="center 158 25 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="26" name="trunk-26" position="center 215 24 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="27" name="crown-27" position="center 215 24 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="28" name="trunk-28" position="center 265 26 2.016" shape="cuboid 0.32 0.32 4.095" orientation="0 0 0" material="wood"/>
+    <object id="29" name="crown-29" position="center 265 26 6.3" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="30" name="trunk-30" position="center 305 23 2.016" shape="cuboid 0.32 0.32 4.095" orientation="0 0 0" material="wood"/>
+    <object id="31" name="crown-31" position="center 305 23 6.3" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="32" name="trunk-32" position="center 385 24 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="33" name="crown-33" position="center 385 24 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="34" name="trunk-34" position="center 430 26 2.432" shape="cuboid 0.32 0.32 4.94" orientation="0 0 0" material="wood"/>
+    <object id="35" name="crown-35" position="center 430 26 7.6" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="36" name="trunk-36" position="center 475 23 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="37" name="crown-37" position="center 475 23 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="38" name="trunk-38" position="center 528 25 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="39" name="crown-39" position="center 528 25 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="40" name="trunk-40" position="center 578 24 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="41" name="crown-41" position="center 578 24 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="42" name="trunk-42" position="center 625 26 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="43" name="crown-43" position="center 625 26 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="44" name="trunk-44" position="center 668 22 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="45" name="crown-45" position="center 668 22 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="46" name="trunk-46" position="center 55 -24 2.016" shape="cuboid 0.32 0.32 4.095" orientation="0 0 0" material="wood"/>
+    <object id="47" name="crown-47" position="center 55 -24 6.3" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="48" name="trunk-48" position="center 95 -21 2.016" shape="cuboid 0.32 0.32 4.095" orientation="0 0 0" material="wood"/>
+    <object id="49" name="crown-49" position="center 95 -21 6.3" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="50" name="trunk-50" position="center 148 -42 2.224" shape="cuboid 0.32 0.32 4.5175" orientation="0 0 0" material="wood"/>
+    <object id="51" name="crown-51" position="center 148 -42 6.95" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="52" name="trunk-52" position="center 195 -30 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="53" name="crown-53" position="center 195 -30 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="54" name="trunk-54" position="center 245 -24 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="55" name="crown-55" position="center 245 -24 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="56" name="trunk-56" position="center 292 -25 1.808" shape="cuboid 0.32 0.32 3.6725" orientation="0 0 0" material="wood"/>
+    <object id="57" name="crown-57" position="center 292 -25 5.65" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="58" name="trunk-58" position="center 395 -24 1.808" shape="cuboid 0.32 0.32 3.6725" orientation="0 0 0" material="wood"/>
+    <object id="59" name="crown-59" position="center 395 -24 5.65" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="60" name="trunk-60" position="center 445 -26 2.016" shape="cuboid 0.32 0.32 4.095" orientation="0 0 0" material="wood"/>
+    <object id="61" name="crown-61" position="center 445 -26 6.3" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="62" name="trunk-62" position="center 495 -24 1.808" shape="cuboid 0.32 0.32 3.6725" orientation="0 0 0" material="wood"/>
+    <object id="63" name="crown-63" position="center 495 -24 5.65" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="64" name="trunk-64" position="center 605 -24 1.6" shape="cuboid 0.32 0.32 3.25" orientation="0 0 0" material="wood"/>
+    <object id="65" name="crown-65" position="center 605 -24 5" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+    <object id="66" name="trunk-66" position="center 655 -23 1.808" shape="cuboid 0.32 0.32 3.6725" orientation="0 0 0" material="wood"/>
+    <object id="67" name="crown-67" position="center 655 -23 5.65" shape="sphere 2.55" orientation="0 0 0" material="forest"/>
+</environment>

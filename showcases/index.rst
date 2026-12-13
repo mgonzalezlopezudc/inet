@@ -18,6 +18,7 @@ the simulations (NED, ini, and other files) and the web pages are in the
 
 Latest updates:
 
+- Added: :doc:`wireless/itsg5/highway/doc/index` (2026-12-13)
 - Added: :doc:`CAN Bus showcases </showcases/can/index>` (2026-12-06)
 - Added: :doc:`FlexRay showcases <flexray/index>` (2026-12-06)
 - Added: :doc:`ethernet/tenbaset1s/doc/index` (2026-11-17)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nodes>
+    <!-- Eastbound motorway mainline (spreadType="right" places 3 lanes in y = [-12.75, -2.25]) -->
+    <node id="n_eb_w" x="0.0" y="-2.25" type="priority"/>
+    <node id="n_ramp_merge" x="210.0" y="-2.25" type="priority"/>
+    <node id="n_overpass" x="380.0" y="-2.25" type="priority"/>
+    <node id="n_hazard" x="540.0" y="-2.25" type="priority"/>
+    <node id="n_eb_e" x="700.0" y="-2.25" type="priority"/>
+
+    <!-- Westbound motorway mainline (spreadType="right" from 700->0 places 3 lanes in y = [+2.25, +12.75]) -->
+    <node id="n_wb_e" x="700.0" y="2.25" type="priority"/>
+    <node id="n_wb_mid" x="380.0" y="2.25" type="priority"/>
+    <node id="n_wb_w" x="0.0" y="2.25" type="priority"/>
+
+    <!-- Southwest metered on-ramp merging into eastbound slow lane -->
+    <node id="n_ramp_start" x="30.0" y="-48.0" type="priority"/>
+    <node id="n_ramp_meter" x="130.0" y="-26.0" type="traffic_light" tl="n_ramp_meter"/>
+</nodes>

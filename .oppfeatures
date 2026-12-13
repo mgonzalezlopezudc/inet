@@ -928,7 +928,10 @@
         initiallyEnabled = "false"
         requires = "ItsG5SumoShowcases SumoOsgVisualization"
         labels = "wireless mobility information"
-        nedPackages = "inet.showcases.wireless.itsg5.sumo.osg"
+        nedPackages = "
+                       inet.showcases.wireless.itsg5.sumo.osg
+                       inet.showcases.wireless.itsg5.highway
+                      "
         />
     <feature
         id = "ItsG5SumoShowcases"

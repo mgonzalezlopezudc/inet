@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<connections>
+    <!-- Eastbound mainline straight-through connections -->
+    <connection from="eb_west" to="eb_mid" fromLane="0" toLane="0"/>
+    <connection from="eb_west" to="eb_mid" fromLane="1" toLane="1"/>
+    <connection from="eb_west" to="eb_mid" fromLane="2" toLane="2"/>
+
+    <connection from="eb_mid" to="eb_hazard" fromLane="0" toLane="0"/>
+    <connection from="eb_mid" to="eb_hazard" fromLane="1" toLane="1"/>
+    <connection from="eb_mid" to="eb_hazard" fromLane="2" toLane="2"/>
+
+    <connection from="eb_hazard" to="eb_east" fromLane="0" toLane="0"/>
+    <connection from="eb_hazard" to="eb_east" fromLane="1" toLane="1"/>
+    <connection from="eb_hazard" to="eb_east" fromLane="2" toLane="2"/>
+
+    <!-- Westbound mainline straight-through connections -->
+    <connection from="wb_east" to="wb_west" fromLane="0" toLane="0"/>
+    <connection from="wb_east" to="wb_west" fromLane="1" toLane="1"/>
+    <connection from="wb_east" to="wb_west" fromLane="2" toLane="2"/>
+
+    <!-- Metered on-ramp into eastbound slow lane (lane 0) -->
+    <connection from="ramp_approach" to="ramp_accel" fromLane="0" toLane="0"/>
+    <connection from="ramp_accel" to="eb_mid" fromLane="0" toLane="0"/>
+</connections>

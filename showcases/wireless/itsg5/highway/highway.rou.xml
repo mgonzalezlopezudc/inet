@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<routes>
+    <!-- Vehicle dimensions (4.5 m x 1.82 m) match the 3D OSG car models and SumoPhysicalEnvironment -->
+    <vType id="connected_estate" length="4.5" width="1.82" minGap="2.5" accel="2.8" decel="4.5" sigma="0.0" maxSpeed="36.11" speedFactor="1.0"/>
+    <vType id="connected_sedan"  length="4.5" width="1.82" minGap="2.5" accel="2.8" decel="4.5" sigma="0.0" maxSpeed="36.11" speedFactor="1.0"/>
+    <vType id="connected_coupe"  length="4.5" width="1.82" minGap="2.5" accel="3.0" decel="4.5" sigma="0.0" maxSpeed="36.11" speedFactor="1.0"/>
+    <vType id="connected_patrol" length="4.5" width="1.82" minGap="2.5" accel="3.0" decel="4.5" sigma="0.0" maxSpeed="38.00" speedFactor="1.0"/>
+    <vType id="legacy_car"       length="4.5" width="1.82" minGap="2.5" accel="2.6" decel="4.5" sigma="0.0" maxSpeed="35.00" speedFactor="1.0"/>
+
+    <route id="r_eb_main" edges="eb_west eb_mid eb_hazard eb_east"/>
+    <route id="r_eb_mid"  edges="eb_mid eb_hazard eb_east"/>
+    <route id="r_eb_haz"  edges="eb_hazard eb_east"/>
+    <route id="r_wb_main" edges="wb_east wb_west"/>
+    <route id="r_ramp"    edges="ramp_approach ramp_accel eb_mid eb_hazard eb_east"/>
+
+    <!-- Vehicles strictly sorted by ascending depart time for SUMO -->
+    <vehicle id="eb_lead0"    type="connected_estate" route="r_eb_haz"  depart="0.0" departLane="1" departPos="65.0"  departSpeed="33.0"/>
+    <vehicle id="eb_relay0"   type="connected_sedan"  route="r_eb_mid"  depart="0.0" departLane="1" departPos="95.0"  departSpeed="33.0"/>
+    <vehicle id="eb_relay1"   type="connected_coupe"  route="r_eb_mid"  depart="0.0" departLane="0" departPos="55.0"  departSpeed="31.0"/>
+    <vehicle id="eb_platoon0" type="connected_coupe"  route="r_eb_main" depart="0.0" departLane="2" departPos="155.0" departSpeed="35.0"/>
+    <vehicle id="eb_platoon1" type="connected_estate" route="r_eb_main" depart="0.0" departLane="1" departPos="125.0" departSpeed="34.0"/>
+    <vehicle id="eb_legacy0"  type="legacy_car"       route="r_eb_main" depart="0.0" departLane="1" departPos="95.0"  departSpeed="34.0"/>
+    <vehicle id="eb_platoon2" type="connected_sedan"  route="r_eb_main" depart="0.0" departLane="0" departPos="80.0"  departSpeed="31.0"/>
+    <vehicle id="eb_platoon3" type="connected_patrol" route="r_eb_main" depart="0.0" departLane="2" departPos="55.0"  departSpeed="35.0"/>
+    <vehicle id="eb_tail0"    type="connected_estate" route="r_eb_main" depart="0.0" departLane="1" departPos="10.0"  departSpeed="34.0"/>
+    <vehicle id="ramp0"       type="connected_coupe"  route="r_ramp"    depart="0.0" departLane="0" departPos="62.0"  departSpeed="14.0"/>
+    <vehicle id="wb_patrol0"  type="connected_patrol" route="r_wb_main" depart="0.0" departLane="2" departPos="195.0" departSpeed="34.0"/>
+    <vehicle id="wb_sedan0"   type="connected_sedan"  route="r_wb_main" depart="0.0" departLane="1" departPos="120.0" departSpeed="33.0"/>
+    <vehicle id="wb_legacy0"  type="legacy_car"       route="r_wb_main" depart="0.0" departLane="0" departPos="60.0"  departSpeed="30.0"/>
+
+    <vehicle id="ramp1"       type="connected_sedan"  route="r_ramp"    depart="1.5" departLane="0" departPos="10.0"  departSpeed="15.0"/>
+    <vehicle id="wb_estate1"  type="connected_estate" route="r_wb_main" depart="1.5" departLane="2" departPos="0.0"   departSpeed="35.0"/>
+    <vehicle id="eb_legacy1"  type="legacy_car"       route="r_eb_main" depart="1.8" departLane="0" departPos="0.0"   departSpeed="31.0"/>
+    <vehicle id="eb_tail1"    type="connected_coupe"  route="r_eb_main" depart="3.2" departLane="2" departPos="0.0"   departSpeed="35.0"/>
+    <vehicle id="wb_coupe1"   type="connected_coupe"  route="r_wb_main" depart="4.0" departLane="1" departPos="0.0"   departSpeed="33.0"/>
+    <vehicle id="eb_tail2"    type="connected_sedan"  route="r_eb_main" depart="5.0" departLane="1" departPos="0.0"   departSpeed="33.0"/>
+    <vehicle id="wb_legacy1"  type="legacy_car"       route="r_wb_main" depart="6.5" departLane="0" departPos="0.0"   departSpeed="30.0"/>
+    <vehicle id="ramp2"       type="connected_estate" route="r_ramp"    depart="7.0" departLane="0" departPos="5.0"   departSpeed="15.0"/>
+    <vehicle id="wb_sedan1"   type="connected_sedan"  route="r_wb_main" depart="9.0" departLane="2" departPos="0.0"   departSpeed="34.0"/>
+</routes>

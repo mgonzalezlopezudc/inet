@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <!-- Eastbound 3-lane motorway -->
+    <edge id="eb_west" from="n_eb_w" to="n_ramp_merge" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+    <edge id="eb_mid" from="n_ramp_merge" to="n_overpass" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+    <edge id="eb_hazard" from="n_overpass" to="n_hazard" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+    <edge id="eb_east" from="n_hazard" to="n_eb_e" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+
+    <!-- Westbound 3-lane motorway -->
+    <edge id="wb_east" from="n_wb_e" to="n_wb_mid" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+    <edge id="wb_west" from="n_wb_mid" to="n_wb_w" numLanes="3" speed="36.11" width="3.5" spreadType="right" priority="3"/>
+
+    <!-- Metered on-ramp -->
+    <edge id="ramp_approach" from="n_ramp_start" to="n_ramp_meter" numLanes="1" speed="16.67" width="3.75" spreadType="center" priority="1"
+          shape="30.0,-48.0 80.0,-37.0 130.0,-26.0"/>
+    <edge id="ramp_accel" from="n_ramp_meter" to="n_ramp_merge" numLanes="1" speed="25.00" width="3.75" spreadType="center" priority="2"
+          shape="130.0,-26.0 168.0,-17.5 194.0,-12.0 210.0,-11.0"/>
+</edges>

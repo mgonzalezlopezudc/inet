@@ -16,6 +16,13 @@ mobility and unsigned facilities messages.
    profiles
    congestion
 
+.. seealso::
+
+   For a full-stack 3D OpenSceneGraph and Eclipse SUMO motorway interchange
+   combining multi-hop rectangular DENM GeoBroadcast, closed-loop SUMO hazard
+   braking, MAPEM/SPATEM ramp metering, dielectric obstacle loss, and embedded
+   ``libsumo`` execution, see :doc:`../highway/doc/index`.
+
 Run the commands in ``showcases/wireless/itsg5`` with OMNeT++ and the INET
 checkout configured and INET built in debug mode. Use ``-u Qtenv`` in
 place of ``-u Cmdenv`` to inspect the stations and their modules in the

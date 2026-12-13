@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<additional>
+    <laneAreaDetector id="det_ramp" lane="ramp_approach_0" pos="40.0" endPos="95.0" period="1.0"
+                      file="detectors.xml" timeThreshold="0.5" speedThreshold="1.5"/>
+    <laneAreaDetector id="det_eb_mid" lane="eb_mid_0" pos="20.0" endPos="140.0" period="1.0"
+                      file="detectors.xml" timeThreshold="0.5" speedThreshold="1.5"/>
+    <laneAreaDetector id="det_eb_hazard" lane="eb_hazard_0" pos="20.0" endPos="140.0" period="1.0"
+                      file="detectors.xml" timeThreshold="0.5" speedThreshold="1.5"/>
+</additional>

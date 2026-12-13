@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tlLogics>
+    <!-- Strictly uppercase G/y/r required by SumoIntersectionStateProvider -->
+    <!-- Cycle: 3.0 s red -> 6.0 s green -> 2.0 s yellow (11.0 s cycle) -->
+    <tlLogic id="n_ramp_meter" type="static" programID="0" offset="0.0">
+        <phase duration="3.0" state="r"/>
+        <phase duration="6.0" state="G"/>
+        <phase duration="2.0" state="y"/>
+    </tlLogic>
+</tlLogics>
