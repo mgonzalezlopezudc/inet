@@ -1,0 +1,344 @@
+%description:
+Check bounded synthetic complex pilots driven by native acoustic radio arrival
+events. The test-local mixer supplies samples to a separate pilot detector.
+
+%file: probe.cc
+#include <array>
+#include <complex>
+#include <map>
+#include <optional>
+#include <vector>
+
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalTransmissionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+namespace {
+
+using Complex = std::complex<double>;
+using Sample = std::optional<Complex>;
+constexpr int sampleRate = 8000;
+constexpr int burstSamples = 40;
+constexpr int listenStart = 40;
+constexpr int listenEnd = 840;
+constexpr int earliest = 80;
+constexpr int latest = 800;
+constexpr int carrier = 11520;
+constexpr std::array<int, 4> offsets{-1200, -400, 400, 1200};
+constexpr double pi = 3.14159265358979323846;
+
+Complex oscillator(int offset, int tick)
+{
+    return std::polar(1.0, 2 * pi * offset * tick / sampleRate);
+}
+
+simtime_t timeOf(int tick)
+{
+    return SimTime(1) + SimTime(125 * tick, SIMTIME_US);
+}
+
+struct Detection
+{
+    unsigned pilots = 0;
+    std::array<double, 4> scores{};
+};
+
+std::optional<Detection> detect(const std::vector<Sample>& samples)
+{
+    for (const auto& sample : samples)
+        if (!sample)
+            return std::nullopt;
+    Detection result;
+    for (unsigned pilot = 0; pilot < offsets.size(); ++pilot) {
+        std::array<Complex, listenEnd - listenStart> correlation;
+        for (int tick = listenStart; tick < listenEnd; ++tick)
+            correlation[tick - listenStart] = *samples.at(tick - listenStart) * std::conj(oscillator(offsets[pilot], tick));
+        for (int start = earliest; start <= latest; ++start) {
+            Complex sum{};
+            for (int tick = start; tick < start + burstSamples; ++tick)
+                sum += correlation[tick - listenStart];
+            result.scores[pilot] = std::max(result.scores[pilot], std::abs(sum) / burstSamples);
+        }
+        if (result.scores[pilot] > 0.25)
+            result.pilots |= 1U << pilot;
+    }
+    return result;
+}
+
+struct Burst
+{
+    int start;
+    Complex gain;
+};
+
+struct Case
+{
+    const char *name;
+    std::vector<Burst> bursts;
+    unsigned expectedPilots;
+};
+
+constexpr int firstOutOfDomain = 7;
+constexpr int sharedAdjacent = 9;
+constexpr int sharedCancelled = 11;
+constexpr int halfDuplex = 12;
+
+const std::array<Case, 13> cases{{
+    {"silence", {}, 0},
+    {"delay_bounds", {{80, 0.5}, {800, {0, 0.5}}}, 9},
+    {"coincident", {{640, 0.5}, {640, {0, -0.5}}}, 3},
+    {"adjacent", {{640, 0.5}, {680, 0.5}}, 3},
+    {"overlap", {{640, {0, -0.5}}, {645, {0, 1}}, {652, 0.5}}, 7},
+    {"all_coincident", {{640, -0.5}, {640, {0, 1}}, {640, {0, -1}}, {640, 0.5}}, 15},
+    {"bounded_near_far", {{640, 1}, {644, {0, 0.5}}, {665, -1}}, 7},
+    {"near_far_false_positive", {{640, 5}}, 3},
+    {"weak_miss", {{640, 0.20}}, 0},
+    {"shared_adjacent", {{640, 1}, {680, 1}}, 1},
+    {"shared_coincident", {{640, 0.5}, {640, 0.5}}, 1},
+    {"shared_cancelled", {{640, 0.5}, {640, -0.5}}, 0},
+    {"half_duplex", {{80, 0.5}}, 0},
+}};
+
+struct Path
+{
+    int offset;
+    Complex gain;
+};
+
+} // namespace
+
+class AcousticPilotObservationProbe : public cSimpleModule, public cListener
+{
+    IRadio *listener = nullptr;
+    cMessage *sampleTimer = nullptr;
+    std::vector<cMessage *> sendTimers;
+    std::vector<Sample> samples;
+    std::map<int, Path> activePaths;
+    std::vector<int> startCounts;
+    std::vector<int> endCounts;
+    int nextTick = listenStart;
+    int scenario = 0;
+
+    using cListener::finish;
+
+    virtual void initialize() override
+    {
+        scenario = par("scenario");
+        listener = check_and_cast<IRadio *>(getParentModule()->getSubmodule("listener"));
+        auto medium = getParentModule()->getSubmodule("radioMedium");
+        medium->subscribe(IRadioMedium::signalArrivalStartedSignal, this);
+        medium->subscribe(IRadioMedium::signalArrivalEndedSignal, this);
+        const auto& bursts = cases.at(scenario).bursts;
+        startCounts.resize(bursts.size());
+        endCounts.resize(bursts.size());
+        for (unsigned i = 0; i < bursts.size(); ++i)
+            scheduleBurst(bursts[i].start - earliest, i);
+        scheduleBurst(scenario == halfDuplex ? earliest : 0, -1);
+        sampleTimer = new cMessage("receive IQ");
+        sampleTimer->setSchedulingPriority(1);
+        scheduleAt(timeOf(nextTick), sampleTimer);
+    }
+
+    void scheduleBurst(int tick, int source)
+    {
+        auto timer = new cMessage("send pilot", source);
+        sendTimers.push_back(timer);
+        scheduleAt(timeOf(tick), timer);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        const auto reception = check_and_cast<const IReception *>(value);
+        if (reception->getReceiverRadio() != listener)
+            return;
+        const auto transmission = reception->getTransmission();
+        const auto source = check_and_cast<const cModule *>(transmission->getTransmitterRadio())->getIndex();
+        const auto& burst = cases.at(scenario).bursts.at(source);
+        if (reception->getStartTime() != timeOf(burst.start) ||
+            reception->getEndTime() != timeOf(burst.start + burstSamples) ||
+            reception->getStartTime() - transmission->getStartTime() != SimTime(10, SIMTIME_MS))
+            throw cRuntimeError("Unexpected acoustic arrival duration or propagation delay for source %d", source);
+        if (signal == IRadioMedium::signalArrivalStartedSignal) {
+            const auto analog = check_and_cast<const DimensionalTransmissionAnalogModel *>(transmission->getAnalogModel());
+            const int offset = analog->getCenterFrequency().get() - carrier;
+            if (simTime() != reception->getStartTime() || ++startCounts.at(source) != 1 ||
+                !activePaths.emplace(source, Path{offset, burst.gain}).second)
+                throw cRuntimeError("Missing or repeated start boundary for source %d", source);
+        }
+        else if (simTime() != reception->getEndTime() || ++endCounts.at(source) != 1 || activePaths.erase(source) != 1)
+            throw cRuntimeError("Missing or repeated end boundary for source %d", source);
+    }
+
+    void captureSample()
+    {
+        if (listener->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING) {
+            samples.emplace_back(std::nullopt);
+            return;
+        }
+        Complex sample{};
+        if (scenario < firstOutOfDomain) {
+            const double amplitude = uniform(0, 0.02);
+            sample = std::polar(amplitude, uniform(0, 2 * pi));
+        }
+        for (const auto& entry : activePaths)
+            sample += entry.second.gain * oscillator(entry.second.offset, nextTick);
+        samples.emplace_back(sample);
+    }
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        if (msg == sampleTimer) {
+            captureSample();
+            if (++nextTick < listenEnd)
+                scheduleAt(timeOf(nextTick), msg);
+        }
+        else if (msg->isSelfMessage()) {
+            auto packet = new Packet("pilot envelope", makeShared<BytesChunk>(std::vector<uint8_t>(1)));
+            packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::udp);
+            const int source = msg->getKind();
+            if (source < 0)
+                send(packet, "listenerOut");
+            else
+                send(packet, "sourceOut", source);
+        }
+        else {
+            delete msg;
+            throw cRuntimeError("A pilot envelope was delivered as packet data");
+        }
+    }
+
+    virtual void finish() override
+    {
+        const auto& test = cases.at(scenario);
+        if (samples.size() != listenEnd - listenStart || !activePaths.empty())
+            throw cRuntimeError("Incomplete native event window in %s", test.name);
+        for (unsigned i = 0; i < test.bursts.size(); ++i)
+            if (startCounts.at(i) != 1 || endCounts.at(i) != 1)
+                throw cRuntimeError("Expected one pair of arrival events in %s", test.name);
+        for (int tick = listenStart; tick < listenEnd; ++tick) {
+            const auto& sample = samples.at(tick - listenStart);
+            const bool available = scenario != halfDuplex || tick < earliest || tick >= earliest + burstSamples;
+            if (sample.has_value() != available)
+                throw cRuntimeError("Unexpected RX availability in %s at sample %d", test.name, tick);
+            if (available && scenario >= sharedAdjacent && scenario <= sharedCancelled) {
+                const int width = scenario == sharedAdjacent ? 2 * burstSamples : burstSamples;
+                const auto expected = scenario != sharedCancelled && tick >= 640 && tick < 640 + width ?
+                    oscillator(offsets[0], tick) : Complex{};
+                if (*sample != expected)
+                    throw cRuntimeError("Shared-pilot sample mismatch in %s at sample %d", test.name, tick);
+            }
+        }
+        const auto result = detect(samples);
+        if (result.has_value() != (scenario != halfDuplex) || (result && result->pilots != test.expectedPilots))
+            throw cRuntimeError("Unexpected pilot detection in %s (mask %u)", test.name, result ? result->pilots : 0);
+        if (scenario < firstOutOfDomain)
+            for (unsigned p = 0; p < offsets.size(); ++p) {
+                const bool present = test.expectedPilots & (1U << p);
+                if ((present && result->scores[p] < 0.275663) || (!present && result->scores[p] > 0.224337))
+                    throw cRuntimeError("Pilot score outside bounded region in %s", test.name);
+            }
+        EV_INFO << "Acoustic pilot observation verified: " << test.name;
+        if (result)
+            for (const auto score : result->scores)
+                EV_INFO << ' ' << score;
+        EV_INFO << endl;
+    }
+
+  public:
+    virtual ~AcousticPilotObservationProbe() override
+    {
+        cancelAndDelete(sampleTimer);
+        for (auto *timer : sendTimers)
+            cancelAndDelete(timer);
+    }
+};
+
+Define_Module(AcousticPilotObservationProbe);
+
+%file: test.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple AcousticPilotObservationProbe
+{
+    parameters:
+        int scenario;
+        @class(::AcousticPilotObservationProbe);
+    gates:
+        output sourceOut[4];
+        output listenerOut;
+        input listenerIn;
+}
+
+network AcousticPilotObservationFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        sourcePosition: StationaryMobility;
+        listenerPosition: StationaryMobility;
+        source[4]: GenericRadio {
+            antenna.mobilityModule = "^.^.sourcePosition";
+            initialRadioMode = "transmitter";
+        }
+        listener: GenericRadio {
+            antenna.mobilityModule = "^.^.listenerPosition";
+            initialRadioMode = "transceiver";
+            receiver.typename = "AcousticReceiver";
+        }
+        probe: AcousticPilotObservationProbe;
+    connections allowunconnected:
+        for i=0..3 {
+            probe.sourceOut[i] --> source[i].upperLayerIn;
+        }
+        probe.listenerOut --> listener.upperLayerIn;
+        listener.upperLayerOut --> probe.listenerIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticPilotObservationFixture
+sim-time-limit = 1.2s
+simtime-resolution = ns
+seed-set = ${seed=0,1}
+cmdenv-express-mode = false
+**.probe.cmdenv-log-level = info
+**.cmdenv-log-level = warn
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.probe.scenario = ${case=0..12}
+*.sourcePosition.initialX = 15m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 20800bps
+**.transmitter.headerLength = 96b
+**.transmitter.preambleDuration = 0s
+**.transmitter.analogModel.power = 1uW
+*.source[0].transmitter.analogModel.centerFrequency = 10320Hz
+*.source[1].transmitter.analogModel.centerFrequency = ${case} == 1 ? 12720Hz : ${case} >= 9 && ${case} <= 11 ? 10320Hz : 11120Hz
+*.source[2].transmitter.analogModel.centerFrequency = 11920Hz
+*.source[3].transmitter.analogModel.centerFrequency = 12720Hz
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+*.listener.receiver.analogModel.defaultSensitivity = 30dBm
+*.listener.receiver.energyDetection = -110dBm
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%extraargs: -r 0..25
+%contains: stdout
+Acoustic pilot observation verified: half_duplex
+%contains: stdout
+Run statistics: total 26, successful 26

@@ -255,6 +255,20 @@ window. A pilot of amplitude 0.20 fell below the threshold. Assigning
 the same frequency to adjacent bursts produced only one detected
 pilot. A half-duplex mask produced an incomplete result.
 
+The [native module fixture](../../../../../tests/module/acoustic-pilot-observation.md)
+uses production acoustic propagation and whole-frame radio arrival
+events to start and stop test-local complex paths. It checks 10 ms
+of propagation over 15 m, 5 ms burst lengths and half-open sampling
+boundaries at the radio. The listener's real transmit state masks
+40 required samples in the half-duplex case. Each of the 13 controls
+runs with two seed sets. They check the bounded pilot sets and scores,
+the amplitude-5 false positive, the amplitude-0.20 miss, exact
+same-frequency ambiguity and the incomplete result. The detector
+receives only complex samples or missing entries and the fixed pilot
+bank. Complex gains, noise and the sampling circuit remain fixture
+inputs. The test qualifies scheduling and the bounded observation
+contract for this synthetic profile.
+
 This experiment qualifies a bounded private pilot observable. Its
 frequency allocation, receiver sample access and amplitude bounds are
 model assumptions. The rectangular envelopes specify an ideal test

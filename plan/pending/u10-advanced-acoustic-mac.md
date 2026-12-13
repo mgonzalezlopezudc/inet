@@ -181,9 +181,13 @@ window with a window that later contains an observable tone.
 
 The offline pilot experiment resolved distinct configured frequencies
 in 56 deterministic runs and reproduced ambiguity even with ideal
-complex samples when the contenders used the same frequency. A native
-detector would need its own complex-sample model, pilot assignment and
-qualification of near–far, clock and propagation limits.
-[Pilot experiment](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment).
+complex samples when the contenders used the same frequency. A
+native fixture now drives a test-local complex mixer with production
+radio arrival events and transmit state. Thirteen controls at two seed
+sets verify bounded detection and ambiguity in debug and release.
+A production detector still needs a sample source, frequency assignment
+and measured channel, clock, near–far and energy bounds.
+[Pilot experiment](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment) ·
+[Native pilot fixture](../../tests/module/acoustic-pilot-observation.md).
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.
