@@ -42,7 +42,8 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
             if (producer) {
                 auto request = new BundleRequest("sample");
                 request->setProducerId("sample");
-                request->setDestination(testCase == 7 ? "ipn:11.1" : testCase >= 14 ? "dtn://away/app" : "dtn://sink/app");
+                request->setDestination(testCase == 7 ? "ipn:11.1" :
+                    testCase == 14 || testCase == 15 ? "dtn://away/app" : "dtn://sink/app");
                 request->setLifetimeMs(testCase >= 14 ? 4500 : testCase == 3 || testCase == 12 ? 2100 : 30000);
                 request->setRequestDeliveryReport(testCase < 8 && testCase != 6);
                 request->setRequestReceptionReport((testCase >= 8 && testCase <= 11) || testCase == 13);
@@ -63,14 +64,15 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
         }
         std::unique_ptr<cMessage> owner(msg);
         if (auto indication = dynamic_cast<BundleDispositionReportIndication *>(msg)) {
-            if (!producer || (testCase != 12 && testCase != 14) || !indication->getLifetimeExpired() ||
+            const bool fragmentCase = testCase == 14 || testCase >= 16;
+            if (!producer || (testCase != 12 && !fragmentCase) || !indication->getLifetimeExpired() ||
                 std::string(indication->getSubjectSource()) != "dtn://sensor/" ||
                 indication->getSubjectCreationMs() != 2000 || indication->getSubjectSequence() != 0 ||
-                indication->getSubjectIsFragment() != (testCase == 14) || !indication->getHasStatusTime() ||
-                indication->getStatusTimeMs() != (testCase == 14 ? 6501 : 4101))
+                indication->getSubjectIsFragment() != fragmentCase || !indication->getHasStatusTime() ||
+                indication->getStatusTimeMs() != (fragmentCase ? 6501 : 4101))
                 throw cRuntimeError("Unexpected expiry report indication");
             const std::string reporter = indication->getReporter();
-            if (testCase == 14) {
+            if (fragmentCase) {
                 const BundleFragmentExtent extent{indication->getSubjectFragmentOffset(), indication->getSubjectFragmentLength()};
                 if (reporter == "dtn://sensor/" && simTime() == SimTime(5501, SIMTIME_MS) && reportedFragments.insert(extent).second)
                     return;
@@ -127,10 +129,10 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
         }
         else {
             const auto delivery = check_and_cast<BundleDelivery *>(msg);
-            const bool correctTime = testCase == 13 ? simTime() > SimTime(4) && simTime() < SimTime(5) :
+            const bool correctTime = testCase == 13 || testCase == 19 ? simTime() > SimTime(4) && simTime() < SimTime(5) :
                 simTime() == SimTime(3250, SIMTIME_MS);
-            if (producer || testCase == 3 || testCase == 12 || testCase >= 14 || !correctTime ||
-                delivery->getAduArraySize() != (testCase == 13 ? 5 : 1))
+            if (producer || testCase == 3 || testCase == 12 || (testCase >= 14 && testCase < 19) || !correctTime ||
+                delivery->getAduArraySize() != (testCase == 13 || testCase == 19 ? 5 : 1))
                 throw cRuntimeError("Subject delivery did not follow registration");
             for (size_t i = 0; i < delivery->getAduArraySize(); ++i)
                 if (delivery->getAdu(i) != 0xbc + i)
@@ -143,7 +145,7 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
     {
         const auto packet = check_and_cast<Packet *>(value);
         const auto data = packet->peekDataAsBytes();
-        if (testCase == 13 || testCase == 14) {
+        if (testCase == 13 || testCase == 14 || testCase >= 16) {
             const auto assertion = testCase == 13 ? BundleStatusAssertion::RECEPTION : BundleStatusAssertion::DELETION;
             const auto statusTime = testCase == 13 ? std::nullopt : std::optional<uint64_t>{6501};
             const auto decoded = BundleEncoding::decode(data->getBytes(), 1000 + simTime().inUnit(SIMTIME_MS));
@@ -185,6 +187,18 @@ class DeliveryReportProbe : public cSimpleModule, public cListener
             if (producer ? reportedFragments != expectedLocal || relayExpiredFragments != expectedRelay :
                            reportSubmissions != expectedRelay.size())
                 throw cRuntimeError("Wrong fragment expiry report extents or count");
+            return;
+        }
+        if (testCase >= 16) {
+            const std::set<BundleFragmentExtent> expectedLocal{{0, 2}, {2, 2}, {4, 1}};
+            std::set<BundleFragmentExtent> expectedRemote;
+            if (testCase == 16 || testCase == 17)
+                expectedRemote.emplace(0, 2);
+            if (testCase == 16)
+                expectedRemote.emplace(2, 2);
+            if (producer ? reportedFragments != expectedLocal || relayExpiredFragments != expectedRemote :
+                           reportSubmissions != expectedRemote.size() || deliveries != (testCase == 19))
+                throw cRuntimeError("Wrong fragment reports or reassembled delivery count");
             return;
         }
         const bool returned = testCase == 0 || testCase == 2 || testCase == 7 || testCase == 8 || testCase == 9;
@@ -247,9 +261,10 @@ module DeliveryReportApp like IApp
             localPort = parent.producer ? 9010 : 9020;
             peers = parent.producer ? "sink 9020 256" : "sensor 9010 256";
             routes = parent.testCase == 7 ? (parent.producer ? "ipn:11.1 0" : "ipn:10.0 0") :
-                (parent.producer ? (parent.testCase >= 14 ? "dtn://away/app 0" : "dtn://sink/app 0") : "dtn://sensor/ 0");
+                (parent.producer ? (parent.testCase == 14 || parent.testCase == 15 ? "dtn://away/app 0" : "dtn://sink/app 0") : "dtn://sensor/ 0");
             contacts = parent.testCase == 13 ? (parent.producer ? "0 2 5 0 6 9" : "0 9 12") :
                 parent.testCase == 14 ? (parent.producer ? "0 2 5 0 5 5.5" : "0 7 12") :
+                parent.testCase >= 16 ? (parent.producer ? (parent.testCase == 19 ? "0 2 5" : "0 2 4 0 4 4.5") : "0 7 12") :
                 (parent.producer ? "0 2 3 0 4 5" : "0 5 6");
         }
         probe: DeliveryReportProbe {
@@ -283,13 +298,13 @@ network DeliveryReportFixture
 %inifile: omnetpp.ini
 [General]
 network = DeliveryReportFixture
-sim-time-limit = ${case} == 13 || ${case} == 14 ? 13s : 7s
+sim-time-limit = ${case} == 13 || ${case} == 14 || ${case} >= 16 ? 13s : 7s
 simtime-resolution = ns
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
 **.app[0].typename = "DeliveryReportApp"
-**.app[0].testCase = ${case=0..15}
-*.scenarioManager.script = ${case} == 15 ? xml("<scenario><shutdown t='1.5s' module='sensor'/></scenario>") : xml("<scenario/>")
+**.app[0].testCase = ${case=0..19}
+*.scenarioManager.script = ${case} == 15 ? xml("<scenario><shutdown t='1.5s' module='sensor'/></scenario>") : ${case} == 18 ? xml("<scenario><shutdown t='4.75s' module='sink'/></scenario>") : xml("<scenario/>")
 *.sensor.app[0].producer = true
 *.sink.app[0].producer = false
 *.sensor.app[0].agent.enableDeliveryReports = true
@@ -300,13 +315,14 @@ output-scalar-file = "case-${case}.sca"
 *.sink.app[0].agent.deliveryReportLifetimeMs = ${case} == 4 ? 100 : 60000
 *.sink.app[0].agent.maxTombstones = ${case} == 5 || ${case} == 11 ? 1 : 128
 *.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 13 ? 2B : 0B
-*.sink.app[0].agent.maxReassemblyBytes = ${case} == 13 ? 5B : 0B
+*.sink.app[0].agent.maxReassemblyBytes = ${case} == 13 || ${case} >= 16 ? 5B : 0B
+*.sink.app[0].agent.maxReassemblyReportSubjects = ${case} == 17 ? 1 : 128
 *.sink.app[0].agent.forwardFragments = ${case} == 14
 *.sink.app[0].agent.refragmentPayloadBytes = ${case} == 14 ? 1B : 0B
 
-%extraargs: -r 0..15
+%extraargs: -r 0..19
 %contains: stdout
-Run statistics: total 16, successful 16
+Run statistics: total 20, successful 20
 %contains: case-0.sca
 scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
 %contains: case-3.sca
@@ -345,3 +361,13 @@ scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
 scalar DeliveryReportFixture.sensor.app[0].agent deletionReportsGenerated 0
 %contains: case-15.sca
 scalar DeliveryReportFixture.sensor.app[0].agent stoppedDiscards 3
+%contains: case-16.sca
+scalar DeliveryReportFixture.sink.app[0].agent deletionReportsGenerated 2
+%contains: case-16.sca
+scalar DeliveryReportFixture.sink.app[0].agent duplicates 1
+%contains: case-17.sca
+scalar DeliveryReportFixture.sink.app[0].agent deletionReportsRefused 1
+%contains: case-18.sca
+scalar DeliveryReportFixture.sink.app[0].agent deletionReportsGenerated 0
+%contains: case-19.sca
+scalar DeliveryReportFixture.sink.app[0].agent deletionReportsGenerated 0

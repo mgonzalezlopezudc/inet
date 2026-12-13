@@ -100,8 +100,7 @@ lifetime-expired assertion when the store removes them. Each report names
 the expired record's fragment offset and payload length. Relay
 refragmentation preserves the request on its children. The parent
 tombstone holds only duplicate state. This profile covers records in
-the bundle store. The destination's local reassembly buffer discards
-its expired state as a unit.
+the bundle store.
 [RFC 9171 §§5.5, 5.10 and 6.1.1](https://www.rfc-editor.org/rfc/rfc9171.html#section-6.1.1).
 
 The UDP fixture expires three source fragments and five relay fragments
@@ -109,5 +108,24 @@ from the same five-byte ADU. It checks all eight extents and their expiry
 timestamp, a repeat arrival at the relay, and a separate shutdown with
 three retained fragments and zero deletion reports. The codec fixture
 checks the timed deletion record against an independent CBOR vector.
-All eight DTN protocol fixtures and the bundle codec and store fixtures
+
+## Incomplete reassembly expiry
+
+When deletion reports are enabled, a fragment that contributes new
+material to an incomplete local assembly can retain its original
+report subject. An exclusive lifetime expiry clears the assembly and
+generates the selected reports with the original fragment extent.
+An independent per-agent cap, `maxReassemblyReportSubjects`, bounds
+the number of retained subjects. Reaching that cap counts a report
+refusal and leaves material admission unchanged.
+
+A replay that adds no material reserves no subject. Complete reassembly
+releases the fragment subjects, including when a passive registration
+delays ADU delivery. Stop and crash clear the metadata under the
+existing volatile lifecycle policy.
+[UDP reviewer controls](../../../../../tests/protocol/dtn/bundle-reassembly-expiry-reports.md).
+All nine DTN protocol fixtures and the bundle codec and store fixtures
 passed in debug and release.
+The parent release fails the new incomplete-assembly case because it
+emits no destination expiry reports. The existing retained-record and
+shutdown controls still pass on the parent.

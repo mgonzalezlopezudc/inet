@@ -20,6 +20,7 @@ simple BundleProtocolAgent extends SimpleModule
         int maxStoredBytes @unit(B) = default(1MiB);
         int maxReassemblyBytes @unit(B) = default(0B); // ADU-byte budget for CRC-32C fragments addressed to local services.
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
+        int maxReassemblyReportSubjects = default(128); // Pending fragment expiry report subjects across local reassemblies.
         int fragmentPayloadBytes @unit(B) = default(0B); // Maximum payload of each locally originated fragment.
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
         bool forwardHopCount = default(false); // Advance CRC-32C Hop Count on static forwarding of whole bundles.

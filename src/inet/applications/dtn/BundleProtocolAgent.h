@@ -49,6 +49,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         bool delivered = false;
         std::vector<uint8_t> adu;
         std::vector<bool> present;
+        std::vector<BundleStore::ExpiredReportSubject> expiryReports;
     };
 
     std::string sourceEid;
@@ -63,6 +64,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t maxReassemblyBytes = 0;
     size_t maxReassemblies = 0;
     size_t reassemblyBytes = 0;
+    size_t maxReassemblyReportSubjects = 0;
+    size_t reassemblyReportSubjects = 0;
     size_t reassembledDelivered = 0;
     size_t fragmentPayloadBytes = 0;
     size_t refragmentPayloadBytes = 0;
@@ -124,7 +127,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     BundleStore::Admission acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded);
     BundleStore::Admission acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs);
     BundleStore::Admission mergeMaterial(const BundleIdentity& identity, Reassembly& assembly, size_t offset,
-                                        const uint8_t *payload, size_t length);
+                                        const uint8_t *payload, size_t length, const BundlePrimaryBlock *reportSubject = nullptr);
     void deliverReassembly(const BundleIdentity& identity, Reassembly& assembly, int gateIndex);
     void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,

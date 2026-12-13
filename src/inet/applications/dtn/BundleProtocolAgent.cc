@@ -35,15 +35,17 @@ void BundleProtocolAgent::initialize(int stage)
         const auto maxStoredBytes = par("maxStoredBytes").intValue();
         const auto reassemblyBudget = par("maxReassemblyBytes").intValue();
         const auto reassemblyLimit = par("maxReassemblies").intValue();
+        const auto reassemblyReportLimit = par("maxReassemblyReportSubjects").intValue();
         const auto fragmentPayload = par("fragmentPayloadBytes").intValue();
         const auto refragmentPayload = par("refragmentPayloadBytes").intValue();
         if (!configuredSource || offset <= 0 ||
             maxRecords <= 0 || maxTombstones <= 0 || maxStoredBytes <= 0 || reassemblyBudget < 0 ||
-            (reassemblyBudget > 0 && reassemblyLimit <= 0) || fragmentPayload < 0 ||
+            (reassemblyBudget > 0 && reassemblyLimit <= 0) || reassemblyReportLimit < 0 || fragmentPayload < 0 ||
             fragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES) || refragmentPayload < 0 ||
             refragmentPayload > static_cast<int64_t>(BundleEncoding::MAX_BUNDLE_BYTES))
             throw cRuntimeError("Invalid bundle agent configuration");
         maxReassemblyBytes = reassemblyBudget;
+        maxReassemblyReportSubjects = reassemblyReportLimit;
         if (maxReassemblyBytes)
             maxReassemblies = reassemblyLimit;
         fragmentPayloadBytes = fragmentPayload;
@@ -161,9 +163,14 @@ bool BundleProtocolAgent::reportEnabled(BundleStatusAssertion assertion) const
 
 void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
 {
+    std::vector<BundleStore::ExpiredReportSubject> reportSubjects;
     for (auto entry = reassemblies.begin(); entry != reassemblies.end();) {
         if (entry->second.expiry <= nowMs) {
             reassemblyBytes -= entry->second.adu.size();
+            reassemblyReportSubjects -= entry->second.expiryReports.size();
+            if (reportDeletions)
+                for (auto& subject : entry->second.expiryReports)
+                    reportSubjects.push_back(std::move(subject));
             entry = reassemblies.erase(entry);
         }
         else
@@ -171,7 +178,6 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
     }
     if (auto next = store->getNextExpiry(); next && *next <= nowMs) {
         const auto bytesBefore = store->getByteCount();
-        std::vector<BundleStore::ExpiredReportSubject> reportSubjects;
         expired += store->expire(nowMs, enableDeletionReports && reportDeletions ? &reportSubjects : nullptr);
         expiredBytes += bytesBefore - store->getByteCount();
         for (auto entry = pendingLocalDelivery.begin(); entry != pendingLocalDelivery.end();) {
@@ -186,9 +192,9 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
             else
                 ++entry;
         }
-        for (const auto& subject : reportSubjects)
-            generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, subject.fragmentExtent);
     }
+    for (const auto& subject : reportSubjects)
+        generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, subject.fragmentExtent);
 }
 
 void BundleProtocolAgent::scheduleExpiry()
@@ -216,6 +222,7 @@ void BundleProtocolAgent::clearVolatileState()
     forwardingRecords.clear();
     reassemblies.clear();
     reassemblyBytes = 0;
+    reassemblyReportSubjects = 0;
     for (auto& service : services)
         service.second.active = false;
     cancelEvent(expiryTimer);
@@ -598,7 +605,7 @@ BundleStore::Admission BundleProtocolAgent::acceptFragment(const std::vector<uin
         }
         const auto length = static_cast<size_t>(total);
         it = reassemblies.emplace(identity, Reassembly{primary.destination, decoded.expiryMs, length, 0, false,
-                                                      std::vector<uint8_t>(length), std::vector<bool>(length)}).first;
+                                                      std::vector<uint8_t>(length), std::vector<bool>(length), {}}).first;
         reassemblyBytes += length;
     }
     auto& assembly = it->second;
@@ -606,7 +613,8 @@ BundleStore::Admission BundleProtocolAgent::acceptFragment(const std::vector<uin
         ++conflicts;
         return BundleStore::Admission::CONFLICT;
     }
-    return mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength);
+    const auto reportSubject = enableDeletionReports && primary.requestDeletionReport ? &primary : nullptr;
+    return mergeMaterial(identity, assembly, offset, wire.data() + decoded.payloadOffset, decoded.payloadLength, reportSubject);
 }
 
 BundleStore::Admission BundleProtocolAgent::acceptRefragmented(const std::vector<uint8_t>& wire, const BundleDecodeResult& parent, uint64_t nowMs)
@@ -644,7 +652,8 @@ BundleStore::Admission BundleProtocolAgent::acceptRefragmented(const std::vector
 }
 
 BundleStore::Admission BundleProtocolAgent::mergeMaterial(const BundleIdentity& identity, Reassembly& assembly,
-                                                          size_t offset, const uint8_t *payload, size_t length)
+                                                          size_t offset, const uint8_t *payload, size_t length,
+                                                          const BundlePrimaryBlock *reportSubject)
 {
     if (assembly.delivered) {
         ++duplicates;
@@ -665,9 +674,19 @@ BundleStore::Admission BundleProtocolAgent::mergeMaterial(const BundleIdentity& 
         return BundleStore::Admission::DUPLICATE;
     }
     if (assembly.filled == assembly.totalLength) {
+        reassemblyReportSubjects -= assembly.expiryReports.size();
+        std::vector<BundleStore::ExpiredReportSubject>().swap(assembly.expiryReports);
         const auto& service = services.at(assembly.destination);
         if (service.active)
             deliverReassembly(identity, assembly, service.gateIndex);
+    }
+    else if (reportSubject) {
+        if (reassemblyReportSubjects == maxReassemblyReportSubjects)
+            ++deletionReportsRefused;
+        else {
+            assembly.expiryReports.push_back({*reportSubject, BundleFragmentExtent{offset, length}});
+            ++reassemblyReportSubjects;
+        }
     }
     return BundleStore::Admission::ACCEPTED;
 }

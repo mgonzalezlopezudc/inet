@@ -1,0 +1,3 @@
+BPv7 expiry reports from incomplete reassembly
+
+An agent with deletion reporting enabled can report lifetime expiry for contributing fragments in an incomplete local reassembly. The configured report-subject cap bounds metadata independently of the reassembly payload budget.
