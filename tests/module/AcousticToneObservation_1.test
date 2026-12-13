@@ -100,6 +100,8 @@ class AcousticToneObservationProbe : public cSimpleModule
         else {
             if (scenario == 7 && tick == 6)
                 transmit("sourceOut", 1);
+            if (scenario == 8 && tick == 5)
+                transmit("alternateOut", 1);
             sample();
             ++tick;
         }
@@ -113,10 +115,12 @@ class AcousticToneObservationProbe : public cSimpleModule
         const std::vector<int> late{100, 101, 102, 103, 104};
         const std::vector<int> coincident{80, 81, 82, 83, 84};
         const std::vector<int> staggered{80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90};
+        const std::vector<int> adjacent{80, 81, 82, 83, 84, 85, 86, 87, 88, 89};
         const std::vector<int> masked{5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
         const std::vector<int> empty;
         const auto& expected = scenario == 1 ? early : scenario == 2 ? late :
-            scenario == 3 || scenario == 4 ? coincident : scenario == 7 ? staggered : empty;
+            scenario == 3 || scenario == 4 ? coincident : scenario == 7 ? staggered :
+            scenario == 8 ? adjacent : empty;
         if (busyTicks != expected || unavailableTicks != (scenario == 6 ? masked : empty))
             throw cRuntimeError("Unexpected acoustic observation windows in scenario %d", scenario);
 
@@ -205,7 +209,7 @@ cmdenv-express-mode = false
 **.cmdenv-log-level = warn
 **.initFromDisplayString = false
 **.subjectModule = ""
-*.sourcePosition.initialX = ${case=0..7} == 2 ? 150m : ${case} == 3 || ${case} == 4 || ${case} == 7 ? 120m : 15m
+*.sourcePosition.initialX = ${case=0..8} == 2 ? 150m : ${case} == 3 || ${case} == 4 || ${case} >= 7 ? 120m : 15m
 **.initialX = 0m
 **.initialY = 0m
 **.initialZ = 0m
@@ -226,8 +230,8 @@ cmdenv-express-mode = false
 *.radioMedium.backgroundNoise.power = -120dBm
 *.probe.scenario = ${case}
 
-%extraargs: -r 0..7
+%extraargs: -r 0..8
 %contains: stdout
-Acoustic listening window and aggregate power verified in case 7
+Acoustic listening window and aggregate power verified in case 8
 %contains: stdout
-Run statistics: total 8, successful 8
+Run statistics: total 9, successful 9

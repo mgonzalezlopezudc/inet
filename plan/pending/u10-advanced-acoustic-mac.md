@@ -168,4 +168,11 @@ A modeled reservation uses actual on-air control and data; timeout/retry and rec
 
 **Coverage limits / blockers:** The bounded profile and timing are specified; implementation qualification remains gated; no hidden assumptions about globally synchronized clocks, tone counting or instantaneous controls.
 
+The general detector qualification now includes a same-tick handoff of
+two equal-power bursts. One starts as the other ends, with no change in
+the observed aggregate power. Counting rising edges therefore misses
+one arrival. Future detector work needs an observable that distinguishes
+the handoff or a defined policy for rounds that do not yield a count.
+[Native aggregate-power controls](../../doc/project/evidence/model/acoustic/t-lohi-design.md#receiver-local-aggregate-power).
+
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.

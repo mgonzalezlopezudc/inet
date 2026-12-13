@@ -185,7 +185,14 @@ still match the same expected power trace at every sample. When own
 transmission covers ticks 5–14, the samples are unavailable, including
 the entire earliest-arrival control. These results qualify the
 receiver's aggregate power as an observable and leave general contender
-counting gated. All eight native cases passed in debug and release.
+counting gated. A boundary control adds two 5 ms bursts received at
+equal power on successive intervals [80,85) and [85,90) ms. At 85 ms
+one burst ends as the other begins, and the sampled power stays at
+0.729528 nW above the background across the boundary. An onset counter
+would observe one rising edge for two bursts even with these equal
+received powers. General counting still needs a qualified observable
+or an explicit policy for ambiguous rounds.
+All nine native fixture cases passed in debug and release.
 [Native observation fixture](../../../../../tests/module/AcousticToneObservation_1.test).
 
 ## Production acoustic tone access
