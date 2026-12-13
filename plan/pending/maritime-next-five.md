@@ -302,6 +302,21 @@ sequenceDiagram
 
 Verify the production TCPCL initialization rejection without modifying the guard. Only a supported reproducer mapping an incomplete receipt to COMPLETED warrants a separate D1a plan with `tests/protocol/dtn/BundleTombstoneDisposition.test` and `bundle-tombstone-disposition.md`. This evidence commit changes no protocol behavior.
 
+**D1 execution.** At the reviewed base, the store checks expiry before duplicate identity. The following table applies to successfully decoded whole bundles. A refusal creates no replacement entry. The first disposition persists to exclusive identity expiry.
+
+| Input and retained state | Disposition and reachable path |
+|---|---|
+| Same identity, complete wire present | Identical wire or only a validated Previous Node difference gives DUPLICATE. Other byte differences give CONFLICT. Neither replaces bytes or extends expiry. TCPCL returns COMPLETED or NOT_ACCEPTABLE respectively. UDP has no corresponding remote refusal. |
+| Local delivery or accepted administrative record | Release removes bytes and preserves a completed identity. A subsequent accepted wire with the same identity gives DUPLICATE without a byte comparison. |
+| Capacity refusal or invalid input | No admission or new completed identity. The refusal cannot prove receipt. |
+| Static deletion for no route or no timely contact | Release retains ROUTING_DELETED without wire to original expiry. A repeat receives that disposition before duplicate handling. UDP only. |
+| Shorter residence limit | At the cap the store retires the wire to TRAFFIC_PARED and restores the original identity expiry. A repeat receives TRAFFIC_PARED. UDP only. |
+| Original expiry | The store removes the identity. An expired wire cannot be admitted as a fresh live bundle. |
+
+In prepareForwardingData a missing wire violates the forwarding-record invariant. Protection and extension re-encoding can fail before handoff. Scheduled mode rejects security, fragments, mutable extensions and pending rewrites. Its eligible record therefore uses the unchanged-wire branch. The unmodified TCPCL guard rejected each of the two static deletion flags and a 1000 ms cap independently, in both submodule orders (six debug initialization errors). To reproduce, remove the three scheduled assignments from the D3 mixed fixture and set one agent option per run. No supported incomplete-to-COMPLETED transition was found. D1a is unnecessary on this evidence.
+
+BundleStore, BundleContacts, BundleDeliveryReport, BundleHopLimitReport, BundleNoRouteReport, BundleNoTimelyContactReport, BundleTrafficPared and BundleTcpPreviousNode passed after rebuilding in debug. Initial runs with the older installed libraries failed the no-timely-contact restart and residence scenarios in both modes. The installed binaries lacked the current residence option. Only rebuilt results count as implementation evidence.
+
 **D2p — `src: refactor: share exact contact time parsing`** (G0). Factor [parseUnsigned and parseSeconds](../../src/inet/applications/dtn/BundleUdpCla.cc#L62) into a private shared header `src/inet/applications/dtn/BundleContactTime.h` for the CLA and the D2 parser. Preserve the existing conversions and diagnostics in BundleUdpCla.cc. Run BundleContacts unchanged and check the extracted functions in `tests/unit/BundleContactRouting_1.test` with integer seconds, exact fractional ticks, trailing zeros, sub-tick precision and overflow. No protocol behavior changes.
 
 **D2 — `src: add: compute earliest arrival over a bounded contact plan`** (D2p). Apply stricter CSV lexical checks before conversion. Add parser and pure route computation in proposed `src/inet/applications/dtn/BundleContactRouting.{h,cc}` with oracle `tests/unit/check-bundle-contact-routing.py`, no changes to socket or BP wire. Extend `tests/unit/BundleContactRouting_1.test`: 100 B budgeted unit, 800 bit/s = 1 s service; A→B [0,5), 1 s OWLT, B→D [3,6), 1 s OWLT yields arrival 5 s; A→D [6,9), 1 s OWLT gives 8 s.
