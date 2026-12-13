@@ -48,6 +48,8 @@ class INET_API BundleStore
     };
 
   private:
+    friend class BundleProtocolAgent;
+
     using BlockRange = std::pair<size_t, size_t>;
 
     struct Entry
@@ -59,6 +61,8 @@ class INET_API BundleStore
 
     static bool equalExceptPreviousNode(const std::vector<uint8_t>& first, BlockRange firstNode,
                                         const std::vector<uint8_t>& second, BlockRange secondNode);
+    AdmissionResult admitDecoded(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded, uint64_t nowMs,
+                                 std::optional<uint64_t> expiryCap);
 
     std::map<BundleIdentity, Entry> entries;
     size_t maxRecords, maxTombstones, maxBytes;

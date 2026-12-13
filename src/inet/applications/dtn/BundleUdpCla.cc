@@ -193,6 +193,16 @@ void BundleUdpCla::loadConfiguration()
         }
         contacts.push_back({static_cast<size_t>(peerIndex), open, close});
     }
+    waypointNextPeer.reset();
+    if (agent->par("bpsecWaypoint").boolValue()) {
+        const auto destination = BundleEncoding::normalizeEndpoint(agent->par("bpsecWaypointDestination").stringValue(), false);
+        if (!destination || peers.size() != 2 || routes.size() != 1 || routes.begin()->first != *destination ||
+            std::any_of(contacts.begin(), contacts.end(), [&](const Contact& contact) {
+                return contact.peerIndex != routes.begin()->second;
+            }))
+            throw cRuntimeError("A BPSec waypoint needs one upstream peer and one routed outgoing peer");
+        waypointNextPeer = routes.begin()->second;
+    }
 }
 
 void BundleUdpCla::handleStartOperation(LifecycleOperation *)
@@ -466,7 +476,7 @@ void BundleUdpCla::socketDataArrived(UdpSocket *, Packet *packet)
     const auto peer = std::find_if(peers.begin(), peers.end(), [&](const Peer& item) {
         return address && port && address->getSrcAddress() == item.address && port->getSrcPort() == item.port;
     });
-    if (peer == peers.end()) {
+    if (peer == peers.end() || (waypointNextPeer && &*peer == &peers[*waypointNextPeer])) {
         ++refusedTuple;
         return;
     }

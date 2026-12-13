@@ -60,8 +60,14 @@ bool BundleStore::equalExceptPreviousNode(const std::vector<uint8_t>& first, Blo
 BundleStore::AdmissionResult BundleStore::admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap,
                                               bool supportFragments)
 {
+    const auto decoded = BundleEncoding::decode(wire, nowMs, BundleEncoding::MAX_BUNDLE_BYTES, supportFragments);
+    return admitDecoded(std::move(wire), decoded, nowMs, expiryCap);
+}
+
+BundleStore::AdmissionResult BundleStore::admitDecoded(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
+                                                      uint64_t nowMs, std::optional<uint64_t> expiryCap)
+{
     expire(nowMs);
-    auto decoded = BundleEncoding::decode(wire, nowMs, BundleEncoding::MAX_BUNDLE_BYTES, supportFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED)
         return {Admission::INVALID, decoded.status, std::nullopt};
     const auto expires = std::min(decoded.expiryMs, expiryCap.value_or(decoded.expiryMs));

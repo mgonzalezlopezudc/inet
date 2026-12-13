@@ -90,6 +90,27 @@ void BundleProtocolAgent::initialize(int stage)
         if (attachPreviousNode && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue()) ||
                                    !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
             throw cRuntimeError("Previous Node attachment requires a node ID, unprotected bundles and static routes");
+        bpsecWaypoint = par("bpsecWaypoint");
+        acceptBpsecWaypointHopCount = par("acceptBpsecWaypointHopCount");
+        if ((bpsecWaypoint || acceptBpsecWaypointHopCount) &&
+            (!udpCla || gate("bundleIn")->getPathStartGate() != udpCla->gate("bundleOut") ||
+             initialCredits || udpCla->par("blindReplication").boolValue()))
+            throw cRuntimeError("The BPSec waypoint profile requires the owning static UDP convergence layer");
+        if (bpsecWaypoint) {
+            const auto source = BundleEncoding::normalizeAdministrativeEndpoint(par("bpsecWaypointSource").stringValue());
+            const auto destination = BundleEncoding::normalizeEndpoint(par("bpsecWaypointDestination").stringValue(), false);
+            const auto residence = par("bpsecWaypointMaxResidence").intValue();
+            if (acceptBpsecWaypointHopCount || security || statusReportsEnabled() || attachPreviousNode ||
+                fragmentPayloadBytes || forwardFragments || maxReassemblyBytes || !source || !destination ||
+                !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid) ||
+                BundleEncoding::isSameNode(*source, sourceEid) || BundleEncoding::isSameNode(*destination, sourceEid) ||
+                BundleEncoding::isSameNode(*source, *destination) || residence <= 0 ||
+                gateSize("producerIn") || gateSize("registrationIn"))
+                throw cRuntimeError("Invalid dedicated BPSec waypoint configuration");
+            bpsecWaypointSource = *source;
+            bpsecWaypointDestination = *destination;
+            bpsecWaypointMaxResidence = residence;
+        }
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
 
@@ -463,12 +484,43 @@ void BundleProtocolAgent::handleIncoming(Packet& packet, uint64_t nowMs)
         ++refused;
         return;
     }
-    admitIncomingWire(std::vector<uint8_t>(bytes->getBytes()), nowMs, true);
+    auto wire = std::vector<uint8_t>(bytes->getBytes());
+    if (bpsecWaypoint)
+        admitWaypointBundle(std::move(wire), nowMs);
+    else
+        admitIncomingWire(std::move(wire), nowMs, true);
+}
+
+void BundleProtocolAgent::admitWaypointBundle(std::vector<uint8_t>&& wire, uint64_t nowMs)
+{
+    const auto decoded = BundleEncoding::decodeProtectedWaypoint(wire, nowMs);
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || !decoded.hopCountBlock ||
+        decoded.hopCountBlock->count >= decoded.hopCountBlock->limit ||
+        decoded.primary.source != bpsecWaypointSource || decoded.primary.destination != bpsecWaypointDestination) {
+        ++refused;
+        return;
+    }
+    const auto expiry = nowMs + std::min(bpsecWaypointMaxResidence, decoded.expiryMs - nowMs);
+    if (!isRepresentableExpiry(expiry)) {
+        ++refused;
+        return;
+    }
+    const auto result = store->admitDecoded(std::move(wire), decoded, nowMs, expiry);
+    if (result.outcome == BundleStore::Admission::DUPLICATE)
+        ++duplicates;
+    else if (result.outcome == BundleStore::Admission::CONFLICT)
+        ++conflicts;
+    else if (result.acceptedIdentity)
+        handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, std::nullopt, 0,
+                       SIMTIME_ZERO, decoded.hopCountBlock);
+    else
+        ++refused;
 }
 
 BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_t>&& wire, uint64_t nowMs, bool allowFragments)
 {
-    auto incoming = security ? BundleEncoding::openProtected(wire, nowMs, *security) : std::optional(std::move(wire));
+    auto incoming = security ? BundleEncoding::openProtected(wire, nowMs, *security, acceptBpsecWaypointHopCount)
+                             : std::optional(std::move(wire));
     if (!incoming) {
         ++refused;
         return BundleStore::Admission::INVALID;
@@ -549,7 +601,7 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
 BundleStore::Admission BundleProtocolAgent::admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments)
 {
     Enter_Method_Silent();
-    if (!isUp() || initialCredits)
+    if (!isUp() || initialCredits || bpsecWaypoint || acceptBpsecWaypointHopCount)
         return BundleStore::Admission::INVALID;
     const auto nowMs = getCurrentDtnTime();
     purgeExpired(nowMs);
@@ -920,6 +972,9 @@ void BundleProtocolAgent::handleMessageWhenDown(cMessage *msg)
 
 void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
 {
+    if (acceptBpsecWaypointHopCount && (!security || !security->protectsPrimary() || security->encryptsPayload() ||
+                                        services.empty() || !producerIds.empty()))
+        throw cRuntimeError("The BPSec waypoint destination requires a primary-and-payload integrity consumer");
     if (security && (security->getLocalNode() != sourceEid || initialCredits || fragmentPayloadBytes ||
         maxReassemblyBytes || forwardFragments || statusReportsEnabled()))
         throw cRuntimeError("Bundle security requires an end-to-end whole-bundle agent with the configured administrative endpoint");

@@ -6,6 +6,7 @@
 #define __INET_BUNDLEUDPCLA_H
 
 #include <memory>
+#include <optional>
 #include <set>
 
 #include "inet/applications/base/ApplicationBase.h"
@@ -67,6 +68,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     std::vector<Peer> peers;
     std::vector<Contact> contacts;
     std::map<std::string, size_t> routes;
+    std::optional<size_t> waypointNextPeer;
     std::set<Marker> submissions;
     std::set<Marker> refusals;
     std::map<Marker, Offer> offers; // The index is a peer, independent of contact windows.

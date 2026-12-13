@@ -47,7 +47,7 @@ python3 doc/project/evidence/protocol/bpv7/verify_bpsec_waypoint.py --openssl
 python3 doc/project/evidence/protocol/bpv7/verify_bpsec_waypoint.py --vectors
 ```
 
-## Current codec boundary
+## Codec boundary on the research parent
 
 A direct codec probe against the built debug and release libraries
 at `d1ae5aec00` passed three vectors to ordinary decoding and to the
@@ -99,8 +99,43 @@ cryptographic evidence.
 This candidate is limited to one static UDP path, known simulation
 clocks, and unfragmented whole data. It requires separate policy work
 for forwarding with Bundle Age or Previous Node, key-bearing waypoint
-verification, status reports, BCB, and other targets. The native
-three-node experiment remains an implementation acceptance step.
+verification, status reports, BCB, and other targets.
+
+## Native configuration
+
+Enable `bpsecWaypoint` on a dedicated BPA with the expected source
+node and destination service in `bpsecWaypointSource` and
+`bpsecWaypointDestination`. Its owning UDP CLA has exactly two peer
+tuples and one static route for that destination. The unrouted tuple
+is the upstream ingress. Only the routed tuple can carry outgoing
+contacts. The waypoint carries no local services, producers, keys,
+credit transfers, fragments, Previous Node attachment or reporting.
+It validates both block CRCs and the BIB target/result structure before
+retention. This structural admission is separate from authentication.
+
+Set `bpsecWaypointMaxResidence` to a positive whole number of
+milliseconds. The retained record expires at the earlier of the
+advertised expiry and the admission DTN millisecond plus this limit.
+The UDP CLA obtains a live forwarding record before preparing each
+submission. Preparation uses the existing Hop Count rewrite on a
+copy and the CLA applies its byte limit to that serialized result.
+
+At the destination enable `acceptBpsecWaypointHopCount` on the local
+BPA with the primary-and-payload integrity provider and the receiving
+UDP CLA. Both HMACs must match before delivery. The destination accepts
+Hop Count at its limit and removes the Hop Count and BIB when
+reconstructing the ordinary local bundle.
+The existing protected direct profile is also accepted by this
+destination. Both opt-in switches default to false.
+
+The [native UDP fixture](bpsec-waypoint-native.md) passed all nine cases
+in debug and release with the OpenSSL provider. The parent release
+library `d8d7852282` refused the positive ingress before retention
+and passed the disabled-waypoint control. Separate release
+initialization probes rejected zero residence, combined waypoint and
+destination roles, and an outgoing window on the upstream peer.
+All 12 DTN regression fixtures and the 22 direct-protection cases
+also passed in each build mode.
 
 ### Reproducing the codec probe
 

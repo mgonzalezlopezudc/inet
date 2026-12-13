@@ -137,6 +137,8 @@ void BundleTcpCla::initialize(int stage)
     if (stage != INITSTAGE_LOCAL)
         return;
     agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
+    if (agent->par("bpsecWaypoint").boolValue() || agent->par("acceptBpsecWaypointHopCount").boolValue())
+        throw cRuntimeError("The BPSec waypoint profile requires a UDP convergence layer");
     const auto own = BundleEncoding::normalizeEndpoint(agent->par("sourceEid").stringValue(), true);
     const auto peer = BundleEncoding::normalizeEndpoint(par("peerNodeId").stringValue(), true);
     const auto localLimit = par("transferMru").intValue();

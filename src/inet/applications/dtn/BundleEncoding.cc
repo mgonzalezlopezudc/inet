@@ -500,7 +500,8 @@ class BundleReader
     explicit BundleReader(const std::vector<uint8_t>& wire) : wire(wire) {}
 
     BundleDecodeResult decode(uint64_t nowMs, bool supportFragments, const IBundleSecurity *security = nullptr,
-                              std::vector<uint8_t> *plaintext = nullptr)
+                              std::vector<uint8_t> *plaintext = nullptr, bool waypoint = false,
+                              bool allowWaypointHopCount = false)
     {
         BundleDecodeResult result;
         if (readByte() != INDEFINITE_ARRAY)
@@ -511,8 +512,9 @@ class BundleReader
             throw BundleDecodeStatus::MALFORMED;
         const auto flags = result.rawPrimaryFlags = readHead(0);
         const auto primaryCrcType = readHead(0);
+        const bool protectedInput = security || waypoint;
         const bool encrypt = security && security->encryptsPayload();
-        const bool protectPrimary = security && security->protectsPrimary();
+        const bool protectPrimary = waypoint || (security && security->protectsPrimary());
         if (encrypt && protectPrimary)
             throw BundleDecodeStatus::UNSUPPORTED;
         auto& primary = result.primary;
@@ -526,7 +528,7 @@ class BundleReader
         primary.lifetimeMs = readHead(0);
         const bool fragment = flags & 1;
         const bool administrative = primary.administrative = flags & IS_ADMINISTRATIVE;
-        const bool plainWholeData = !security && !fragment && !administrative;
+        const bool plainWholeData = !protectedInput && !fragment && !administrative;
         primary.requestDeliveryReport = flags & REPORT_DELIVERY;
         primary.requestReceptionReport = flags & REPORT_RECEPTION;
         primary.requestForwardingReport = flags & REPORT_FORWARDING;
@@ -601,7 +603,7 @@ class BundleReader
                 result.payloadLength = length;
                 seenPayload = true;
                 unvalidated |= fragment && crcType != 2;
-                if (security && (blockFlags || crcType != (encrypt || protectPrimary ? 0 : 2)))
+                if (protectedInput && (blockFlags || crcType != (encrypt || protectPrimary ? 0 : 2)))
                     unsupported = true;
             }
             else if (type == 6 && plainWholeData) {
@@ -642,7 +644,7 @@ class BundleReader
                 result.hopCountBlock = BundleDecodeResult::HopCountBlock{limit, count, blockStart, dataField, 0};
                 unvalidated |= crcType != 2;
             }
-            else if (security && type == (encrypt ? BCB : BIB)) {
+            else if (protectedInput && type == (encrypt ? BCB : BIB)) {
                 if (protection || number != SECURITY_NUMBER || crcType != 2 || blockFlags != (encrypt ? 1 : 0))
                     throw BundleDecodeStatus::UNSUPPORTED;
                 const std::vector<uint8_t> bytes(wire.begin() + cursor - length, wire.begin() + cursor);
@@ -677,10 +679,17 @@ class BundleReader
             throw BundleDecodeStatus::UNSUPPORTED;
         while (blockNumbers.count(result.firstUnusedBlockNumber))
             ++result.firstUnusedBlockNumber;
-        if (security) {
+        if (protectedInput) {
             if (!protection || administrative || fragment || flags != MUST_NOT_FRAGMENT || primaryCrcType != (protectPrimary ? 0 : 2) ||
-                result.ageBlock || result.hopCountBlock || primary.source != security->getPeerNode() ||
-                protection->source != primary.source || !BundleEncoding::isSameNode(primary.destination, security->getLocalNode()))
+                result.ageBlock || protection->source != primary.source ||
+                (waypoint && !result.hopCountBlock) ||
+                (result.hopCountBlock && (!(waypoint || (allowWaypointHopCount && protectPrimary && !encrypt)) ||
+                                           result.hopCountBlock->count > result.hopCountBlock->limit)))
+                throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
+        }
+        if (security) {
+            if (primary.source != security->getPeerNode() ||
+                !BundleEncoding::isSameNode(primary.destination, security->getLocalNode()))
                 throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
             auto input = securityInput(wire, result.primaryEnd, encrypt);
             const auto begin = wire.begin() + result.payloadOffset;
@@ -948,14 +957,36 @@ BundleDecodeResult BundleEncoding::decode(const std::vector<uint8_t>& wire, uint
     return result;
 }
 
+BundleDecodeResult BundleEncoding::decodeProtectedWaypoint(const std::vector<uint8_t>& wire, uint64_t nowMs)
+{
+    BundleDecodeResult result;
+    if (wire.size() > MAX_BUNDLE_BYTES)
+        result.status = BundleDecodeStatus::OVERSIZE;
+    else {
+        try {
+            return BundleReader(wire).decode(nowMs, false, nullptr, nullptr, true);
+        }
+        catch (BundleDecodeStatus error) {
+            result.status = error;
+        }
+    }
+    return result;
+}
+
 std::optional<std::vector<uint8_t>> BundleEncoding::openProtected(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                                                 const IBundleSecurity& security)
+{
+    return openProtected(wire, nowMs, security, false);
+}
+
+std::optional<std::vector<uint8_t>> BundleEncoding::openProtected(const std::vector<uint8_t>& wire, uint64_t nowMs,
+                                                                const IBundleSecurity& security, bool allowWaypointHopCount)
 {
     if (wire.size() > MAX_BUNDLE_BYTES)
         return std::nullopt;
     try {
         std::vector<uint8_t> payload;
-        const auto decoded = BundleReader(wire).decode(nowMs, false, &security, &payload);
+        const auto decoded = BundleReader(wire).decode(nowMs, false, &security, &payload, false, allowWaypointHopCount);
         return encode(decoded.primary, payload);
     }
     catch (BundleDecodeStatus) {

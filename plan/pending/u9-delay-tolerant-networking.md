@@ -217,12 +217,12 @@ policy would need its own terminal disposition and reason processing.
 [TCPCL duplicate and conflict controls](../../tests/protocol/dtn/bundle-tcp-previous-node.md).
 [Duplicate and retention research](../../doc/project/evidence/protocol/bpv7/duplicate-and-retention-research.md).
 
-The waypoint experiment qualifies a narrow candidate in which a
-keyless static relay advances an unprotected Hop Count block while
-preserving a primary-plus-payload BIB. The existing destination
-profile still refuses the bundle when it contains Hop Count. Keep
-mutable targets, unknown extensions and additional BPSec policy out
-of this candidate until separately qualified.
+The native waypoint profile enables a dedicated keyless static UDP
+relay to advance an unprotected Hop Count while preserving a
+primary-plus-payload BIB. The opt-in destination validates both HMACs
+before delivery. The receiver rejects a BIB covering Hop Count. Mutable
+targets, unknown extensions and additional BPSec policy need separate
+qualification.
 [Waypoint policy research](../../doc/project/evidence/protocol/bpv7/bpsec-waypoint-policy.md).
 
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`

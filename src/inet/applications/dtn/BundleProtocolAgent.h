@@ -72,6 +72,11 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool forwardFragments = false;
     bool forwardHopCount = false;
     bool attachPreviousNode = false;
+    bool bpsecWaypoint = false;
+    bool acceptBpsecWaypointHopCount = false;
+    std::string bpsecWaypointSource;
+    std::string bpsecWaypointDestination;
+    uint64_t bpsecWaypointMaxResidence = 0;
     bool enableDeliveryReports = false;
     bool enableReceptionReports = false;
     bool enableForwardingReports = false;
@@ -121,6 +126,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void originateFragments(const BundleRequest& request, const BundlePrimaryBlock& primary, uint64_t nowMs);
     void handleRegistration(const BundleRegistration& registration, uint64_t nowMs);
     void handleIncoming(Packet& packet, uint64_t nowMs);
+    void admitWaypointBundle(std::vector<uint8_t>&& wire, uint64_t nowMs);
     BundleStore::Admission admitIncomingWire(std::vector<uint8_t>&& wire, uint64_t nowMs, bool allowFragments);
     BundleStore::Admission storeIncomingBundle(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
                                                uint64_t nowMs);

@@ -32,6 +32,11 @@ simple BundleProtocolAgent extends SimpleModule
         bool enableDeletionReports = default(false); // Report expiry of a retained whole bundle.
         int deliveryReportLifetimeMs = default(60000);
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
+        bool bpsecWaypoint = default(false); // Dedicated keyless UDP relay for primary-and-payload BIB with Hop Count.
+        string bpsecWaypointSource = default(""); // Expected source node ID for the keyless waypoint.
+        string bpsecWaypointDestination = default(""); // Expected remote service endpoint for the keyless waypoint.
+        int bpsecWaypointMaxResidence @unit(ms) = default(2000ms); // Exclusive residence limit in whole DTN milliseconds.
+        bool acceptBpsecWaypointHopCount = default(false); // Accept the bounded protected Hop Count profile from the owning UDP CLA.
         @class(BundleProtocolAgent);
         @lifecycleSupport;
     gates:

@@ -1,0 +1,3 @@
+BPv7 supports a keyless waypoint for primary and payload integrity
+
+A dedicated UDP waypoint can accept the bounded HMAC-SHA-384 BIB profile, retain the original bundle under a local residence limit, and advance an unprotected Hop Count on an outgoing copy. A configured destination verifies the primary block and payload before delivering the bundle. This profile requires explicit opt-in at the waypoint and destination.
