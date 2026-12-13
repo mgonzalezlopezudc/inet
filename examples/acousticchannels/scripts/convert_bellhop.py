@@ -34,12 +34,26 @@ INPUT_FIELDS = {
 
 
 @dataclass(frozen=True)
+class RawArrival:
+    amplitude: Decimal
+    phase: Decimal
+    delay: Decimal
+    imaginary_delay: Decimal
+    source_angle: Decimal
+    receiver_angle: Decimal
+    surface_bounces: int
+    bottom_bounces: int
+
+
+@dataclass(frozen=True)
 class ArrivalExport:
     frequency_hz: Decimal
     source_depths_m: tuple
     receiver_depths_m: tuple
     receiver_ranges_m: tuple
     taps: dict
+    arrivals: dict
+    maximum_arrivals: tuple
 
 
 def parse_arrivals(raw):
@@ -82,8 +96,11 @@ def parse_arrivals(raw):
         raise DatasetError("receiver ranges must be positive for point-source normalization")
 
     taps = {}
+    raw_arrivals = {}
+    maxima = []
     for source in range(len(source_depths)):
         maximum = count("maximum arrival count")
+        maxima.append(maximum)
         largest = 0
         for receiver in range(len(receiver_depths)):
             for distance in range(len(receiver_ranges)):
@@ -92,25 +109,29 @@ def parse_arrivals(raw):
                     raise DatasetError("arrival count exceeds the declared maximum")
                 largest = max(largest, arrivals)
                 entries = []
+                raw_entries = []
                 for _ in range(arrivals):
                     amplitude = real("arrival amplitude")
-                    real("arrival phase")
+                    phase = real("arrival phase")
                     delay = real("real arrival delay")
                     imaginary_delay = real("imaginary arrival delay")
-                    real("source declination angle")
-                    real("receiver declination angle")
-                    count("top bounce count")
-                    count("bottom bounce count")
+                    source_angle = real("source declination angle")
+                    receiver_angle = real("receiver declination angle")
+                    surface_bounces = count("top bounce count")
+                    bottom_bounces = count("bottom bounce count")
                     if amplitude < 0 or delay < 0 or imaginary_delay != 0:
                         raise DatasetError("arrival requires nonnegative magnitude and real delay, and zero imaginary delay")
+                    raw_entries.append(RawArrival(amplitude, phase, delay, imaginary_delay, source_angle,
+                                                  receiver_angle, surface_bounces, bottom_bounces))
                     if amplitude:
                         entries.append((delay, amplitude * amplitude))
                 taps[source, receiver, distance] = entries
+                raw_arrivals[source, receiver, distance] = tuple(raw_entries)
         if largest != maximum:
             raise DatasetError("maximum arrival count does not match the source grid")
     if next(items, None) is not None:
         raise DatasetError("unexpected data after the BELLHOP arrival grid")
-    return ArrivalExport(frequency, source_depths, receiver_depths, receiver_ranges, taps)
+    return ArrivalExport(frequency, source_depths, receiver_depths, receiver_ranges, taps, raw_arrivals, tuple(maxima))
 
 
 def select_taps(export, entry, endpoints, surface_z, tolerance):
@@ -151,7 +172,7 @@ def round_time(value, exponent):
         return ticks.scaleb(exponent)
 
 
-def convert(mapping_path, output_directory):
+def convert(mapping_path, output_directory, *, grid_tolerance=None):
     """Publish a complete validated dataset from the explicitly mapped exports."""
     mapping_path, output_directory = Path(mapping_path), Path(output_directory)
     if output_directory.exists() or output_directory.is_symlink():
@@ -166,6 +187,8 @@ def convert(mapping_path, output_directory):
     if type(exponent) is not int or not -18 <= exponent <= 0:
         raise DatasetError("unsupported simulationTimeScaleExponent")
     tolerance = _number(dataset["positionToleranceM"], "position tolerance")
+    if grid_tolerance is not None and (not isinstance(grid_tolerance, Decimal) or grid_tolerance < 0):
+        raise DatasetError("invalid generator grid tolerance")
     surface_z = _number(dataset["surfaceZ"], "surface elevation")
     reference = frequency_value(dataset["referenceFrequencyHz"], "reference frequency")
     if tolerance < 0:
@@ -220,7 +243,8 @@ def convert(mapping_path, output_directory):
         frequency = frequency_value(entry["frequencyHz"], "mapped frequency")
         if frequency != export.frequency_hz or not band[0] <= frequency <= band[1]:
             raise DatasetError(f"{path.name}: export frequency does not match the mapped frequency and band")
-        taps = select_taps(export, entry, endpoints, surface_z, tolerance)
+        taps = select_taps(export, entry, endpoints, surface_z,
+                           tolerance if grid_tolerance is None else grid_tolerance)
         time = _decimal(entry["timeS"], "snapshot time")
         if time < 0:
             raise DatasetError("snapshot time must be nonnegative")

@@ -33,6 +33,32 @@ class BellhopConverterTest(unittest.TestCase):
         self.mapping.write_text(json.dumps(self.config), encoding="utf-8")
         return convert(self.mapping, self.output)
 
+    def test_raw_arrival_metadata(self):
+        raw = (FIXTURES / "surface.arr").read_text(encoding="ascii")
+        original = parse_arrivals(raw.encode("ascii"))
+        direct = original.arrivals[0, 0, 0][1]
+        self.assertEqual((direct.surface_bounces, direct.bottom_bounces), (0, 0))
+        lines = raw.splitlines()
+        fields = lines[-1].split()
+        fields[-1] = "1"
+        lines[-1] = " ".join(fields)
+        changed = parse_arrivals(("\n".join(lines) + "\n").encode("ascii"))
+        self.assertEqual(changed.arrivals[0, 0, 0][1].bottom_bounces, 1)
+        self.assertEqual(changed.taps, original.taps)
+
+        lines = raw.splitlines()
+        lines[5], lines[6] = "3", "3"
+        lines.append("0 0 0.1 0 0 0 0 0")
+        changed = parse_arrivals(("\n".join(lines) + "\n").encode("ascii"))
+        self.assertEqual(changed.maximum_arrivals, (3,))
+        self.assertEqual(len(changed.arrivals[0, 0, 0]), 3)
+        self.assertEqual(changed.taps, original.taps)
+        lines[-1] = "0.01 0 0.11 0 0 0 1 1"
+        self.assertEqual(len(parse_arrivals(("\n".join(lines) + "\n").encode("ascii")).taps[0, 0, 0]), 3)
+        lines[5] = "2"
+        with self.assertRaises(DatasetError):
+            parse_arrivals(("\n".join(lines) + "\n").encode("ascii"))
+
     def test_external_single_and_two_ray_oracles(self):
         for name, distances in [
             ("direct.arr", [150]),
