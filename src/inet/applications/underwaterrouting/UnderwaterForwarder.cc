@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <deque>
 #include <limits>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <tuple>
 
 #include "inet/applications/base/ApplicationBase.h"
@@ -63,6 +65,26 @@ int64_t vbfCoordinate(double meters)
     return std::llround(meters * 1000);
 }
 
+bool hasTraceText(const cXMLElement& element)
+{
+    const auto text = element.getNodeValue();
+    return text && std::string_view(text).find_first_not_of(" \t\r\n") != std::string_view::npos;
+}
+
+template<typename T>
+T readDepthTraceNumber(const cXMLElement& element, const char *name)
+{
+    const auto attribute = element.getAttribute(name);
+    if (!attribute || !*attribute)
+        throw cRuntimeError("DBR depth trace requires '%s' at %s", name, element.getSourceLocation());
+    const std::string_view text(attribute);
+    T value = 0;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size())
+        throw cRuntimeError("Invalid DBR depth trace '%s' at %s", name, element.getSourceLocation());
+    return value;
+}
+
 } // namespace
 
 class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
@@ -89,6 +111,18 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
         long double minimumSuitability = 0;
         std::set<Ipv4Address> forwarders;
         bool vbfHistoryFull = false;
+        uint32_t localDepthMm = 0;
+        std::optional<simtime_t> estimateExpiry;
+    };
+
+    struct DepthEstimate {
+        uint32_t depthMm;
+        simtime_t expiry;
+    };
+
+    struct DepthUpdate {
+        simtime_t time;
+        std::optional<DepthEstimate> estimate;
     };
 
     static constexpr int HEADER_BYTES = 30;
@@ -118,6 +152,9 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     long double vbfThreshold = 0;
     uint32_t originId = 0;
     uint32_t depthMm = 0;
+    std::vector<DepthUpdate> depthUpdates;
+    size_t nextDepthUpdate = 0;
+    std::optional<DepthEstimate> activeDepthEstimate;
     uint16_t initialHopBudget = 0;
     uint64_t nextSequence = 0;
     int64_t remaining = 0;
@@ -153,6 +190,8 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     int64_t outOfRange = 0;
     int64_t cancelled = 0;
     int64_t advanced = 0;
+    int64_t estimateUnavailable = 0;
+    int64_t estimateDiscards = 0;
 
     static uint64_t readUnsigned(const std::vector<uint8_t>& bytes, size_t offset, size_t length);
     static void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length);
@@ -164,7 +203,9 @@ class UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
     simtime_t computeDbrHold(int64_t progressMm) const;
     simtime_t computeVbfHold(long double suitability, long double distanceMm) const;
     void rememberForwardingDecision(const Record& record);
-    void submit(const Record& record, uint16_t budget);
+    void submit(const Record& record, uint16_t budget, uint32_t localDepthMm);
+    void loadDepthTrace();
+    void applyDepthUpdates(simtime_t now);
     void expire();
     void scheduleNext();
     void clearState();
@@ -267,10 +308,61 @@ void UnderwaterForwarder::initialize(int stage)
     sinkCapacity = par("sinkCapacity").intValue();
     relay = par("relay");
     sink = par("sink");
+    loadDepthTrace();
     auto payload = par("payload").stdstringValue();
     sourcePayload.assign(payload.begin(), payload.end());
     timer = new cMessage("underwater forwarding");
     timer->setSchedulingPriority(1);
+}
+
+void UnderwaterForwarder::loadDepthTrace()
+{
+    const auto frame = par("dbrEstimateFrame").stdstringValue();
+    const auto trace = par("dbrEstimateTrace").xmlValue();
+    if (!trace || std::string_view(trace->getTagName()) != "depthTrace" || hasTraceText(*trace))
+        throw cRuntimeError("Invalid DBR depth trace root");
+    if (frame.empty() && trace->getAttributes().empty() && !trace->getFirstChild())
+        return;
+    if (algorithm != DBR || !relay || sink || remaining > 0)
+        throw cRuntimeError("A DBR depth trace requires a dedicated DBR relay");
+    const auto traceFrame = trace->getAttribute("frameId");
+    if (frame.empty() || !traceFrame || frame != traceFrame || trace->getAttributes().size() != 1 || !trace->getFirstChild())
+        throw cRuntimeError("DBR depth trace requires a matching nonempty frame and at least one row");
+
+    constexpr size_t MAX_DEPTH_UPDATES = 10000;
+    const auto maxTick = static_cast<uint64_t>(SimTime::getMaxTime().raw());
+    for (auto row = trace->getFirstChild(); row; row = row->getNextSibling()) {
+        const auto tag = std::string_view(row->getTagName());
+        if ((tag != "estimate" && tag != "withdraw") || row->getFirstChild() || hasTraceText(*row) ||
+            row->getAttributes().size() != (tag == "estimate" ? 3 : 1))
+            throw cRuntimeError("Invalid DBR depth trace row at %s", row->getSourceLocation());
+        if (depthUpdates.size() == MAX_DEPTH_UPDATES)
+            throw cRuntimeError("DBR depth trace exceeds %zu rows", MAX_DEPTH_UPDATES);
+        const auto tick = readDepthTraceNumber<uint64_t>(*row, "timeNs");
+        if (tick > maxTick || (!depthUpdates.empty() && tick <= static_cast<uint64_t>(depthUpdates.back().time.raw())))
+            throw cRuntimeError("DBR depth trace times must be representable and increase strictly at %s", row->getSourceLocation());
+        DepthUpdate update{SimTime::fromRaw(tick), std::nullopt};
+        if (tag == "estimate") {
+            const auto expiry = readDepthTraceNumber<uint64_t>(*row, "validUntilNs");
+            if (expiry <= tick || expiry > maxTick)
+                throw cRuntimeError("Invalid exclusive validity in DBR depth trace at %s", row->getSourceLocation());
+            update.estimate = DepthEstimate{readDepthTraceNumber<uint32_t>(*row, "depthMm"), SimTime::fromRaw(expiry)};
+        }
+        depthUpdates.push_back(update);
+    }
+}
+
+void UnderwaterForwarder::applyDepthUpdates(simtime_t now)
+{
+    while (nextDepthUpdate < depthUpdates.size() && depthUpdates[nextDepthUpdate].time <= now) {
+        activeDepthEstimate = depthUpdates[nextDepthUpdate++].estimate;
+        if (!activeDepthEstimate) {
+            estimateDiscards += pending.size();
+            pending.clear();
+        }
+    }
+    if (activeDepthEstimate && activeDepthEstimate->expiry <= now)
+        activeDepthEstimate.reset();
 }
 
 void UnderwaterForwarder::handleStartOperation(LifecycleOperation *)
@@ -291,6 +383,7 @@ void UnderwaterForwarder::handleStartOperation(LifecycleOperation *)
     accepting = true;
     if (remaining > 0)
         sourceDue = std::max(startTime, simTime());
+    applyDepthUpdates(simTime());
     scheduleNext();
 }
 
@@ -430,7 +523,7 @@ void UnderwaterForwarder::rememberForwardingDecision(const Record& record)
     forwarded.emplace_back(record.id, record.expiry);
 }
 
-void UnderwaterForwarder::submit(const Record& record, uint16_t budget)
+void UnderwaterForwarder::submit(const Record& record, uint16_t budget, uint32_t localDepthMm)
 {
     std::vector<uint8_t> bytes;
     bytes.reserve(headerBytes() + record.payload.size());
@@ -446,7 +539,7 @@ void UnderwaterForwarder::submit(const Record& record, uint16_t budget)
                 appendUnsigned(bytes, static_cast<uint32_t>(coordinate), 4);
     }
     else
-        appendUnsigned(bytes, depthMm, 4);
+        appendUnsigned(bytes, localDepthMm, 4);
     appendUnsigned(bytes, record.payload.size(), 2);
     bytes.insert(bytes.end(), record.payload.begin(), record.payload.end());
     auto packet = std::make_unique<Packet>("underwater observation", makeShared<BytesChunk>(std::move(bytes)));
@@ -460,10 +553,15 @@ void UnderwaterForwarder::submit(const Record& record, uint16_t budget)
 void UnderwaterForwarder::expire()
 {
     auto now = simTime();
+    applyDepthUpdates(now);
     for (auto it = pending.begin(); it != pending.end();) {
         if (it->second.record.expiry <= now) {
             it = pending.erase(it);
             expired++;
+        }
+        else if (it->second.estimateExpiry && *it->second.estimateExpiry <= now) {
+            it = pending.erase(it);
+            estimateDiscards++;
         }
         else
             ++it;
@@ -481,8 +579,14 @@ void UnderwaterForwarder::expire()
 void UnderwaterForwarder::scheduleNext()
 {
     auto due = sourceDue;
+    if (nextDepthUpdate < depthUpdates.size() && (!due || depthUpdates[nextDepthUpdate].time < *due))
+        due = depthUpdates[nextDepthUpdate].time;
+    if (activeDepthEstimate && (!due || activeDepthEstimate->expiry < *due))
+        due = activeDepthEstimate->expiry;
     for (const auto& entry : pending) {
         auto candidate = std::min(entry.second.due, entry.second.record.expiry);
+        if (entry.second.estimateExpiry)
+            candidate = std::min(candidate, *entry.second.estimateExpiry);
         if (!due || candidate < *due)
             due = candidate;
     }
@@ -508,7 +612,7 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
         Record record{{originId, nextSequence++}, initialHopBudget, depthMm, now, now + maxAge, sourcePayload};
         record.source = vbfPosition;
         record.target = vbfTarget;
-        submit(record, initialHopBudget);
+        submit(record, initialHopBudget, depthMm);
         sourceSubmitted++;
         remaining--;
         sourceDue = remaining > 0 && sendInterval <= SimTime::getMaxTime() - now ?
@@ -533,7 +637,7 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
                 continue;
             }
         }
-        submit(candidate.record, candidate.record.remainingHops - 1);
+        submit(candidate.record, candidate.record.remainingHops - 1, candidate.localDepthMm);
         relaySubmitted++;
     }
     scheduleNext();
@@ -566,12 +670,23 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         ownOrigin++;
         return;
     }
-    int64_t progressMm = static_cast<int64_t>(record->previousDepthMm) - depthMm;
+    auto pendingEntry = pending.find(record->id);
+    auto localDepthMm = depthMm;
+    if (!depthUpdates.empty()) {
+        if (pendingEntry != pending.end())
+            localDepthMm = pendingEntry->second.localDepthMm;
+        else if (activeDepthEstimate)
+            localDepthMm = activeDepthEstimate->depthMm;
+        else {
+            estimateUnavailable++;
+            return;
+        }
+    }
+    int64_t progressMm = static_cast<int64_t>(record->previousDepthMm) - localDepthMm;
     if (algorithm == DBR && std::abs(progressMm) > dbrRangeMm) {
         outOfRange++;
         return;
     }
-    auto pendingEntry = pending.find(record->id);
     auto deliveredEntry = delivered.find(record->id);
     if ((pendingEntry != pending.end() && !sameContent(pendingEntry->second.record, *record)) ||
         (deliveredEntry != delivered.end() && !sameContent(deliveredEntry->second, *record))) {
@@ -694,7 +809,9 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         return;
     }
     auto id = record->id;
-    Pending candidate{std::move(*record), due, suitability, {}, false};
+    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, std::nullopt};
+    if (activeDepthEstimate)
+        candidate.estimateExpiry = activeDepthEstimate->expiry;
     if (usesCoordinates())
         candidate.forwarders.insert(vbfPeer);
     pending.emplace(id, std::move(candidate));
@@ -722,6 +839,10 @@ void UnderwaterForwarder::finish()
     recordScalar("outOfRange", outOfRange);
     recordScalar("cancelled", cancelled);
     recordScalar("advanced", advanced);
+    if (!depthUpdates.empty()) {
+        recordScalar("estimateUnavailable", estimateUnavailable);
+        recordScalar("estimateDiscards", estimateDiscards);
+    }
     recordScalar("pending", pending.size());
 }
 

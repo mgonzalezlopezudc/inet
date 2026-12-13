@@ -1,0 +1,3 @@
+Prepared local depth estimates for underwater DBR relays
+
+Stationary DBR relay experiments can replay a prepared synthetic depth trace in a declared scenario frame. A pending observation uses its admission depth until the estimate expires or a withdrawal clears pending work. Static DBR remains the default.

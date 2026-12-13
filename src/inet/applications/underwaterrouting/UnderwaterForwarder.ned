@@ -14,6 +14,8 @@ simple UnderwaterForwarder extends SimpleModule like IApp
         int port = default(5555);
         int originId;
         double depth @unit(m) = default(0m);
+        string dbrEstimateFrame = default(""); // Frame of the prepared local depth trace; empty selects static depth.
+        xml dbrEstimateTrace = default(xml("<depthTrace/>")); // Prepared depth updates and withdrawals for a DBR relay.
         string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding");
         int dbrRangeMm = default(150000);
         int dbrDeltaMm = default(30000);

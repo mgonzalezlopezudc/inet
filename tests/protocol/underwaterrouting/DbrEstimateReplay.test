@@ -1,0 +1,293 @@
+%description:
+Exercise time-varying DBR depth estimates on real acoustic UDP ingress,
+radio departure and unique sink receipt. Probe invalid trace activation.
+
+%file: observer.cc
+#include <string_view>
+#include <tuple>
+
+#include "inet/applications/base/ApplicationBase.h"
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/linklayer/common/InterfaceTag_m.h"
+#include "inet/networklayer/common/FragmentationTag_m.h"
+#include "inet/networklayer/common/NetworkInterface.h"
+#include "inet/networklayer/contract/IInterfaceTable.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/transportlayer/contract/udp/UdpSocket.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class DbrEstimateReplayInjector : public ApplicationBase, public cListener
+{
+    using cListener::finish;
+    struct Offer {
+        int sendMs;
+        uint8_t sequence;
+        uint8_t budget;
+        uint32_t previousDepthMm;
+    };
+    using Delivery = std::tuple<simtime_t, int, uint32_t, int>;
+
+    UdpSocket socket;
+    cMessage *timer = new cMessage("inject");
+    int interfaceId = -1;
+    int scenario = -1;
+    size_t nextOffer = 0;
+    std::vector<Offer> offers;
+    std::vector<Delivery> submissions;
+    std::vector<Delivery> receipts;
+    std::vector<simtime_t> departures;
+
+    void handleStartOperation(LifecycleOperation *) override
+    {
+        scenario = par("scenario");
+        auto table = getModuleFromPar<IInterfaceTable>(par("interfaceTableModule"), this);
+        interfaceId = table->findInterfaceByName("wlan0")->getInterfaceId();
+        socket.setOutputGate(gate("socketOut"));
+        socket.bind(5555);
+        socket.setTimeToLive(1);
+        auto network = getParentModule()->getParentModule();
+        network->getSubmodule("relay")->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
+        network->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+        network->getSubmodule("acousticMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
+        offers.push_back({930, 7, 1, 120000});
+        if (scenario == 1 || scenario == 4 || scenario == 5 || scenario == 6)
+            offers.push_back({1030, 7, 3, 150000});
+        else if (scenario == 2)
+            offers.push_back({1030, 8, 1, 120000});
+        else if (scenario == 3)
+            offers.push_back({1030, 7, 0, 75000});
+        else if (scenario == 7 || scenario == 8)
+            offers.push_back({1230, 8, 1, 120000});
+        if (scenario == 6)
+            offers.push_back({1830, 8, 1, 120000});
+        scheduleAt(SimTime(offers.front().sendMs, SIMTIME_MS), timer);
+    }
+
+    void handleStopOperation(LifecycleOperation *) override { cancelEvent(timer); socket.close(); }
+    void handleCrashOperation(LifecycleOperation *) override { cancelEvent(timer); }
+
+    void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message != timer) {
+            socket.processMessage(message);
+            return;
+        }
+        const auto& offer = offers.at(nextOffer++);
+        const auto depth = offer.previousDepthMm;
+        std::vector<uint8_t> bytes = {
+            1, 1, 0, offer.budget,
+            0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, offer.sequence,
+            0, 0, 0, 0, 0x1d, 0xcd, 0x65, 0, // 0.5 s
+            static_cast<uint8_t>(depth >> 24), static_cast<uint8_t>(depth >> 16),
+            static_cast<uint8_t>(depth >> 8), static_cast<uint8_t>(depth),
+            0, 5, 'w', 'a', 't', 'e', 'r'
+        };
+        auto packet = new Packet("DBR test input", makeShared<BytesChunk>(std::move(bytes)));
+        packet->addTag<InterfaceReq>()->setInterfaceId(interfaceId);
+        packet->addTag<FragmentationReq>()->setDontFragment(true);
+        socket.sendTo(packet, Ipv4Address::ALLONES_ADDRESS, 5555);
+        if (nextOffer < offers.size())
+            scheduleAt(SimTime(offers.at(nextOffer).sendMs, SIMTIME_MS), timer);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == IRadioMedium::signalAddedSignal) {
+            auto transmission = check_and_cast<const ITransmission *>(value);
+            auto radio = check_and_cast<const cModule *>(transmission->getTransmitterRadio());
+            if (std::string_view(radio->getParentModule()->getParentModule()->getName()) == "relay")
+                departures.push_back(transmission->getStartTime());
+            return;
+        }
+        const auto bytes = check_and_cast<Packet *>(value)->peekDataAsBytes()->getBytes();
+        if (bytes.size() != 35 || bytes[0] != 1 || bytes[1] != 1 || bytes[2] != 0 ||
+            bytes[7] != 42 || bytes[34] != 'r')
+            throw cRuntimeError("Relayed DBR record changed the wire contract");
+        const uint32_t depth = (uint32_t(bytes[24]) << 24) | (uint32_t(bytes[25]) << 16) |
+            (uint32_t(bytes[26]) << 8) | uint32_t(bytes[27]);
+        auto& sink = signal == packetSentSignal ? submissions : receipts;
+        sink.emplace_back(simTime(), bytes[15], depth, bytes[3]);
+    }
+
+    void finish() override
+    {
+        std::vector<Delivery> expectedSubmissions;
+        if (scenario == 1 || scenario == 5)
+            expectedSubmissions.emplace_back(SimTime(1700, SIMTIME_MS), 7, 90000, 0);
+        if (scenario == 2)
+            expectedSubmissions.emplace_back(SimTime(1700, SIMTIME_MS), 8, 60000, 0);
+        if (scenario == 0 || scenario == 2)
+            expectedSubmissions.emplace_back(SimTime(1800, SIMTIME_MS), 7, 90000, 0);
+        if (scenario == 7 || scenario == 8)
+            expectedSubmissions.emplace_back(SimTime(1900, SIMTIME_MS), 8, 60000, 0);
+        std::vector<simtime_t> expectedDepartures;
+        auto expectedReceipts = expectedSubmissions;
+        for (auto& delivery : expectedReceipts) {
+            expectedDepartures.push_back(std::get<0>(delivery));
+            std::get<0>(delivery) += SimTime(70, SIMTIME_MS);
+        }
+        if (submissions != expectedSubmissions || departures != expectedDepartures || receipts != expectedReceipts)
+            throw cRuntimeError("Unexpected submission, departure, or receipt in DBR estimate scenario %d", scenario);
+        std::cout << "DBR estimate replay passed scenario " << scenario << std::endl;
+    }
+
+  public:
+    ~DbrEstimateReplayInjector() override { cancelAndDelete(timer); }
+};
+
+Define_Module(DbrEstimateReplayInjector);
+
+%file: test.ned
+import inet.applications.contract.IApp;
+import inet.common.SimpleModule;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple DbrEstimateReplayInjector extends SimpleModule like IApp
+{
+    parameters:
+        int scenario;
+        string interfaceTableModule = default("^.interfaceTable");
+        @class(::DbrEstimateReplayInjector);
+        @lifecycleSupport;
+    gates:
+        input socketIn @labels(UdpCommand/up);
+        output socketOut @labels(UdpCommand/down);
+}
+
+network DbrEstimateReplayFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        injector: StandardHost;
+        relay: StandardHost;
+        sink: StandardHost;
+        scenarioManager: ScenarioManager;
+}
+
+%file: steady.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="3000000000"/>
+    <estimate timeNs="1100000000" depthMm="60000" validUntilNs="3000000000"/>
+</depthTrace>
+
+%file: expires.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="1700000000"/>
+    <estimate timeNs="1100000000" depthMm="60000" validUntilNs="3000000000"/>
+</depthTrace>
+
+%file: after.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="1700000001"/>
+    <estimate timeNs="1100000000" depthMm="60000" validUntilNs="3000000000"/>
+</depthTrace>
+
+%file: withdraw.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="3000000000"/>
+    <estimate timeNs="1100000000" depthMm="60000" validUntilNs="3000000000"/>
+    <withdraw timeNs="1700000000"/>
+</depthTrace>
+
+%file: frame.xml
+<depthTrace frameId="other-frame">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="3000000000"/>
+</depthTrace>
+
+%file: depth.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="4294967296" validUntilNs="3000000000"/>
+</depthTrace>
+
+%file: duplicate.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="3000000000"/>
+    <withdraw timeNs="0"/>
+</depthTrace>
+
+%file: validity.xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="1100000000" depthMm="90000" validUntilNs="1100000000"/>
+</depthTrace>
+
+%inifile: omnetpp.ini
+[General]
+network = DbrEstimateReplayFixture
+simtime-resolution = ns
+sim-time-limit = 3s
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${resultdir}/case-${scenario}.sca"
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.*.numWlanInterfaces = 1
+*.*.numApps = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.injector.mobility.initialZ = -120m
+*.relay.mobility.initialZ = -90m
+*.sink.mobility.initialZ = -60m
+*.injector.app[0].typename = "DbrEstimateReplayInjector"
+*.injector.app[0].scenario = ${scenario=0..12}
+*.relay.app[0].typename = "UnderwaterDbr"
+*.relay.app[0].originId = 43
+*.relay.app[0].relay = true
+*.relay.app[0].dbrEstimateFrame = "fixture-depth"
+*.relay.app[0].dbrEstimateTrace = xmldoc(${trace="steady.xml","steady.xml","steady.xml","steady.xml","expires.xml","after.xml","withdraw.xml","steady.xml","steady.xml","frame.xml","depth.xml","duplicate.xml","validity.xml" ! scenario})
+*.sink.app[0].typename = "UnderwaterDbr"
+*.sink.app[0].originId = 44
+*.sink.app[0].depth = 30m
+*.sink.app[0].sink = true
+*.scenarioManager.script = ${scenario} == 7 ? xml("<scenario><shutdown t='1.05s' module='relay.app[0]'/><startup t='1.2s' module='relay.app[0]'/></scenario>") : (${scenario} == 8 ? xml("<scenario><crash t='1.05s' module='relay.app[0]'/><startup t='1.2s' module='relay.app[0]'/></scenario>") : xml("<scenario/>"))
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.analogModel.defaultSensitivity = -55dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..12
+%exitcode: 1
+%contains: stdout
+DBR estimate replay passed scenario 8
+%contains: stdout
+Run statistics: total 13, successful 9, errors 4
+%contains: stderr
+DBR depth trace requires a matching nonempty frame and at least one row
+%contains: stderr
+Invalid DBR depth trace 'depthMm'
+%contains: stderr
+DBR depth trace times must be representable and increase strictly
+%contains: stderr
+Invalid exclusive validity in DBR depth trace
+%contains: results/case-1.sca
+scalar DbrEstimateReplayFixture.relay.app[0] advanced 1
+%contains: results/case-3.sca
+scalar DbrEstimateReplayFixture.relay.app[0] cancelled 1
+%contains: results/case-4.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-6.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-6.sca
+scalar DbrEstimateReplayFixture.relay.app[0] estimateUnavailable 1
+%contains: results/case-7.sca
+scalar DbrEstimateReplayFixture.relay.app[0] stoppedDiscards 1
+%contains: results/case-8.sca
+scalar DbrEstimateReplayFixture.relay.app[0] stoppedDiscards 1

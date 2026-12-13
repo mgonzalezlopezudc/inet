@@ -147,7 +147,7 @@ explicit. The U14 tank surface is at `z=5 m` and its exact solution has
 `z=1 m`, so its relay depth is `5 - 1 = 4 m` in that tank.
 [U14 fixture](ranging-measurement-design.md#independent-numerical-controls) · [U5 coordinate contract](environment-coordinates.md).
 
-The [proposed profile](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr)
+The [native profile](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr)
 uses already prepared synthetic local depth intervals. A relay selects
 an estimate at ingress and pins it to the pending identity. The update
 event changes admissions at its effective tick, and a withdrawal clears
@@ -156,6 +156,19 @@ can coexist with earlier pending work until each pinned estimate expires.
 A retransmitted packet can enter through normal UDP admission, and
 estimate updates alone never requeue discarded work. The modeled
 physical relay position stays fixed.
+
+Set `dbrEstimateFrame` to the expected frame and `dbrEstimateTrace`
+to a matching `depthTrace` root. This two-row trace replaces the
+90 m estimate with 60 m at 1.1 s. Each expiry is exclusive, and
+`<withdraw timeNs="1700000000"/>` replaces the active estimate
+with an unavailable interval from 1.7 s.
+
+```xml
+<depthTrace frameId="fixture-depth">
+    <estimate timeNs="0" depthMm="90000" validUntilNs="3000000000"/>
+    <estimate timeNs="1100000000" depthMm="60000" validUntilNs="3000000000"/>
+</depthTrace>
+```
 
 For the numeric oracle, take a 150 m DBR reference range, 30 m scale,
 and 1500 m/s sound speed. Use a valid 90 m relay estimate when packet
@@ -176,5 +189,9 @@ An independent Python calculation checked the hold times, the paired
 exclusive validity boundary, depth orientation and the U14
 oldest-contributor expiry. All 16 existing synthetic ranging Python
 tests passed, and the previous static debug and release summaries still
-match byte for byte. The dynamic cases above are acceptance oracles for
-the future native fixture.
+match byte for byte. The native debug and release runs each passed all
+seven underwater protocol fixtures. The replay covered nine valid
+scenarios through acoustic UDP, rejected four invalid traces before
+admission, and failed its first oracle with the pre-change library.
+That library passed both static DBR controls. [Native fixture and
+results](../../../../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-results).
