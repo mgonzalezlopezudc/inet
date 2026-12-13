@@ -10,6 +10,7 @@ namespace inet::physicallayer {
 
 Define_Module(OpticalPathLoss);
 
+/** Holds the geometric power gain for a single optical reception. */
 class OpticalPathLoss::ReceptionPathLoss : public IReceptionPathLoss
 {
   public:

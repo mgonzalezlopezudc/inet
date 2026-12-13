@@ -9,6 +9,12 @@ namespace inet::physicallayer {
 
 class OpticalRadio;
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Manages optical reception decisions and completion for the optical radios registered on the
+ * medium.
+ */
 class INET_API OpticalRadioMedium : public RadioMedium
 {
     friend class OpticalRadio;

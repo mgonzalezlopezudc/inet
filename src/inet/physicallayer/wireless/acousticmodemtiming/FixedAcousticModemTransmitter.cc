@@ -10,6 +10,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Assigns modem timing to a headerless service unit for comparison of packet airtime across
+ * profiles.
+ */
 class FixedAcousticModemTransmitter : public TransmitterBase
 {
   public:

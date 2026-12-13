@@ -6,8 +6,8 @@ package inet.applications.maritime;
 simple MarineBulkObservationSource extends MarineObservationSource
 {
     parameters:
-        string objectPayload;
-        int objectId = default(0);
+        string objectPayload; // Contents of the object to split across observation records.
+        int objectId = default(0); // Identifier shared by all segments of the object.
         payload = "";
         recordCount = 0;
         sampleTrace = "";

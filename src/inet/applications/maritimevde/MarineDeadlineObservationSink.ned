@@ -8,6 +8,6 @@ import inet.applications.maritime.MarineObservationSink;
 simple MarineDeadlineObservationSink extends MarineObservationSink
 {
     parameters:
-        double maximumAge @unit(s);
+        double maximumAge @unit(s); // Age limit measured from the original creation time.
         @class(MarineDeadlineObservationSink);
 }

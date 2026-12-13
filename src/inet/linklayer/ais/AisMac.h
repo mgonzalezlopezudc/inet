@@ -22,13 +22,20 @@
 
 namespace inet::ais {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Schedules AIS reports and binary broadcasts on the station's VHF channels. The equipment profile
+ * determines how the station selects slots. AisSlotMap records reservations and AisRatdmaState
+ * tracks a random access attempt.
+ */
 class INET_API AisMac : public OperationalBase, public cListener
 {
   public:
     enum class EquipmentSlotState { FREE, AVAILABLE, UNAVAILABLE };
     enum class SelectionPurpose { CURRENT_REPORT = 0, RANDOM_ACCESS = 1, STATIC_ANNOUNCEMENT = 2, FUTURE_RESERVATION = 3 };
 
-    // Borrowed by listeners for the duration of candidateSetEvaluated.
+    /// Borrowed by listeners for the duration of candidateSetEvaluated.
     class INET_API CandidateSetObservation : public cObject {
       public:
         const SelectionPurpose purpose;

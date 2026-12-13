@@ -4,6 +4,9 @@ package inet.physicallayer.wireless.vdes;
 
 import inet.physicallayer.wireless.common.backgroundnoise.IsotropicScalarBackgroundNoise;
 
+// Scales the configured reference noise power to the width of the current listening
+// band. This lets services with different channel widths use one background noise model.
+//
 module VdesBandNoise extends IsotropicScalarBackgroundNoise
 {
     parameters:

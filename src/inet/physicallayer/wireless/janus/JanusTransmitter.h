@@ -9,6 +9,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Derives baseline packet timing from the acoustic bandwidth and chip counts for the preamble and
+ * encoded data.
+ */
 class INET_API JanusTransmitter : public TransmitterBase
 {
   protected:
@@ -16,7 +22,7 @@ class INET_API JanusTransmitter : public TransmitterBase
     simtime_t dataDuration;
 
     virtual void initialize(int stage) override;
-    // Constructs a validated baseline transmission, optionally with simulation metadata.
+    /// Constructs a validated baseline transmission, optionally with simulation metadata.
     virtual const ITransmission *createBaselineTransmission(const IRadio *radio, const Packet *packet, simtime_t startTime,
         const Coord& position, const Quaternion& orientation, std::unique_ptr<const ITransmissionAnalogModel> analog) const;
 

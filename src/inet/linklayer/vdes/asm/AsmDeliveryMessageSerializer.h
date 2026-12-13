@@ -8,6 +8,11 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Encodes delivery-specific ASM fields for addressed and geographic traffic.
+ */
 class INET_API AsmDeliveryMessageSerializer : public FieldsChunkSerializer
 {
   public:
@@ -19,6 +24,11 @@ class INET_API AsmDeliveryMessageSerializer : public FieldsChunkSerializer
     virtual const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info& typeInfo) const override;
 };
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Check that the geographic destination can be represented by the supported ASM area fields.
+ */
 INET_API bool isAsmGeographicAreaValid(const AsmGeographicArea& area);
 
 } // namespace inet::vdes::asm_

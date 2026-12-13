@@ -7,12 +7,22 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Lets a receiving service query local transmitter activity over the reception interval. The
+ * equipment coordinator supplies the overlap policy.
+ */
 class INET_API IVdesOwnTransmissionState
 {
   public:
     enum class Service { AIS, ASM, TER, SAT };
 
     virtual ~IVdesOwnTransmissionState() = default;
+    /**
+     * Query the equipment's transmission history over the reception interval using the
+     * configured service isolation policy.
+     */
     virtual bool impairsReception(Service service, simtime_t start, simtime_t end) const = 0;
 };
 

@@ -8,6 +8,11 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Encodes terrestrial control and short data fields inside the link information block.
+ */
 class INET_API VdeTerMessageSerializer : public FieldsChunkSerializer
 {
   public:

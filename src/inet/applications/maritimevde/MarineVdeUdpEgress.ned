@@ -9,15 +9,15 @@ import inet.common.SimpleModule;
 simple MarineVdeUdpEgress extends SimpleModule like IApp
 {
     parameters:
-        string outputAddress;
-        int outputPort;
-        string destAddress;
-        int destPort;
+        string outputAddress; // Local address bound to the outgoing UDP socket.
+        int outputPort; // Local port of the outgoing UDP socket.
+        string destAddress; // Address of the next UDP endpoint.
+        int destPort; // UDP port of the next endpoint.
         @class(MarineVdeUdpEgress);
         @display("i=block/app");
-        @signal[packetSent](type=inet::Packet);
+        @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
     gates:
-        input socketIn @labels(UdpCommand/up);
-        output socketOut @labels(UdpCommand/down);
-        input localIn @directIn;
+        input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.
+        output socketOut @labels(UdpCommand/down); // Data and control requests to the UDP service.
+        input localIn @directIn; // Direct handoff of a serialized observation from a colocated module.
 }

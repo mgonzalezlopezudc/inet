@@ -10,15 +10,19 @@ import inet.linklayer.ais.AisMac;
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.ais.AisRadioPort;
 
+// Models a stationary AIS shore station with a reporting module, MAC and two receive
+// channels. Configure a unique MMSI and coordinate fixed slots across shore stations.
+// The tracker and application are optional.
+//
 module AisBaseStation
 {
     parameters:
-        int mmsi;
-        bool enableTracker = default(false);
-        bool hasApp = default(false);
-        string radioMediumModule = default("^.^.^.radioMedium");
-        string geographicCoordinateSystemModule = default("^.^.geographicCoordinateSystem");
-        double utcEpoch @unit(s) = default(0s);
+        int mmsi; // Maritime Mobile Service Identity. Assign a unique value to each station.
+        bool enableTracker = default(false); // Add a local tracker for reports decoded by this station.
+        bool hasApp = default(false); // Instantiate the optional application. Configure app.typename when enabled.
+        string radioMediumModule = default("^.^.^.radioMedium"); // Path to the shared medium as resolved by the radio.
+        string geographicCoordinateSystemModule = default("^.^.geographicCoordinateSystem"); // Path to the coordinate system mapping scene positions to geographic coordinates.
+        double utcEpoch @unit(s) = default(0s); // Unix time at simulation time zero, in seconds.
         @networkNode;
         @display("i=device/antennatower");
     submodules:

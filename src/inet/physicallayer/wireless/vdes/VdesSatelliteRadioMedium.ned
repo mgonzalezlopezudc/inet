@@ -2,6 +2,9 @@
 
 package inet.physicallayer.wireless.vdes;
 
+// Extends the shared VDES medium with satellite path loss. Use it when satellite and
+// surface stations participate in the same VHF network.
+//
 module VdesSatelliteRadioMedium extends VdesRadioMedium
 {
     parameters:

@@ -7,6 +7,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Adds a symbol quality test for Link ID 19 when interference is enabled and reports the received
+ * signal band to the MAC.
+ */
 class INET_API VdesReceiver : public GenericReceiver
 {
   public:

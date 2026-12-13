@@ -12,6 +12,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Counts unique observations and duplicate arrivals by source and sequence. Measure end-to-end
+ * delivery here, independently of gateway handoffs.
+ */
 class INET_API MarineObservationSink : public ApplicationBase, public UdpSocket::ICallback
 {
   protected:

@@ -4,14 +4,17 @@ package inet.applications.ais;
 
 import inet.common.SimpleModule;
 
-// Records a selected station's decoded and submitted AIS reports.
+// Converts received AIS reports to NMEA AIVDM sentences and optionally records own
+// transmissions as AIVDO. The sentenceEncoded signal is emitted for each fragment even
+// when file output is disabled.
+//
 simple AisNmeaRecorder extends SimpleModule
 {
     parameters:
-        string stationModule = default("");
-        string outputFile = default("");
-        bool recordOwnReports = default(true);
+        string stationModule = default(""); // Path to the station containing the reporting and mac submodules.
+        string outputFile = default(""); // Optional binary output file for the NMEA sentences. Empty keeps signal output only.
+        bool recordOwnReports = default(true); // Include own transmissions as AIVDO sentences alongside received AIVDM sentences.
         @class(ais::AisNmeaRecorder);
         @display("i=block/sink");
-        @signal[sentenceEncoded](type=string);
+        @signal[sentenceEncoded](type=string); // One checksummed NMEA sentence per fragment, including its line terminator.
 }

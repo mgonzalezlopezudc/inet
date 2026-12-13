@@ -13,6 +13,12 @@
 
 namespace inet::dtn {
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Keys duplicate detection by source and creation identity with fragment information where
+ * applicable.
+ */
 struct BundleIdentity
 {
     std::string source;
@@ -29,11 +35,21 @@ struct BundleIdentity
     }
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Retains serialized bundles within configured limits and tracks their identities. Admission and
+ * release govern storage occupancy independently of local application delivery.
+ */
 class INET_API BundleStore
 {
   public:
     enum class Admission { ACCEPTED, INVALID, DUPLICATE, CONFLICT, FULL, ROUTING_DELETED, TRAFFIC_PARED };
 
+    /**
+     * Distinguishes wire validation from the storage outcome and carries the accepted identity
+     * when available.
+     */
     struct AdmissionResult
     {
         Admission outcome;
@@ -41,6 +57,7 @@ class INET_API BundleStore
         std::optional<BundleIdentity> acceptedIdentity;
     };
 
+    /** Preserves the information needed for a deletion report after storage has been reclaimed. */
     struct ExpiredReportSubject
     {
         BundlePrimaryBlock primary;
@@ -79,18 +96,37 @@ class INET_API BundleStore
   public:
     explicit BundleStore(size_t maxRecords = 128, size_t maxTombstones = 128, size_t maxBytes = 1024 * 1024);
     bool hasCapacity(size_t wireBytes, size_t count = 1) const;
+    /** Include retired identities retained for duplicate suppression. */
     bool containsIdentity(const BundleIdentity& identity) const { return entries.count(identity) != 0; }
+    /** Require the serialized bundle to still be present. */
     bool containsRecord(const BundleIdentity& identity) const;
+    /** Borrow the stored bytes until removal or release. A missing or retired record yields null. */
     const std::vector<uint8_t> *findWire(const BundleIdentity& identity) const;
+    /**
+     * Validate the serialized bundle before storage. The optional expiry cap limits local
+     * residence and fragments require explicit support.
+     */
     AdmissionResult admit(std::vector<uint8_t>&& wire, uint64_t nowMs, std::optional<uint64_t> expiryCap = std::nullopt,
                           bool supportFragments = false);
+    /**
+     * Check a set of fragments together before admitting it. Supply the decoded parent when
+     * splitting an existing fragment.
+     */
     Admission admitFragmentSet(std::vector<std::vector<uint8_t>>&& wires, uint64_t nowMs,
                                std::vector<BundleIdentity>& identities, const BundleDecodeResult *parent = nullptr);
+    /** Transfer the unexpired bytes to the caller while retaining the identity for duplicate checks. */
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs);
+    /** Remove entries due by nowMs and return the number of live records removed. */
     size_t expire(uint64_t nowMs, std::vector<ExpiredReportSubject> *reportSubjects = nullptr);
+    /**
+     * Return the earliest expiry in DTN milliseconds, including retained identities without
+     * payload bytes.
+     */
     std::optional<uint64_t> getNextExpiry() const;
+    /** Discard both live records and the duplicate suppression history. */
     void clear();
     size_t getRecordCount() const { return recordCount; }
+    /** Count all tracked identities, including those that still have stored bytes. */
     size_t getTombstoneCount() const { return entries.size(); }
     size_t getByteCount() const { return byteCount; }
 };

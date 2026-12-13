@@ -5,25 +5,29 @@ package inet.physicallayer.wireless.ais;
 import inet.physicallayer.wireless.common.radio.packetlevel.Radio;
 import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
 
+// Connects one transmitter and two listening radios to the AIS MAC. The MAC can tune the
+// receivers as channel assignments change. Carrier-sense Class B uses the sensing
+// configuration selected by AisVessel.
+//
 module AisRadioPort
 {
     parameters:
-        string radioMediumModule;
-        string mobilityModule;
-        string receiverRadioType = default("AisTunableRadio");
-        bool carrierSense = default(false);
-        string receptionModel @enum("threshold","gmsk") = default("threshold");
+        string radioMediumModule; // Path to the shared medium as resolved by the radio.
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        string receiverRadioType = default("AisTunableRadio"); // NED radio type instantiated for each receive path.
+        bool carrierSense = default(false); // Enable carrier sensing for Class B CS operation.
+        string receptionModel @enum("threshold","gmsk") = default("threshold"); // Use a threshold decision or the GMSK reception probability model.
         *.radioMediumModule = this.radioMediumModule;
         *.signalAnalogRepresentation = "scalar";
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = -110dBm;
     gates:
-        input transmitIn;
-        output receiveOut[2];
+        input transmitIn; // Frames from the MAC for transmission.
+        output receiveOut[2]; // Frames from each listening path to the MAC.
     submodules:
         transmitter: Radio {
             parameters:
-                @statistic[rfTransmissions](source=transmissionStarted; record=count?);
+                @statistic[rfTransmissions](source=transmissionStarted; record=count?); // Transmissions started by the AIS radio, including frames that no peer decodes.
                 initialRadioMode = "transmitter";
                 transmitter.typename = "AisTransmitter";
                 transmitter.rampUpBits = parent.carrierSense ? 3 : 8;

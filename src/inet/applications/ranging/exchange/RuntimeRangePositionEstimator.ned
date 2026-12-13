@@ -8,13 +8,13 @@ import inet.common.SimpleModule;
 simple RuntimeRangePositionEstimator extends SimpleModule
 {
     parameters:
-        string frameId = default("tank");
+        string frameId = default("tank"); // Coordinate frame shared by the range producer and estimator.
         string anchorPositions = default(""); // LF-separated referenceId,x,y,z in metres
         string producerModule = default(""); // optional sequential endpoint in the same node
-        double maxObservationAge @unit(s) = default(5.5s);
-        double maxRangeResidual @unit(m) = default(0.1m);
+        double maxObservationAge @unit(s) = default(5.5s); // Oldest range sample still usable by the estimator.
+        double maxRangeResidual @unit(m) = default(0.1m); // Maximum permitted discrepancy between measured and fitted ranges.
         @class(RuntimeRangePositionEstimator);
         @lifecycleSupport;
-        @signal[positionEstimateChanged](type=long);
+        @signal[positionEstimateChanged](type=long); // Revision number of the new estimator result. Query the estimator for status and position.
         @display("i=block/cogwheel");
 }

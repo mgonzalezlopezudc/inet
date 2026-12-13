@@ -55,6 +55,11 @@ bool validStatusReason(BundleStatusAssertion assertion, uint64_t reason, bool fr
            reason == static_cast<uint8_t>(BundleStatusReason::NO_ADDITIONAL_INFORMATION);
 }
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Holds the parsed components of an IPN endpoint for validation and normalization.
+ */
 struct IpnEndpoint
 {
     uint32_t allocator;
@@ -234,6 +239,11 @@ std::vector<uint8_t> primaryIntegrityInput(const std::vector<uint8_t>& wire, siz
     return input;
 }
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Reads fields from the serialized bundle while tracking the current byte position.
+ */
 class BundleReader
 {
   private:

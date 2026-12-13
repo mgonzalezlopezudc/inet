@@ -8,8 +8,8 @@ import inet.mobility.single.BonnMotionMobility;
 simple MobileAcousticMobility extends BonnMotionMobility
 {
     parameters:
-        string channelDataModule;
-        string endpointId;
+        string channelDataModule; // Path to the shared AcousticChannelData instance for this medium.
+        string endpointId; // Dataset identifier of the endpoint whose motion is replayed.
         is3D = default(true);
         nodeId = default(0);
         @class(MobileAcousticMobility);

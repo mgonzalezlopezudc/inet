@@ -11,9 +11,25 @@
 namespace inet::janus {
 
 extern INET_API const Protocol janusProtocol;
+/**
+ * @ingroup maritime_janus
+ *
+ * Compute the CRC over the 56 information bits, excluding the stored CRC byte.
+ */
 INET_API uint8_t computeJanusCrc(const JanusHeader& header);
+/**
+ * @ingroup maritime_janus
+ *
+ * Read exactly 64 bits and check field widths. Compare the stored CRC with computeJanusCrc()
+ * separately.
+ */
 INET_API Ptr<const JanusHeader> decodeJanusHeader(const Packet& packet);
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Encodes the baseline JANUS header and its CRC for transmission and inspection.
+ */
 class INET_API JanusHeaderSerializer : public FieldsChunkSerializer
 {
   protected:

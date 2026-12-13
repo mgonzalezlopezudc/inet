@@ -13,6 +13,12 @@ namespace inet::physicallayer {
 
 class AcousticPerMedium;
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Looks up packet error probability from the reception's signal quality and commits a whole-signal
+ * decision through AcousticPerMedium.
+ */
 class INET_API AcousticPerReceiver : public GenericReceiver
 {
     friend class AcousticPerMedium;

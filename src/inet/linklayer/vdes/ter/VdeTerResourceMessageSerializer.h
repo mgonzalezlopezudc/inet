@@ -8,6 +8,11 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Encodes the resource control messages exchanged when a vessel requests a terrestrial allocation.
+ */
 class INET_API VdeTerResourceMessageSerializer : public FieldsChunkSerializer
 {
   public:

@@ -11,9 +11,16 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Groups ranges observed at one simulation time in the same coordinate frame for a single estimator
+ * update.
+ */
 class INET_API SyntheticRangeObservationGroup : public cObject
 {
   public:
+    /** Associates a range in metres and its validity flag with one reference anchor. */
     struct Observation {
         std::string referenceId;
         double valueM;

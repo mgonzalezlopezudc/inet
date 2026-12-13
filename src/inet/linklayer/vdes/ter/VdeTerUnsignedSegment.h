@@ -10,6 +10,12 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Wraps application bytes with a four-byte header containing a 14-bit sequence number and the
+ * payload length in bytes.
+ */
 struct INET_API VdeTerUnsignedSegment
 {
     static constexpr int HEADER_BYTES = 4;
@@ -19,7 +25,15 @@ struct INET_API VdeTerUnsignedSegment
     uint16_t sequence;
     uint16_t payloadBytes;
 
+    /**
+     * Require a sequence below 16384 and at most 65535 payload bytes. Both header fields use
+     * network byte order.
+     */
     static std::vector<uint8_t> encode(uint16_t sequence, const std::vector<uint8_t>& payload);
+    /**
+     * Read the four-byte prefix and check reserved bits. The caller must separately check
+     * whether all declared payload bytes have arrived.
+     */
     static std::optional<VdeTerUnsignedSegment> readHeader(const std::vector<uint8_t>& bytes);
 };
 

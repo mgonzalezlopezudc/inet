@@ -6,6 +6,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Sends each NMEA sentence from the recorder in one UDP datagram to the IPv4 loopback address.
+ * A multipart report therefore spans several datagrams.
+ */
 class INET_API AisNmeaUdpApp : public SimpleModule, public cListener, public UdpSocket::ICallback
 {
   protected:

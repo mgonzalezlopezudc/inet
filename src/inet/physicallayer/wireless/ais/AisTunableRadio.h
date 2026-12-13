@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Allows the AIS station to change the listening frequency as its channel schedule changes.
+ */
 class INET_API AisTunableRadio : public Radio
 {
   public:

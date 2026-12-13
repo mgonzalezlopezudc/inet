@@ -8,20 +8,24 @@ import inet.linklayer.vdes.sat.VdeSatMac;
 import inet.mobility.contract.IMobility;
 import inet.physicallayer.wireless.vdes.VdeSatRadioPort;
 
+// Models a satellite with a VDE radio port and a satellite-role MAC. Use
+// VdesSatelliteRadioMedium for visibility and path loss and align the UTC epoch with the
+// vessels. An optional application can exchange data through the satellite service.
+//
 module VdesSatellite
 {
     parameters:
-        string radioMediumModule = default("^.^.^.radioMedium");
-        int utcEpochSeconds = default(946684800);
-        bool enableBulletin = default(true);
-        bool enableSharing = default(false);
-        bool hasSatApp = default(false);
+        string radioMediumModule = default("^.^.^.radioMedium"); // Path to the shared medium as resolved by the radio.
+        int utcEpochSeconds = default(946684800); // Unix seconds at simulation time zero. Use a common value across stations.
+        bool enableBulletin = default(true); // Enable satellite bulletin transmission.
+        bool enableSharing = default(false); // Enable use of the additional shared satellite channels.
+        bool hasSatApp = default(false); // Add the satellite application specified by satApp.typename.
         @networkNode;
         @vdesSatellite;
         @display("i=device/satellite");
     gates:
-        input satIn;
-        output satOut;
+        input satIn; // Scripted input to the satellite MAC.
+        output satOut; // Raw output from the satellite MAC.
     submodules:
         status: NodeStatus;
         mobility: <default("StationaryMobility")> like IMobility;

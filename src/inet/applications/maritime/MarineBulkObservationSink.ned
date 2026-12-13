@@ -6,10 +6,10 @@ package inet.applications.maritime;
 simple MarineBulkObservationSink extends MarineObservationSink
 {
     parameters:
-        double maximumAge @unit(s) = default(30s);
+        double maximumAge @unit(s) = default(30s); // Age limit measured from the original creation time.
         maxPayloadBytes = 194B;
         numericPayload = false;
         maxBatchItems = 0;
         @class(MarineBulkObservationSink);
-        @signal[objectReceived](type=inet::Packet);
+        @signal[objectReceived](type=inet::Packet); // Completion of the reassembled bulk object.
 }

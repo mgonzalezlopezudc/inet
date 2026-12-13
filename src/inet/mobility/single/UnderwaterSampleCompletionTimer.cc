@@ -6,6 +6,11 @@
 namespace inet {
 
 // Supplies a deterministic local sample completion for the live mission showcase.
+/**
+ * @ingroup maritime_underwater
+ *
+ * Uses mission progress to schedule sample completion for the underwater survey.
+ */
 class UnderwaterSampleCompletionTimer : public cSimpleModule, public cListener
 {
   private:

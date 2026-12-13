@@ -12,6 +12,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Executes a prevalidated approach, sampling dwell and departure in one local Cartesian frame.
+ */
 class UnderwaterMissionMobility : public MobilityBase, public ILifecycle
 {
   private:

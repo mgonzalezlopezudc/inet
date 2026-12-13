@@ -10,6 +10,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Supplies locally estimated depth to a live depth-based relay as the position estimate changes.
+ */
 class INET_API RuntimeDepthAdapter : public ApplicationBase, public cListener
 {
   private:
@@ -34,6 +39,10 @@ class INET_API RuntimeDepthAdapter : public ApplicationBase, public cListener
 
   public:
     virtual ~RuntimeDepthAdapter();
+    /**
+     * Convert surface elevation minus estimated elevation from metres to millimetres, rounding
+     * half up. Negative or unrepresentable depths yield no value.
+     */
     static std::optional<uint32_t> convertDepth(double surfaceZ, double estimateZ);
 };
 

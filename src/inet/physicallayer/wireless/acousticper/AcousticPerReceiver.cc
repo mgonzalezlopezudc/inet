@@ -17,6 +17,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Keeps the outcome of a whole-signal packet error trial with the reception decision.
+ */
 class AcousticPerDecision : public ReceptionDecision
 {
   public:

@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Applies the acoustic packet error model to transmissions matching the baseline JANUS profile.
+ */
 class INET_API JanusPerReceiver : public AcousticPerReceiver
 {
   protected:

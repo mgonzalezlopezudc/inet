@@ -10,7 +10,11 @@
 
 namespace inet::physicallayer::channelimport {
 
-// Content digest for the acoustic dataset loader, also exposed to its numerical tests.
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Return the content digest used to check an imported acoustic dataset.
+ */
 INET_API std::string sha256(std::string_view input);
 
 } // namespace inet::physicallayer::channelimport

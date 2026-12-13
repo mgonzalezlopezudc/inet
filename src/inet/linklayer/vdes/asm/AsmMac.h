@@ -27,6 +27,12 @@ class VdesTransmissionCoordinator;
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Schedules application-specific messages over VDES. It combines local requests with fixed
+ * reservations and observed channel use, and collects received chains for delivery.
+ */
 class INET_API AsmMac : public OperationalBase, public cListener
 {
   private:

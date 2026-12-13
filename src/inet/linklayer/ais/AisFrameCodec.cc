@@ -12,6 +12,11 @@ const Protocol aisFrameProtocol("aisFrame", "AIS VHF frame");
 
 namespace {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Restores the AisVhfFrame type when reading serialized bits so inspectors can decode the message.
+ */
 class AisVhfFrameSerializer : public BitsChunkSerializer
 {
   public:

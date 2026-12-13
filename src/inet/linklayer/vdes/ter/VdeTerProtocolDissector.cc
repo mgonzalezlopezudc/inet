@@ -6,6 +6,11 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Presents terrestrial VDE messages to packet inspection tools at their protocol boundaries.
+ */
 class VdeTerProtocolDissector : public ProtocolDissector
 {
   public:

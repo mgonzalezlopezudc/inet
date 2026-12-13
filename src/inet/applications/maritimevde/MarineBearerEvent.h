@@ -11,7 +11,12 @@
 
 namespace inet {
 
-// Borrowed by listeners only during a committed handoff or terminal callback.
+/**
+ * @ingroup maritime_observations
+ *
+ * Correlates a committed handoff or terminal result with its observation identity. Listeners may
+ * borrow this object only during the signal callback.
+ */
 class INET_API MarineBearerEvent : public cObject
 {
   public:

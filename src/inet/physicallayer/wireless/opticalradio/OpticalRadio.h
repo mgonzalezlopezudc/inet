@@ -7,6 +7,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Coordinates optical reception completion with the dedicated medium and the radio's operating
+ * mode.
+ */
 class INET_API OpticalRadio : public GenericRadio
 {
   protected:

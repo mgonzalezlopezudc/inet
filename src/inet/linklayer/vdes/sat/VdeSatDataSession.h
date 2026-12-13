@@ -13,6 +13,11 @@
 
 namespace inet::vdes::sat {
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Keeps the application bytes, station IDs and expiry with the originating socket and request ID.
+ */
 struct VdeSatSegmentRequest
 {
     uint64_t id;
@@ -23,6 +28,12 @@ struct VdeSatSegmentRequest
     std::vector<uint8_t> segment;
 };
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Tracks a segment awaiting an uplink grant, including solicitation attempts and the response
+ * deadline.
+ */
 struct VdeSatPendingUplink
 {
     VdeSatSegmentRequest request;
@@ -31,10 +42,20 @@ struct VdeSatPendingUplink
     simtime_t deadline;
 };
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Tracks fragment transmission, confirmation and retries for a satellite transfer identified by
+ * peer, session and direction.
+ */
 struct VdeSatDataSession
 {
     using Key = std::tuple<uint32_t, uint8_t, bool>;
 
+    /**
+     * Tracks the first transmission, attempt count and confirmation state for one satellite
+     * fragment.
+     */
     struct Fragment
     {
         std::optional<int64_t> firstTransmission;
@@ -43,6 +64,7 @@ struct VdeSatDataSession
         unsigned transmissions = 0;
     };
 
+    /** Groups satellite resource positions and their send, receive and acknowledgement state. */
     struct Row
     {
         VdeSatOpportunity resource;

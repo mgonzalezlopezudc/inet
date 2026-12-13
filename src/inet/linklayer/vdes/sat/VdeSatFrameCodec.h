@@ -11,7 +11,18 @@ namespace inet::vdes::sat {
 
 extern INET_API const Protocol vdeSatProtocol;
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Reject unsupported message and Link ID combinations or a message larger than its information
+ * block.
+ */
 INET_API Ptr<BytesChunk> encodeVdeSatFrame(uint8_t linkId, const Ptr<const VdeSatMessage>& message);
+/**
+ * @ingroup maritime_sat
+ *
+ * Validate the received block against the supplied Link ID and return null on decode failure.
+ */
 INET_API Ptr<const VdeSatMessage> decodeVdeSatFrame(uint8_t linkId, const Packet& packet);
 
 } // namespace inet::vdes::sat

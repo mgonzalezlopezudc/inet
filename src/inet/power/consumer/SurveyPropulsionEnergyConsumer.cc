@@ -11,6 +11,11 @@
 
 namespace inet::power {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Accounts for propulsion power during survey motion and reports consumption to the energy model.
+ */
 class SurveyPropulsionEnergyConsumer : public SimpleModule, public IEpEnergyConsumer, public cListener
 {
   private:

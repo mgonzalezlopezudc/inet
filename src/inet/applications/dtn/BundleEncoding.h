@@ -16,6 +16,12 @@ namespace inet::dtn {
 
 class IBundleSecurity;
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Carries the endpoints, creation timestamp, lifetime and status report flags shared by the bundle
+ * codec and store.
+ */
 struct BundlePrimaryBlock
 {
     std::string destination;
@@ -37,8 +43,18 @@ struct BundlePrimaryBlock
     }
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Identifies the processing event that a bundle status report describes.
+ */
 enum class BundleStatusAssertion { RECEPTION = 0, FORWARDING = 1, DELIVERY = 2, DELETION = 3 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Explains why the reporting node took the indicated action on the subject bundle.
+ */
 enum class BundleStatusReason : uint8_t {
     NO_ADDITIONAL_INFORMATION = 0,
     LIFETIME_EXPIRED = 1,
@@ -50,6 +66,12 @@ enum class BundleStatusReason : uint8_t {
 
 using BundleFragmentExtent = std::pair<uint64_t, uint64_t>;
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Relates a status assertion to the original bundle so the source can match a report to its
+ * submission.
+ */
 struct BundleStatusReport
 {
     std::string subjectSource;
@@ -61,6 +83,11 @@ struct BundleStatusReport
     std::optional<BundleStatusReason> reason = std::nullopt;
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Classifies the outcome of examining a serialized bundle before admission or forwarding.
+ */
 enum class BundleDecodeStatus
 {
     ACCEPTED,
@@ -73,14 +100,22 @@ enum class BundleDecodeStatus
     EXPIRED
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Describes a decoded bundle using offsets into the original wire image. Check the decode status
+ * before using those offsets and keep the bytes unchanged.
+ */
 struct BundleDecodeResult
 {
+    /** Locates the payload in the original application data unit by byte offset and total length. */
     struct Fragment
     {
         uint64_t offset;
         uint64_t totalAduLength;
     };
 
+    /** Locates the serialized age field so a relay can add residence time in milliseconds. */
     struct AgeBlock
     {
         uint64_t valueMs;
@@ -89,6 +124,7 @@ struct BundleDecodeResult
         size_t end;
     };
 
+    /** Records the hop limit, current count and wire offsets needed to update the block. */
     struct HopCountBlock
     {
         uint64_t limit;
@@ -98,6 +134,10 @@ struct BundleDecodeResult
         size_t end;
     };
 
+    /**
+     * Identifies the previous node and the extent of its serialized block for replacement on
+     * forwarding.
+     */
     struct PreviousNodeBlock
     {
         std::string nodeEid;
@@ -123,6 +163,12 @@ struct BundleDecodeResult
     size_t payloadBlockStart = 0;
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Encodes and validates the modeled BPv7 subset. Relays can update forwarding blocks using a
+ * successful decode of the same bytes. Decode the new wire image again before reusing offsets.
+ */
 class INET_API BundleEncoding
 {
   public:
@@ -139,19 +185,19 @@ class INET_API BundleEncoding
                                  std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);
     static std::vector<uint8_t> encode(const BundlePrimaryBlock& primary, const std::vector<uint8_t>& payload,
                                        std::optional<BundleDecodeResult::Fragment> fragment = std::nullopt);
-    // The block offsets come from a successful decode of the same wire.
+    /// The block offsets come from a successful decode of the same wire.
     static std::optional<std::vector<uint8_t>> advanceAge(const std::vector<uint8_t>& wire,
                                                          const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);
     static std::optional<std::vector<uint8_t>> advanceForwardingExtensions(
         const std::vector<uint8_t>& wire, const std::optional<BundleDecodeResult::AgeBlock>& age,
         uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop,
         const std::optional<BundleDecodeResult::PreviousNodeBlock>& previousNode = std::nullopt);
-    // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
+    /// On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                      size_t maxBytes = MAX_BUNDLE_BYTES, bool supportFragments = false);
-    // Checks the bounded BIB and Hop Count shape without verifying either integrity result.
+    /// Checks the bounded BIB and Hop Count shape without verifying either integrity result.
     static BundleDecodeResult decodeProtectedWaypoint(const std::vector<uint8_t>& wire, uint64_t nowMs);
-    // The local security acceptor verifies protection before reconstructing a plain bundle for delivery.
+    /// The local security acceptor verifies protection before reconstructing a plain bundle for delivery.
     static std::optional<std::vector<uint8_t>> openProtected(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                                              const IBundleSecurity& security);
     static std::optional<std::vector<uint8_t>> openProtected(const std::vector<uint8_t>& wire, uint64_t nowMs,

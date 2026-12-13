@@ -8,6 +8,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Require a phased 64-bit baseline profile with matching center frequency, bandwidth and burst
+ * timing.
+ */
 inline void validateJanusPerProfile(const AcousticPerProfile& profile, Hz centerFrequency, Hz bandwidth)
 {
     if (!profile.phasedTiming || profile.payloadBits != 64 || profile.frameBits != 64 ||

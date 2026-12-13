@@ -7,6 +7,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Contends at common slot boundaries using the no-ACK AckingMac frame format. The model assumes an
+ * ideal shared epoch.
+ */
 class INET_API AcousticSlottedAlohaMac : public AckingMac
 {
   protected:

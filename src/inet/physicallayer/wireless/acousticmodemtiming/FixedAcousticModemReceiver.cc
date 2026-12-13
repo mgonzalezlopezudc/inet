@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Checks eligibility for the fixed modem timing model before applying generic reception decisions.
+ */
 class FixedAcousticModemReceiver : public GenericReceiver
 {
   public:

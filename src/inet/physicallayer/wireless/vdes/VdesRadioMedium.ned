@@ -4,6 +4,10 @@ package inet.physicallayer.wireless.vdes;
 
 import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
 
+// Provides a shared VHF medium for AIS, ASM and VDE. It recognizes radios belonging to
+// the same equipment so local transmission conflicts can be handled by the station
+// coordinator.
+//
 module VdesRadioMedium extends ScalarRadioMedium
 {
     parameters:

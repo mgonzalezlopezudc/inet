@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Pairs baseline JANUS timing with whole-packet error decisions on a dedicated acoustic medium.
+ */
 class INET_API JanusPerRadio : public AcousticPerRadio
 {
   protected:

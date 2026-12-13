@@ -12,14 +12,14 @@ simple MarineDbrObservationAdapter extends SimpleModule like IApp
 {
     parameters:
         string gatewayModule; // Relative path to the colocated observation gateway.
-        string interfaceTableModule = default("^.interfaceTable");
-        double stopOperationTimeout @unit(s) = default(2s);
+        string interfaceTableModule = default("^.interfaceTable"); // Path to the node's interface table for outgoing interface selection.
+        double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineDbrObservationAdapter);
         @lifecycleSupport;
         @display("i=block/app");
-        @signal[observationHandoff](type=inet::Packet);
+        @signal[observationHandoff](type=inet::Packet); // Observation passed from local underwater delivery to the gateway path.
     gates:
-        input observationIn;
-        input socketIn @labels(UdpCommand/up);
-        output socketOut @labels(UdpCommand/down);
+        input observationIn; // Local delivery indications from the depth-based routing sink.
+        input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.
+        output socketOut @labels(UdpCommand/down); // Data and control requests to the UDP service.
 }

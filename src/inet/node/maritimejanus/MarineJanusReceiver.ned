@@ -12,9 +12,9 @@ import inet.queueing.queue.PacketQueue;
 module MarineJanusReceiver
 {
     parameters:
-        string radioMediumModule = default("radioMedium");
+        string radioMediumModule = default("radioMedium"); // Path to the shared medium as resolved by the radio.
         string forwarderModule; // Relative to the mapper submodule.
-        int sourceId;
+        int sourceId; // Source identifier carried in the observation header.
         @networkNode;
         @display("i=misc/sensor");
     submodules:

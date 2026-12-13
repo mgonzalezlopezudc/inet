@@ -7,6 +7,12 @@
 
 namespace inet::dtn {
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Supplies the bundle agent with peer-specific integrity and confidentiality operations for its
+ * supported protection profiles.
+ */
 class INET_API IBundleSecurity
 {
   public:

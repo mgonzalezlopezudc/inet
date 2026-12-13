@@ -41,6 +41,12 @@ void appendMotion(std::ostream& text, const ais::AisReporting::Motion& motion)
 
 } // namespace
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Compares a vessel's current motion with its last reported position at a selected receiver
+ * in a canvas tooltip. Requires the AIS feature.
+ */
 class AisVesselTooltipVisualizer : public SimpleModule, public cListener
 {
   private:

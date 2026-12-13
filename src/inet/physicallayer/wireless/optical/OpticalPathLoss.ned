@@ -11,11 +11,11 @@ module OpticalPathLoss extends Module like IPathLoss
 {
     parameters:
         double wavelength @unit(m); // Declared optical profile wavelength
-        double beamHalfAngle @unit(rad);
-        double fieldOfViewHalfAngle @unit(rad);
-        double apertureArea @unit(m2);
+        double beamHalfAngle @unit(rad); // Maximum angular deviation from the transmitter's forward axis.
+        double fieldOfViewHalfAngle @unit(rad); // Maximum incidence angle relative to the receiver aperture normal.
+        double apertureArea @unit(m2); // Physical area of the planar receiving aperture.
         double extinctionCoefficient @unit(per_m); // Inverse metres
-        double minimumDistance @unit(m);
+        double minimumDistance @unit(m); // Lower bound on range used in the gain calculation.
         @class(OpticalPathLoss);
         @display("i=block/control");
 }

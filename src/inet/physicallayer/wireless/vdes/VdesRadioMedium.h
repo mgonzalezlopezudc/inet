@@ -7,6 +7,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Distinguishes transmissions from the same equipment when choosing potential receivers and
+ * interferers.
+ */
 class INET_API VdesRadioMedium : public RadioMedium
 {
   protected:

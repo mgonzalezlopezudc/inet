@@ -8,6 +8,12 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Describes a terrestrial grant with separate data and reply maps. Frame validity includes
+ * activation and excludes expiry.
+ */
 struct VdeTerAssignment
 {
     uint32_t controller;

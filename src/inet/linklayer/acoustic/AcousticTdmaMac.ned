@@ -8,11 +8,11 @@ import inet.linklayer.acking.AckingMac;
 module AcousticTdmaMac extends AckingMac
 {
     parameters:
-        double epoch @unit(s) = default(0s);
-        double slotDuration @unit(s) = default(2s);
-        double guard @unit(s) = default(0.5s);
-        int slotCount = default(2);
-        int assignedSlot = default(0);
+        double epoch @unit(s) = default(0s); // Simulation time of the common slot origin for all participants.
+        double slotDuration @unit(s) = default(2s); // Interval between consecutive slot boundaries.
+        double guard @unit(s) = default(0.5s); // Time reserved to separate transmissions in adjacent slots.
+        int slotCount = default(2); // Number of slots in one repeating TDMA cycle.
+        int assignedSlot = default(0); // Zero-based index of this node's slot in each cycle.
         mtu = default(77B);
         headerLength = default(23B);
         fullDuplex = false;

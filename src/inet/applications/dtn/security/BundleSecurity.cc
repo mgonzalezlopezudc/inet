@@ -12,6 +12,11 @@
 
 namespace inet::dtn {
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Implements the configured local and peer protection context used by the bundle agent.
+ */
 class BundleSecurity : public cSimpleModule, public IBundleSecurity
 {
   private:

@@ -15,6 +15,11 @@ namespace inet {
 
 static simsignal_t observationRefusedSignal = cComponent::registerSignal("observationRefused");
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Records packet events and independent sink totals for an observation experiment.
+ */
 class MarineObservationRecorder : public cSimpleModule, public cListener
 {
   private:

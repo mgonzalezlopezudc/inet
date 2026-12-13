@@ -8,6 +8,11 @@
 
 namespace inet::vdes::sat {
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Moves a satellite along the configured trajectory so link geometry can change during a run.
+ */
 class VdesSatelliteTrajectory : public MovingMobilityBase
 {
   private:

@@ -9,7 +9,12 @@
 
 namespace inet::marineobservation {
 
-// Use only complete valid millisecond buckets before the exclusive application deadline.
+/**
+ * @ingroup maritime_observations
+ *
+ * Return the largest lifetime in milliseconds whose last valid bucket ends by the exclusive
+ * deadline. Zero is valid for one bucket. No value means that even this lifetime cannot be used.
+ */
 inline std::optional<uint64_t> computeDtnLifetimeMillis(simtime_t now, simtime_t deadline)
 {
     if (now < SIMTIME_ZERO || deadline <= now || SimTime::getScaleExp() > -3)

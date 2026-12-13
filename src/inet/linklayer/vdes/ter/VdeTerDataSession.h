@@ -16,8 +16,17 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Tracks outgoing fragments and reply opportunities for one terrestrial segment transfer.
+ */
 struct VdeTerTransmitSession
 {
+    /**
+     * Tracks a byte range of the outgoing segment across transmission attempts and
+     * acknowledgements.
+     */
     struct Fragment
     {
         size_t offset = 0;
@@ -27,6 +36,7 @@ struct VdeTerTransmitSession
         bool retry = false;
     };
 
+    /** Associates an absolute transmission slot with the fragment ordinal assigned to it. */
     struct Position
     {
         int64_t slot;
@@ -34,6 +44,7 @@ struct VdeTerTransmitSession
         bool sent = false;
     };
 
+    /** Holds scheduled positions and acknowledgement state for one outgoing terrestrial frame. */
     struct Frame
     {
         uint8_t linkId = 0;
@@ -60,14 +71,24 @@ struct VdeTerTransmitSession
     uint32_t peer() const { return grant.downlink ? grant.vessel : grant.controller; }
 };
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Collects fragments and tracks the response state for an incoming terrestrial transfer.
+ */
 struct VdeTerReceiveSession
 {
+    /** Preserves the received bytes and the capacity of their fragment position for reassembly. */
     struct Fragment
     {
         std::vector<uint8_t> bytes;
         size_t capacity;
     };
 
+    /**
+     * Collects received positions, fragment ordinals and link quality until the reply
+     * opportunity.
+     */
     struct Frame
     {
         int64_t replySlot;

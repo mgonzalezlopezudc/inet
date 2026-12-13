@@ -7,12 +7,17 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Pairs a transmitter and receiver that agree on the packet error profile and frame format.
+ */
 class INET_API AcousticPerRadio : public GenericRadio
 {
   protected:
     virtual void initialize(int stage) override;
     virtual void endReception(cMessage *timer) override;
-    // Checks the transmit and receive components for this radio's frame format.
+    /// Checks the transmit and receive components for this radio's frame format.
     virtual bool hasCompatiblePerComponents() const;
 };
 

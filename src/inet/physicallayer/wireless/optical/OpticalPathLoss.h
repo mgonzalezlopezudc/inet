@@ -10,6 +10,8 @@
 namespace inet::physicallayer {
 
 /**
+ * @ingroup maritime_underwater
+ *
  * Power gain for a uniform optical beam and a small planar receiver aperture.
  * The local +X axes are the outward beam axis and the receiver's outward normal.
  */
@@ -24,9 +26,14 @@ class INET_API OpticalPathLoss : public PathLossBase
         OUTSIDE_FIELD_OF_VIEW
     };
 
+    /** Applies beam, field of view, aperture and extinction limits to an optical path. */
     class INET_API Geometry
     {
       public:
+        /**
+         * Pairs optical gain with the geometry status explaining whether the path contributes
+         * power.
+         */
         struct Result {
             double gain;
             LinkStatus status;

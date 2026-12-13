@@ -7,6 +7,11 @@
 
 namespace inet::ais {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Exposes the decoded AIS message inside a VHF frame to packet inspection tools.
+ */
 class INET_API AisProtocolDissector : public ProtocolDissector
 {
   public:

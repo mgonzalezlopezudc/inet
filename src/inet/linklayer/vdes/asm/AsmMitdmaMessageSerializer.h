@@ -8,6 +8,12 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Maps multiple-access reservation state and message data to the supported ASM information block
+ * format.
+ */
 class INET_API AsmMitdmaMessageSerializer : public FieldsChunkSerializer
 {
   public:

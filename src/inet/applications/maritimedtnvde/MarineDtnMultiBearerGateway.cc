@@ -10,6 +10,12 @@ namespace inet {
 
 using namespace dtn;
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Adds bundle submission to the gateway's bearer choices so observations can wait for a later
+ * contact.
+ */
 class MarineDtnMultiBearerGateway : public MarineMultiBearerGateway
 {
   private:

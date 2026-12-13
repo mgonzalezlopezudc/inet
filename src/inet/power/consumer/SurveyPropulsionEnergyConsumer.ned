@@ -8,7 +8,7 @@ import inet.power.base.EpEnergyConsumerBase;
 simple SurveyPropulsionEnergyConsumer extends EpEnergyConsumerBase
 {
     parameters:
-        string energySourceModule = default("^.energyStorage");
+        string energySourceModule = default("^.energyStorage"); // Path to the node's energy source for power accounting.
         object phases = default([]); // Array of maps with a start time and a power. End with a zero-power phase.
         string missionModule = default(""); // Live phase signal source. Set phases only in timeline mode.
         double movingPower @unit(W) = default(0W); // Live approach and departure power.

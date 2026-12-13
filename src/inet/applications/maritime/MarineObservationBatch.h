@@ -14,12 +14,23 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Packs several numeric samples into one observation payload. Each sample needs a distinct sequence
+ * matching its reading and a generation time no later than the outer creation time. Invalid input
+ * rejects the whole batch.
+ */
 class MarineObservationBatch
 {
   public:
     static constexpr int PREFIX_BYTES = 3;
     static constexpr int ITEM_BYTES = 18 + MarineNumericReading::BYTES;
 
+    /**
+     * Preserves an individual sample's sequence and generation time in nanoseconds within a
+     * batch.
+     */
     struct Item {
         uint64_t sampleSequence;
         uint64_t generationNs;
@@ -50,6 +61,10 @@ class MarineObservationBatch
     }
 
   public:
+    /**
+     * Return no bytes for an empty batch, duplicate sequence, invalid sample or exceeded item or
+     * byte limit.
+     */
     static std::optional<std::vector<uint8_t>> encode(const std::vector<Item>& items, uint64_t outerCreationNs,
                                                        size_t maxItems, size_t maxBytes)
     {
@@ -74,6 +89,7 @@ class MarineObservationBatch
         return bytes;
     }
 
+    /** Validate all samples and require an exact length match before returning the ordered batch. */
     static std::optional<std::vector<Item>> decode(const uint8_t *bytes, size_t length, uint64_t outerCreationNs,
                                                     size_t maxItems, size_t maxBytes)
     {

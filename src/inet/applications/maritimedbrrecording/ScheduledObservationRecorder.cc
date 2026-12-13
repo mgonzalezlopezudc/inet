@@ -18,6 +18,11 @@ namespace inet {
 
 using namespace dtn;
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Correlates source, forwarding and delivery events along a scheduled observation path.
+ */
 class ScheduledObservationRecorder : public cSimpleModule, public cListener
 {
   private:

@@ -17,6 +17,12 @@ namespace inet {
 class ClockEvent;
 class Packet;
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Uses simulated round-trip timing between static endpoints to supply range observations to the
+ * estimator.
+ */
 class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListener
 {
   private:

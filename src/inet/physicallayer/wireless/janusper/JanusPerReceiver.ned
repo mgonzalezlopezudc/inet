@@ -4,6 +4,9 @@ package inet.physicallayer.wireless.janusper;
 
 import inet.physicallayer.wireless.acousticper.AcousticPerReceiver;
 
+// Applies whole-packet error probabilities to the 64-bit JANUS baseline format. The
+// profile supplies distinct preamble and data durations.
+//
 module JanusPerReceiver extends AcousticPerReceiver
 {
     parameters:

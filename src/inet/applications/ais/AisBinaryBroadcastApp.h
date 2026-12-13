@@ -8,6 +8,12 @@
 
 namespace inet::ais {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Exercises the AIS binary broadcast service through AisSocket. Binding, request completion and
+ * reception are separate events.
+ */
 class INET_API AisBinaryBroadcastApp : public ApplicationBase, public AisSocket::Callback
 {
   private:

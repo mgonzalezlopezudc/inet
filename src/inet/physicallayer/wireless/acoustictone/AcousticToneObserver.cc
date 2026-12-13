@@ -13,6 +13,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Observes the dedicated tone band to supply a binary contention result to the access policy.
+ */
 class AcousticToneObserver : public cSimpleModule
 {
     IRadio *radio = nullptr;

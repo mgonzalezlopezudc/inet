@@ -21,6 +21,11 @@ bool isSatellite(const IRadio *radio)
     return false;
 }
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Represents a satellite path with no received power because the visibility test failed.
+ */
 class BlockedSatellitePath : public IReceptionPathLoss
 {
   public:

@@ -10,6 +10,6 @@ simple MarineObservationRecorder extends SimpleModule
     parameters:
         string sourceModules; // Space-separated paths to MarineObservationSource modules.
         string sinkModule; // Path to the final MarineObservationSink.
-        string outputFile;
+        string outputFile; // Destination file for the recorded observations.
         @class(MarineObservationRecorder);
 }

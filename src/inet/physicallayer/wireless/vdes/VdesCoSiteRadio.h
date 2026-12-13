@@ -8,6 +8,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Checks whether another service on the same equipment impaired a reception before handing the
+ * result upward.
+ */
 class INET_API VdesCoSiteRadio : public AisTunableRadio
 {
   private:

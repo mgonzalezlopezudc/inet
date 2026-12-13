@@ -6,6 +6,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Models constant-speed optical propagation through water with positive refractive index and speed.
+ */
 class OpticalPropagation : public ConstantSpeedPropagation
 {
   protected:

@@ -13,6 +13,12 @@ namespace inet {
 
 using namespace vdes::ter;
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Queues observations for the stationary ship's terrestrial VDE service and tracks requests through
+ * completion.
+ */
 class MarineVdeTerGateway : public cSimpleModule, public VdeSocket::Callback
 {
   private:

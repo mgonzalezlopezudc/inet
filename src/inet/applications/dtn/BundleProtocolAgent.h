@@ -18,9 +18,19 @@ namespace inet::dtn {
 
 class BundleUdpCla;
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Owns local BPv7 admission, retention, reassembly and delivery to registered services. Application
+ * acceptance can precede a forwarding opportunity or expiry in storage.
+ */
 class INET_API BundleProtocolAgent : public ApplicationBase
 {
   public:
+    /**
+     * Holds per-bundle forwarding state separately from stored bytes, including admission time,
+     * routing credits and pending block updates.
+     */
     struct ForwardingRecord
     {
         std::string destination;

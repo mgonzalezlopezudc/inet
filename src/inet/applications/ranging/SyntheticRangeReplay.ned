@@ -9,10 +9,10 @@ import inet.common.SimpleModule;
 simple SyntheticRangeReplay extends SimpleModule
 {
     parameters:
-        string frameId;
-        object referenceIds;
-        xml trace;
+        string frameId; // Coordinate frame shared by the range producer and estimator.
+        object referenceIds; // Identifiers of the permitted reference anchors in the trace.
+        xml trace; // rangeTrace XML with increasing group timeNs and observation fields referenceId, valueM and valid.
         @class(SyntheticRangeReplay);
-        @signal[observationGroup](type=inet::SyntheticRangeObservationGroup);
-        @statistic[observationGroups](source=observationGroup; record=count);
+        @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
+        @statistic[observationGroups](source=observationGroup; record=count); // Number of groups replayed. Each group can contain several anchor readings.
 }

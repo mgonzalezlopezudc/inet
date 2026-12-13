@@ -9,6 +9,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Carries the profile ID and payload length with the signal so receivers can check table
+ * applicability.
+ */
 class INET_API AcousticPerTransmission : public GenericTransmission
 {
   private:

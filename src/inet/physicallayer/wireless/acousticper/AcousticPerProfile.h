@@ -8,7 +8,11 @@
 
 namespace inet::physicallayer {
 
-// Metadata describes the table's exact packet and channel domain.
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Describes the exact band, frame size and timing for which an acoustic packet error table applies.
+ */
 struct INET_API AcousticPerProfile
 {
     std::string profileId;

@@ -8,6 +8,11 @@
 
 namespace inet::vdes::sat {
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Encodes and decodes the satellite channel plan used to construct access opportunities.
+ */
 struct INET_API VdeSatBulletin
 {
     static constexpr int64_t EPOCH = 946684800;

@@ -8,6 +8,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Replays the validated track from a version 2 acoustic dataset so endpoint motion and channel
+ * snapshots share a timeline.
+ */
 class INET_API MobileAcousticMobility : public BonnMotionMobility
 {
   private:

@@ -6,18 +6,22 @@ package inet.applications.dtn;
 
 import inet.common.SimpleModule;
 
-// Local application admission, bounded retention and delivery for the research BPv7 subset.
+// Accepts local bundle requests and delivers the modeled BPv7 subset to registered
+// services. Admission is a local storage decision. A bundle can expire before a contact
+// opens. Retired identities still consume duplicate history capacity after their bytes
+// are released.
+//
 simple BundleProtocolAgent extends SimpleModule
 {
     parameters:
-        string sourceEid;
-        int epochOffsetMs;
+        string sourceEid; // Local bundle source endpoint identifier.
+        int epochOffsetMs; // DTN time in milliseconds at simulation time zero.
         string producerIds = default(""); // Configures the producer ID for each producerIn gate index.
         string localServiceEids = default(""); // Configures each registrationIn gate index.
         string udpClaModule = default(""); // Optional local UDP convergence-layer module.
-        int maxRecords = default(128);
-        int maxTombstones = default(128);
-        int maxStoredBytes @unit(B) = default(1MiB);
+        int maxRecords = default(128); // Maximum number of live bundles retained at once.
+        int maxTombstones = default(128); // Maximum retained identities, including both live and retired records.
+        int maxStoredBytes @unit(B) = default(1MiB); // Storage budget for serialized bundles.
         int maxReassemblyBytes @unit(B) = default(0B); // ADU-byte budget for CRC-32C fragments addressed to local services.
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         int maxReassemblyReportSubjects = default(128); // Pending fragment expiry report subjects across local reassemblies.
@@ -34,7 +38,7 @@ simple BundleProtocolAgent extends SimpleModule
         int maxDataBundleResidence @unit(ms) = default(0ms); // Optional exclusive residence cap for unprotected whole data bundles. Zero disables it.
         bool deleteOnNoKnownRoute = default(false); // Delete whole data bundles with no route in the owning static UDP layer.
         bool deleteOnNoTimelyContact = default(false); // Delete whole data bundles when the configured next hop has no submission window before expiry.
-        int deliveryReportLifetimeMs = default(60000);
+        int deliveryReportLifetimeMs = default(60000); // Lifetime in milliseconds assigned to generated delivery reports.
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         bool bpsecWaypoint = default(false); // Dedicated keyless UDP relay for primary-and-payload BIB with Hop Count.
         string bpsecWaypointSource = default(""); // Expected source node ID for the keyless waypoint.
@@ -44,12 +48,12 @@ simple BundleProtocolAgent extends SimpleModule
         @class(BundleProtocolAgent);
         @lifecycleSupport;
     gates:
-        input producerIn[];
-        output producerOut[];
-        input registrationIn[];
-        output consumerOut[];
+        input producerIn[]; // Bundle requests from local applications.
+        output producerOut[]; // Admission results returned to the corresponding producer.
+        input registrationIn[]; // Local endpoint registrations from consumers.
+        output consumerOut[]; // Deliver accepted payloads to registered consumers.
         input bundleIn @loose; // Complete serialized bundle, after convergence layer validation.
         output deliveryReportOut @loose; // Validated administrative reports for the local node.
-        output receptionReportOut @loose;
+        output receptionReportOut @loose; // Reception status reports for locally originated bundles.
         output dispositionReportOut @loose; // Forwarding and deletion status reports.
 }

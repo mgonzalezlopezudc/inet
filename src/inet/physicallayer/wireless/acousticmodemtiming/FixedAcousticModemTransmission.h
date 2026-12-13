@@ -7,7 +7,12 @@
 
 namespace inet::physicallayer {
 
-// Identifies a headerless service unit for receiver eligibility.
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Identifies a headerless modem service unit so the receiver can distinguish it from other acoustic
+ * transmissions.
+ */
 class FixedAcousticModemTransmission : public TransmissionBase
 {
   public:

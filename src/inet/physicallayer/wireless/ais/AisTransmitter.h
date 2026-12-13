@@ -7,6 +7,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Builds a radio transmission from a framed AIS packet. Encoded length includes the framing
+ * overhead that consumes airtime.
+ */
 class INET_API AisTransmitter : public TransmitterBase
 {
   public:

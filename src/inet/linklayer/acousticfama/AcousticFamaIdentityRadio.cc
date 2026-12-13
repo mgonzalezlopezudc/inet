@@ -13,6 +13,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Allows the receiver to recover a protected DATA identity separately from validation of the whole
+ * frame.
+ */
 class AcousticFamaIdentityRadio : public GenericRadio
 {
   private:

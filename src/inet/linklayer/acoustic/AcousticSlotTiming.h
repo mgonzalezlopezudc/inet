@@ -11,10 +11,19 @@
 
 namespace inet {
 
-// Integer-tick boundary calculations shared by independent access policies.
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Computes shared slot boundaries in integer simulation ticks. The same calculation supports
+ * unrestricted slotted access and a periodic TDMA assignment.
+ */
 class INET_API AcousticSlotTiming
 {
   public:
+    /**
+     * Read a duration in seconds and reject conversion loss beyond one floating-point rounding
+     * step.
+     */
     static simtime_t readTime(const cPar& parameter)
     {
         auto value = parameter.doubleValue();
@@ -27,6 +36,10 @@ class INET_API AcousticSlotTiming
         return time;
     }
 
+    /**
+     * Find the first assigned boundary at or after now and strictly after lastIndex. Times are raw
+     * ticks. Use -1 before the first slot. Overflow yields no index.
+     */
     static std::optional<int64_t> nextIndex(int64_t now, int64_t epoch, int64_t duration,
                                              int64_t lastIndex, int64_t count = 1, int64_t assigned = 0)
     {
@@ -55,6 +68,10 @@ class INET_API AcousticSlotTiming
         return index;
     }
 
+    /**
+     * Convert an index to a boundary using an epoch and duration in ticks. Invalid or
+     * unrepresentable boundaries raise an error.
+     */
     static simtime_t timeOf(int64_t epoch, int64_t duration, int64_t index)
     {
         if (epoch < 0 || duration <= 0 || index < 0 || index > (INT64_MAX - epoch) / duration)

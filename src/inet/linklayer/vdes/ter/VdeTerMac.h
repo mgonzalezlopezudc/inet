@@ -38,11 +38,22 @@ class VdeTerResourceAllocation;
 class VdeTerDataFragment;
 class VdeTerSegmentData;
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Runs the terrestrial VDE service for shore and vessel roles. Bulletin selection determines
+ * available resources. Short messages and allocated segments follow different access and
+ * acknowledgement procedures.
+ */
 class INET_API VdeTerMac : public OperationalBase, public cListener
 {
   public:
     using BoardKey = std::tuple<uint32_t, uint8_t, uint16_t>;
 
+    /**
+     * Associates a terrestrial bulletin with the frame when it becomes eligible and the time when
+     * it expires.
+     */
     struct Board
     {
         BoardKey identity;
@@ -318,7 +329,9 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     virtual ~VdeTerMac();
     bool protectsBbsc(simtime_t start, simtime_t end) const;
     bool protectsReply(simtime_t start, simtime_t end) const;
+    /** Borrow the selected bulletin if applicable to this station, or return null. */
     const Board *getActiveBoard() const;
+    /** Require a ship role and a current bulletin allowing mobile transmission. */
     bool permitsMobileTransmission() const;
     bool observesDataOccupancy(simtime_t start, simtime_t end) const;
     bool hasEquipmentCommitment(simtime_t start, simtime_t end) const;

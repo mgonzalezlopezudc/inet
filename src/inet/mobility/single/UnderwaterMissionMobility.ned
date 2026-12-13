@@ -13,10 +13,10 @@ simple UnderwaterMissionMobility extends MobilityBase
         object samplePosition; // Dwell waypoint in the same frame
         object completedPosition; // Endpoint if sampling completes
         object timedOutPosition; // Endpoint if the dwell times out
-        double approachDuration @unit(s);
-        double dwellDuration @unit(s);
-        double completedLegDuration @unit(s);
-        double timedOutLegDuration @unit(s);
+        double approachDuration @unit(s); // Travel time from the initial position to the sampling point.
+        double dwellDuration @unit(s); // Time budget at the sampling point.
+        double completedLegDuration @unit(s); // Travel time along the departure leg after successful completion.
+        double timedOutLegDuration @unit(s); // Travel time along the departure leg after timeout.
         @class(UnderwaterMissionMobility);
         @lifecycleSupport;
         @signal[underwaterMissionPhaseChanged](type=long); // UnderwaterMissionPhase

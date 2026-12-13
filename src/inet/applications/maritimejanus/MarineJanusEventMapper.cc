@@ -17,6 +17,11 @@ const simsignal_t unrepresentableTimeSignal = cComponent::registerSignal("unrepr
 const simsignal_t generatedSignal = cComponent::registerSignal("generated");
 } // namespace
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Converts a validated JANUS event into a locally timestamped observation.
+ */
 class MarineJanusEventMapper : public SimpleModule
 {
   private:

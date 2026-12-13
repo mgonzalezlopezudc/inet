@@ -44,6 +44,12 @@ void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length)
 
 } // namespace
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Transfers bundles over a simulated TCP session. Stream framing separates protocol messages even
+ * when TCP splits or combines writes.
+ */
 class BundleTcpCla : public ApplicationBase, public TcpSocket::ICallback
 {
   private:

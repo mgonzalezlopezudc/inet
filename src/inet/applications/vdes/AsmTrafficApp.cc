@@ -8,6 +8,11 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Drives the ASM socket service and observes request outcomes separately from incoming traffic.
+ */
 class AsmTrafficApp : public ApplicationBase, public AsmSocket::Callback
 {
   private:

@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Uses the selected PHY mode to turn a VDES information block into a timed radio transmission.
+ */
 class INET_API VdesTransmitter : public TransmitterBase
 {
   public:

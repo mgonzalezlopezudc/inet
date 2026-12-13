@@ -52,6 +52,11 @@ bool matchesNode(X509 *certificate, std::string_view node)
     return false;
 }
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Drives a TLS session using buffered input and output so the simulation controls transport timing.
+ */
 class OpenSslBundleTcpTls : public BundleTcpTls
 {
   private:

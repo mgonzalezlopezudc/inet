@@ -12,6 +12,8 @@
 namespace inet::vdes::ter {
 
 /**
+ * @ingroup maritime_ter
+ *
  * Decoded M.2092-2 Table 43 value for the controlled terrestrial profiles.
  * The two authentication fields are opaque under scenario trust.
  */

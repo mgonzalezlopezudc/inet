@@ -10,6 +10,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Shares one paced observation queue between UDP and acknowledged terrestrial VDE. A VDE request
+ * can remain outstanding after handoff, so its completion is tracked separately.
+ */
 class INET_API MarineMultiBearerGateway : public MarineObservationGateway, public vdes::ter::VdeSocket::Callback
 {
   private:

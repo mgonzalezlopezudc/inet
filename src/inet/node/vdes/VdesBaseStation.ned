@@ -2,6 +2,10 @@
 
 package inet.node.vdes;
 
+// Specializes VdesVessel for a stationary shore station. The shore profile selects shore
+// behavior for AIS and ASM and for terrestrial VDE when enabled. Configure the bulletin
+// on terMac.
+//
 module VdesBaseStation extends VdesVessel
 {
     parameters:

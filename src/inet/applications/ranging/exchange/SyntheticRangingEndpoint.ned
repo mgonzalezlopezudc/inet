@@ -10,28 +10,28 @@ import inet.common.SimpleModule;
 simple SyntheticRangingEndpoint extends SimpleModule
 {
     parameters:
-        bool initiator = default(false);
-        string clockModule = default("^.clock");
-        int requesterId = default(1);
-        int responderId = default(2);
-        string frameId = default("tank");
-        string referenceId = default("reference");
-        double initiatorClockRate = default(1);
-        double responderClockRate = default(1);
-        double soundSpeed @unit(mps) = default(1500mps);
-        double responseTimeout @unit(s) = default(0.7s);
-        double turnaround @unit(s) = default(0.06s);
+        bool initiator = default(false); // Send ranging requests when true, otherwise answer requests.
+        string clockModule = default("^.clock"); // Path to the local clock used to time the exchange.
+        int requesterId = default(1); // Identifier carried by the endpoint requesting a range.
+        int responderId = default(2); // Identifier of the responding endpoint for a single-anchor exchange.
+        string frameId = default("tank"); // Coordinate frame shared by the range producer and estimator.
+        string referenceId = default("reference"); // Anchor label used to associate a range with a known position.
+        double initiatorClockRate = default(1); // Initiator clock seconds per simulation second.
+        double responderClockRate = default(1); // Responder clock seconds per simulation second.
+        double soundSpeed @unit(mps) = default(1500mps); // Propagation speed used to convert elapsed travel time to distance.
+        double responseTimeout @unit(s) = default(0.7s); // Maximum wait for a response before the measurement fails.
+        double turnaround @unit(s) = default(0.06s); // Responder processing interval between request reception and reply.
         string acquisitionMode = default("external"); // external trigger or sequential anchor list
         string anchorList = default(""); // LF-separated responderId,referenceId,clockRate
-        double acquisitionStartTime @unit(s) = default(0s);
-        double interAnchorInterval @unit(s) = default(10ms);
+        double acquisitionStartTime @unit(s) = default(0s); // Time of the first measurement in sequential mode.
+        double interAnchorInterval @unit(s) = default(10ms); // Spacing between successive anchor acquisitions.
         string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
         @lifecycleSupport;
         @display("i=block/timer");
-        @signal[observationGroup](type=inet::SyntheticRangeObservationGroup);
+        @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
     gates:
-        input requestIn @loose;
-        input radioIn;
-        output radioOut;
+        input requestIn @loose; // Trigger a range measurement in external acquisition mode.
+        input radioIn; // Incoming packets from the radio.
+        output radioOut; // Packets submitted for radio transmission.
 }

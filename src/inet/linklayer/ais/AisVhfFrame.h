@@ -7,7 +7,11 @@
 
 namespace inet::ais {
 
-// Wire bits with a decoded AIS message view for packet dissection.
+/**
+ * @ingroup maritime_ais
+ *
+ * Stores VHF wire bits and decodes them on demand for packet inspection.
+ */
 class INET_API AisVhfFrame : public BitsChunk
 {
   public:
@@ -16,6 +20,7 @@ class INET_API AisVhfFrame : public BitsChunk
 
     virtual AisVhfFrame *dup() const override { return new AisVhfFrame(*this); }
     virtual const Ptr<Chunk> dupShared() const override { return makeShared<AisVhfFrame>(*this); }
+    /** Return a temporary decoded view or null if the frame is incomplete, damaged or invalid. */
     const ChunkTemporarySharedPtr *getDecodedMessage() const;
 };
 

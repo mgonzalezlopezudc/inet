@@ -6,6 +6,11 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Summarizes terrestrial VDE frames for packet traces.
+ */
 class VdeTerProtocolPrinter : public ProtocolPrinter
 {
   public:

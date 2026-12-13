@@ -7,7 +7,12 @@
 
 namespace inet::janus {
 
-// Average noise and interference power in the radio's listening band over [start, end).
+/**
+ * @ingroup maritime_janus
+ *
+ * Average noise and interference power in watts over the listening band from start inclusive to end
+ * exclusive.
+ */
 INET_API units::values::W measureJanusChannelPower(const physicallayer::IRadio& radio, simtime_t start, simtime_t end);
 
 } // namespace inet::janus

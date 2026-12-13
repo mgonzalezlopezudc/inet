@@ -5,78 +5,97 @@ package inet.applications.underwaterrouting;
 import inet.applications.contract.IApp;
 import inet.common.SimpleModule;
 
-// Forwards a private UDP observation record by one-hop acoustic broadcast.
+// Forwards observations using one-hop acoustic UDP broadcasts. Configure each node as a
+// source, relay or sink and use the same routing policy across peers. Use recordCount
+// zero to disable generation. The routing range affects forwarding decisions, while the
+// radio model determines reception.
+//
 simple UnderwaterForwarder extends SimpleModule like IApp
 {
     parameters:
-        string interfaceTableModule = default("^.interfaceTable");
-        string acousticInterface = default("wlan0");
-        int port = default(5555);
-        int originId;
-        double depth @unit(m) = default(0m);
+        string interfaceTableModule = default("^.interfaceTable"); // Path to the node's interface table for outgoing interface selection.
+        string acousticInterface = default("wlan0"); // Name of the local interface used for one-hop acoustic broadcast.
+        int port = default(5555); // UDP port shared by neighboring acoustic forwarders.
+        int originId; // Identifier combined with a sequence number to distinguish source records.
+        double depth @unit(m) = default(0m); // Static depth below the surface for depth-based routing.
         string dbrEstimateFrame = default(""); // Frame of the prepared local depth trace; empty selects static depth.
         xml dbrEstimateTrace = default(xml("<depthTrace/>")); // Prepared depth updates and withdrawals for a DBR relay.
         bool useLiveDepth = default(false); // Select typed live estimates instead of static or replay depth.
         string depthAdapterModule = default(""); // Same-node producer of live depth estimates.
-        string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding");
-        int dbrRangeMm = default(150000);
-        int dbrDeltaMm = default(30000);
-        double dbrSoundSpeed @unit(mps) = default(1500mps);
-        double vbfX @unit(m) = default(0m);
-        double vbfY @unit(m) = default(0m);
-        double vbfZ @unit(m) = default(0m);
-        double vbfTargetX @unit(m) = default(0m);
-        double vbfTargetY @unit(m) = default(0m);
-        double vbfTargetZ @unit(m) = default(0m);
-        int vbfPipeRadiusMm = default(10000);
-        int vbfRangeMm = default(50000);
-        double vbfSoundSpeed @unit(mps) = default(1500mps);
-        double vbfDelayFactor @unit(s) = default(0.5s);
-        double vbfThreshold = default(0.3);
-        int hhVbfRedundancyRadiusMm = default(0);
-        bool relay = default(false);
-        bool sink = default(false);
-        int initialHopBudget = default(0);
-        string payload = default("");
-        int recordCount = default(0);
-        double startTime @unit(s) = default(1s);
-        double sendInterval @unit(s) = default(5s);
-        double maxAge @unit(s) = default(30s);
-        int jitterNs = default(0);
-        int jitterRng = default(0);
-        int maxPayloadBytes @unit(B) = default(204B);
-        int pendingCapacity = default(128);
-        int historyCapacity = default(1024);
-        int sinkCapacity = default(1024);
-        double stopOperationTimeout @unit(s) = default(2s);
+        string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding"); // Select flooding, depth-based routing, or one of the two vector-based forwarding policies.
+        int dbrRangeMm = default(150000); // Assumed forwarding range in millimetres for depth-based holding time.
+        int dbrDeltaMm = default(30000); // Depth difference scale in millimetres used to separate relay holding times.
+        double dbrSoundSpeed @unit(mps) = default(1500mps); // Sound speed assumed by the depth-based forwarding timer.
+        double vbfX @unit(m) = default(0m); // Local x coordinate in the forwarding frame.
+        double vbfY @unit(m) = default(0m); // Local y coordinate in the forwarding frame.
+        double vbfZ @unit(m) = default(0m); // Local z coordinate in the forwarding frame.
+        double vbfTargetX @unit(m) = default(0m); // Target x coordinate in the forwarding frame.
+        double vbfTargetY @unit(m) = default(0m); // Target y coordinate in the forwarding frame.
+        double vbfTargetZ @unit(m) = default(0m); // Target z coordinate in the forwarding frame.
+        int vbfPipeRadiusMm = default(10000); // Maximum radial distance from the forwarding vector in millimetres.
+        int vbfRangeMm = default(50000); // Assumed vector-based forwarding range in millimetres.
+        double vbfSoundSpeed @unit(mps) = default(1500mps); // Sound speed used to compensate the vector-based forwarding delay.
+        double vbfDelayFactor @unit(s) = default(0.5s); // Time scale for delaying less favorable forwarding candidates.
+        double vbfThreshold = default(0.3); // Desirability threshold used in vector-based suppression.
+        int hhVbfRedundancyRadiusMm = default(0); // Neighborhood radius in millimetres for hop-by-hop redundancy checks.
+        bool relay = default(false); // Allow this node to rebroadcast eligible observations.
+        bool sink = default(false); // Accept received observations for local delivery.
+        int initialHopBudget = default(0); // Forwarding budget placed in each newly originated record.
+        string payload = default(""); // Literal bytes to put in each generated record.
+        int recordCount = default(0); // Number of records generated by the periodic source.
+        double startTime @unit(s) = default(1s); // Simulation time for the first submission.
+        double sendInterval @unit(s) = default(5s); // Time between successive application submissions.
+        double maxAge @unit(s) = default(30s); // Discard records that reach their lifetime before forwarding or delivery.
+        int jitterNs = default(0); // Configured random forwarding jitter in nanoseconds.
+        int jitterRng = default(0); // Local random number stream used for forwarding jitter.
+        int maxPayloadBytes @unit(B) = default(204B); // Maximum payload bytes inside the private forwarding record.
+        int pendingCapacity = default(128); // Maximum records awaiting a forwarding decision.
+        int historyCapacity = default(1024); // Maximum identities retained for duplicate detection.
+        int sinkCapacity = default(1024); // Capacity of the sink's record history.
+        double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(UnderwaterForwarder);
         @lifecycleSupport;
-        @signal[packetSent](type=inet::Packet);
-        @signal[packetReceived](type=inet::Packet);
+        @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
+        @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
     gates:
-        input socketIn @labels(UdpCommand/up);
-        output socketOut @labels(UdpCommand/down);
+        input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.
+        output socketOut @labels(UdpCommand/down); // Data and control requests to the UDP service.
         output observationOut @loose; // Unique, validated local sink delivery.
 }
 
+// Relays eligible underwater observations by broadcast without a depth or position test.
+// Use the same hop budget and lifetime as the other forwarding policies for comparisons.
+//
 simple UnderwaterFlooding extends UnderwaterForwarder
 {
     parameters:
         algorithm = "flooding";
 }
 
+// Uses depth progress toward the surface to select and delay relays. Supply a static
+// depth, a prepared depth trace or live estimates from RuntimeDepthAdapter. A withdrawn
+// live estimate cancels pending forwards.
+//
 simple UnderwaterDbr extends UnderwaterForwarder
 {
     parameters:
         algorithm = "dbr";
 }
 
+// Restricts relays to a forwarding pipe around the source-to-target vector. Configure
+// all positions in one Cartesian frame. Positions use metres and the pipe radius uses
+// millimetres.
+//
 simple UnderwaterVbf extends UnderwaterForwarder
 {
     parameters:
         algorithm = "vbf";
 }
 
+// Recomputes the forwarding pipe from the previous hop toward the target. Each relay
+// uses its configured position and the hop-by-hop redundancy radius to decide whether to
+// forward.
+//
 simple UnderwaterHhVbf extends UnderwaterForwarder
 {
     parameters:

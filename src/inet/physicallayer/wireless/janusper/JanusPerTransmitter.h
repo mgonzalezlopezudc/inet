@@ -8,6 +8,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Attaches the packet error profile to a baseline JANUS transmission while preserving its phased
+ * timing.
+ */
 class INET_API JanusPerTransmitter : public JanusTransmitter
 {
   private:

@@ -10,7 +10,12 @@
 
 namespace inet::dtn {
 
-// Finds one RFC 9174 message boundary without consuming bytes or interpreting session state.
+/**
+ * @ingroup maritime_dtn
+ *
+ * Finds one RFC 9174 message boundary without consuming input or interpreting session state. Keep
+ * incomplete bytes for the next read. An invalid type or excessive length raises an exception.
+ */
 class INET_API Tcpclv4StreamFramer
 {
   private:
@@ -19,7 +24,9 @@ class INET_API Tcpclv4StreamFramer
 
   public:
     Tcpclv4StreamFramer(size_t maxSegmentBytes, size_t maxExtensionBytes);
+    /** Return the six-byte contact header length when complete. Invalid magic raises an exception. */
     static std::optional<size_t> contactLength(const std::vector<uint8_t>& bytes);
+    /** Return the size in bytes of the first complete message, or no value if more input is needed. */
     std::optional<size_t> messageLength(const std::vector<uint8_t>& bytes) const;
 };
 

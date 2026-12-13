@@ -13,12 +13,12 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IPathLoss;
 module SphericalEarthDiffractionPathLoss extends Module like IPathLoss
 {
     parameters:
-        string coordinateSystemModule = default("^.^.geographicCoordinateSystem");
-        double effectiveEarthRadiusFactor = default(4.0 / 3.0);
-        double seaLevelAltitude @unit(m) = default(0m);
-        double relativePermittivity = default(80);
+        string coordinateSystemModule = default("^.^.geographicCoordinateSystem"); // Path to the geographic coordinate system used for scene conversion.
+        double effectiveEarthRadiusFactor = default(4.0 / 3.0); // Multiplier applied to Earth radius to model atmospheric refraction.
+        double seaLevelAltitude @unit(m) = default(0m); // Altitude used as the zero reference for antenna heights.
+        double relativePermittivity = default(80); // Dielectric constant of the modeled surface relative to vacuum.
         double conductivity = default(5); // S/m
-        string polarization @enum("horizontal","vertical") = default("vertical");
+        string polarization @enum("horizontal","vertical") = default("vertical"); // Electric field orientation relative to the surface.
         @class(SphericalEarthDiffractionPathLoss);
         @display("i=block/control");
 }

@@ -14,6 +14,11 @@ inline constexpr int baselineChips = preambleChips + encodedDataChips;
 inline constexpr int observationChips = 16;
 inline constexpr int initialObservationChips = 2 * baselineChips;
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Convert a chip count to elapsed time at the specified acoustic bandwidth.
+ */
 inline simtime_t janusChipDuration(units::values::Hz bandwidth, int chips)
 {
     return SimTime(chips * 26.0 / bandwidth.get());

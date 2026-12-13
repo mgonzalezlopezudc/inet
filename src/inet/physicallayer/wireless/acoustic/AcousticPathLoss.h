@@ -8,6 +8,12 @@
 namespace inet {
 namespace physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Combines geometric spreading with frequency-dependent Thorp absorption relative to a reference
+ * distance.
+ */
 class INET_API AcousticPathLoss : public PathLossBase
 {
   protected:

@@ -9,11 +9,11 @@ import inet.queueing.filter.ContentBasedFilter;
 module FixedModemTimingTx
 {
     parameters:
-        string mobilityModule;
-        double centerFrequency @unit(Hz);
-        double power @unit(W);
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        double centerFrequency @unit(Hz); // Center of the operating frequency band.
+        double power @unit(W); // Transmit power of the modem service unit.
     gates:
-        input in;
+        input in; // Headerless service unit for the fixed-duration modem.
     submodules:
         serviceLength: ContentBasedFilter {
             packetFilter = expr(dataLength == 256b && !has(SignalBitrateReq));

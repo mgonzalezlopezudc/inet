@@ -8,7 +8,7 @@ import inet.physicallayer.wireless.common.propagation.ConstantSpeedPropagation;
 module OpticalPropagation extends ConstantSpeedPropagation
 {
     parameters:
-        double refractiveIndex;
+        double refractiveIndex; // Water refractive index used to derive propagation speed.
         propagationSpeed = 299792458mps / refractiveIndex;
         ignoreMovementDuringTransmission = true;
         ignoreMovementDuringPropagation = true;

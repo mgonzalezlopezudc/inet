@@ -7,6 +7,11 @@
 
 namespace inet::janus {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Exposes the baseline JANUS header to protocol-aware packet inspection.
+ */
 class INET_API JanusProtocolDissector : public ProtocolDissector
 {
   public:

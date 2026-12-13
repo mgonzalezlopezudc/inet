@@ -12,6 +12,11 @@
 
 namespace inet::dtn::bundlecontact {
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Parse the entire unsigned decimal token or throw a configuration error.
+ */
 inline uint64_t parseUnsigned(std::string_view text, const char *description)
 {
     uint64_t value;
@@ -21,6 +26,11 @@ inline uint64_t parseUnsigned(std::string_view text, const char *description)
     return value;
 }
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Convert decimal seconds to ticks and reject fractions that would require rounding.
+ */
 inline simtime_t parseSeconds(std::string_view text)
 {
     const auto dot = text.find('.');

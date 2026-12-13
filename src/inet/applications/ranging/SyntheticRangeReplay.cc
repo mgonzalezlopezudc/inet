@@ -12,6 +12,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Feeds recorded groups of synthetic range observations to the runtime position estimator.
+ */
 class SyntheticRangeReplay : public SimpleModule
 {
   private:

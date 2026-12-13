@@ -9,6 +9,12 @@ namespace inet::janus {
 
 inline constexpr int contentionLimit = 8;
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Return the access probability for a contention count starting at one and strictly below
+ * contentionLimit.
+ */
 inline double janusAccessProbability(int contentionCount)
 {
     ASSERT(contentionCount >= 1 && contentionCount < contentionLimit);

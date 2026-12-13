@@ -16,6 +16,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Delivers a locally accepted underwater record with its origin, sequence, lifetime and payload
+ * intact.
+ */
 class INET_API UnderwaterObservationIndication : public cMessage
 {
   public:
@@ -32,6 +38,12 @@ class INET_API UnderwaterObservationIndication : public cMessage
     UnderwaterObservationIndication *dup() const override { return new UnderwaterObservationIndication(*this); }
 };
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Relays observations by one-hop acoustic UDP broadcast. The routing policy uses depth or geometry
+ * to schedule forwarding and suppress redundant copies.
+ */
 class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::ICallback
 {
   private:
@@ -171,7 +183,12 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     void finish() override;
 
   public:
+    /**
+     * Supply a depth in millimetres from the configured adapter. While active, the relay
+     * requires a future exclusive expiry.
+     */
     void updateLiveDepth(uint32_t depthMm, simtime_t exclusiveExpiry);
+    /** Invalidate the current depth estimate and discard pending forwards that relied on it. */
     void withdrawLiveDepth();
     ~UnderwaterForwarder() override { if (timer != nullptr) cancelAndDelete(timer); }
 };

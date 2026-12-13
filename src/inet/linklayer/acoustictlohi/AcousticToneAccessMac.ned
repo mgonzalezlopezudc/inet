@@ -9,13 +9,13 @@ import inet.linklayer.acoustic.AcousticSlottedAlohaMac;
 module AcousticToneAccessMac extends AcousticSlottedAlohaMac
 {
     parameters:
-        string tonePortModule = default("^.tone");
+        string tonePortModule = default("^.tone"); // Path to the dedicated tone port for contention rounds.
         probability = 1;
         @class(AcousticToneAccessMac);
-        @signal[toneOutcome](type=int);
-        @signal[backoffSlots](type=int);
-        @statistic[toneOutcome](record=vector);
-        @statistic[backoffSlots](record=vector);
+        @signal[toneOutcome](type=int); // Result code for the completed tone contention round.
+        @signal[backoffSlots](type=int); // Number of slots selected for the next contention delay.
+        @statistic[toneOutcome](record=vector); // Result code for the completed tone contention round.
+        @statistic[backoffSlots](record=vector); // Number of slots selected for the next contention delay.
     gates:
-        input toneIn @directIn;
+        input toneIn @directIn; // Receive contention results from the dedicated tone observer.
 }

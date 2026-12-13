@@ -19,6 +19,11 @@ namespace inet::dtn {
 
 class BundleProtocolAgent;
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Records the selected contact and predicted timing of a scheduled UDP submission.
+ */
 class INET_API BundleScheduledSubmission : public cObject
 {
   public:
@@ -31,6 +36,12 @@ class INET_API BundleScheduledSubmission : public cObject
         contactId(route.firstContactId), start(route.start), finish(route.finish), arrival(route.arrival) {}
 };
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Sends one serialized bundle per UDP datagram during configured contacts. A local UDP submission
+ * provides no confirmation of remote bundle delivery.
+ */
 class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallback
 {
   private:

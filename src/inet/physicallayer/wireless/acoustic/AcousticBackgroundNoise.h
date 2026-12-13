@@ -9,6 +9,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Supplies the stationary background spectrum for the analytical acoustic channel. Source levels
+ * and thresholds must use the same power reference.
+ */
 class INET_API AcousticBackgroundNoise : public Module, public IBackgroundNoise
 {
   protected:

@@ -9,16 +9,16 @@ import inet.common.SimpleModule;
 simple MarineVdeSatSender extends SimpleModule like IApp
 {
     parameters:
-        int destinationId;
-        int maxPayloadBytes @unit(B) = default(194B);
-        int maxTrackedRecords = default(16);
-        double maximumAge @unit(s);
-        double stopOperationTimeout @unit(s) = default(2s);
+        int destinationId; // Destination station identifier on the VDE service request.
+        int maxPayloadBytes @unit(B) = default(194B); // Maximum application payload excluding the observation header.
+        int maxTrackedRecords = default(16); // Capacity for tracking records submitted to the satellite service.
+        double maximumAge @unit(s); // Age limit measured from the original creation time.
+        double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineVdeSatSender);
         @lifecycleSupport;
-        @signal[packetSent](type=inet::Packet);
+        @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
     gates:
-        input socketIn;
-        output socketOut;
-        input localIn @directIn;
+        input socketIn; // Incoming satellite VDE data and service indications.
+        output socketOut; // Data and control requests to the satellite VDE service.
+        input localIn @directIn; // Direct handoff of a serialized observation from a colocated module.
 }

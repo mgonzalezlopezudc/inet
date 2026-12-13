@@ -17,24 +17,29 @@ import inet.physicallayer.wireless.vdes.AsmRadioPort;
 import inet.physicallayer.wireless.vdes.VdeSatRadioPort;
 import inet.physicallayer.wireless.vdes.VdeTerRadioPort;
 
+// Combines AIS and ASM with optional terrestrial and satellite VDE on shared equipment.
+// Enable each VDE service before adding its application. For each enabled application
+// set the corresponding submodule typename. Use a common UTC epoch across all
+// participating stations.
+//
 module VdesVessel
 {
     parameters:
-        int mmsi;
-        int utcEpochSeconds = default(enableSat ? 946684800 : 0);
-        bool vdesEquipment = true;
-        bool hasAisApp = default(false);
-        bool hasAsmApp = default(false);
-        bool enableTer = default(false);
-        bool enableSat = default(false);
-        bool enableSatSharing = default(false);
-        bool hasTerApp = default(false);
-        bool hasSatApp = default(false);
-        bool enableTracker = default(false);
-        string aisProfile @enum("scripted","classA","shore") = default("classA");
-        string aisReceptionModel @enum("threshold","gmsk") = default("threshold");
-        string radioMediumModule = default("^.^.^.radioMedium");
-        string geographicCoordinateSystemModule = default("^.^.geographicCoordinateSystem");
+        int mmsi; // Maritime Mobile Service Identity. Assign a unique value to each station.
+        int utcEpochSeconds = default(enableSat ? 946684800 : 0); // Unix seconds at simulation time zero. Use a common value across stations.
+        bool vdesEquipment = true; // Mark this station for same-equipment handling by the VDES medium.
+        bool hasAisApp = default(false); // Add the AIS application specified by aisApp.typename.
+        bool hasAsmApp = default(false); // Add the ASM application specified by asmApp.typename.
+        bool enableTer = default(false); // Instantiate the terrestrial VDE MAC and radio port.
+        bool enableSat = default(false); // Instantiate the satellite VDE MAC and radio port.
+        bool enableSatSharing = default(false); // Enable shared satellite access and terrestrial channel monitoring.
+        bool hasTerApp = default(false); // Add terApp when enableTer is true. Set terApp.typename.
+        bool hasSatApp = default(false); // Add satApp when enableSat is true. Set satApp.typename.
+        bool enableTracker = default(false); // Add a local tracker for reports decoded by this station.
+        string aisProfile @enum("scripted","classA","shore") = default("classA"); // AIS access profile. The shore profile also sets the ASM and terrestrial station roles.
+        string aisReceptionModel @enum("threshold","gmsk") = default("threshold"); // Select threshold or GMSK probability decisions for AIS reception.
+        string radioMediumModule = default("^.^.^.radioMedium"); // Path to the shared medium as resolved by the radio.
+        string geographicCoordinateSystemModule = default("^.^.geographicCoordinateSystem"); // Path to the coordinate system mapping scene positions to geographic coordinates.
         @networkNode;
         @display("i=misc/containership");
     submodules:

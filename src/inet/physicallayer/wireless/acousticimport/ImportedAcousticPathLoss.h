@@ -9,9 +9,16 @@
 namespace inet {
 namespace physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Reads effective attenuation for the path selected at departure. The imported channel already
+ * accounts for the modeled propagation losses.
+ */
 class INET_API ImportedAcousticPathLoss : public PathLossBase
 {
   public:
+    /** Evaluates frequency-dependent gain from the snapshot selected for this arrival. */
     class INET_API ReceptionPathLoss : public IReceptionPathLoss
     {
         const AcousticChannelData::Snapshot snapshot;

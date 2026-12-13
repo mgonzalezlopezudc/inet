@@ -19,6 +19,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Correlates gateway service events with observation identities observed at one sink.
+ */
 class MarineBearerRecorder : public cSimpleModule, public cListener
 {
   private:

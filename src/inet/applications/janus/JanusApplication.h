@@ -10,6 +10,11 @@
 
 namespace inet::janus {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Generates and consumes logical baseline JANUS messages through the local MAC.
+ */
 class INET_API JanusApplication : public SimpleModule, public queueing::IActivePacketSource
 {
   protected:

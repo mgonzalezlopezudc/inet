@@ -9,9 +9,9 @@ import inet.linklayer.common.WirelessInterface;
 module OpticalInterface extends WirelessInterface
 {
     parameters:
-        double bitrate @unit(bps) = default(1Mbps);
-        double emittedPower @unit(W);
-        double sensitivity @unit(W);
+        double bitrate @unit(bps) = default(1Mbps); // Data rate used to translate a packet length into airtime.
+        double emittedPower @unit(W); // Optical power launched into the beam.
+        double sensitivity @unit(W); // Minimum received signal power for decoding.
         energySourceModule = default("");
         queue.typename = default("DropTailQueue");
         queue.packetCapacity = default(8);

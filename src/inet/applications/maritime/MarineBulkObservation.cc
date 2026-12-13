@@ -40,6 +40,11 @@ uint64_t readUnsigned(const std::vector<uint8_t>& bytes, size_t offset, size_t w
 
 } // namespace
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Splits one object into paced observation records for transport over the observation service.
+ */
 class MarineBulkObservationSource : public MarineObservationSource
 {
     std::string object;
@@ -89,6 +94,11 @@ class MarineBulkObservationSource : public MarineObservationSource
     }
 };
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Collects segments of a bulk object on a dedicated observation port and tracks reassembly.
+ */
 class MarineBulkObservationSink : public MarineObservationSink
 {
     struct Assembly {

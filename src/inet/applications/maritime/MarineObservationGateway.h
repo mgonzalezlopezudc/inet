@@ -15,6 +15,13 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Queues validated UDP observations for paced forwarding during configured availability windows.
+ * Derived gateways share the queue and choose an egress at service time. A record can expire
+ * while all egresses are unavailable, so its deadline can wake the gateway before service resumes.
+ */
 class INET_API MarineObservationGateway : public ApplicationBase, public UdpSocket::ICallback
 {
   protected:
@@ -72,9 +79,13 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     void expireDueRecords();
     void stopAdmission();
     bool fitsUdpEgress(int bytes) const;
+    /** Override to admit a record if at least one configured transport can carry its full size. */
     virtual bool fitsAnyEgress(int bytes) const;
+    /** Return the earliest eligible service time across transports, or no value if none can serve. */
     virtual std::optional<simtime_t> getNextServiceTime() const;
+    /** Wake at the earlier of the next service opportunity and the earliest queued deadline. */
     void rescheduleService();
+    /** Choose and submit a queued record when service is due. Derived gateways select the bearer. */
     virtual void submitHead();
     size_t selectQueuedRecord() const;
     QueuedRecord takeQueuedRecord(size_t index);

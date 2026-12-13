@@ -13,6 +13,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Generates a finite stream of timestamped UDP observations. A source identifier and sequence
+ * distinguish records even when their payloads coincide.
+ */
 class INET_API MarineObservationSource : public ApplicationBase, public UdpSocket::ICallback
 {
   protected:

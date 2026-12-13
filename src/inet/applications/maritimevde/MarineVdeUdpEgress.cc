@@ -9,6 +9,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Sends records received over terrestrial VDE to the final UDP observation sink.
+ */
 class MarineVdeUdpEgress : public cSimpleModule, public UdpSocket::ICallback
 {
   private:

@@ -10,6 +10,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Exchanges vessel state and motion commands with an external process at simulation boundaries.
+ * Staging motion updates lets vessels advance together.
+ */
 class INET_API MaritimeCoSimulationCoordinator : public SimpleModule, public cListener
 {
   protected:

@@ -16,6 +16,11 @@ namespace {
 using SpectralDomain = Domain<simsec, Hz>;
 using AttenuationFunction = IFunction<double, SpectralDomain>;
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Evaluates the imported attenuation over its supported spectral domain.
+ */
 class BoundedAttenuationFunction : public FunctionBase<double, SpectralDomain>
 {
     static constexpr int NUM_CELLS = 10;
@@ -98,6 +103,11 @@ class BoundedAttenuationFunction : public FunctionBase<double, SpectralDomain>
 
 } // namespace
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Applies imported path attenuation to the dimensional signal over its frequency band.
+ */
 class ImportedAcousticMediumAnalogModel : public DimensionalMediumAnalogModel
 {
   protected:

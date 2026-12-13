@@ -4,21 +4,24 @@ package inet.physicallayer.wireless.vdes;
 
 import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
 
+// Connects the ASM MAC to a transmitter and two receivers, one for each ASM channel.
+// Both receivers share the station's mobility and signal detection settings.
+//
 module AsmRadioPort
 {
     parameters:
-        string mobilityModule;
-        string radioMediumModule;
-        string receiverRadioType = default("VdesRadio");
-        double sensitivity @unit(dBm) = default(-109dBm);
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        string radioMediumModule; // Path to the shared medium as resolved by the radio.
+        string receiverRadioType = default("VdesRadio"); // NED radio type instantiated for each receive path.
+        double sensitivity @unit(dBm) = default(-109dBm); // Minimum received signal power for decoding.
         *.radioMediumModule = this.radioMediumModule;
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = this.sensitivity;
         *.receiver.analogModel.defaultSensitivity = this.sensitivity;
         *.receiver.analogModel.defaultBandwidth = 16kHz;
     gates:
-        input transmitIn;
-        output receiveOut[2];
+        input transmitIn; // Frames from the MAC for transmission.
+        output receiveOut[2]; // Frames from each listening path to the MAC.
     submodules:
         transmitter: VdesRadio {
             initialRadioMode = "transmitter";

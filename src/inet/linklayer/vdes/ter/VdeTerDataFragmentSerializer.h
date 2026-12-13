@@ -8,6 +8,12 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Encodes one fragment of a terrestrial data transfer. The segment header belongs to the
+ * reassembled byte stream.
+ */
 class INET_API VdeTerDataFragmentSerializer : public FieldsChunkSerializer
 {
   public:

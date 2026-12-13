@@ -2,6 +2,9 @@
 
 package inet.linklayer.acoustic;
 
+// Uses AcousticSlottedAlohaMac with the acoustic radio and queue. Configure a common
+// slot epoch and duration on all peers and leave room for the packet and guard interval.
+//
 module AcousticSlottedAlohaInterface extends AcousticInterface
 {
     parameters:

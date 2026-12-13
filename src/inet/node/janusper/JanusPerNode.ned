@@ -12,7 +12,7 @@ import inet.queueing.queue.PacketQueue;
 module JanusPerNode
 {
     parameters:
-        string radioMediumModule = default("radioMedium");
+        string radioMediumModule = default("radioMedium"); // Path to the shared medium as resolved by the radio.
         @networkNode;
         @display("i=misc/sensor");
     submodules:

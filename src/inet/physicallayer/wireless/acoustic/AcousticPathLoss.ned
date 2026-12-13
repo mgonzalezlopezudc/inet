@@ -11,8 +11,8 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IPathLoss;
 module AcousticPathLoss extends Module like IPathLoss
 {
     parameters:
-        double referenceDistance @unit(m) = default(1m);
-        double spreadingFactor = default(1.5);
+        double referenceDistance @unit(m) = default(1m); // Reference range for the spreading and absorption calculation.
+        double spreadingFactor = default(1.5); // Exponent governing geometric spreading with range.
         @class(AcousticPathLoss);
         @display("i=block/control");
 }

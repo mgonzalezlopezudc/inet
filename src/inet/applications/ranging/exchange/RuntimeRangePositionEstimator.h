@@ -15,11 +15,21 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Estimates a static 3D position from anchor ranges in one frame. Check the result status before
+ * using the position because samples can expire and the geometry can be rank deficient.
+ */
 class INET_API RuntimeRangePositionEstimator : public ApplicationBase
 {
   public:
     enum class Status { DOWN = 0, INSUFFICIENT = 1, RANK_DEFICIENT = 2, INVALID_SOLUTION = 3,
                         RESIDUAL_EXCEEDED = 4, VALID = 5, EXPIRED = 6 };
+    /**
+     * Reports solution status, contributing references and validity times alongside the optional
+     * position and residual.
+     */
     struct Result {
         Status status = Status::INSUFFICIENT;
         std::vector<std::string> references;
@@ -65,11 +75,27 @@ class INET_API RuntimeRangePositionEstimator : public ApplicationBase
 
   public:
     virtual ~RuntimeRangePositionEstimator();
+    /**
+     * Solve for a static position from anchor coordinates and ranges. Inspect the returned status
+     * before reading the optional position and residual.
+     */
     static Result solveRanges(const std::vector<std::pair<std::array<double, 3>, double>>& observations, double maxResidual);
     const std::string& getFrameId() const { return frameId; }
     std::vector<std::string> getAnchorIds() const;
+    /**
+     * Submit a nonempty group from the bound producer in the estimator's frame. Observation time
+     * must be between simulation start and now.
+     */
     void acceptObservationGroup(const cModule& producer, const SyntheticRangeObservationGroup& group);
+    /**
+     * Clear the producer's samples and reevaluate the solution, notifying listeners if the
+     * result changes.
+     */
     void withdraw(const cModule& producer);
+    /**
+     * Return a snapshot that accounts for expiry at the current tick even if the expiry timer
+     * has yet to run.
+     */
     Result getResult() const;
 };
 

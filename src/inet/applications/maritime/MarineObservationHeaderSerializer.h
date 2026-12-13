@@ -7,6 +7,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Maps the fixed observation header to bytes so the record can cross transports without depending
+ * on simulation tags.
+ */
 class INET_API MarineObservationHeaderSerializer : public FieldsChunkSerializer
 {
   protected:

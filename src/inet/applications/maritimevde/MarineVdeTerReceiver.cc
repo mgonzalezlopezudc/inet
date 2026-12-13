@@ -10,6 +10,12 @@ namespace inet {
 
 using namespace vdes::ter;
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Accepts acknowledged terrestrial short data from the configured ship for onward observation
+ * delivery.
+ */
 class MarineVdeTerReceiver : public cSimpleModule, public VdeSocket::Callback
 {
   private:

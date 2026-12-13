@@ -10,6 +10,12 @@ namespace inet {
 
 using namespace dtn;
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Receives observations delivered to a registered local bundle service and checks their time
+ * constraints.
+ */
 class MarineDtnObservationSink : public MarineObservationSink
 {
   private:

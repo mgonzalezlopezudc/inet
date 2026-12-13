@@ -7,6 +7,11 @@ namespace inet {
 
 using namespace physicallayer;
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Uses a synchronized tone contention phase and bounded random backoff before the data slot.
+ */
 class AcousticToneAccessMac : public AcousticSlottedAlohaMac
 {
   protected:

@@ -182,6 +182,11 @@ std::vector<std::string> csvFields(const std::string& line)
     return fields;
 }
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Reads the acoustic dataset under file and byte limits before its contents are used for replay.
+ */
 class BoundedDatasetFiles
 {
   private:

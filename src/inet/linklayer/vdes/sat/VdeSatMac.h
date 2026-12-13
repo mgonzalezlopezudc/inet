@@ -23,11 +23,18 @@ class IRadio;
 
 namespace inet::vdes::sat {
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Coordinates satellite bulletins, access requests and data transfers. The selected channel plan
+ * determines when a station can solicit resources, send data or expect a response.
+ */
 class INET_API VdeSatMac : public OperationalBase, public cListener
 {
   public:
     using BoardKey = std::tuple<uint8_t, uint8_t, uint8_t, uint16_t>;
 
+    /** Keeps a received satellite bulletin with its expanded slot map and validity interval. */
     struct Board
     {
         VdeSatBulletin value;
@@ -227,6 +234,7 @@ class INET_API VdeSatMac : public OperationalBase, public cListener
     virtual ~VdeSatMac();
     static simtime_t downlinkLead();
     static simtime_t maximumArrivalDelay();
+    /** Borrow the latest active bulletin, or return null. The expiry instant is excluded. */
     const Board *getActiveBoard() const;
     const VdeSatSlotMap& getSlotMap() const;
     const VdeSatMacControl& getAccessSettings() const;

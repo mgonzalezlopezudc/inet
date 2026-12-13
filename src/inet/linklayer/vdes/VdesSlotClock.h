@@ -10,6 +10,8 @@
 namespace inet::vdes {
 
 /**
+ * @ingroup maritime_vdes
+ *
  * Maps the common UTC slot grid to the simulation clock. The configured epoch
  * is the integer number of POSIX seconds at simulation time zero.
  */
@@ -23,6 +25,10 @@ class VdesSlotClock
 
     explicit VdesSlotClock(int64_t epochSeconds = 0) : epochSeconds(epochSeconds) {}
 
+    /**
+     * Round the absolute slot boundary to a simulation tick without accumulating rounding error
+     * over successive slots.
+     */
     simtime_t atSlot(int64_t slot) const
     {
         // M.2092-2 A3-4.3.4. One slot is exactly 2/75 seconds.
@@ -34,6 +40,10 @@ class VdesSlotClock
         return SimTime(seconds, SIMTIME_S) + SimTime::fromRaw(ticks);
     }
 
+    /**
+     * Find the slot containing time. An instant exactly on a rounded boundary belongs to the new
+     * slot.
+     */
     int64_t slotAt(simtime_t time) const
     {
         const auto elapsedSeconds = time.inUnit(SIMTIME_S);

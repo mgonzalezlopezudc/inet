@@ -9,12 +9,12 @@ import inet.common.SimpleModule;
 simple AisMeasurementObserver extends SimpleModule
 {
     parameters:
-        string outputFile;
-        string sources = default("*");
+        string outputFile; // Destination file for the recorded observations.
+        string sources = default("*"); // Station name patterns to include in the measurement output.
         string receivers; // Match expression over sibling station names, e.g. "shore OR ship[100]".
-        bool recordArrivals = default(false);
+        bool recordArrivals = default(false); // Include radio arrival events as well as decoded traffic.
         double trackerSampleInterval @unit(s) = default(0s); // Zero disables sampling.
-        string trackingSources = default("ship[*]");
+        string trackingSources = default("ship[*]"); // Patterns selecting stations whose tracking observations are recorded.
         @class(ais::AisMeasurementObserver);
         @display("i=block/table");
 }

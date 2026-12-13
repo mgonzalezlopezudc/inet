@@ -2,20 +2,23 @@
 
 package inet.physicallayer.wireless.vdes;
 
+// Connects a terrestrial VDE transmitter and four listening paths to the MAC. The
+// receivers share the station coordinator so local transmissions can affect reception.
+//
 module VdeTerRadioPort
 {
     parameters:
-        string mobilityModule;
-        string radioMediumModule;
-        string transmissionCoordinatorModule;
-        double sensitivity @unit(dBm) = default(-109dBm);
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        string radioMediumModule; // Path to the shared medium as resolved by the radio.
+        string transmissionCoordinatorModule; // Path to the station coordinator that arbitrates shared radio equipment.
+        double sensitivity @unit(dBm) = default(-109dBm); // Minimum received signal power for decoding.
         *.radioMediumModule = this.radioMediumModule;
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = this.sensitivity;
         *.receiver.analogModel.defaultSensitivity = this.sensitivity;
     gates:
-        input transmitIn;
-        output receiveOut[4];
+        input transmitIn; // Frames from the MAC for transmission.
+        output receiveOut[4]; // Frames from each listening path to the MAC.
     submodules:
         transmitter: VdesRadio {
             initialRadioMode = "transmitter";

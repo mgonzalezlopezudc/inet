@@ -7,6 +7,11 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Exposes ASM message boundaries and fields for protocol-aware packet inspection.
+ */
 class INET_API AsmProtocolDissector : public ProtocolDissector
 {
   public:

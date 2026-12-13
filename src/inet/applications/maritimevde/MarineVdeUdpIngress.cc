@@ -8,6 +8,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Hands each incoming UDP datagram to the colocated terrestrial VDE gateway.
+ */
 class MarineVdeUdpIngress : public cSimpleModule, public UdpSocket::ICallback
 {
   private:

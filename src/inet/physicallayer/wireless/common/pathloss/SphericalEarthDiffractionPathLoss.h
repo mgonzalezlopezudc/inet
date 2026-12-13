@@ -9,6 +9,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_surface
+ *
+ * Models diffraction over a smooth spherical Earth with uniform surface properties. The model uses
+ * the configured geometry and frequency to evaluate beyond-horizon loss.
+ */
 class INET_API SphericalEarthDiffractionPathLoss : public Module, public IPathLoss
 {
   protected:

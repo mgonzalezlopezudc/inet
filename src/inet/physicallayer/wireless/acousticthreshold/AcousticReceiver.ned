@@ -12,7 +12,7 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IReceiver;
 module AcousticReceiver extends SnirReceiverBase like IReceiver
 {
     parameters:
-        double energyDetection @unit(dBm) = default(-85dBm);
+        double energyDetection @unit(dBm) = default(-85dBm); // Received power threshold for declaring the listening band busy.
         snirThreshold = default(3dB);
         @class(GenericReceiver);
 }

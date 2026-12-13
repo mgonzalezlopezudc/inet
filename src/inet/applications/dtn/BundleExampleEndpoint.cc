@@ -10,6 +10,11 @@
 
 namespace inet::dtn {
 
+/**
+ * @ingroup maritime_dtn
+ *
+ * Exercises local bundle registration, submission and delivery for simulation scenarios.
+ */
 class BundleExampleEndpoint : public SimpleModule
 {
   private:

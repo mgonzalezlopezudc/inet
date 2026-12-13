@@ -8,6 +8,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_surface
+ *
+ * Combines direct and reflected fields over a flat surface at zero elevation. Surface conductivity,
+ * permittivity and polarization affect the reflected field.
+ */
 class INET_API LossyTwoRayInterference : public Module, public IPathLoss
 {
   protected:

@@ -16,6 +16,12 @@
 
 namespace inet::janus {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Controls half-duplex JANUS access. Channel power measurements and the background estimate drive
+ * deferral, while decoded timing fields describe reservations and repeats.
+ */
 class INET_API JanusMac : public SimpleModule, public queueing::IActivePacketSink, public cListener
 {
   public:

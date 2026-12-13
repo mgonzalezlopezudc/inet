@@ -8,6 +8,11 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Encodes the fields of a broadcast ASM message before the frame codec adds link information.
+ */
 class INET_API AsmMessageSerializer : public FieldsChunkSerializer
 {
   public:
@@ -19,6 +24,12 @@ class INET_API AsmMessageSerializer : public FieldsChunkSerializer
     virtual const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info& typeInfo) const override;
 };
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Encodes fixed slot reservations that other stations use when selecting transmission
+ * opportunities.
+ */
 class INET_API AsmFatdmaMessageSerializer : public FieldsChunkSerializer
 {
   public:

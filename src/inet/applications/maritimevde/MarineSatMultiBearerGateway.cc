@@ -16,6 +16,11 @@ using namespace vdes::ter;
 static const simsignal_t satSubmittedSignal = cComponent::registerSignal("satSubmitted");
 static const simsignal_t satCompletionResultSignal = cComponent::registerSignal("satCompletionResult");
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Adds allocated satellite VDE as a fallback or as a candidate for adaptive selection.
+ */
 class MarineSatMultiBearerGateway : public MarineMultiBearerGateway
 {
     class SatCallbacks : public VdeSocket::Callback

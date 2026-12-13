@@ -9,6 +9,12 @@
 
 namespace inet::ais {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Records submitted and decoded reports for one station. The distinction between own and received
+ * traffic determines the NMEA sentence type.
+ */
 class INET_API AisNmeaRecorder : public SimpleModule, public cListener
 {
   protected:

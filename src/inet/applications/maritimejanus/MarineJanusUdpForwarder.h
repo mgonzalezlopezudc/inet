@@ -8,6 +8,11 @@
 
 namespace inet::maritimejanus {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Submits local JANUS observations to a UDP gateway immediately, with no intermediate queue.
+ */
 class INET_API MarineJanusUdpForwarder : public SimpleModule, public UdpSocket::ICallback
 {
   private:

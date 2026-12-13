@@ -13,6 +13,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Reserves the acoustic channel before sending data using the private FAMA frame format. Control
+ * exchanges and propagation time affect when waiting stations can contend again.
+ */
 class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActivePacketSink
 {
   protected:

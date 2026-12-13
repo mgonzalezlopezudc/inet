@@ -11,9 +11,9 @@ import inet.linklayer.common.WirelessInterface;
 module AcousticInterface extends WirelessInterface
 {
     parameters:
-        double bitrate @unit(bps) = default(1000bps);
-        double centerFrequency @unit(Hz) = default(11520Hz);
-        double bandwidth @unit(Hz) = default(4160Hz);
+        double bitrate @unit(bps) = default(1000bps); // Data rate used to translate a packet length into airtime.
+        double centerFrequency @unit(Hz) = default(11520Hz); // Center of the operating frequency band.
+        double bandwidth @unit(Hz) = default(4160Hz); // Width of the operating frequency band.
         energySourceModule = default("");
         queue.typename = default("DropTailQueue");
         queue.packetCapacity = default(8);

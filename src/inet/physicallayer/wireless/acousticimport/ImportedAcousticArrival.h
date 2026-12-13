@@ -10,6 +10,12 @@
 namespace inet {
 namespace physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Retains the selected dataset snapshot with the arrival times so attenuation uses the same path as
+ * propagation.
+ */
 class ImportedAcousticArrival : public Arrival
 {
     const AcousticChannelData *channelData;

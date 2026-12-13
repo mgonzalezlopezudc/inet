@@ -12,9 +12,19 @@ namespace inet::ais {
 
 extern INET_API const Protocol aisProtocol;
 
-// Decode one complete Annex 7 payload in logical field order.
+/**
+ * @ingroup maritime_ais
+ *
+ * Decode one complete Annex 7 payload in logical field order, after removal of VHF framing.
+ */
 INET_API Ptr<const AisMessage> decodeAisPayload(const Packet& packet);
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Maps AIS message fields to logical payload bits. The VHF codec adds framing and error detection
+ * separately.
+ */
 class INET_API AisMessageSerializer : public FieldsChunkSerializer
 {
   protected:

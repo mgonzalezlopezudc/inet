@@ -8,6 +8,8 @@
 namespace inet::ais {
 
 /**
+ * @ingroup maritime_ais
+ *
  * Optional equipment-level admission for an AIS transmission.
  * The interval covers actual RF and is claimed immediately on success.
  */
@@ -15,6 +17,10 @@ class INET_API IAisTransmissionCoordinator
 {
   public:
     virtual ~IAisTransmissionCoordinator() = default;
+    /**
+     * Claim the AIS transmission interval immediately on success. A rejected request must not
+     * start transmitting.
+     */
     virtual bool admitAis(simtime_t start, simtime_t end) = 0;
 };
 

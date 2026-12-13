@@ -8,9 +8,9 @@ import inet.common.SimpleModule;
 simple AisVesselTooltipVisualizer extends SimpleModule
 {
     parameters:
-        string vesselModuleVector;
-        string receiverReportingModule;
-        string trackerModule = default("");
+        string vesselModuleVector; // Name of the vessel vector whose tooltips are updated.
+        string receiverReportingModule; // Path to the receiver's reporting module supplying observed reports.
+        string trackerModule = default(""); // Optional tracker supplying position freshness and prediction.
         @class(AisVesselTooltipVisualizer);
         @display("i=block/app");
 }

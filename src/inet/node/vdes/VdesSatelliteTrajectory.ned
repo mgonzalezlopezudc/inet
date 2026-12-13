@@ -5,6 +5,10 @@ package inet.node.vdes;
 import inet.mobility.base.MovingMobilityBase;
 import inet.mobility.contract.IMobility;
 
+// Interpolates satellite position between time-ordered samples in Earth-centered,
+// Earth-fixed coordinates. Use the same Earth reference for the vessel positions and
+// provide samples spanning the experiment.
+//
 simple VdesSatelliteTrajectory extends MovingMobilityBase like IMobility
 {
     parameters:

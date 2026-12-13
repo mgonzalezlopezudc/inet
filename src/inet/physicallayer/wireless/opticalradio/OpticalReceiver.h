@@ -7,6 +7,12 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Tests band compatibility and received optical power when deciding whether a transmission can be
+ * decoded.
+ */
 class INET_API OpticalReceiver : public GenericReceiver
 {
   public:

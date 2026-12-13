@@ -7,6 +7,11 @@
 
 namespace inet::ais {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Formats AIS message fields for packet summaries without changing the frame.
+ */
 class INET_API AisProtocolPrinter : public ProtocolPrinter
 {
   public:

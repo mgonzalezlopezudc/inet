@@ -12,9 +12,9 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IPathLoss;
 module LossyTwoRayInterference extends Module like IPathLoss
 {
     parameters:
-        double relativePermittivity = default(80);
+        double relativePermittivity = default(80); // Dielectric constant of the modeled surface relative to vacuum.
         double conductivity = default(5); // S/m
-        string polarization @enum("horizontal","vertical") = default("vertical");
+        string polarization @enum("horizontal","vertical") = default("vertical"); // Electric field orientation relative to the surface.
         @class(LossyTwoRayInterference);
         @display("i=block/control");
 }

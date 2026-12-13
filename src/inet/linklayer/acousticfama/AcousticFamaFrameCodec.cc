@@ -20,6 +20,11 @@ const B TRAILER_LENGTH(4);
 const B MAX_PAYLOAD_LENGTH(std::numeric_limits<uint16_t>::max());
 constexpr int GENERIC_PHY_FAMA_PROTOCOL_NUMBER = 1016;
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Encodes the control and data header shared by the modeled FAMA exchanges.
+ */
 class AcousticFamaHeaderSerializer : public FieldsChunkSerializer
 {
   protected:
@@ -49,6 +54,11 @@ class AcousticFamaHeaderSerializer : public FieldsChunkSerializer
     }
 };
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Carries the frame check sequence used to validate a complete FAMA frame.
+ */
 class AcousticFamaTrailerSerializer : public FieldsChunkSerializer
 {
   protected:

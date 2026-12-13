@@ -11,7 +11,12 @@
 
 namespace inet::physicallayer {
 
-// Linear interpolation in dB. The flag identifies extrapolative endpoint use.
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Interpolates packet error probability on a decibel axis. Queries take a linear ratio and report
+ * whether the nearest endpoint was used outside the measured range.
+ */
 class INET_API AcousticPerTable
 {
   private:
@@ -19,6 +24,10 @@ class INET_API AcousticPerTable
 
   public:
     explicit AcousticPerTable(const char *fileName);
+    /**
+     * Return the probability and a flag that is true only for out-of-range queries. Pass a
+     * nonnegative linear SNIR.
+     */
     std::pair<double, bool> lookup(double linearSnir) const;
 };
 

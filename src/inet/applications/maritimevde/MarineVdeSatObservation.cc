@@ -55,6 +55,12 @@ Ptr<const MarineObservationHeader> readDatedObservation(const Packet& packet, in
 
 } // namespace
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Manages the asynchronous VDE socket lifecycle shared by satellite observation senders and
+ * receivers.
+ */
 class MarineVdeSatEndpoint : public ApplicationBase, public VdeSocket::Callback
 {
   protected:
@@ -149,6 +155,11 @@ class MarineVdeSatEndpoint : public ApplicationBase, public VdeSocket::Callback
     virtual void shortDataReceived(const VdeTerShortData&) override {}
 };
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Requests an allocated satellite uplink for each admitted observation identity.
+ */
 class MarineVdeSatSender : public MarineVdeSatEndpoint
 {
     using Identity = std::pair<uint32_t, uint64_t>;
@@ -260,6 +271,12 @@ class MarineVdeSatSender : public MarineVdeSatEndpoint
     }
 };
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Validates an incoming satellite segment before passing the observation to the modeled ground
+ * feed.
+ */
 class MarineVdeSatReceiver : public MarineVdeSatEndpoint
 {
     uint32_t vessel = 0;
@@ -308,6 +325,12 @@ class MarineVdeSatReceiver : public MarineVdeSatEndpoint
     }
 };
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Rechecks the original observation deadline at the final UDP destination so ground transit counts
+ * toward end-to-end delay.
+ */
 class MarineDeadlineObservationSink : public MarineObservationSink
 {
     simtime_t maximumAge;

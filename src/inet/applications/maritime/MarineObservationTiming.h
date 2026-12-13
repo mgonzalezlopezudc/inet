@@ -15,11 +15,22 @@
 
 namespace inet::marineobservation {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Defines a service window that includes its start and excludes its end.
+ */
 struct AvailabilityInterval {
     simtime_t start;
     simtime_t end;
 };
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Check that conversion from seconds to simulation ticks preserves the duration within one
+ * floating-point rounding step.
+ */
 inline simtime_t readDuration(const cPar& parameter)
 {
     auto seconds = parameter.doubleValue();
@@ -33,7 +44,11 @@ inline simtime_t readDuration(const cPar& parameter)
     return duration;
 }
 
-// Parse decimal configuration times as ticks without rounding through double.
+/**
+ * @ingroup maritime_observations
+ *
+ * Parse a nonnegative decimal time directly into ticks. An omitted unit means seconds.
+ */
 inline simtime_t parseAvailabilityTime(const std::string& token)
 {
     auto invalid = [&]() {
@@ -77,6 +92,12 @@ inline simtime_t parseAvailabilityTime(const std::string& token)
     return SimTime::fromRaw(value);
 }
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Parse whitespace-separated start and end pairs. Merge adjacent windows and reject empty,
+ * overlapping or out-of-order intervals.
+ */
 inline std::vector<AvailabilityInterval> readAvailability(const char *text)
 {
     std::vector<AvailabilityInterval> availability;
@@ -97,6 +118,12 @@ inline std::vector<AvailabilityInterval> readAvailability(const char *text)
     return availability;
 }
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Find the earliest eligible instant at or after now. An empty schedule permits continuous service.
+ * A missing eligibility time or an exhausted schedule yields no value.
+ */
 inline std::optional<simtime_t> getNextServiceTime(std::optional<simtime_t> nextEligible, simtime_t now, const std::vector<AvailabilityInterval>& availability)
 {
     if (!nextEligible)

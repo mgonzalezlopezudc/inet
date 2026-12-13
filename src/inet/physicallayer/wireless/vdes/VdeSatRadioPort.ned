@@ -4,24 +4,28 @@ package inet.physicallayer.wireless.vdes;
 
 import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
 
+// Selects uplink or downlink listening frequencies according to the station role.
+// Enabling sharing adds a second receiver for the shared band. Connect both receive
+// paths to VdeSatMac when sharing is enabled.
+//
 module VdeSatRadioPort
 {
     parameters:
-        bool satellite;
-        bool listen = default(true);
-        bool enableSharing = default(false);
-        string receiverRadioType = default("VdesRadio");
-        string mobilityModule;
-        string radioMediumModule;
-        double sensitivity @unit(dBm) = default(-109dBm);
+        bool satellite; // Listen on the uplink at the satellite or the downlink at a mobile station.
+        bool listen = default(true); // Start receive paths in receiver mode when true, otherwise in sleep mode.
+        bool enableSharing = default(false); // Add a receiver tuned to the shared channel.
+        string receiverRadioType = default("VdesRadio"); // NED radio type instantiated for each receive path.
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        string radioMediumModule; // Path to the shared medium as resolved by the radio.
+        double sensitivity @unit(dBm) = default(-109dBm); // Minimum received signal power for decoding.
         *.radioMediumModule = this.radioMediumModule;
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = this.sensitivity;
         *.receiver.analogModel.defaultSensitivity = this.sensitivity;
     gates:
-        input transmitIn;
-        output receiveOut;
-        output sharedReceiveOut;
+        input transmitIn; // Frames from the MAC for transmission.
+        output receiveOut; // Frames from each listening path to the MAC.
+        output sharedReceiveOut; // Frames received by the optional shared-band radio.
     submodules:
         transmitter: VdesRadio {
             initialRadioMode = "transmitter";

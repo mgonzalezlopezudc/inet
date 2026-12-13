@@ -9,6 +9,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Constructs a transmission tagged with the configured acoustic packet error profile.
+ */
 class INET_API AcousticPerTransmitter : public GenericTransmitter
 {
   private:

@@ -7,6 +7,11 @@
 
 namespace inet::janus {
 
+/**
+ * @ingroup maritime_janus
+ *
+ * Formats the decoded JANUS header for packet traces.
+ */
 class INET_API JanusProtocolPrinter : public ProtocolPrinter
 {
   public:

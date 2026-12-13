@@ -11,11 +11,21 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Encodes a sample sequence and a finite Celsius reading in 18 bytes. The format uses big-endian
+ * integers and binary64 with a single representation for zero.
+ */
 class MarineNumericReading
 {
   public:
     static constexpr int BYTES = 18;
 
+    /**
+     * Encode a finite temperature in degrees Celsius with its sample sequence, normalizing negative
+     * zero.
+     */
     static Ptr<const BytesChunk> encode(uint64_t sampleSequence, double value)
     {
         static_assert(sizeof(double) == sizeof(uint64_t) && std::numeric_limits<double>::is_iec559);
@@ -35,6 +45,7 @@ class MarineNumericReading
         return makeShared<BytesChunk>(bytes);
     }
 
+    /** Require the exact version, unit and length and a canonical finite value. */
     static bool isValid(const uint8_t *bytes, size_t length)
     {
         if (length != BYTES || bytes[0] != 1 || bytes[1] != 1)

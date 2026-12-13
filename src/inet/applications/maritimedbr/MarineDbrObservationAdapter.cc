@@ -15,6 +15,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Passes unique local depth-based routing deliveries to a colocated observation gateway.
+ */
 class MarineDbrObservationAdapter : public ApplicationBase, public UdpSocket::ICallback
 {
   private:

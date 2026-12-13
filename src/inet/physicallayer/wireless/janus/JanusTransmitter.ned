@@ -5,6 +5,9 @@ package inet.physicallayer.wireless.janus;
 import inet.physicallayer.wireless.common.base.packetlevel.TransmitterBase;
 import inet.physicallayer.wireless.common.contract.packetlevel.ITransmitter;
 
+// Models the acoustic burst duration of a baseline JANUS message from the preamble and
+// encoded data chip counts. Use the same bandwidth as the containing radio.
+//
 module JanusTransmitter extends TransmitterBase like ITransmitter
 {
     parameters:

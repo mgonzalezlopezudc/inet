@@ -17,6 +17,11 @@ namespace inet {
 
 using namespace physicallayer;
 
+/**
+ * @ingroup maritime_underwater
+ *
+ * Records routing decisions and observations during runtime underwater forwarding experiments.
+ */
 class RuntimeRoutingRecorder : public cSimpleModule, public cListener
 {
   private:

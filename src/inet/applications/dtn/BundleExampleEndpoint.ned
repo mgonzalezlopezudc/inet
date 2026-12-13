@@ -10,15 +10,15 @@ import inet.common.SimpleModule;
 simple BundleExampleEndpoint extends SimpleModule
 {
     parameters:
-        string role @enum("produce","consume","idle");
+        string role @enum("produce","consume","idle"); // Select whether this endpoint submits, consumes or ignores the example record.
         string destination = "dtn://sink/app";
         string expectedSource = "dtn://sensor/";
-        int lifetimeMs = default(40000);
-        double startTime @unit(s) = default(1s);
+        int lifetimeMs = default(40000); // Bundle lifetime in milliseconds from creation.
+        double startTime @unit(s) = default(1s); // Simulation time for the first submission.
         @class(BundleExampleEndpoint);
     gates:
-        output requestOut;
-        input resultIn;
-        output registrationOut;
-        input consumerIn;
+        output requestOut; // Submit a local record to the bundle agent.
+        input resultIn; // Receive the local agent's admission result.
+        output registrationOut; // Register the receiving service with the bundle agent.
+        input consumerIn; // Receive the payload of a delivered bundle.
 }

@@ -9,6 +9,12 @@ namespace inet { class Protocol; }
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Evaluates reception on the tuned AIS channel. The GMSK model relates signal quality to decoding
+ * probability, while frame validation remains a separate step.
+ */
 class INET_API AisReceiver : public GenericReceiver
 {
   private:

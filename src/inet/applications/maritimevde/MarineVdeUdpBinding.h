@@ -7,6 +7,11 @@
 
 namespace inet::maritimevde {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Resolve a configured destination and reject unspecified or non-IPv4 addresses.
+ */
 inline L3Address resolveIpv4(const cPar& address)
 {
     auto resolved = L3AddressResolver().resolve(address);
@@ -15,6 +20,11 @@ inline L3Address resolveIpv4(const cPar& address)
     return resolved;
 }
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Require a UDP port in the inclusive range 1 to 65535.
+ */
 inline int readPort(const cPar& parameter)
 {
     auto port = parameter.intValue();

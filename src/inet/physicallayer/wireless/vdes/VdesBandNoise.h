@@ -7,6 +7,11 @@
 
 namespace inet::physicallayer {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Computes background noise for the bandwidth of the current VDES listening interval.
+ */
 class INET_API VdesBandNoise : public IsotropicScalarBackgroundNoise
 {
   public:

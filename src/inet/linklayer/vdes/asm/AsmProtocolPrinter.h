@@ -7,6 +7,11 @@
 
 namespace inet::vdes::asm_ {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Summarizes an ASM packet for display in protocol traces.
+ */
 class INET_API AsmProtocolPrinter : public ProtocolPrinter
 {
   public:

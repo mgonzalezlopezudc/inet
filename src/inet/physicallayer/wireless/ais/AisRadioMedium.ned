@@ -4,6 +4,10 @@ package inet.physicallayer.wireless.ais;
 
 import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
 
+// Provides a shared scalar medium for AIS stations. The default cache duration covers a
+// five-slot AIS transmission. Use a VDES medium when the network also models other VHF
+// services.
+//
 module AisRadioMedium extends ScalarRadioMedium
 {
     parameters:

@@ -11,7 +11,7 @@ module JanusPerRadio extends JanusRadio
         string profileId; // Exact simulation identity of the selected baseline profile.
         string metadataFile; // Phased acoustic PER profile.
         string tableFile; // Tabulated synthetic packet error probabilities.
-        string snirStatistic @enum("min", "mean") = default("mean");
+        string snirStatistic @enum("min", "mean") = default("mean"); // Use minimum or mean SNIR as specified by the table profile.
         centerFrequency = 11520Hz;
         bandwidth = 4160Hz;
         transmitter.typename = "JanusPerTransmitter";

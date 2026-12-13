@@ -7,6 +7,12 @@
 
 namespace inet::vdes::ter {
 
+/**
+ * @ingroup maritime_vdes
+ *
+ * Generates VDE service requests and consumes asynchronous results and incoming data through
+ * VdeSocket.
+ */
 class VdeTrafficApp : public ApplicationBase, public VdeSocket::Callback
 {
   private:

@@ -10,6 +10,11 @@ namespace inet::vdes::ter {
 
 namespace {
 
+/**
+ * @ingroup maritime_ter
+ *
+ * Describes the channel parameters used to resolve a slot in the terrestrial schedule.
+ */
 struct LogicalChannel
 {
     uint8_t function;

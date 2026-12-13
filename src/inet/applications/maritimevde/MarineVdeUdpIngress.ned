@@ -9,13 +9,13 @@ import inet.common.SimpleModule;
 simple MarineVdeUdpIngress extends SimpleModule like IApp
 {
     parameters:
-        string localAddress;
-        int localPort;
-        string terGatewayModule;
+        string localAddress; // Local address for the UDP socket.
+        int localPort; // Local UDP port to bind.
+        string terGatewayModule; // Path to the local terrestrial gateway accepting UDP ingress records.
         @class(MarineVdeUdpIngress);
         @display("i=block/app");
-        @signal[packetReceived](type=inet::Packet);
+        @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
     gates:
-        input socketIn @labels(UdpCommand/up);
-        output socketOut @labels(UdpCommand/down);
+        input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.
+        output socketOut @labels(UdpCommand/down); // Data and control requests to the UDP service.
 }

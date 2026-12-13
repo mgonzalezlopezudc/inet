@@ -9,31 +9,31 @@ import inet.common.SimpleModule;
 simple MarineVdeTerGateway extends SimpleModule like IApp
 {
     parameters:
-        int shoreStationId;
-        int queueCapacity = default(16);
-        int queueByteCapacity @unit(B) = default(3472B);
-        double serviceInterval @unit(s) = default(0.1s);
-        double maxRecordAge @unit(s) = default(-1s);
+        int shoreStationId; // Address of the shore station receiving terrestrial VDE requests.
+        int queueCapacity = default(16); // Maximum number of records waiting for service.
+        int queueByteCapacity @unit(B) = default(3472B); // Maximum total serialized size of queued records, including headers.
+        double serviceInterval @unit(s) = default(0.1s); // Minimum spacing between successive queue submissions.
+        double maxRecordAge @unit(s) = default(-1s); // Age limit measured from the original record creation time.
         string availability = default(""); // Space-separated pairs, e.g. "2s 5s 10s 12s".
         @class(MarineVdeTerGateway);
         @display("i=block/app");
-        @signal[packetReceived](type=inet::Packet);
-        @signal[packetSent](type=inet::Packet);
-        @signal[ingress](type=long);
-        @signal[malformed](type=long);
-        @signal[expiredOnArrival](type=long);
-        @signal[overflow](type=long);
-        @signal[accepted](type=long);
-        @signal[expiredInQueue](type=long);
-        @signal[localDrop](type=long);
-        @signal[submitted](type=long);
-        @signal[completedSuccess](type=long);
-        @signal[completedFailure](type=long);
-        @signal[completionResult](type=long);
-        @signal[queueLength](type=long);
-        @signal[outstanding](type=long);
+        @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
+        @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
+        @signal[ingress](type=long); // Records presented to the gateway before validation and admission.
+        @signal[malformed](type=long); // Records rejected because the header, payload or timestamp failed validation.
+        @signal[expiredOnArrival](type=long); // Records already past their lifetime when presented for admission.
+        @signal[overflow](type=long); // Records refused because the queue's record or byte limit would be exceeded.
+        @signal[accepted](type=long); // Records admitted to the forwarding queue.
+        @signal[expiredInQueue](type=long); // Records whose lifetime ended while waiting for service.
+        @signal[localDrop](type=long); // Records lost locally at submission.
+        @signal[submitted](type=long); // Records handed to the outgoing service. The remote sink may still receive fewer records.
+        @signal[completedSuccess](type=long); // Successful short data service completions at the gateway.
+        @signal[completedFailure](type=long); // Failed short data service completions at the gateway.
+        @signal[completionResult](type=long); // VDE result code for the completed request.
+        @signal[queueLength](type=long); // Number of records waiting for service after a queue change.
+        @signal[outstanding](type=long); // One while a request awaits completion and zero after its result arrives.
     gates:
-        input socketIn;
-        output socketOut;
-        input localIn @directIn;
+        input socketIn; // Incoming terrestrial VDE data and service indications.
+        output socketOut; // Data and control requests to the terrestrial VDE service.
+        input localIn @directIn; // Direct handoff of a serialized observation from a colocated module.
 }

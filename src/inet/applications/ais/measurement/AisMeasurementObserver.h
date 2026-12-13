@@ -17,6 +17,12 @@ namespace inet::ais {
 
 class AisVesselTracker;
 
+/**
+ * @ingroup maritime_ais
+ *
+ * Collects AIS and radio signals across selected stations for offline comparison. Signal objects
+ * are borrowed during notification.
+ */
 class INET_API AisMeasurementObserver : public SimpleModule, public cListener
 {
   protected:

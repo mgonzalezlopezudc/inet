@@ -7,6 +7,12 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_acoustic
+ *
+ * Restricts transmission to a fixed slot in each cycle. Peers must agree on the epoch, slot
+ * duration and cycle size.
+ */
 class INET_API AcousticTdmaMac : public AckingMac
 {
   protected:

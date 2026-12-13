@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+/**
+ * @defgroup maritime Maritime networks
+ * @brief Follow a vessel report, a radio request or a sensor observation through the model.
+ *
+ * - For a vessel position, start with inet::ais::AisReporting and follow the
+ *   broadcast through inet::ais::AisMac to the receiving inet::ais::AisVesselTracker.
+ * - For a VHF data exchange, start with inet::vdes::ter::VdeSocket. The same
+ *   application interface serves terrestrial and satellite links.
+ * - For a sensor reading, follow the source ID and sequence number from
+ *   inet::MarineObservationSource through inet::MarineObservationGateway to
+ *   inet::MarineObservationSink. A single record can acquire different request
+ *   IDs on successive hops.
+ *
+ * The application, link and propagation models have separate responsibilities.
+ * A gateway handoff records submission to a transport. The local bundle agent
+ * can still reject the request. Count unique arrivals at the final sink.
+ */
+
+/**
+ * @defgroup maritime_ais Automatic Identification System (AIS)
+ * @ingroup maritime
+ * @brief Station reports, slot access, binary broadcasts and vessel tracking.
+ *
+ * A report can be available locally before it has occupied a radio slot.
+ * Compare the transmitting station's reports with observations at a particular
+ * receiver when measuring freshness. A later dynamic report can lack a usable
+ * position, so the tracker retains the last valid position separately.
+ */
+
+/**
+ * @defgroup maritime_vdes VHF Data Exchange System (VDES)
+ * @ingroup maritime
+ * @brief Application-specific messages (ASM), VDE services and shared equipment.
+ *
+ * The socket identifies a local request. The MAC chooses opportunities on the
+ * common slot grid, and the PHY Link ID determines capacity and airtime.
+ * A free slot in one service can still conflict with a transmission by another
+ * service on the same station. See inet::vdes::VdesTransmissionCoordinator.
+ */
+
+/**
+ * @defgroup maritime_ter Terrestrial VDE
+ * @ingroup maritime_vdes
+ * @brief Shore control, vessel access and terrestrial data transfers.
+ *
+ * Use short data for a message that fits one supported information block.
+ * For allocated transfers, the segment spans fragments. Follow the assignment
+ * and the transmit and receive sessions to interpret replies and retries.
+ */
+
+/**
+ * @defgroup maritime_sat Satellite VDE
+ * @ingroup maritime_vdes
+ * @brief Satellite access, scheduled data and path visibility.
+ *
+ * The bulletin describes a repeating channel plan. A scheduled opportunity
+ * determines when to transmit. Visibility also depends on slant range and
+ * whether the path intersects the Earth ellipsoid.
+ */
+
+/**
+ * @defgroup maritime_surface Vessel motion and surface radio propagation
+ * @ingroup maritime
+ * @brief Externally driven motion, surface reflection and Earth diffraction.
+ *
+ * Check the coordinate assumptions when choosing a propagation model.
+ * The two-ray model uses heights above a flat reflecting plane. The diffraction
+ * model accounts for curvature over a smooth spherical Earth.
+ */
+
+/**
+ * @defgroup maritime_acoustic Acoustic links and channel replay
+ * @ingroup maritime
+ * @brief Medium access, modem timing, propagation and packet error probability.
+ *
+ * Analytical loss derives from distance and frequency. Replay instead selects
+ * a prepared path at departure and uses it for both delay and attenuation.
+ * For a table-driven reception decision, match the frame format, timing and
+ * band to the table's profile before interpreting packet error rates.
+ */
+
+/**
+ * @defgroup maritime_janus JANUS baseline messaging
+ * @ingroup maritime
+ * @brief Logical messages, half-duplex contention and acoustic burst timing.
+ *
+ * Channel observations influence when a station transmits. The receiver makes
+ * a separate decision about decoding the burst. The packet error rate (PER)
+ * variant requires a matching profile and dedicated acoustic medium.
+ */
+
+/**
+ * @defgroup maritime_underwater Underwater missions and routing
+ * @ingroup maritime
+ * @brief Mission motion, optical links, range estimates and observation relays.
+ *
+ * Keep simulated motion separate from the position estimate available to a
+ * relay. A range-based estimate depends on anchor geometry and sample age.
+ * The depth adapter connects that estimate to depth-based routing.
+ */
+
+/**
+ * @defgroup maritime_observations Observation delivery
+ * @ingroup maritime
+ * @brief Record encoding, gateway queues, bearer selection and sink accounting.
+ *
+ * Preserve the original creation time across transports. A record can wait
+ * in a gateway queue, then spend time in a link service and on a ground feed.
+ * For deadline studies, compare the original deadline with arrival at the
+ * final sink, even when the previous hop has acknowledged the record.
+ */
+
+/**
+ * @defgroup maritime_dtn Delay-tolerant bundle delivery
+ * @ingroup maritime
+ * @brief Bundle Protocol version 7 subset, storage and convergence layers.
+ *
+ * The local agent admits and retains bundles. For scheduled UDP forwarding,
+ * the route gives the first transmission interval and a predicted arrival at
+ * the destination. A relay needs its own forwarding opportunity. Compare the
+ * bundle lifetime in milliseconds with the application deadline before admission.
+ */
+
+/**
+ * @struct inet::physicallayer::aisgmsk::Knot
+ * @ingroup maritime_ais
+ * @brief One sample of a generated GMSK reference curve, indexed by SNIR in decibels.
+ */

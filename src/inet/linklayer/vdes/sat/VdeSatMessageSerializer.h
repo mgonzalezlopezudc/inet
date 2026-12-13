@@ -8,6 +8,11 @@
 
 namespace inet::vdes::sat {
 
+/**
+ * @ingroup maritime_sat
+ *
+ * Maps satellite message fields to the information block carried by the selected PHY mode.
+ */
 class INET_API VdeSatMessageSerializer : public FieldsChunkSerializer
 {
   protected:

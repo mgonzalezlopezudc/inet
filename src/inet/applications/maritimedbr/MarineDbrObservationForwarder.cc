@@ -8,6 +8,11 @@
 
 namespace inet {
 
+/**
+ * @ingroup maritime_observations
+ *
+ * Encodes the source payload as a maritime observation before depth-based forwarding.
+ */
 class MarineDbrObservationForwarder : public UnderwaterForwarder
 {
   protected:

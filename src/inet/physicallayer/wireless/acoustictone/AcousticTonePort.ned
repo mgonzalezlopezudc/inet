@@ -9,18 +9,18 @@ import inet.physicallayer.wireless.generic.GenericRadio;
 module AcousticTonePort
 {
     parameters:
-        string mobilityModule;
-        string radioMediumModule;
-        string energySourceModule = default("");
+        string mobilityModule; // Path to the mobility model providing position and orientation.
+        string radioMediumModule; // Path to the shared medium as resolved by the radio.
+        string energySourceModule = default(""); // Path to the node's energy source for power accounting.
         string dataRadioModule = default(""); // From the observer, when own data transmission masks a sample.
         string resultModule = default(""); // From the observer, optional direct recipient with a toneIn gate.
-        double toneFrequency @unit(Hz) = default(11520Hz);
-        double toneBandwidth @unit(Hz) = default(4160Hz);
-        double tonePower @unit(W) = default(1uW);
-        double energyDetection @unit(dBm) = default(-110dBm);
+        double toneFrequency @unit(Hz) = default(11520Hz); // Center frequency of the dedicated contention band.
+        double toneBandwidth @unit(Hz) = default(4160Hz); // Width of the contention band. Keep it separate from the data band.
+        double tonePower @unit(W) = default(1uW); // Transmit power of the contention tone.
+        double energyDetection @unit(dBm) = default(-110dBm); // Received power threshold for declaring the listening band busy.
     gates:
-        input roundIn @directIn;
-        output roundOut;
+        input roundIn @directIn; // Start a tone contention round.
+        output roundOut; // Report the outcome of tone contention.
     submodules:
         observer: AcousticToneObserver {
             radioModule = "^.radio";

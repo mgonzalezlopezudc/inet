@@ -9,13 +9,13 @@ import inet.common.SimpleModule;
 simple MarineVdeTerReceiver extends SimpleModule like IApp
 {
     parameters:
-        int shipStationId;
-        string udpEgressModule;
+        int shipStationId; // Accept terrestrial data from this ship identifier.
+        string udpEgressModule; // Path to the local module that forwards the received record over UDP.
         @class(MarineVdeTerReceiver);
         @display("i=block/app");
-        @signal[packetReceived](type=inet::Packet);
-        @signal[malformed](type=long);
+        @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
+        @signal[malformed](type=long); // Records rejected because the header, payload or timestamp failed validation.
     gates:
-        input socketIn;
-        output socketOut;
+        input socketIn; // Incoming terrestrial VDE data and service indications.
+        output socketOut; // Data and control requests to the terrestrial VDE service.
 }
