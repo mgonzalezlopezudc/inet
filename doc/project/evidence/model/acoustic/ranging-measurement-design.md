@@ -158,9 +158,116 @@ Mobility and AcousticThreshold enabled. The existing clock-only and
 FAMA framing fixtures passed in both modes alongside them.
 
 These controls use an exclusive deadline in simulation time and one
-outstanding request. A future module needs its own clock and lifecycle
-contract, request state ownership, and an independently reviewed
-observation interface before exposing a range measurement.
+outstanding request.
+
+### Reusable exchange research
+
+The follow-up extends the same native fixture. The three rate cases and
+the aligned case use fixed, known rates rather than a rate estimate. Let
+`a` and `b` be endpoint clock nanoseconds per simulation nanosecond.
+Divide each measured interval by its own rate before subtraction.
+The result is the sum of the two propagation intervals. Within the
+stationary reciprocal fixture, half that sum gives a one-way interval.
+The clock-rate ratio alone leaves the absolute time scale unresolved.
+[Two-way timing analysis, §3.1](https://pmc.ncbi.nlm.nih.gov/articles/PMC6387385/#sec3-sensors-19-00616).
+
+| Follow-up case | Native result |
+|---|---|
+| Initiator twice as fast | The initiator measures 200 ms, the reply carries 60 ms, and the corrected two-leg interval is 40 ms. |
+| Both clocks twice as fast | The measured intervals are 140 ms and 60 ms. Subtracting them directly gives 80 clock-ms. The corrected two-leg interval is 40 ms. |
+| Responder handoff deferred 10 ms | The reply still carries 60 ms. Transmission starts after an actual 70 ms responder turnaround. The accepted test packet implies 50 ms for a channel whose two-leg interval is 40 ms. The callback detects the mismatch even though the receiver cannot infer it from that packet. |
+| Initiator clock stepped by 5 ms after departure | `SettableClock` emits clock-change notifications. The packet completes normally and the fixture discards its timing sample because its transmit and receive readings became incomparable under the configured rate. |
+| Same-instance exchange-state reset at 350 ms | The fixture cancels the pending deadline while the first reply is on the air. That reply finishes at 456 ms and contributes no sample. A fresh request at 500 ms uses the next identity and completes at 856 ms. |
+
+All 12 native runs passed in debug and release with seed zero. The
+reset case drives the exchange state in the test endpoint and keeps the
+radio running, so the stale reply actually reaches the upper gate.
+A native `LifecycleOperation` on a reusable endpoint remains an
+implementation acceptance test. The native fixture checks missing,
+wrong-sequence and late replies. Five offline tests confirmed the
+exact clock arithmetic, a wrong peer and an old reply while a new
+key is pending, the strict completion boundary, failed decode and
+conversion of a static estimator result. Run
+`python3 -B doc/project/evidence/model/acoustic/verify_synthetic_ranging_contract.py -v`.
+[Exact research vectors](verify_synthetic_ranging_contract.py).
+
+#### Candidate synthetic module contract
+
+Place the endpoint in `src/inet/applications/ranging` as a directly
+wired owner of a whole-frame GenericRadio pair and its local clock.
+Keep one pending initiator request and one responder wait in their
+respective endpoints. Extend the existing local radio signal path.
+Record the request transmit end and the corresponding reply receive
+start in initiator clock time. Use the local reception's transmission
+ID to connect receive-start and receive-end notifications, then check
+the delivered packet's immutable fields and error status at the upper
+gate. The transmission ID serves local event correlation only. Peer
+acceptance uses the configured endpoint IDs carried in the decoded
+packet. [Radio callbacks](../../../../../src/inet/physicallayer/wireless/common/radio/packetlevel/Radio.cc) · [Clock contract](../../../../../src/inet/clock/contract/IClock.h).
+
+For a separate native qualification, use an exact 22-byte laboratory
+record in network byte order. The fields are version 1 (u8), kind
+request 1 or reply 2 (u8), requester and responder IDs (two nonzero,
+distinct u16 values), request sequence (positive u64), and turnaround
+in responder clock nanoseconds (u64). The request writes zero in the
+last field. A reply echoes the endpoint IDs and sequence and writes
+the configured nonnegative representable turnaround. Reject wrong
+length, values, direction, or unconfigured endpoint IDs. Admit a
+decoded reply only while its full key is pending and its reception
+completes strictly before the simulation-time deadline. Consume the
+key on the first accepted reply. Preserve the initiator's monotonic
+sequence on stop and crash of the same instance and fail at exhaustion.
+Expire the pending exchange and cancel the responder wait through
+their owning clocks and timers. Keep a clock-generation reading with
+each capture, invalidate a pending elapsed interval on any supported
+clock change, and test that a clock-event callback scheduled before
+an adjustment cannot commit a reply afterward.
+
+The responder must be ready to submit at its selected departure tick.
+The first candidate uses an idle radio with no queue, transmission
+switching, other producer, or delayed gate. Encode the responder's
+local interval at submission and verify equality at that radio's actual
+departure callback. A mismatch fails the fixture because the already
+committed bytes cannot reflect a later start. Other compositions need a
+qualified precommit hook or a distinct timing protocol. With 30 m and
+1,500 m/s as above, the new record occupies 272 ms including the
+96-bit generic PHY header at 1,000 bit/s. An aligned request starts
+at 100 ms and completes transmit at 372 ms. The reply starts at
+452 ms, arrives at 472 ms and completes at 744 ms. The candidate's
+default exclusive deadline is 800 ms. Each equality control
+overrides the deadline to 744 ms, with one control for each order
+of deadline timer and packet completion. These are candidate-wire
+oracle values. The native fixture still uses its four-byte test
+encoding.
+
+#### Observation and DBR boundary
+
+A successful static exchange can supply a typed
+`SyntheticRangeObservationGroup` for one configured lab reference.
+Stamp the observation with the simulation tick of actual request
+transmit end. The consumer receives it after reply completion and
+checks both the observation time and the age at delivery. If a
+transmitted attempt expires or becomes invalid while the endpoint is
+up, emit one unavailable observation for that reference with the
+same transmit-end tick and zero placeholder. If a request never
+reaches transmit end, record the submission failure locally and
+leave the observation stream unchanged. Provide position truth only
+to the fixture oracle. The existing replay grants
+this type an immutable per-tick signal and the offline solver uses a
+fixed four-reference tank. A single exchange alone gives no depth.
+An offline DBR adapter can map a valid, same-frame solved z coordinate
+to positive-down millimetres using the configured tank surface. Reject
+an above-surface estimate, wrong frame, or out-of-range conversion.
+Round ties upward after checking the unrounded depth domain. Its
+exclusive validity is the oldest contributing observation plus the
+admitted age plus one representable tick. An invalid solution can emit
+a withdrawal. The oracle's 5 m surface and 1 m estimated z produce
+4,000 mm at tick 5 with exclusive validity at tick 11, even though its
+youngest observation arrives at tick 5. The current solver result keeps
+only that youngest timestamp. A reusable adapter needs oldest
+contribution or equivalent explicit validity metadata before generating
+relay rows, and its output still needs a native replay control.
+[Observation group](../../../../../src/inet/applications/ranging/SyntheticRangeObservationGroup.h) · [DBR input contract](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr).
 
 ## Seeded tank comparison
 
