@@ -1,0 +1,157 @@
+%description:
+Replay datasets generated from the qualified BELLHOP profile through the actual
+imported medium.
+
+%includes:
+#include <cmath>
+#include <filesystem>
+#include <string>
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/math/Point.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BitCountChunk.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalReceptionAnalogModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
+
+%global:
+using namespace inet;
+using namespace inet::math;
+using namespace inet::physicallayer;
+using namespace inet::units::values;
+
+class GeneratedAcousticSink : public cSimpleModule
+{
+  protected:
+    virtual void handleMessage(cMessage *message) override { delete message; }
+};
+Define_Module(GeneratedAcousticSink);
+
+class GeneratedAcousticProbe : public cListener
+{
+  public:
+    simtime_t start = -1;
+    simtime_t transmitted = -1;
+    double receivedPower = 0;
+    int receptions = 0;
+    int delivered = 0;
+    virtual void receiveSignal(cComponent *, simsignal_t id, cObject *value, cObject *) override {
+        if (id == transmissionStartedSignal) {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            transmitted = transmission->getStartTime();
+        }
+        else if (id == packetSentToUpperSignal) {
+            const auto packet = check_and_cast<const Packet *>(value);
+            if (!packet->hasBitError() && std::string(packet->getName()) == "generated-replay")
+                delivered++;
+        }
+        else if (id == receptionStartedSignal) {
+            const auto reception = check_and_cast<const IReception *>(value);
+            const auto analog = check_and_cast<const DimensionalReceptionAnalogModel *>(reception->getAnalogModel());
+            start = reception->getStartTime();
+            receivedPower = analog->getPower()->getValue(Point<simsec, Hz>(
+                simsec(start + SimTime(1, SIMTIME_MS)), Hz(11520))).get() * 4160;
+            receptions++;
+        }
+    }
+    virtual ~GeneratedAcousticProbe() { unsubscribeAll(); }
+};
+
+%file: TestNetwork.ned
+import inet.mobility.contract.IMobility;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acousticimport.ImportedAcousticRadioMedium;
+import inet.physicallayer.wireless.acousticimport.MobileAcousticMobility;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple GeneratedAcousticSink
+{
+    gates:
+        input in;
+}
+
+network ImportedGeneratedAcousticFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        pose[2]: <default("StationaryMobility")> like IMobility;
+        radioMedium: ImportedAcousticRadioMedium;
+        radio[2]: GenericRadio {
+            antenna.mobilityModule = "^.^.pose[" + string(index) + "]";
+        }
+        sink[2]: GeneratedAcousticSink;
+        test: Test;
+    connections allowunconnected:
+        for i=0..1 {
+            radio[i].upperLayerOut --> sink[i].in;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ImportedGeneratedAcousticFixture
+simtime-resolution = ns
+sim-time-limit = 7s
+*.scenario = ${case=0..0}
+*.pose[*].typename = ${pose="StationaryMobility" ! case}
+*.radioMedium.datasetDirectory = ${case} == 0 ? "../../data/acoustic-generated/fixed/playback" : "../../data/acoustic-generated/moving/playback"
+*.radioMedium.mobileReplay = ${case} != 0
+*.radioMedium.endpointBindings = "a=^.^.radio[0] b=^.^.radio[1]"
+*.pose[0].initialX = 0m
+*.pose[1].initialX = 150m
+*.pose[*].initialY = 0m
+*.pose[*].initialZ = -10m
+*.pose[0].endpointId = "a"
+*.pose[1].endpointId = "b"
+*.pose[0].traceFile = "../../data/acoustic-generated/moving/playback/a.trace"
+*.pose[1].traceFile = "../../data/acoustic-generated/moving/playback/b.trace"
+*.pose[*].channelDataModule = "^.radioMedium.channelData"
+*.pose[*].subjectModule = ""
+*.pose[*].constraintAreaMinZ = -100m
+*.pose[*].constraintAreaMaxZ = 0m
+*.pose[*].faceForward = false
+**.initFromDisplayString = false
+**.updateFromDisplayString = false
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+*.radio[*].initialRadioMode = "transceiver"
+*.radio[*].signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 102400bps
+**.transmitter.preambleDuration = 0s
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+
+%activity:
+const auto network = getParentModule();
+const int scenario = network->par("scenario").intValue();
+const auto expected = std::filesystem::canonical(scenario ? "../../data/acoustic-generated/moving/playback" : "../../data/acoustic-generated/fixed/playback");
+ASSERT(std::filesystem::is_regular_file(expected / "manifest.json"));
+auto tx = network->getSubmodule("radio", 0);
+auto rx = network->getSubmodule("radio", 1);
+GeneratedAcousticProbe probe;
+tx->subscribe(transmissionStartedSignal, &probe);
+rx->subscribe(receptionStartedSignal, &probe);
+rx->subscribe(packetSentToUpperSignal, &probe);
+const simtime_t departure = scenario == 0 ? SimTime(1) : SimTime(5) - SimTime::fromRaw(scenario == 1 ? 1 : 0);
+auto packet = new Packet("generated-replay", makeShared<BitCountChunk>(B(116)));
+packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+sendDirect(packet, departure, SIMTIME_ZERO, tx->gate("upperLayerIn"));
+wait(6);
+const int64_t delay = scenario == 0 ? 100000001 : scenario == 1 ? 100666665 : 103333332;
+const double gain = scenario == 0 ? 0.0000881124988398824 : scenario == 1 ? 0.0000869592975283734 : 0.0000825649316218125;
+ASSERT(probe.receptions == 1);
+ASSERT(probe.transmitted == departure && probe.delivered == 1);
+ASSERT(probe.start == departure + SimTime::fromRaw(delay));
+ASSERT(std::abs(probe.receivedPower - 1e-6 * gain) < 1e-18);
+EV << "generated acoustic replay passed scenario " << scenario << endl;
+
+%extraargs: -r 0..0
+%contains: stdout
+generated acoustic replay passed scenario 0

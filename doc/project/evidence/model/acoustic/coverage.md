@@ -66,3 +66,9 @@ The [input generator](../../../../../examples/acousticchannels/scripts/generate-
 enumerates ordered radio pairs, snapshot times and the 9440, 11520 and
 13600 Hz grid. A fixed synthetic local datum and bounded homogeneous
 environment restrict the numerical comparison to the qualified geometry.
+
+The fixed fixture uses six BELLHOP jobs. The producer runs a separate
+direct-path control and 27 frequency and geometry controls. Raw arrival
+checks preserve surface and bottom bounce counts. The importer sees only
+the validated playback directory. Solver timings and logs stay outside
+the checked numerical fixture.

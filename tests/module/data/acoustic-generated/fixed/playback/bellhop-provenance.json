@@ -1,0 +1,131 @@
+{
+  "compiler": "GNU Fortran 15.2.0",
+  "compilerFlags": "-O2 -static-libgfortran",
+  "files": [
+    {
+      "environmentSha256": "aad8e2759f95f6248e1571647f743ee4acbdf1766de9228407ed7179f568a61d",
+      "playback": "playback/arrival-000000.arr",
+      "raw": "jobs/000000/link.arr",
+      "sha256": "b0cd946554e4881ecb2f5df4a755b8b595b972aa73dcc97e742247929c371946",
+      "staging": "staging/arrival-000000.arr"
+    },
+    {
+      "environmentSha256": "95442b3e2d3f5ef262886ca9cd30adebf77fb83e3bae0d9a264f9b42e23dba77",
+      "playback": "playback/arrival-000001.arr",
+      "raw": "jobs/000001/link.arr",
+      "sha256": "f4ff91f09b173114748e115b429f2db90f9cf3fa6cd5b18d21d11b17799e2b62",
+      "staging": "staging/arrival-000001.arr"
+    },
+    {
+      "environmentSha256": "41074131cf5dc6607678a0861acd0818f3bb506755332517d979e8110805dfd6",
+      "playback": "playback/arrival-000002.arr",
+      "raw": "jobs/000002/link.arr",
+      "sha256": "b60ceee6b8bf629dca0b5f044985f9e4546d3c0434fef9d9c5d0dc25179f52ee",
+      "staging": "staging/arrival-000002.arr"
+    },
+    {
+      "environmentSha256": "aad8e2759f95f6248e1571647f743ee4acbdf1766de9228407ed7179f568a61d",
+      "playback": "playback/arrival-000003.arr",
+      "raw": "jobs/000003/link.arr",
+      "sha256": "b0cd946554e4881ecb2f5df4a755b8b595b972aa73dcc97e742247929c371946",
+      "staging": "staging/arrival-000003.arr"
+    },
+    {
+      "environmentSha256": "95442b3e2d3f5ef262886ca9cd30adebf77fb83e3bae0d9a264f9b42e23dba77",
+      "playback": "playback/arrival-000004.arr",
+      "raw": "jobs/000004/link.arr",
+      "sha256": "f4ff91f09b173114748e115b429f2db90f9cf3fa6cd5b18d21d11b17799e2b62",
+      "staging": "staging/arrival-000004.arr"
+    },
+    {
+      "environmentSha256": "41074131cf5dc6607678a0861acd0818f3bb506755332517d979e8110805dfd6",
+      "playback": "playback/arrival-000005.arr",
+      "raw": "jobs/000005/link.arr",
+      "sha256": "b60ceee6b8bf629dca0b5f044985f9e4546d3c0434fef9d9c5d0dc25179f52ee",
+      "staging": "staging/arrival-000005.arr"
+    }
+  ],
+  "inputs": [
+    {
+      "file": "arrival-000000.arr",
+      "frequencyHz": "9440",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000001.arr",
+      "frequencyHz": "11520",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000002.arr",
+      "frequencyHz": "13600",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000003.arr",
+      "frequencyHz": "9440",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    },
+    {
+      "file": "arrival-000004.arr",
+      "frequencyHz": "11520",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    },
+    {
+      "file": "arrival-000005.arr",
+      "frequencyHz": "13600",
+      "license": "LGPL-3.0-or-later",
+      "normalizedTimeS": "0E-9",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    }
+  ],
+  "invocation": "bellhop.exe link",
+  "links.csvSha256": "08b96cd1342496dc9fba021905d26a9c7dac52b49887efd34ee89271bd718c44",
+  "manifest.jsonSha256": "df6dae040f131bfc6881c9f7790c662bf41ce11e5c98f0bc4009a4f37091e1ab",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat",
+  "requestFile": "inputs/request.json",
+  "requestSha256": "58646531c91b0c54ec124ed4d8a39d8fc0d0675a562f160b1fae0d9af1bd5e1c",
+  "solverSha256": "0bdbe3b62ed0ef920a4c9ce5f3efb0e1f956072a798db74cc5c074ec349520e7"
+}

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "fixed",
+  "sources": [
+    {
+      "name": "arrival-000000.arr",
+      "sha256": "b0cd946554e4881ecb2f5df4a755b8b595b972aa73dcc97e742247929c371946",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000001.arr",
+      "sha256": "f4ff91f09b173114748e115b429f2db90f9cf3fa6cd5b18d21d11b17799e2b62",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000002.arr",
+      "sha256": "b60ceee6b8bf629dca0b5f044985f9e4546d3c0434fef9d9c5d0dc25179f52ee",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000003.arr",
+      "sha256": "b0cd946554e4881ecb2f5df4a755b8b595b972aa73dcc97e742247929c371946",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000004.arr",
+      "sha256": "f4ff91f09b173114748e115b429f2db90f9cf3fa6cd5b18d21d11b17799e2b62",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000005.arr",
+      "sha256": "b60ceee6b8bf629dca0b5f044985f9e4546d3c0434fef9d9c5d0dc25179f52ee",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "tank",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0.0
+  },
+  "validTimeS": [
+    "0",
+    "12"
+  ],
+  "endpoints": [
+    {
+      "id": "a",
+      "positionM": [
+        0.0,
+        0.0,
+        -10.0
+      ]
+    },
+    {
+      "id": "b",
+      "positionM": [
+        150.0,
+        0.0,
+        -10.0
+      ]
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "08b96cd1342496dc9fba021905d26a9c7dac52b49887efd34ee89271bd718c44",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440.0,
+    13600.0
+  ],
+  "referenceFrequencyHz": 11520.0,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.15"
+}

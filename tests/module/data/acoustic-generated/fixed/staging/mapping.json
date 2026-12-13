@@ -1,0 +1,107 @@
+{
+  "dataset": {
+    "datasetId": "fixed",
+    "endpoints": [
+      {
+        "id": "a",
+        "positionM": [
+          0.0,
+          0.0,
+          -10.0
+        ]
+      },
+      {
+        "id": "b",
+        "positionM": [
+          150.0,
+          0.0,
+          -10.0
+        ]
+      }
+    ],
+    "frameId": "tank",
+    "frequencyRangeHz": [
+      9440,
+      13600
+    ],
+    "maxDelayS": "0.15",
+    "positionToleranceM": 0.001,
+    "referenceFrequencyHz": 11520,
+    "simulationTimeScaleExponent": -9,
+    "surfaceZ": 0.0,
+    "validTimeS": [
+      "0",
+      "12"
+    ]
+  },
+  "inputs": [
+    {
+      "file": "arrival-000000.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000001.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000002.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "b",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "a"
+    },
+    {
+      "file": "arrival-000003.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    },
+    {
+      "file": "arrival-000004.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    },
+    {
+      "file": "arrival-000005.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "a",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "b"
+    }
+  ],
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat"
+}

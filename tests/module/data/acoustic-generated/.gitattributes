@@ -1,0 +1,2 @@
+# Preserve the Fortran writer's padding and line endings in hashed solver files.
+*.arr -text whitespace=-blank-at-eol
