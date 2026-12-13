@@ -58,3 +58,30 @@ In each debug feature configuration, all 89 available ingredients passed across 
 The changed packages passed scoped architecture and naming checks. The series passed include resolution, parameter declaration, NED/MSG naming, source seals, commit classification and release-note format checks. Firefox rendered the seven plan and fixture diagrams, and the FlexRay documentation links resolved with the pinned local standards collection. The repository-wide architecture and link checks reported existing findings outside the FlexRay paths. The optional C++ lint invocation could not start because `clang-tidy` was unavailable.
 
 Raw build logs, test reports, the direct-use selection and the example vectors were saved under `/tmp/inet-flexray-verification` during implementation. The unit and protocol case paths, fixture inputs and assertions are preserved in the repository.
+
+## Extension verification on `inet-automotive`
+
+The OMNeT++ 6.5 debug run uses the 20 FlexRay extension commits through `f8f1ed4d7f`, the merge at `dff1f47123`, and the registered signal payload types. Before registration, the default showcase runs stopped when OMNeT++ resolved `applicationEvent` or `bufferEvent`. All 21 study runs completed with normal signal checking. Four application, buffer and wire TSV files from `ChannelAFault` and `RedundantABFault` matched the pre-fix runs with signal checking disabled byte for byte. [Measured results](../../model/flexray/results.md)
+
+The debug suites passed 57 protocol files under `tests/protocol/flexray/`, 10 FlexRay module files and three FlexRay unit files. All 10 Python analyzer tests passed. `FlexRayMultiStreamTraffic_1.test` verifies the G4 real-startup fixture. The three showcase studies use run 0 and seed set 0.
+
+```sh
+opp_run_protocol_tests --load . -p inet -m debug --no-build -f '/flexray/[^/]+\.test$'
+opp_run_module_tests --load . -p inet -m debug --no-build -f '/FlexRay[^/]*\.test$'
+opp_run_unit_tests --load . -p inet -m debug --no-build -f '/FlexRay[^/]*\.test$'
+python3 -m unittest discover -s showcases/flexray/tests -p 'test_*.py'
+```
+
+For G6, record event logs for `FrequencyStep` and `TemporaryFrequencyStep`. For the target ECU's channel A PHY, use each transmit start and receive arrival with the associated event-log transmission or remaining duration. The recorded intervals clear both 107.034 ms and 127.034 ms. The dependability and workload analyzers use the committed experiment definitions to check G7a and G7b. Run the analyzers with `python3 showcases/flexray/analyze.py <study> --results <results-root> --output <figure-dir>`, where each study has its own vector and recorder output directory.
+
+### Extension feature matrix
+
+| OMNeT++ 6.5 profile | Debug | Release |
+| --- | --- | --- |
+| FlexRay, examples, showcases and tests enabled | Built, ran all 21 extension showcase configurations and passed the FlexRay suites | Built and ran `RedundantABFault` with the same application, buffer and wire TSV records as debug |
+| FlexRay and dependents disabled | Built and matched the TenBaseT1S control fingerprint | Built and matched the same control fingerprint |
+| FlexRay and its declared dependencies enabled | Built and completed the bare two-node run for 1 µs | Built and completed the same run |
+
+The enabled and disabled profiles differed only in `FlexRay`, `FlexRayExamples`, `FlexRayShowcases` and `FlexRayTests`. The minimal build enabled `FlexRay`, `Clock` and `PhysicalLayerWiredCommon`. Its debug library contains the buffer event and excludes the application and recorder classes.
+
+The fingerprint store and coverage map at `85d4967382fe` contain no FlexRay entries for the changed implementation paths. TenBaseT1S `Multidrop` ran with run 0 for 1 ms and matched `51f2-7a07/tplx` with FlexRay enabled and disabled in both build modes. This OMNeT++ installation rejected the two other stored ingredient strings, `~tND` and `~tNl`. The checked-in expectations remain unchanged.

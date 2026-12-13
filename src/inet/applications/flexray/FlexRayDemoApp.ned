@@ -34,7 +34,7 @@ simple FlexRayDemoApp extends SimpleModule like IFlexRayHost
         @signal[wakeupCompletedChannel](type=long);
         @signal[receivedOnA](type=long);
         @signal[receivedOnB](type=long);
-        @signal[applicationEvent](type=cObject);
+        @signal[applicationEvent](type=inet::flexray::FlexRayApplicationEvent);
         @statistic[runIssued](record=vector);
         @statistic[remoteWakeupChannel](record=vector);
         @statistic[wakeupCompletedChannel](record=vector);

@@ -20,6 +20,7 @@
 namespace inet::flexray {
 
 Define_Module(FlexRayController);
+Register_Class(FlexRayBufferEvent);
 
 FlexRayController::~FlexRayController()
 {

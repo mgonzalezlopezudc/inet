@@ -20,7 +20,7 @@ simple FlexRayController extends SimpleModule
         @signal[frameAssembled](type=inet::Packet);
         @signal[frameRejected](type=string);
         @signal[hostWriteRejected](type=string);
-        @signal[bufferEvent](type=cObject);
+        @signal[bufferEvent](type=inet::flexray::FlexRayBufferEvent);
         @signal[frameSent](type=inet::Packet);
         @signal[dynamicSlotA](type=long);
         @signal[dynamicSlotB](type=long);

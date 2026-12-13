@@ -21,6 +21,7 @@
 namespace inet::flexray {
 
 Define_Module(FlexRayDemoApp);
+Register_Class(FlexRayApplicationEvent);
 
 namespace {
 

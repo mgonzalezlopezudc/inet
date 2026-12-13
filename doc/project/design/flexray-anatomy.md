@@ -37,6 +37,9 @@ flowchart LR
 | `FlexRayController` | Owns the host buffers and the local cycle. Assembles frames, handles slot timing and validation, and implements wakeup, startup, and clock synchronization. [Controller state](../../../src/inet/linklayer/flexray/FlexRayController.h) |
 | `FlexRayPhy` and `FlexRayWire` | The PHY encodes frames, drives symbols, and recognizes activity and decoded frames on one channel. It supplies the transmission duration. The wire channel supplies propagation delay. [PHY](../../../src/inet/physicallayer/wired/flexray/FlexRayPhy.cc) · [Wire](../../../src/inet/physicallayer/wired/flexray/FlexRayWire.ned) |
 | `WireJunction` or `FlexRayActiveStar` | Passive taps propagate activity along a bus. An active star selects ingress activity and forwards it to the other enabled branches after a delay. A sleeping star can recognize wakeup on an enabled branch and start forwarding after its reaction time. Both topologies carry transmission-shortening updates. [Passive junction](../../../src/inet/physicallayer/wired/common/WireJunction.cc) · [Active star](../../../src/inet/physicallayer/wired/flexray/FlexRayActiveStar.cc) |
+| `FlexRayDemoApp` | Generates configured periodic and sporadic streams. Identified payloads let a receiver consolidate redundant copies and accept the latest sequence for a stream. [Demo application](../../../src/inet/applications/flexray/FlexRayDemoApp.cc) |
+| `FlexRayFaultLink` | Inserts a scripted omission or encoded-bit error on a two-port link in a controlled experiment. [Fault link](../../../src/inet/physicallayer/wired/flexray/FlexRayFaultLink.cc) |
+| `FlexRayEventRecorder` | Subscribes to application, controller-buffer and wire observations and writes TSV traces with a JSON manifest for offline analysis. [Event recorder](../../../src/inet/applications/flexray/measurement/FlexRayEventRecorder.ned) |
 
 ## One communication cycle
 
@@ -121,4 +124,4 @@ classDiagram
     Packet o-- "0..1" FlexRayInd : delivery tag
 ```
 
-The [model architecture](flexray-model-architecture.md) explains who owns the buffer snapshot, how a node starts its schedule, and how receive observations affect clock correction. The [release verification](../evidence/protocol/flexray/verification.md) links to the executed checks for the digital model. The [showcases](../../../showcases/flexray/index.rst) follow wakeup, startup, synchronization, and scheduling in complete clusters.
+The [model architecture](flexray-model-architecture.md) explains who owns the buffer snapshot, how a node starts its schedule, and how receive observations affect clock correction. The [release verification](../evidence/protocol/flexray/verification.md) links to the executed checks for the digital model. The [showcases](../../../showcases/flexray/index.rst) cover wakeup, startup, synchronization, scheduling, dependability and application workloads in complete clusters.

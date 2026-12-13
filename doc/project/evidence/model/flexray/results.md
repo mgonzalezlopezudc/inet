@@ -19,3 +19,11 @@ opp_scavetool export -F CSV-R \
   -f 'name =~ "cycleStarted:vector" OR name =~ "controllerState:vector" OR name =~ "runIssued:vector" OR name =~ "remoteWakeupChannel:vector" OR name =~ "wakeupCompletedChannel:vector" OR name =~ "frameTransmissionStarted:vector" OR name =~ "receivedOnA:vector" OR name =~ "receivedOnB:vector"' \
   -o selected.csv ./*.vec
 ```
+
+## Extension studies
+
+The `inet-automotive` debug build with OMNeT++ 6.5 ran each configuration once at seed set 0 with signal checking enabled. The synchronization analyzer measured a maximum cycle-start spread of 0.025000 µs in the nominal reference and 1.025605 µs in both drift cases. ECU 0's final rate correction was 8 microticks with the permanent step and zero after restoring the oscillator. The wire trace around the two scripted times showed idle intervals on ECU 0's channel A PHY. [Scripted drift configurations](../../../../../showcases/flexray/synchronization/doc/index.rst#scripted-runtime-drift-steps)
+
+In the six dependability runs, the reference, A-channel fault, corrupted redundant copy and star branch isolation configurations delivered every logical application message in the analysis window. The recoverable target isolation missed four of 27 and recovered normal active operation 10.008 ms after link restoration. The fatal isolation missed all 27 and the ECU stayed halted. [Dependability configurations and reporting window](../../../../../showcases/flexray/dependability/doc/index.rst)
+
+The 12 workload runs used the calibrated window from 100.138 ms to 150.138 ms. Moving the release from before to after slot 3 assembly increased mean latency from 0.036 ms to 5.033 ms. With four cycles of channel A omission, A-only delivered 6 of 10 messages at 7,680 bit/s goodput. Redundant A/B delivered 10 of 10 at 12,800 bit/s and suppressed six duplicate copies. [Workload configurations and metrics](../../../../../showcases/flexray/workloads/doc/index.rst)
