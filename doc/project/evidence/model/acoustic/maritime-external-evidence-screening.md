@@ -7,6 +7,12 @@ channel recordings, and satellite demonstrations. The table records
 which inputs are still needed to run a measured comparison of the
 implemented simulation profiles.
 
+[Measured link follow-up](measured-link-source-qualification.md) checks
+Lake Travis recordings, WHOI hardware parameters, and the optical
+background-light mismatch. [Datum and SAT follow-up](maritime-datum-and-sat-evidence.md)
+checks the cropped bathymetry's lineage and reconstructs geometric
+visibility for the reported NorSat-2 uplink contact.
+
 | Plan | Evidence checked | Input needed for the next qualification |
 |---|---|---|
 | U7 modem reception and switching | The WHOI guide identifies the 32-byte FSK service, describes command-driven sleep and hibernation, and gives turnaround settings for named navigation transponders. The vendor timing table gives the aggregate packet interval. [WHOI guide](https://acomms.whoi.edu/wp-content/uploads/sites/20/2021/08/Micromodem2-Users-Guide-v1.7.pdf) · [Timing table](https://acomms.whoi.edu/micro-modem/installation-testing-troubleshooting/) | Per-attempt eligibility, receive statistic and success or failure for the exact FSK profile, with an independent holdout. For switching, timestamped active, sleep and wake transitions with software, hardware and electrical measurement provenance. Navigation transponder settings apply to those exchanges. |
