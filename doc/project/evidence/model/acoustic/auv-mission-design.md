@@ -152,4 +152,96 @@ and 62 J, respectively. Both modes generated identical plots.
 
 The [survey collection configuration](../../../../../showcases/maritimegateway/survey-collection.ini) adds acoustic networking in the separate maritime gateway showcase. In debug run 0 the stationary sensor generated three 11 B payloads, and the moving survey application recorded three unique deliveries and 33 B. The recorded delays were 0.889399834, 0.891549205 and 0.894856181 s. An independent calculation using 0.876 s of airtime and the departure distances at 1, 6 and 11 s agreed within 1 ns. Raw scalars and vectors are in `/tmp/inet-survey-collection.hfuO79`.
 
-The existing external coordinator checks the expected step and tick before accepting the next interval. Its MOVE row supplies horizontal velocity and heading and the coordinator constructs a segment with zero vertical velocity. It also refuses nonzero initial elevation and a nonzero endpoint elevation. Its socket response deadline is measured outside simulated motion. A 3D deterministic replay requires its own interface and acceptance checks. [Coordinator move parsing](../../../../../src/inet/applications/aiscosimulation/MaritimeCoSimulationCoordinator.cc#L312).
+## External 3D replay qualification
+
+The AIS coordinator needs the sequential scheduler, a sea-level
+anchored WGS84 scene and an `ExternalSegmentMobility` instance per
+identity. Its first interval uses configured motion. At each barrier
+it sends the boundary state, requires the matching step and raw tick,
+prepares every next segment, then installs all segments before
+publishing any mobility notification. `STATE` and `MOVE` carry
+horizontal quantities and yaw. The coordinator requires initial and
+endpoint elevation zero, and `ExternalSegmentMobility` independently
+rejects nonzero vertical velocity. Its loopback response deadline
+is monotonic wall time and aborts a failed exchange.
+[Coordinator initialization and exchange](../../../../../src/inet/applications/aiscosimulation/MaritimeCoSimulationCoordinator.cc#L177) · [Segment validation](../../../../../src/inet/mobility/single/ExternalSegmentMobility.cc#L43).
+
+`UnderwaterMissionMobility` owns its 3D endpoints and phase timer. A
+local completion event can select the departure leg while the mission
+is dwelling. Replacing mission motion with externally supplied
+intervals would require a separate owner and a contract for the phase
+and sample-completion events used by propulsion and collection.
+[Mission phase transitions](../../../../../src/inet/mobility/single/UnderwaterMissionMobility.cc#L159).
+
+### Recorded track decision
+
+Use the existing U5 preparation and BonnMotion replay path for a
+complete external position track that can be transformed into the
+scenario's local frame. The producer-specific import step must declare
+identity, axis convention, units, surface datum, exact tick scale,
+capture origin and covered horizon. Preserve the capture and its
+provenance alongside the converted trace. Convert raw ticks to exact
+decimal relative seconds and convert the vertical coordinate to
+positive depth exactly once before U5 preparation. The existing
+preparer checks frame and surface metadata, segment clearance, tick
+representability and loader round trips. It atomically publishes the
+prepared trace after these checks.
+[Track preparer](../../../../../examples/mobility/maritime/scripts/prepare_underwater_track.py#L46).
+
+A future adapter for a fixed-step recording must verify one sample
+for every identity at every declared boundary, including the first
+and last. Reject a missing, repeated, misplaced or late step before
+producing any track. BonnMotion interpolates between valid position
+knots and therefore cannot diagnose a missed step. Test a valid
+capture and versions with one interior step removed, one repeated
+step, one shifted tick, one mismatched identity and one mismatched
+frame. Each invalid control must preserve any previously published
+output. Variable-rate waypoint captures need timestamps and their own
+sampling contract.
+
+Live 3D co-simulation remains gated on a specific producer, a
+versioned boundary exchange in a qualified frame, and explicit
+atomicity, missed-step and failure behavior. Keep the existing AIS
+planar protocol for its present callers. A future live fixture must
+show that prompt and delayed arrivals of the same valid reply commit
+the same interval at the same simulated tick. For malformed or
+missing replies, assert no partial install or notification and verify
+the selected failure disposition. Require a recorded transcript to
+replay with identical boundary states and effective simulator inputs.
+These are proposed acceptance cases for a future interface.
+
+### Executed controls
+
+The existing planar process fixture passed motion, stream-boundary,
+atomic refusal and record/replay controls in debug. A separate
+`MotionOnly` control expanded the vertical mobility bounds to
+include −20 m and set the initial elevation there. The coordinator
+still refused the run with `Initial segment exceeds local geometry`
+during initialization. Reproduce the four planar checks from
+`examples/aiscosimulation` with the feature-enabled debug build.
+
+```sh
+INET_AIS_COSIM_INTEGRATION=1 python3 -B -m unittest -v \
+  test_cosimulation.ProcessTests.test_motion_only \
+  test_cosimulation.ProcessTests.test_controller_stream_boundaries \
+  test_cosimulation.ProcessTests.test_rejected_batch_emits_no_mobility_notifications \
+  test_cosimulation.ProcessTests.test_operational_record_replay
+```
+
+In the recorded-position control, the existing synthetic
+`vertical.csv` prepared to the checked-in trace byte for byte with a
+1 m clearance bound, and all five U5 preparer tests passed. The
+waypoint showcase replayed that trace through 26 s in debug and
+release. A temporary variant of the native playback fixture sampled
+`(50,50,z)` at 0, 5, 10, 15, 20, 25 and 26 s. Both builds reported
+the expected z values of −20, −30, −40, −30, −20, −20 and −20 m,
+with vertical velocity switching from −2 to +2 m/s at 10 s and
+holding zero from 20 s onward.
+
+Removing the 10 s row still passed U5 preparation and produced only
+the two identical −20 m endpoint positions. For a fixed 10 s producer
+this would hide a missing capture and erase the entire dive. It
+confirms why the producer-specific step coverage check belongs before
+generic preparation. Outputs and the temporary probe are under
+`/opt/workspace-opt/inet-u13-cosim.w7MQRK/`.
+[Prepared input and reproduction](../../../../../examples/underwatermobility/README.md) · [Native probe template](../../../../../tests/module/UnderwaterTrackMobility_1.test).

@@ -115,6 +115,15 @@ stop, crash and restart, including stop at the sample deadline.
 
 **Review artifact and scope:** Offline/module validation only.
 
+**Qualification outcome:** A complete recorded 3D position trace can
+use the existing U5 import and BonnMotion playback path once the
+producer's coordinate frame, tick scale and sample coverage are
+established. Treat a fixed-step capture as incomplete if any required
+step is absent. Reject it before publishing playback input. Keep live
+co-simulation deferred until a 3D producer, its boundary exchange and
+its failure policy can be qualified together.
+[External 3D replay qualification](../../doc/project/evidence/model/acoustic/auv-mission-design.md#external-3d-replay-qualification).
+
 ### U13-C5 — `maritime: demonstrate oceanographic sampling mission`
 
 **Depends on:** C1 for mobility-only configuration; existing U4 acoustic networking for communication configuration; C3 for energy results; accepted U9 for DTN-only optional configuration; C2 optional. **Change / ownership:** Add showcase with seabed sensors, prescribed survey, real acoustic observations; optional U9 store-carry-forward; no dependency on unimplemented modules.
@@ -133,6 +142,10 @@ agree with the integrated power and storage measurements.
 
 The mobility-only core closes when a reproducible 3D civilian survey follows the prevalidated legs, respects clearance, pauses at the specified dwell, and holds its final position. The separate U4 communication configuration must record real packet deliveries. Dynamic transition, if implemented, is driven by actual local event and maintains position continuity. No physical navigation or hydrodynamics claim.
 
-**Coverage limits / blockers:** Prescribed, simulation-only civilian missions; dynamic obstacle avoidance and navigation-grade control out of scope. Current and co-simulation require independent source qualification.
+**Coverage limits / blockers:** Prescribed, simulation-only civilian
+missions. The prescribed current is a configured vector. External
+recordings need producer-specific frame and tick evidence. Live 3D
+co-simulation additionally needs a producer and a qualified boundary
+and failure contract.
 
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.
