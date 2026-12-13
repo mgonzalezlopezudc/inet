@@ -1,0 +1,3 @@
+contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+surface-relay,dtn://surface/,dtn://relay/,11,12,1000000,0.001
+relay-shore,dtn://relay/,dtn://shore/,14,15,1000000,0.001

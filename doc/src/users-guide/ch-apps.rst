@@ -634,3 +634,8 @@ within the same node. Set :literal:`gatewayModule` to the local observation
 gateway with a bound IPv4 address. Match the sink's :literal:`maxAge`
 to the gateway's :literal:`maxRecordAge`. The adapter preserves creation
 time. The gateway applies its usual queue admission checks.
+
+The :literal:`ScheduledObservationShowcase` feature provides a working
+example in :literal:`showcases/scheduledobservation`. Run
+:literal:`DbrLive`, :literal:`NoRelay` and :literal:`NoFix` to compare
+shore delivery with the same four source observations.

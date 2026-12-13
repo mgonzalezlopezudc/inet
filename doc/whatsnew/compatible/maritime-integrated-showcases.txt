@@ -5,3 +5,5 @@ MarineMultiBearerGateway and its satellite variant expose passive observation ha
 The adaptive showcase compares legacy preference, earliest arrival and two configured utility policies using the same four offers. Its analyzer accounts for both 30 s and 50 s deadlines.
 
 The optional MaritimeDbrHandoff feature carries serialized observations over DBR and passes unique sink deliveries to a local observation gateway.
+
+The ScheduledObservationShowcase feature traces four observations through a live acoustic relay, local bundle admission and two scheduled contacts to shore. It includes a generated channel and no-relay and no-fix controls.

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "simulationTimeScaleExponent": -9,
+  "datasetId": "relay",
+  "frameId": "tank",
+  "axes": [
+    "east",
+    "south",
+    "up"
+  ],
+  "surfaceZ_m": 0,
+  "verticalDatum": "synthetic-local",
+  "endpoints": [
+    {
+      "id": "source",
+      "position_m": [
+        0,
+        0,
+        -12
+      ]
+    },
+    {
+      "id": "relay",
+      "position_m": [
+        85,
+        65,
+        -11
+      ]
+    },
+    {
+      "id": "sink",
+      "position_m": [
+        170,
+        0,
+        -10
+      ]
+    }
+  ],
+  "validTime_s": [
+    "0",
+    "45"
+  ],
+  "snapshotTimes_s": [
+    "0"
+  ],
+  "frequencies_Hz": [
+    9440,
+    11520,
+    13600
+  ],
+  "referenceFrequency_Hz": 11520,
+  "soundSpeed_mps": 1500,
+  "bottomDepth_m": 1000,
+  "maxDelay_s": "0.15",
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat"
+}

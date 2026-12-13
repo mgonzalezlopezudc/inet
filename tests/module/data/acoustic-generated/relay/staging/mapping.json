@@ -1,0 +1,247 @@
+{
+  "dataset": {
+    "datasetId": "relay",
+    "endpoints": [
+      {
+        "id": "source",
+        "positionM": [
+          0.0,
+          0.0,
+          -12.0
+        ]
+      },
+      {
+        "id": "relay",
+        "positionM": [
+          85.0,
+          65.0,
+          -11.0
+        ]
+      },
+      {
+        "id": "sink",
+        "positionM": [
+          170.0,
+          0.0,
+          -10.0
+        ]
+      }
+    ],
+    "frameId": "tank",
+    "frequencyRangeHz": [
+      9440,
+      13600
+    ],
+    "maxDelayS": "0.15",
+    "positionToleranceM": 0.001,
+    "referenceFrequencyHz": 11520,
+    "simulationTimeScaleExponent": -9,
+    "surfaceZ": 0.0,
+    "validTimeS": [
+      "0",
+      "45"
+    ]
+  },
+  "inputs": [
+    {
+      "file": "arrival-000000.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000001.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000002.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000003.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000004.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000005.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "relay"
+    },
+    {
+      "file": "arrival-000006.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000007.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000008.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000009.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000010.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000011.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "source",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "sink"
+    },
+    {
+      "file": "arrival-000012.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    },
+    {
+      "file": "arrival-000013.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    },
+    {
+      "file": "arrival-000014.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "relay",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    },
+    {
+      "file": "arrival-000015.arr",
+      "frequencyHz": 9440,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    },
+    {
+      "file": "arrival-000016.arr",
+      "frequencyHz": 11520,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    },
+    {
+      "file": "arrival-000017.arr",
+      "frequencyHz": 13600,
+      "license": "LGPL-3.0-or-later",
+      "receiverDepthIndex": 0,
+      "receiverRangeIndex": 0,
+      "rxId": "sink",
+      "sourceDepthIndex": 0,
+      "timeS": "0",
+      "txId": "source"
+    }
+  ],
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat"
+}

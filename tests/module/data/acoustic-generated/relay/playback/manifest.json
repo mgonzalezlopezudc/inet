@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "relay",
+  "sources": [
+    {
+      "name": "arrival-000000.arr",
+      "sha256": "e88109a01a2b615710cd6734faf4f6880be99cc14a6b4303ff1fbb15673b4e7b",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000001.arr",
+      "sha256": "e3cee53f863fac079c047bcec71a6f8815791a244fb6f6d4709d4a5feb942892",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000002.arr",
+      "sha256": "a66a90f7ab3824253e07f7798216db8eb547220494042d5591cdece1f7e6a0f0",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000003.arr",
+      "sha256": "bb05bc53713352a070ee8ebb57f6bf61c4cf5e67f24c99ec06087fb1f4a3dd31",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000004.arr",
+      "sha256": "6bd4e07729798491cd94af9c616b25e3340736fe65f1304eb435f8f2b3fcf9c1",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000005.arr",
+      "sha256": "16caa09f876334574ca44e88925afc92bc3c4a75f2908760bae0d0abd80fb388",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000006.arr",
+      "sha256": "db292ff972d637dbebf34d00b98eb653368e9d13330f3f15ced2a8252224c134",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000007.arr",
+      "sha256": "8bc84d3acde7bd849bdf2c6682139877daf9043975f2c32ae35efe0df50e1571",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000008.arr",
+      "sha256": "0256e297f46601e5d90243463da2fc204e113b233c7bb5c6512a735f52593439",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000009.arr",
+      "sha256": "c84c0fb16322d53ee1afe81b8eea6449535cf7610ce423360c17bd685584e694",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000010.arr",
+      "sha256": "3a902211d1961b683d08ee0408e55535aa71cbb3bf27301854225ef61bc4fd9a",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000011.arr",
+      "sha256": "c193fe4bc711af93a61544173043ade693d6eaa473a79f2e525de27bab9d0060",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000012.arr",
+      "sha256": "44bd50adf49b405cc1b31a6c40d5c1dfc18e7099f607c7ee105b454c238fada6",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000013.arr",
+      "sha256": "08cba60eabae58ca8a2a91b579c7d82239f28ee872726f5a791599cc093cfda8",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000014.arr",
+      "sha256": "3ed164810101c874ae8aba44bd8677df0b85b2e6fbceb730124d81a0e59b264c",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000015.arr",
+      "sha256": "272fc67993f565ce3924806961c7b84c4083c3f445b6fa308e7828ced7626c9c",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000016.arr",
+      "sha256": "bf0bd2d7a4cadac9b7bd5e03192af89a3c99a5131fcd35b87e963d743e172021",
+      "license": "LGPL-3.0-or-later"
+    },
+    {
+      "name": "arrival-000017.arr",
+      "sha256": "19e390dc47f97c0a91543c8b09af86243123e49ab61a89496c8d89988e4c86db",
+      "license": "LGPL-3.0-or-later"
+    }
+  ],
+  "coordinateFrame": {
+    "type": "scene-local-m",
+    "frameId": "tank",
+    "axes": [
+      "east",
+      "south",
+      "up"
+    ],
+    "units": "m",
+    "surfaceZ": 0.0
+  },
+  "validTimeS": [
+    "0",
+    "45"
+  ],
+  "endpoints": [
+    {
+      "id": "relay",
+      "positionM": [
+        85.0,
+        65.0,
+        -11.0
+      ]
+    },
+    {
+      "id": "sink",
+      "positionM": [
+        170.0,
+        0.0,
+        -10.0
+      ]
+    },
+    {
+      "id": "source",
+      "positionM": [
+        0.0,
+        0.0,
+        -12.0
+      ]
+    }
+  ],
+  "positionToleranceM": 0.001,
+  "linksSha256": "88637bc6125c701a26da3849a657851b73749556db0efa2ecfd0870bd014ba7c",
+  "timeReference": "simulation-seconds",
+  "simulationTimeScaleExponent": -9,
+  "referenceDistanceM": 1,
+  "gainConvention": "power-ratio-relative-to-1m-source-level",
+  "pathAggregation": "effective-incoherent-power",
+  "antennaGainConvention": "environment-only-unity-transducers",
+  "frequencyInterpolation": "linear-power",
+  "frequencyRangeHz": [
+    9440.0,
+    13600.0
+  ],
+  "referenceFrequencyHz": 11520.0,
+  "timeSelection": "hold-last",
+  "missingLinkPolicy": "error",
+  "maxDelayS": "0.15"
+}

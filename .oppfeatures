@@ -364,6 +364,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "ScheduledObservationShowcase"
+        name = "Scheduled observation delivery to shore"
+        description = "Combine runtime ranging, depth forwarding and scheduled UDP bundle delivery."
+        initiallyEnabled = "true"
+        requires = "RuntimeUnderwaterRanging AcousticChannelImport MaritimeDbrHandoff Ppp Queueing"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.maritimedbrrecording inet.showcases.scheduledobservation"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeDtnGateway"
         name = "Delay-tolerant observation gateway selector"
         description = "Adds local research bundle admission to the UDP and TER observation selector."

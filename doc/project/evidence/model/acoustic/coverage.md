@@ -116,3 +116,8 @@ after 30 s. Attempt costs are configured scenario inputs.
 The [DBR handoff test](../../../../../tests/protocol/underwaterrouting/marine-dbr-observation-handoff.md)
 checks original observation bytes and creation time, duplicate suppression,
 expiry, local gateway binding and bundle agent admission.
+
+The [scheduled observation showcase](../../../../../showcases/scheduledobservation/README.md)
+uses six directed BELLHOP links, separate ranging radios and two scheduled
+UDP bundle contacts. Of four offers, two reach shore before expiry.
+Removing the relay or the position fix leaves zero deliveries.
