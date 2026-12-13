@@ -15,7 +15,7 @@ Enable civilian underwater sensor data collection over a shared acoustic channel
 - [doc/project/evidence/model/acoustic/networking-design.md](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/evidence/model/acoustic/networking-design.md)
 - [doc/project/evidence/model/acoustic/environment-coordinates.md](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/doc/project/evidence/model/acoustic/environment-coordinates.md)
 
-**Dependencies:** U4 acoustic interface and U5 depth convention. Synthetic estimate comparison investigation only; U7 calibration optional.
+**Dependencies:** U4 acoustic interface and U5 depth convention. U7 calibration is optional. The static estimate comparison uses configured constant values.
 
 **Scope and non-goals:** Core: shared-medium forwarding baseline, duplicate suppression, DBR with an explicitly selected paper variant. Optional VBF after independent variant approval; HH-VBF deferred. Defer HydroCast/FBR/GUWMANET until independently justified source and experiment need; no guessed protocol fields. Use civilian environmental sensor scenarios only. No claims of IP MANET RFC compliance for opportunistic broadcast forwarding.
 
@@ -134,6 +134,11 @@ the first ring times out before the original reply arrives. The acoustic
 estimate avoids the retry, and moving the relay outside acoustic range
 prevents delivery. Both timing configurations use the same advertised
 route lifetime. [Showcase evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#aodv-showcase).
+
+The static estimate follow-up isolates DBR progress and VBF pipe
+admission in six matched sparse runs. It verifies live packet
+forwarding with constant application estimates and fixed radio
+geometry. [Static estimate evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#static-relay-estimate-bias).
 
 ### U8-C3 follow-up — hop-by-hop vector-based forwarding
 

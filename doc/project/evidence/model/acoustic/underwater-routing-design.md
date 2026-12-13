@@ -88,3 +88,36 @@ AODV NED packages excluded. The summary converts complete radio
 transmission intervals to frame sizes using the configured preamble and
 bitrate. The data, RREQ and RREP frames occupy 68 B, 87 B and 83 B each.
 The comparison covers one static seed and its offered workload.
+
+### Static relay estimate bias
+
+The [six matched runs](../../../../../showcases/underwaterrouting/README.md#static-relay-estimate-bias)
+use the sparse geometry and run 0, with `seed-set=0` and the separate RNG
+stream seeded to 1. Each offers three 5 B records. The physical relay
+stays at (−20, 0, −100) m. DBR receives the positive-down depth through
+`app[0].depth`, and VBF receives its forwarding coordinates through
+`vbfX`, `vbfY`, and `vbfZ`. The two baseline and four biased runs match
+within each algorithm in physical geometry, application payload,
+offer schedule, and acoustic radio configuration.
+
+For DBR, the source announces 200 m depth. Changing the relay estimate
+from 100 to 130 m reduces progress from 100 to 70 m. With a 150 m
+reference range, sound speed 1500 m/s, and 30 m depth scale, the hold
+increases from 0.333333333 to 0.533333333 s. Both runs deliver three
+records, and the observed mean delay increases by exactly 0.2 s. The
+200 m estimate gives zero progress, so the relay receives all three
+offers but submits none.
+
+For VBF, the pipe is vertical. The relay has 100 m axial progress and
+transverse distance `x` of 20 or 25 m. Substituting these into the
+configured hold `0.5*sqrt(x/25 + 50/150) + (150 - sqrt(100^2 + x^2))/1500`
+gives 0.564303721 and 0.608631842 s after rounding to nanoseconds. Both
+estimates deliver three records. The observed mean delay changes by
+44.328121 ms. The 25.001 m estimate rejects three records with the
+relay's `outOfRange` counter, after all three reach the relay UDP layer.
+Only the three source frames go on air in the two refusal cases.
+
+The six debug and six release runs on `14fbfc7579` plus the showcase
+change produced byte-identical CSV summaries. Raw results, logs, and
+the CSV summaries are under `/opt/workspace-opt/inet-u8-estimates.wlruks/`.
+This compares constant configured estimates in one synthetic layout.

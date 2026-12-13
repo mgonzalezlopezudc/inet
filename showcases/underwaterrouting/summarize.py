@@ -19,6 +19,10 @@ CONFIGURATIONS = (
     "FloodingVoid", "DbrVoid", "VbfVoid",
 )
 AODV_CONFIGURATIONS = ("AodvAcoustic", "AodvDefaultTimers", "AodvVoid")
+ESTIMATE_CONFIGURATIONS = (
+    "DbrSparse", "DbrDeeperEstimate", "DbrNoProgressEstimate",
+    "VbfSparse", "VbfPipeEdgeEstimate", "VbfOutsidePipeEstimate",
+)
 VECTOR_NAMES = {
     "submission:vector", "delivery:vector", "transmissionState:vector",
     "packetSent:vector(packetBytes)", "packetReceived:vector(packetBytes)",
@@ -144,7 +148,9 @@ def summarize_aodv(configuration, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
-    parser.add_argument("--aodv", action="store_true", help="summarize the three AODV controls")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--aodv", action="store_true", help="summarize the three AODV controls")
+    group.add_argument("--estimate-bias", action="store_true", help="summarize the six static estimate comparisons")
     args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if args.aodv:
@@ -160,7 +166,8 @@ def main():
         "mean_latency_s", "acoustic_frames", "frames_per_delivery", "airtime_s", "frame_bytes",
         "history_evictions",
     ))
-    writer.writerows(summarize(configuration, args.results) for configuration in CONFIGURATIONS)
+    configurations = ESTIMATE_CONFIGURATIONS if args.estimate_bias else CONFIGURATIONS
+    writer.writerows(summarize(configuration, args.results) for configuration in configurations)
 
 
 if __name__ == "__main__":

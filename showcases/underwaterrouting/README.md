@@ -36,6 +36,40 @@ airtime. The summary checks airtime against the radio's transmission-state
 intervals and reports mean delay when each record arrives before the
 next offer. Electrical energy requires a configured power consumer.
 
+## Static relay estimate bias
+
+The sparse DBR and VBF runs use one relay at 100 m depth and horizontal
+coordinate x = −20 m. Four additional configurations change only that
+relay's forwarding estimate. The node stays in the same position, the
+acoustic path stays fixed, and each seed-zero run offers the same three
+5 B records at 1, 6, and 11 s.
+
+```sh
+result_dir=$(mktemp -d)
+for config in DbrSparse DbrDeeperEstimate DbrNoProgressEstimate VbfSparse VbfPipeEdgeEstimate VbfOutsidePipeEstimate; do
+    inet --debug -u Cmdenv -c "$config" -r 0 --result-dir="$result_dir" || exit 1
+done
+python3 summarize.py --estimate-bias "$result_dir"
+```
+
+| Configuration | Configured relay estimate | Unique deliveries | Mean delay (s) | Acoustic frames |
+|---|---|---:|---:|---:|
+| DbrSparse | Depth 100 m | 3 | 0.556295002 | 6 |
+| DbrDeeperEstimate | Depth 130 m | 3 | 0.756295002 | 6 |
+| DbrNoProgressEstimate | Depth 200 m | 0 | — | 3 |
+| VbfSparse | x = −20 m | 3 | 0.813387838 | 6 |
+| VbfPipeEdgeEstimate | x = −25 m | 3 | 0.857715959 | 6 |
+| VbfOutsidePipeEstimate | x = −25.001 m | 0 | — | 3 |
+
+Estimating the DBR relay 30 m deeper adds 0.2 s to each forwarding
+hold. An estimated depth equal to the source depth gives zero
+progress and no relay transmission. VBF accepts the exact 25 m pipe
+edge, where the hold is 44.328121 ms longer than in the baseline.
+Moving the estimate another millimetre rejects all three records at
+the relay. UDP counters confirm that all three offers reach the relay
+in every run. These outcomes isolate the forwarding rules for a fixed
+synthetic estimate. [Qualification evidence](../../doc/project/evidence/model/acoustic/underwater-routing-design.md#static-relay-estimate-bias).
+
 ## AODV on the sparse route
 
 Enable the `AODV` feature and run the [AODV configurations](aodv.ini) from

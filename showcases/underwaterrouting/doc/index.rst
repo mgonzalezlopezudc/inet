@@ -40,6 +40,19 @@ receipts. Without a relay, all three configurations deliver nothing.
 The README reports the latency and airtime for each configuration.
 :download:`README <../README.md>`
 
+Static Relay Estimate Bias
+--------------------------
+
+With one relay, vary the position or depth supplied to the forwarding
+application and keep the physical node fixed. A depth estimate 30 m
+deeper adds 0.2 s to DBR delivery. A depth estimate equal to the source
+depth prevents relaying. VBF forwards at the 25 m pipe boundary and
+rejects an estimate 1 mm outside it. All three source packets reach the
+relay in every run.
+
+The :download:`README <../README.md>` contains the six configurations,
+the summary command, and the measured results.
+
 AODV on the Sparse Route
 ------------------------
 
