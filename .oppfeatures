@@ -117,6 +117,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticModemTiming"
+        name = "Fixed acoustic modem service timing"
+        description = "Exact-length service admission and a documented aggregate acoustic transmit duration."
+        initiallyEnabled = "true"
+        requires = "AcousticThreshold Mobility Queueing"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acousticmodemtiming"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticPer"
         name = "Table-driven acoustic packet reception"
         description = "Opt-in paired acoustic radios and medium with scoped whole-frame reception decisions."

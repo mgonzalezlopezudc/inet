@@ -90,6 +90,12 @@ Apply the [programme execution and integration contract](maritime-u7-u16.md#exec
 
 **Depends on:** C1 and approved production timing probe. Optional. Use existing radio if the actual TX interval matches; if not, approve the smallest transmitter hook before changing it. `tests/module/AcousticModemTiming_1.test`: one 256-bit service unit, measured TX duration exactly 3.9 s, unsupported 248/264-bit units refused before signal creation, legacy radio duration unchanged. For the proposed production timing behavior, add `tests/protocol/acoustic/AcousticModemTiming.test` and `modem-timing.md` in the same commit, recording on-air begin/end and delivery at the configured propagation delay. No PER calibration.
 
+**Executed:** The existing GenericRadio meets the aggregate timing
+through an exact-length ingress filter. The protocol fixture also
+performs the planned module-level checks against transmit events and
+an unfiltered legacy radio, using one fixture for both levels. It
+passed in debug and release. [Fixed service evidence](../../doc/project/evidence/model/acoustic/modem-profile-qualification.md#fixed-service-duration-in-the-radio).
+
 ### U7-C1b — `power: verify synthetic modem state energy accounting`
 
 **Depends on:** C0 energy-consumer probe; independent of C1a and empirical power. Reuse existing radio energy consumer with synthetic exclusive-state configuration. `tests/module/AcousticModemEnergyProfile_1.test`: the 10 s numerical fixture above, plus zero idle power control and state boundary accounting. No protocol change; record limitations in model evidence.
