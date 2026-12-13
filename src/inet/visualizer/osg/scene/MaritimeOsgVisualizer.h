@@ -51,6 +51,8 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     virtual void removeContact(int id) override;
 
     ::osg::Vec3 position(const Coord& sample) const;
+    virtual void buildModel(::osg::Group *model, Role role) const;
+    virtual void updateLabel(osgText::Text *label, cModule *module, Role role, const ::osg::Vec3& p) const;
     void createContact(Contact& contact, cModule *module, Role role) const;
     void updateWaves() const;
     void updateView() const;

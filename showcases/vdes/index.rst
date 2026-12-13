@@ -5,6 +5,10 @@ Which event tells you a message has arrived? The VHF Data Exchange
 System (VDES) examples separate access to the channel, receipt of a
 message and acknowledgment at the sender.
 
+For a 3D introduction, enable ``MaritimeOsgVdesShowcase`` and visit
+:doc:`North Light <../maritime-osg-vdes/doc/index>` in Qtenv. Switch
+between AIS, ASM and terrestrial VDE while the same fleet sails past.
+
 * Start with :doc:`terrestrial/doc/index` to compare an upload
   under shore control with a direct transfer between ships.
 * In :doc:`satellite/doc/index`, move the satellite out of view

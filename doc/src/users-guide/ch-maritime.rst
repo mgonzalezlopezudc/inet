@@ -84,9 +84,15 @@ before treating runs as repetitions.
    * - Can a ship use terrestrial and satellite services together?
      - ``VdesExamples``
      - ``examples/vdes``, ``IntegratedVdes``
+   * - Which :ref:`VDES radios <ug:sec:visualization:vdes-osg>` heard the frame?
+     - ``MaritimeOsgVdesShowcase``
+     - ``showcases/maritime-osg-vdes``, ``General``
    * - What reaches the hydrophone?
      - ``AcousticAnalyticalExamples``
      - ``showcases/acoustic``, ``AmbientNoise``
+   * - How does a :ref:`dive look in 3D <ug:sec:visualization:maritime-osg>`?
+     - ``MaritimeOsgShowcase``
+     - ``showcases/maritime-osg-underwater``, ``Dive``
    * - When can a sensor transmit?
      - ``AcousticNetworkingShowcases``
      - ``showcases/acousticnetwork``, ``Csma``

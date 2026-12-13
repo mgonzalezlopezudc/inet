@@ -10,7 +10,9 @@ OpenSceneGraph and osgEarth libraries that are automatically linked to INET
 if the ``VisualizationOsg`` feature is enabled.
 
 Note that the ``VisualizationOsg`` feature is disabled by default.
-The ``VisualizationOsgShowcases`` feature also needs to be enabled to run the showcases.
+Enable ``MaritimeOsgShowcase`` with its dependencies for the ocean survey
+or ``MaritimeOsgVdesShowcase`` for the coastal fleet.
+For the other examples below, enable ``VisualizationOsgShowcases``.
 
 
 Infrastructure:
@@ -20,6 +22,7 @@ Infrastructure:
 
    networknode/doc/index
    environment/doc/index
-   ../../maritimeosg/doc/index
+   ../../maritime-osg-underwater/doc/index
+   ../../maritime-osg-vdes/doc/index
    earth/doc/index
 

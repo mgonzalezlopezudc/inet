@@ -1,5 +1,5 @@
 Exploring a survey below the sea surface
-=======================================
+========================================
 
 Watch Nereid dive beneath the survey vessel Calypso, turn near the southern
 instrument and climb toward the relay buoy. The two moving contacts follow
@@ -20,7 +20,7 @@ contacts that overlap. The camera rotates the recorded trails with the
 contacts. At zero degrees X points right and Y points up the chart.
 
 Using the visualizer in another simulation
------------------------------------------
+------------------------------------------
 
 Add ``inet.visualizer.canvas.scene.MaritimeCanvasVisualizer`` to the network.
 Give it a dedicated 1100 by 740 canvas using ``visualizationTargetModule``.

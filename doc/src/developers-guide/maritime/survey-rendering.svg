@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="358" viewBox="0 0 920 358" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
+  <title>From simulation signals to a survey frame</title>
+  <desc>The shared base samples mobility notifications. The OSG subclass also stores wave origins. Refresh uses the saved state without polling mobility.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+      <path d="M0 0L6 3 0 6Z" fill="#225c73"/>
+    </marker>
+  </defs>
+  <rect width="920" height="358" rx="14" fill="#edf5f9"/>
+  <g text-anchor="middle" font-size="21" font-weight="bold">
+    <text x="159" y="40">Signal source</text>
+    <text x="466" y="40">State at the event</text>
+    <text x="766" y="40">Display refresh</text>
+  </g>
+  <g fill="#fff" stroke="#7193a3" stroke-width="2">
+    <rect x="20" y="70" width="278" height="94" rx="10"/>
+    <rect x="20" y="229" width="278" height="94" rx="10"/>
+  </g>
+  <rect x="346" y="70" width="240" height="94" rx="10" fill="#c6ebe4"/>
+  <rect x="346" y="229" width="240" height="94" rx="10" fill="#ffe2bb"/>
+  <g fill="#16445c">
+    <rect x="656" y="70" width="220" height="94" rx="10"/>
+    <rect x="656" y="229" width="220" height="94" rx="10"/>
+  </g>
+  <g text-anchor="middle">
+    <g font-weight="bold">
+      <text x="159" y="109">IMobility</text><text x="159" y="268">IRadioMedium</text>
+      <text x="466" y="109">Track per source</text><text x="466" y="268">Wave per signal</text>
+    </g>
+    <text x="159" y="139">mobilityStateChanged</text><text x="159" y="298">signalAdded</text>
+    <text x="466" y="139">Role and positions</text><text x="466" y="298">Start, origin, speed</text>
+    <g fill="white">
+      <text x="766" y="109" font-weight="bold">Canvas</text><text x="766" y="139">Projected tracks</text>
+      <text x="766" y="268" font-weight="bold">OSG</text><text x="766" y="298">Poses, trails, shells</text>
+    </g>
+  </g>
+  <g fill="none" stroke="#225c73" stroke-width="3" marker-end="url(#arrow)">
+    <path d="M298 117H342"/><path d="M298 276H342"/>
+    <path d="M586 117H652"/><path d="M586 276H652"/>
+    <path d="M586 141H620V247H652"/>
+  </g>
+</svg>

@@ -55,6 +55,180 @@ symbols keep a fixed size on screen.
    The :docs:`chart exercise <showcases/ais/chart/doc/index.html>`
    works through the first leg from the actual geographic fixes.
 
+.. _ug:sec:visualization:maritime-osg:
+
+Following an underwater vehicle in 3D
+-------------------------------------
+
+Use :ned:`MaritimeOsgVisualizer` to see the positions of ships, buoys,
+vehicles and instruments in the same water column. It reads simulated
+mobility. A vehicle remains visible during a radio outage as long as
+it stays inside the survey. To see the position known to a remote
+station, use the :ref:`received reports <ug:sec:visualization:maritime>`
+instead.
+
+Try the :docs:`ocean survey <showcases/maritime-osg-underwater/doc/index.html>`
+first. Enable ``MaritimeOsgShowcase`` with its dependencies and rebuild
+INET with an OSG-enabled OMNeT++. Run the following in
+``showcases/maritime-osg-underwater`` and select **3D scene** in Qtenv.
+
+.. code-block:: shell
+
+   inet --release -u Qtenv -c Dive -r 0
+
+The first five seconds take you from the overview to the vehicle.
+Drag to orbit it and use the wheel to zoom. The number beside the
+name is depth in metres. To compare the same motion in two dimensions,
+open the :docs:`canvas survey <showcases/visualizer/canvas/maritime/doc/index.html>`.
+
+Add a survey to an existing network
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a network of your own, enable ``VisualizationOsg``. Give the scene
+one owner. If another visualizer already creates the OSG scene, remove
+that scene owner or choose a separate ``visualizationTargetModule``.
+Import the type in the NED file and add the submodule alongside the
+nodes. For example, this fragment assumes an existing vehicle called
+``auv`` with a child named ``mobility``.
+
+.. code-block:: ned
+
+   import inet.visualizer.osg.scene.MaritimeOsgVisualizer;
+
+   // Add this declaration under submodules in the existing network.
+   visualizer: MaritimeOsgVisualizer;
+
+.. code-block:: ini
+
+   *.visualizer.vehicleFilter = "**.auv.mobility"
+   *.visualizer.minX = 0m
+   *.visualizer.minY = 0m
+   *.visualizer.extentX = 300m
+   *.visualizer.extentY = 300m
+   *.visualizer.surfaceZ = 0m
+   *.visualizer.depth = 120m
+   *.visualizer.startWithOverview = true
+   *.visualizer.followMobility = "^.auv.mobility"
+   *.visualizer.approachTime = 5s
+   *.visualizer.eyeX = 8m
+   *.visualizer.eyeY = -38m
+   *.visualizer.eyeZ = 3m
+
+By default the parent network supplies both the OSG canvas and the
+mobility notifications. Change ``visualizationSubjectModule`` to select
+a smaller subtree. The four filters match full paths of mobility
+modules in that subtree. The first match wins, in this order.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Parameter
+     - Default pattern
+     - Symbol
+   * - ``vesselFilter``
+     - ``**.vessel[*].mobility``
+     - Ship
+   * - ``buoyFilter``
+     - ``**.buoy[*].mobility``
+     - Surface buoy
+   * - ``vehicleFilter``
+     - ``**.vehicle[*].mobility``
+     - Submersible
+   * - ``sensorFilter``
+     - ``**.sensor[*].mobility``
+     - Seabed instrument
+
+The example changes the vehicle pattern for a single node. For an
+array, use ``"**.auv[*].mobility"`` and follow one concrete instance
+such as ``"^.auv[0].mobility"``. Paths starting with ``^`` go up one
+level from the visualizer. The tracked module must implement
+``IMobility`` and match a role filter.
+
+Set the water column and the camera
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The horizontal ranges start at ``minX`` and ``minY`` and extend by
+``extentX`` and ``extentY``. The vertical range runs from
+``surfaceZ - depth`` to ``surfaceZ``, including both boundaries. All
+three dimensions must be positive. With the settings above, a vehicle
+at (66, 93, −43) m appears at a depth of 43 m. Set the mobility model
+to use three-dimensional positions. Leaving the volume hides the
+contact and clears its trail. Re-entry starts a new trail.
+
+.. figure:: maritime/survey-camera.svg
+   :width: 100%
+   :alt: Seen from above the camera is 8 m along x and 38 m back along y from the vehicle. It sits 3 m above the vehicle.
+
+   Where would the camera be if the vehicle were at its starting
+   point after the approach? Add the eye offset to the vehicle
+   position to get (74, 55, −40) m. The camera is underwater even
+   though its vertical offset is positive.
+
+* For a fixed cutaway, set ``startWithOverview = true`` and leave
+  ``followMobility`` empty. The volume dimensions determine the view.
+* To follow a vehicle from the overview, set both as in the example.
+  Use a positive ``approachTime``. The eye ends up 8 m along x,
+  38 m back along y and 3 m above the vehicle in world coordinates.
+* To start at your chosen offset immediately, set
+  ``startWithOverview = false``. Without a tracked contact the offset
+  is relative to the volume center. At least one of ``eyeX`` and
+  ``eyeY`` must be nonzero.
+
+Read motion and transmissions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The last two distinct positions determine the heading and pitch.
+Choose a mobility update interval short enough to capture turns.
+``trailLength`` counts samples per contact, with 500 by default.
+Values of zero or one retain only the current point, so there is no
+line or direction estimate. Set ``displayLabels = false`` to hide
+names and depths. A positive ``modelScale`` changes the size of the
+symbols while their positions and link distances stay fixed.
+
+To draw wavefronts, set ``*.visualizer.radioMediumModule = "^.radioMedium"``
+when the radio medium is a sibling called ``radioMedium``. This requires
+``PhysicalLayerWirelessCommon``. Leave the path empty for a mobility-only
+scene. If the shell passes too quickly, try
+``*.visualizer.animationSpeed = 0.1``. This requests 0.1 simulated seconds
+per animation second. Zero leaves the speed to other components.
+Check delivery at the receiver using ``packetReceived:count``. The
+shell represents only the leading edge of each transmission.
+
+.. _ug:sec:visualization:vdes-osg:
+
+Watching VDES radio traffic in 3D
+----------------------------------
+
+Enable ``MaritimeOsgVdesShowcase`` and its dependencies. Run
+``inet --release -u Qtenv -c Bridge -r 0`` in
+``showcases/maritime-osg-vdes``. Select **3D scene** and follow
+Aurora through the :docs:`North Light harbor
+<showcases/maritime-osg-vdes/doc/index.html>`. The voyage report
+goes to the lighthouse. Nearby radios can also receive its frames.
+
+:ned:`VdesOsgVisualizer` extends the survey renderer with a shore
+station and a radio activity display. The camera, survey bounds,
+mobility filters and playback controls work as described above.
+The ``sensorFilter`` selects the shore mobility and the
+``vesselFilter`` selects the fleet. To customize **General**, try
+these settings in the showcase INI file.
+
+.. code-block:: ini
+
+   [Config HarborWatch]
+   *.visualizer.service = "VDE-TER"
+   *.visualizer.persistence = 2s
+   *.visualizer.displayLegend = true
+   *.visualizer.followMobility = "^.ship[1].mobility"
+
+This follows Meridian. Use ``"AIS"``, ``"ASM"``, ``"VDE-TER"``
+or ``"all"`` to select the paths. The legend counts every transmission
+even if its service is hidden. A ring marks a transmission start. An
+arc marks a frame received without a bit error at the radio. Each new
+frame on the same directed path restarts the positive persistence
+interval. The renderer draws no acoustic shells. Use the receiver's
+application log to confirm that the complete message arrived.
+
 .. _ug:sec:visualization:network-communication:
 
 Visualizing Network Communication

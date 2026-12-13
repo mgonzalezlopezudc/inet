@@ -27,6 +27,13 @@ the air.
    Delay-tolerant networking <dtn>
    Maritime gateways and integration <gateways>
 
+To see the underwater link in three dimensions, follow
+:doc:`Nereid's dive <../maritime-osg-underwater/doc/index>` in Qtenv and compare
+the first wavefront at the buoy with the arrival of the complete report.
+Above the surface, follow :doc:`three ships at North Light
+<../maritime-osg-vdes/doc/index>` and compare an ASM broadcast with
+an addressed transfer from shore.
+
 Four guided experiments
 -----------------------
 

@@ -14,6 +14,11 @@ module, and the same UTC epoch. Connect them through a
 :ned:`VdesRadioMedium` and provide an anchored geographic coordinate
 system. Legacy AIS stations can use the same medium.
 
+To see all three coastal services in a single Qtenv scene, open the
+:docs:`North Light showcase <showcases/maritime-osg-vdes/doc/index.html>`.
+The :ref:`visualizer guide <ug:sec:visualization:vdes-osg>` explains
+how to separate radio reception from delivery at an addressed station.
+
 Choose the service
 ------------------
 

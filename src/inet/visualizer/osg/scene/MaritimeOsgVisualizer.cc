@@ -609,6 +609,23 @@ Vec3 MaritimeOsgVisualizer::position(const Coord& sample) const
     return Vec3((sample.x - .5) * extent.x, (sample.y - .5) * extent.y, -sample.z * extent.z);
 }
 
+void MaritimeOsgVisualizer::buildModel(Group *model, Role role) const
+{
+    if (role == VESSEL)
+        vessel(model);
+    else if (role == VEHICLE)
+        submersible(model);
+    else
+        instrument(model, role == BUOY);
+}
+
+void MaritimeOsgVisualizer::updateLabel(osgText::Text *label, cModule *module, Role role, const Vec3& p) const
+{
+    double height = role == VESSEL ? 19 : role == VEHICLE ? 6 : 10;
+    label->setPosition(p + Vec3(0, 0, height * modelScale));
+    label->setText(opp_stringf("%s   %.0f m", getContactName(module), fabs(p.z())));
+}
+
 void MaritimeOsgVisualizer::createContact(Contact& contact, cModule *module, Role role) const
 {
     contact.group = new cObjectOsgNode(module);
@@ -617,12 +634,7 @@ void MaritimeOsgVisualizer::createContact(Contact& contact, cModule *module, Rol
     contact.pose = new MatrixTransform();
     contact.group->addChild(contact.pose);
     shadeModel(contact.pose);
-    if (role == VESSEL)
-        vessel(contact.pose);
-    else if (role == VEHICLE)
-        submersible(contact.pose);
-    else
-        instrument(contact.pose, role == BUOY);
+    buildModel(contact.pose, role);
 
     if (par("displayLabels").boolValue()) {
         contact.label = new osgText::Text();
@@ -727,11 +739,8 @@ void MaritimeOsgVisualizer::refreshDisplay() const
             }
         }
         contact.pose->setMatrix(Matrix::scale(modelScale, modelScale, modelScale) * Matrix::rotate(rotation) * Matrix::translate(p));
-        if (contact.label) {
-            double height = track.role == VESSEL ? 19 : track.role == VEHICLE ? 6 : 10;
-            contact.label->setPosition(p + Vec3(0, 0, height * modelScale));
-            contact.label->setText(opp_stringf("%s   %.0f m", getContactName(module), fabs(p.z())));
-        }
+        if (contact.label)
+            updateLabel(contact.label, module, track.role, p);
         auto vertices = new Vec3Array();
         for (auto& sample : track.samples)
             vertices->push_back(position(sample));

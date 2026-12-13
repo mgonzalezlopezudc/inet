@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
+  <title>Camera offset for a tracked vehicle</title>
+  <desc>The camera looks toward the vehicle from eight metres to the right, thirty-eight metres back and three metres above it.</desc>
+  <rect width="900" height="340" rx="14" fill="#edf5f9"/>
+  <path d="M450 20V320" stroke="#b3cbd6" stroke-width="2"/>
+  <g font-size="21" font-weight="bold">
+    <text x="25" y="36">From above</text>
+    <text x="476" y="36">From the side</text>
+  </g>
+  <g stroke="#517284" stroke-width="2" fill="none">
+    <path d="M54 211V271H114M47 221L54 211 61 221M104 264L114 271 104 278"/>
+    <path d="M185 78V268H225" stroke-dasharray="6 4"/>
+    <path d="M185 259V277M225 259V277M176 78H194"/>
+  </g>
+  <text x="39" y="200">+y</text><text x="119" y="278">+x</text>
+  <path d="M185 78L225 268" stroke="#006962" stroke-width="4"/>
+  <circle cx="185" cy="78" r="10" fill="#a44400"/>
+  <circle cx="225" cy="268" r="10" fill="#006962"/>
+  <text x="205" y="84" font-weight="bold">Vehicle (66, 93)</text>
+  <text x="245" y="274" font-weight="bold">Eye (74, 55)</text>
+  <text x="170" y="178" text-anchor="end">−38 m</text>
+  <text x="205" y="305" text-anchor="middle">+8 m</text>
+  <text x="481" y="82">Surface at z = 0 m</text>
+  <path d="M480 96H870V318H480Z" fill="#cfe8ef"/>
+  <path d="M480 96H870" stroke="#006962" stroke-width="3"/>
+  <path d="M480 256H870M480 268H870" stroke="#517284" stroke-dasharray="5 5"/>
+  <path d="M592 256L747 268" stroke="#006962" stroke-width="4"/>
+  <circle cx="592" cy="256" r="10" fill="#006962"/>
+  <circle cx="747" cy="268" r="10" fill="#a44400"/>
+  <text x="592" y="229" text-anchor="middle" font-weight="bold">Eye at −40 m</text>
+  <text x="747" y="302" text-anchor="middle" font-weight="bold">Vehicle at −43 m</text>
+  <text x="675" y="151" text-anchor="middle">The eye is 3 m shallower.</text>
+</svg>

@@ -22,6 +22,7 @@ receive it. Each of these boundaries has a different owner in INET.
 
    ch-maritime-radio
    ch-maritime-underwater
+   ch-maritime-visualization
    ch-maritime-delivery
 
 Locate the change
@@ -51,6 +52,9 @@ choose which submodules exist.
    * - Position estimates
      - ``applications/ranging/exchange``
      - Measurement validity versus simulated mobility
+   * - Survey scene and acoustic wavefronts
+     - ``visualizer/osg/scene/MaritimeOsgVisualizer.cc``
+     - Event sampling versus display refresh
    * - Relay suppression
      - ``applications/underwaterrouting/UnderwaterForwarder.cc``
      - One identity across copies
