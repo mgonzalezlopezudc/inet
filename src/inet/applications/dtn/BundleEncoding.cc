@@ -514,7 +514,6 @@ class BundleReader
             }
             const auto dataField = cursor;
             const auto length = readString(BYTES);
-            std::optional<uint64_t> age;
             if (type == 1) {
                 result.payloadBlockStart = blockStart;
                 payloadDataField = dataField;
@@ -532,9 +531,10 @@ class BundleReader
                     throw BundleDecodeStatus::MALFORMED;
                 const auto dataEnd = cursor;
                 cursor -= length;
-                age = readHead(0);
+                const auto age = readHead(0);
                 if (cursor != dataEnd)
                     throw BundleDecodeStatus::MALFORMED;
+                result.ageBlock = BundleDecodeResult::AgeBlock{age, blockStart, dataField, 0};
                 if (crcType != 2)
                     unvalidated = true;
             }
@@ -549,7 +549,7 @@ class BundleReader
                 finishArray(fields, 2);
                 if (cursor != dataEnd || limit < 1 || limit > 255)
                     throw BundleDecodeStatus::MALFORMED;
-                result.hopCountBlock = BundleDecodeResult::HopCountBlock{limit, count};
+                result.hopCountBlock = BundleDecodeResult::HopCountBlock{limit, count, blockStart, dataField, 0};
                 unvalidated |= crcType != 2;
             }
             else if (security && type == (encrypt ? BCB : BIB)) {
@@ -563,8 +563,10 @@ class BundleReader
                 unvalidated = true;
             }
             finishBlock(count, 5, crcType, blockStart, encrypt && type == 1);
-            if (age)
-                result.ageBlock = BundleDecodeResult::AgeBlock{*age, blockStart, dataField, cursor};
+            if (type == 7)
+                result.ageBlock->end = cursor;
+            else if (type == 10)
+                result.hopCountBlock->end = cursor;
         }
         if (readByte() != BREAK || cursor != wire.size() || !seenPayload ||
             (primaryCrcType == 0 && !seenBib) || (primary.creationMs == 0 && !result.ageBlock))
@@ -797,14 +799,43 @@ std::vector<uint8_t> BundleEncoding::encode(const BundlePrimaryBlock& primary, c
 std::optional<std::vector<uint8_t>> BundleEncoding::advanceAge(const std::vector<uint8_t>& wire,
                                                                const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs)
 {
-    if (residenceMs > UINT64_MAX - age.valueMs)
+    return advanceForwardingExtensions(wire, age, residenceMs, std::nullopt);
+}
+
+std::optional<std::vector<uint8_t>> BundleEncoding::advanceForwardingExtensions(
+    const std::vector<uint8_t>& wire, const std::optional<BundleDecodeResult::AgeBlock>& age,
+    uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop)
+{
+    if ((age && residenceMs > UINT64_MAX - age->valueMs) || (hop && hop->count >= hop->limit))
         return std::nullopt;
-    auto encodedAge = age.valueMs + residenceMs;
-    std::vector<uint8_t> updated(wire.begin(), wire.begin() + age.dataField);
-    appendHead(updated, BYTES, argumentBytes(encodedAge) + 1);
-    appendHead(updated, 0, encodedAge);
-    appendCrc(updated, age.start);
-    updated.insert(updated.end(), wire.begin() + age.end, wire.end());
+
+    auto updated = wire;
+    const auto replaceBlock = [&](const auto& range, const std::vector<uint8_t>& bytes) {
+        std::vector<uint8_t> block(wire.begin() + range.start, wire.begin() + range.dataField);
+        appendByteString(block, bytes);
+        appendCrc(block, 0);
+        const auto position = updated.erase(updated.begin() + range.start, updated.begin() + range.end);
+        updated.insert(position, block.begin(), block.end());
+    };
+    const auto rewriteAge = [&] {
+        std::vector<uint8_t> bytes;
+        appendHead(bytes, 0, age->valueMs + residenceMs);
+        replaceBlock(*age, bytes);
+    };
+    const auto rewriteHop = [&] {
+        std::vector<uint8_t> bytes{0x82};
+        appendHead(bytes, 0, hop->limit);
+        appendHead(bytes, 0, hop->count + 1);
+        replaceBlock(*hop, bytes);
+    };
+    // Applying the later update first keeps earlier ingress offsets valid.
+    const bool hopIsEarlier = hop && age && hop->start < age->start;
+    if (hop && !hopIsEarlier)
+        rewriteHop();
+    if (age)
+        rewriteAge();
+    if (hopIsEarlier)
+        rewriteHop();
     return updated;
 }
 

@@ -70,6 +70,28 @@ tooOld.insert(tooOld.end() - 13, expiredAge.begin(), expiredAge.end());
 if (BundleEncoding::decode(exact, 1000).expiryMs != 1001 ||
     BundleEncoding::decode(tooOld, 1000).status != BundleDecodeStatus::EXPIRED)
     throw cRuntimeError("Bundle Age expiry must be exclusive");
+
+const auto hop23 = fromHex("860a0310024482181817449d8aef5c");
+const auto hop24 = fromHex("860a0310024582181818184441d0e605");
+for (const bool hopFirst : {true, false}) {
+    const auto compose = [&](const auto& age, const auto& hop) {
+        auto combined = missingAge;
+        const auto& first = hopFirst ? hop : age;
+        const auto& second = hopFirst ? age : hop;
+        combined.insert(combined.end() - 13, first.begin(), first.end());
+        combined.insert(combined.end() - 13, second.begin(), second.end());
+        return combined;
+    };
+    const auto original = compose(ageBlock, hop23);
+    const auto expected = compose(widerAge, hop24);
+    const auto ingress = BundleEncoding::decode(original, 1000);
+    const auto atLimit = BundleEncoding::decode(expected, 1024);
+    if (ingress.status != BundleDecodeStatus::ACCEPTED || atLimit.status != BundleDecodeStatus::ACCEPTED ||
+        !ingress.ageBlock || !ingress.hopCountBlock || !atLimit.hopCountBlock || atLimit.hopCountBlock->count != 24 ||
+        BundleEncoding::advanceForwardingExtensions(original, ingress.ageBlock, 24, ingress.hopCountBlock) != expected ||
+        BundleEncoding::advanceForwardingExtensions(expected, atLimit.ageBlock, 0, atLimit.hopCountBlock))
+        throw cRuntimeError("Hop Count and Age rewriting must honor the block order, CRC and hop limit");
+}
 ASSERT(BundleEncoding::decode(indefinitePayload, 1000).status == BundleDecodeStatus::MALFORMED);
 ASSERT(BundleEncoding::decode(validIndefiniteBlock, 1000).status == BundleDecodeStatus::UNSUPPORTED);
 

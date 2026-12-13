@@ -83,6 +83,9 @@ struct BundleDecodeResult
     {
         uint64_t limit;
         uint64_t count;
+        size_t start;
+        size_t dataField;
+        size_t end;
     };
 
     BundleDecodeStatus status = BundleDecodeStatus::MALFORMED;
@@ -119,6 +122,9 @@ class INET_API BundleEncoding
     // The block offsets come from a successful decode of the same wire.
     static std::optional<std::vector<uint8_t>> advanceAge(const std::vector<uint8_t>& wire,
                                                          const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);
+    static std::optional<std::vector<uint8_t>> advanceForwardingExtensions(
+        const std::vector<uint8_t>& wire, const std::optional<BundleDecodeResult::AgeBlock>& age,
+        uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop);
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                      size_t maxBytes = MAX_BUNDLE_BYTES, bool supportFragments = false);

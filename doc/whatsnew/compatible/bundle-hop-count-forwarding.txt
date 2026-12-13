@@ -1,0 +1,6 @@
+BPv7 Hop Count in static forwarding
+
+The opt-in forwardHopCount setting advances a CRC-32C Hop Count block
+when a static relay forwards an admitted whole unprotected bundle.
+Forwarding preserves the hop limit and updates the count and checksum
+on the outgoing copy.

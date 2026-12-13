@@ -48,6 +48,7 @@ void BundleProtocolAgent::initialize(int stage)
             maxReassemblies = reassemblyLimit;
         fragmentPayloadBytes = fragmentPayload;
         forwardFragments = par("forwardFragments");
+        forwardHopCount = par("forwardHopCount");
         refragmentPayloadBytes = refragmentPayload;
         if (refragmentPayloadBytes && !forwardFragments)
             throw cRuntimeError("Refragmentation requires fragment forwarding");
@@ -81,6 +82,8 @@ void BundleProtocolAgent::initialize(int stage)
             if (initialCredits && (fragmentPayloadBytes || forwardFragments || statusReportsEnabled()))
                 throw cRuntimeError("Spray-and-Wait requires whole bundles without status reports");
         }
+        if (forwardHopCount && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue())))
+            throw cRuntimeError("Hop Count forwarding requires unprotected bundles and static routes");
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
 
@@ -121,8 +124,9 @@ bool BundleProtocolAgent::supportsHopCount(const BundleDecodeResult& decoded) co
     if (!decoded.hopCountBlock)
         return true;
     const auto& hop = *decoded.hopCountBlock;
-    // The local profile consumes the bundle without forwarding it.
-    return hop.count <= hop.limit && services.count(decoded.primary.destination);
+    if (services.count(decoded.primary.destination))
+        return hop.count <= hop.limit;
+    return forwardHopCount && !decoded.primary.administrative && hop.count < hop.limit;
 }
 
 bool BundleProtocolAgent::acceptsDestination(const BundleDecodeResult& decoded) const
@@ -241,10 +245,11 @@ Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIde
         return protectedWire ? makeShared<BytesChunk>(*protectedWire) : nullptr;
     }
     const auto& record = forwardingRecords.at(identity);
-    if (!record.ageBlock)
+    if (!record.ageBlock && !record.hopCountBlock)
         return makeShared<BytesChunk>(*wire);
     const auto admittedAt = epochOffsetMs + record.admissionTime.raw() / ticksPerMs;
-    const auto updated = BundleEncoding::advanceAge(*wire, *record.ageBlock, getCurrentDtnTime() - admittedAt);
+    const auto updated = BundleEncoding::advanceForwardingExtensions(
+        *wire, record.ageBlock, getCurrentDtnTime() - admittedAt, record.hopCountBlock);
     return updated ? makeShared<BytesChunk>(*updated) : nullptr;
 }
 
@@ -511,7 +516,8 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
         else {
             if (!decoded.fragment && enableReceptionReports && decoded.primary.requestReceptionReport)
                 generateStatusReport(decoded.primary, BundleStatusAssertion::RECEPTION, nowMs);
-            handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock);
+            handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock,
+                           0, SIMTIME_ZERO, decoded.hopCountBlock);
         }
     }
     else
@@ -699,13 +705,14 @@ void BundleProtocolAgent::debitCredits(const BundleIdentity& identity, uint16_t 
 }
 
 void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
-                                        std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry)
+                                        std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry,
+                                        std::optional<BundleDecodeResult::HopCountBlock> hopCount)
 {
     ++accepted;
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto service = services.find(destination);
     if (service == services.end()) {
-        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry});
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry, hopCount});
         return;
     }
     if (service->second.active)

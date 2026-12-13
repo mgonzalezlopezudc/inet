@@ -12,7 +12,7 @@ The U9-C1 codec implements a restricted wire profile for INET research. The foll
 | [§4.2.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.5) | Bounded lowercase ASCII `dtn://node/` source and `dtn://node/service` destination coexist with numeric routable `ipn` endpoints. The report-to address is Null. See the [IPN endpoint profile](#ipn-endpoint-profile). |
 | [§§4.2.6–4.2.7](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.6), [§5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5) | Decode checks an accurate nonzero creation time against caller-supplied DTN time. For a zero timestamp it uses the one required Bundle Age block. Age equal to lifetime remains eligible. A later age expires. |
 | [§§4.2.8 and 4.3.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.3.2) | The opaque ADU uses an untagged definite-length byte string. An indefinite payload string is malformed under §4.3.2. The parser distinguishes a CBOR tag 24 wrapper outside the selected profile from the selected plain encoding. [Reported erratum 8645](https://errata.rfc-editor.org/id/8645) discusses the relationship between the block bytes and their content. |
-| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | The bounded profile advances a CRC-32C Bundle Age block at UDP handoff. Previous Node, Hop Count and other extension semantics remain deferred. The reader checks the outer canonical fields and located CRC-32C values for unsupported extension blocks. |
+| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | The bounded profile advances a CRC-32C Bundle Age block at convergence-layer handoff. Opt-in static forwarding advances a CRC-32C Hop Count block. Previous Node and other extension semantics remain deferred. The reader checks the outer canonical fields and located CRC-32C values for unsupported extension blocks. |
 | [§§5–8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5) | Registration, forwarding and retention require later work. Full BPv7 processing, fragmentation, BPSec, interoperability and administrative records remain outside C1. [RFC 9713](https://www.rfc-editor.org/rfc/rfc9713.html) updates administrative record registry usage. Verified errata 8525 and 7337 address status reports and Appendix B presentation. |
 
 ## IPN endpoint profile
@@ -57,6 +57,38 @@ time is available only through the input age or an accurate creation
 timestamp. The [native fixture](../../../../../tests/protocol/dtn/bundle-format.md#bundle-age-forwarding-control)
 checks exact relay bytes and independently confirms one sink delivery
 through two real wired links. [RFC 9171 §§4.4.2, 5.4 and 5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.2)
+
+## Hop Count forwarding profile
+
+The bundle agent's `forwardHopCount` option admits nonlocal, unprotected
+whole data bundles with a CRC-32C Hop Count block when the count is
+strictly below the limit. Local delivery accepts equality with the
+limit regardless of that option. Ineligible bundles are refused before
+retention. This profile does not generate a Hop limit exceeded status
+report. The option uses configured static forwarding and is incompatible
+with blind UDP replication, Spray-and-Wait, and configured protection.
+
+The agent prepares each outgoing copy from the immutable received wire.
+It preserves the limit, adds one to the received count, and recalculates
+the block CRC-32C. If an Age block is present, the handoff also advances
+it by the known residence time. The convergence layer checks the resulting
+wire length. Repeated contact submissions derive the same next count
+from the original record. The local producer and the store's existing
+identity-conflict policy remain outside this extension.
+
+The [UDP protocol fixture](../../../../../tests/protocol/dtn/bundle-format.md#hop-count-forwarding-controls)
+checks two transmissions of one retained record, delivery at the limit,
+refusal at a nonlocal relay with an exhausted limit, opt-in disabled,
+Age coexistence, and refusal when CBOR growth exceeds the permitted wire
+length. The codec fixture checks matching output with both block orders.
+[RFC 9171 §4.4.3](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.3)
+
+All eight native DTN protocol fixtures and the codec and store fixtures
+passed in debug and release. A control reused the UDP fixture and
+configuration with the pre-change release library. It passed the six
+original cases and both remote admission-refusal cases. The library
+refused the newly eligible transfers before retention, so the two
+relay cases and the rewritten-wire size control failed as expected.
 
 ## Independent wire vectors
 
