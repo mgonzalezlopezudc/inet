@@ -300,7 +300,11 @@ delivery ticks separately. The offline solver waits until delivery
 to use an observation and applies the age bound to transmit-end.
 A later failed exchange supplies an unavailable origin observation
 and withdraws the estimate. The generated traces drive the production
-DBR relay at the expiry and withdrawal boundaries.
+DBR relay at the expiry and withdrawal boundaries. Four additional
+exchanges are staggered by 100 ms. A later origin timeout and a
+successful request after responder restart withdraw and restore the
+solution. Native DBR checks admission before a complete solution,
+pending cancellation, outage admission and forwarding after recovery.
 
 ## Seeded tank comparison
 

@@ -26,7 +26,7 @@ class NativeRangeCapture : public cSimpleModule, public cListener
         output << "frameId,referenceId,timeNs,valueM,valid,availableNs\n" << std::setprecision(17);
         getParentModule()->getSubmodule("requester")->subscribe("observationGroup", this);
         timer = new cMessage("range trigger");
-        scheduleAt(SimTime(100, SIMTIME_MS), timer);
+        scheduleAt(SimTime(100 + (scenario >= 4 ? (scenario - 4) * 100 : 0), SIMTIME_MS), timer);
     }
 
     void handleMessage(cMessage *message) override
@@ -34,20 +34,25 @@ class NativeRangeCapture : public cSimpleModule, public cListener
         if (message != timer)
             throw cRuntimeError("Unexpected capture message");
         send(new cMessage("request"), "requestOut");
-        if (++triggers == 1 && scenario == 0)
+        ++triggers;
+        if (triggers == 1 && (scenario == 0 || scenario == 4))
             scheduleAt(SimTime(890, SIMTIME_MS), timer);
+        else if (triggers == 2 && scenario == 4)
+            scheduleAt(SimTime(1600, SIMTIME_MS), timer);
     }
 
     void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
     {
         const auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
         const auto& rows = group->getObservations();
-        const bool valid = observations == 0;
-        const auto expected = scenario == 0 ? std::sqrt(3.0) : std::sqrt(11.0);
+        const bool valid = observations != 1 || (scenario != 0 && scenario != 4);
+        const auto expected = scenario == 0 || scenario == 4 ? std::sqrt(3.0) : std::sqrt(11.0);
+        const auto observationMs = scenario >= 4 && observations == 0 ? 372 + (scenario - 4) * 100 :
+            observations == 0 ? 372 : observations == 1 ? 1162 : 1872;
         if (group->getFrameId() != "static-lab" || rows.size() != 1 ||
             rows[0].referenceId != par("referenceId").stringValue() || rows[0].valid != valid ||
             std::abs(rows[0].valueM - (valid ? expected : 0)) > 0.00001 ||
-            group->getObservationTime() != SimTime(valid ? 372 : 1162, SIMTIME_MS) ||
+            group->getObservationTime() != SimTime(observationMs, SIMTIME_MS) ||
             simTime() <= group->getObservationTime())
             throw cRuntimeError("Unexpected captured measurement in case %d", scenario);
         output << group->getFrameId() << "," << rows[0].referenceId << ","
@@ -59,7 +64,7 @@ class NativeRangeCapture : public cSimpleModule, public cListener
     using cListener::finish;
     void finish() override
     {
-        if (observations != (scenario == 0 ? 2 : 1))
+        if (observations != (scenario == 0 ? 2 : scenario == 4 ? 3 : 1))
             throw cRuntimeError("Incorrect captured observation count");
         output.close();
         std::cout << "Native ranging capture passed case " << scenario << std::endl;
@@ -125,11 +130,11 @@ network NativeRangeDbrCaptureFixture
 [General]
 network = NativeRangeDbrCaptureFixture
 simtime-resolution = ns
-sim-time-limit = 1600ms
+sim-time-limit = 2400ms
 seed-set = 0
-*.capture.scenario = ${case=0..3}
-*.capture.referenceId = ${case} == 0 ? "origin" : ${case} == 1 ? "east" : ${case} == 2 ? "south" : "up"
-*.scenarioManager.script = ${case} == 0 ? xml("<scenario><shutdown t='800ms' module='responder'/></scenario>") : xml("<scenario/>")
+*.capture.scenario = ${case=0..7}
+*.capture.referenceId = ${case} == 0 || ${case} == 4 ? "origin" : ${case} == 1 || ${case} == 5 ? "east" : ${case} == 2 || ${case} == 6 ? "south" : "up"
+*.scenarioManager.script = ${case} == 0 ? xml("<scenario><shutdown t='800ms' module='responder'/></scenario>") : ${case} == 4 ? xml("<scenario><shutdown t='800ms' module='responder'/><startup t='1550ms' module='responder'/></scenario>") : xml("<scenario/>")
 *.firstClock.initialClockTime = 17ms
 *.secondClock.initialClockTime = 37ms
 **.oscillator.nominalTickLength = 1ns
@@ -139,7 +144,7 @@ seed-set = 0
 *.responder.requesterId = 4660
 **.responderId = 43981
 **.frameId = "static-lab"
-**.referenceId = ${case} == 0 ? "origin" : ${case} == 1 ? "east" : ${case} == 2 ? "south" : "up"
+**.referenceId = ${case} == 0 || ${case} == 4 ? "origin" : ${case} == 1 || ${case} == 5 ? "east" : ${case} == 2 || ${case} == 6 ? "south" : "up"
 **.soundSpeed = 1500mps
 *.requester.responseTimeout = 610ms
 *.responder.turnaround = 60ms
@@ -148,9 +153,9 @@ seed-set = 0
 *.firstPosition.initialX = 1m
 *.firstPosition.initialY = 1m
 *.firstPosition.initialZ = 1m
-*.secondPosition.initialX = ${case} == 1 ? 4m : 0m
-*.secondPosition.initialY = ${case} == 2 ? 4m : 0m
-*.secondPosition.initialZ = ${case} == 3 ? 4m : 0m
+*.secondPosition.initialX = ${case} == 1 || ${case} == 5 ? 4m : 0m
+*.secondPosition.initialY = ${case} == 2 || ${case} == 6 ? 4m : 0m
+*.secondPosition.initialZ = ${case} == 3 || ${case} == 7 ? 4m : 0m
 **.initialRadioMode = "transceiver"
 **.signalAnalogRepresentation = "dimensional"
 **.transmitter.bitrate = 1000bps
@@ -166,8 +171,10 @@ seed-set = 0
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
 
-%extraargs: -r 0..3
+%extraargs: -r 0..7
 %contains: stdout
-Run statistics: total 4, successful 4
+Run statistics: total 8, successful 8
 %contains: native-0.csv
+static-lab,origin,1162000000,0,0,1500000000
+%contains: native-4.csv
 static-lab,origin,1162000000,0,0,1500000000

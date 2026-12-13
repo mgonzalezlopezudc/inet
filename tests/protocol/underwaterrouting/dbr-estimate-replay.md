@@ -166,6 +166,32 @@ the relay's 4000 mm depth and the following controls.
 | 13 | Exclusive expiry at 1.8 s | Pending entry discarded at equality |
 | 14 | Exclusive expiry at 1.800000001 s | Relay submission and radio departure at 1.8 s, one sink delivery |
 | 15 | Exclusive expiry at 2.500000001 s, failed exchange delivered at 1.5 s | Withdrawal discards the pending entry and refuses a later admission |
+| 16 | Four staggered observations, origin unavailable at 1.5 s and recovered at 2.206309402 s | The relay refuses records offered before the first full solution and during the outage. It discards a pending record on withdrawal and forwards the post-recovery record at 3.1 s. |
+
+For case 16 the four requests start at 100, 200, 300 and 400 ms.
+Their observation ticks are 372, 472, 572 and 672 ms. They arrive
+at 706.309402, 808.422166, 908.422166 and 1008.422166 ms, respectively.
+The origin responder stops after its first exchange. Its next request
+times out at 1.5 s, and its third completes after restart at
+2.206309402 s. The solver activates the first depth estimate only
+after the fourth observation arrives, withdraws it at the timeout
+and publishes the recovered estimate when the third origin result
+arrives. The other three observations remain within the configured
+5 s maximum age throughout this control.
+
+The injector offers distinct records at 930, 1030, 1530 and 2230 ms.
+They reach the relay 70 ms later. The first and third arrive without a
+valid estimate. The second is admitted and scheduled, then discarded
+by the 1.5 s withdrawal. The fourth reaches the relay after recovery
+and is submitted and transmitted at 3.1 s. The sink receives that
+record once at 3.17 s. The fixture checks two unavailable admissions,
+one pending discard, and the full departure and receipt sequence.
+
+Three isolated release mutations check the oracle. Advancing the first
+estimate to 950 ms changes unavailable admissions from two to one and
+pending discards from one to two. Removing the withdrawal causes an
+unexpected departure, while delaying recovery to 2.4 s prevents the
+expected departure. Both changes fail the departure oracle.
 
 With the INET and OMNeT++ environments active, run each mode from the
 repository root. Each output directory must be new. The script saves the
@@ -176,7 +202,7 @@ tests/protocol/underwaterrouting/run-native-range-dbr.sh debug /tmp/native-range
 tests/protocol/underwaterrouting/run-native-range-dbr.sh release /tmp/native-range-dbr-release
 ```
 
-Both modes passed the four capture runs and the three DBR runs. Their
+Both modes passed the eight capture runs and the four DBR runs. Their
 captured measurements and exported XML matched. The test-local capture
 uses the fixed laboratory geometry. It does not model field calibration
 or a runtime position estimator.

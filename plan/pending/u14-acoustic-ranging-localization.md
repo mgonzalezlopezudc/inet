@@ -154,6 +154,12 @@ unavailable observation from a failed exchange withdraws the estimate
 at delivery. Native DBR checks expiry and withdrawal from the generated
 depth traces. [Native ranging solver handoff](../../tests/protocol/underwaterrouting/dbr-estimate-replay.md#native-ranging-solver-handoff).
 
+The staggered control waits for the last of four native deliveries to
+publish its first estimate. It then withdraws on an origin-reference
+timeout and recovers after responder restart. Native DBR rejects
+offers without a valid depth, discards a pending record on withdrawal,
+and forwards the post-recovery record once.
+
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 
 **Depends on:** C2. **Change / ownership:** Add synthetic tank or environmental sensor showcase comparing perfect and noisy estimate inputs, without operational routing integration.
