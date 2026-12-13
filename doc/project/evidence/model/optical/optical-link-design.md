@@ -37,3 +37,28 @@ The independent analytical oracle gives 31.8309886 µW at 10 m in the absence of
 The tests passed with native `opp_test`, OMNeT++ 6.5.0 and a freshly built INET debug library on parent `1c42ceef0f` plus the current working changes. The example's Aligned, Misaligned and Survey configurations received 3, 0 and 2 observations, or 48, 0 and 32 bytes, under Cmdenv run 0. No electrical consumer is configured. See the [example](../../../../../examples/underwateroptical/README.md).
 
 The matched optical/acoustic showcase passed the fixed egress check. The optical run sent three frames on the optical interface and delivered two observations. The acoustic run sent three frames on the acoustic interface and delivered all three. Per-frame times in the sink vectors match the configured PHY airtime plus propagation. The analyzer passed checks for merged and clipped contact windows, exact window boundaries, repeated receipts and empty denominators. In separate runtime controls, the optical survey delivered two records with acoustic and Power NED packages excluded. The existing acoustic point-to-point example delivered one record in each of its MAC configurations with optical and Power NED packages excluded. Both controls linked the same debug library. See the [matched showcase](../../../../../showcases/underwateroptical/README.md).
+
+## Optical and acoustic selection with changing interface availability
+
+The hybrid source selected acoustic for sequence 0 after the optical
+interface went down. Loss of acoustic carrier caused one local refusal
+and zero departures for sequence 1. After the optical interface and
+carrier returned, sequence 2 departed on optical and reached the sink.
+All three 29 B offers fell inside the optical opportunity. The
+recorder counted three generated observations and two unique receipts.
+The fixture passed all seven cases in debug and release.
+[Protocol fixture and controls](../../../../../tests/protocol/maritime/multi-bearer-optical.md#interface-availability-during-an-optical-opportunity).
+
+## Candidate measurement sources
+
+The public OFDM optical dataset reports aggregate BER and throughput
+under several tank conditions. Its clean-water 15 cm CSV reports BER
+by IQ rate and modulation order. A published 520 nm NRZ-OOK experiment
+reports link-level BER at 100 m and 500 Mbit/s. A separate shallow-water
+sea trial reports aggregate Ethernet packet loss and a received-power
+scintillation index. The checked artifacts lack individual frame
+outcomes paired with optical power, receiver geometry, and the frame
+and detector configuration. Calibrating the isolated direct-path
+receiver requires those matched measurements across the supported
+power range and a separate holdout.
+[Tank dataset](https://zenodo.org/records/17256508) · [520 nm experiment](https://pubmed.ncbi.nlm.nih.gov/31052761/) · [Shallow-water sea trial](https://opg.optica.org/jlt/abstract.cfm?uri=jlt-43-3-1140).

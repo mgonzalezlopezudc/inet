@@ -1,14 +1,17 @@
 %description:
 Verify an observation source selects the real optical and acoustic interfaces
-at contact boundaries and exact IPv4 MTUs. A physically missed optical record
-does not get a second transmission on the acoustic interface.
+at contact boundaries, exact IPv4 MTUs, and interface availability changes.
+A physically missed optical record does not get a second transmission on the
+acoustic interface.
 
 %file: observer.cc
+#include <array>
 #include <iostream>
 
 #include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/common/InitStages.h"
 #include "inet/common/Simsignals.h"
+#include "inet/networklayer/common/NetworkInterface.h"
 #include "inet/networklayer/ipv4/Ipv4Header_m.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 
@@ -18,16 +21,23 @@ using namespace inet::units::values;
 
 class ObservationBearerProbe : public cSimpleModule, public cListener
 {
+    struct Offer
+    {
+        int bearer = -1;
+        bool submitted = false;
+        bool launched = false;
+        bool delivered = false;
+        std::vector<uint8_t> wire;
+    };
+
     int testCase = -1;
-    int expectedBearer = -1;
     int payloadBytes = 0;
-    int launches = 0;
-    int delivered = 0;
-    int submitted = 0;
-    int refused = 0;
+    int numOffers = 1;
+    std::array<Offer, 3> offers;
     cModule *radios[2] = {};
+    NetworkInterface *interfaces[2] = {};
+    cMessage *interfaceChange = nullptr;
     simsignal_t observationRefusedSignal;
-    std::vector<uint8_t> offered;
 
     using cListener::finish;
     using cListener::receiveSignal;
@@ -38,11 +48,18 @@ class ObservationBearerProbe : public cSimpleModule, public cListener
         if (stage != INITSTAGE_LOCAL)
             return;
         testCase = par("testCase");
-        expectedBearer = testCase == 5 ? -1 : (testCase == 0 || testCase == 3 ? 0 : 1);
+        offers[0].bearer = testCase == 5 ? -1 : (testCase == 0 || testCase == 3 ? 0 : 1);
+        if (testCase == 6) {
+            numOffers = 3;
+            offers[2].bearer = 0;
+            interfaceChange = new cMessage("interface availability change");
+            scheduleAt(SimTime(1900, SIMTIME_MS), interfaceChange);
+        }
         payloadBytes = testCase == 4 ? 30 : (testCase == 5 ? 31 : 29);
         auto source = getParentModule()->getSubmodule("source");
         for (int i = 0; i < 2; i++) {
-            radios[i] = source->getSubmodule("wlan", i)->getSubmodule("radio");
+            interfaces[i] = check_and_cast<NetworkInterface *>(source->getSubmodule("wlan", i));
+            radios[i] = interfaces[i]->getSubmodule("radio");
             radios[i]->subscribe(transmissionStartedSignal, this);
         }
         auto application = source->getSubmodule("app", 0);
@@ -52,53 +69,104 @@ class ObservationBearerProbe : public cSimpleModule, public cListener
         getParentModule()->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
     }
 
+    virtual void handleMessage(cMessage *message) override
+    {
+        if (message != interfaceChange)
+            throw cRuntimeError("Unexpected probe message");
+        if (simTime() == SimTime(1900, SIMTIME_MS)) {
+            interfaces[0]->setState(NetworkInterface::DOWN);
+            scheduleAt(SimTime(2500, SIMTIME_MS), interfaceChange);
+        }
+        else if (simTime() == SimTime(2500, SIMTIME_MS)) {
+            if (!interfaces[1]->isUp() || !interfaces[1]->hasCarrier())
+                throw cRuntimeError("Acoustic interface was already unavailable");
+            interfaces[1]->setCarrier(false);
+            scheduleAt(SimTime(3250, SIMTIME_MS), interfaceChange);
+        }
+        else {
+            interfaces[0]->setState(NetworkInterface::UP);
+            interfaces[0]->setCarrier(true);
+        }
+    }
+
+    uint64_t expectedCreationNs(uint64_t sequence) const
+    {
+        if (testCase == 1)
+            return 1999999999;
+        if (testCase == 2)
+            return 4000000000;
+        return 2000000000 + sequence * 750000000;
+    }
+
     virtual void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
     {
         if (signal == transmissionStartedSignal) {
             const auto transmission = check_and_cast<const ITransmission *>(value);
             const auto packet = transmission->getPacket();
-            ASSERT(expectedBearer >= 0 && component == radios[expectedBearer]);
-            ASSERT(++launches == 1);
             // 12 B GenericRadio PHY header and 23 B AckingMac header.
-            ASSERT(packet->getDataLength() == B(35 + 51 + payloadBytes));
+            if (packet->getDataLength() != B(35 + 51 + payloadBytes))
+                throw cRuntimeError("Unexpected transmitted frame length");
+            const auto wire = packet->peekAt<BytesChunk>(B(63), B(23 + payloadBytes));
+            Offer *offer = nullptr;
+            for (auto& candidate : offers)
+                if (candidate.wire == wire->getBytes())
+                    offer = &candidate;
+            if (!offer || !offer->submitted || offer->launched || offer->bearer < 0 || component != radios[offer->bearer])
+                throw cRuntimeError("Unexpected bearer or duplicate transmission");
             const auto ip = packet->peekAt<Ipv4Header>(B(35), B(20));
-            ASSERT(ip->getDontFragment() && !ip->getMoreFragments() && ip->getFragmentOffset() == 0);
-            ASSERT(ip->getTotalLengthField() == B(51 + payloadBytes));
-            ASSERT(ip->getSrcAddress() == Ipv4Address(expectedBearer == 0 ? "10.0.0.1" : "10.0.1.1"));
-            ASSERT(ip->getDestAddress() == Ipv4Address(expectedBearer == 0 ? "10.0.0.2" : "10.0.1.2"));
-            auto wire = packet->peekAt<BytesChunk>(B(63), B(23 + payloadBytes));
-            ASSERT(wire->getBytes() == offered);
+            if (!ip->getDontFragment() || ip->getMoreFragments() || ip->getFragmentOffset() != 0 ||
+                ip->getTotalLengthField() != B(51 + payloadBytes) ||
+                ip->getSrcAddress() != Ipv4Address(offer->bearer == 0 ? "10.0.0.1" : "10.0.1.1") ||
+                ip->getDestAddress() != Ipv4Address(offer->bearer == 0 ? "10.0.0.2" : "10.0.1.2"))
+                throw cRuntimeError("Unexpected IPv4 header on the selected bearer");
+            offer->launched = true;
             return;
         }
         const auto packet = check_and_cast<const Packet *>(value);
         const auto wire = packet->peekDataAsBytes()->getBytes();
         if (signal == packetSentSignal || signal == observationRefusedSignal) {
-            ASSERT(offered.empty());
-            offered = wire;
             auto header = packet->peekAtFront<MarineObservationHeader>();
-            ASSERT(header->getSourceId() == 42 && header->getSequence() == 0 && header->getPayloadLength() == payloadBytes);
-            ASSERT(header->getCreationTimeNs() == (testCase == 1 ? 1999999999 : (testCase == 2 ? 4000000000 : 2000000000)));
-            if (signal == packetSentSignal)
-                submitted++;
-            else
-                refused++;
+            const auto sequence = header->getSequence();
+            if (header->getSourceId() != 42 || sequence >= static_cast<uint64_t>(numOffers) ||
+                header->getPayloadLength() != payloadBytes || header->getCreationTimeNs() != expectedCreationNs(sequence))
+                throw cRuntimeError("Unexpected generated observation header");
+            auto& offer = offers[sequence];
+            if (!offer.wire.empty() || (signal == packetSentSignal) != (offer.bearer >= 0))
+                throw cRuntimeError("Unexpected disposition for observation %lu", static_cast<unsigned long>(sequence));
+            if (testCase == 6 &&
+                (interfaces[0]->isUp() != (sequence == 2) || interfaces[0]->hasCarrier() != (sequence == 2) ||
+                 !interfaces[1]->isUp() || interfaces[1]->hasCarrier() != (sequence == 0)))
+                throw cRuntimeError("Unexpected interface availability at generation");
+            offer.wire = wire;
+            offer.submitted = signal == packetSentSignal;
         }
         else {
-            ASSERT(signal == packetReceivedSignal && wire == offered);
-            delivered++;
+            if (signal != packetReceivedSignal)
+                throw cRuntimeError("Unexpected probe signal");
+            for (auto& offer : offers)
+                if (offer.wire == wire && offer.launched && !offer.delivered) {
+                    offer.delivered = true;
+                    return;
+                }
+            throw cRuntimeError("Unexpected or duplicate delivered observation");
         }
     }
 
     virtual void finish() override
     {
-        ASSERT(submitted == (testCase == 5 ? 0 : 1));
-        ASSERT(refused == (testCase == 5 ? 1 : 0));
-        ASSERT(launches == submitted && delivered == (testCase == 3 || testCase == 5 ? 0 : 1));
+        for (int sequence = 0; sequence < numOffers; sequence++) {
+            const auto& offer = offers[sequence];
+            const bool expectedLaunch = offer.bearer >= 0;
+            const bool expectedDelivery = expectedLaunch && testCase != 3;
+            if (offer.wire.empty() || offer.submitted != expectedLaunch || offer.launched != expectedLaunch ||
+                offer.delivered != expectedDelivery)
+                throw cRuntimeError("Missing or unexpected observation outcome for sequence %d", sequence);
+        }
         std::cout << "Observation bearer case " << testCase << " verified" << std::endl;
     }
 
   public:
-    virtual ~ObservationBearerProbe() { unsubscribeAll(); }
+    virtual ~ObservationBearerProbe() { unsubscribeAll(); cancelAndDelete(interfaceChange); }
 };
 
 Define_Module(ObservationBearerProbe);
@@ -146,7 +214,7 @@ network ObservationBearerFixture
 network = ObservationBearerFixture
 sim-time-limit = 5s
 simtime-resolution = ns
-*.observer.testCase = ${case=0,1,2,3,4,5}
+*.observer.testCase = ${case=0,1,2,3,4,5,6}
 *.configurator.config = xmldoc("interfaces.xml")
 *.configurator.addStaticRoutes = false
 **.arp.typename = "GlobalArp"
@@ -175,7 +243,7 @@ simtime-resolution = ns
 *.source.mobility.typename = "StationaryMobility"
 *.sink.mobility.typename = "StationaryMobility"
 *.sink.mobility.initialX = 10m
-*.sink.mobility.initialHeading = ${heading=180deg,180deg,180deg,0deg,180deg,180deg ! case}
+*.sink.mobility.initialHeading = ${heading=180deg,180deg,180deg,0deg,180deg,180deg,180deg ! case}
 **.mobility.initFromDisplayString = false
 **.mobility.updateFromDisplayString = false
 **.mobility.initialX = 0m
@@ -194,8 +262,10 @@ simtime-resolution = ns
 *.source.app[0].opticalInterface = "wlan0"
 *.source.app[0].opticalDestAddress = "10.0.0.2"
 *.source.app[0].opticalAvailability = "2s 4s"
-*.source.app[0].payload = substring("1234567890123456789012345678901", 0, ${bytes=29,29,29,29,30,31 ! case})
-*.source.app[0].startTime = ${start=2s,1.999999999s,4s,2s,2s,2s ! case}
+*.source.app[0].payload = substring("1234567890123456789012345678901", 0, ${bytes=29,29,29,29,30,31,29 ! case})
+*.source.app[0].startTime = ${start=2s,1.999999999s,4s,2s,2s,2s,2s ! case}
+*.source.app[0].recordCount = ${count=1,1,1,1,1,1,3 ! case}
+*.source.app[0].sendInterval = 750ms
 *.sink.numApps = 1
 *.sink.app[0].typename = "MarineObservationSink"
 *.sink.app[0].localPort = 3000
@@ -203,7 +273,7 @@ simtime-resolution = ns
 *.recorder.sinkModule = "^.sink.app[0]"
 *.recorder.outputFile = "capture-${case}.csv"
 
-%extraargs: -r 0..5
+%extraargs: -r 0..6
 
 %contains: stdout
 Observation bearer case 0 verified
@@ -223,9 +293,19 @@ Observation bearer case 4 verified
 %contains: stdout
 Observation bearer case 5 verified
 
+%contains: stdout
+Observation bearer case 6 verified
+
 %contains-regex: capture-5.csv
 refused,42,2,[0-9a-f]+,
 
 %contains: capture-5.csv
 sourceTotal,42,,,1
 sinkTotal,,,,0
+
+%contains-regex: capture-6.csv
+refused,42,2\.75,[0-9a-f]+,
+
+%contains: capture-6.csv
+sourceTotal,42,,,3
+sinkTotal,,,,2
