@@ -126,6 +126,13 @@ Preserve `AcousticPerReceiver::computeIsReceptionPossible` and `AcousticPerMediu
 
 **Review artifact and scope:** No protocol change; validation/showcase.
 
+**Executed:** The runtime showcase ran 64 seeds per noise range with
+one 256-bit service unit per run. Debug and release agreed with an
+independent link-budget check for all 192 trials and produced identical
+summary figures. The reduced-feature release build reproduced the same
+summary. The comparison uses the synthetic threshold receiver.
+[Runtime sweep](../../showcases/acousticmodems/README.md).
+
 ## 5. Acceptance and closeout
 
 A documented timing descriptor reproduces sourced timing; actual radio timing and electrical energy are separate optional releases; empirical label appears only for matching, independently evaluated data. Incorrect profile/length never yields an accepted trial. A simulation inspection cannot affect random outcome. Existing acoustic/JANUS tests stay green.

@@ -18,6 +18,7 @@ acoustic and optical links, and the delivery of observations to shore.
 
    ../underwatermobility/doc/index
    ../acoustic/doc/index
+   ../acousticmodems/doc/index
    ../acousticchannels/doc/index
    ../acousticmobilereplay/doc/index
    ../underwateroptical/doc/index

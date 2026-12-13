@@ -124,7 +124,7 @@
         requires = "AcousticThreshold Mobility Queueing"
         recommended = ""
         labels = "wireless"
-        nedPackages = "inet.physicallayer.wireless.acousticmodemtiming"
+        nedPackages = "inet.physicallayer.wireless.acousticmodemtiming inet.showcases.acousticmodems"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = ""

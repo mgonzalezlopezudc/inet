@@ -64,4 +64,16 @@ drops and zero additional transmissions. The direct GenericRadio
 control sent and received all three lengths without overrides at the
 expected variable durations.
 
+## Seeded threshold comparison
+
+The [runtime showcase](../../../../../showcases/acousticmodems/README.md)
+checks actual transmission-start events, sink deliveries, and the
+recorded noise sample for each trial. At 300 m with 1 µW transmit
+power and a 14 dB threshold, all 192 trials per build match the
+independent ceiling of 6.896 pW. The quiet, transition and noisy controls
+deliver 64, 42 and 0 service units respectively, out of 64 attempts
+each. Debug and release reproduce the same Wilson intervals and plot.
+An independent release build with `AcousticModemTiming` as its sole
+requested feature root reproduced the same 192 outcomes and summary.
+
 The generic radio inserts a typed PHY header before transmission. Its transmitter derives header and data intervals from separate bit counts and the chosen bitrate. Fitting the aggregate 3.9 s by adjusting those quantities would assign phases without evidence. A C1a adapter needs to carry the exact-sized service unit through the radio while representing one abstract duration, and must refuse unsupported lengths before constructing a transmission. [Generic encapsulation](../../../../../src/inet/physicallayer/wireless/generic/GenericRadio.cc#L25) · [Generic timing](../../../../../src/inet/physicallayer/wireless/generic/GenericTransmitter.cc#L40).
