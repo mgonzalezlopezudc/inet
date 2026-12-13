@@ -59,3 +59,10 @@ The [linked fixture](../../../../../tests/module/synthetic-multi-anchor-ranging.
 drives the estimator from four real simulated radio exchanges. It also
 checks producer ownership, stop and crash ordering, and fresh acquisition
 after restart. Routing remains independent.
+
+## Reproducible channel generation
+
+The [input generator](../../../../../examples/acousticchannels/scripts/generate-bellhop-inputs.py)
+enumerates ordered radio pairs, snapshot times and the 9440, 11520 and
+13600 Hz grid. A fixed synthetic local datum and bounded homogeneous
+environment restrict the numerical comparison to the qualified geometry.
