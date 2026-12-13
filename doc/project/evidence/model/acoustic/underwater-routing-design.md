@@ -121,3 +121,60 @@ The six debug and six release runs on `14fbfc7579` plus the showcase
 change produced byte-identical CSV summaries. Raw results, logs, and
 the CSV summaries are under `/opt/workspace-opt/inet-u8-estimates.wlruks/`.
 This compares constant configured estimates in one synthetic layout.
+
+### Time-varying DBR estimate qualification
+
+Source inspection at `9c935f193e` locates two uses of local depth in
+the [forwarder](../../../../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc).
+It reads and quantizes configured depth during initialization.
+`socketDataArrived()` then uses that cached depth for progress and
+suppression, and `submit()` serializes it as the previous-hop depth.
+The pending record keeps the first copy's payload and budget, and the
+earliest-event timer processes expiry before submissions. A
+time-varying depth would need to reach both call sites under a common
+pending-record contract.
+
+The [native U14 replay group](../../../../../src/inet/applications/ranging/SyntheticRangeObservationGroup.h)
+carries the ranges, reference IDs, frame and observation time.
+The [offline solver](../../../../../examples/syntheticacousticranging/estimate_static_position.py)
+selects the most recent usable sample per reference and exposes the
+maximum contributing tick on its result. With reference ticks 0, 5, 5
+and 5 ns and a 10 ns age limit, the result at tick 5 reports timestamp
+5 ns and becomes unusable at 11 ns. The latest tick alone would yield
+an incorrect expiry of 16 ns. Exporting a usable interval takes the
+first expiry of any required contributor. Frame alignment is also
+explicit. The U14 tank surface is at `z=5 m` and its exact solution has
+`z=1 m`, so its relay depth is `5 - 1 = 4 m` in that tank.
+[U14 fixture](ranging-measurement-design.md#independent-numerical-controls) · [U5 coordinate contract](environment-coordinates.md).
+
+The [proposed profile](../../../../../plan/pending/u8-underwater-routing.md#u8-c4-follow-up--qualify-time-varying-local-estimates-for-dbr)
+uses already prepared synthetic local depth intervals. A relay selects
+an estimate at ingress and pins it to the pending identity. The update
+event changes admissions at its effective tick, and a withdrawal clears
+all pending work that used the local estimate. An ordinary valid update
+can coexist with earlier pending work until each pinned estimate expires.
+A retransmitted packet can enter through normal UDP admission, and
+estimate updates alone never requeue discarded work. The modeled
+physical relay position stays fixed.
+
+For the numeric oracle, take a 150 m DBR reference range, 30 m scale,
+and 1500 m/s sound speed. Use a valid 90 m relay estimate when packet
+A first arrives from 120 m at 1 s with budget 1. At 1.1 s, change the
+available estimate to 60 m. Preserve A's generation, identity and
+payload for its duplicate controls.
+
+| Independent sequence | Expected result |
+|---|---|
+| A alone, then the update | A has 30 m progress and a 0.8 s hold. Submit at 1.8 s with a 90000 mm previous-hop depth and budget zero. |
+| A, then the update and an eligible duplicate from 150 m with budget 3 at 1.1 s | A's pinned depth gives 60 m progress for the duplicate and a 0.6 s hold. Advance submission from 1.8 to 1.7 s. Its outgoing depth and budget still come from the original pending decision. |
+| Fresh identity from 120 m at the 1.1 s update | Select 60 m at admission and submit at 1.7 s with a 60000 mm previous-hop depth. |
+| A, then the update and a duplicate from 75 m at 1.1 s | Relative to A's pinned 90 m depth this is nonpositive progress. Cancel A. |
+| Advance A to 1.7 s, then compare exclusive validity ticks of 1.7 s and 1.700000001 s | Expire A in the first case and submit once in the second. An explicit withdrawal at 1.7 s also cancels A. |
+| Stop or crash with A pending, then restart into a valid estimate | Discard A and release its timer obligation. A new UDP identity can use the estimate applicable at restart. |
+
+An independent Python calculation checked the hold times, the paired
+exclusive validity boundary, depth orientation and the U14
+oldest-contributor expiry. All 16 existing synthetic ranging Python
+tests passed, and the previous static debug and release summaries still
+match byte for byte. The dynamic cases above are acceptance oracles for
+the future native fixture.
