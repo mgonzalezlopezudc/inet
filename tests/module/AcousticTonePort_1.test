@@ -1,6 +1,7 @@
 %description:
 Exercise the production acoustic tone port with real dimensional propagation.
-Check the full round result, including data-band isolation and local transmit masking.
+Check the full round result, including data-band isolation, local transmit
+masking, coincident tones and adjacent tones.
 
 %file: probe.cc
 #include <cmath>
@@ -16,6 +17,7 @@ using namespace inet::physicallayer;
 class TonePortProbe : public cSimpleModule
 {
     cMessage *action = nullptr;
+    cMessage *alternate = nullptr;
     int mode = 0;
     int resultCount = 0;
     int packetCount = 0;
@@ -25,12 +27,19 @@ class TonePortProbe : public cSimpleModule
         mode = par("mode");
         action = new cMessage("synchronized launch");
         scheduleAt(SimTime(1), action);
+        if (mode >= 5) {
+            alternate = new cMessage("alternate tone");
+            scheduleAt(SimTime(mode == 5 ? 1000 : mode == 6 ? 1005 : 1006, SIMTIME_MS), alternate);
+        }
     }
 
     virtual void handleMessage(cMessage *msg) override
     {
-        if (msg == action) {
-            if (mode == 3 || mode == 4) {
+        if (msg == alternate)
+            send(new AcousticToneRoundRequest("emit alternate tone"), "alternateTone");
+        else if (msg == action) {
+            const bool localDataActive = mode == 4 || mode == 7;
+            if (mode == 3 || localDataActive) {
                 auto data = new Packet("data control", makeShared<BytesChunk>(std::vector<uint8_t>(27, 0x5a)));
                 data->addTag<PacketProtocolTag>()->setProtocol(&Protocol::udp);
                 send(data, mode == 3 ? "remoteData" : "localData");
@@ -38,7 +47,7 @@ class TonePortProbe : public cSimpleModule
             if (mode != 0 && mode != 3)
                 send(new AcousticToneRoundRequest("emit"), "tone");
             auto request = new AcousticToneRoundRequest("listen");
-            request->setTransmitTone(mode != 4);
+            request->setTransmitTone(!localDataActive);
             send(request, "observe");
         }
         else {
@@ -46,12 +55,12 @@ class TonePortProbe : public cSimpleModule
             if (msg->arrivedOn("result")) {
                 auto result = check_and_cast<AcousticToneRoundResult *>(msg);
                 auto expected = mode == 4 ? ACOUSTIC_TONE_INCOMPLETE :
-                    mode == 1 || mode == 2 ? ACOUSTIC_TONE_BUSY : ACOUSTIC_TONE_QUIET;
+                    mode == 1 || mode == 2 || mode >= 5 ? ACOUSTIC_TONE_BUSY : ACOUSTIC_TONE_QUIET;
                 if (result->getOutcome() != expected || result->getStartTime() != SimTime(1) ||
                     simTime() != SimTime(1105, SIMTIME_MS))
                     throw cRuntimeError("Wrong result for the 105 ms acoustic observation window");
                 const auto storage = check_and_cast<power::IEpEnergyStorage *>(getParentModule()->getSubmodule("energyStorage"));
-                const double expectedEnergy = 10.0 - 1.105 * 0.020 - (mode == 4 ? 0 : 0.005 * 0.100);
+                const double expectedEnergy = 10.0 - 1.105 * 0.020 - (mode == 4 || mode == 7 ? 0 : 0.005 * 0.100);
                 if (std::abs(storage->getResidualEnergyCapacity().get() - expectedEnergy) > 1e-8)
                     throw cRuntimeError("Tone port electrical accounting does not match the state durations");
                 ++resultCount;
@@ -73,7 +82,11 @@ class TonePortProbe : public cSimpleModule
     }
 
   public:
-    virtual ~TonePortProbe() override { cancelAndDelete(action); }
+    virtual ~TonePortProbe() override
+    {
+        cancelAndDelete(action);
+        cancelAndDelete(alternate);
+    }
 };
 
 Define_Module(TonePortProbe);
@@ -92,6 +105,7 @@ simple TonePortProbe
         @class(::TonePortProbe);
     gates:
         output tone;
+        output alternateTone;
         output observe;
         output remoteData;
         output localData;
@@ -101,6 +115,8 @@ simple TonePortProbe
 
 network TonePortFixture
 {
+    parameters:
+        bool alternateToneEnabled;
     submodules:
         radioMedium: AcousticRadioMedium;
         energyStorage: SimpleEpEnergyStorage {
@@ -109,6 +125,10 @@ network TonePortFixture
         sourcePosition: StationaryMobility;
         sinkPosition: StationaryMobility;
         sourceTone: AcousticTonePort {
+            mobilityModule = "^.^.^.sourcePosition";
+            radioMediumModule = "^.^.radioMedium";
+        }
+        alternateSourceTone: AcousticTonePort if alternateToneEnabled {
             mobilityModule = "^.^.^.sourcePosition";
             radioMediumModule = "^.^.radioMedium";
         }
@@ -129,6 +149,7 @@ network TonePortFixture
         probe: TonePortProbe;
     connections allowunconnected:
         probe.tone --> sourceTone.roundIn;
+        probe.alternateTone --> alternateSourceTone.roundIn if alternateToneEnabled;
         probe.observe --> sinkTone.roundIn;
         sinkTone.roundOut --> probe.result;
         probe.remoteData --> sourceData.upperLayerIn;
@@ -143,7 +164,8 @@ sim-time-limit = 1.2s
 simtime-resolution = ns
 **.initFromDisplayString = false
 **.subjectModule = ""
-*.sourcePosition.initialX = ${case=0..4} == 2 ? 150m : 15m
+*.sourcePosition.initialX = ${case=0..7} == 2 ? 150m : ${case} == 5 || ${case} == 6 ? 120m : 15m
+*.alternateToneEnabled = ${case} >= 5
 **.initialX = 0m
 **.initialY = 0m
 **.initialZ = 0m
@@ -167,6 +189,6 @@ simtime-resolution = ns
 *.sinkTone.radio.energyConsumer.transmitterTransmittingPowerConsumption = 100mW
 *.probe.mode = ${case}
 
-%extraargs: -r 0..4
+%extraargs: -r 0..7
 %contains: stdout
-Run statistics: total 5, successful 5
+Run statistics: total 8, successful 8

@@ -1,6 +1,7 @@
 %description:
 Exercise the synchronized binary tone access MAC with real acoustic UDP traffic.
-Check a solitary contender, simultaneous contenders, an exactly aligned offer, and lifecycle.
+Check a solitary contender, simultaneous contenders, an exactly aligned
+offer, lifecycle and the binary ambiguity policy.
 
 %file: observer.cc
 #include "inet/common/InitStages.h"
@@ -23,6 +24,8 @@ class ToneAccessProbe : public cSimpleModule, public cListener
     Contender first, second;
     std::vector<simtime_t> deliveries;
     int testCase = 0;
+    cMessage *firstInterference = nullptr;
+    cMessage *secondInterference = nullptr;
 
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int stage) override
@@ -33,6 +36,20 @@ class ToneAccessProbe : public cSimpleModule, public cListener
         subscribeContender(first, "first");
         subscribeContender(second, "second");
         getParentModule()->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+        if (testCase >= 4) {
+            firstInterference = new cMessage("first interferer");
+            scheduleAt(SimTime(2), firstInterference);
+            if (testCase != 6) {
+                secondInterference = new cMessage("second interferer");
+                scheduleAt(SimTime(testCase == 5 ? 2005 : 2000, SIMTIME_MS), secondInterference);
+            }
+        }
+    }
+
+    virtual void handleMessage(cMessage *message) override
+    {
+        auto port = getParentModule()->getSubmodule(message == firstInterference ? "firstInterferer" : "secondInterferer");
+        sendDirect(new AcousticToneRoundRequest("controlled in-band tone"), port->gate("roundIn"));
     }
 
     void subscribeContender(Contender& contender, const char *name)
@@ -91,11 +108,21 @@ class ToneAccessProbe : public cSimpleModule, public cListener
             throw cRuntimeError("Missing or repeated UDP delivery");
         if (testCase == 1 && (first.backoffs.empty() || second.backoffs.empty() || first.data == second.data))
             throw cRuntimeError("Simultaneous contenders failed to defer and separate");
+        if (testCase >= 4) {
+            if (first.backoffs != std::vector<int>{4} || first.data.front() != SimTime(12105, SIMTIME_MS))
+                throw cRuntimeError("Ambiguous rounds should make the same single seeded deferral");
+            EV << "Ambiguous round chose " << first.backoffs.front() << " skipped slots, data at " << first.data.front() << " s\n";
+        }
         EV << "Tone access scenario " << testCase << " verified\n";
     }
 
   public:
-    virtual ~ToneAccessProbe() { unsubscribeAll(); }
+    virtual ~ToneAccessProbe()
+    {
+        unsubscribeAll();
+        cancelAndDelete(firstInterference);
+        cancelAndDelete(secondInterference);
+    }
 };
 
 Define_Module(ToneAccessProbe);
@@ -104,6 +131,8 @@ Define_Module(ToneAccessProbe);
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.inet.StandardHost;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acoustictone.AcousticTonePort;
+import inet.mobility.static.StationaryMobility;
 import inet.common.scenario.ScenarioManager;
 
 simple ToneAccessProbe
@@ -115,14 +144,35 @@ simple ToneAccessProbe
 
 network ToneAccessFixture
 {
+    parameters:
+        bool ambiguityControl;
+        bool strongInterferer;
     submodules:
         radioMedium: AcousticRadioMedium;
         configurator: Ipv4NetworkConfigurator;
         first: StandardHost;
         second: StandardHost;
         sink: StandardHost;
+        interfererPosition: StationaryMobility if ambiguityControl {
+            subjectModule = "";
+            initFromDisplayString = false;
+            updateFromDisplayString = false;
+            initialX = 120m;
+            initialY = 0m;
+            initialZ = 0m;
+        }
+        firstInterferer: AcousticTonePort if ambiguityControl {
+            mobilityModule = "^.^.^.interfererPosition";
+            radioMediumModule = "^.^.radioMedium";
+            tonePower = parent.strongInterferer ? 2uW : 1uW;
+        }
+        secondInterferer: AcousticTonePort if ambiguityControl {
+            mobilityModule = "^.^.^.interfererPosition";
+            radioMediumModule = "^.^.radioMedium";
+        }
         probe: ToneAccessProbe;
         scenarioManager: ScenarioManager;
+    connections allowunconnected:
 }
 
 %file: inactive.xml
@@ -141,7 +191,10 @@ sim-time-limit = 45s
 simtime-resolution = ns
 num-rngs = 2
 *.second.wlan[0].mac.rng-0 = 1
-*.probe.testCase = ${case=0..3}
+seed-set = 0
+*.probe.testCase = ${case=0..6}
+*.ambiguityControl = ${case} >= 4
+*.strongInterferer = ${case} == 6
 *.scenarioManager.script = xmldoc(${case} == 3 ? "restart.xml" : "inactive.xml")
 **.numWlanInterfaces = 1
 *.first.hasStatus = true
@@ -151,6 +204,8 @@ num-rngs = 2
 *.*.app[0].typename = "UdpBasicApp"
 *.sink.numApps = 1
 *.first.app[0].startTime = ${case} == 2 ? 2s : 1s
+*.probe.cmdenv-log-level = info
+**.cmdenv-log-level = warn
 *.first.app[0].sendInterval = ${case} == 3 ? 1s : 100s
 *.first.app[0].stopTime = ${case} == 3 ? 5s : -1s
 *.second.app[0].startTime = ${case} == 1 ? 1s : 100s
@@ -175,6 +230,6 @@ num-rngs = 2
 *.radioMedium.backgroundNoise.powerSpectralDensity = -96.2dBmWpMHz
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 2s
 
-%extraargs: -r 0..3
+%extraargs: -r 0..6
 %contains: stdout
-Run statistics: total 4, successful 4
+Run statistics: total 7, successful 7

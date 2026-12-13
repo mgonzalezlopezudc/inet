@@ -195,6 +195,24 @@ or an explicit policy for ambiguous rounds.
 All nine native fixture cases passed in debug and release.
 [Native observation fixture](../../../../../tests/module/AcousticToneObservation_1.test).
 
+### Ambiguous rounds in the production policy
+
+Any available in-band sample above the threshold establishes a busy
+round. Missing samples without observed busy energy yield incomplete.
+The policy reports quiet only when all required samples were available
+and at or below the ceiling. At the phase boundary the MAC can send
+only after quiet and when the data radio is ready. Both busy and
+incomplete take the same one-draw deferral path. The observation
+contract carries the round's start time and outcome.
+
+The [native ambiguity controls](../../../../../tests/protocol/acoustic/tone-round-ambiguity.md)
+exercise two coincident bursts, two adjacent bursts and a stronger
+single burst through the production observer and the UDP MAC. They also
+show that a later observable tone still establishes busy after an
+earlier arrival was masked by local transmission. This qualifies the
+existing binary policy for these cases. Inferring multiplicity would
+need a new local observable and separate controls.
+
 ## Production acoustic tone access
 
 `AcousticTonePort` sends a 5 ms, 1 µW PHY pulse on the configured
