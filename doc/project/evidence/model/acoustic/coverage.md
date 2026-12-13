@@ -107,3 +107,8 @@ The [adaptive observation showcase](../../../../../showcases/maritimegatewayvde/
 uses isolated optical and acoustic links, a single gateway queue and a
 common shore sink. The three open-path controls each deliver once.
 Closing all service windows expires the queued record without delivery.
+
+The [matched policy comparison](../../../../../showcases/maritimegatewayvde/adaptive/comparison.md)
+accounts for all four offers under each policy. All arrived within 50 s.
+The energy-weighted policy sent one observation over SAT that arrived
+after 30 s. Attempt costs are configured scenario inputs.

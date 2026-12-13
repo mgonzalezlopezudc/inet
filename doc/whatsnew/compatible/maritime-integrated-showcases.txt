@@ -1,3 +1,5 @@
 Maritime observation delivery through acoustic relays and multiple surface bearers
 
 MarineMultiBearerGateway and its satellite variant expose passive observation handoff and completion signals. The AdaptiveObservationShowcase feature traces optical and acoustic ingress through UDP, terrestrial or satellite service to one shore sink.
+
+The adaptive showcase compares legacy preference, earliest arrival and two configured utility policies using the same four offers. Its analyzer accounts for both 30 s and 50 s deadlines.

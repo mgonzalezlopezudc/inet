@@ -41,3 +41,9 @@ Each run generates one 10 B observation, source 42 and sequence 0, at 63 s. The 
 Use the same commands with `--release` and a fresh result directory. Set `*.recordCapture = false` to omit the passive CSV recorder while retaining the ordinary scalar output.
 
 Debug and release produced byte-identical captures for all four composition controls. Each open configuration admitted and submitted one record and delivered it once. ShoreClosed admitted one record, counted one queue expiry, and had zero handoffs and receipts.
+
+## Compare the policies
+
+Run `Legacy`, `Earliest`, `WeightedDelay` and `WeightedEnergy` with the same four offers at 63, 66, 69 and 72 s. All runs stop at 123 s. The gateway uses a common 50 s age limit, and the adaptive source uses the same budget. The `Agreement`, `Source` and `Gateway` prefixes each add one-off controls for the three adaptive policies. Agreement keeps both selection sites available. Source controls pin UDP at the gateway. Gateway controls pin the source to acoustic so every gateway receives the same wire and ingress tick.
+
+The analyzer joins each capture to its scalar results and verifies the offered identities, wire bytes, simultaneous readiness masks and shore receipts. It reports both 50 s and 30 s delivery thresholds. The common evaluation costs stay fixed across policies and represent configured attempt costs. Electrical consumption is outside this setup. See [the comparison results and reproduction commands](comparison.md).
