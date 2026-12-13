@@ -10,18 +10,34 @@ is absent, so its timeout must advance to the third without overlapping work.
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/generic/GenericRadio.h"
 
 using namespace inet;
 using namespace inet::physicallayer;
 
+class AcquisitionRadio : public GenericRadio
+{
+  protected:
+    cMessage *getIdleTransmissionTimer() override {
+        auto timer = GenericRadio::getIdleTransmissionTimer();
+        if (getParentModule()->par("scenario").intValue() == 8)
+            timer->setSchedulingPriority(-1);
+        return timer;
+    }
+};
+Define_Module(AcquisitionRadio);
+
 class MultiAnchorProbe : public cSimpleModule, public cListener
 {
+    int scenario = 0;
     int requests = 0;
     int observations = 0;
     cMessage *injectionTimer = nullptr;
     simsignal_t observationSignal;
   protected:
     virtual void initialize() override {
+        scenario = getParentModule()->par("scenario");
+        sendDelayed(new cMessage("external trigger"), SimTime(150, SIMTIME_MS), "requestOut");
         getParentModule()->getSubmodule("firstRadio")->subscribe(transmissionStartedSignal, this);
         observationSignal = registerSignal("observationGroup");
         getParentModule()->getSubmodule("requester")->subscribe(observationSignal, this);
@@ -40,7 +56,18 @@ class MultiAnchorProbe : public cSimpleModule, public cListener
             delete msg;
     }
     virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override {
-        if (signal == observationSignal) {
+        if (scenario >= 6) {
+            if (signal != transmissionStartedSignal || requests >= 2)
+                throw cRuntimeError("Unexpected observation or extra acquisition");
+            auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto bytes = transmission->getPacket()->peekDataAt<BytesChunk>(B(12), B(22))->getBytes();
+            int expectedTime = requests == 0 ? 100 : scenario == 6 ? 400 : 382;
+            int expectedPeer = requests == 0 ? 2 : scenario == 6 ? 4 : 3;
+            if (simTime() != SimTime(expectedTime, SIMTIME_MS) || bytes[5] != expectedPeer || bytes[13] != requests + 1)
+                throw cRuntimeError("Acquisition advanced incorrectly after deadline");
+            ++requests;
+        }
+        else if (signal == observationSignal) {
             auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
             const auto& item = group->getObservations().at(0);
             if (++observations == 1) {
@@ -69,7 +96,7 @@ class MultiAnchorProbe : public cSimpleModule, public cListener
     }
     using cListener::finish;
     virtual void finish() override {
-        if (requests != 3 || observations != 3)
+        if (requests != (scenario >= 6 ? 2 : 3) || observations != (scenario >= 6 ? 0 : 3))
             throw cRuntimeError("Unexpected acquisition count");
         EV << "Sequential ranging verified" << endl;
     }
@@ -85,10 +112,15 @@ import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.generic.GenericRadio;
 
+module AcquisitionRadio extends GenericRadio {
+    parameters:
+        @class(::AcquisitionRadio);
+}
 simple MultiAnchorProbe {
     @class(::MultiAnchorProbe);
     gates:
         output injectionOut;
+        output requestOut;
         input injectionIn;
 }
 network MultiAnchorFixture
@@ -101,13 +133,14 @@ network MultiAnchorFixture
         secondPosition: StationaryMobility;
         firstClock: SettableClock;
         secondClock: SettableClock;
-        firstRadio: GenericRadio { antenna.mobilityModule = "^.^.firstPosition"; }
+        firstRadio: AcquisitionRadio { antenna.mobilityModule = "^.^.firstPosition"; }
         secondRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
         injectionRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
         requester: SyntheticRangingEndpoint { initiator = true; clockModule = "^.firstClock"; }
         responder: SyntheticRangingEndpoint { clockModule = "^.secondClock"; }
         probe: MultiAnchorProbe;
     connections allowunconnected:
+        probe.requestOut --> requester.requestIn;
         requester.radioOut --> firstRadio.upperLayerIn;
         firstRadio.upperLayerOut --> requester.radioIn;
         responder.radioOut --> secondRadio.upperLayerIn;
@@ -120,16 +153,18 @@ network MultiAnchorFixture
 [General]
 network = MultiAnchorFixture
 simtime-resolution = ns
-sim-time-limit = 2165ms
+sim-time-limit = ${case=0..8} >= 6 ? 450ms : 2165ms
+output-scalar-file = results/case-${case}.sca
 cmdenv-stop-batch-on-error = false
-*.scenario = ${case=0..5}
+*.scenario = ${case}
 *.requester.requesterId = 1
 *.requester.responderId = 1
 *.requester.referenceId = ""
 *.requester.acquisitionMode = ${case} == 4 ? "external" : "sequential"
 *.requester.anchorList = ${case} == 1 ? "2,a,1\n2,b,1" : ${case} == 2 ? "2,a,1\n3,b,nan" : ${case} == 3 ? "1,a,1" : "2,a,1\n3,b,1\n4,c,1"
 *.requester.acquisitionStartTime = 100ms
-*.requester.interAnchorInterval = ${case} == 5 ? 5000000000s : 10ms
+*.requester.interAnchorInterval = ${case} == 5 ? 5000000000s : ${case} == 6 ? 100ms : 10ms
+*.requester.responseTimeout = ${case} == 6 ? 100ms : ${case} >= 7 ? 272ms : 700ms
 *.responder.requesterId = 1
 *.responder.responderId = 2
 **.oscillator.nominalTickLength = 1ms
@@ -154,11 +189,19 @@ cmdenv-stop-batch-on-error = false
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
 
-%extraargs: -r 0..5
+%extraargs: -r 0..8
 %exitcode: 1
 %contains: stdout
 Sequential ranging verified
 %contains: stdout
-Run statistics: total 6, successful 1, errors 5
+Run statistics: total 9, successful 4, errors 5
+%contains: results/case-0.sca
+scalar MultiAnchorFixture.requester acquisitionFailures 1
+%contains: results/case-6.sca
+scalar MultiAnchorFixture.requester acquisitionFailures 2
+%contains: results/case-7.sca
+scalar MultiAnchorFixture.requester acquisitionFailures 1
+%contains: results/case-8.sca
+scalar MultiAnchorFixture.requester acquisitionFailures 1
 %contains: stderr
 Invalid synthetic ranging

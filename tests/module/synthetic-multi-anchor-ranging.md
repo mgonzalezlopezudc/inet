@@ -11,8 +11,20 @@ and unavailable observation groups. The test does not model field accuracy or
 overlapping transmissions. Before sequential acquisition existed, this
 configuration could not initiate a round without external request messages.
 
-The debug and release runs selected `SyntheticMultiAnchorRanging_1.test` and
-completed one positive and five expected-rejection configurations.
+The debug and release runs of `SyntheticMultiAnchorRanging_1.test` completed
+four positive and five expected-rejection configurations. An external trigger
+at 150 ms adds one refusal and leaves the pending exchange intact.
+
+| Runs | Stimulus | Observed requests and groups |
+|---|---|---|
+| 0 | Three anchors with one stale reply | Three requests and the three observations described above |
+| 1–5 | Duplicate ID, nonnumeric rate, requester as anchor, external mode with a list, overflowing interval | Initialization rejects each input |
+| 6 | Deadline at 200 ms, radio busy through 372 ms | Skip responder 3 at 300 ms, transmit sequence 2 to responder 4 at 400 ms, two refusals including the external trigger |
+| 7–8 | Deadline and TX end at 372 ms, default order then TX priority −1 | Sequence 2 goes to responder 3 at 382 ms in both orders, with only the external refusal |
+
+Runs 6–8 end at 450 ms with the second request in flight. None produces
+an observation. The two event orders use the production deadline timer and
+a fixture radio overriding the priority of its transmission timer.
 
 `RuntimeRangePosition_1.test` drives a bound estimator directly. It checks a
 tetrahedral five-anchor fit, rejects an invalid group without changing the
