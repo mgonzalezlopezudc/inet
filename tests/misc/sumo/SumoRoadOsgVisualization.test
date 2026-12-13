@@ -37,17 +37,23 @@ class RoadProbe : public cSimpleModule
             auto scene = check_and_cast<osg::Group *>(root->getChild(0));
             ASSERT(scene->getNumChildren() == 1);
             auto road = check_and_cast<osg::Group *>(scene->getChild(0));
-            ASSERT(road->getName() == "sumoRoadNetwork" && road->getNumChildren() == 3);
+            bool scenic = getParentModule()->par("scenic").boolValue();
+            ASSERT(road->getName() == "sumoRoadNetwork" && road->getNumChildren() == (scenic ? 4 : 3));
             const auto& home = canvas->getGenericViewpoint();
             ASSERT(home.valid && home.eye.z > home.center.z);
-            if (getParentModule()->par("existingScene").boolValue())
+            if (scenic) {
+                ASSERT(road->getChild(3)->getBound().radius() > 100);
+                ASSERT(home.eye.x == 122 && home.eye.y == 128 && home.eye.z == 16);
+                ASSERT(home.center.x == 145 && home.center.y == 105 && home.center.z == 1);
+            }
+            else if (getParentModule()->par("existingScene").boolValue())
                 ASSERT(home.center.x == 0 && home.center.y == 0);
             else {
                 auto center = road->getBound().center();
                 ASSERT(home.center.x == center.x() && home.center.y == center.y());
             }
             float previousBias = 1;
-            for (unsigned int i = 0; i < road->getNumChildren(); ++i) {
+            for (unsigned int i = 0; i < 3; ++i) {
                 auto surface = check_and_cast<osg::Geode *>(road->getChild(i));
                 const auto state = surface->getStateSet();
                 auto bias = check_and_cast<const osg::PolygonOffset *>(state->getAttribute(osg::StateAttribute::POLYGONOFFSET));
@@ -97,6 +103,7 @@ network RoadScene
 {
     parameters:
         bool existingScene = default(false);
+        bool scenic = default(false);
     submodules:
         sceneVisualizer: SceneOsgVisualizer if existingScene {
             displayScene = false;
@@ -123,16 +130,19 @@ network RoadScene
 %inifile: omnetpp.ini
 [General]
 network = RoadScene
-cmdenv-fake-gui = ${gui=true,true,true,false}
-*.existingScene = ${false,true,false,false ! gui}
-*.probe.expectRoad = ${true,true,false,false ! gui}
-*.roads.displayRoadNetwork = ${true,true,false,true ! gui}
-*.roads.roadNetwork = ${xmldoc("roads.net.xml"),xmldoc("roads.net.xml"),xml("<ignored/>"),xml("<ignored/>") ! gui}
+cmdenv-fake-gui = ${gui=true,true,true,false,true}
+*.existingScene = ${false,true,false,false,false ! gui}
+*.scenic = ${false,false,false,false,true ! gui}
+*.roads.sceneryModel = parent.scenic ? "../../../../../images/3d/automotive/junction.osgb" : ""
+*.roads.homeView = parent.scenic ? "122 128 16 145 105 1" : ""
+*.probe.expectRoad = ${true,true,false,false,true ! gui}
+*.roads.displayRoadNetwork = ${true,true,false,true,true ! gui}
+*.roads.roadNetwork = ${xmldoc("roads.net.xml"),xmldoc("roads.net.xml"),xml("<ignored/>"),xml("<ignored/>"),xmldoc("roads.net.xml") ! gui}
 
 %file: makefrag
 LIBS += $(OSG_LIBS)
 
-%extraargs: -r 0..3
+%extraargs: -r 0..4
 
 %contains: stdout
 SUMO 3D road checks passed

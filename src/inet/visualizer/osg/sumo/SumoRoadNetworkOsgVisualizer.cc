@@ -8,6 +8,7 @@
 #include <osg/Geode>
 #include <osg/Geometry>
 #include <osg/PolygonOffset>
+#include <osgDB/ReadFile>
 #include <osgUtil/Tessellator>
 
 #include "inet/visualizer/base/sumo/SumoRoadGeometry.h"
@@ -143,7 +144,8 @@ void SumoRoadNetworkOsgVisualizer::initialize(int stage)
     auto roads = addSurface(*layer, "roads", 0);
     auto paving = addSurface(*layer, "paving", -1);
     auto markings = addSurface(*layer, "markings", -2);
-    const osg::Vec4 asphalt(0.40, 0.42, 0.44, 1);
+    auto color = cFigure::Color(par("roadColor").stringValue());
+    const osg::Vec4 asphalt(color.red / 255.0, color.green / 255.0, color.blue / 255.0, 1);
     const osg::Vec4 sidewalk(0.76, 0.79, 0.77, 1);
     const osg::Vec4 paint(0.96, 0.96, 0.92, 1);
     for (const auto& junction : geometry.junctions)
@@ -175,10 +177,26 @@ void SumoRoadNetworkOsgVisualizer::initialize(int stage)
             }
         }
     }
+    // Frame the road alone, even when the scenery includes a distant skyline.
+    const auto bounds = layer->getBound();
+    const char *model = par("sceneryModel");
+    if (*model) {
+        auto scenery = osgDB::readRefNodeFile(resolveResourcePath(model));
+        if (!scenery)
+            throw cRuntimeError("Cannot load SUMO scenery model '%s'", model);
+        layer->addChild(scenery);
+    }
     osg::TopLevelScene::getSimulationScene(visualizationTargetModule)->addChild(layer);
     auto canvas = visualizationTargetModule->getOsgCanvas();
-    const auto& bounds = layer->getBound();
-    if (!canvas->getGenericViewpoint().valid && bounds.radius() > 0) {
+    auto view = cStringTokenizer(par("homeView").stringValue()).asDoubleVector();
+    if (!view.empty()) {
+        if (view.size() != 6 || (view[0] == view[3] && view[1] == view[4]) ||
+            !std::all_of(view.begin(), view.end(), [](double value) { return std::isfinite(value); }))
+            throw cRuntimeError("homeView requires six finite coordinates and a nonvertical viewing direction");
+        canvas->setGenericViewpoint(cOsgCanvas::Viewpoint(
+            cOsgCanvas::Vec3d(view[0], view[1], view[2]), cOsgCanvas::Vec3d(view[3], view[4], view[5]), cOsgCanvas::Vec3d(0, 0, 1)));
+    }
+    else if (!canvas->getGenericViewpoint().valid && bounds.radius() > 0) {
         // The default terrain home can look edge-on at a flat road network.
         const auto& center = bounds.center();
         double radius = bounds.radius();

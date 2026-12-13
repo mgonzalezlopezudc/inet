@@ -12,5 +12,8 @@ simple SumoRoadNetworkOsgVisualizer extends VisualizerBase
     parameters:
         bool displayRoadNetwork = default(true);
         xml roadNetwork; // SUMO .net.xml document
+        string sceneryModel = default(""); // Optional static OSG model in the road coordinate system
+        string roadColor = default("#666B70");
+        string homeView = default(""); // Eye x y z and target x y z in metres, empty for automatic framing
         @class(SumoRoadNetworkOsgVisualizer);
 }
