@@ -794,11 +794,13 @@ Record a gate-by-gate path in this plan from the DBR IP receiver to observation 
 
 **I1q experiment and authorization, 2026-12-13.** Generated all six directed links at three frequencies with the pinned solver. With 1 µW and unity gains, reference powers in nW are 0.170807923, 0.171425622 and 0.068629354 for the two legs and the direct path. The midpoint threshold was 0.1197186382671958 nW with center-frequency attenuation and −100 dBm noise. Disabled display updates for all fixed endpoints. With 12 m origin depth, 11 m valid relay depth and 1000 mm progress, the hold was 993333333 ns. In the debug probe with five payload bytes, IDs (42,1) and (42,3) reached the DBR sink at 5.666012399 and 9.666012399 s. With the relay disabled there were four offers and no sink receipts. The translated anchor coordinates and the imported IP endpoint bindings are pinned in the integrated INI. These probe timestamps precede encapsulation.
 
-The maintainer authorized a separate same-node adapter after this connectivity check and identity verification. **I1h — `src: add: deliver serialized DBR observations to a local gateway`** depends on R3a and the verified DBR origin, sequence and creation-time mapping. Keep the optional observation indication disconnected by default. A maritime source encodes the envelope at creation. A unique DBR sink delivery passes the original bytes and the outer identity to a local adapter. Check all three identity fields, original lifetime, local address and node ownership before sending to the existing UDP queue. The receiving gateway owns admission and expiry. Reject a mismatch and never refresh creation time. Cover both enabled delivery and invalid bindings in MarineDbrObservationHandoff.test with its adjacent reviewer report. Run the existing routing controls with the optional feature disabled.
+The maintainer authorized a separate same-node adapter after this connectivity check and identity verification.
 
-### I1a — `examples: add: compose runtime localization and scheduled observation delivery`
+**I1h — `src: add: deliver serialized DBR observations to a local gateway`** depends on R3a and the verified DBR origin, sequence and creation-time mapping. Keep the optional observation indication disconnected by default. A maritime source encodes the envelope at creation. A unique DBR sink delivery passes the original bytes and the outer identity to a local adapter. Check all three identity fields, original lifetime, local address and node ownership before sending to the existing UDP queue. The receiving gateway owns admission and expiry. Reject a mismatch and never refresh creation time. Cover both enabled delivery and invalid bindings in MarineDbrObservationHandoff.test with its adjacent reviewer report. Run the existing routing controls with the optional feature disabled.
 
-Depends on R3a,D4,C3 and separate composition qualification I1q (plan only). Use proposed `showcases/scheduledobservation/{ScheduledObservation.ned,omnetpp.ini,README.md}` in its own sibling package `inet.showcases.scheduledobservation` so disabling RuntimeRoutingShowcase cannot exclude the scenario. Combine stationary lab-anchor geometry translated to the chosen DBR relay frame + DBR relay under qualified imported acoustic replay, the handoff verified by I1q and two nonoverlapping wired UDP contacts to shore.
+### I1a — `src: add: trace scheduled observation delivery from acoustic source to shore`
+
+Depends on R3a, D4, C3, the I1q composition qualification and the I1h handoff. Use proposed `showcases/scheduledobservation/{ScheduledObservation.ned,omnetpp.ini,README.md}` in its own sibling package `inet.showcases.scheduledobservation` so disabling RuntimeRoutingShowcase cannot exclude the scenario. Combine stationary lab-anchor geometry translated to the chosen DBR relay frame + DBR relay under qualified imported acoustic replay, the handoff verified by I1q and two nonoverlapping wired UDP contacts to shore.
 
 I1q pins actual NED/gates/feature roots and tests radio binding: use dedicated whole-frame ranging radios on a separate analytical acoustic medium, and separate ordinary acoustic IP radios on the imported medium; each imported endpoint binds exactly one radio. Choose the IP traffic endpoint geometry inside C.1 sampled domain (10–12 m depth and 100–180 m for every distinct directed pair); do not reuse the 30 m DBR replay fixture unchanged. The separate lab-anchor geometry need not satisfy the imported-medium domain.
 
@@ -818,7 +820,7 @@ Only opticalAvailability has a source window. Force acoustic with the optical wi
 
 The maintainer authorized passive request-ID tracing and the combined showcase with one shore sink and the 50 s history workload. Use a typed signal detail on actual TER/SAT handoff and completion, preserve the local request ID and observation identity, and record the attempted bytes and ready candidates. UDP has no completion ID. Subscribe passively at source, gateway and shore. The three shore addresses 10.2.0.2, 10.3.0.2 and 10.4.0.2 feed the same port 3000. Validate the recorder with signals checked and compare counters with recording disabled. For H5 use 50 s primary age and horizon 123 s to mature the offer at 72 s, and additionally evaluate the originally proposed 30 s cutoff on the identical captures. This supersedes 30 s enforcement and 103 s horizon below.
 
-### I1b — `examples: add: compose adaptive maritime source and surface backhaul`
+### I1b — `src: add: trace dual-interface delivery over three maritime bearers`
 
 Depends on approved I1bq evidence. Add `showcases/maritimegatewayvde/adaptive/{AdaptiveObservation.ned,omnetpp.ini,README.md}` with a separate optional feature. Compose the existing dual-interface source, one surface gateway and shore receivers. Enable both selectors. With Power off, use I1bq’s two source controls with ordinary 10 B records and isolate each gateway bearer using its application request window. Trace one offered ID through actual source egress and gateway service to exactly one shore receipt. Close all gateway paths in a separate control and require accepted ingress, queue expiry and zero shore receipts. Pin the NED interfaces, allocation fixtures and timing before approval. This establishes composition without a new protocol. H5 owns policy comparisons.
 
@@ -924,7 +926,9 @@ run_maritime_protocol_cases() {
 }
 run_maritime_protocol_cases ranging SyntheticMultiAnchorExchange
 run_maritime_protocol_cases underwaterrouting 'Dbr|DbrAdmission|DbrEstimateReplay|Flooding|LiveDbrDepth|RuntimeDbrEstimate'
-run_maritime_protocol_cases underwaterrouting 'Vbf|HhVbf|RuntimeVbfEstimate'
+run_maritime_protocol_cases underwaterrouting 'Vbf|HhVbf'
+# I1h with the handoff enabled
+run_maritime_protocol_cases underwaterrouting MarineDbrObservationHandoff
 run_maritime_protocol_cases dtn 'Bundle(DeliveryReport|HopLimitReport|NoRouteReport|NoTimelyContactReport|TrafficPared)'
 # D + BundleTcpcl mixed build for both TCPCL selectors
 run_maritime_protocol_cases dtn BundleTcpPreviousNode
@@ -932,7 +936,7 @@ run_maritime_protocol_cases dtn BundleTcpPreviousNode
 run_maritime_protocol_cases dtn BundleScheduledTcpConflict
 run_maritime_protocol_cases dtn 'Bundle(Contacts|BlindReplication|SprayWait|Format|ScheduledRouting)'
 run_maritime_protocol_cases dtn 'Bundle(ScheduledRouting|ScheduledRetention)'
-run_maritime_protocol_cases janus 'JanusPerReception|JanusEmpiricalPerReception'
+run_maritime_protocol_cases janus JanusPerReception
 run_maritime_protocol_cases maritime 'Marine(MultiBearerGateway|SelectedRecord)'
 run_maritime_protocol_cases maritime 'Marine(MultiBearerOptical|AdaptiveOptical|BulkObservation)'
 run_maritime_protocol_cases maritime 'Marine(VdeTerGateway|SatMultiBearerGateway|MultiBearerGateway|SelectedRecord|AdaptiveTer|AdaptiveBackhaul)'
@@ -945,11 +949,11 @@ run_maritime_native_cases() {
     local runner=$1 cases=$2
     "$runner" --load ./inet.opp -p inet --no-build --keep-output all -m "$mode" -f "(^|/)($cases)\\.test$"
 }
-run_maritime_native_cases opp_run_module_tests 'SyntheticPacketTiming_1|SyntheticEndpointClockTiming_1|SyntheticAcousticRange_1|SyntheticRangingEndpoint_1|SyntheticMultiAnchorRanging_1|RuntimeRangePosition_1'
-run_maritime_native_cases opp_run_unit_tests 'RuntimeRangePosition_1|BundleStore_1|BundleEncoding_1|BundleContactRouting_1'
+run_maritime_native_cases opp_run_module_tests 'SyntheticPacketTiming_1|SyntheticEndpointClockTiming_1|SyntheticAcousticRange_1|SyntheticRangingEndpoint_1|SyntheticMultiAnchorRanging_1|RuntimeRangePosition_1|RuntimeRangePositionLinked_1'
+run_maritime_native_cases opp_run_unit_tests 'RuntimeRangePosition_1|RuntimeDepthAdapter_1|BundleStore_1|BundleEncoding_1|BundleContactRouting_1'
 run_maritime_native_cases opp_run_module_tests 'ImportedAcousticMobile_1|ImportedGeneratedAcoustic_1'
-run_maritime_native_cases opp_run_unit_tests 'AcousticMobileDataset_1|AcousticSha256_1|AcousticPerTable_1|AcousticEmpiricalPerTable_1'
-run_maritime_native_cases opp_run_module_tests 'AcousticPerReceiver_1|ImportedAcousticPer_1|AcousticEmpiricalPerReceiver_1|MarineGatewayQueue_1'
+run_maritime_native_cases opp_run_unit_tests 'AcousticMobileDataset_1|AcousticPerTable_1'
+run_maritime_native_cases opp_run_module_tests 'AcousticPerReceiver_1|ImportedAcousticPer_1|MarineGatewayQueue_1|MarineGatewayQueueSelection_1'
 run_maritime_native_cases opp_run_unit_tests MarineBearerSelection_1
 # P4t and P4 with the JANUS binding
 run_maritime_native_cases opp_run_module_tests JanusTrialSource_1
@@ -972,20 +976,20 @@ doc/project/enforcement/check-source-seals.sh --base "$base"
 opp_run_fingerprint_tests --changes "$base...HEAD" --test-map coverage/test-map/map --ignore-environment
 ```
 
-Run the series gates on full builds separately from reduced feature checks. The fingerprint line illustrates one kind. Follow [TR-SELECTED-PASS](../../doc/project/rule/testing.md#tr-selected-pass) for each kind in the applicable map, recording map revision, environment differences, `Selected N of M` and why any full selection ran. For integration, pin the actual target separately. If it is an ancestor, repeat these gates against that SHA. If it has diverged, record `git merge-base "$target" HEAD` for branch-only attribution and run integration gates on a separately prepared target-based candidate. A branch-only range cannot establish integration success. Apply statistical/chart selectors and baseline check/pins when affected, according to gate guide; no baseline advance mid-comparison. No push until authorized. The following requested roots are verified in pinned `.oppfeatures`; fixture support roots are explicit, not implicit changes to model dependencies. For each profile use independent fresh checkout/build, disable all then enable roots recursively, regenerate makefiles and NED exclusions; run relevant direct tests in debug/release. Compare legacy defaults and feature-disabled build. New `RuntimeUnderwaterRanging` is proposed, not existing.
+Run the series gates on full builds separately from reduced feature checks. The fingerprint line illustrates one kind. Follow [TR-SELECTED-PASS](../../doc/project/rule/testing.md#tr-selected-pass) for each kind in the applicable map, recording map revision, environment differences, `Selected N of M` and why any full selection ran. For integration, pin the actual target separately. If it is an ancestor, repeat these gates against that SHA. If it has diverged, record `git merge-base "$target" HEAD` for branch-only attribution and run integration gates on a separately prepared target-based candidate. A branch-only range cannot establish integration success. Apply statistical/chart selectors and baseline check/pins when affected, according to gate guide; no baseline advance mid-comparison. No push until authorized. The following requested roots are verified in pinned `.oppfeatures`; fixture support roots are explicit, not implicit changes to model dependencies. For each profile use independent fresh checkout/build, disable all then enable roots recursively, regenerate makefiles and NED exclusions; run relevant direct tests in debug/release. Compare legacy defaults and feature-disabled build. `RuntimeUnderwaterRanging` is available from R3a.
 
 | Profile | Requested roots | Negative boundary |
 |---|---|---|
 | R acquisition | `SyntheticAcousticRangingExchange AcousticThreshold Mobility Queueing` | AIS/VDES off |
-| R routing composition | proposed `RuntimeUnderwaterRanging Ethernet PhysicalLayerWiredCommon` plus a separately guarded `RuntimeRoutingShowcase` for R5 | build `UnderwaterForwarding Ethernet PhysicalLayerWiredCommon` alone without ranging |
+| R routing composition | `RuntimeUnderwaterRanging Ethernet PhysicalLayerWiredCommon` plus a separately guarded `RuntimeRoutingShowcase` for R5 | build `UnderwaterForwarding Ethernet PhysicalLayerWiredCommon` alone without ranging |
 | D | `BundleProtocolResearch Ppp Queueing`, add `DtnCollectionShowcase` for D5 | acoustic/VDES off, UDP-only with TCPCL off, then add `BundleTcpcl` to D3 for conflict and legacy controls and separately `BundleSecurity` for protection guards |
 | C | `AcousticChannelImportExamples MobileAcousticReplayShowcase` | AcousticPer off |
 | P | `AcousticPerValidation` alone, `JanusPer` for the JANUS controls, then proposed `AcousticEmpiricalValidation` with qualified binding | import off, separate `AcousticChannelImportPer` control for imported PER; synthetic legacy control |
 | H source | `OpticalAcousticComparison MaritimeObservationGatewayExamples` | Power off |
 | H backhaul | `MaritimeVdeGatewayShowcases` | Power off, DTN off; SAT and DTN inherited-mode negative controls at applicable commits |
 | H derived legacy DTN | `MaritimeVdeGatewayShowcases MaritimeDtnGateway Ppp Queueing` | legacy controls and explicit rejection of unsupported exact-record/adaptive modes; no dependency from base to DTN |
-| I1a | proposed `ScheduledObservationShowcase` requiring `RuntimeUnderwaterRanging AcousticChannelImport BundleProtocolResearch Ppp Queueing` plus qualified handoff | standalone UnderwaterForwarding without ranging or DTN |
-| I1b/H5 | proposed `AdaptiveObservationShowcase` requiring `MaritimeVdeGatewayShowcases OpticalAcousticComparison` plus verified fixture roots | Power and DTN off, standalone legacy VDE showcase without optical |
+| I1a | `ScheduledObservationShowcase` requiring `RuntimeUnderwaterRanging AcousticChannelImport MaritimeDbrHandoff Ppp Queueing` | standalone UnderwaterForwarding without ranging or DTN |
+| I1b/H5 | `AdaptiveObservationShowcase` requiring `MaritimeVdeGatewayShowcases OpticalAcousticComparison` | Power and DTN off, standalone legacy VDE showcase without optical |
 
 For a reduced build run the commands inside that profile’s subshell after regenerating exclusions. Set `export OMNETPP_NED_PACKAGE_EXCLUSIONS="$(paste -sd ';' .nedexclusions)"`. Verify effective exclusions in the child process and probe a disabled NED type. If the wrapper omits them, supply the same quoted list through the native runner’s `-x` option. Do not count unfiltered runs as feature isolation.
 
@@ -1000,8 +1004,8 @@ If a fixture needs additional support roots, document exact missing NED/C++ depe
 | R5, underwaterranging | DbrIdeal, DbrReplayBias, DbrLive | Three runs, four offers each. Run analysis tests under `showcases/underwaterrouting` |
 | D5, dtncollection | CollectionStatic, CollectionBlind, CollectionSpray, CollectionScheduled and each with suffix Late | Eight runs, four connected and four late controls |
 | C5, acousticmobilereplay (use `-f generated.ini`) | AnalyticFixedReplay, GeneratedFixedReplay, AnalyticMovingReplay, GeneratedMovingReplay | Four runs, two matched pairs and three offers per run. Run analysis tests under `showcases/acousticchannels` |
-| I1q/I1a, scheduledobservation | ScheduledLive, ScheduledWithdrawal, ScheduledNoRelay | Three runs, complete path, withdrawal and disabled relay |
-| I1bq, maritimegatewayvde/adaptive | AcousticIngress, OpticalIngress, OpticalBatchIngress, UnboundIngress | Four runs, two ordinary egresses, forced batch and UDP negative control |
+| I1q/I1a, scheduledobservation | DbrLive, NoFix, NoRelay | Three runs, complete path, withdrawal and disabled relay |
+| I1bq, temporary probe | Optical and acoustic ingress, distinct MAC, optical batch and unbound address | Five debug runs recorded in I1bq, outside the committed configuration inventory |
 | I1b, same directory | ShoreUdp, ShoreTer, ShoreSat, ShoreClosed | Four runs, one receipt per open path and expiry with all closed |
 | H5, same directory | Legacy, Earliest, WeightedDelay, WeightedEnergy, plus Agreement, Source and Gateway prefixes on each nonlegacy name | Four full paths, three agreement runs and six isolated decisions. Require 13 configurations per mode and 26 runs total |
 
@@ -1025,7 +1029,7 @@ At closeout record each commit SHA, exact changed paths, dependencies, approved 
 
 This assessment covers the design at the reviewed local revision. The [planning guide](../../doc/project/guide/write-an-implementation-plan.md) and [PLR rules](../../doc/project/rule/planning.md) remain drafts. [PR-SERIES-PLAN](../../doc/project/rule/pull-request.md#pr-series-plan) and [TR-PLAN-PROTOCOL](../../doc/project/rule/testing.md#tr-plan-protocol) are current. Recheck each conditional entry against its actual parent before approval.
 
-| Rule / concern | Plan treatment | Outstanding before implementation |
+| Rule / concern | Plan treatment | Checks identified at design review (see section 11 for results) |
 |---|---|---|
 | PLR-READABLE / SCOPE | Self-contained evidence, intended behavior, limitations and five acceptance boundaries | Maintainer review |
 | PLR-GROUNDED | Existing headers, ledgers and reports cited; proposed names explicitly marked | Pinned HEAD; verify local delta. Recheck R3/H3q bindings before approval |
@@ -1036,7 +1040,7 @@ This assessment covers the design at the reviewed local revision. The [planning 
 | AR-LIFE-OPERATIONS / QR-STATE-OWNER / QR-OBJECT-OWNERSHIP | Explicit pending-state, ownership, expiry and lifecycle tests | Verify production event priority and ownership on stop/crash |
 | QR-CMT-STANDARD / UNIT | Scoped source/standard references, explicit units and numerical cases | Complete clause-to-test matrix and authorized JANUS reference as applicable |
 | TR-CAT-MATCH / TR-FOCUSED-EVIDENCE / TR-SHIP-WITH / TR-PLAN-PROTOCOL | Direct unit/module/protocol/validation tasks; named reviewer docs for every applicable commit | Freeze unresolved R3, R4, P1 and H3q case details before approval, then execute on fresh builds |
-| TR-VALIDATE-EXTERNAL / TR-FP-NOT-ENOUGH | External holdout and independent numerical oracles; fingerprint regression only | Data qualification and actual run evidence unavailable now |
+| TR-VALIDATE-EXTERNAL / TR-FP-NOT-ENOUGH | External holdout and independent numerical oracles; fingerprint regression only | External empirical evidence required at P1 |
 | TR-DETERMINISTIC / TR-SELF-CONTAINED | Exact ticks, stable ties, kernel RNG, no test-time data downloads | Confirm seeded streams and CI isolation |
 | TR-BASELINE-DELIBERATE / PR-SPLIT-BASELINE | No implicit updates, attribution/pins and separate permission | Identify actual moving rows if any |
 | PR-SERIES-PLAN / ORDER / BUILDS / PR-MSG-PLAN | Numbered proposed atomic commits, dependencies and Plan/Change trailers | Every commit builds; verify actual classification against diff; gated implementations require their own explicit entries |
@@ -1096,9 +1100,10 @@ Provisional scope/depth below follow `classification.md`; they are not final `Ch
 | H3 | src.MaritimeVdeGateway | behavior.add | SAT eligibility + NED; MarineAdaptiveBackhaul |
 | H4 | plan | comment | diagnostic feedback qualification |
 | I1q | plan | comment | dedicated ranging radio + imported binding/DTN composition |
-| I1a | examples | behavior.add | integrated localization/DTN showcase, independently gated |
+| I1h | src.MaritimeDbrHandoff | behavior.add | local DBR delivery and MarineDbrObservationHandoff |
+| I1a | src.ScheduledObservationShowcase | behavior.add | integrated localization/DTN showcase, independently gated |
 | I1bq | plan | comment | dual-interface routing and UDP binding evidence |
-| I1b | examples | behavior.add | integrated source/backhaul showcase |
+| I1b | src.MaritimeVdeGateway | behavior.add | passive bearer trace and integrated source/backhaul showcase |
 | H5 | examples | behavior.add | I1b comparisons and configured cost analysis |
 | Z1 | plan | comment | this plan, disposition and evidence reconciliation |
 | Z2 | plan | location | unchanged move to done after acceptance |
@@ -1112,7 +1117,7 @@ Provisional scope/depth below follow `classification.md`; they are not final `Ch
 | D2, D3p, D3, D5 | `dtn-scheduled-routing.txt` | `ch-apps.rst`, `dtn/coverage.md` and [BPv7 standards](../../doc/project/evidence/protocol/bpv7/standards.md) for D3, with D4 adding its evidence |
 | C1, C1a, C2, C3, C5 | `acoustic-channel-generation.txt` | Generator and comparison READMEs, `acoustic/coverage.md` |
 | P2, P3t, P3, P3s, conditional P4t, P4 | `acoustic-empirical-reception.txt` | `ch-physicallayer.rst`, `acoustic/coverage.md` and `janus/coverage.md` when applicable |
-| I1a, I1b, H5 | `maritime-integrated-showcases.txt` | Corresponding showcase READMEs, `acoustic/coverage.md` |
+| I1h, I1a, I1b, H5 | `maritime-integrated-showcases.txt` | Corresponding showcase READMEs, `acoustic/coverage.md` |
 | H0, H1, H2, H3t, H3 | `maritime-bearer-selection.txt` | `ch-apps.rst`, `acoustic/coverage.md` |
 
 D1a, C4a and H4a are conditional placeholders requiring a concrete independently approved commit series and classifications before code, not entries authorized by this revision. Scope `src` is provisional where several domains are involved; select the deepest valid common position under CR-SCOPE-POSITION based on actual diff. Plan-only evidence changes that reach documentation must be classified according to actual principal scope. Keep R2a/R2b, R3p/R3d/R3a, D2p/D2/D3p/D3, C1a/C2, P3q/P3t/P3/P3s, P4t/P4, H0a/H0 and H1/H2/H3t/H3 in their respective PRs with direct preparation tests. If an intended consumer remains blocked, hold the associated preparation out of publication.
@@ -1124,8 +1129,50 @@ D1a, C4a and H4a are conditional placeholders requiring a concrete independently
 - C bounds snapshot expansion before allocation and separates solver grid tolerance from runtime geometry checks.
 - P distinguishes missed detections from ineligible attempts and specifies the per-run receiver counters and stream mapping.
 - H limits gateway UDP readiness to observable local state and tests downstream loss separately.
-- I1a remains blocked on the DBR handoff. I1bq must establish MAC resolution, dual-interface ingress and complete shore capture.
+- I1h qualifies the approved DBR handoff before I1a. I1bq establishes MAC resolution and dual-interface ingress before I1b. Section 11 records the integrated runs.
 
 **Review boundary.** Static review here covers planned behavior, interfaces, arithmetic, reviewer artifacts and dependencies. These checks do not qualify a solver build, a recording, or a proposed simulation. Record any later approval with its source, revision, commit IDs, scope and explicit exclusions.
 
-**Outstanding.** Confirm the checkout and effective feature profiles at G0. R3/R4q, H3q, I1q and I1bq require production composition evidence. Real BELLHOP qualification, empirical source availability, waveform matching and geographic generation remain open. No baseline replacement, push or merge is authorized.
+## 11. Implementation record and remaining limits
+
+The results below supersede the projected commit boundaries, configuration names and timings in sections 3–10. Source line references in the original design refer to the reviewed base. Use the linked tests and committed examples for the implemented interfaces.
+
+### Implemented series
+
+The branch starts at `0818a4751066264ccc1936d0069f55b3ffea3b08`. The table groups the 41 local commits through the last workload change. Read each group with the dependency table in section 8. The following command enumerates the full SHA, classification and exact changed paths per commit, including generated solver inputs, raw arrivals and playback hashes.
+
+```sh
+git log --reverse --format='%H %s%n%b' --name-status 0818a4751066264ccc1936d0069f55b3ffea3b08..b4dbc7778b
+```
+
+| Work | Commits in implementation order within group | Evidence and result |
+|---|---|---|
+| G0 and P1 | `1ea15fb686`, `491659a4fa` | [Empirical qualification](../../doc/project/evidence/model/acoustic/empirical-per-qualification.md) stopped before decoding. The recording inventory cannot support the required independent holdout. P2–P4 and the supporting refactors remain blocked. |
+| D1–D5 | `f3ec253150`, `0d6907be8f`, `b6a01536e4`, `c315a5d6cf`, `7b6020f11a`, `0c32c43c5a`, `3a9d1d06a7`, `38c86954a4` | [Scheduled UDP](../../tests/protocol/dtn/bundle-scheduled-routing.md), [retention](../../tests/protocol/dtn/bundle-scheduled-retention.md) and [collection](../../showcases/dtncollection/README.md). Each policy delivered the connected offer. All missed the late workload. Only scheduled routing avoided the late first-hop submission. This is a bounded research profile without a full SABR claim. |
+| R1–R2b and follow-up checks | `827e625dd8`, `7a08f53257`, `8000762ae0`, `d40d408345`, `b24adb871f` | [Multi-anchor ranging](../../tests/module/synthetic-multi-anchor-ranging.md) and [over-the-air exchange](../../tests/protocol/ranging/synthetic-multi-anchor-exchange.md). A sample outside the contributing set cannot expire a valid fix. |
+| C1–C3 and C5 | `a5af640d7c`, `4068e4c455`, `c33691f794`, `e16e0266e4`, `0df07ed417` | [Solver workflow](../../examples/acousticchannels/README.md) and [generated replay](../../showcases/acousticmobilereplay/README.md). The pinned BELLHOP revision `8b4682bd719d5d17f5a1c798039d6be8235e3859` reproduced fixed, moving and relay playback. All four C5 runs delivered three offers each. C4 remains limited to the investigation recorded in `94a578875c`. |
+| R3, R4q and R5 | `848db1bb72`, `4afb73a6b6`, `94a578875c`, `980ce324cd`, `42b1f96287`, `20badafdbb`, `255795d544` | [Live depth](../../tests/protocol/underwaterrouting/live-dbr-depth.md), [runtime adapter](../../tests/protocol/underwaterrouting/runtime-dbr-estimate.md) and [matched comparison](../../showcases/underwaterranging/README.md). Ideal, replay and live delivered 0, 4 and 2 of four offers respectively under the deliberately shifted survey. R4 vector consumption remains optional and unapproved. |
+| H0a–H3, release assertions | `cfabefde5f`, `65bcc09e71`, `fa24fe779b`, `aa04cad2cd`, `e6c0958d91`, `e8510a6614`, `deaa245383`, `37d16cdfb9` | [Exact record](../../tests/protocol/maritime/marine-selected-record.md), [source](../../tests/protocol/maritime/marine-adaptive-optical.md), [TER](../../tests/protocol/maritime/marine-adaptive-ter.md) and [allocated SAT](../../tests/protocol/maritime/marine-adaptive-backhaul.md). The H3 fixture and implementation shipped together. H4 retains configured priors because the service outcomes have different meanings. |
+| I1q, I1bq, I1b and H5 | `f22e76dd70`, `4efca7dabb`, `b761c3c38f` | [Dual ingress](../../showcases/maritimegatewayvde/adaptive/README.md) and [policy analysis](../../showcases/maritimegatewayvde/adaptive/comparison.md). The temporary ingress probe bound port 3000. The composed gateway binds port 2000 and the single shore sink binds 3000. Each open path delivered once. The closed path expired once. All four policies delivered four records within 50 s. At 30 s the energy-weighted policy delivered three because one SAT record took 33.42 s. |
+| I1h and I1a | `bcf851d54a`, `a9f2b9a86c` | [Local handoff](../../tests/protocol/underwaterrouting/marine-dbr-observation-handoff.md) and [scheduled observation](../../showcases/scheduledobservation/README.md). The sink passes the unique envelope to a same-node adapter, which submits it over local UDP to the observation gateway. The gateway hands the ADU to the BPA. Two scheduled UDP hops over PPP carry it to shore. Sequences 1 and 3 of source 42 arrived at 14.001992 and 14.101992 s. Neither control delivered any of the four offers. |
+| Inventory correction | `b4dbc7778b` | Exclude three inherited settings sections from R5 and I1b/H5 enumeration. The named scenarios remain unchanged. |
+
+The maintainer approved the live DBR work after qualification, the existing SAT service owner and the measured 50 s history workload with second ingress at 105.00000709 s and expiry at 113 s. Subsequent approval covered passive request correlation, the single-sink comparison and the independent DBR handoff after verification of relay-only connectivity and identity. The H3 lifecycle checks cover expected rejection of crash restart with an active binding. Scope excludes field accuracy, geographic propagation, feedback learning, baseline replacement, publication and merge.
+
+### Verification on the branch
+
+OMNeT++ 6.5.0, INET 4.7 and opp_repl 0.6.dev187+g763e4da92 were used. Tests counted below are files, separate from the configurations and assertions within them.
+
+- Both full builds passed 7 unit, 12 module and 33 protocol files per mode. The selection includes the 12 changed protocol fixtures, controls for routing, scheduled and legacy bundle forwarding, reports, TCPCL, terrestrial and satellite service and mixed DTN gateway operation. Four additional existing controls passed in each mode (AcousticPerTable_1, AcousticPerReceiver_1, ImportedAcousticPer_1 and JanusPerReception).
+- The four independently calculated contact-routing rows matched. The acoustic tools passed 53 Python tests. The showcase analyzers passed 26 tests across the five analysis directories. All 23 reviewed Mermaid blocks rendered, including the plan, protocol reports and two integrated examples.
+- The named R5, D5, C5, I1a, I1b and H5 workloads total 35 configurations per mode (3 + 8 + 4 + 3 + 4 + 13). The two original collection controls also ran. The 17 adaptive and three scheduled-observation captures match byte for byte across modes and between full and reduced feature sets. Disabling the adaptive recorder preserved every non-recorder scalar for Earliest, WeightedDelay and WeightedEnergy in debug.
+- The section 8 feature checks used separate working directories from the full build, changing roots and regenerating exclusions in the reduced trees. The native runner received the exclusion list explicitly where the wrapper would build TCP-dependent test support. The mixed gateway fixture required PPP and Queueing. Both reduced modes exercised acquisition, channel import, bundle routing, optical and VDE service, mixed DTN and TCPCL controls. The mixed protection guard was a temporary derivative of BundleWaypoint. The release routing checks included standalone forwarding without ranging, and runtime DBR with the adapter. The two integrated features each ran independently with Power off. This evidence does not establish a fresh build of every intermediate commit.
+- The downloaded map was based on `781649630ed12f7d49b526ce4fb6436bd2f8d441`, 326 branch commits behind the reviewed base. The runner revision, OMNeT++ files, Python packages and feature set differed. Dry selection during development expanded to 1,121 fingerprint tasks, 1,113 statistical tasks and 237 charts. The full stored release fingerprint run took 14 min 40 s. Of 1,121 tasks, 1,098 passed, the invalid 5 Gbit/s half-duplex case produced its expected error and 22 could not initialize with the local optional features disabled (14 TcpLwip, 6 VoipStreamSender, 2 Z3GateScheduleConfigurator). No calculated fingerprint mismatch was reported.
+- Scoped statistical testing used an isolated checkout of `d270d7a166bbde26a50fc5f300839da715a5da2c`. The runner could not resolve the target landing mark in the isolated copy. The local history trailer in G0 points to a different revision. Neither provides the required maritime reference set. The final inventory had 96 tasks, with 19 unbounded cases skipped and 77 missing stored results. No numerical statistical comparison was possible. No expectation was created or replaced.
+- The full architecture scan reported 36 findings outside the modified sources, including 11 existing RTP and SCTP dependencies in applications. The repository naming check retained 28 existing violations and reported no candidates for changed NED or MSG declarations. The interface check retained 17 existing findings, the seal check two missing header fields and the link check 181 missing targets. The latter three reports match the earlier reports. These issues remain outside the changed paths.
+
+The chart “TER and shore accounting” passed against media `23f8fed9f34560b58da2545f2c531964ce24a604` after 18 input simulations. Both modes passed all three existing synthetic validation workloads. At seed 42 the receiver counted 1,022, 5,011 and 8,994 failures in 10,000 attempts for probabilities 0.1, 0.5 and 0.9 respectively. These controls test sampling only. The last validation and chart runs used a replacement virtual environment with the same runner wheel after the shared environment disappeared.
+
+### Disposition
+
+Keep this plan pending. The empirical profile still needs independent, eligible recordings. The geography and VBF investigations do not authorize their conditional implementations. The missing statistical references and disabled optional modules prevent a clean wider regression result. No publishing or archive step is included in this branch-local verification.
