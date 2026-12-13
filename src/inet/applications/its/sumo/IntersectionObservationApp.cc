@@ -10,24 +10,34 @@
 
 namespace inet {
 
+/**
+ * Vehicle-side observer correlating received MAPEM topologies and SPATEM signal states.
+ *
+ * Subscribes to MapemService and SpatemService reception signals for a configured
+ * roadside station and ingress-to-egress lane pair, emitting movement phase,
+ * timing bound, and observation age signals while managing staleness expiry.
+ */
 class IntersectionObservationApp : public SimpleModule, public cListener
 {
   private:
-    static const simsignal_t movementPhaseSignal;
-    static const simsignal_t movementTimingBoundSignal;
-    static const simsignal_t movementObservationAgeSignal;
+    static const simsignal_t movementPhaseSignal;          ///< Emitted with the observed MovementPhase code or -1 when unknown/stale.
+    static const simsignal_t movementTimingBoundSignal;    ///< Emitted with the minimum phase end simulation time or -1 s.
+    static const simsignal_t movementObservationAgeSignal; ///< Emitted with the age of the SPATEM observation or -1 s.
 
-    opp_component_ptr<MapemService> mapem;
-    opp_component_ptr<SpatemService> spatem;
-    uint32_t sourceStationId = 0;
-    uint8_t ingressLane = 0;
-    uint8_t egressLane = 0;
-    int64_t utcOriginMilliseconds = 0;
-    simtime_t maxAge;
-    std::optional<its::Mapem> topology;
-    std::optional<its::Spatem> phases;
-    cMessage *expiry = nullptr;
+    opp_component_ptr<MapemService> mapem;   ///< Local MapemService module providing decoded intersection topologies.
+    opp_component_ptr<SpatemService> spatem; ///< Local SpatemService module providing decoded signal phase updates.
+    uint32_t sourceStationId = 0;            ///< Target RSU station ID whose MAPEM/SPATEM messages are observed.
+    uint8_t ingressLane = 0;                 ///< Configured ingress lane ID [1, 254] of the observed movement.
+    uint8_t egressLane = 0;                  ///< Configured egress lane ID [1, 254] of the observed movement.
+    int64_t utcOriginMilliseconds = 0;       ///< UTC millisecond timestamp corresponding to simulation time zero.
+    simtime_t maxAge;                        ///< Maximum allowed age before a SPATEM observation is treated as stale.
+    std::optional<its::Mapem> topology;      ///< Most recently received MAPEM topology from @c sourceStationId.
+    std::optional<its::Spatem> phases;       ///< Most recently accepted SPATEM state from @c sourceStationId.
+    cMessage *expiry = nullptr;              ///< Self-message scheduled at @c maxAge after the latest SPATEM publication.
 
+    /**
+     * Resolves service modules, validates observation parameters, and subscribes to MAPEM/SPATEM signals.
+     */
     void initialize() override
     {
         SimpleModule::initialize();
@@ -49,11 +59,22 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         spatem->subscribe(SpatemService::spatemReceivedSignal, this);
     }
 
+    /**
+     * Converts a SPATEM publication timestamp into simulation time relative to @c utcOriginMilliseconds.
+     *
+     * @param message Decoded SPATEM message.
+     * @return Publication timestamp expressed in simulation time.
+     */
     simtime_t creationTime(const its::Spatem& message) const
     {
         return SimTime(message.getPublicationTime() - utcOriginMilliseconds, SIMTIME_MS);
     }
 
+    /**
+     * Looks up the SignalMovement matching the configured ingress/egress lanes in the active topology and phases.
+     *
+     * @return Pointer to the matching SignalMovement in @c phases, or nullptr if unavailable, mismatched, or expired.
+     */
     const its::SignalMovement *findMovement() const
     {
         if (!topology || !phases || !(topology->intersection == phases->intersection) ||
@@ -74,6 +95,9 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         return nullptr;
     }
 
+    /**
+     * Emits movementPhaseSignal, movementTimingBoundSignal, and movementObservationAgeSignal for the current state.
+     */
     void publishObservation()
     {
         const auto movement = findMovement();
@@ -84,12 +108,23 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         emit(movementObservationAgeSignal, known ? simTime() - creationTime(*phases) : SimTime(-1));
     }
 
+    /**
+     * Re-evaluates and emits stale observation signals when the SPATEM expiry timer fires.
+     *
+     * @param message Expiry self-message.
+     */
     void handleMessage(cMessage *message) override
     {
         ASSERT(message == expiry);
         publishObservation();
     }
 
+    /**
+     * Updates cached MAPEM or SPATEM state from received infrastructure message signals and emits observations.
+     *
+     * @param signal Signal identifier (mapemReceivedSignal or spatemReceivedSignal).
+     * @param details InfrastructureMessageIndication wrapper carrying the decoded MAPEM or SPATEM.
+     */
     void receiveSignal(cComponent *, simsignal_t signal, cObject *, cObject *details) override
     {
         Enter_Method_Silent();

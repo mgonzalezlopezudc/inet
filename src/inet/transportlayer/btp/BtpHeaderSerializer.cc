@@ -8,9 +8,18 @@
 
 namespace inet {
 
+/**
+ * Serializer and deserializer for ETSI BTP-A and BTP-B 4-byte headers.
+ */
 class BtpHeaderSerializer : public FieldsChunkSerializer
 {
   protected:
+    /**
+     * Serializes a BtpAHeader or BtpBHeader into network byte order.
+     *
+     * @param stream Output byte stream.
+     * @param chunk Header chunk to serialize.
+     */
     virtual void serializeFields(MemoryOutputStream& stream, const Ptr<const Chunk>& chunk) const override
     {
         const auto header = staticPtrCast<const BtpHeader>(chunk);
@@ -19,6 +28,13 @@ class BtpHeaderSerializer : public FieldsChunkSerializer
         stream.writeUint16Be(interactive ? interactive->getSourcePort() : staticPtrCast<const BtpBHeader>(header)->getDestinationPortInfo());
     }
 
+    /**
+     * Deserializes a BtpAHeader or BtpBHeader from network byte order.
+     *
+     * @param stream Input byte stream.
+     * @param type Dynamic chunk type requesting either BtpAHeader or BtpBHeader.
+     * @return Newly deserialized BTP header chunk.
+     */
     virtual const Ptr<Chunk> deserializeFields(MemoryInputStream& stream, const std::type_info& type) const override
     {
         const auto destinationPort = stream.readUint16Be();

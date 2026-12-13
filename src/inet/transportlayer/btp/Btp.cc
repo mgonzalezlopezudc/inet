@@ -20,20 +20,69 @@
 
 namespace inet {
 
+/**
+ * ETSI Basic Transport Protocol (BTP-A and BTP-B) simple module implementation.
+ *
+ * Maps configured local BTP ports to upper-layer facilities gate pairs, tracks
+ * bound BtpSocket identities, encapsulates/decapsulates BtpAHeader and BtpBHeader
+ * chunks, and relays packets between facilities services and GeoNetworking.
+ */
 class Btp : public SimpleModule, public IBtpSocketService
 {
   protected:
-    std::map<uint16_t, int> bindings;
-    std::map<int, int> socketIds;
+    std::map<uint16_t, int> bindings; ///< Map from configured local BTP port to upper-layer gate index.
+    std::map<int, int> socketIds; ///< Map from upper-layer gate index to bound socket ID (-1 when unbound).
 
+    /**
+     * Validates and builds the configured local-port-to-gate bindings.
+     */
     virtual void initialize() override;
+
+    /**
+     * Routes incoming packets from lower or upper gates to delivery or submission handling.
+     *
+     * @param message Incoming packet message.
+     */
     virtual void handleMessage(cMessage *message) override;
+
+    /**
+     * Encapsulates an upper-layer packet with a BTP-A or BTP-B header and sends it to GeoNetworking.
+     *
+     * @param packet Outgoing facilities packet tagged with @c BtpReq.
+     */
     void submit(Packet *packet);
+
+    /**
+     * Decapsulates a BTP header from an incoming GeoNetworking packet and delivers it to the bound port gate.
+     *
+     * @param packet Incoming packet from GeoNetworking.
+     */
     void deliver(Packet *packet);
+
+    /**
+     * Emits @c packetDroppedSignal with the given reason and deletes the packet.
+     *
+     * @param packet Dropped packet.
+     * @param reason Drop reason code.
+     */
     void drop(Packet *packet, PacketDropReason reason);
 
   public:
+    /**
+     * Associates a BtpSocket ID with the configured local BTP port and upper-layer gate.
+     *
+     * @param inputGate Gate on this BTP module receiving packets from the socket's output gate.
+     * @param port Configured local BTP port number.
+     * @param socketId Unique socket identifier to bind.
+     */
     void bindSocket(cGate *inputGate, int port, int socketId) override;
+
+    /**
+     * Unbinds a BtpSocket ID from its upper-layer gate.
+     *
+     * @param inputGate Gate on this BTP module associated with the socket.
+     * @param socketId Socket identifier to unbind.
+     */
     void closeSocket(cGate *inputGate, int socketId) override;
 };
 

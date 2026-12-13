@@ -9,7 +9,8 @@
 
 namespace inet::flexray {
 
-extern INET_API const Protocol flexrayProtocol; // NS-06
+/// Protocol identifier for the FlexRay link-layer protocol (NS-06).
+extern INET_API const Protocol flexrayProtocol;
 
 } // namespace inet::flexray
 

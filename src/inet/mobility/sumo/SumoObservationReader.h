@@ -12,7 +12,17 @@
 
 namespace inet {
 
-// Both SUMO client APIs expose the same vehicle and simulation domains.
+/**
+ * Advances a SUMO client (`libsumo` or `libtraci`) by one step and reads vehicle observations.
+ *
+ * Both SUMO client APIs expose the same `Simulation` and `Vehicle` domains.
+ * Sentinel invalid values returned by SUMO are normalized to quiet NaN.
+ *
+ * @tparam Simulation SUMO client Simulation domain type (`libsumo::Simulation` or `libtraci::Simulation`).
+ * @tparam Vehicle SUMO client Vehicle domain type (`libsumo::Vehicle` or `libtraci::Vehicle`).
+ * @param invalidValue Sentinel numeric value used by the SUMO client to denote missing readings.
+ * @param observeVehicleLanes When true, reads lane, road edge, lane position, and next traffic light per vehicle.
+ */
 template<typename Simulation, typename Vehicle>
 SumoObservation readSumoObservation(double invalidValue, bool observeVehicleLanes)
 {
@@ -55,6 +65,15 @@ SumoObservation readSumoObservation(double invalidValue, bool observeVehicleLane
     return observation;
 }
 
+/**
+ * Reads active walking and waiting pedestrians from a SUMO client (`libsumo` or `libtraci`).
+ *
+ * @tparam Simulation SUMO client Simulation domain type.
+ * @tparam Person SUMO client Person domain type.
+ * @param invalidPosition Sentinel coordinate value denoting an invalid or unavailable position.
+ * @param walkingStage SUMO stage type constant representing a walking stage.
+ * @param waitingStage SUMO stage type constant representing a waiting stage.
+ */
 template<typename Simulation, typename Person>
 SumoPedestrianObservation readSumoPedestrianObservation(double invalidPosition, int walkingStage, int waitingStage)
 {

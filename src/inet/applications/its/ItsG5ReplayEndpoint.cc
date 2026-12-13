@@ -15,23 +15,33 @@
 
 namespace inet {
 
+/**
+ * Replay workload generator and receiver for ITS-G5 MAC/DCC performance experiments.
+ *
+ * Emits fixed-size broadcast workloads tagged with mapped EDCA user priorities,
+ * subscribes to radio transmission and DCC deferral signals, and records packet
+ * counts, airtime, and mean delivery delay scalars at finish.
+ */
 class ItsG5ReplayEndpoint : public SimpleModule, public cListener
 {
   protected:
-    cMessage *timer = nullptr;
-    opp_component_ptr<cModule> radio;
-    opp_component_ptr<cModule> channelAccess;
-    int total = 0;
-    int payloadBytes = 0;
-    int trafficClass = 0;
-    int submitted = 0;
-    int transmitted = 0;
-    int received = 0;
-    int deferred = 0;
-    simtime_t airtime;
-    simtime_t delay;
-    simtime_t interval;
+    cMessage *timer = nullptr;                        ///< Self-message timer pacing workload packet generation.
+    opp_component_ptr<cModule> radio;                 ///< Local radio module monitored for transmissionEndedSignal.
+    opp_component_ptr<cModule> channelAccess;         ///< Local DCC/channel access module monitored for deferrals.
+    int total = 0;                                    ///< Total number of workload packets to generate.
+    int payloadBytes = 0;                             ///< Fixed payload size in bytes per generated packet.
+    int trafficClass = 0;                             ///< Configured ITS-G5 traffic class index in [0, 3].
+    int submitted = 0;                                ///< Count of workload packets submitted to lower layers.
+    int transmitted = 0;                              ///< Count of completed radio transmissions observed.
+    int received = 0;                                 ///< Count of workload packets received from peers.
+    int deferred = 0;                                 ///< Count of DCC deferral signals observed.
+    simtime_t airtime;                                ///< Cumulative observed radio transmission airtime.
+    simtime_t delay;                                  ///< Cumulative end-to-end delivery delay of received packets.
+    simtime_t interval;                               ///< Inter-packet generation interval.
 
+    /**
+     * Validates workload parameters, subscribes to radio and DCC signals, and schedules generation.
+     */
     virtual void initialize() override
     {
         SimpleModule::initialize();
@@ -53,6 +63,11 @@ class ItsG5ReplayEndpoint : public SimpleModule, public cListener
         }
     }
 
+    /**
+     * Generates tagged broadcast workload packets on timer ticks or accounts received packets.
+     *
+     * @param message Generation timer or incoming Packet message.
+     */
     virtual void handleMessage(cMessage *message) override
     {
         if (message == timer) {
@@ -76,6 +91,11 @@ class ItsG5ReplayEndpoint : public SimpleModule, public cListener
         }
     }
 
+    /**
+     * Accumulates transmitted packet count and airtime when a radio transmission completes.
+     *
+     * @param value Completed ITransmission object.
+     */
     virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
     {
         const auto transmission = check_and_cast<const physicallayer::ITransmission *>(value);
@@ -83,8 +103,14 @@ class ItsG5ReplayEndpoint : public SimpleModule, public cListener
         airtime += transmission->getEndTime() - transmission->getStartTime();
     }
 
+    /**
+     * Increments the DCC deferral counter when a transmission deferral signal is emitted.
+     */
     virtual void receiveSignal(cComponent *, simsignal_t, intval_t, cObject *) override { ++deferred; }
 
+    /**
+     * Records packet counters, cumulative airtime, and mean delivery delay scalars.
+     */
     virtual void finish() override
     {
         recordScalar("submitted", submitted);

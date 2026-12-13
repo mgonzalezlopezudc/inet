@@ -11,34 +11,37 @@
 
 namespace inet::its::constraints {
 
-constexpr UperRange OrdinalNumber1B { 0, 255 };
-constexpr UperRange MessageId { 0, 255 };
-constexpr UperRange StationId { 0, 4294967295 };
-constexpr UperRange GenerationDeltaTime { 0, 65535 };
-constexpr UperRange TrafficParticipantType { 0, 255 };
-constexpr UperRange Latitude { -900000000, 900000001 };
-constexpr UperRange Longitude { -1800000000, 1800000001 };
-constexpr UperRange AltitudeValue { -100000, 800001 };
-constexpr UperRange SemiAxisLength { 0, 4095 };
-constexpr UperRange Wgs84AngleValue { 0, 3601 };
-constexpr UperRange HeadingConfidence { 1, 127 };
-constexpr UperRange SpeedValue { 0, 16383 };
-constexpr UperRange SpeedConfidence { 1, 127 };
-constexpr UperRange VehicleLengthValue { 1, 1023 };
-constexpr UperRange VehicleWidth { 1, 62 };
-constexpr UperRange AccelerationValue { -160, 161 };
-constexpr UperRange AccelerationConfidence { 0, 102 };
-constexpr UperRange CurvatureValue { -1023, 1023 };
-constexpr UperRange YawRateValue { -32766, 32767 };
-constexpr UperRange ExtensionContainerId { 1, 16 };
-constexpr UperRange TimestampIts { 0, 4398046511103 };
-constexpr UperRange SequenceNumber { 0, 65535 };
-constexpr UperRange InformationQuality { 0, 7 };
-constexpr UperRange DeltaTimeSecond { 0, 86400 };
-constexpr UperRange DeltaLatitude { -131071, 131072 };
-constexpr UperRange DeltaLongitude { -131071, 131072 };
-constexpr UperRange DeltaAltitude { -12700, 12800 };
-constexpr UperRange StationaryVehicleSubCauseCode { 0, 255 };
+/** ASN.1 integer value bounds generated from ETSI CAM, DENM, and CDD schemas for UPER coding. */
+///@{
+constexpr UperRange OrdinalNumber1B { 0, 255 };                     ///< 1-byte ordinal number range [0, 255].
+constexpr UperRange MessageId { 0, 255 };                           ///< ITS PDU message identifier range [0, 255].
+constexpr UperRange StationId { 0, 4294967295 };                    ///< ITS station identifier range [0, 2^32 - 1].
+constexpr UperRange GenerationDeltaTime { 0, 65535 };               ///< CAM generation delta time in ms [0, 65535].
+constexpr UperRange TrafficParticipantType { 0, 255 };              ///< Traffic participant / station type range [0, 255].
+constexpr UperRange Latitude { -900000000, 900000001 };             ///< WGS-84 latitude in 1e-7 deg (900000001 = unavailable).
+constexpr UperRange Longitude { -1800000000, 1800000001 };          ///< WGS-84 longitude in 1e-7 deg (1800000001 = unavailable).
+constexpr UperRange AltitudeValue { -100000, 800001 };              ///< Altitude in cm (800001 = unavailable).
+constexpr UperRange SemiAxisLength { 0, 4095 };                     ///< Position confidence ellipse semi-axis in cm.
+constexpr UperRange Wgs84AngleValue { 0, 3601 };                    ///< WGS-84 angle in 0.1 deg (3601 = unavailable).
+constexpr UperRange HeadingConfidence { 1, 127 };                   ///< Heading confidence in 0.1 deg (127 = unavailable).
+constexpr UperRange SpeedValue { 0, 16383 };                        ///< Speed in 0.01 m/s (16383 = unavailable).
+constexpr UperRange SpeedConfidence { 1, 127 };                     ///< Speed confidence in 0.01 m/s (127 = unavailable).
+constexpr UperRange VehicleLengthValue { 1, 1023 };                 ///< Vehicle length in 0.1 m (1023 = unavailable).
+constexpr UperRange VehicleWidth { 1, 62 };                         ///< Vehicle width in 0.1 m (62 = unavailable).
+constexpr UperRange AccelerationValue { -160, 161 };                ///< Longitudinal acceleration in 0.1 m/s^2 (161 = unavailable).
+constexpr UperRange AccelerationConfidence { 0, 102 };              ///< Acceleration confidence in 0.1 m/s^2 (102 = unavailable).
+constexpr UperRange CurvatureValue { -1023, 1023 };                 ///< Path curvature value (1023 = unavailable).
+constexpr UperRange YawRateValue { -32766, 32767 };                 ///< Yaw rate in 0.01 deg/s (32767 = unavailable).
+constexpr UperRange ExtensionContainerId { 1, 16 };                 ///< CAM extension container ID range [1, 16].
+constexpr UperRange TimestampIts { 0, 4398046511103 };              ///< ITS timestamp in ms since 2004-01-01T00:00:00Z.
+constexpr UperRange SequenceNumber { 0, 65535 };                    ///< Action sequence number range [0, 65535].
+constexpr UperRange InformationQuality { 0, 7 };                    ///< DENM information quality level [0, 7].
+constexpr UperRange DeltaTimeSecond { 0, 86400 };                   ///< Validity duration offset in seconds [0, 86400].
+constexpr UperRange DeltaLatitude { -131071, 131072 };              ///< Delta latitude in 1e-7 deg (131072 = unavailable).
+constexpr UperRange DeltaLongitude { -131071, 131072 };             ///< Delta longitude in 1e-7 deg (131072 = unavailable).
+constexpr UperRange DeltaAltitude { -12700, 12800 };                ///< Delta altitude in cm (12800 = unavailable).
+constexpr UperRange StationaryVehicleSubCauseCode { 0, 255 };       ///< Stationary vehicle sub-cause code range [0, 255].
+///@}
 
 } // namespace inet::its::constraints
 

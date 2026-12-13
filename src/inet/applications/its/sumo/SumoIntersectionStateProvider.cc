@@ -45,18 +45,31 @@ its::MovementPhase movementPhase(char state)
 
 } // namespace
 
+/**
+ * Bridges SUMO traffic-light state snapshots into ETSI MAPEM and SPATEM publications.
+ *
+ * Parses an XML intersection topology description at initialization and listens
+ * to SumoScenarioManager::stepCompletedSignal to publish the static MAPEM topology
+ * once and emit updated fixed-time SPATEM phases on each simulation step.
+ */
 class SumoIntersectionStateProvider : public SimpleModule, public cListener
 {
   private:
-    opp_component_ptr<SumoScenarioManager> manager;
-    MapemService *mapem = nullptr;
-    SpatemService *spatem = nullptr;
-    its::Mapem topology;
-    std::string lightId;
-    std::map<uint8_t, unsigned int> linkIndices;
-    int64_t utcOriginMilliseconds = 0;
-    bool publishedMap = false;
+    opp_component_ptr<SumoScenarioManager> manager; ///< SUMO scenario manager providing step snapshots.
+    MapemService *mapem = nullptr;                  ///< Local MapemService module for publishing intersection topology.
+    SpatemService *spatem = nullptr;                ///< Local SpatemService module for publishing signal phase updates.
+    its::Mapem topology;                            ///< Parsed static MAPEM intersection topology.
+    std::string lightId;                            ///< SUMO traffic light identifier queried in each snapshot.
+    std::map<uint8_t, unsigned int> linkIndices;    ///< Mapping from ETSI signal group ID to SUMO traffic light link index.
+    int64_t utcOriginMilliseconds = 0;              ///< UTC millisecond timestamp corresponding to simulation time zero.
+    bool publishedMap = false;                      ///< True once the static MAPEM topology has been published.
 
+    /**
+     * Parses the XML intersection topology and validates signal-group-to-SUMO-link mappings.
+     *
+     * @param xml Root XML element defining intersection attributes, lanes, nodes, and connections.
+     * @param coordinates Coordinate system used to convert scene coordinates to WGS-84 latitude/longitude.
+     */
     void readTopology(const cXMLElement& xml, const IGeographicCoordinateSystem& coordinates)
     {
         lightId = getRequiredAttribute(xml, "light");
@@ -94,6 +107,9 @@ class SumoIntersectionStateProvider : public SimpleModule, public cListener
             throw cRuntimeError("Intersection needs at least one signal group");
     }
 
+    /**
+     * Resolves service and scenario modules, parses the intersection XML, and subscribes to SUMO step signals.
+     */
     void initialize() override
     {
         SimpleModule::initialize();
@@ -107,6 +123,11 @@ class SumoIntersectionStateProvider : public SimpleModule, public cListener
         manager->subscribe(SumoScenarioManager::stepCompletedSignal, this);
     }
 
+    /**
+     * Reads SUMO traffic light states on each completed step and publishes MAPEM (once) and SPATEM.
+     *
+     * @param time Simulation time of the completed SUMO step.
+     */
     void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override
     {
         Enter_Method_Silent();

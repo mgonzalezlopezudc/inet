@@ -9,12 +9,21 @@
 
 namespace inet {
 
+/**
+ * Scheduled traffic-event generator that triggers a stationary-vehicle DENM via DenmService.
+ *
+ * Reads geographic coordinates, GeoBroadcast area geometry, validity, and
+ * repetition parameters from NED parameters and submits an event at @c triggerTime.
+ */
 class DenmEventSource : public SimpleModule
 {
   protected:
-    DenmService *denm = nullptr;
-    cMessage *trigger = nullptr;
+    DenmService *denm = nullptr;   ///< Target DenmService module used to originate the event.
+    cMessage *trigger = nullptr;   ///< Self-message scheduled for @c triggerTime to fire the event.
 
+    /**
+     * Schedules the one-shot event trigger timer if @c triggerTime is non-negative.
+     */
     virtual void initialize() override
     {
         SimpleModule::initialize();
@@ -26,6 +35,11 @@ class DenmEventSource : public SimpleModule
         }
     }
 
+    /**
+     * Validates NED event geometry and triggers a stationary-vehicle DENM on timer expiry.
+     *
+     * @param message Trigger self-message.
+     */
     virtual void handleMessage(cMessage *message) override
     {
         ASSERT(message == trigger);

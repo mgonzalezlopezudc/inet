@@ -12,9 +12,23 @@
 namespace inet {
 namespace can {
 
+/**
+ * Dissects Controller Area Network (CAN) link-layer packets for inspection.
+ *
+ * Separates an optional leading CanFrameHeader chunk (when encapsulated) from
+ * the remaining payload bytes and reports them to the dissector callback under
+ * `inet::can::protocol`.
+ */
 class INET_API CanProtocolDissector : public ProtocolDissector
 {
   public:
+    /**
+     * Dissects a CAN packet into its header and payload chunks.
+     *
+     * @param packet Packet to dissect.
+     * @param protocol Protocol associated with the packet.
+     * @param callback Dissector callback receiving visited chunks and PDU boundaries.
+     */
     virtual void dissect(Packet *packet, const Protocol *protocol, ICallback& callback) const override;
 };
 

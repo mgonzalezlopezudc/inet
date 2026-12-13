@@ -9,11 +9,14 @@
 
 namespace inet::its {
 
+/**
+ * Protocol descriptors registered for ITS infrastructure facilities messages (MAPEM and SPATEM).
+ */
 class INET_API InfrastructureProtocol
 {
   public:
-    static const Protocol mapem;
-    static const Protocol spatem;
+    static const Protocol mapem;  ///< Protocol descriptor for MAPEM (BTP port 2003).
+    static const Protocol spatem; ///< Protocol descriptor for SPATEM (BTP port 2004).
 };
 
 } // namespace inet::its
