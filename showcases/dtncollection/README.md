@@ -4,6 +4,30 @@ A synthetic source generates one opaque record at 1 s. The first UDP contact ope
 
 Run the showcase with the `DtnCollectionShowcase` feature enabled.
 
+The four `Collection` policies offer the same observation on the same pair
+of PPP links. Static uses one configured next hop. Blind replicates at
+each outgoing window. Spray starts with four credits and permits two
+attempts per offer. Scheduled reads the directed CSV and budgets IPv4
+and UDP bytes at 1 Mbit/s with 1 ms predicted propagation. Its local
+submission consumes the opportunity even if the downstream link loses
+the packet. PPP framing adds seven bytes to each actual transmission.
+
+The `Late` variants move the second contact from 25 s to 42 s. Expiry
+is at 41.001 s. Only Scheduled can avoid sending to the relay at 5 s
+using this information. Acknowledgments in Spray are counted separately
+from data submissions, which include its 24-byte credit envelope.
+
+```sh
+cd showcases/dtncollection
+for policy in Static Blind Spray Scheduled; do
+    for suffix in "" Late; do
+        config="Collection${policy}${suffix}"
+        inet -u Cmdenv -c "$config" -r 0
+        python3 summarize.py "results/$config-#0.sca" --horizon-seconds 45
+    done
+done
+```
+
 ```sh
 cd showcases/dtncollection
 inet -u Cmdenv -c Delivered

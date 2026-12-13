@@ -73,3 +73,7 @@ serialization. A plan without a timely path leaves the record for expiry.
 [Retention controls](../../../../../tests/protocol/dtn/bundle-scheduled-retention.md)
 cover return-path suppression after a missed forecast, CLA rebind, local
 report generation and the separate return contact needed for receipt.
+
+The [collection comparison](../../../../../showcases/dtncollection/README.md)
+uses matched contact times for static, blind, credit-based and scheduled
+routing. Its late-contact controls distinguish first-hop cost from delivery.
