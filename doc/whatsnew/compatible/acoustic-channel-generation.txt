@@ -1,0 +1,3 @@
+Generate synthetic acoustic replay datasets with BELLHOP
+
+The acoustic-channel examples can generate fixed and moving synthetic replay datasets with a qualified BELLHOP build. The generated inputs and provenance identify the synthetic geometry and solver output.

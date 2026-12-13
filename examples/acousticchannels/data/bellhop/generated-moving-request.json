@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "simulationTimeScaleExponent": -9,
+  "datasetId": "moving",
+  "frameId": "tank",
+  "axes": ["east", "south", "up"],
+  "surfaceZ_m": 0,
+  "verticalDatum": "synthetic-local",
+  "endpoints": [
+    {"id": "a", "position_m": [0, 0, -10]},
+    {"id": "b", "trackFile": "generated-moving-b.trace", "sha256": "96a0d30e467efc7b8d451faa7623722022ae6933199e8858f0e610be04de6069"}
+  ],
+  "validTime_s": ["0", "12"],
+  "snapshotTimes_s": ["0", "1", "5", "6", "11"],
+  "frequencies_Hz": [9440, 11520, 13600],
+  "referenceFrequency_Hz": 11520,
+  "soundSpeed_mps": 1500,
+  "bottomDepth_m": 1000,
+  "maxDelay_s": "0.15",
+  "maxPacketDurationSeconds": "1",
+  "maxSnapshotAgeSeconds": "5",
+  "producerRevision": "8b4682bd719d5d17f5a1c798039d6be8235e3859",
+  "profile": "2d-ascii-lossless-point-source-geometric-hat"
+}

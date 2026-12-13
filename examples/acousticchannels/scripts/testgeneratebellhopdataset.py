@@ -79,7 +79,7 @@ class BellhopGenerationIntegration(testgeneratebellhopinputs.BellhopInputTest):
         self.assertFalse(destination.exists())
 
     @unittest.skipUnless(os.environ.get("INET_BELLHOP_EXECUTABLE"), "requires the qualified BELLHOP build")
-    def test_real_fixed(self):
+    def test_real_fixed_and_moving(self):
         self.prepare()
         solver = os.environ["INET_BELLHOP_EXECUTABLE"]
         fixed = self.root / "fixed"
@@ -104,6 +104,34 @@ class BellhopGenerationIntegration(testgeneratebellhopinputs.BellhopInputTest):
         with self.assertRaisesRegex(DatasetError, "hash mismatch"):
             generator.verify_bundle(fixed)
         staged.write_bytes(original_arrival)
+        self.data["maxPacketDurationSeconds"] = "1"
+        self.data["maxSnapshotAgeSeconds"] = "5"
+        self.data["snapshotTimes_s"] = ["0", "1", "5", "6", "11"]
+        track = b"0 150 0 -5 5 155 0 -5 12 160 0 -5\n"
+        (self.root / "b.trace").write_bytes(track)
+        self.data["endpoints"][0] = dict(id="b", trackFile="b.trace", sha256=generator.hashlib.sha256(track).hexdigest())
+        self.prepare()
+        moving = self.root / "moving"
+        generator.generate(self.request, moving, solver)
+        result = MobileChannelDataset(moving / "playback")
+        self.assertEqual(len(result.links), 2)
+        self.assertEqual(len(result.links["a", "b"]), 5)
+        before = result.lookup("a", "b", "4.999999999", 11520)
+        at_knot = result.lookup("a", "b", "5", 11520)
+        self.assertGreater(before[0], at_knot[0])
+        self.assertLess(before[1], at_knot[1])
+        generator.verify_bundle(moving)
+        provenance_path = moving / "playback/bellhop-provenance.json"
+        provenance = json.loads(provenance_path.read_bytes())
+        provenance["files"].reverse()
+        provenance_path.write_text(json.dumps(provenance), encoding="utf-8")
+        with self.assertRaisesRegex(DatasetError, "ordered job grid"):
+            generator.verify_bundle(moving)
+        provenance["files"].reverse()
+        del provenance["tracks"]
+        provenance_path.write_text(json.dumps(provenance), encoding="utf-8")
+        with self.assertRaisesRegex(DatasetError, "input tracks disagree"):
+            generator.verify_bundle(moving)
 
     @unittest.skipUnless(os.environ.get("INET_BELLHOP_EXECUTABLE"), "requires the qualified BELLHOP build")
     def test_staged_collision_does_not_publish(self):

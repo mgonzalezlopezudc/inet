@@ -20,7 +20,7 @@ REQUIRED = {
     "verticalDatum", "endpoints", "validTime_s", "snapshotTimes_s", "frequencies_Hz",
     "referenceFrequency_Hz", "soundSpeed_mps", "bottomDepth_m", "maxDelay_s", "producerRevision", "profile",
 }
-OPTIONAL = {"positionTolerance_m", "limits"}
+OPTIONAL = {"positionTolerance_m", "limits", "maxPacketDurationSeconds", "maxSnapshotAgeSeconds"}
 LIMITS = {"maxJobs": (10000, 100000), "maxOutputBytes": (67108864, 1073741824),
           "timeout_s": (60, 600), "totalTimeout_s": (3600, 86400)}
 
@@ -51,6 +51,66 @@ def _decimal_text(value):
 def _seconds(ticks):
     value = format(Decimal(ticks) / 1000000000, "f")
     return value.rstrip("0").rstrip(".") if "." in value else value
+
+
+def _read_track(root, name, digest, end, used_paths, remaining):
+    if not isinstance(name, str) or "\\" in name:
+        raise DatasetError("invalid track path")
+    relative = PurePosixPath(name)
+    if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name or relative.suffix != ".trace":
+        raise DatasetError("track must be a normalized relative .trace path")
+    path = (root / name).resolve()
+    if not path.is_relative_to(root.resolve()) or path in used_paths:
+        raise DatasetError("track escapes the request directory or is reused")
+    used_paths.add(path)
+    _hash(digest, "track hash")
+    try:
+        with path.open("rb") as source:
+            raw = source.read(remaining + 1)
+        if len(raw) > remaining or hashlib.sha256(raw).hexdigest() != digest:
+            raise DatasetError("track exceeds its limit or has the wrong hash")
+        text = raw.decode("ascii")
+    except (OSError, UnicodeError) as error:
+        raise DatasetError(f"cannot read track: {error}") from error
+    if not re.fullmatch(r"[\x20-\x7e\t]+\n?", text, re.ASCII):
+        raise DatasetError("track must have one line")
+    fields = text.split()
+    if not fields or len(fields) % 4:
+        raise DatasetError("track requires complete time/x/y/z quadruples")
+    track = []
+    loaded_max_speed = runtime_max_speed = 0.0
+    previous_seconds = 0.0
+    for offset in range(0, len(fields), 4):
+        tick = _ticks(fields[offset], -9, "track time")
+        values = tuple(_decimal(item, "track coordinate") for item in fields[offset + 1:offset + 4])
+        if any(abs(value) > 100000 for value in values):
+            raise DatasetError("track coordinate outside the supported bound")
+        seconds = float(fields[offset])
+        if math.floor(seconds * 1e9 + 0.5) != tick:
+            raise DatasetError("track tick changes when read by BonnMotion")
+        if (not track and tick != 0) or (track and (tick <= track[-1][0] or seconds <= previous_seconds)):
+            raise DatasetError("track must start at zero and increase")
+        if track:
+            previous_tick, previous_position = track[-1]
+            distance = math.sqrt(sum((float(a) - float(b)) ** 2 for a, b in zip(values, previous_position)))
+            loaded_max_speed = max(loaded_max_speed, distance / (seconds - previous_seconds))
+            runtime_max_speed = max(runtime_max_speed, distance / ((tick - previous_tick) * 1e-9))
+        track.append((tick, values))
+        previous_seconds = seconds
+    if track[-1][0] < end:
+        raise DatasetError("track ends before the dataset")
+    if not math.isfinite(loaded_max_speed) or loaded_max_speed < runtime_max_speed:
+        raise DatasetError("BonnMotion maximum speed does not bound playback")
+    return raw, track
+
+
+def _track_position(track, tick):
+    index = bisect_right(track, tick, key=lambda point: point[0]) - 1
+    if index == len(track) - 1 or track[index][0] == tick:
+        return track[index][1]
+    left, right = track[index], track[index + 1]
+    return tuple(a + (b - a) * Decimal(tick - left[0]) / Decimal(right[0] - left[0])
+                 for a, b in zip(left[1], right[1]))
 
 
 def prepare(request_path):
@@ -99,22 +159,71 @@ def prepare(request_path):
     values = request["endpoints"]
     if not isinstance(values, list) or not 2 <= len(values) <= 32:
         raise DatasetError("expected 2 to 32 endpoints")
+    moving_fields = {"maxPacketDurationSeconds", "maxSnapshotAgeSeconds"}
+    present = moving_fields & request.keys()
+    if present and present != moving_fields:
+        raise DatasetError("moving replay requires both timing bounds")
+    moving = bool(present)
+    if moving:
+        packet_duration = _ticks(request["maxPacketDurationSeconds"], -9, "maximum packet duration")
+        max_age = _ticks(request["maxSnapshotAgeSeconds"], -9, "maximum snapshot age")
+        if packet_duration <= 0 or max_age <= 0 or end - 1 + packet_duration + delay > MAX_TICKS:
+            raise DatasetError("invalid moving replay bounds")
     endpoints = {}
+    tracks = {}
+    used_paths = set()
+    total_track_bytes = 0
     for endpoint in values:
         if not isinstance(endpoint, dict):
             raise DatasetError("invalid endpoint")
         name = _identifier(endpoint.get("id"), "endpoint ID")
-        _keys(endpoint, {"id", "position_m"}, "fixed endpoint")
-        position = endpoint["position_m"]
+        if "trackFile" in endpoint:
+            _keys(endpoint, {"id", "trackFile", "sha256"}, "track endpoint")
+            if not moving:
+                raise DatasetError("tracks require moving replay bounds")
+            raw, track = _read_track(Path(request_path).parent, endpoint["trackFile"], endpoint["sha256"], end,
+                                     used_paths, 64 * 1024**2 - total_track_bytes)
+            total_track_bytes += len(raw)
+            if total_track_bytes > 64 * 1024**2:
+                raise DatasetError("tracks exceed the input byte limit")
+            tracks[name] = (raw, track)
+            position = track[0][1]
+        else:
+            _keys(endpoint, {"id", "position_m"}, "fixed endpoint")
+            position = endpoint["position_m"]
         if name in endpoints or not isinstance(position, (list, tuple)) or len(position) != 3:
             raise DatasetError("duplicate endpoint or invalid position")
         position = tuple(_number(value, "coordinate") for value in position)
         if any(abs(value) > 100000 for value in position):
             raise DatasetError("coordinate outside the supported bound")
         depth = surface - position[2]
-        if not 10 <= depth <= 12:
+        if not moving and not 10 <= depth <= 12:
             raise DatasetError("sampled depth is outside the qualified 10–12 m domain")
         endpoints[name] = position
+        if moving and name not in tracks:
+            row = " ".join(_decimal_text(item) for item in position)
+            raw = f"0 {row} {_seconds(end)} {row}\n".encode("ascii")
+            tracks[name] = (raw, [(0, position), (end, position)])
+    if moving:
+        mandatory = set(times)
+        for _, track in tracks.values():
+            for tick, _ in track:
+                if start <= tick < end:
+                    mandatory.add(tick)
+                    if len(mandatory) > 1024:
+                        raise DatasetError("snapshot expansion exceeds 1024 entries")
+        mandatory = sorted(mandatory)
+        boundaries = mandatory + [end]
+        expanded_count = len(mandatory) + sum((right - left - 1) // (max_age + 1)
+                                                for left, right in zip(boundaries, boundaries[1:]))
+        if expanded_count > 1024:
+            raise DatasetError("snapshot expansion exceeds 1024 entries")
+        times = []
+        for left, right in zip(boundaries, boundaries[1:]):
+            times.append(left)
+            while times[-1] + max_age + 1 < right:
+                times.append(times[-1] + max_age + 1)
+        request["_tracks"] = tracks
     count = len(endpoints) * (len(endpoints) - 1) * len(times) * 3
     if count > limits["maxJobs"] or count > 1000000:
         raise DatasetError("generator job or row limit exceeded")
@@ -125,8 +234,8 @@ def prepare(request_path):
             if tx == rx:
                 continue
             for tick in times:
-                a = endpoints[tx]
-                b = endpoints[rx]
+                a = _track_position(tracks[tx][1], tick) if moving else endpoints[tx]
+                b = _track_position(tracks[rx][1], tick) if moving else endpoints[rx]
                 if not 10 <= surface - a[2] <= 12 or not 10 <= surface - b[2] <= 12:
                     raise DatasetError("sampled depth is outside the qualified 10–12 m domain")
                 distance = math.hypot(float(a[0] - b[0]), float(a[1] - b[1]))

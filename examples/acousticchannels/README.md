@@ -47,6 +47,45 @@ maximum frame duration that fit the [time bounds](../../doc/project/evidence/mod
 The [showcase](../../showcases/acousticchannels/README.md) compares these
 replays with an analytical direct-path model at the same endpoint positions.
 
+## Generate synthetic BELLHOP datasets
+
+The generator prepares directed links and runs the pinned lossless point-source
+profile offline. The supported geometry uses a flat 1000 m bottom, 1500 m/s
+sound speed, depths from 10 to 12 m and horizontal ranges from 100 to 180 m.
+It checks direct and surface-reflected arrivals against geometry before writing
+the replay files. These are synthetic effective-path datasets.
+
+The executable must match SHA-256
+`0bdbe3b62ed0ef920a4c9ce5f3efb0e1f956072a798db74cc5c074ec349520e7`.
+This identifies the locally qualified GNU Fortran 15.2 build of OALIB revision
+`8b4682bd719d5d17f5a1c798039d6be8235e3859`. A different executable requires
+resource-bound and numerical qualification before use. The solver is an
+external GPLv3 program and is not included in the generated dataset.
+The [solver licence, section 2](https://github.com/oalib-acoustics/Acoustics-Toolbox/blob/8b4682bd719d5d17f5a1c798039d6be8235e3859/LICENSE)
+distinguishes running the program from distributing a covered work.
+The checked fixtures contain synthetic numerical results from project
+inputs. They contain no solver source, executable, or external survey data.
+Their source entries use the project's LGPL-3.0-or-later designation.
+
+```sh
+out="$(mktemp -d)"
+solver="/absolute/path/to/qualified/bellhop.exe"
+python3 examples/acousticchannels/scripts/generate-bellhop-inputs.py \
+    examples/acousticchannels/data/bellhop/generated-fixed-request.json "$out/inputs"
+python3 examples/acousticchannels/scripts/generate-bellhop-dataset.py \
+    examples/acousticchannels/data/bellhop/generated-fixed-request.json "$out/fixed" --solver "$solver"
+python3 examples/acousticchannels/scripts/generate-bellhop-dataset.py \
+    examples/acousticchannels/data/bellhop/generated-moving-request.json "$out/moving" --solver "$solver"
+python3 examples/acousticchannels/scripts/validate_channel_dataset.py "$out/fixed/playback"
+python3 examples/acousticchannels/scripts/validate_mobile_channel_dataset.py "$out/moving/playback"
+```
+
+Use the `playback` directory as the imported medium's dataset directory.
+Each bundle retains the request, environment files, raw and staged arrivals,
+playback copies and provenance. The v2 request pins trajectory contents by
+SHA-256. Changes in position between snapshots use hold-last replay, and the
+generator validates geometry at snapshot times.
+
 ## Convert BELLHOP arrivals offline
 
 The converter accepts the qualified lossless 2D ASCII point-source

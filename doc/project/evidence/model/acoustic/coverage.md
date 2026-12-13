@@ -72,3 +72,10 @@ direct-path control and 27 frequency and geometry controls. Raw arrival
 checks preserve surface and bottom bounce counts. The importer sees only
 the validated playback directory. Solver timings and logs stay outside
 the checked numerical fixture.
+
+The moving fixture adds 30 production jobs on two directed links. The
+[native replay cases](../../../../../tests/module/ImportedGeneratedAcoustic_1.test)
+compare starts one nanosecond before and exactly at the 5 s knot.
+A packet already in flight retains its departure row. The
+[generation instructions](../../../../../examples/acousticchannels/README.md)
+identify the single qualified solver binary and its limitations.

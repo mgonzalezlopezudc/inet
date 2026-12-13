@@ -1,6 +1,6 @@
 %description:
 Replay datasets generated from the qualified BELLHOP profile through the actual
-imported medium.
+imported medium. The moving controls depart one tick before and at a snapshot.
 
 %includes:
 #include <cmath>
@@ -95,8 +95,8 @@ network ImportedGeneratedAcousticFixture
 network = ImportedGeneratedAcousticFixture
 simtime-resolution = ns
 sim-time-limit = 7s
-*.scenario = ${case=0..0}
-*.pose[*].typename = ${pose="StationaryMobility" ! case}
+*.scenario = ${case=0..2}
+*.pose[*].typename = ${pose="StationaryMobility","MobileAcousticMobility","MobileAcousticMobility" ! case}
 *.radioMedium.datasetDirectory = ${case} == 0 ? "../../data/acoustic-generated/fixed/playback" : "../../data/acoustic-generated/moving/playback"
 *.radioMedium.mobileReplay = ${case} != 0
 *.radioMedium.endpointBindings = "a=^.^.radio[0] b=^.^.radio[1]"
@@ -152,6 +152,12 @@ ASSERT(probe.start == departure + SimTime::fromRaw(delay));
 ASSERT(std::abs(probe.receivedPower - 1e-6 * gain) < 1e-18);
 EV << "generated acoustic replay passed scenario " << scenario << endl;
 
-%extraargs: -r 0..0
+%extraargs: -r 0..2
 %contains: stdout
 generated acoustic replay passed scenario 0
+%contains: stdout
+generated acoustic replay passed scenario 1
+%contains: stdout
+generated acoustic replay passed scenario 2
+%contains: stdout
+Run statistics: total 3, successful 3

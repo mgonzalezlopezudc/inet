@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-"""Run the qualified synthetic BELLHOP build and publish fixed replay data."""
+"""Run the qualified synthetic BELLHOP build and publish fixed or moving replay data."""
 
 import argparse
 import csv
@@ -156,6 +156,50 @@ def check_arrival(raw, frequency, source, receiver, horizontal, direct_only=Fals
     return export
 
 
+def write_moving(playback, staging, entries, request):
+    playback.mkdir()
+    tracks = []
+    for endpoint, (raw, _) in sorted(request["_tracks"].items()):
+        name = f"{endpoint}.trace"
+        (playback / name).write_bytes(raw)
+        tracks.append(dict(id=endpoint, relativeTrackPath=name, sha256=hashlib.sha256(raw).hexdigest()))
+    sources = []
+    snapshots = {}
+    for entry in entries:
+        source = staging / entry["file"]
+        raw = source.read_bytes()
+        (playback / source.name).write_bytes(raw)
+        sources.append(dict(name=source.name, sha256=hashlib.sha256(raw).hexdigest(), license=entry["license"]))
+        export = parse_arrivals(raw)
+        delay, gain, spread = reduce_taps(export.taps[0, 0, 0])
+        key = entry["txId"], entry["rxId"], Decimal(entry["timeS"])
+        snapshots.setdefault(key, {})[entry["frequencyHz"]] = (delay, gain, spread)
+    with (playback / "links.csv").open("w", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(CSV_HEADER)
+        for (tx, rx, tick), samples in sorted(snapshots.items()):
+            delay, _, spread = samples[11520]
+            for frequency, (_, gain, _) in sorted(samples.items()):
+                writer.writerow([tx, rx, tick, frequency, gain, round_time(delay, -9), round_time(spread, -9)])
+    manifest = {
+        "schemaVersion": 2, "datasetId": request["datasetId"], "sources": sources,
+        "coordinateFrame": {"type": "scene-local-m", "frameId": request["frameId"],
+                            "axes": ["east", "south", "up"], "units": "m", "surfaceZ": float(request["surfaceZ_m"])},
+        "validTimeS": request["validTime_s"], "endpoints": tracks,
+        "positionToleranceM": float(request.get("positionTolerance_m", 0.001)),
+        "linksSha256": hashlib.sha256((playback / "links.csv").read_bytes()).hexdigest(),
+        "timeReference": "simulation-seconds", "simulationTimeScaleExponent": -9,
+        "referenceDistanceM": 1, "gainConvention": "power-ratio-relative-to-1m-source-level",
+        "pathAggregation": "effective-incoherent-power", "antennaGainConvention": "environment-only-unity-transducers",
+        "frequencyInterpolation": "linear-power", "frequencyRangeHz": [9440, 13600], "referenceFrequencyHz": 11520,
+        "timeSelection": "hold-last", "missingLinkPolicy": "error", "maxDelayS": request["maxDelay_s"],
+        "maxPacketDurationSeconds": request["maxPacketDurationSeconds"],
+        "maxSnapshotAgeSeconds": request["maxSnapshotAgeSeconds"],
+    }
+    (playback / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    MobileChannelDataset(playback)
+
+
 def generate(request_path, output, solver):
     request, digest, limits, jobs = prepare(request_path)
     output, solver = Path(output), Path(solver)
@@ -247,7 +291,11 @@ def generate(request_path, output, solver):
         track_bytes = sum(len(raw) for raw, _ in request.get("_tracks", {}).values())
         reserve_playback(size(root), limits["maxOutputBytes"], input_bytes, track_bytes, len(entries))
         playback = root / "playback"
-        convert(mapping_path, playback, grid_tolerance=Decimal("0.0001"))
+        if "_tracks" in request:
+            write_moving(playback, staging, entries, request)
+            (playback / "bellhop-provenance.json").write_text("{}\n", encoding="ascii")
+        else:
+            convert(mapping_path, playback, grid_tolerance=Decimal("0.0001"))
         provenance_path = playback / "bellhop-provenance.json"
         provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
         provenance.update(producerRevision=PRODUCER_REVISION, profile=PROFILE, requestFile="inputs/request.json",
@@ -260,6 +308,8 @@ def generate(request_path, output, solver):
                                    environmentSha256=hashlib.sha256(j["env"]).hexdigest()) for j in jobs])
         for name in ("manifest.json", "links.csv"):
             provenance[name + "Sha256"] = hashlib.sha256((playback / name).read_bytes()).hexdigest()
+        if "_tracks" in request:
+            provenance["tracks"] = {e: hashlib.sha256(raw).hexdigest() for e, (raw, _) in request["_tracks"].items()}
         provenance_path.write_text(json.dumps(provenance, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         verify_bundle(root)
         if size(root) > limits["maxOutputBytes"] or size(playback) > 64 * 1024**2:
