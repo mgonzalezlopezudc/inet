@@ -76,6 +76,10 @@ Keep separate topic branches or worktrees (suggested names `inet-maritime-u1` th
 
 The [integration verification](../../doc/project/evidence/model/acoustic/integration-verification.md) records the scoped build, test and baseline results. Each package still applies its release gates below.
 
+The [external evidence follow-up](../../doc/project/evidence/model/acoustic/maritime-external-evidence-screening.md#follow-up-source-checks)
+records the catalogue and data-access checks, candidate survey records and
+the measurement fields still needed for qualification.
+
 The dated ANEP-87 listing points to the 2024 version. Its full text and
 the class-16/application-0 cargo vectors still need to be sourced.
 The Askö field logs are for a published class-66 consensus application.
