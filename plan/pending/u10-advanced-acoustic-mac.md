@@ -179,4 +179,11 @@ through the production port and MAC. They also compare a masked-only
 window with a window that later contains an observable tone.
 [Native ambiguity controls](../../tests/protocol/acoustic/tone-round-ambiguity.md) · [Local policy](../../doc/project/evidence/model/acoustic/t-lohi-design.md#ambiguous-rounds-in-the-production-policy).
 
+The offline pilot experiment resolved distinct configured frequencies
+in 56 deterministic runs and reproduced ambiguity even with ideal
+complex samples when the contenders used the same frequency. A native
+detector would need its own complex-sample model, pilot assignment and
+qualification of near–far, clock and propagation limits.
+[Pilot experiment](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment).
+
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.

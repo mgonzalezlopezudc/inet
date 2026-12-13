@@ -115,6 +115,16 @@ Reusable production packet handling and observation integration
 require a separate design.
 [Synthetic packet timing qualification](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#synthetic-packet-timing-qualification).
 
+The follow-up clock, delayed handoff and exchange-state trials
+passed in debug and release. A separate static design now specifies
+the candidate wire record, radio and clock ownership, lifecycle
+tests and typed handoff. The next acceptance point is a small
+native fixture for that record and real endpoint stop and crash,
+including clock changes during the responder wait. Before coupling
+DBR, qualify the mapped frame and carry the oldest contributing
+sample or an explicit exclusive validity tick through the estimator.
+[Reusable exchange research and acceptance vectors](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#reusable-exchange-research).
+
 ### U14-C4 — `sensing: demonstrate synthetic position error in a tank fixture`
 
 **Depends on:** C2. **Change / ownership:** Add synthetic tank or environmental sensor showcase comparing perfect and noisy estimate inputs, without operational routing integration.

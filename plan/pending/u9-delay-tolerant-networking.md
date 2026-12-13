@@ -208,6 +208,22 @@ processing remain open.
 [Previous Node forwarding controls](../../tests/protocol/dtn/bundle-format.md#previous-node-forwarding-controls).
 [Native primary and payload BPSec qualification](../../doc/project/evidence/protocol/bpv7/bpsec-context-qualification.md#primary-block-and-payload-integrity).
 
+The native duplicate research compares current exact-wire behavior
+with a test-local Previous Node comparison, preserving CRC validation,
+the original record and expiry. The retention controls distinguish
+no route, no contact, and a contact opening after expiry. Each
+currently retains the subject until expiry. An opt-in early-deletion
+policy would need its own terminal disposition and reason processing.
+[Duplicate and retention research](../../doc/project/evidence/protocol/bpv7/duplicate-and-retention-research.md).
+
+The waypoint experiment qualifies a narrow candidate in which a
+keyless static relay advances an unprotected Hop Count block while
+preserving a primary-plus-payload BIB. The existing destination
+profile still refuses the bundle when it contains Hop Count. Keep
+mutable targets, unknown extensions and additional BPSec policy out
+of this candidate until separately qualified.
+[Waypoint policy research](../../doc/project/evidence/protocol/bpv7/bpsec-waypoint-policy.md).
+
 ### U9-C7 — `dtn: demonstrate disconnected ocean sensor collection`
 
 **Depends on:** C3; C4 and C5 optional. **Change / ownership:** Use a local synthetic producer and registered consumer with opaque ADUs in the wired showcase. Keep observation adaptation in U16-C4.

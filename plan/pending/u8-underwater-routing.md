@@ -186,6 +186,10 @@ native replay currently provides range observations. Its offline estimate
 contains the newest contributing timestamp. A U14 adapter needs the
 oldest contributing timestamp or an explicit validity boundary and a
 qualified frame mapping before it can provide this trace.
+The [offline handoff control](../../doc/project/evidence/model/acoustic/ranging-measurement-design.md#observation-and-dbr-boundary)
+derives 4,000 mm from the static tank result and bounds its exclusive
+validity by the oldest contributing observation. Native solver-to-relay
+integration still needs an explicit validity field.
 
 **Change surface.** The existing DBR app accepts one validated trace
 per dedicated relay with strictly increasing

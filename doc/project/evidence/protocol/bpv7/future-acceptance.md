@@ -4,6 +4,12 @@
 
 U9-C6 proposes separately reviewable changes and evidence for the following gaps. The current UDP profile can continue to serve its configured research fixtures. A TCP byte stream by itself neither establishes a TCPCL session nor provides a destination application disposition.
 
+The [implementation ledger](../../../../../plan/pending/u9-delay-tolerant-networking.md#u9-c6--plan-qualify-optional-tcpclv4-and-bp-compliance-completion)
+records which parts of this original acceptance outline have since
+passed. The subsequent investigations qualify narrower candidates for
+[duplicate handling and retention](duplicate-and-retention-research.md)
+and [keyless BPSec waypoint forwarding](bpsec-waypoint-policy.md).
+
 ## TCP convergence layer
 
 | Proposed step | Owning clauses | Acceptance tests |
