@@ -46,9 +46,12 @@ class INET_API RuntimeRangePositionEstimator : public ApplicationBase
     cMessage *expiryTimer = nullptr;
     int producerId = -1;
     Result result;
+    long resultRevision = 0;
+    static const simsignal_t positionEstimateChangedSignal;
 
     void reevaluate();
     void scheduleExpiry();
+    void notifyResultChange(const Result& previous);
     void validateCaller(const cModule *caller, const cModule& producer) const;
 
   protected:

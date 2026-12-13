@@ -16,12 +16,14 @@ class TestEstimator : public RuntimeRangePositionEstimator
 };
 Define_Module(TestEstimator);
 
-class EstimatorProbe : public cSimpleModule
+class EstimatorProbe : public cSimpleModule, public cListener
 {
     TestEstimator *estimator = nullptr;
     cMessage *timer = nullptr;
     int step = 0;
     int scenario = 0;
+    long lastRevision = 0;
+    simsignal_t estimateSignal;
     using Group = SyntheticRangeObservationGroup;
     void add(int tick, std::vector<Group::Observation> values) {
         estimator->acceptObservationGroup(*this, Group("tank", SimTime(tick, SIMTIME_NS), std::move(values)));
@@ -31,6 +33,8 @@ class EstimatorProbe : public cSimpleModule
         estimator = check_and_cast<TestEstimator *>(getParentModule()->getSubmodule("estimator"));
         scenario = getParentModule()->par("scenario");
         estimator->bind(*this);
+        estimateSignal = registerSignal("positionEstimateChanged");
+        estimator->subscribe(estimateSignal, this);
         timer = new cMessage("estimator check");
         timer->setSchedulingPriority(-1);
         scheduleAt(SimTime(2, SIMTIME_NS), timer);
@@ -130,8 +134,23 @@ class EstimatorProbe : public cSimpleModule
         }
         ++step;
     }
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, long revision, cObject *) override {
+        if (source != estimator || signal != estimateSignal || revision != lastRevision + 1)
+            throw cRuntimeError("Invalid estimator revision notification");
+        lastRevision = revision;
+        const auto result = estimator->getResult();
+        if (result.status == RuntimeRangePositionEstimator::Status::EXPIRED ||
+            (result.status == RuntimeRangePositionEstimator::Status::VALID &&
+             (!result.position || !result.expiry || *result.expiry <= simTime())))
+            throw cRuntimeError("Estimator notified before committing its result");
+    }
+    using cListener::finish;
+    virtual void finish() override {
+        if (lastRevision != (scenario == 0 ? 8 : 2))
+            throw cRuntimeError("Unexpected estimator notification count");
+    }
   public:
-    virtual ~EstimatorProbe() { cancelAndDelete(timer); }
+    virtual ~EstimatorProbe() { unsubscribeAll(); cancelAndDelete(timer); }
 };
 Define_Module(EstimatorProbe);
 

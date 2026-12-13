@@ -377,6 +377,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "RuntimeUnderwaterRanging"
+        name = "Live acoustic ranging for underwater routing"
+        description = "Pass same-node position estimates to a depth-based relay."
+        initiallyEnabled = "true"
+        requires = "SyntheticAcousticRangingExchange UnderwaterForwarding"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.ranging.runtime"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "UnderwaterForwarding"
         name = "Underwater observation forwarding"
         description = "Private one-hop IPv4 UDP broadcast overlay for acoustic observation forwarding."

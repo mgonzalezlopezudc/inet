@@ -1,3 +1,5 @@
 Live depth for DBR relays
 
 A dedicated underwater DBR relay can accept a same-node depth estimate with an exclusive expiry. The relay pins the estimate for each hold and cancels pending forwards on withdrawal.
+
+RuntimeDepthAdapter connects a same-node range estimator to the relay and converts valid positions to depth in the shared frame.

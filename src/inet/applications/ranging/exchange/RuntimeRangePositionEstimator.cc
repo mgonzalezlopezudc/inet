@@ -16,6 +16,8 @@ namespace inet {
 
 Define_Module(RuntimeRangePositionEstimator);
 
+const simsignal_t RuntimeRangePositionEstimator::positionEstimateChangedSignal = registerSignal("positionEstimateChanged");
+
 RuntimeRangePositionEstimator::~RuntimeRangePositionEstimator()
 {
     cancelAndDelete(expiryTimer);
@@ -115,6 +117,7 @@ void RuntimeRangePositionEstimator::acceptObservationGroup(const cModule& produc
             (item.valid && (!std::isfinite(item.valueM) || item.valueM < 0 || item.valueM > 2e6)))
             throw cRuntimeError("Invalid runtime ranging observation");
     }
+    const auto previous = result;
     for (auto it = samples.begin(); it != samples.end(); ) {
         if (it->second.expiry <= simTime())
             it = samples.erase(it);
@@ -135,6 +138,7 @@ void RuntimeRangePositionEstimator::acceptObservationGroup(const cModule& produc
     }
     reevaluate();
     scheduleExpiry();
+    notifyResultChange(previous);
 }
 
 void RuntimeRangePositionEstimator::withdraw(const cModule& producer)
@@ -144,9 +148,23 @@ void RuntimeRangePositionEstimator::withdraw(const cModule& producer)
     validateCaller(caller, producer);
     if (!isUp())
         return;
+    const auto previous = result;
     samples.clear();
     reevaluate();
     scheduleExpiry();
+    notifyResultChange(previous);
+}
+
+void RuntimeRangePositionEstimator::notifyResultChange(const Result& previous)
+{
+    if (previous.status == result.status && previous.references == result.references &&
+        previous.oldest == result.oldest && previous.newest == result.newest &&
+        previous.residual == result.residual && previous.position == result.position && previous.expiry == result.expiry)
+        return;
+    if (resultRevision == std::numeric_limits<long>::max())
+        throw cRuntimeError("Runtime ranging estimate revision exhausted");
+    ++resultRevision;
+    emit(positionEstimateChangedSignal, resultRevision);
 }
 
 void RuntimeRangePositionEstimator::reevaluate()
@@ -323,6 +341,7 @@ void RuntimeRangePositionEstimator::handleMessageWhenUp(cMessage *message)
 {
     if (message != expiryTimer)
         throw cRuntimeError("Unexpected runtime ranging estimator message");
+    const auto previous = result;
     for (auto it = samples.begin(); it != samples.end(); ) {
         if (it->second.expiry <= simTime())
             it = samples.erase(it);
@@ -331,6 +350,7 @@ void RuntimeRangePositionEstimator::handleMessageWhenUp(cMessage *message)
     }
     reevaluate();
     scheduleExpiry();
+    notifyResultChange(previous);
 }
 
 void RuntimeRangePositionEstimator::handleMessageWhenDown(cMessage *message)
@@ -340,22 +360,30 @@ void RuntimeRangePositionEstimator::handleMessageWhenDown(cMessage *message)
 
 void RuntimeRangePositionEstimator::handleStartOperation(LifecycleOperation *)
 {
+    const auto previous = result;
     samples.clear();
     reevaluate();
+    notifyResultChange(previous);
 }
 
 void RuntimeRangePositionEstimator::handleStopOperation(LifecycleOperation *)
 {
+    const auto previous = result;
     cancelEvent(expiryTimer);
     samples.clear();
     reevaluate();
+    result.status = Status::DOWN;
+    notifyResultChange(previous);
 }
 
 void RuntimeRangePositionEstimator::handleCrashOperation(LifecycleOperation *)
 {
+    const auto previous = result;
     cancelEvent(expiryTimer);
     samples.clear();
     reevaluate();
+    result.status = Status::DOWN;
+    notifyResultChange(previous);
 }
 
 } // namespace inet

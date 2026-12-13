@@ -283,3 +283,12 @@ A later fix cannot extend that hold's validity. Withdrawal cancels pending
 forwards. Restart clears live depth and waits for another update.
 Static depth and trace replay remain available with live input disabled.
 
+With the RuntimeUnderwaterRanging feature, place a :ned:`RuntimeDepthAdapter`
+on the relay node. Point ``estimatorModule`` at its
+:ned:`RuntimeRangePositionEstimator` and ``forwarderModule`` at the relay.
+The relay's ``depthAdapterModule`` must point back to this adapter.
+Use the same frame on both ends. The adapter subtracts the estimated
+height from ``surfaceZ``, rounds to the nearest millimetre with half
+ties upward, and withdraws out-of-range or unavailable estimates.
+Its validity ends with the oldest contributing observation.
+

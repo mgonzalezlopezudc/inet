@@ -1,0 +1,31 @@
+%description:
+Check binary64 surface-to-depth conversion at zero, half millimetre, and
+the uint32 millimetre boundary.
+
+%includes:
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include "inet/applications/ranging/runtime/RuntimeDepthAdapter.h"
+
+%activity:
+using namespace inet;
+using Adapter = RuntimeDepthAdapter;
+const double half = 0.0005;
+ASSERT(Adapter::convertDepth(0, 0) == 0);
+ASSERT(Adapter::convertDepth(0, -std::nextafter(half, 0.0)) == 0);
+ASSERT(Adapter::convertDepth(0, -half) == 1);
+ASSERT(Adapter::convertDepth(0, -std::nextafter(half, INFINITY)) == 1);
+ASSERT(Adapter::convertDepth(5, 1) == 4000);
+const double maxDepth = 4294967.295;
+ASSERT(Adapter::convertDepth(0, -maxDepth) == UINT32_MAX);
+ASSERT(Adapter::convertDepth(0, -std::nextafter(maxDepth, 0.0)) == UINT32_MAX);
+ASSERT(!Adapter::convertDepth(0, -std::nextafter(maxDepth, INFINITY)));
+ASSERT(!Adapter::convertDepth(0, std::nextafter(0.0, INFINITY)));
+ASSERT(!Adapter::convertDepth(0, std::numeric_limits<double>::quiet_NaN()));
+ASSERT(!Adapter::convertDepth(std::numeric_limits<double>::infinity(), 0));
+ASSERT(!Adapter::convertDepth(std::numeric_limits<double>::max(), -std::numeric_limits<double>::max()));
+EV << "Runtime depth conversion verified" << endl;
+
+%contains: stdout
+Runtime depth conversion verified

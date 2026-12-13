@@ -15,5 +15,6 @@ simple RuntimeRangePositionEstimator extends SimpleModule
         double maxRangeResidual @unit(m) = default(0.1m);
         @class(RuntimeRangePositionEstimator);
         @lifecycleSupport;
+        @signal[positionEstimateChanged](type=long);
         @display("i=block/cogwheel");
 }

@@ -1,0 +1,436 @@
+%description:
+Check live estimator notifications, typed depth handoff and bounded DBR
+forwarding on independent ranging and IP acoustic media.
+
+%file: observer.cc
+#include <cmath>
+#include "../../DbrLiveTestSupport.h"
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+
+using namespace dbrtest;
+
+class RuntimeDbrWireProbe : public WireProbe
+{
+    void configure() override
+    {
+        if (scenario <= 1) {
+            offers = {{atMs(2430), 7, 34000}, {atMs(2630), 10, 34000},
+                      {atMs(3430), 8, 34000}, {atMs(5830), 9, 34000}};
+            if (scenario == 1)
+                expected.emplace_back(atMs(6700), 9, 4000);
+        }
+        else if (scenario <= 4) {
+            offers = {{atMs(2630), 10, 34000}};
+            if (scenario == 4)
+                offers.push_back({atMs(3430), 8, 34000});
+        }
+        else if (scenario == 5)
+            offers = {{atMs(2630), 10, 34000}};
+        else if (scenario >= 6 && scenario <= 9) {
+            offers = {{atMs(930), 7, 34000}};
+            if (scenario != 9) {
+                offers.push_back({atMs(1830), 8, 34000});
+                expected.emplace_back(atMs(2700), 8, 4000);
+            }
+            if (scenario == 7 || scenario == 8)
+                expected.insert(expected.begin(), {atMs(1800), 7, 4000});
+        }
+        else if (scenario == 11) {
+            offers = {{atMs(2630), 10, 34000}, {atMs(3080), 8, 34000}};
+            expected.emplace_back(atMs(3950), 8, 4000);
+        }
+        else if (scenario == 12) {
+            offers = {{atMs(2630), 10, 34000}, {atMs(3080), 8, 34000}, {atMs(3430), 9, 34000}};
+            expected.emplace_back(atMs(4300), 9, 4000);
+        }
+        else if (scenario == 13)
+            offers = {{atMs(2630), 10, 34000}, {atMs(3430), 8, 34000}};
+    }
+};
+Define_Module(RuntimeDbrWireProbe);
+
+class DrivenRangeEstimator : public RuntimeRangePositionEstimator
+{
+  public:
+    void bindTestProducer(const cModule& producer) { bindProducer(producer); }
+};
+Define_Module(DrivenRangeEstimator);
+
+class RuntimeDbrEstimatorProbe : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    using Group = SyntheticRangeObservationGroup;
+    using Estimator = RuntimeRangePositionEstimator;
+    using Status = Estimator::Status;
+    cMessage *timer = new cMessage("script estimator inputs");
+    int scenario = -1;
+    int lastRevision = 0;
+    int step = 0;
+    DrivenRangeEstimator *estimator = nullptr;
+    struct Change {
+        simtime_t observed;
+        Status status;
+        std::optional<simtime_t> expiry;
+    };
+    std::vector<Change> changes;
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        estimator = check_and_cast<DrivenRangeEstimator *>(getParentModule()->getSubmodule("estimator"));
+        // Run 5 deliberately leaves the estimator with zero listeners.
+        if (scenario != 5)
+            estimator->subscribe("positionEstimateChanged", this);
+        if (scenario >= 6 && scenario <= 9) {
+            estimator->bindTestProducer(*this);
+            scheduleAt(atMs(900), timer);
+        }
+    }
+
+    void offer(std::vector<Group::Observation> values)
+    {
+        estimator->acceptObservationGroup(*this, Group("tank", simTime(), std::move(values)));
+    }
+
+    void handleMessage(cMessage *) override
+    {
+        if (step++ == 0) {
+            offer({{"a", std::sqrt(3.), true}, {"b", std::sqrt(11.), true},
+                   {"c", std::sqrt(11.), true}, {"d", std::sqrt(11.), true}});
+            if (scenario != 9)
+                scheduleAt(atMs(1500), timer);
+        }
+        else {
+            if (scenario == 6) {
+                offer({{"a", 0, false}});
+                offer({{"e", std::sqrt(27.), true}});
+            }
+            else if (scenario == 7) {
+                offer({{"e", std::sqrt(27.), true}});
+                offer({{"a", 0, false}});
+            }
+            else
+                offer({{"a", 0, false}, {"e", std::sqrt(27.), true}});
+            const auto fix = estimator->getResult();
+            if (fix.status != Status::VALID || fix.references != std::vector<std::string>{"b", "c", "d", "e"})
+                throw cRuntimeError("Same-tick estimator paths did not reach the same final fit");
+        }
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t, intval_t revision, cObject *) override
+    {
+        if (source != estimator || revision != ++lastRevision)
+            throw cRuntimeError("Unexpected estimator notification source or revision");
+        const auto fix = estimator->getResult();
+        if (fix.status == Status::VALID) {
+            const double expectedZ = scenario == 0 ? -90. : -4.;
+            if (!fix.position || !fix.expiry || !fix.residual || *fix.residual > 0.000002 ||
+                std::abs((*fix.position)[0]) > 0.000002 || std::abs((*fix.position)[1]) > 0.000002 ||
+                std::abs((*fix.position)[2] - expectedZ) > 0.000002)
+                throw cRuntimeError("Unexpected committed position or residual");
+        }
+        changes.push_back({simTime(), fix.status, fix.expiry});
+    }
+
+    void expectStatus(simtime_t at, Status status, std::optional<simtime_t> expiry = std::nullopt) const
+    {
+        auto found = std::find_if(changes.begin(), changes.end(), [&](const Change& change) {
+            return change.observed == at && change.status == status && change.expiry == expiry;
+        });
+        if (found == changes.end())
+            throw cRuntimeError("Missing estimator notification at %s for status %d",
+                    at.str().c_str(), static_cast<int>(status));
+    }
+
+    void finish() override
+    {
+        if (scenario <= 1) {
+            expectStatus(atNs(2561575900), Status::VALID, atNs(5372000001));
+            expectStatus(atNs(3271575900), Status::INSUFFICIENT);
+            expectStatus(atNs(5743151800), Status::VALID, atNs(8553575901));
+        }
+        else if (scenario == 2)
+            expectStatus(atMs(3000), Status::INSUFFICIENT);
+        else if (scenario == 3)
+            expectStatus(atMs(3000), Status::DOWN);
+        else if (scenario == 5) {
+            const auto fix = estimator->getResult();
+            if (fix.status != Status::VALID || !fix.position || std::abs((*fix.position)[2] + 4.) > 0.000002)
+                throw cRuntimeError("Estimator did not produce the expected unobserved fit");
+        }
+        else if (scenario >= 6 && scenario <= 8) {
+            auto withdrawals = std::count_if(changes.begin(), changes.end(), [](const Change& change) {
+                return change.observed == atMs(1500) && change.status != Status::VALID;
+            });
+            if (withdrawals != (scenario == 6 ? 1 : 0))
+                throw cRuntimeError("Unexpected same-tick estimator withdrawal");
+        }
+        else if (scenario == 9)
+            expectStatus(atMs(1800), Status::INSUFFICIENT);
+        else if (scenario == 13)
+            expectStatus(atMs(3000), Status::DOWN);
+    }
+
+  public:
+    ~RuntimeDbrEstimatorProbe() override { unsubscribeAll(); cancelAndDelete(timer); }
+};
+Define_Module(RuntimeDbrEstimatorProbe);
+
+%file: test.ned
+import inet.applications.contract.IApp;
+import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.applications.ranging.runtime.RuntimeDepthAdapter;
+import inet.clock.model.SettableClock;
+import inet.common.SimpleModule;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple RuntimeDbrWireProbe extends SimpleModule like IApp
+{
+    parameters:
+        int scenario;
+        string interfaceTableModule = default("^.interfaceTable");
+        @class(::RuntimeDbrWireProbe);
+        @lifecycleSupport;
+    gates:
+        input socketIn @labels(UdpCommand/up);
+        output socketOut @labels(UdpCommand/down);
+}
+
+simple DrivenRangeEstimator extends RuntimeRangePositionEstimator
+{
+    parameters:
+        @class(::DrivenRangeEstimator);
+}
+
+simple RuntimeDbrEstimatorProbe
+{
+    parameters:
+        int scenario;
+        @class(::RuntimeDbrEstimatorProbe);
+}
+
+module RuntimeDbrRelay extends StandardHost
+{
+    parameters:
+        int scenario;
+        bool useRadios = scenario <= 5 || scenario >= 10;
+    submodules:
+        clock: SettableClock if useRadios;
+        rangeRadio: GenericRadio if useRadios {
+            antenna.mobilityModule = "^.^.mobility";
+        }
+        endpoint: SyntheticRangingEndpoint if useRadios {
+            initiator = true;
+            acquisitionMode = "sequential";
+            estimatorModule = "^.estimator";
+        }
+        estimator: DrivenRangeEstimator {
+            producerModule = parent.useRadios ? "^.endpoint" : "";
+        }
+        adapter: RuntimeDepthAdapter if scenario != 5 {
+            estimatorModule = "^.estimator";
+            forwarderModule = "^.app[0]";
+        }
+        estimateProbe: RuntimeDbrEstimatorProbe {
+            scenario = parent.scenario;
+        }
+    connections allowunconnected:
+        endpoint.radioOut --> rangeRadio.upperLayerIn if useRadios;
+        rangeRadio.upperLayerOut --> endpoint.radioIn if useRadios;
+}
+
+module RuntimeDbrAnchor
+{
+    parameters:
+        int anchorId;
+        @networkNode;
+    submodules:
+        position: StationaryMobility;
+        clock: SettableClock;
+        rangeRadio: GenericRadio {
+            antenna.mobilityModule = "^.^.position";
+        }
+        endpoint: SyntheticRangingEndpoint {
+            responderId = parent.anchorId;
+        }
+    connections allowunconnected:
+        endpoint.radioOut --> rangeRadio.upperLayerIn;
+        rangeRadio.upperLayerOut --> endpoint.radioIn;
+}
+
+network RuntimeDbrEstimateFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        rangingMedium: AcousticRadioMedium;
+        injector: StandardHost;
+        relay: RuntimeDbrRelay {
+            scenario = parent.scenario;
+        }
+        sink: StandardHost;
+        anchor[4]: RuntimeDbrAnchor if scenario <= 5 || scenario >= 10;
+        scenarioManager: ScenarioManager;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RuntimeDbrEstimateFixture
+simtime-resolution = ns
+sim-time-limit = ${limit=7s,7s,4s,4s,4s,4s,3s,3s,3s,3s,4s,4.1s,4.5s,4s ! scenario}
+seed-set = 0
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${resultdir}/case-${scenario}.sca"
+*.scenario = ${scenario=0..13}
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.*.numWlanInterfaces = 1
+*.*.numApps = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.injector.mobility.initialZ = -120m
+*.relay.mobility.initialZ = -90m
+*.sink.mobility.initialZ = -60m
+*.injector.app[0].typename = "RuntimeDbrWireProbe"
+*.injector.app[0].scenario = ${scenario}
+*.relay.app[0].typename = "UnderwaterDbr"
+*.relay.app[0].originId = 43
+*.relay.app[0].relay = true
+*.relay.app[0].depth = ${scenario} == 5 ? 90m : 4m
+*.relay.app[0].useLiveDepth = ${scenario} != 5
+*.relay.app[0].depthAdapterModule = ${scenario} == 5 ? "" : "^.adapter"
+*.relay.app[0].dbrEstimateFrame = ${scenario} == 5 ? "" : ${scenario} == 10 ? "unmatched" : "tank"
+*.sink.app[0].typename = "UnderwaterDbr"
+*.sink.app[0].originId = 44
+*.sink.app[0].depth = 30m
+*.sink.app[0].sink = true
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.analogModel.defaultSensitivity = -55dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+*.relay.endpoint.acquisitionStartTime = 100ms
+*.relay.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
+*.relay.endpoint.interAnchorInterval = 10ms
+*.relay.estimator.anchorPositions = ${scenario} == 0 ? "a,-1,-1,-91\nb,3,-1,-91\nc,-1,3,-91\nd,-1,-1,-87" : ${scenario} >= 6 && ${scenario} <= 9 ? "a,-1,-1,-5\nb,3,-1,-5\nc,-1,3,-5\nd,-1,-1,-1\ne,3,3,-1" : "a,-1,-1,-5\nb,3,-1,-5\nc,-1,3,-5\nd,-1,-1,-1"
+*.relay.estimator.maxObservationAge = ${scenario} == 9 ? 899999999ns : 5s
+*.anchor[0].anchorId = 2
+*.anchor[1].anchorId = 3
+*.anchor[2].anchorId = 4
+*.anchor[3].anchorId = 5
+**.oscillator.nominalTickLength = 1ns
+**.position.initFromDisplayString = false
+**.position.subjectModule = ""
+*.anchor[0].position.initialX = -1m
+*.anchor[0].position.initialY = -1m
+*.anchor[0].position.initialZ = -91m
+*.anchor[1].position.initialX = 3m
+*.anchor[1].position.initialY = -1m
+*.anchor[1].position.initialZ = -91m
+*.anchor[2].position.initialX = -1m
+*.anchor[2].position.initialY = 3m
+*.anchor[2].position.initialZ = -91m
+*.anchor[3].position.initialX = -1m
+*.anchor[3].position.initialY = -1m
+*.anchor[3].position.initialZ = -87m
+**.rangeRadio.initialRadioMode = "transceiver"
+**.rangeRadio.radioMediumModule = "^.^.rangingMedium"
+**.rangeRadio.signalAnalogRepresentation = "dimensional"
+**.rangeRadio.transmitter.bitrate = 1000bps
+**.rangeRadio.transmitter.headerLength = 96b
+**.rangeRadio.transmitter.analogModel.power = 1uW
+**.rangeRadio.transmitter.analogModel.centerFrequency = 11520Hz
+**.rangeRadio.transmitter.analogModel.bandwidth = 4160Hz
+**.rangeRadio.receiver.typename = "AcousticReceiver"
+**.rangeRadio.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.rangeRadio.receiver.analogModel.defaultBandwidth = 4160Hz
+**.rangeRadio.receiver.analogModel.defaultSensitivity = -140dBm
+*.rangingMedium.propagation.propagationSpeed = 1500mps
+*.rangingMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.rangingMedium.backgroundNoise.power = -120dBm
+*.scenarioManager.script = xmldoc(${script="outage.xml","outage.xml","producer.xml","estimator.xml","adapter.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","adapter-restart.xml","forwarder-restart.xml","adapter-estimator.xml" ! scenario})
+
+%file: empty.xml
+<scenario/>
+%file: outage.xml
+<scenario>
+    <shutdown t="1s" module="anchor[0].endpoint"/>
+    <startup t="4s" module="anchor[0].endpoint"/>
+</scenario>
+%file: producer.xml
+<scenario><shutdown t="3s" module="relay.endpoint"/></scenario>
+%file: estimator.xml
+<scenario><shutdown t="3s" module="relay.estimator"/></scenario>
+%file: adapter.xml
+<scenario><shutdown t="3s" module="relay.adapter"/></scenario>
+%file: adapter-restart.xml
+<scenario>
+    <shutdown t="3s" module="relay.adapter"/>
+    <startup t="3.1s" module="relay.adapter"/>
+</scenario>
+%file: forwarder-restart.xml
+<scenario>
+    <shutdown t="3s" module="relay.app[0]"/>
+    <startup t="3.1s" module="relay.app[0]"/>
+</scenario>
+%file: adapter-estimator.xml
+<scenario>
+    <at t="3s">
+        <shutdown module="relay.adapter"/>
+        <shutdown module="relay.estimator"/>
+    </at>
+</scenario>
+
+%extraargs: -r 0..13
+%exitcode: 1
+%contains-regex: stdout
+DBR wire checks passed for scenario 0.*DBR wire checks passed for scenario 13.*Run statistics: total 14, successful 13, errors 1
+%contains: stderr
+Invalid runtime depth adapter association or frame
+%contains: results/case-1.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateUnavailable 2
+%contains: results/case-1.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-2.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-3.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-4.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-4.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateUnavailable 1
+%contains: results/case-6.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-7.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 0
+%contains: results/case-8.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 0
+%contains: results/case-9.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-11.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-12.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] stoppedDiscards 1
+%contains: results/case-12.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateUnavailable 1
+%contains: results/case-13.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-13.sca
+scalar RuntimeDbrEstimateFixture.relay.app[0] estimateUnavailable 1

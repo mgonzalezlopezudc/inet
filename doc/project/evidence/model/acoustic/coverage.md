@@ -90,3 +90,7 @@ The [scripted DBR test](../../../../../tests/protocol/underwaterrouting/live-dbr
 uses real UDP ingress, a typed producer and exact deadlines. It separates
 a replacement from a withdrawal and checks relay restart. The private
 broadcast overlay models depth-based forwarding without a field modem.
+
+The [coupled ranging and DBR test](../../../../../tests/protocol/underwaterrouting/runtime-dbr-estimate.md)
+checks real radio exchange, frame matching, a biased survey, loss of a fix
+and independent restarts. Ranging and IP traffic use isolated media.
