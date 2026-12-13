@@ -102,3 +102,8 @@ uses four deterministic offers and a 10 s observation interval. A passive
 recorder distinguishes packet IDs, position validity and radio airtime.
 The survey offset makes the relay appear shallower than the source.
 Delivery differences here do not establish an accuracy benefit.
+
+The [adaptive observation showcase](../../../../../showcases/maritimegatewayvde/adaptive/README.md)
+uses isolated optical and acoustic links, a single gateway queue and a
+common shore sink. The three open-path controls each deliver once.
+Closing all service windows expires the queued record without delivery.

@@ -5,6 +5,7 @@
 
 #include "inet/applications/maritime/MarineObservationGateway.h"
 #include "inet/applications/maritime/MarineBearerSelection.h"
+#include "inet/applications/maritimevde/MarineBearerEvent.h"
 #include "inet/linklayer/vdes/ter/VdeSocket.h"
 
 namespace inet {
@@ -12,6 +13,7 @@ namespace inet {
 class INET_API MarineMultiBearerGateway : public MarineObservationGateway, public vdes::ter::VdeSocket::Callback
 {
   private:
+    struct PendingTrace { uint32_t sourceId; uint64_t sequence; };
     enum class TerState { CLOSED, BINDING, BOUND, CLOSING };
     std::unique_ptr<vdes::ter::VdeSocket> terSocket;
     TerState terState = TerState::CLOSED;
@@ -20,6 +22,7 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     bool restartBlocked = false;
     std::vector<marineobservation::AvailabilityInterval> vdeAvailability;
     std::optional<uint64_t> outstanding;
+    std::optional<PendingTrace> outstandingTrace;
     int64_t vdeSubmitted = 0;
     int64_t vdeCompletedSuccess = 0;
     int64_t vdeCompletedFailure = 0;
@@ -37,6 +40,7 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
         ServiceDisposition disposition = ServiceDisposition::NO_WORK;
         std::optional<marineobservation::BearerId> bearer;
         std::optional<simtime_t> next;
+        uint8_t readyMask = 0; // UDP=1, TER=2, SAT=4
     };
     bool exactRecordSelection = false;
     marineobservation::BearerSelectionConfig selectionConfig;
@@ -44,6 +48,11 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     std::optional<marineobservation::BearerId> previousBearer;
     ServiceDecision previewExactService(std::optional<simtime_t> sat = std::nullopt) const;
     void submitExactRecord(const ServiceDecision& decision);
+    void submitLegacyHead(uint8_t extraReadyMask = 0);
+    void emitBearerHandoff(const QueuedRecord& record, marineobservation::BearerId bearer,
+            std::optional<uint64_t> requestId, uint8_t readyMask);
+    void emitBearerCompletion(marineobservation::BearerId bearer, uint32_t sourceId,
+            uint64_t sequence, uint64_t requestId, int result);
     std::optional<simtime_t> getNextUdpTime(int bytes) const;
     std::optional<simtime_t> getNextTerTime(int bytes) const;
     virtual void initialize(int stage) override;

@@ -46,3 +46,8 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
 Use the VDES gateway feature profile, repeat in release, and retain the separate mixed build for [MarineDtnGateway.test](MarineDtnGateway.test). The expected error in the allocated fixture is the active-binding crash restart. The two superseded SAT initialization guards now verify successful binding and the original UDP/TER selection with the SAT window closed at their service ticks.
 
 The matched full-feature debug and release tests each completed all twenty positive cases and emitted the expected crash-restart diagnostic. The updated exact-record and adaptive TER fixtures passed in both modes. The full-feature release selection also passed the legacy UDP/TER, allocated SAT, terrestrial VDE and mixed DTN gateway controls.
+
+The probe also listens to the gateway's passive handoff and completion
+signals. It checks the selected readiness bit, offered bytes, source and
+sequence, matches the reported service request ID against the actual
+TER or SAT request and rejects unmatched terminal events.

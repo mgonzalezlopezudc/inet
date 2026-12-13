@@ -652,6 +652,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AdaptiveObservationShowcase"
+        name = "Adaptive maritime observation delivery"
+        description = "Trace optical or acoustic ingress and UDP, terrestrial or satellite service to shore."
+        initiallyEnabled = "true"
+        requires = "MaritimeVdeGatewayShowcases OpticalAcousticComparison"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.maritimevderecording inet.showcases.maritimegatewayvde.adaptive"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeVdeGatewayShowcases"
         name = "VDE-TER observation gateway showcase"
         description = "Delivery and acknowledgement outcomes for the stationary observation gateway."

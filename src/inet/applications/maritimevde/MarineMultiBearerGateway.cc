@@ -3,6 +3,7 @@
 #include "inet/applications/maritimevde/MarineMultiBearerGateway.h"
 
 #include "inet/applications/maritimevde/MarineVdeTerProfile.h"
+#include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/lifecycle/LifecycleOperation.h"
 
@@ -11,12 +12,34 @@ namespace inet {
 using namespace vdes::ter;
 
 Define_Module(MarineMultiBearerGateway);
+Register_Class(MarineBearerEvent);
 
 static const simsignal_t vdeSubmittedSignal = cComponent::registerSignal("vdeSubmitted");
 static const simsignal_t vdeCompletedSuccessSignal = cComponent::registerSignal("vdeCompletedSuccess");
 static const simsignal_t vdeCompletedFailureSignal = cComponent::registerSignal("vdeCompletedFailure");
 static const simsignal_t vdeCompletionResultSignal = cComponent::registerSignal("vdeCompletionResult");
 static const simsignal_t vdeStaleIndicationSignal = cComponent::registerSignal("vdeStaleIndication");
+static const simsignal_t bearerHandoffSignal = cComponent::registerSignal("bearerHandoff");
+static const simsignal_t bearerCompletionSignal = cComponent::registerSignal("bearerCompletion");
+
+void MarineMultiBearerGateway::emitBearerHandoff(const QueuedRecord& record, marineobservation::BearerId bearer,
+        std::optional<uint64_t> requestId, uint8_t readyMask)
+{
+    if (hasListeners(bearerHandoffSignal)) {
+        const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+        MarineBearerEvent event(bearer, header->getSourceId(), header->getSequence(), requestId, std::nullopt, readyMask, record.data);
+        emit(bearerHandoffSignal, &event);
+    }
+}
+
+void MarineMultiBearerGateway::emitBearerCompletion(marineobservation::BearerId bearer, uint32_t sourceId,
+        uint64_t sequence, uint64_t requestId, int result)
+{
+    if (hasListeners(bearerCompletionSignal)) {
+        MarineBearerEvent event(bearer, sourceId, sequence, requestId, result, 0, nullptr);
+        emit(bearerCompletionSignal, &event);
+    }
+}
 
 void MarineMultiBearerGateway::initialize(int stage)
 {
@@ -78,19 +101,30 @@ void MarineMultiBearerGateway::submitHead()
         submitExactRecord(decision);
         return;
     }
+    submitLegacyHead();
+}
+
+void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
+{
     auto bytes = queue.front().data->getChunkLength().get<B>();
     bool udpReady = getNextUdpTime(bytes) == simTime();
     bool vdeReady = getNextTerTime(bytes) == simTime();
+    uint8_t readyMask = extraReadyMask | (udpReady ? 1 : 0) | (vdeReady ? 2 : 0);
     ASSERT(udpReady || vdeReady);
     if (udpReady && (!vdeReady || !preferVde)) {
+        auto record = queue.front();
         MarineObservationGateway::submitHead();
+        emitBearerHandoff(record, marineobservation::BearerId::UDP, std::nullopt, readyMask);
         return;
     }
     auto record = takeHeadForSubmission();
     auto data = staticPtrCast<const BytesChunk>(record.data);
     outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
                                             record.deadline.value_or(SIMTIME_ZERO));
+    const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    outstandingTrace = PendingTrace{header->getSourceId(), header->getSequence()};
     vdeSubmitted++;
+    emitBearerHandoff(record, marineobservation::BearerId::TER, outstanding, readyMask);
     emit(vdeSubmittedSignal, 1L);
     if (hasListeners(packetSentSignal)) {
         Packet observation("observation", record.data);
@@ -112,6 +146,7 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     bool udpReady = udp == simTime();
     bool terReady = ter == simTime();
     bool satReady = sat == simTime();
+    uint8_t readyMask = (udpReady ? 1 : 0) | (terReady ? 2 : 0) | (satReady ? 4 : 0);
     std::optional<marineobservation::BearerId> selected;
     if (selectionConfig.adaptive) {
         auto estimates = bearerEstimates;
@@ -127,30 +162,35 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     else if (satReady)
         selected = marineobservation::BearerId::SAT;
     if (selected)
-        return {index, ServiceDisposition::SUBMIT, selected, simTime()};
+        return {index, ServiceDisposition::SUBMIT, selected, simTime(), readyMask};
     std::optional<simtime_t> next;
     for (auto candidate : {udp, ter, sat})
         if (candidate && *candidate > simTime() && (!next || *candidate < *next))
             next = candidate;
-    return {index, ServiceDisposition::WAIT, std::nullopt, next};
+    return {index, ServiceDisposition::WAIT, std::nullopt, next, readyMask};
 }
 
 void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision)
 {
     ASSERT(decision.index && decision.bearer && decision.disposition == ServiceDisposition::SUBMIT);
     auto record = takeQueuedRecord(*decision.index);
+    auto traceRecord = record;
     chargeSubmission();
     previousBearer = decision.bearer;
     if (*decision.bearer == marineobservation::BearerId::UDP) {
         submitUdpRecord(std::move(record));
+        emitBearerHandoff(traceRecord, marineobservation::BearerId::UDP, std::nullopt, decision.readyMask);
     }
     else {
         auto data = staticPtrCast<const BytesChunk>(record.data);
         outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
                 record.deadline.value_or(SIMTIME_ZERO));
+        const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+        outstandingTrace = PendingTrace{header->getSourceId(), header->getSequence()};
         if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
             submissionsUntilOldestFirst = udpOldestFirstInterval;
         vdeSubmitted++;
+        emitBearerHandoff(record, marineobservation::BearerId::TER, outstanding, decision.readyMask);
         emit(vdeSubmittedSignal, 1L);
         if (hasListeners(packetSentSignal)) {
             Packet observation("observation", record.data);
@@ -199,9 +239,14 @@ void MarineMultiBearerGateway::handleCrashOperation(LifecycleOperation *operatio
 {
     MarineObservationGateway::handleCrashOperation(operation);
     if (outstanding) {
+        auto requestId = *outstanding;
+        auto trace = outstandingTrace;
         outstanding.reset();
+        outstandingTrace.reset();
         vdeAborted++;
         recordEvent(DISCARDED_ON_STOP);
+        if (trace)
+            emitBearerCompletion(marineobservation::BearerId::TER, trace->sourceId, trace->sequence, requestId, -1);
     }
     restartBlocked = true;
     if (operationalState == State::CRASHING_OPERATION && operation->getRootModule() == this &&
@@ -281,6 +326,8 @@ void MarineMultiBearerGateway::sendCompleted(uint64_t requestId, VdeServiceResul
         return;
     }
     outstanding.reset();
+    auto trace = outstandingTrace;
+    outstandingTrace.reset();
     if (result == VDE_SUCCESS) {
         vdeCompletedSuccess++;
         emit(vdeCompletedSuccessSignal, 1L);
@@ -290,6 +337,8 @@ void MarineMultiBearerGateway::sendCompleted(uint64_t requestId, VdeServiceResul
         emit(vdeCompletedFailureSignal, 1L);
     }
     emit(vdeCompletionResultSignal, static_cast<intval_t>(result));
+    if (trace)
+        emitBearerCompletion(marineobservation::BearerId::TER, trace->sourceId, trace->sequence, requestId, static_cast<int>(result));
     rescheduleService();
 }
 

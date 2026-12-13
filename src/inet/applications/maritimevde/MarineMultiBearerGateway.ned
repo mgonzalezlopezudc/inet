@@ -29,6 +29,8 @@ simple MarineMultiBearerGateway extends MarineObservationGateway
         @signal[vdeCompletedFailure](type=long);
         @signal[vdeCompletionResult](type=long);
         @signal[vdeStaleIndication](type=long);
+        @signal[bearerHandoff](type=inet::MarineBearerEvent);
+        @signal[bearerCompletion](type=inet::MarineBearerEvent);
     gates:
         input vdeSocketIn;
         output vdeSocketOut;

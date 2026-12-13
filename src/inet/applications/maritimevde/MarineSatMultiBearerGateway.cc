@@ -37,6 +37,7 @@ class MarineSatMultiBearerGateway : public MarineMultiBearerGateway
     SatBinding satBinding = SatBinding::CLOSED;
     bool satRestartBlocked = false;
     std::optional<uint64_t> satOutstanding;
+    std::optional<Identity> satOutstandingTrace;
     std::vector<marineobservation::AvailabilityInterval> satAvailability;
     std::map<Identity, simtime_t> satHistory;
     uint32_t destinationId = 0;
@@ -187,10 +188,13 @@ void MarineSatMultiBearerGateway::submitHead()
         return;
     }
     if (MarineMultiBearerGateway::getNextServiceTime() == simTime()) {
-        MarineMultiBearerGateway::submitHead();
+        submitLegacyHead(getNextSatTime(queue.front()) == simTime() ? 4 : 0);
         return;
     }
     ASSERT(getNextSatTime(queue.front()) == simTime());
+    auto readyMask = static_cast<uint8_t>(4 |
+        (getNextUdpTime(queue.front().data->getChunkLength().get<B>()) == simTime() ? 1 : 0) |
+        (getNextTerTime(queue.front().data->getChunkLength().get<B>()) == simTime() ? 2 : 0));
     for (auto it = satHistory.begin(); it != satHistory.end();) {
         if (it->second <= simTime())
             it = satHistory.erase(it);
@@ -200,8 +204,10 @@ void MarineSatMultiBearerGateway::submitHead()
     auto record = takeHeadForSubmission();
     const auto bytes = staticPtrCast<const BytesChunk>(record.data);
     satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
-    satHistory.emplace(readIdentity(record), *record.deadline);
+    satOutstandingTrace = readIdentity(record);
+    satHistory.emplace(*satOutstandingTrace, *record.deadline);
     satSubmitted++;
+    emitBearerHandoff(record, marineobservation::BearerId::SAT, satOutstanding, readyMask);
     emit(satSubmittedSignal, 1L);
     if (hasListeners(packetSentSignal)) {
         Packet observation("SAT observation", record.data);
@@ -224,12 +230,14 @@ void MarineSatMultiBearerGateway::submitExactSat(const ServiceDecision& decision
     auto record = takeQueuedRecord(*decision.index);
     const auto bytes = staticPtrCast<const BytesChunk>(record.data);
     satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
+    satOutstandingTrace = readIdentity(record);
     chargeSubmission();
     if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
         submissionsUntilOldestFirst = udpOldestFirstInterval;
     previousBearer = marineobservation::BearerId::SAT;
-    satHistory.emplace(readIdentity(record), *record.deadline);
+    satHistory.emplace(*satOutstandingTrace, *record.deadline);
     satSubmitted++;
+    emitBearerHandoff(record, marineobservation::BearerId::SAT, satOutstanding, decision.readyMask);
     emit(satSubmittedSignal, 1L);
     if (hasListeners(packetSentSignal)) {
         Packet observation("SAT observation", record.data);
@@ -282,9 +290,14 @@ void MarineSatMultiBearerGateway::handleCrashOperation(LifecycleOperation *opera
 {
     MarineMultiBearerGateway::handleCrashOperation(operation);
     if (satOutstanding) {
+        auto request = *satOutstanding;
+        auto trace = satOutstandingTrace;
         satOutstanding.reset();
+        satOutstandingTrace.reset();
         satAborted++;
         recordEvent(DISCARDED_ON_STOP);
+        if (trace)
+            emitBearerCompletion(marineobservation::BearerId::SAT, trace->first, trace->second, request, -1);
     }
     satRestartBlocked = satRestartBlocked || satBinding != SatBinding::CLOSED;
     if (satSocket)
@@ -346,12 +359,16 @@ void MarineSatMultiBearerGateway::satCompleted(uint64_t request, VdeServiceResul
         return;
     }
     satOutstanding.reset();
+    auto trace = satOutstandingTrace;
+    satOutstandingTrace.reset();
     satResults[result]++;
     if (result == VDE_SUCCESS)
         satSuccess++;
     else
         satFailure++;
     emit(satCompletionResultSignal, static_cast<intval_t>(result));
+    if (trace)
+        emitBearerCompletion(marineobservation::BearerId::SAT, trace->first, trace->second, request, static_cast<int>(result));
     rescheduleService();
 }
 

@@ -612,3 +612,16 @@ from committed exchanges::
 The frame identifier and reference sets must agree. Stopping the requester
 withdraws its observations. Restart requires fresh exchanges. The estimator
 does not change node mobility or forwarding decisions.
+
+Maritime observation delivery
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Enable :literal:`AdaptiveObservationShowcase` to run the configurations in
+:literal:`showcases/maritimegatewayvde/adaptive`. Select :literal:`ShoreSat`
+to follow a single observation through allocated satellite service.
+At the gateway, :literal:`bearerHandoff` identifies the selected record
+and its eligible bearers. The readiness bits are 1 for UDP, 2 for TER and
+4 for SAT. For TER and SAT, correlate :literal:`bearerCompletion` with
+the bearer and request ID over the lifetime of the service socket.
+The event object is borrowed during signal delivery. Count shore reception
+separately because service completion does not prove delivery.

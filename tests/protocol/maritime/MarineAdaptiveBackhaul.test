@@ -11,6 +11,7 @@ wire handoffs, service completion, duplicate disposition and delivery.
 #include <tuple>
 
 #include "inet/applications/maritime/MarineObservationSource.h"
+#include "inet/applications/maritimevde/MarineBearerEvent.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/socket/SocketTag_m.h"
 #include "inet/linklayer/vdes/ter/VdeServiceRequest_m.h"
@@ -43,6 +44,7 @@ class AllocatedBackhaulProbe : public cSimpleModule, public cListener
     std::map<uint32_t, simtime_t> creation;
     std::vector<std::pair<simtime_t, uint32_t>> handedOff;
     std::map<Key, uint32_t> pending;
+    std::map<std::pair<Bearer, uint64_t>, uint32_t> traced;
     std::vector<Submission> requests;
     std::vector<uint32_t> receipts;
     std::vector<Completion> completions;
@@ -66,6 +68,8 @@ class AllocatedBackhaulProbe : public cSimpleModule, public cListener
             source->getSubmodule("app", i)->subscribe(packetSentSignal, this);
         const auto gateway = network->getSubmodule("gateway")->getSubmodule("app", 0);
         gateway->subscribe(packetSentSignal, this);
+        gateway->subscribe("bearerHandoff", this);
+        gateway->subscribe("bearerCompletion", this);
         for (auto event : {"localDrop", "expiredOnArrival", "expiredInQueue"})
             gateway->subscribe(event, this);
         network->getSubmodule("shore")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
@@ -100,6 +104,8 @@ class AllocatedBackhaulProbe : public cSimpleModule, public cListener
                     throw cRuntimeError("Service handoff changed the observation deadline");
                 if (!pending.emplace(Key(bearer, socket, request->getRequestId()), offer->first).second)
                     throw cRuntimeError("Duplicate service request key");
+                if (traced.at({bearer, request->getRequestId()}) != offer->first)
+                    throw cRuntimeError("Trace disagrees with the service request");
                 requests.emplace_back(simTime(), offer->first, bearer);
             }
             send(message, bearer == SAT ? "satRequestOut" : "terRequestOut");
@@ -126,6 +132,26 @@ class AllocatedBackhaulProbe : public cSimpleModule, public cListener
 
     void receiveSignal(cComponent *component, simsignal_t signal, cObject *object, cObject *) override
     {
+        if (auto event = dynamic_cast<const MarineBearerEvent *>(object)) {
+            using Id = marineobservation::BearerId;
+            Bearer bearer = event->bearer == Id::SAT ? SAT : event->bearer == Id::TER ? TER : UDP;
+            if (!offers.count(event->sourceId) || event->sequence != 0 ||
+                event->requestId.has_value() != (bearer != UDP))
+                throw cRuntimeError("Invalid trace identity");
+            auto key = std::make_pair(bearer, event->requestId.value_or(0));
+            if (signal == registerSignal("bearerHandoff")) {
+                if (event->result || !(event->readyMask & (1 << bearer)) ||
+                    staticPtrCast<const BytesChunk>(event->wire)->getBytes() != offers.at(event->sourceId) ||
+                    (bearer != UDP && !traced.emplace(key, event->sourceId).second))
+                    throw cRuntimeError("Invalid handoff trace");
+            }
+            else {
+                if (!event->result || traced.at(key) != event->sourceId)
+                    throw cRuntimeError("Unmatched terminal trace");
+                traced.erase(key);
+            }
+            return;
+        }
         const auto packet = check_and_cast<const Packet *>(object);
         const auto wire = packet->peekDataAsBytes()->getBytes();
         const auto header = packet->peekAtFront<MarineObservationHeader>();
