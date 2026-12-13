@@ -123,10 +123,12 @@ Test delayed reception queries across the snapshot boundary while both bound rad
 
 **Review artifact and scope:** Validation and observational checks only.
 
-A [test-local synthetic PER composition](../../doc/project/evidence/model/acoustic/mobile-channel-design.md#synthetic-imported-per-composition)
-now verifies departure-bound gain and delay, interference, eligibility
-and cached receiver outcomes. Empirical motion-conditioned PER still
-requires matching reception and channel measurements.
+The optional `AcousticChannelImportPer` feature provides a reusable v2
+replay medium for paired acoustic PER radios. The synthetic fixture
+verifies hold-last and interpolated departure gain and delay, interference,
+eligibility and cached receiver outcomes. Empirical motion-conditioned
+PER still requires matching reception and channel measurements.
+[Configuration and verification](../../doc/project/evidence/model/acoustic/mobile-channel-design.md#synthetic-imported-per-composition).
 
 ### U11-C5 — `acoustic: demonstrate moving environmental survey channel replay`
 

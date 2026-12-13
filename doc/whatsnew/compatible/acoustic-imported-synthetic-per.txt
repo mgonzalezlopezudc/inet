@@ -1,0 +1,6 @@
+Synthetic packet error rates for imported acoustic replay
+
+The AcousticChannelImportPer feature lets paired AcousticPerRadio modules
+replay a v2 trajectory-bound dataset through ImportedAcousticPerMedium.
+Use synthetic PER tables to model outcomes at whole-frame completion.
+The medium supports hold-last replay and qualified snapshot interpolation.

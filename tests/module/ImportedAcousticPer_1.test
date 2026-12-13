@@ -1,6 +1,6 @@
 %description:
-Compose the imported moving channel with paired acoustic PER radios. Check that
-an eligible completion uses the departure snapshot and commits exactly once.
+Exercise the reusable imported PER medium with paired acoustic PER radios.
+Check hold-last and interpolated departures and commit each eligible outcome once.
 
 %file: dataset/a.trace
 0 0 0 -10 12 12 0 -10
@@ -163,7 +163,7 @@ using namespace inet::physicallayer;
 class ImportedAcousticPerProbe : public cSimpleModule, public cListener
 {
   private:
-    enum Scenario { ZERO_PER, ONE_PER, ABORT, MISMATCH, LATE_INTERFERENCE };
+    enum Scenario { ZERO_PER, ONE_PER, ABORT, MISMATCH, LATE_INTERFERENCE, INTERPOLATED_PER };
 
     cMessage *departure = nullptr;
     cMessage *inspect = nullptr;
@@ -177,8 +177,13 @@ class ImportedAcousticPerProbe : public cSimpleModule, public cListener
     int lateArrivals = 0;
     int packetCount = 0;
 
-    static simtime_t wantedStart() { return SimTime(10100, SIMTIME_MS); }
-    static simtime_t wantedEnd() { return SimTime(10110, SIMTIME_MS); }
+    simtime_t wantedStart() const
+    {
+        return scenario == INTERPOLATED_PER ? SimTime(10060160, SIMTIME_US) : SimTime(10100, SIMTIME_MS);
+    }
+
+    simtime_t wantedEnd() const { return wantedStart() + SimTime(10, SIMTIME_MS); }
+    double wantedPowerPicowatts() const { return scenario == INTERPOLATED_PER ? 79.84 : 40; }
 
     uint64_t draws() const
     {
@@ -256,7 +261,7 @@ class ImportedAcousticPerProbe : public cSimpleModule, public cListener
                 (scenario != LATE_INTERFERENCE && packet->hasBitError() != (scenario == ONE_PER)))
                 throw cRuntimeError("Unexpected imported PER packet result");
             const double snir = packet->getTag<SnirInd>()->getAverageSnir();
-            const double expectedSnir = scenario == LATE_INTERFERENCE ? 0.2 * 40 + 0.8 * (40.0 / 81) : 40;
+            const double expectedSnir = scenario == LATE_INTERFERENCE ? 0.2 * 40 + 0.8 * (40.0 / 81) : wantedPowerPicowatts();
             if (!std::isfinite(snir) || std::abs(snir - expectedSnir) > 1e-8)
                 throw cRuntimeError("Mean SNIR %g disagrees with imported power and overlap, expected %g", snir, expectedSnir);
             packetCount++;
@@ -281,7 +286,7 @@ class ImportedAcousticPerProbe : public cSimpleModule, public cListener
             const auto analog = check_and_cast<const INarrowbandSignalAnalogModel *>(reception->getAnalogModel());
             const double power = analog->computeMinPower(start, end).get();
             if (reception->getStartTime() != start || reception->getEndTime() != end || simTime() != end ||
-                !std::isfinite(power) || std::abs(power - (wantedFrame ? 40e-12 : 80e-12)) > 1e-18)
+                !std::isfinite(power) || std::abs(power - (wantedFrame ? wantedPowerPicowatts() : 80) * 1e-12) > 1e-18)
                 throw cRuntimeError("Unexpected imported snapshot delay or power");
             if (!wantedFrame) {
                 lateArrivals++;
@@ -296,7 +301,7 @@ class ImportedAcousticPerProbe : public cSimpleModule, public cListener
                 const bool success = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
                 const bool reread = medium->isReceptionSuccessful(receiver, wanted, IRadioSignal::SIGNAL_PART_WHOLE);
                 if (success != reread || draws() != before ||
-                    (scenario != LATE_INTERFERENCE && success != (scenario == ZERO_PER)))
+                    (scenario != LATE_INTERFERENCE && success != (scenario != ONE_PER)))
                     throw cRuntimeError("Imported PER completion was not cached");
             }
         }
@@ -325,32 +330,9 @@ class ImportedAcousticPerProbe : public cSimpleModule, public cListener
 Define_Module(ImportedAcousticPerProbe);
 
 %file: test.ned
-import inet.physicallayer.wireless.acousticimport.AcousticChannelData;
 import inet.physicallayer.wireless.acousticimport.MobileAcousticMobility;
-import inet.physicallayer.wireless.acousticper.AcousticPerMedium;
+import inet.physicallayer.wireless.acousticimportper.ImportedAcousticPerMedium;
 import inet.physicallayer.wireless.acousticper.AcousticPerRadio;
-
-module ImportedPerTestMedium extends AcousticPerMedium
-{
-    parameters:
-        propagation.typename = "ImportedAcousticPropagation";
-        propagation.channelDataModule = "^.channelData";
-        pathLoss.typename = "ImportedAcousticPathLoss";
-        pathLoss.channelDataModule = "^.channelData";
-        analogModel.typename = "ImportedAcousticMediumAnalogModel";
-        analogModel.attenuateWithCenterFrequency = true;
-        rangeFilter = "";
-        neighborCache.typename = "";
-        obstacleLoss.typename = "";
-        transmissionPurgeMode = "timer";
-    submodules:
-        channelData: AcousticChannelData {
-            datasetDirectory = "dataset";
-            endpointBindings = "a=^.^.source b=^.^.receiver";
-            preloadMobileTracks = true;
-            mobileReplayEnabled = true;
-        }
-}
 
 simple ImportedAcousticPerProbe
 {
@@ -366,7 +348,7 @@ network ImportedAcousticPerFixture
     parameters:
         int scenario;
     submodules:
-        radioMedium: ImportedPerTestMedium;
+        radioMedium: ImportedAcousticPerMedium;
         sourcePosition: MobileAcousticMobility;
         receiverPosition: MobileAcousticMobility;
         source: AcousticPerRadio { antenna.mobilityModule = "^.^.sourcePosition"; }
@@ -386,7 +368,7 @@ output-scalar-file = "results/run-${runnumber}.sca"
 seed-set = 42
 num-rngs = 2
 *.receiver.receiver.rng-0 = 1
-*.scenario = ${case=0..4}
+*.scenario = ${case=0..5}
 *.sourcePosition.endpointId = "a"
 *.receiverPosition.endpointId = "b"
 *.sourcePosition.traceFile = "dataset/a.trace"
@@ -401,11 +383,11 @@ num-rngs = 2
 *.receiver.profileId = "synthetic-replay"
 *.*.payloadLength = 40b
 *.*.profileBitrate = 13600bps
-*.source.metadataFile = ${sourceMetadata="profile.txt","profile.txt","profile.txt","profile-b.txt","profile.txt" ! case}
-*.source.profileId = ${sourceProfile="synthetic-replay","synthetic-replay","synthetic-replay","synthetic-mismatch","synthetic-replay" ! case}
+*.source.metadataFile = ${sourceMetadata="profile.txt","profile.txt","profile.txt","profile-b.txt","profile.txt","profile.txt" ! case}
+*.source.profileId = ${sourceProfile="synthetic-replay","synthetic-replay","synthetic-replay","synthetic-mismatch","synthetic-replay","synthetic-replay" ! case}
 *.receiver.metadataFile = "profile.txt"
 *.source.tableFile = "half.csv"
-*.receiver.tableFile = ${table="zero.csv","one.csv","half.csv","half.csv","half.csv" ! case}
+*.receiver.tableFile = ${table="zero.csv","one.csv","half.csv","half.csv","half.csv","zero.csv" ! case}
 **.transmitter.bitrate = 13600bps
 **.transmitter.analogModel.power = 1uW
 **.transmitter.analogModel.centerFrequency = 11520Hz
@@ -415,10 +397,13 @@ num-rngs = 2
 **.receiver.analogModel.defaultSensitivity = -140dBm
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 30ms
 *.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+*.radioMedium.datasetDirectory = "dataset"
+*.radioMedium.endpointBindings = "a=^.^.source b=^.^.receiver"
+*.radioMedium.interpolateSnapshots = ${interpolate=false,false,false,false,false,true ! case}
 
-%extraargs: -r 0..4
+%extraargs: -r 0..5
 %contains: stdout
-Run statistics: total 5, successful 5
+Run statistics: total 6, successful 6
 %contains: stdout
 Imported acoustic PER case 0 verified
 %contains: stdout
@@ -429,6 +414,8 @@ Imported acoustic PER case 2 verified
 Imported acoustic PER case 3 verified
 %contains: stdout
 Imported acoustic PER case 4 verified
+%contains: stdout
+Imported acoustic PER case 5 verified
 %contains: results/run-0.sca
 scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1
 %contains: results/run-1.sca
@@ -438,4 +425,6 @@ scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 0
 %contains: results/run-3.sca
 scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 0
 %contains: results/run-4.sca
+scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1
+%contains: results/run-5.sca
 scalar ImportedAcousticPerFixture.receiver.receiver "PER attempts" 1

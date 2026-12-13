@@ -74,11 +74,21 @@ A one-process-per-size sweep ran on Python 3.14 using two directed links, evenly
 
 ## Synthetic imported PER composition
 
-A test-local medium extends `AcousticPerMedium` and uses the existing
-imported propagation, path loss, dimensional analog model and channel
-data modules. Both radios use the paired PER implementation. The medium
-retains ownership of the whole-frame completion decision.
-[Composition and control cases](../../../../../tests/module/ImportedAcousticPer_1.test).
+The `AcousticChannelImportPer` feature makes `ImportedAcousticPerMedium`
+available to NED configurations. It uses the v2 trajectory-bound
+configuration of `ImportedAcousticRadioMedium` with the C++
+`AcousticPerMedium` implementation. Use it with paired
+`AcousticPerRadio` modules and synthetic profile metadata and tables.
+The medium owns the whole-frame completion decision.
+[NED medium](../../../../../src/inet/physicallayer/wireless/acousticimportper/ImportedAcousticPerMedium.ned) ·
+[Complete configuration and controls](../../../../../tests/module/ImportedAcousticPer_1.test).
+
+Set `datasetDirectory` to the verified v2 dataset and
+`endpointBindings` to the dataset IDs and relative paths of the paired
+radios. Bind each radio's `MobileAcousticMobility` to the corresponding
+endpoint and the medium's `channelData` submodule. The medium uses
+hold-last replay by default. Set `interpolateSnapshots` to true to use
+the qualified intervals declared by the dataset.
 
 On the hashed tracks, the wanted 10 ms frame departs at 9.98 s and
 arrives from 10.100 to 10.110 s with 40 pW. The snapshot changes at
@@ -95,7 +105,16 @@ decision, and two queries after eligible completion returned the cached
 outcome. Changing the receiver to transmit mode before completion or
 sending an incompatible profile yielded zero attempts and draws.
 
-The five-case composition fixture and the separate PER receiver and
-mobile replay fixtures passed in debug and release. This qualifies the
-synthetic composition. Empirical PER with moving replay still needs
-matched trials and a qualified motion-conditioned calibration domain.
+The interpolation control sends the same 10 ms frame at 9.98 s and
+receives it from 10.06016 to 10.07016 s with interpolated power of
+79.84 pW. The zero-PER receiver commits one attempt with zero draws.
+The six-case composition fixture and the separate PER receiver and
+mobile replay fixtures passed in debug and release. The separate
+fixtures also passed with the combined medium's NED package excluded.
+An independent release build with `AcousticChannelImportPer` as its
+sole requested feature root passed all three fixtures using the
+generated NED exclusions. Build and results are in
+`/opt/workspace-opt/inet-u11-feature-only.yMA6XN/`.
+This qualifies synthetic replay. Empirical PER with moving replay
+still needs matched trials and a qualified motion-conditioned
+calibration domain.

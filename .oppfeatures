@@ -182,6 +182,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "AcousticChannelImportPer"
+        name = "Synthetic packet error rates for imported acoustic channels"
+        description = "Trajectory-bound acoustic channel replay with paired whole-frame PER radios and medium."
+        initiallyEnabled = "true"
+        requires = "AcousticChannelImport AcousticPer"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.acousticimportper"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "AcousticChannelImportExamples"
         name = "Imported acoustic channel examples and showcase"
         description = "Synthetic delay and gain replay with fixed acoustic endpoints."
