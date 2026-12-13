@@ -36,6 +36,9 @@ sequenceDiagram
 | 17 | Supply a contact that cannot finish before exclusive expiry. | No handoff. BPA expiry removes the record. |
 | 18–22 | Use registered ingress peer E with no plan edge, and offer a Previous Node block, allocator-qualified source, allocator-qualified cross-node report-to, zero creation with an Age block, or an unrepresentable lifetime. | Every datagram passes the tuple gate. No scheduled submission occurs. Previous Node, the allocator-qualified source and zero creation reach the scheduled egress boundary with enough MTU. The cross-node report-to and unrepresentable lifetime fail BPA admission. |
 | 23–28 | Enable one incompatible policy on an otherwise scheduled configuration. | The deliberate initialization failures cover both static deletion modes, residence cap, Spray-and-Wait, Previous Node attachment and Hop Count forwarding. |
+| 29–32 | Enable fragment forwarding, add refragmentation, configure source fragmentation or set a reassembly budget. | Each configuration fails the scheduled UDP compatibility check. |
+| 33–36 | Enable blind replication, static routes, static contacts or plan version 2. | Each configuration fails the scheduled UDP compatibility check. |
+| 37–38 | Bind the source as its own peer or omit the required first hop. | Initialization reports an invalid peer or a disagreement between the plan and the peer bindings, respectively. |
 
 The mixed TCPCL fixture declares the TCPCL module before or after UDP in separate runs. Both CLAs point to the same BPA, and the BPA points back to scheduled UDP. Each run must produce the dedicated TCPCL incompatibility diagnostic at initialization. A simulation setup failure with a different diagnostic fails the test. The existing [TCPCL Previous Node fixture](BundleTcpPreviousNode.test) exercises normal behavior without scheduling.
 
@@ -49,7 +52,7 @@ sequenceDiagram
     T->>T: Reject before socket or session setup
 ```
 
-Select the protocol suite from the checkout root and run each applicable build mode. The primary fixture uses the `BundleProtocolResearch Ppp Queueing` feature closure. Add `BundleTcpcl` for the TCPCL fixture and legacy TCPCL control. Use the actual matching INET library and feature exclusions. The expected-error expansion is 23 successful and six diagnostic cases in the primary fixture, and two diagnostic cases in the mixed fixture.
+Select the protocol suite from the checkout root and run each applicable build mode. The primary fixture uses the `BundleProtocolResearch Ppp Queueing` feature closure. Add `BundleTcpcl` for the TCPCL fixture and legacy TCPCL control. Use the actual matching INET library and feature exclusions. The expected-error expansion is 23 successful and 16 diagnostic cases in the primary fixture, and two diagnostic cases in the mixed fixture.
 
 ```sh
 opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m "$mode" \
@@ -58,8 +61,8 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m "$mode" \
     -w '^tests/protocol/dtn$' -f '(^|/)Bundle(ScheduledTcpConflict|TcpPreviousNode)\.test$'
 ```
 
-The refreshed debug library completed all 23 positive routing cases, rejected
-the six incompatible configurations and rejected both TCPCL initialization
+The debug and release builds completed all 23 positive routing cases, rejected
+the 16 invalid configurations and rejected both TCPCL initialization
 orders with the required diagnosis. In the full enabled build these cases used
 the checkout's NED exclusion list and simulator seed set zero. This also
 exercised the extra registered ingress peer without a plan edge. The legacy

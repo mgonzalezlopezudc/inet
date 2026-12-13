@@ -51,7 +51,7 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m "$mode" \
     -w '^tests/protocol/dtn$' -f '(^|/)BundleScheduledRetention\.test$'
 ```
 
-All five cases passed in debug with the checkout's enabled features and NED
+All five cases passed in debug and release with the checkout's enabled features and NED
 exclusion list. The observed expiry and duplicate counts, the report bytes
 and timestamps, and the absence of an additional handoff matched the fixture.
 

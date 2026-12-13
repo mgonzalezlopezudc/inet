@@ -196,7 +196,7 @@ cmdenv-stop-batch-on-error = false
 **.forwarding = false
 **.numApps = 1
 **.app[0].typename = "BundleScheduledFixtureApp"
-*.origin.app[0].scenario = ${case=0..28}
+*.origin.app[0].scenario = ${case=0..38}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.origin.app[0].role = 0
@@ -218,7 +218,7 @@ cmdenv-stop-batch-on-error = false
 *.origin.app[0].cla.peers = ${case} == 0 ? "relay%ppp0 9020 87 receiver%ppp1 9030 87" : ${case} == 11 ? "relay%ppp0 9020 87 receiver%ppp1 9030 86" : ${case} == 10 ? "receiver%ppp1 9030 86" : ${case} >= 18 && ${case} <= 22 ? "receiver%ppp1 9030 128 10.0.4.2 4556 128" : (${case} == 7 || ${case} == 8 || (${case} >= 12 && ${case} <= 16)) ? "receiver%ppp1 9030 87 10.0.4.2 4556 87" : "receiver%ppp1 9030 87"
 *.relay.app[0].cla.peers = ${case} == 0 || ${case} == 11 ? "origin%ppp0 9010 87 receiver%ppp0 9030 87" : ""
 *.receiver.app[0].cla.peers = ${case} == 0 || ${case} == 11 ? "origin%ppp1 9010 87 relay%ppp1 9020 87" : "origin%ppp1 9010 87"
-*.origin.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:2.0 ipn:3.0" : (${case} == 7 || ${case} == 8 || (${case} >= 12 && ${case} <= 16) || (${case} >= 18 && ${case} <= 22)) ? "ipn:3.0 ipn:4.0" : "ipn:3.0"
+*.origin.app[0].cla.scheduledPeerNodes = ${case} == 37 ? "ipn:1.0" : ${case} == 38 ? "ipn:2.0" : ${case} == 0 || ${case} == 11 ? "ipn:2.0 ipn:3.0" : (${case} == 7 || ${case} == 8 || (${case} >= 12 && ${case} <= 16) || (${case} >= 18 && ${case} <= 22)) ? "ipn:3.0 ipn:4.0" : "ipn:3.0"
 *.relay.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:1.0 ipn:3.0" : ""
 *.receiver.app[0].cla.scheduledPeerNodes = ${case} == 0 || ${case} == 11 ? "ipn:1.0 ipn:2.0" : "ipn:1.0"
 *.relay.app[0].cla.contactPlanFile = ${case} == 0 ? "two-hop.csv" : ${case} == 11 ? "mtu-alternative.csv" : ""
@@ -231,9 +231,17 @@ cmdenv-stop-batch-on-error = false
 *.origin.app[0].cla.sprayCopies = ${case} == 26 ? 4 : 0
 *.origin.app[0].agent.attachPreviousNode = ${case} == 27
 *.origin.app[0].agent.forwardHopCount = ${case} == 28
+*.origin.app[0].agent.forwardFragments = ${case} == 29 || ${case} == 30
+*.origin.app[0].agent.refragmentPayloadBytes = ${case} == 30 ? 32B : 0B
+*.origin.app[0].agent.fragmentPayloadBytes = ${case} == 31 ? 32B : 0B
+*.origin.app[0].agent.maxReassemblyBytes = ${case} == 32 ? 256B : 0B
+*.origin.app[0].cla.blindReplication = ${case} == 33
+*.origin.app[0].cla.routes = ${case} == 34 ? "ipn:3.1 0" : ""
+*.origin.app[0].cla.contacts = ${case} == 35 ? "0 0 2" : ""
+*.origin.app[0].cla.contactPlanVersion = ${case} == 36 ? 2 : 1
 *.origin.app[0].cla.sprayPeerNodes = ${case} == 26 ? "ipn:3.0" : ""
 
-%extraargs: -r 0..28
+%extraargs: -r 0..38
 %exitcode: 1
 
 %contains-regex: stdout
@@ -283,9 +291,9 @@ Scheduled checks passed for scenario 21
 .*
 Scheduled checks passed for scenario 22
 .*
-Run statistics: total 29, successful 23, errors 6
-%contains: stderr
-Invalid scheduled UDP routing configuration
+Run statistics: total 39, successful 23, errors 16
+%contains-regex: stderr
+(Invalid scheduled UDP routing configuration.*){14}Invalid scheduled UDP peer node.*Scheduled contact plan and local peer bindings disagree
 %contains: results/case-1.sca
 scalar BundleScheduledFixture.origin.app[0].agent expired 2
 %contains: results/case-8.sca
