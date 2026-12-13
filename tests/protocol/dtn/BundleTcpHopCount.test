@@ -1,0 +1,283 @@
+%description:
+Check Hop Count forwarding between two TCPCLv4 sessions over native INET TCP.
+The source injects a fixed CRC-32C bundle and the downstream TCP observer
+checks the incremented bundle bytes before the native destination delivers.
+
+%file: HopCountWirePeer.cc
+#include "inet/applications/dtn/Tcpclv4StreamFramer.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/transportlayer/contract/tcp/TcpSocket.h"
+#include "inet/transportlayer/tcp_common/TcpHeader_m.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+namespace BundleTcpHopCount {
+
+static std::vector<uint8_t> fromHex(std::string_view hex)
+{
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < hex.size(); i += 2)
+        bytes.push_back(std::stoul(std::string(hex.substr(i, 2)), nullptr, 16));
+    return bytes;
+}
+
+static std::vector<uint8_t> bundleWire(bool forwarded)
+{
+    // Independent CRC-32C vectors from BundleFormat. Limit 24, count 23 or 24.
+    const char *hopBlock = forwarded ? "860a0210024582181818184415d7b343" : "860a021002448218181744ad58d739";
+    return fromHex(std::string("9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee542") +
+                   hopBlock + "860101000241aa446c831d64ff");
+}
+
+static std::vector<uint8_t> transferSegment(bool forwarded)
+{
+    const auto bundle = bundleWire(forwarded);
+    auto segment = fromHex("01030000000000000000000000000000000000000000");
+    segment.back() = bundle.size();
+    segment.insert(segment.end(), bundle.begin(), bundle.end());
+    return segment;
+}
+
+class HopCountWirePeer : public cSimpleModule, public TcpSocket::ICallback, public cListener
+{
+  private:
+    TcpSocket socket;
+    Tcpclv4StreamFramer framer{256, 1024};
+    cMessage *open = nullptr;
+    std::vector<uint8_t> unread;
+    std::vector<uint8_t> forwarded;
+    size_t phase = 0;
+    bool expectForwarding = false;
+
+    void sendBytes(const std::vector<uint8_t>& bytes)
+    {
+        socket.send(new Packet("Hop Count fixture", makeShared<BytesChunk>(bytes)));
+    }
+
+    void initialize() override
+    {
+        expectForwarding = par("expectForwarding").boolValue();
+        getParentModule()->getParentModule()->getSubmodule("relay")->getSubmodule("tcp")->subscribe(packetSentToLowerSignal, this);
+        socket.setOutputGate(gate("socketOut"));
+        socket.setCallback(this);
+        socket.setAutoRead(true);
+        open = new cMessage("open source TCPCL session");
+        scheduleAt(SimTime(200, SIMTIME_MS), open);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == open)
+            socket.connect(L3AddressResolver().resolve("relay%ppp0"), 4556);
+        else
+            socket.processMessage(msg);
+    }
+
+    void socketEstablished(TcpSocket *) override { sendBytes(fromHex("64746e210400")); }
+
+    void socketDataArrived(TcpSocket *, Packet *packet, bool urgent) override
+    {
+        const std::unique_ptr<Packet> owned(packet);
+        if (urgent)
+            throw cRuntimeError("Unexpected urgent TCPCL data");
+        const auto chunk = packet->peekDataAsBytes();
+        const auto& bytes = chunk->getBytes();
+        unread.insert(unread.end(), bytes.begin(), bytes.end());
+        while (!unread.empty()) {
+            const auto length = phase == 0 ? framer.contactLength(unread) : framer.messageLength(unread);
+            if (!length)
+                return;
+            const std::vector<uint8_t> frame(unread.begin(), unread.begin() + *length);
+            unread.erase(unread.begin(), unread.begin() + *length);
+            if (phase == 0 && frame == fromHex("64746e210400"))
+                sendBytes(fromHex("07000000000000000001000000000000010000000d64746e3a2f2f73656e736f722f00000000"));
+            else if (phase == 1 && frame.front() == 7)
+                sendBytes(transferSegment(false));
+            else if (phase == 2) {
+                auto expected = expectForwarding ? fromHex("020300000000000000000000000000000000") : fromHex("03040000000000000000");
+                if (expectForwarding)
+                    expected.back() = bundleWire(false).size();
+                if (frame != expected)
+                    throw cRuntimeError("Unexpected Hop Count admission response from relay");
+                sendBytes(fromHex("050000"));
+            }
+            else if (phase == 3 && frame == fromHex("050100"))
+                socket.close();
+            else
+                throw cRuntimeError("Unexpected upstream TCPCL message in phase %zu", phase);
+            ++phase;
+        }
+    }
+
+    void socketAvailable(TcpSocket *, TcpAvailableInfo *) override {}
+    void socketPeerClosed(TcpSocket *) override {}
+    void socketClosed(TcpSocket *) override {}
+    void socketFailure(TcpSocket *, int code) override { throw cRuntimeError("Upstream TCP connection failed with %d", code); }
+    void socketStatusArrived(TcpSocket *, TcpStatusInfo *) override {}
+    void socketDeleted(TcpSocket *) override {}
+
+    using cListener::receiveSignal;
+    void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override
+    {
+        const auto packet = check_and_cast<Packet *>(obj);
+        const auto header = packet->peekAtFront<tcp::TcpHeader>();
+        const auto length = packet->getDataLength() - header->getChunkLength();
+        // The passive reply stream uses the source's ephemeral port.
+        if (header->getDestPort() == 4556 && length > b(0)) {
+            const auto chunk = packet->peekDataAt<BytesChunk>(header->getChunkLength(), length);
+            const auto& bytes = chunk->getBytes();
+            forwarded.insert(forwarded.end(), bytes.begin(), bytes.end());
+        }
+    }
+
+    using cListener::finish;
+    void finish() override
+    {
+        if (phase != 4 || !unread.empty())
+            throw cRuntimeError("Upstream TCPCL session did not finish");
+        const auto contactLength = framer.contactLength(forwarded);
+        if (!contactLength)
+            throw cRuntimeError("No complete downstream TCPCL contact header");
+        forwarded.erase(forwarded.begin(), forwarded.begin() + *contactLength);
+        size_t transfers = 0;
+        bool sessionInit = false;
+        bool terminated = false;
+        while (!forwarded.empty()) {
+            const auto length = framer.messageLength(forwarded);
+            if (!length)
+                throw cRuntimeError("Incomplete downstream TCPCL message");
+            const std::vector<uint8_t> frame(forwarded.begin(), forwarded.begin() + *length);
+            forwarded.erase(forwarded.begin(), forwarded.begin() + *length);
+            if (frame.front() == 7 && !sessionInit)
+                sessionInit = true;
+            else if (frame.front() == 1 && sessionInit && !terminated) {
+                if (frame != transferSegment(true))
+                    throw cRuntimeError("Unexpected TCPCL transfer bytes for Hop Count 24");
+                ++transfers;
+            }
+            else if (frame == fromHex("050000") && sessionInit && !terminated)
+                terminated = true;
+            else
+                throw cRuntimeError("Unexpected downstream TCPCL message");
+        }
+        if (!terminated || transfers != (expectForwarding ? 1 : 0))
+            throw cRuntimeError("Unexpected downstream Hop Count transfer count");
+    }
+
+  public:
+    ~HopCountWirePeer() override { cancelAndDelete(open); }
+};
+
+Define_Module(HopCountWirePeer);
+
+} // namespace BundleTcpHopCount
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleExampleEndpoint;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.tcpcl.BundleTcpCla;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple HopCountWirePeer like IApp
+{
+    parameters:
+        bool expectForwarding;
+    gates:
+        input socketIn;
+        output socketOut;
+}
+
+module HopCountPassiveApp like IApp
+{
+    parameters:
+        string sourceEid;
+        string peerNodeId;
+        bool consume;
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = parent.sourceEid;
+            epochOffsetMs = 1000;
+            localServiceEids = parent.consume ? parent.sourceEid + "app" : "";
+        }
+        cla: BundleTcpCla {
+            agentModule = "^.agent";
+            peerNodeId = parent.peerNodeId;
+        }
+        endpoint: BundleExampleEndpoint if consume {
+            role = "consume";
+        }
+    connections allowunconnected:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        endpoint.registrationOut --> agent.registrationIn++ if consume;
+        agent.consumerOut++ --> endpoint.consumerIn if consume;
+}
+
+network BundleTcpHopCountFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        relay: StandardHost;
+        receiver: StandardHost;
+    connections:
+        sensor.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> relay.pppg++;
+        relay.pppg++ <--> { datarate = 100Mbps; delay = 1ms; } <--> receiver.pppg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = BundleTcpHopCountFixture
+sim-time-limit = 1900ms
+simtime-resolution = ns
+output-scalar-file = "case-${enabled}.sca"
+*.relay.numApps = 2
+**.numApps = 1
+*.sensor.app[0].typename = "HopCountWirePeer"
+*.sensor.app[0].expectForwarding = ${enabled=true,false}
+*.relay.app[0].typename = "HopCountPassiveApp"
+*.relay.app[0].sourceEid = "dtn://relay/"
+*.relay.app[0].peerNodeId = "dtn://sensor/"
+*.relay.app[0].consume = false
+*.relay.app[0].agent.forwardHopCount = ${enabled}
+*.relay.app[1].typename = "BundleTcpCla"
+*.relay.app[1].agentModule = "^.app[0].agent"
+*.relay.app[1].active = true
+*.relay.app[1].peerNodeId = "dtn://sink/"
+*.relay.app[1].peerAddress = "receiver"
+*.relay.app[1].connectDelay = 1s
+*.receiver.app[0].typename = "HopCountPassiveApp"
+*.receiver.app[0].sourceEid = "dtn://sink/"
+*.receiver.app[0].peerNodeId = "dtn://relay/"
+*.receiver.app[0].consume = true
+**.readSize = 7B
+seed-set = 0
+
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
+%contains: case-true.sca
+scalar BundleTcpHopCountFixture.relay.app[0].cla received 1
+%contains: case-true.sca
+scalar BundleTcpHopCountFixture.relay.app[1] acknowledged 1
+%contains: case-true.sca
+scalar BundleTcpHopCountFixture.receiver.app[0].cla received 1
+%contains: case-true.sca
+scalar BundleTcpHopCountFixture.receiver.app[0].agent delivered 1
+%contains: case-true.sca
+scalar BundleTcpHopCountFixture.receiver.app[0].endpoint deliveredCreationMs 1000
+%contains: case-false.sca
+scalar BundleTcpHopCountFixture.relay.app[0].cla rejected 1
+%contains: case-false.sca
+scalar BundleTcpHopCountFixture.relay.app[1] sentSegments 0
+%contains: case-false.sca
+scalar BundleTcpHopCountFixture.receiver.app[0].agent delivered 0

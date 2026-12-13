@@ -238,9 +238,11 @@ eight received segments, and HDTN's two acknowledged bundles.
 
 The passive direction also exercises the CRC-32C Hop Count block in
 HDTN's bundle. The local profile accepts a single validated block
-within its hop limit for a configured destination service. The relay
-rewriting coverage comes from a separate native UDP fixture.
-[Static forwarding evidence](../../protocol/bpv7/standards.md#hop-count-forwarding-profile) · [RFC 9171 §4.4.3](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.3).
+within its hop limit for a configured destination service. Native
+relay fixtures check rewriting over UDP and across two TCPCLv4
+sessions. The TCPCLv4 case checks the full incremented wire, final
+acknowledgment, and delivery at the limit.
+[Static forwarding evidence](../../protocol/bpv7/standards.md#hop-count-forwarding-profile) · [TCPCL relay fixture](../../../../../tests/protocol/dtn/bundle-tcp-hop-count.md) · [RFC 9171 §4.4.3](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.3).
 
 The local run directory is
 `/opt/workspace-opt/inet-maritime-tcpcl.n4bXuC`. It contains the
