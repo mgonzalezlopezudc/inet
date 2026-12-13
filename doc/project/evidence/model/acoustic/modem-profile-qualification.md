@@ -23,7 +23,7 @@ Both publicly readable HTML responses were downloaded on 2026-12-11 UTC and reta
 
 ## INET integration evidence
 
-- The generic transmitter sums the configured preamble and bitrate-derived header and data durations. C1a uses that path with an exact-length ingress filter. [Generic transmitter duration calculation](../../../../../src/inet/physicallayer/wireless/generic/GenericTransmitter.cc#L40).
+- The generic transmitter sums the configured preamble and bitrate-derived header and data durations. The fixed service uses a scoped aggregate-duration transmitter with an exact-length ingress filter. [Generic timing](../../../../../src/inet/physicallayer/wireless/generic/GenericTransmitter.cc#L40).
 - The table-driven receiver loads paired metadata and table files. It checks the immutable transmission profile, band, payload and frame lengths and every phase duration before delegating to generic eligibility. C2 needs qualified whole-frame eligible attempts with both decoded and failed outcomes and a matching statistic and channel domain. WHOI’s published timing table provides no such trials. A success-only capture cannot establish the denominator. [Acoustic PER receiver eligibility](../../../../../src/inet/physicallayer/wireless/acousticper/AcousticPerReceiver.cc#L51).
 - The existing state-based energy consumer updates electrical power on radio state and signal-part changes. This is the candidate for the synthetic C1b fixture. C3 still requires sourced switching durations and a runtime probe. [State-based energy consumer](../../../../../src/inet/physicallayer/wireless/common/energyconsumer/StateBasedEpEnergyConsumer.cc#L38).
 
@@ -45,24 +45,25 @@ The residual energy is 67.39 J with 0.1 W idle and 67.8 J with zero idle power. 
 
 ## Fixed service duration in the radio
 
-The opt-in `AcousticModemTiming` feature composes a packet filter and
-the existing GenericRadio. Give the medium a maximum transmission
-duration of at least 3.9 s. The filter accepts a 256-bit service unit
-with the protocol tag expected by GenericRadio. It rejects a
-per-packet bitrate request so the configured duration holds for
-every admitted packet. The simulated radio allocates 56 generic
-header bits and transmits at 80 bit/s with 4 kHz analog bandwidth.
-This allocation models the aggregate timing reference. The vendor
-phase structure and empirical reception thresholds remain unqualified.
+The opt-in `AcousticModemTiming` feature composes a packet filter with
+the packet-level Radio and an aggregate-duration transmitter. Give the
+medium a maximum transmission duration of at least 3.9 s. The filter
+accepts a 256-bit service unit and rejects per-packet bitrate requests.
+The radio passes the service packet through at both ends and uses one
+3.9 s data interval at 4 kHz analog bandwidth. The fixed transmission
+type lets each receiver recognize its own framing on a shared medium.
+The vendor's phase structure and empirical reception thresholds remain
+unqualified.
 [Composition](../../../../../src/inet/physicallayer/wireless/acousticmodemtiming/FixedModemTimingTx.ned) · [Reviewer test](../../../../../tests/protocol/acoustic/modem-timing.md).
 
-Both fixture configurations passed in debug and release. The fixed
-service sent one unit from 7 to 10.9 s. At 300 m, the receiver reported
-arrival from 7.2 to 11.1 s and delivered the unit at 11.1 s. The
-31-byte, 33-byte, and bitrate-override offers produced three filter
+Both fixture configurations passed in debug and release. The fixture
+checks exactly 256 transmitted bits, one data interval from
+7 to 10.9 s, and arrival from 7.2 to 11.1 s at the receiver 300 m away.
+The 31-byte, 33-byte, and bitrate-override offers produce three filter
 drops and zero additional transmissions. The direct GenericRadio
-control sent and received all three lengths without overrides at the
-expected variable durations.
+control sends and receives all three lengths without overrides at the
+expected variable durations. A second receiver with incompatible
+framing shares the medium in each run and delivers no packets.
 
 ## Seeded threshold comparison
 
@@ -75,5 +76,7 @@ deliver 64, 42 and 0 service units respectively, out of 64 attempts
 each. Debug and release reproduce the same Wilson intervals and plot.
 An independent release build with `AcousticModemTiming` as its sole
 requested feature root reproduced the same 192 outcomes and summary.
-
-The generic radio inserts a typed PHY header before transmission. Its transmitter derives header and data intervals from separate bit counts and the chosen bitrate. Fitting the aggregate 3.9 s by adjusting those quantities would assign phases without evidence. A C1a adapter needs to carry the exact-sized service unit through the radio while representing one abstract duration, and must refuse unsupported lengths before constructing a transmission. [Generic encapsulation](../../../../../src/inet/physicallayer/wireless/generic/GenericRadio.cc#L25) · [Generic timing](../../../../../src/inet/physicallayer/wireless/generic/GenericTransmitter.cc#L40).
+The corrected framing gives the same summary and plot as the previous
+timing composition. Build and sweep artifacts are under
+`/opt/workspace-opt/inet-maritime-closeout.WwJpdC/` and
+`/opt/workspace-opt/inet-u7-aggregate-timing.Ap0nLk/`.

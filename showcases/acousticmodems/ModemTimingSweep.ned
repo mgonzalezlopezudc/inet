@@ -4,8 +4,8 @@ package inet.showcases.acousticmodems;
 
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acousticmodemtiming.FixedAcousticModemRadio;
 import inet.physicallayer.wireless.acousticmodemtiming.FixedModemTimingTx;
-import inet.physicallayer.wireless.generic.GenericRadio;
 import inet.queueing.filter.ContentBasedFilter;
 import inet.queueing.sink.PassivePacketSink;
 import inet.queueing.source.ActivePacketSource;
@@ -32,9 +32,8 @@ network ModemTimingSweep
             @statistic[serviceAttempts](source=transmissionStarted; record=count);
             @display("p=183,110");
         }
-        receiver: GenericRadio {
+        receiver: FixedAcousticModemRadio {
             antenna.mobilityModule = "^.^.receiverPosition";
-            receiver.typename = "AcousticReceiver";
             initialRadioMode = "receiver";
             @display("p=420,110");
         }

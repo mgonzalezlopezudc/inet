@@ -1,0 +1,3 @@
+Fixed acoustic modem timing uses a paired receiver
+
+The optional AcousticModemTiming feature sends a 256-bit service unit in a single 3.9 s interval at 4 kHz bandwidth. For an existing FixedModemTimingTx link, replace its GenericRadio receiver with FixedAcousticModemRadio and retain the configured listening frequency and sensitivity.

@@ -1,6 +1,6 @@
 %description:
-Check fixed service admission and actual acoustic transmit and receive intervals
-through the GenericRadio service composition, with a variable-length radio control.
+Check exact service admission, wire length, and acoustic transmit and receive
+intervals with a variable-length GenericRadio control.
 
 %file: observer.cc
 #include <array>
@@ -59,6 +59,8 @@ class ModemTimingProbe : public cSimpleModule, public cListener
         }
         else {
             std::unique_ptr<Packet> packet(check_and_cast<Packet *>(message));
+            if (fixed != message->arrivedOn("fixedIn"))
+                throw cRuntimeError("A modem packet reached an incompatible receiver");
             const auto index = fixed ? 1 : received;
             const auto arrival = start(index) + SimTime(200, SIMTIME_MS);
             const auto time = packet->getTag<SignalTimeInd>();
@@ -84,9 +86,14 @@ class ModemTimingProbe : public cSimpleModule, public cListener
         const bool begin = signal == transmissionStartedSignal;
         auto& count = begin ? started : ended;
         const auto index = fixed ? 1 : count;
+        const auto expectedWireLength = B(sizes.at(index)) + (fixed ? b(0) : b(96));
         if (tx->getStartTime() != start(index) || tx->getDuration() != duration(index) ||
             simTime() != (begin ? start(index) : start(index) + duration(index)))
             throw cRuntimeError("Unexpected modem transmission interval");
+        if (tx->getPacket()->getDataLength() != expectedWireLength || tx->getPreambleDuration() != SIMTIME_ZERO ||
+            tx->getHeaderDuration() != (fixed ? SIMTIME_ZERO : SimTime(120, SIMTIME_MS)) ||
+            tx->getDataDuration() != duration(index) - tx->getHeaderDuration())
+            throw cRuntimeError("Unexpected modem wire length or signal parts");
         ++count;
     }
 
@@ -106,9 +113,10 @@ class ModemTimingProbe : public cSimpleModule, public cListener
 Define_Module(ModemTimingProbe);
 
 %file: test.ned
-import inet.physicallayer.wireless.acousticmodemtiming.FixedModemTimingTx;
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.acousticmodemtiming.FixedAcousticModemRadio;
+import inet.physicallayer.wireless.acousticmodemtiming.FixedModemTimingTx;
 import inet.physicallayer.wireless.generic.GenericRadio;
 
 simple ModemTimingProbe
@@ -116,7 +124,8 @@ simple ModemTimingProbe
     parameters:
         @class(::ModemTimingProbe);
     gates:
-        input in;
+        input fixedIn;
+        input legacyIn;
         output out;
 }
 
@@ -137,7 +146,11 @@ network ModemTimingFixture
             antenna.mobilityModule = "^.^.sourcePosition";
             initialRadioMode = "transmitter";
         }
-        receiver: GenericRadio {
+        fixedReceiver: FixedAcousticModemRadio {
+            antenna.mobilityModule = "^.^.receiverPosition";
+            initialRadioMode = "receiver";
+        }
+        legacyReceiver: GenericRadio {
             antenna.mobilityModule = "^.^.receiverPosition";
             receiver.typename = "AcousticReceiver";
             initialRadioMode = "receiver";
@@ -146,7 +159,8 @@ network ModemTimingFixture
     connections allowunconnected:
         probe.out --> service.in if fixed;
         probe.out --> legacy.upperLayerIn if !fixed;
-        receiver.upperLayerOut --> probe.in;
+        fixedReceiver.upperLayerOut --> probe.fixedIn;
+        legacyReceiver.upperLayerOut --> probe.legacyIn;
 }
 
 %inifile: omnetpp.ini
@@ -169,7 +183,8 @@ sim-time-limit = 25s
 **.receiver.analogModel.defaultCenterFrequency = 11520Hz
 **.receiver.analogModel.defaultBandwidth = 4kHz
 **.receiver.analogModel.defaultSensitivity = -140dBm
-*.receiver.receiver.snirThreshold = 3dB
+*.fixedReceiver.receiver.snirThreshold = 3dB
+*.legacyReceiver.receiver.snirThreshold = 3dB
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
 *.radioMedium.backgroundNoise.power = -120dBm
 

@@ -1,6 +1,0 @@
-Fixed acoustic modem service timing
-
-The optional AcousticModemTiming feature supplies a GenericRadio
-composition with exact 256-bit service admission, a 3.9 s transmit
-interval and 4 kHz analog bandwidth. The profile uses aggregate timing
-from the documented WHOI FSK Rate 0 service.
