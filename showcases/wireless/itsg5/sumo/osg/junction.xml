@@ -1,0 +1,35 @@
+<environment>
+    <object id="1" name="gantry-mast-1" position="center 153.38 96.62 2.7" shape="cuboid 0.19 0.19 5.4" orientation="0 0 0" material="aluminium"/>
+    <object id="2" name="gantry-arm-2" position="center 151.69 98.31 5.4" shape="cuboid 4.78004 0.15 0.15" orientation="-45 0 0" material="aluminium"/>
+    <object id="3" name="radio-housing-3" position="center 150 100 5.4" shape="cuboid 0.52 0.36 0.56" orientation="0 0 0" material="aluminium"/>
+    <object id="4" name="radio-feed-4" position="center 150 100 5.1" shape="cuboid 0.052 0.052 0.04" orientation="0 0 0" material="aluminium"/>
+    <object id="5" name="ground-5" position="center 150 100 -0.5" shape="cuboid 560 560 1" orientation="0 0 0" material="concrete"/>
+    <object id="6" name="sidewalk-6" position="center 212.8 96.2 0.0775" shape="cuboid 114.4 4.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="7" name="sidewalk-7" position="center 212.8 103.8 0.0775" shape="cuboid 114.4 4.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="8" name="sidewalk-8" position="center 87.2 103.8 0.0775" shape="cuboid 114.4 4.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="9" name="sidewalk-9" position="center 87.2 96.2 0.0775" shape="cuboid 114.4 4.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="10" name="sidewalk-10" position="center 153.8 145.3 0.0775" shape="cuboid 4.4 79.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="11" name="sidewalk-11" position="center 146.2 145.3 0.0775" shape="cuboid 4.4 79.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="12" name="sidewalk-12" position="center 146.2 59.7 0.0775" shape="cuboid 4.4 69.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="13" name="sidewalk-13" position="center 153.8 59.7 0.0775" shape="cuboid 4.4 69.4 0.155" orientation="0 0 0" material="concrete"/>
+    <object id="14" name="corner-14" position="center 145.55 95.55 0.065" shape="cuboid 2.29 2.29 0.13" orientation="0 0 0" material="concrete"/>
+    <object id="15" name="corner-15" position="center 145.55 104.45 0.065" shape="cuboid 2.29 2.29 0.13" orientation="0 0 0" material="concrete"/>
+    <object id="16" name="corner-16" position="center 154.45 95.55 0.065" shape="cuboid 2.29 2.29 0.13" orientation="0 0 0" material="concrete"/>
+    <object id="17" name="corner-17" position="center 154.45 104.45 0.065" shape="cuboid 2.29 2.29 0.13" orientation="0 0 0" material="concrete"/>
+    <object id="18" name="signal-post-18" position="center 137.4 97.4 1.4" shape="cuboid 0.11 0.11 2.8" orientation="0 0 0" material="aluminium"/>
+    <object id="19" name="signal-head-19" position="center 137.348 97.4 2.8" shape="cuboid 0.355 0.36 0.86" orientation="0 0 0" material="aluminium"/>
+    <object id="20" name="signal-post-20" position="center 147.4 112.6 1.4" shape="cuboid 0.11 0.11 2.8" orientation="0 0 0" material="aluminium"/>
+    <object id="21" name="signal-head-21" position="center 147.4 112.652 2.8" shape="cuboid 0.355 0.36 0.86" orientation="-90 0 0" material="aluminium"/>
+    <object id="22" name="building-22" position="center 119 113 3.44" shape="cuboid 12.42 12.42 6.88" orientation="0 0 0" material="brick"/>
+    <object id="23" name="roof-23" position="center 119 113 7.565" shape="cuboid 4 3.2 1.37" orientation="0 0 0" material="concrete"/>
+    <object id="24" name="building-24" position="center 165 85 5.115" shape="cuboid 12.42 12.42 10.23" orientation="0 0 0" material="brick"/>
+    <object id="25" name="roof-25" position="center 165 85 10.915" shape="cuboid 4 3.2 1.37" orientation="0 0 0" material="concrete"/>
+    <object id="26" name="trunk-26" position="center 113 124 1.881" shape="cuboid 0.28 0.28 3.762" orientation="0 0 0" material="wood"/>
+    <object id="27" name="crown-27" position="center 113 124 5.7" shape="sphere 2.45" orientation="0 0 0" material="forest"/>
+    <object id="28" name="trunk-28" position="center 161 110 1.6995" shape="cuboid 0.28 0.28 3.399" orientation="0 0 0" material="wood"/>
+    <object id="29" name="crown-29" position="center 161 110 5.15" shape="sphere 2.45" orientation="0 0 0" material="forest"/>
+    <object id="30" name="trunk-30" position="center 136 91 1.6995" shape="cuboid 0.28 0.28 3.399" orientation="0 0 0" material="wood"/>
+    <object id="31" name="crown-31" position="center 136 91 5.15" shape="sphere 2.45" orientation="0 0 0" material="forest"/>
+    <object id="32" name="trunk-32" position="center 174 91 1.518" shape="cuboid 0.28 0.28 3.036" orientation="0 0 0" material="wood"/>
+    <object id="33" name="crown-33" position="center 174 91 4.6" shape="sphere 2.45" orientation="0 0 0" material="forest"/>
+</environment>
