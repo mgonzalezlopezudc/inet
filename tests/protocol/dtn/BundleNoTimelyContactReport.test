@@ -1,0 +1,222 @@
+%description:
+Exercise static UDP contact feasibility, deletion precedence and the local BPv7 report indication.
+
+%file: ContactFailureProbe.cc
+#include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/common/packet/Packet.h"
+
+using namespace inet;
+using namespace inet::dtn;
+
+class ContactFailureProbe : public cSimpleModule, public cListener
+{
+    cMessage *action = nullptr;
+    int scenario = 0;
+    int admissions = 0;
+    simtime_t reportTime;
+    int reports = 0;
+    std::vector<simtime_t> submissions;
+
+    void submit(bool prime)
+    {
+        auto request = new BundleRequest("data");
+        request->setProducerId("probe");
+        request->setDestination(prime ? "dtn://sink/prime" : "dtn://sink/data");
+        request->setRequestId(prime ? 1 : 2);
+        request->setLifetimeMs(prime ? 249 : 799);
+        const bool report = !prime && scenario != 10;
+        request->setRequestDeletionReport(report);
+        request->setReportStatusTime(report);
+        request->setAduArraySize(1);
+        request->setAdu(0, 0x5a);
+        send(request, "requestOut");
+    }
+
+    int expectedReason() const
+    {
+        if (scenario == 10)
+            return -1;
+        if (scenario == 8)
+            return 6;
+        if (scenario == 0 || scenario == 1 || scenario == 6 || scenario == 7)
+            return 7;
+        return 1;
+    }
+
+  protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    void initialize() override
+    {
+        scenario = par("scenario");
+        getParentModule()->getSubmodule("cla")->subscribe("bundleSubmitted", this);
+        action = new cMessage("submit");
+        scheduleAt(SimTime(200, SIMTIME_MS), action);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (msg == action) {
+            if (scenario == 5 || scenario == 6)
+                submit(true);
+            submit(false);
+            return;
+        }
+        std::unique_ptr<cMessage> owner(msg);
+        if (const auto result = dynamic_cast<BundleRequestResult *>(msg)) {
+            if (result->getOutcome() != BUNDLE_ACCEPTED || result->getCreationMs() != 1200 ||
+                result->getSequence() != static_cast<uint64_t>(admissions))
+                throw cRuntimeError("Unexpected submission result");
+            ++admissions;
+            return;
+        }
+        const auto report = check_and_cast<BundleDispositionReportIndication *>(msg);
+        const auto expected = expectedReason();
+        const auto expectedTimeMs = expected == 1 ? 2000U : scenario == 6 ? 1300U : 1200U;
+        if (expected < 0 || report->getReasonCode() != expected || report->getLifetimeExpired() != (expected == 1) ||
+            report->getSubjectIsFragment() || !report->getHasStatusTime() || report->getStatusTimeMs() != expectedTimeMs ||
+            std::string(report->getReporter()) != "dtn://source/" || std::string(report->getSubjectSource()) != "dtn://source/" ||
+            report->getSubjectCreationMs() != 1200 || report->getSubjectSequence() != static_cast<uint64_t>(scenario == 5 || scenario == 6))
+            throw cRuntimeError("Unexpected deletion indication in case %d (reason %u, time %llu)", scenario,
+                                report->getReasonCode(), static_cast<unsigned long long>(report->getStatusTimeMs()));
+        reportTime = simTime();
+        ++reports;
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    {
+        check_and_cast<Packet *>(object);
+        submissions.push_back(simTime());
+    }
+
+    void finish() override
+    {
+        std::vector<simtime_t> expectedSubmissions;
+        if (scenario == 2)
+            expectedSubmissions = {SimTime(999999999, SIMTIME_NS)};
+        else if (scenario == 4 || scenario == 6 || scenario == 11)
+            expectedSubmissions = {SimTime(300, SIMTIME_MS)};
+        else if (scenario == 5)
+            expectedSubmissions = {SimTime(300, SIMTIME_MS), SimTime(500, SIMTIME_MS)};
+        const auto expected = expectedReason();
+        const auto expectedReportTime = SimTime(expected == 1 ? 1000 : scenario == 6 ? 300 : 200, SIMTIME_MS);
+        if (admissions != (scenario == 5 || scenario == 6 ? 2 : 1) || submissions != expectedSubmissions ||
+            reports != (expected < 0 ? 0 : 1) || (expected >= 0 && reportTime != expectedReportTime))
+            throw cRuntimeError("Unexpected admission, submission or report counts or timing in case %d", scenario);
+    }
+
+  public:
+    ~ContactFailureProbe() override { unsubscribeAll(); cancelAndDelete(action); }
+};
+
+Define_Module(ContactFailureProbe);
+
+%file: fixture.ned
+import inet.applications.contract.IApp;
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.applications.dtn.BundleUdpCla;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+
+simple ContactFailureProbe
+{
+    parameters:
+        int scenario;
+        @class(::ContactFailureProbe);
+    gates:
+        output requestOut;
+        input resultIn;
+        input dispositionIn;
+}
+
+module ContactFailureApp like IApp
+{
+    gates:
+        input socketIn;
+        output socketOut;
+    submodules:
+        agent: BundleProtocolAgent {
+            sourceEid = "dtn://source/";
+            epochOffsetMs = 1000;
+            producerIds = "probe";
+            udpClaModule = "^.cla";
+        }
+        cla: BundleUdpCla {
+            agentModule = "^.agent";
+            peers = "sink 9020 256";
+            localPort = 9010;
+            pacingSeconds = "0.1";
+        }
+        probe: ContactFailureProbe;
+    connections allowunconnected:
+        socketIn --> cla.socketIn;
+        cla.socketOut --> socketOut;
+        cla.bundleOut --> agent.bundleIn;
+        probe.requestOut --> agent.producerIn++;
+        agent.producerOut++ --> probe.resultIn;
+        agent.dispositionReportOut --> probe.dispositionIn;
+}
+
+network BundleContactFailureFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        sink: StandardHost;
+        scenarioManager: ScenarioManager;
+    connections:
+        source.pppg++ <--> { datarate = 1Mbps; delay = 1ms; } <--> sink.pppg++;
+}
+
+%file: inactive.xml
+<scenario/>
+
+%file: restart.xml
+<scenario>
+    <shutdown t="0.4s" module="source.app[0].cla"/>
+    <startup t="0.5s" module="source.app[0].cla"/>
+</scenario>
+
+%inifile: omnetpp.ini
+[General]
+network = BundleContactFailureFixture
+sim-time-limit = 1100ms
+simtime-resolution = ns
+output-scalar-file = "case-${case}.sca"
+*.source.numApps = 1
+*.source.app[0].typename = "ContactFailureApp"
+*.source.app[0].probe.scenario = ${case=0..12}
+*.scenarioManager.script = xmldoc(${case} >= 11 ? "restart.xml" : "inactive.xml")
+*.source.app[0].cla.routes = ${case} == 3 || ${case} == 8 ? "" : "dtn://sink/data 0 dtn://sink/prime 0"
+*.source.app[0].cla.contacts = ${case} == 1 ? "0 1 1.1" : ${case} == 2 ? "0 0.999999999 1.1" : ${case} == 5 ? "0 0.3 0.35 0 0.5 0.55" : ${case} == 4 || ${case} == 6 || ${case} == 9 || ${case} >= 11 ? "0 0.3 0.35" : ${case} == 7 ? "0 0.1 0.2" : ""
+*.source.app[0].cla.maxBundleBytes = ${case} == 9 || ${case} == 12 ? 1B : 256B
+*.source.app[0].agent.deleteOnNoKnownRoute = ${case} == 7 || ${case} == 8
+*.source.app[0].agent.deleteOnNoTimelyContact = true
+*.source.app[0].agent.enableDeletionReports = ${case} != 10
+seed-set = 0
+
+%extraargs: -r 0..12
+%contains: stdout
+Run statistics: total 13, successful 13
+%contains: case-0.sca
+scalar BundleContactFailureFixture.source.app[0].agent deletedNoTimelyContact 1
+%contains: case-0.sca
+scalar BundleContactFailureFixture.source.app[0].agent storedRecords 0
+%contains: case-1.sca
+scalar BundleContactFailureFixture.source.app[0].agent expired 0
+%contains: case-2.sca
+scalar BundleContactFailureFixture.source.app[0].agent expired 1
+%contains: case-7.sca
+scalar BundleContactFailureFixture.source.app[0].agent deletedNoKnownRoute 0
+%contains: case-8.sca
+scalar BundleContactFailureFixture.source.app[0].agent deletedNoTimelyContact 0
+%contains: case-9.sca
+scalar BundleContactFailureFixture.source.app[0].agent udpRefused 1
+%contains: case-10.sca
+scalar BundleContactFailureFixture.source.app[0].agent deletedNoTimelyContact 1
+%contains: case-11.sca
+scalar BundleContactFailureFixture.source.app[0].agent expired 1
+%contains: case-12.sca
+scalar BundleContactFailureFixture.source.app[0].agent expired 1

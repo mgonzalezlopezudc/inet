@@ -210,12 +210,17 @@ processing remain open.
 
 The native duplicate follow-up implements the qualified Previous Node
 comparison while preserving CRC validation, the original record and
-expiry. The retention controls distinguish
-no route, no contact, and a contact opening after expiry. Each
-currently retains the subject until expiry. An opt-in early-deletion
-policy would need its own terminal disposition and reason processing.
+expiry. The default retention controls wait for actual expiry across
+missing routes, empty contact schedules and contacts opening too late.
+Separate static UDP policies can declare no known route (reason 6) or
+no timely contact with the configured next hop (reason 7) for a
+retained whole data bundle. The store records a routing deletion
+separately from transfer completion. The native controls cover
+reporting, replay, pacing, exact expiry and CLA-only restart.
 [TCPCL duplicate and conflict controls](../../tests/protocol/dtn/bundle-tcp-previous-node.md).
 [Duplicate and retention research](../../doc/project/evidence/protocol/bpv7/duplicate-and-retention-research.md).
+[Native no-route controls](../../tests/protocol/dtn/bundle-no-route-report.md) ·
+[Native no-timely-contact controls](../../tests/protocol/dtn/bundle-no-timely-contact-report.md).
 
 The native waypoint profile enables a dedicated keyless static UDP
 relay to advance an unprotected Hop Count while preserving a

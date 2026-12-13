@@ -80,11 +80,9 @@ Run case 6 to 42 s, then repeat with the overrides below.
 
 Each override uses the full `*.sensor.app[0]` parameter path. Use
 `-r 6 --sim-time-limit=42s` and a distinct scalar file per control.
-The runtime reports an actual lifetime expiry in every case. The
-early-deletion policy would have to own a separate event
-and distinguish route absence from lack of an eligible timely contact.
-An unavailable current contact or a definitive refusal for one contact
-cannot establish that all alternatives are exhausted.
+The default runtime reports an actual lifetime expiry in every case.
+The opt-in policies add a separate terminal disposition for a missing
+static route or the absence of an eligible timely contact.
 [RFC 9171 §§5.4.1–5.5 and 5.10](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.4.1) · [IANA status reason registry](https://www.iana.org/assignments/bundle#status-reason).
 
 When forwarding is contraindicated, the BPA decides whether to
@@ -100,8 +98,8 @@ Previous Node.
 | Candidate | Trigger to qualify | Control |
 |---|---|---|
 | Hop limit exceeded, reason 9 | Implemented for a validated plain whole data bundle strictly above its limit. | A local recipient accepts at the limit. The equal-limit forwarding guard, disabled forwarding profile and invalid CRC do not cause reason 9. [Implementation evidence](delivery-status-reports.md#hop-count-deletion) |
-| No known route, reason 6 | An enabled policy declares forwarding failure with no configured eligible route | A route with a later usable contact survives. An absence of an open contact alone is insufficient. |
-| No timely contact, reason 7 | A route exists but the enabled policy determines that no allowed attempt fits before exclusive expiry | A contact at the last valid submission tick can still be eligible. A transient pacing hold or one unusable contact needs distinct evidence. |
+| No known route, reason 6 | `deleteOnNoKnownRoute` declares forwarding failure when there is no configured static route. | A route with a later usable contact survives. [Native UDP fixture](../../../../../tests/protocol/dtn/bundle-no-route-report.md) |
+| No timely contact, reason 7 | `deleteOnNoTimelyContact` requires a known next hop and no remaining paced submission time strictly before expiry and window close. | A contact at the last valid tick remains eligible. A prior local submission or deterministic refusal preserves lifetime handling, including after a CLA-only restart. [Native fixture](../../../../../tests/protocol/dtn/bundle-no-timely-contact-report.md) |
 | Traffic pared, reason 10 | A local lifetime override causes the retained bundle to expire ahead of its original lifetime | Expiry at its original lifetime continues to produce reason 1. |
 
 Before adding another reason, carry it through the typed assertion,
@@ -110,11 +108,10 @@ commit deletion and collection of an eligible report subject once.
 The CLA supplies local feasibility or transfer dispositions. Verify
 request and generation gates, exact retention release, bounded
 report admission, no report loops, and precedence when expiry and
-a terminal forwarding decision coincide. The deletion assertion
-supports reason 1 for lifetime expiry and reason 9 for whole-bundle
-Hop Count deletion.
-If an early-deletion policy retains identity-only state, give that
-state its own disposition. A retransmission must not gain a TCPCL
-completion outcome merely because a refused or deleted identity was
-remembered.
+a terminal forwarding decision coincide. Both static UDP policies
+are off by default and apply to admitted whole unprotected data for a
+remote destination. The BPA owns deletion, retains a distinct
+identity-only routing-deletion disposition until expiry, and generates
+a report only when enabled and requested. The bounded profile omits
+the optional return to the Previous Node.
 [RFC 9171 §§4.4.3, 5.10 and 6.1.1](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.10).

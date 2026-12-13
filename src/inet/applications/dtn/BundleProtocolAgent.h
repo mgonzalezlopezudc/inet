@@ -31,10 +31,13 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         std::optional<BundleDecodeResult::HopCountBlock> hopCountBlock;
         std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite;
         bool forwardingReported = false;
-        bool eligibleForRoutingDeletion = false;
+        std::optional<simtime_t> routingDeletionExpiry;
+        bool udpAttempted = false;
     };
 
   private:
+    friend class BundleUdpCla;
+
     struct Service
     {
         int gateIndex;
@@ -85,6 +88,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool enableForwardingReports = false;
     bool enableDeletionReports = false;
     bool deleteOnNoKnownRoute = false;
+    bool deleteOnNoTimelyContact = false;
     uint64_t deliveryReportLifetimeMs = 0;
     size_t deliveryReportsGenerated = 0;
     size_t deliveryReportsReceived = 0;
@@ -110,6 +114,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t expired = 0;
     size_t expiredBytes = 0;
     size_t deletedNoKnownRoute = 0;
+    size_t deletedNoTimelyContact = 0;
     size_t routingDeletionReplays = 0;
     size_t peakStoredBytes = 0;
     size_t stoppedDiscards = 0;
@@ -120,6 +125,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool isRepresentableExpiry(uint64_t expiryMs) const;
     bool isUnknownLocalService(const std::string& destination) const;
     bool supportsHopCount(const BundleDecodeResult& decoded) const;
+    void markUdpAttempt(const BundleIdentity& identity);
     bool acceptsDestination(const BundleDecodeResult& decoded) const;
     void purgeExpired(uint64_t nowMs, bool reportDeletions = true);
     bool statusReportsEnabled() const;

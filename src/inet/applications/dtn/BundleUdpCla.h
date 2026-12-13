@@ -88,6 +88,8 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     simtime_t pacing;
     size_t maxBundleBytes = 0;
     bool blindReplication = false;
+    bool deleteOnNoKnownRoute = false;
+    bool deleteOnNoTimelyContact = false;
     int localPort = 0;
     size_t submitted = 0;
     size_t refusedSize = 0;
@@ -100,6 +102,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
 
     void loadConfiguration();
     void clearContactState();
+    bool hasTimelyContact(size_t peerIndex, simtime_t expiry) const;
     std::optional<Candidate> findCandidate();
     void scheduleContact();
     void serviceContact();

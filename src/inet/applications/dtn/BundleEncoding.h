@@ -43,6 +43,7 @@ enum class BundleStatusReason : uint8_t {
     NO_ADDITIONAL_INFORMATION = 0,
     LIFETIME_EXPIRED = 1,
     NO_KNOWN_ROUTE = 6,
+    NO_TIMELY_CONTACT = 7,
     HOP_LIMIT_EXCEEDED = 9
 };
 

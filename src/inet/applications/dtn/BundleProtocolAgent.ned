@@ -32,6 +32,7 @@ simple BundleProtocolAgent extends SimpleModule
         bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
         bool enableDeletionReports = default(false); // Enable deletion reports for supported reasons.
         bool deleteOnNoKnownRoute = default(false); // Delete whole data bundles with no route in the owning static UDP layer.
+        bool deleteOnNoTimelyContact = default(false); // Delete whole data bundles when the configured next hop has no submission window before expiry.
         int deliveryReportLifetimeMs = default(60000);
         string securityModule = default(""); // Optional configured end-to-end whole-bundle protection.
         bool bpsecWaypoint = default(false); // Dedicated keyless UDP relay for primary-and-payload BIB with Hop Count.
@@ -49,5 +50,5 @@ simple BundleProtocolAgent extends SimpleModule
         input bundleIn @loose; // Complete serialized bundle, after convergence layer validation.
         output deliveryReportOut @loose; // Validated administrative reports for the local node.
         output receptionReportOut @loose;
-        output dispositionReportOut @loose; // Forwarding and lifetime-expiry reports.
+        output dispositionReportOut @loose; // Forwarding and deletion status reports.
 }

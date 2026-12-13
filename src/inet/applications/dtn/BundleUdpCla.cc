@@ -125,6 +125,8 @@ void BundleUdpCla::initialize(int stage)
 
 void BundleUdpCla::loadConfiguration()
 {
+    deleteOnNoKnownRoute = agent->par("deleteOnNoKnownRoute");
+    deleteOnNoTimelyContact = agent->par("deleteOnNoTimelyContact");
     const auto port = par("localPort").intValue();
     const auto bytes = par("maxBundleBytes").intValue();
     pacing = parseSeconds(par("pacingSeconds").stringValue());
@@ -253,6 +255,16 @@ void BundleUdpCla::forwardingRecordsChanged()
         scheduleContact();
 }
 
+bool BundleUdpCla::hasTimelyContact(size_t peerIndex, simtime_t expiry) const
+{
+    if (!nextAllowed)
+        return false;
+    const auto earliest = std::max(*nextAllowed, simTime());
+    return std::any_of(contacts.begin(), contacts.end(), [&](const Contact& contact) {
+        return contact.peerIndex == peerIndex && std::max(earliest, contact.open) < std::min(expiry, contact.close);
+    });
+}
+
 std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
 {
     const auto& records = agent->getForwardingRecords();
@@ -277,10 +289,14 @@ std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
     for (const auto& [identity, record] : records) {
         auto route = routes.find(record.destination);
         if (!spray && !blindReplication && route == routes.end()) {
-            if (record.eligibleForRoutingDeletion)
+            if (deleteOnNoKnownRoute && record.routingDeletionExpiry)
                 return Candidate{identity, record.admissionTime, 0, simTime(), false, BundleStatusReason::NO_KNOWN_ROUTE};
             continue;
         }
+        // A UDP submission leaves the transfer outcome unknown. A local size or age refusal has a different cause.
+        if (deleteOnNoTimelyContact && record.routingDeletionExpiry && !record.udpAttempted && route != routes.end() &&
+            !hasTimelyContact(route->second, *record.routingDeletionExpiry))
+            return Candidate{identity, record.admissionTime, 0, simTime(), false, BundleStatusReason::NO_TIMELY_CONTACT};
         if (!nextAllowed)
             continue;
         const auto earliest = std::max(*nextAllowed, simTime());
@@ -328,6 +344,8 @@ void BundleUdpCla::serviceContact()
             continue;
         }
         const auto& peer = peers[contacts[candidate->contactIndex].peerIndex];
+        if (deleteOnNoTimelyContact)
+            agent->markUdpAttempt(candidate->identity);
         const auto data = agent->prepareForwardingData(candidate->identity);
         const auto limit = std::min(maxBundleBytes, peer.pathMtu - IPV4_UDP_HEADER_BYTES);
         const Marker marker{candidate->identity, candidate->contactIndex};

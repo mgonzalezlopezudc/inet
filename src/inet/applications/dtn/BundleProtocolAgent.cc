@@ -95,7 +95,8 @@ void BundleProtocolAgent::initialize(int stage)
         bpsecWaypoint = par("bpsecWaypoint");
         acceptBpsecWaypointHopCount = par("acceptBpsecWaypointHopCount");
         deleteOnNoKnownRoute = par("deleteOnNoKnownRoute");
-        if (deleteOnNoKnownRoute &&
+        deleteOnNoTimelyContact = par("deleteOnNoTimelyContact");
+        if ((deleteOnNoKnownRoute || deleteOnNoTimelyContact) &&
             (!udpCla || gate("bundleIn")->getPathStartGate() != udpCla->gate("bundleOut") ||
              security || bpsecWaypoint || acceptBpsecWaypointHopCount || initialCredits ||
              udpCla->par("blindReplication").boolValue() || fragmentPayloadBytes || forwardFragments || maxReassemblyBytes))
@@ -288,15 +289,16 @@ void BundleProtocolAgent::deleteRoutingFailure(const BundleIdentity& identity, B
 {
     Enter_Method_Silent();
     const auto record = forwardingRecords.find(identity);
-    if (!deleteOnNoKnownRoute || reason != BundleStatusReason::NO_KNOWN_ROUTE ||
-        record == forwardingRecords.end() || !record->second.eligibleForRoutingDeletion)
+    const bool noRoute = reason == BundleStatusReason::NO_KNOWN_ROUTE && deleteOnNoKnownRoute;
+    const bool noContact = reason == BundleStatusReason::NO_TIMELY_CONTACT && deleteOnNoTimelyContact;
+    if ((!noRoute && !noContact) || record == forwardingRecords.end() || !record->second.routingDeletionExpiry)
         throw cRuntimeError("Invalid terminal bundle routing disposition");
     const auto nowMs = getCurrentDtnTime();
     const auto wire = store->release(identity, nowMs, BundleStore::ReleaseDisposition::ROUTING_DELETED);
     if (!wire)
         throw cRuntimeError("A terminal bundle is missing from the store");
     forwardingRecords.erase(record);
-    ++deletedNoKnownRoute;
+    ++(noRoute ? deletedNoKnownRoute : deletedNoTimelyContact);
     if (enableDeletionReports) {
         const auto subject = BundleEncoding::decode(*wire, nowMs);
         ASSERT(subject.status == BundleDecodeStatus::ACCEPTED && !subject.primary.administrative);
@@ -323,6 +325,12 @@ Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIde
     const auto updated = BundleEncoding::advanceForwardingExtensions(
         *wire, record.ageBlock, getCurrentDtnTime() - admittedAt, record.hopCountBlock, record.previousNodeRewrite);
     return updated ? makeShared<BytesChunk>(*updated) : nullptr;
+}
+
+void BundleProtocolAgent::markUdpAttempt(const BundleIdentity& identity)
+{
+    Enter_Method_Silent();
+    forwardingRecords.at(identity).udpAttempted = true;
 }
 
 void BundleProtocolAgent::recordUdpDisposition(bool submitted)
@@ -848,10 +856,12 @@ void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const s
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto service = services.find(destination);
     if (service == services.end()) {
-        const bool eligible = deleteOnNoKnownRoute && !administrative && !identity.fragmentExtent &&
-            !BundleEncoding::isSameNode(destination, sourceEid);
+        std::optional<simtime_t> routingDeletionExpiry;
+        if ((deleteOnNoKnownRoute || deleteOnNoTimelyContact) && !administrative && !identity.fragmentExtent &&
+            !BundleEncoding::isSameNode(destination, sourceEid))
+            routingDeletionExpiry = SimTime::fromRaw((store->entries.at(identity).expiryMs - epochOffsetMs) * ticksPerMs);
         forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry, hopCount,
-                                                              std::move(previousNodeRewrite), false, eligible});
+                                                              std::move(previousNodeRewrite), false, routingDeletionExpiry});
         return;
     }
     if (service->second.active)
@@ -1074,10 +1084,12 @@ void BundleProtocolAgent::finish()
     recordScalar("delivered", delivered);
     recordScalar("expired", expired);
     recordScalar("expiredBytes", expiredBytes);
-    if (deleteOnNoKnownRoute) {
+    if (deleteOnNoKnownRoute)
         recordScalar("deletedNoKnownRoute", deletedNoKnownRoute);
+    if (deleteOnNoTimelyContact)
+        recordScalar("deletedNoTimelyContact", deletedNoTimelyContact);
+    if (deleteOnNoKnownRoute || deleteOnNoTimelyContact)
         recordScalar("routingDeletionReplays", routingDeletionReplays);
-    }
     recordScalar("peakStoredBytes", peakStoredBytes);
     recordScalar("stoppedDiscards", stoppedDiscards);
     recordScalar("storedRecords", store->getRecordCount());
@@ -1109,7 +1121,7 @@ void BundleProtocolAgent::finish()
     }
     ASSERT(accepted + reassembledDelivered == delivered + deliveryReportsReceived + receptionReportsReceived +
            forwardingReportsReceived + deletionReportsReceived +
-           expired + deletedNoKnownRoute + stoppedDiscards + store->getRecordCount());
+           expired + deletedNoKnownRoute + deletedNoTimelyContact + stoppedDiscards + store->getRecordCount());
 }
 
 } // namespace inet::dtn

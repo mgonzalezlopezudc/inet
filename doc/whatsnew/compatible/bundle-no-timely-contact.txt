@@ -1,0 +1,3 @@
+BPv7 static UDP can delete bundles with no timely contact
+
+The opt-in deleteOnNoTimelyContact setting detects when the configured next hop has no local submission window before a whole data bundle expires. It accounts for UDP pacing and can emit a requested deletion report with reason 7. A previous local submission or deterministic transfer refusal preserves ordinary lifetime handling.
