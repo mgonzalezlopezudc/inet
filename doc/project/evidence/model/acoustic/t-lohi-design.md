@@ -257,7 +257,9 @@ pilot. A half-duplex mask produced an incomplete result.
 
 The [native module fixture](../../../../../tests/module/acoustic-pilot-observation.md)
 uses production acoustic propagation and whole-frame radio arrival
-events to start and stop test-local complex paths. It checks 10 ms
+events to start and stop test-local complex paths. An experimental
+receiver consumes timestamped complex or unavailable samples and
+validates epoch, cadence and gain reference before correlation. It checks 10 ms
 of propagation over 15 m, 5 ms burst lengths and half-open sampling
 boundaries at the radio. The listener's real transmit state masks
 40 required samples in the half-duplex case. The first 13 controls
@@ -273,17 +275,20 @@ just above threshold. At ±150 Hz it was missed, and a +700 Hz shift
 produced a detection on the neighboring pilot instead. An equal
 opposing-phase echo at 19 samples suppressed the pilot, while the
 21-sample delay permitted detection. The combined phase, frequency
-and echo control also missed. Debug and release each passed 66 runs
-across two seed sets with identical reported scores.
+and echo control also missed. Ten additional controls check gain
+normalization and incomplete outcomes for missing, nonfinite,
+mistimed and misconfigured samples, including normalization or correlation
+overflow and a dropped message finalized by the receiver's round timer. Debug
+and release each passed 86 runs across two seed sets with identical
+reported scores.
 
 This experiment qualifies a bounded private pilot observable. Its
 frequency allocation, receiver sample access and amplitude bounds are
 model assumptions. The rectangular envelopes specify an ideal test
 input. The current aggregate-power port has no complex sample input.
-A native pilot profile needs a receiver-local sample epoch and cadence,
-an ordered sequence of complex samples and missing positions, and a
-gain reference for threshold selection. It also needs pilot assignment
-and a policy for masked observations. Physical IQ acquisition,
+The experimental receiver is selected by the native fixture. A
+production profile needs a sample source, pilot assignment and a policy
+for masked observations. Physical IQ acquisition,
 spectral occupancy, empirical multipath and near–far behavior,
 clock drift and receiver energy remain unqualified.
 

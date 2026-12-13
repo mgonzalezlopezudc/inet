@@ -15,8 +15,9 @@ flowchart LR
     M --> L["Listening radio"]
     L -->|"Whole-frame arrival events"| X["Test-local complex mixer"]
     L -->|"Transmit state"| X
-    X -->|"Complex or unavailable sample every 125 µs"| D["Fixed pilot bank"]
-    D --> R["Detected frequencies or incomplete"]
+    X -->|"Timestamped complex or unavailable sample"| R["Experimental sample receiver"]
+    R -->|"Normalized round or incomplete"| D["Fixed pilot bank"]
+    D --> O["Detected frequencies or incomplete"]
 ```
 
 The mixer reads the carrier from each transmission's analog model.
@@ -26,9 +27,17 @@ sampling event at a shared timestamp, so a path contributes from its
 start tick through the tick before its end. The listener's own
 transmission marks the corresponding samples unavailable. The mixer
 supplies synthetic gains, constant phases and bounded noise. The
-detector reads the sample sequence and its fixed frequencies and
-observation window. It receives no source identities, event
-timestamps or gains.
+experimental sample receiver checks the configured round epoch and
+125 µs cadence against each message timestamp and delivery tick.
+It divides finite complex values by a positive finite gain reference
+and checks the normalized values before applying the fixed pilot bank.
+At the configured round end it produces an incomplete result for a
+missing message, an unavailable or nonfinite sample, normalization or
+correlation overflow, or an invalid timestamp, epoch, cadence or gain reference.
+The fixture checks result delivery at 1.105 s, or at 1.10584 s and
+1.106 s for the intentionally incorrect cadence and epoch controls.
+The detector receives no
+source identities, arrival events or path gains.
 
 | Controls | Expected result |
 | --- | --- |
@@ -68,15 +77,18 @@ multipath from geometry.
 | A three-quarter-sample offset, +100 Hz carrier error and a 10-sample opposite-phase replica | Assigned score 0.121843. No pilot is detected. |
 
 These are discrete synthetic controls at the declared amplitudes and
-phases. A production sample interface needs a receiver-local round
-epoch, known sample cadence, and an ordered stream of complex samples
-with explicit availability. It also needs a defined gain reference
-for threshold selection. The detector can consume those samples and
-a fixed pilot bank without access to transmission identities,
-arrival events, or path gains. Frequency assignment and the handling
-of incomplete rounds belong to the access profile. Physical IQ
-acquisition, empirical multipath, clock drift, spectral occupancy,
-near–far behavior and energy still need measurements.
+phases. The fixture selects an experimental receiver module that takes
+an ordered receiver-local sample stream, with explicit availability,
+epoch, cadence and gain reference. The doubled raw-gain control returns
+the same score after normalization. Nine controls check incomplete
+results for incorrect sample time, zero gain, an unavailable sample,
+incorrect cadence, incorrect epoch, a nonfinite value, a dropped
+message and normalization and correlation overflow. Half-duplex
+masking exercises the same missing-sample path using the native radio
+transmit state. Frequency assignment and the handling of incomplete
+rounds belong to the access profile. Physical IQ acquisition,
+empirical multipath, clock drift, spectral occupancy, near–far behavior
+and energy still need measurements.
 
 Run the module test from the INET root after activating the OMNeT++
 and INET environments. These commands use the existing INET libraries
@@ -102,12 +114,13 @@ for pilot_mode in debug release; do
 done
 ```
 
-Each mode runs 33 cases at seed sets 0 and 1. The seven original
+Each mode runs 43 cases at seed sets 0 and 1. The seven original
 bounded cases assert an absent score at most 0.224337 and a present
 score at least 0.275663. The next six cases check expected failure,
 ambiguity or incomplete results. Each additional sweep case checks
 the exact half-open waveform support, assigned score within 0.000001,
-and detected set. Debug and release each passed all 66 runs with
+and detected set. Ten interface cases check gain normalization
+and incomplete results. Debug and release each passed all 86 runs with
 identical reported scores. The highest absent score in the original
 bounded controls was 0.102501 and the lowest present score was
 0.499312 at the reported precision. In an isolated test mutation,

@@ -5,7 +5,9 @@ including sampling phase, carrier offset and one delayed replica.
 %file: probe.cc
 #include <array>
 #include <complex>
+#include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -52,6 +54,19 @@ struct Detection
     std::array<double, 4> scores{};
 };
 
+class PilotSample : public cMessage
+{
+  public:
+    simtime_t observedAt;
+    Sample value;
+};
+
+class PilotResult : public cMessage
+{
+  public:
+    std::optional<Detection> detection;
+};
+
 std::optional<Detection> detect(const std::vector<Sample>& samples)
 {
     for (const auto& sample : samples)
@@ -60,13 +75,20 @@ std::optional<Detection> detect(const std::vector<Sample>& samples)
     Detection result;
     for (unsigned pilot = 0; pilot < offsets.size(); ++pilot) {
         std::array<Complex, listenEnd - listenStart> correlation;
-        for (int tick = listenStart; tick < listenEnd; ++tick)
+        for (int tick = listenStart; tick < listenEnd; ++tick) {
             correlation[tick - listenStart] = *samples.at(tick - listenStart) * std::conj(oscillator(offsets[pilot], tick));
+            const auto& value = correlation[tick - listenStart];
+            if (!std::isfinite(value.real()) || !std::isfinite(value.imag()))
+                return std::nullopt;
+        }
         for (int start = earliest; start <= latest; ++start) {
             Complex sum{};
             for (int tick = start; tick < start + burstSamples; ++tick)
                 sum += correlation[tick - listenStart];
-            result.scores[pilot] = std::max(result.scores[pilot], std::abs(sum) / burstSamples);
+            const auto score = std::abs(sum) / burstSamples;
+            if (!std::isfinite(score))
+                return std::nullopt;
+            result.scores[pilot] = std::max(result.scores[pilot], score);
         }
         if (result.scores[pilot] > 0.25)
             result.pilots |= 1U << pilot;
@@ -102,7 +124,7 @@ constexpr int sharedAdjacent = 9;
 constexpr int sharedCancelled = 11;
 constexpr int halfDuplex = 12;
 
-const std::array<Case, 33> cases{{
+const std::array<Case, 43> cases{{
     {"silence", {}, 0},
     {"delay_bounds", {{80, 0.5}, {800, {0, 0.5}}}, 9},
     {"coincident", {{640, 0.5}, {640, {0, -0.5}}}, 3},
@@ -136,6 +158,16 @@ const std::array<Case, 33> cases{{
     {"echo_opposed_40", {{640, 0.5}}, 1, Sweep{0.5, 0, 160, -1}},
     {"echo_in_phase_quarter", {{640, 0.5}}, 1, Sweep{0.9875, 0, 1, 1}},
     {"combined_phase_offset_echo", {{640, 0.5, 3}}, 0, Sweep{0.121843, 100, 40, -1}},
+    {"gain_reference", {{640, 0.5}}, 1, Sweep{0.5}},
+    {"invalid_sample_time", {{640, 0.5}}, 0},
+    {"invalid_gain_reference", {{640, 0.5}}, 0},
+    {"missing_sample", {{640, 0.5}}, 0},
+    {"invalid_cadence", {{640, 0.5}}, 0},
+    {"invalid_epoch", {{640, 0.5}}, 0},
+    {"nonfinite_sample", {{640, 0.5}}, 0},
+    {"dropped_sample", {{640, 0.5}}, 0},
+    {"normalization_overflow", {{640, 0.5}}, 0},
+    {"correlation_overflow", {{640, 0.5}}, 0},
 }};
 
 struct Path
@@ -145,6 +177,64 @@ struct Path
 };
 
 } // namespace
+
+// Experimental receiver-local sample consumer for this simulation profile.
+class AcousticPilotSampleReceiver : public cSimpleModule
+{
+    std::vector<Sample> samples;
+    simtime_t roundEpoch;
+    simtime_t samplePeriod;
+    double gainReference = 0;
+    bool invalid = false;
+    bool complete = false;
+    cMessage *endTimer = nullptr;
+
+    virtual void initialize() override
+    {
+        roundEpoch = par("roundEpoch");
+        samplePeriod = par("samplePeriod");
+        gainReference = par("gainReference").doubleValue();
+        invalid = samplePeriod != SimTime(1.0 / sampleRate) || !std::isfinite(gainReference) || gainReference <= 0;
+        endTimer = new cMessage("pilot round ends");
+        scheduleAt(roundEpoch + samplePeriod * listenEnd, endTimer);
+    }
+
+    virtual void handleMessage(cMessage *msg) override
+    {
+        if (msg == endTimer) {
+            complete = true;
+            auto result = new PilotResult();
+            if (!invalid && samples.size() == listenEnd - listenStart)
+                result->detection = detect(samples);
+            send(result, "resultOut");
+            return;
+        }
+        const auto sample = check_and_cast<PilotSample *>(msg);
+        const std::unique_ptr<PilotSample> owner(sample);
+        if (complete)
+            return;
+        const auto index = samples.size();
+        if (index >= listenEnd - listenStart)
+            throw cRuntimeError("Too many pilot samples");
+        const auto expected = roundEpoch + samplePeriod * (listenStart + index);
+        if (sample->observedAt != expected || sample->observedAt != simTime())
+            invalid = true;
+        if (!sample->value || invalid || !std::isfinite(sample->value->real()) || !std::isfinite(sample->value->imag()))
+            samples.emplace_back(std::nullopt);
+        else {
+            const auto normalized = *sample->value / gainReference;
+            if (std::isfinite(normalized.real()) && std::isfinite(normalized.imag()))
+                samples.emplace_back(normalized);
+            else
+                samples.emplace_back(std::nullopt);
+        }
+    }
+
+  public:
+    virtual ~AcousticPilotSampleReceiver() override { cancelAndDelete(endTimer); }
+};
+
+Define_Module(AcousticPilotSampleReceiver);
 
 class AcousticPilotObservationProbe : public cSimpleModule, public cListener
 {
@@ -161,6 +251,9 @@ class AcousticPilotObservationProbe : public cSimpleModule, public cListener
     std::vector<int> endCounts;
     int nextTick = listenStart;
     int scenario = 0;
+    bool resultReceived = false;
+    simtime_t resultTime;
+    std::optional<Detection> detection;
 
     using cListener::finish;
 
@@ -232,18 +325,37 @@ class AcousticPilotObservationProbe : public cSimpleModule, public cListener
     {
         if (listener->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING) {
             samples.emplace_back(std::nullopt);
+        }
+        else {
+            Complex sample{};
+            if (scenario < firstOutOfDomain) {
+                const double amplitude = uniform(0, 0.02);
+                sample = std::polar(amplitude, uniform(0, 2 * pi));
+            }
+            for (const auto& entry : activePaths)
+                sample += entry.second.gain * oscillator(entry.second.offset, nextTick);
+            if (echoActive)
+                sample += echo.gain * oscillator(echo.offset, nextTick);
+            samples.emplace_back(sample);
+        }
+        auto observation = new PilotSample();
+        observation->observedAt = simTime() + (scenario == 34 && nextTick == 640 ? SimTime(1, SIMTIME_NS) : SIMTIME_ZERO);
+        observation->value = samples.back();
+        if (scenario == 33 && observation->value)
+            *observation->value *= 2;
+        if (scenario == 36 && nextTick == 640)
+            observation->value.reset();
+        if (scenario == 39 && nextTick == 640)
+            observation->value = Complex(std::numeric_limits<double>::quiet_NaN(), 0);
+        if (scenario == 40 && nextTick == 640) {
+            delete observation;
             return;
         }
-        Complex sample{};
-        if (scenario < firstOutOfDomain) {
-            const double amplitude = uniform(0, 0.02);
-            sample = std::polar(amplitude, uniform(0, 2 * pi));
-        }
-        for (const auto& entry : activePaths)
-            sample += entry.second.gain * oscillator(entry.second.offset, nextTick);
-        if (echoActive)
-            sample += echo.gain * oscillator(echo.offset, nextTick);
-        samples.emplace_back(sample);
+        if (scenario == 41 && nextTick == 640)
+            observation->value = Complex(1e100, 0);
+        if (scenario == 42 && nextTick >= 640 && nextTick < 680)
+            observation->value = Complex(1e308, 0);
+        send(observation, "sampleOut");
     }
 
     virtual void handleMessage(cMessage *msg) override
@@ -257,6 +369,14 @@ class AcousticPilotObservationProbe : public cSimpleModule, public cListener
             if (echoActive == (msg == echoStart))
                 throw cRuntimeError("Unexpected synthetic echo boundary");
             echoActive = msg == echoStart;
+        }
+        else if (auto result = dynamic_cast<PilotResult *>(msg)) {
+            if (resultReceived)
+                throw cRuntimeError("Repeated pilot result");
+            resultReceived = true;
+            resultTime = simTime();
+            detection = result->detection;
+            delete result;
         }
         else if (msg->isSelfMessage()) {
             auto packet = new Packet("pilot envelope", makeShared<BytesChunk>(std::vector<uint8_t>(1)));
@@ -306,8 +426,13 @@ class AcousticPilotObservationProbe : public cSimpleModule, public cListener
                     throw cRuntimeError("Perturbed-pilot sample mismatch in %s at sample %d", test.name, tick);
             }
         }
-        const auto result = detect(samples);
-        if (result.has_value() != (scenario != halfDuplex) || (result && result->pilots != test.expectedPilots))
+        const auto& result = detection;
+        const auto expectedResultTime = scenario == 37 ? SimTime(1105840, SIMTIME_US) :
+            scenario == 38 ? SimTime(1106, SIMTIME_MS) : SimTime(1105, SIMTIME_MS);
+        if (resultTime != expectedResultTime)
+            throw cRuntimeError("Pilot round ended at the wrong tick in %s", test.name);
+        if (!resultReceived || result.has_value() != (scenario != halfDuplex && scenario < 34) ||
+            (result && result->pilots != test.expectedPilots))
             throw cRuntimeError("Unexpected pilot detection in %s (mask %u)", test.name, result ? result->pilots : 0);
         if (scenario < firstOutOfDomain)
             for (unsigned p = 0; p < offsets.size(); ++p) {
@@ -351,6 +476,20 @@ simple AcousticPilotObservationProbe
         output sourceOut[4];
         output listenerOut;
         input listenerIn;
+        output sampleOut;
+        input resultIn;
+}
+
+simple AcousticPilotSampleReceiver
+{
+    parameters:
+        double roundEpoch @unit(s);
+        double samplePeriod @unit(s);
+        double gainReference;
+        @class(::AcousticPilotSampleReceiver);
+    gates:
+        input sampleIn;
+        output resultOut;
 }
 
 network AcousticPilotObservationFixture
@@ -369,12 +508,15 @@ network AcousticPilotObservationFixture
             receiver.typename = "AcousticReceiver";
         }
         probe: AcousticPilotObservationProbe;
+        sampleReceiver: AcousticPilotSampleReceiver;
     connections allowunconnected:
         for i=0..3 {
             probe.sourceOut[i] --> source[i].upperLayerIn;
         }
         probe.listenerOut --> listener.upperLayerIn;
         listener.upperLayerOut --> probe.listenerIn;
+        probe.sampleOut --> sampleReceiver.sampleIn;
+        sampleReceiver.resultOut --> probe.resultIn;
 }
 
 %inifile: omnetpp.ini
@@ -388,7 +530,10 @@ cmdenv-express-mode = false
 **.cmdenv-log-level = warn
 **.initFromDisplayString = false
 **.subjectModule = ""
-*.probe.scenario = ${case=0..32}
+*.probe.scenario = ${case=0..42}
+*.sampleReceiver.roundEpoch = ${case} == 38 ? 1.001s : 1s
+*.sampleReceiver.samplePeriod = ${case} == 37 ? 126us : 125us
+*.sampleReceiver.gainReference = ${case} == 33 ? 2 : ${case} == 35 ? 0 : ${case} == 41 ? 1e-300 : 1
 *.sourcePosition.initialX = 15m
 **.initialX = 0m
 **.initialY = 0m
@@ -411,10 +556,10 @@ cmdenv-express-mode = false
 *.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.radioMedium.backgroundNoise.power = -120dBm
 
-%extraargs: -r 0..65
+%extraargs: -r 0..85
 %contains: stdout
 Acoustic pilot observation verified: half_duplex
 %contains: stdout
 Acoustic pilot observation verified: combined_phase_offset_echo
 %contains: stdout
-Run statistics: total 66, successful 66
+Run statistics: total 86, successful 86

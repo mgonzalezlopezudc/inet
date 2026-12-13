@@ -192,4 +192,11 @@ assignment and measured channel, clock, near–far and energy bounds.
 [Pilot experiment](../../doc/project/evidence/model/acoustic/t-lohi-design.md#distinct-frequency-pilot-experiment) ·
 [Native pilot fixture](../../tests/module/acoustic-pilot-observation.md).
 
+The opt-in native test prototype forwards receiver-local samples to a
+separate round consumer. It qualifies timestamps, cadence and gain
+normalization, and completes an incomplete round when a sample is
+unavailable, invalid or missing. The existing detector reads only
+normalized samples. The prototype covers one simulated round before
+any MAC integration.
+
 Before approval, review each commit against the design review map and PLR-GROUNDED/SCOPE/DESIGN/VERIFICATION. C0 results must be incorporated into this plan, not held only in chat. Mark core/optional gates completed, blocked or deferred; link actual test and source evidence. Do not declare the entire package complete merely because one scenario runs.
