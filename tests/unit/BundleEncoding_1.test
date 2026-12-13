@@ -169,13 +169,17 @@ const BundleStatusReport fragmentReception{"dtn://sensor/", 2000, 0, std::nullop
                                             BundleFragmentExtent{2, 2}};
 const BundleStatusReport fragmentForwarding{"dtn://sensor/", 2000, 0, 4101, BundleStatusAssertion::FORWARDING,
                                              BundleFragmentExtent{4, 1}};
+const BundleStatusReport fragmentDeletion{"dtn://sensor/", 2000, 0, 4101, BundleStatusAssertion::DELETION,
+                                           BundleFragmentExtent{4, 1}};
 const auto fragmentReceptionPayload = fromHex("8201868481f581f481f481f4008201692f2f73656e736f722f821907d0000202");
 const auto fragmentForwardingPayload = fromHex("8201868481f482f519100581f481f4008201692f2f73656e736f722f821907d0000401");
+const auto fragmentDeletionPayload = fromHex("8201868481f481f481f482f5191005018201692f2f73656e736f722f821907d0000401");
 const auto largeExtentPayload = fromHex("8201868481f581f481f481f4008201692f2f73656e736f722f821907d000021a00010000");
 const BundleStatusReport largeExtentReception{"dtn://sensor/", 2000, 0, std::nullopt, BundleStatusAssertion::RECEPTION,
                                                BundleFragmentExtent{2, 65536}};
 for (const auto& [report, payload] : {std::pair{fragmentReception, fragmentReceptionPayload},
                                      std::pair{fragmentForwarding, fragmentForwardingPayload},
+                                     std::pair{fragmentDeletion, fragmentDeletionPayload},
                                      std::pair{largeExtentReception, largeExtentPayload}}) {
     if (BundleEncoding::encodeStatusReport(report) != payload)
         throw cRuntimeError("Fragment status disagrees with the independent CBOR vector");

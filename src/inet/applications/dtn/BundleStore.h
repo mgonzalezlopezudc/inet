@@ -41,6 +41,12 @@ class INET_API BundleStore
         std::optional<BundleIdentity> acceptedIdentity;
     };
 
+    struct ExpiredReportSubject
+    {
+        BundlePrimaryBlock primary;
+        std::optional<BundleFragmentExtent> fragmentExtent;
+    };
+
   private:
     struct Entry
     {
@@ -64,7 +70,7 @@ class INET_API BundleStore
     Admission admitFragmentSet(std::vector<std::vector<uint8_t>>&& wires, uint64_t nowMs,
                                std::vector<BundleIdentity>& identities, const BundleDecodeResult *parent = nullptr);
     std::optional<std::vector<uint8_t>> release(const BundleIdentity& identity, uint64_t nowMs);
-    size_t expire(uint64_t nowMs, std::vector<BundlePrimaryBlock> *reportSubjects = nullptr);
+    size_t expire(uint64_t nowMs, std::vector<ExpiredReportSubject> *reportSubjects = nullptr);
     std::optional<uint64_t> getNextExpiry() const;
     void clear();
     size_t getRecordCount() const { return recordCount; }

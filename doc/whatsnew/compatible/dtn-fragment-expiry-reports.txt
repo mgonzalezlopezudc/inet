@@ -1,0 +1,5 @@
+BPv7 fragment lifetime expiry reports
+
+The opt-in BPv7 deletion report profile now reports lifetime expiry for
+retained fragments at source and relay nodes, including the fragment offset
+and payload length.

@@ -83,8 +83,8 @@ fragments. In the last case the report names the received parent, while
 the emitted children retain the request flags. A final TCPCL acknowledgment
 reports forwarding of its stored fragment once. Duplicate input, repeated
 forwarding completion, and refused transfers generate no additional
-report. This profile supports delivery and deletion assertions for whole
-bundles. [RFC 9171 §§5.4.1, 5.6, 6.1.1 and 6.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-6.1.1).
+report. The delivery assertion applies to whole bundles.
+[RFC 9171 §§5.4.1, 5.6, 6.1.1 and 6.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-6.1.1).
 
 The UDP fixture replays three fragments in a second contact and receives
 three distinct reception reports and one ADU delivery. The relay fixture
@@ -92,3 +92,22 @@ checks the received parent and emitted child extents. The TCPCL fixture
 checks three forwarding indications, repeated completion, and resource
 refusal. The codec fixture verifies independent CBOR vectors for timed
 and untimed reports and malformed extents.
+
+## Retained fragment expiry
+
+Source and relay records with a deletion report request generate a
+lifetime-expired assertion when the store removes them. Each report names
+the expired record's fragment offset and payload length. Relay
+refragmentation preserves the request on its children. The parent
+tombstone holds only duplicate state. This profile covers records in
+the bundle store. The destination's local reassembly buffer discards
+its expired state as a unit.
+[RFC 9171 §§5.5, 5.10 and 6.1.1](https://www.rfc-editor.org/rfc/rfc9171.html#section-6.1.1).
+
+The UDP fixture expires three source fragments and five relay fragments
+from the same five-byte ADU. It checks all eight extents and their expiry
+timestamp, a repeat arrival at the relay, and a separate shutdown with
+three retained fragments and zero deletion reports. The codec fixture
+checks the timed deletion record against an independent CBOR vector.
+All eight DTN protocol fixtures and the bundle codec and store fixtures
+passed in debug and release.

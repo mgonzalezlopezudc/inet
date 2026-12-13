@@ -163,7 +163,7 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
     }
     if (auto next = store->getNextExpiry(); next && *next <= nowMs) {
         const auto bytesBefore = store->getByteCount();
-        std::vector<BundlePrimaryBlock> reportSubjects;
+        std::vector<BundleStore::ExpiredReportSubject> reportSubjects;
         expired += store->expire(nowMs, enableDeletionReports && reportDeletions ? &reportSubjects : nullptr);
         expiredBytes += bytesBefore - store->getByteCount();
         for (auto entry = pendingLocalDelivery.begin(); entry != pendingLocalDelivery.end();) {
@@ -179,7 +179,7 @@ void BundleProtocolAgent::purgeExpired(uint64_t nowMs, bool reportDeletions)
                 ++entry;
         }
         for (const auto& subject : reportSubjects)
-            generateStatusReport(subject, BundleStatusAssertion::DELETION, nowMs);
+            generateStatusReport(subject.primary, BundleStatusAssertion::DELETION, nowMs, subject.fragmentExtent);
     }
 }
 
@@ -321,7 +321,7 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
     }
     const size_t length = request.getAduArraySize();
     if (fragmentPayloadBytes && length > fragmentPayloadBytes && !services.count(primary.destination)) {
-        if (primary.requestDeliveryReport || primary.requestDeletionReport)
+        if (primary.requestDeliveryReport)
             sendResult(request, BUNDLE_UNSUPPORTED);
         else
             originateFragments(request, primary, nowMs);
