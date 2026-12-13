@@ -1,0 +1,3 @@
+BPv7 Previous Node forwarding
+
+The bounded BPv7 static forwarding profile recognizes a CRC-32C Previous Node block on unprotected whole data bundles. A relay removes the incoming block before forwarding and can attach its own node ID with attachPreviousNode. Source bundles omit the block.

@@ -29,6 +29,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         uint16_t credits = 0;
         simtime_t creditExpiry;
         std::optional<BundleDecodeResult::HopCountBlock> hopCountBlock;
+        std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite;
         bool forwardingReported = false;
     };
 
@@ -67,6 +68,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t refragmentPayloadBytes = 0;
     bool forwardFragments = false;
     bool forwardHopCount = false;
+    bool attachPreviousNode = false;
     bool enableDeliveryReports = false;
     bool enableReceptionReports = false;
     bool enableForwardingReports = false;
@@ -127,7 +129,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
                         std::optional<BundleDecodeResult::AgeBlock> age = std::nullopt,
                         uint16_t credits = 0, simtime_t creditExpiry = SIMTIME_ZERO,
-                        std::optional<BundleDecodeResult::HopCountBlock> hopCount = std::nullopt);
+                        std::optional<BundleDecodeResult::HopCountBlock> hopCount = std::nullopt,
+                        std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite = std::nullopt);
     void deliver(const BundleIdentity& identity, int gateIndex, uint64_t nowMs);
     void generateStatusReport(const BundlePrimaryBlock& subject, BundleStatusAssertion assertion, uint64_t nowMs,
                               std::optional<BundleFragmentExtent> fragmentExtent = std::nullopt);

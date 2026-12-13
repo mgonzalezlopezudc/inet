@@ -169,6 +169,9 @@ class BundleContactsProbe : public cSimpleModule, public cListener
             return;
         }
         if (id == cComponent::registerSignal("bundleSubmitted")) {
+            if (role == 0 && scenario == 0 &&
+                bytes != BundleEncoding::encode({"dtn://sink/app", "dtn://sensor/", 2000, 0, 40000}, {0xaa}))
+                throw cRuntimeError("A source with Previous Node attachment enabled must originate the same bundle");
             submissions.push_back(simTime());
             if (role == 1)
                 ASSERT(bytes == receivedWire);
@@ -364,6 +367,7 @@ cmdenv-express-mode = false
 *.receiver.ppp[0].ppp.mtu = ${case} == 13 ? 128B : 93B
 *.sensor.app[0].agent.fragmentPayloadBytes = ${case} >= 11 ? 2B : ${case} >= 8 ? 1B : 0B
 *.sensor.app[0].agent.maxRecords = ${case} == 9 ? 2 : 128
+*.sensor.app[0].agent.attachPreviousNode = ${case} == 0
 *.relay.app[0].agent.forwardFragments = ${case} >= 8
 *.relay.app[0].agent.refragmentPayloadBytes = ${case} >= 11 ? 1B : 0B
 *.relay.app[0].agent.maxRecords = ${case} == 12 ? 1 : 128

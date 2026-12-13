@@ -88,11 +88,21 @@ struct BundleDecodeResult
         size_t end;
     };
 
+    struct PreviousNodeBlock
+    {
+        std::string nodeEid;
+        uint64_t number;
+        size_t start;
+        size_t end;
+    };
+
     BundleDecodeStatus status = BundleDecodeStatus::MALFORMED;
     BundlePrimaryBlock primary;
     uint64_t expiryMs = 0;
     std::optional<AgeBlock> ageBlock;
     std::optional<HopCountBlock> hopCountBlock;
+    std::optional<PreviousNodeBlock> previousNodeBlock;
+    uint64_t firstUnusedBlockNumber = 2;
     std::optional<Fragment> fragment;
     std::optional<BundleStatusReport> statusReport;
     uint64_t rawPrimaryFlags = 0;
@@ -124,7 +134,8 @@ class INET_API BundleEncoding
                                                          const BundleDecodeResult::AgeBlock& age, uint64_t residenceMs);
     static std::optional<std::vector<uint8_t>> advanceForwardingExtensions(
         const std::vector<uint8_t>& wire, const std::optional<BundleDecodeResult::AgeBlock>& age,
-        uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop);
+        uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop,
+        const std::optional<BundleDecodeResult::PreviousNodeBlock>& previousNode = std::nullopt);
     // On success the payload offsets refer to wire. The caller retains those bytes unchanged for relaying.
     static BundleDecodeResult decode(const std::vector<uint8_t>& wire, uint64_t nowMs,
                                      size_t maxBytes = MAX_BUNDLE_BYTES, bool supportFragments = false);

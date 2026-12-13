@@ -23,6 +23,7 @@ simple BundleProtocolAgent extends SimpleModule
         int fragmentPayloadBytes @unit(B) = default(0B); // Maximum payload of each locally originated fragment.
         bool forwardFragments = default(false); // Forward accepted nonlocal CRC-32C fragments as separate bundles.
         bool forwardHopCount = default(false); // Advance CRC-32C Hop Count on static forwarding of whole bundles.
+        bool attachPreviousNode = default(false); // Attach this relay's node ID when statically forwarding received whole data bundles.
         int refragmentPayloadBytes @unit(B) = default(0B); // Refragment larger nonlocal fragment payloads on admission.
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
         bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.

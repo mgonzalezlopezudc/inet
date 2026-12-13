@@ -26,6 +26,27 @@ std::vector<uint8_t> fromHex(std::string_view hex)
 
 std::vector<uint8_t> expectedWire(int scenario, bool afterForwarding = false)
 {
+    if (scenario >= 14) {
+        const auto plainPrimary = "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d044c1dee542";
+        const auto agePrimary = "9f8907040282016a2f2f73696e6b2f6170708201692f2f73656e736f722f8201008200001907d044827c09e1";
+        const auto payload = "860101000241aa446c831d64ff";
+        auto wire = std::string(scenario == 14 ? agePrimary : plainPrimary);
+        const auto oldNode = "860605000245820282170044a5b33c5b";
+        if (scenario == 14)
+            wire += afterForwarding ? "86060400024b8201682f2f72656c61792f444babb17c8607020002431901f344e9d5a551860a0310024582181818184441d0e605" :
+                                      "86070200024100446bf35568860a0310024482181817449d8aef5c";
+        else if (scenario == 15)
+            wire += afterForwarding ? "86060500024b8201682f2f72656c61792f447ce846c1" : oldNode;
+        else if (scenario == 16 && !afterForwarding)
+            wire += oldNode;
+        else if (scenario == 17)
+            wire += "860605000245820282170044a5b33c5a";
+        else if (scenario == 18)
+            wire += std::string(oldNode) + "86060600024c8201692f2f6265666f72652f440d4b59e3";
+        else if (scenario == 19)
+            wire += "8606050002458202821701444a835742";
+        return fromHex(wire + payload);
+    }
     if (scenario >= 11) {
         auto wire = fromHex("9f8907040182016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d042315d860101000141aa42e60eff");
         if (scenario == 12)
@@ -163,7 +184,7 @@ class BundleFormatProbe : public cSimpleModule, public cListener
                 if (scenario == 4 && (std::string(delivery->getDestination()) != "ipn:977000.100.1" ||
                                       std::string(delivery->getSource()) != "ipn:43.0"))
                     throw cRuntimeError("Expected normalized IPN bundle endpoints at the sink");
-                ASSERT(role == 2 && delivery->getCreationMs() == (scenario == 5 || scenario == 9 ? 0 : 1000));
+                ASSERT(role == 2 && delivery->getCreationMs() == (scenario == 5 || scenario == 9 || scenario == 14 ? 0 : 1000));
                 ASSERT(delivery->getSequence() == (scenario == 3 ? 1 : 0));
                 const auto length = scenario == 3 ? 6 : 1;
                 ASSERT(delivery->getAduArraySize() == static_cast<size_t>(length));
@@ -179,7 +200,8 @@ class BundleFormatProbe : public cSimpleModule, public cListener
         const auto packet = check_and_cast<Packet *>(object);
         const auto bytes = packet->peekDataAsBytes()->getBytes();
         if (id == cComponent::registerSignal("bundleSubmitted")) {
-            const auto time = scenario == 6 && submissions == 1 ? SimTime(800, SIMTIME_MS) : SimTime(700, SIMTIME_MS);
+            const auto time = (scenario == 6 || scenario == 15) && submissions == 1 ?
+                SimTime(800, SIMTIME_MS) : SimTime(700, SIMTIME_MS);
             if (role != 1 || simTime() != time)
                 throw cRuntimeError("Unexpected submission time");
             if (bytes != expectedWire(scenario, true))
@@ -195,14 +217,14 @@ class BundleFormatProbe : public cSimpleModule, public cListener
 
     void finish() override
     {
-        const bool forwarded = scenario != 7 && scenario != 8 && scenario != 10 && scenario != 12 && scenario != 13;
-        const int expectedSubmissions = role == 1 && forwarded ? (scenario == 6 ? 2 : 1) : 0;
+        const bool forwarded = scenario != 7 && scenario != 8 && scenario != 10 && scenario != 12 && scenario != 13 && scenario < 17;
+        const int expectedSubmissions = role == 1 && forwarded ? (scenario == 6 || scenario == 15 ? 2 : 1) : 0;
         if (submissions != expectedSubmissions || deliveries != (role == 2 && forwarded ? 1 : 0))
             throw cRuntimeError("Unexpected transfer or delivery count through the configured relay");
         if (role == 1 && scenario >= 6) {
             const auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
             const bool retained = !agent->getForwardingRecords().empty();
-            if (retained != (forwarded || scenario == 10))
+            if (retained != (forwarded || scenario == 10 || scenario == 20))
                 throw cRuntimeError("Unexpected relay retention after wire admission or MTU check");
         }
         if (role == 2)
@@ -316,7 +338,7 @@ cmdenv-express-mode = false
 *.sensor.app[0].typename = "BundleFormatSender"
 *.relay.app[0].typename = "BundleFormatApp"
 *.receiver.app[0].typename = "BundleFormatApp"
-*.sensor.app[0].scenario = ${case=0..13}
+*.sensor.app[0].scenario = ${case=0..20}
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.relay.app[0].role = 1
@@ -327,18 +349,19 @@ cmdenv-express-mode = false
 *.receiver.app[0].serviceEid = ${case} == 4 ? "ipn:977000.100.1" : "dtn://sink/app"
 *.relay.app[0].localPort = 9020
 *.receiver.app[0].localPort = 9030
-*.relay.app[0].peers = ${case} >= 5 ? "sensor 9010 120 receiver 9030 120" : "sensor 9010 93 receiver 9030 93"
-*.receiver.app[0].peers = ${case} >= 5 ? "relay%ppp1 9020 120" : "relay%ppp1 9020 93"
+*.relay.app[0].peers = ${case} >= 14 ? "sensor 9010 160 receiver 9030 160" : (${case} >= 5 ? "sensor 9010 120 receiver 9030 120" : "sensor 9010 93 receiver 9030 93")
+*.receiver.app[0].peers = ${case} >= 14 ? "relay%ppp1 9020 160" : (${case} >= 5 ? "relay%ppp1 9020 120" : "relay%ppp1 9020 93")
 *.relay.app[0].routes = ${case} == 4 ? "ipn:977000.100.1 1" : "dtn://sink/app 1"
 *.receiver.app[0].routes = ""
-*.relay.app[0].contacts = ${case} == 6 ? "1 0.7 0.75 1 0.8 0.9" : "1 0.7 0.9"
+*.relay.app[0].contacts = ${case} == 6 || ${case} == 15 ? "1 0.7 0.75 1 0.8 0.9" : "1 0.7 0.9"
 *.relay.app[0].cla.pacingSeconds = "0.1"
 *.receiver.app[0].contacts = ""
-*.relay.app[0].maxBundleBytes = ${case} == 3 ? 64B : ${case} == 10 ? 74B : 65507B
-*.relay.app[0].agent.forwardHopCount = ${case} >= 6 && ${case} <= 10 && ${case} != 8
-**.ppp[*].ppp.mtu = ${case} == 0 || ${case} >= 5 ? 120B : 93B
+*.relay.app[0].maxBundleBytes = ${case} == 3 ? 64B : (${case} == 10 || ${case} == 20 ? 74B : 65507B)
+*.relay.app[0].agent.forwardHopCount = (${case} >= 6 && ${case} <= 10 && ${case} != 8) || ${case} == 14
+*.relay.app[0].agent.attachPreviousNode = ${case} == 14 || ${case} == 15 || ${case} == 20
+**.ppp[*].ppp.mtu = ${case} >= 14 ? 160B : (${case} == 0 || ${case} >= 5 ? 120B : 93B)
 
-%extraargs: -r 0..13
+%extraargs: -r 0..20
 
 %contains-regex: stdout
 Wire checks passed for scenario 0
@@ -368,6 +391,20 @@ Wire checks passed for scenario 11
 Wire checks passed for scenario 12
 .*
 Wire checks passed for scenario 13
+.*
+Wire checks passed for scenario 14
+.*
+Wire checks passed for scenario 15
+.*
+Wire checks passed for scenario 16
+.*
+Wire checks passed for scenario 17
+.*
+Wire checks passed for scenario 18
+.*
+Wire checks passed for scenario 19
+.*
+Wire checks passed for scenario 20
 
 %contains: results/General-case=0-#0.sca
 scalar BundleFormatFixture.relay.app[0].agent refused 5
@@ -383,3 +420,6 @@ scalar BundleFormatFixture.relay.app[0].cla refusedIngressSize 1
 
 %contains: results/General-case=3-#0.sca
 scalar BundleFormatFixture.relay.app[0].agent refused 0
+
+%contains: results/General-case=20-#0.sca
+scalar BundleFormatFixture.relay.app[0].agent udpRefused 1

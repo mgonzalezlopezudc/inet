@@ -49,6 +49,7 @@ void BundleProtocolAgent::initialize(int stage)
         fragmentPayloadBytes = fragmentPayload;
         forwardFragments = par("forwardFragments");
         forwardHopCount = par("forwardHopCount");
+        attachPreviousNode = par("attachPreviousNode");
         refragmentPayloadBytes = refragmentPayload;
         if (refragmentPayloadBytes && !forwardFragments)
             throw cRuntimeError("Refragmentation requires fragment forwarding");
@@ -84,6 +85,9 @@ void BundleProtocolAgent::initialize(int stage)
         }
         if (forwardHopCount && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue())))
             throw cRuntimeError("Hop Count forwarding requires unprotected bundles and static routes");
+        if (attachPreviousNode && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue()) ||
+                                   !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
+            throw cRuntimeError("Previous Node attachment requires a node ID, unprotected bundles and static routes");
         expiryTimer = new cMessage("bundle expiry");
         expiryTimer->setSchedulingPriority(1);
 
@@ -245,11 +249,11 @@ Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIde
         return protectedWire ? makeShared<BytesChunk>(*protectedWire) : nullptr;
     }
     const auto& record = forwardingRecords.at(identity);
-    if (!record.ageBlock && !record.hopCountBlock)
+    if (!record.ageBlock && !record.hopCountBlock && !record.previousNodeRewrite)
         return makeShared<BytesChunk>(*wire);
     const auto admittedAt = epochOffsetMs + record.admissionTime.raw() / ticksPerMs;
     const auto updated = BundleEncoding::advanceForwardingExtensions(
-        *wire, record.ageBlock, getCurrentDtnTime() - admittedAt, record.hopCountBlock);
+        *wire, record.ageBlock, getCurrentDtnTime() - admittedAt, record.hopCountBlock, record.previousNodeRewrite);
     return updated ? makeShared<BytesChunk>(*updated) : nullptr;
 }
 
@@ -466,7 +470,9 @@ BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_
     const auto decoded = BundleEncoding::decode(*incoming, nowMs, BundleEncoding::MAX_BUNDLE_BYTES,
                                                supportFragments);
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
-        !acceptsDestination(decoded) || !supportsHopCount(decoded)) {
+        !acceptsDestination(decoded) || !supportsHopCount(decoded) ||
+        (decoded.previousNodeBlock && !services.count(decoded.primary.destination) &&
+         udpCla && udpCla->par("blindReplication").boolValue())) {
         ++refused;
         return BundleStore::Admission::INVALID;
     }
@@ -516,8 +522,16 @@ BundleStore::Admission BundleProtocolAgent::storeIncomingBundle(std::vector<uint
         else {
             if (!decoded.fragment && enableReceptionReports && decoded.primary.requestReceptionReport)
                 generateStatusReport(decoded.primary, BundleStatusAssertion::RECEPTION, nowMs);
+            auto previousNodeRewrite = decoded.previousNodeBlock;
+            const bool attach = attachPreviousNode && !decoded.primary.administrative && !decoded.fragment &&
+                !BundleEncoding::isSameNode(decoded.primary.source, sourceEid) && !services.count(decoded.primary.destination);
+            if (previousNodeRewrite)
+                previousNodeRewrite->nodeEid = attach ? sourceEid : std::string{};
+            else if (attach)
+                previousNodeRewrite = BundleDecodeResult::PreviousNodeBlock{
+                    sourceEid, decoded.firstUnusedBlockNumber, decoded.primaryEnd, decoded.primaryEnd};
             handleAccepted(*result.acceptedIdentity, decoded.primary.destination, nowMs, decoded.ageBlock,
-                           0, SIMTIME_ZERO, decoded.hopCountBlock);
+                           0, SIMTIME_ZERO, decoded.hopCountBlock, std::move(previousNodeRewrite));
         }
     }
     else
@@ -675,7 +689,7 @@ std::optional<simtime_t> BundleProtocolAgent::admitCreditOffer(const std::vector
         return std::nullopt;
     const auto nowMs = getCurrentDtnTime();
     const auto decoded = BundleEncoding::decode(wire, nowMs);
-    if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock || decoded.hopCountBlock ||
+    if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.ageBlock || decoded.hopCountBlock || decoded.previousNodeBlock ||
         decoded.primary.administrative || decoded.primary.requestsStatusReport() ||
         isUnknownLocalService(decoded.primary.destination) || (services.count(decoded.primary.destination) && credits != 1))
         return std::nullopt;
@@ -706,13 +720,15 @@ void BundleProtocolAgent::debitCredits(const BundleIdentity& identity, uint16_t 
 
 void BundleProtocolAgent::handleAccepted(const BundleIdentity& identity, const std::string& destination, uint64_t nowMs,
                                         std::optional<BundleDecodeResult::AgeBlock> age, uint16_t credits, simtime_t creditExpiry,
-                                        std::optional<BundleDecodeResult::HopCountBlock> hopCount)
+                                        std::optional<BundleDecodeResult::HopCountBlock> hopCount,
+                                        std::optional<BundleDecodeResult::PreviousNodeBlock> previousNodeRewrite)
 {
     ++accepted;
     peakStoredBytes = std::max(peakStoredBytes, store->getByteCount());
     const auto service = services.find(destination);
     if (service == services.end()) {
-        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry, hopCount});
+        forwardingRecords.emplace(identity, ForwardingRecord{destination, simTime(), age, credits, creditExpiry, hopCount,
+                                                              std::move(previousNodeRewrite)});
         return;
     }
     if (service->second.active)

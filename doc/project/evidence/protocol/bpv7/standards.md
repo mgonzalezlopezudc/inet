@@ -12,7 +12,7 @@ The U9-C1 codec implements a restricted wire profile for INET research. The foll
 | [§4.2.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.5) | Bounded lowercase ASCII `dtn://node/` source and `dtn://node/service` destination coexist with numeric routable `ipn` endpoints. The report-to address is Null. See the [IPN endpoint profile](#ipn-endpoint-profile). |
 | [§§4.2.6–4.2.7](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.6), [§5.5](https://www.rfc-editor.org/rfc/rfc9171.html#section-5.5) | Decode checks an accurate nonzero creation time against caller-supplied DTN time. For a zero timestamp it uses the one required Bundle Age block. Age equal to lifetime remains eligible. A later age expires. |
 | [§§4.2.8 and 4.3.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.3.2) | The opaque ADU uses an untagged definite-length byte string. An indefinite payload string is malformed under §4.3.2. The parser distinguishes a CBOR tag 24 wrapper outside the selected profile from the selected plain encoding. [Reported erratum 8645](https://errata.rfc-editor.org/id/8645) discusses the relationship between the block bytes and their content. |
-| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | The bounded profile advances a CRC-32C Bundle Age block at convergence-layer handoff. Opt-in static forwarding advances a CRC-32C Hop Count block. Previous Node and other extension semantics remain deferred. The reader checks the outer canonical fields and located CRC-32C values for unsupported extension blocks. |
+| [§4.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4) | The bounded profile advances a CRC-32C Bundle Age block at convergence-layer handoff. Opt-in static forwarding advances Hop Count. Static forwarding removes an incoming Previous Node block and may attach the current relay's ID. The reader checks the outer canonical fields and located CRC-32C values for unsupported extension blocks. |
 | [§§5–8](https://www.rfc-editor.org/rfc/rfc9171.html#section-5) | Registration, forwarding and retention require later work. Full BPv7 processing, fragmentation, BPSec, interoperability and administrative records remain outside C1. [RFC 9713](https://www.rfc-editor.org/rfc/rfc9713.html) updates administrative record registry usage. Verified errata 8525 and 7337 address status reports and Appendix B presentation. |
 
 ## IPN endpoint profile
@@ -89,6 +89,31 @@ configuration with the pre-change release library. It passed the six
 original cases and both remote admission-refusal cases. The library
 refused the newly eligible transfers before retention, so the two
 relay cases and the rewritten-wire size control failed as expected.
+
+## Previous Node profile
+
+The bounded profile recognizes one CRC-32C type-6 block with a
+`dtn` or `ipn` administrative node endpoint on unprotected whole data
+bundles. A static relay strips the previous node from each outgoing
+copy. With `attachPreviousNode` enabled, it attaches its own node ID
+when forwarding a received bundle. Source bundles omit the block.
+The source and payload stay byte-identical across forwarding.
+[RFC 9171 §§4.4.1 and 5.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.1).
+
+Replacement reuses the vacated canonical block number. Fresh insertion
+chooses the smallest unused number starting at two. Both paths calculate
+CRC-32C before applying convergence-layer limits. The relay retains
+the received bundle unchanged and applies Previous Node, Age and Hop
+Count changes to each outgoing copy using the original block offsets.
+The same preparation path serves UDP and TCPCL.
+
+The bounded profile treats an incoming node ID as descriptive metadata.
+Static routes remain authoritative. For the same bundle identity, the
+store continues to compare the complete retained wire. Different
+Previous Node bytes therefore count as a conflict while a copy remains
+retained. Protection, blind replication and credit transfers require
+separate Previous Node policies.
+[Native UDP Previous Node controls](../../../../../tests/protocol/dtn/bundle-format.md#previous-node-forwarding-controls).
 
 ## Independent wire vectors
 

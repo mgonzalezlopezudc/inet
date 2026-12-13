@@ -103,3 +103,46 @@ sequenceDiagram
 ```
 
 [RFC 9171 §§4.2.1–4.2.2](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.2.1) · [Independent check values](../../../doc/project/evidence/protocol/bpv7/standards.md#independent-wire-vectors).
+
+## Previous Node forwarding controls
+
+```mermaid
+sequenceDiagram
+    participant S as Raw UDP sender
+    participant R as Static relay
+    participant D as Registered destination
+    S->>R: Whole bundle at 0.2 s
+    Note over R: Retain the original bytes until the contact
+    R->>D: Updated metadata at 0.7 s
+    Note over D: Deliver the original payload once
+```
+
+The three forwarding cases compare the exact submitted wire bytes with
+independently generated CRC-32C vectors. In case 14, Age and Hop Count
+occupy canonical numbers 2 and 3. The relay attaches
+`dtn://relay/` as block 4, advances Age to 499 ms and advances Hop Count
+to 24. Case 15 replaces an incoming `ipn:23.0` block with the relay EID
+using the same block number 5 in two contacts. Both submissions carry
+identical bytes and the destination delivers once. Case 16 uses the
+default configuration and removes the incoming block before submitting
+the original data.
+Case 0 in `BundleContacts.test` also enables attachment at the
+originating node and compares its unmodified wire.
+
+Cases 17–19 cover a corrupted Previous Node CRC, two Previous Node
+blocks with distinct block numbers, and an `ipn` endpoint with a
+nonzero service number. All three are refused before retention.
+Case 20 accepts the incoming bundle but refuses the grown outgoing
+copy at the 74 B convergence cap. The retained original remains
+available to the agent.
+
+The parent release library, `54548f1ffd`, ran the same fixture with the
+current NED declarations. Case 14 failed the wire comparison because
+the parent sent only Age and Hop Count. Cases 15 and 16 recorded no
+transfer or delivery because the parent refused Previous Node at
+admission. The parent sent the shorter wire in case 20. The unchanged
+case 0 and the three malformed controls passed against both revisions.
+All 21 wire cases, 14 contact cases and the codec unit fixture passed
+with the updated debug and release libraries.
+
+[RFC 9171 §§4.4.1 and 5.4](https://www.rfc-editor.org/rfc/rfc9171.html#section-4.4.1) · [Codec and scope](../../../doc/project/evidence/protocol/bpv7/standards.md#previous-node-profile).

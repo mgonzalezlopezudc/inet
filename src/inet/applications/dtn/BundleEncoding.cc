@@ -12,6 +12,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 
 #include "inet/common/checksum/Checksum.h"
 
@@ -513,7 +514,7 @@ class BundleReader
             const auto blockFlags = readHead(0);
             if ((administrative || anonymous) && (blockFlags & 2))
                 throw BundleDecodeStatus::MALFORMED;
-            const auto unsupportedFlags = type == 10 ? UNSUPPORTED_CANONICAL_FLAGS & ~REMOVE_IF_UNPROCESSED :
+            const auto unsupportedFlags = type == 6 || type == 10 ? UNSUPPORTED_CANONICAL_FLAGS & ~REMOVE_IF_UNPROCESSED :
                 security && type == BCB ? UNSUPPORTED_CANONICAL_FLAGS & ~1ULL :
                 UNSUPPORTED_CANONICAL_FLAGS;
             if (blockFlags & unsupportedFlags)
@@ -537,6 +538,18 @@ class BundleReader
                 unvalidated |= fragment && crcType != 2;
                 if (security && (blockFlags || crcType != (encrypt ? 0 : 2)))
                     unsupported = true;
+            }
+            else if (type == 6 && plainWholeData) {
+                if (result.previousNodeBlock || length == 0)
+                    throw BundleDecodeStatus::MALFORMED;
+                const auto dataEnd = cursor;
+                cursor -= length;
+                auto node = BundleEncoding::normalizeAdministrativeEndpoint(readEid());
+                if (cursor != dataEnd)
+                    throw BundleDecodeStatus::MALFORMED;
+                unvalidated |= !node || crcType != 2;
+                result.previousNodeBlock = BundleDecodeResult::PreviousNodeBlock{
+                    node.value_or(std::string{}), number, blockStart, 0};
             }
             else if (type == 7) {
                 if (result.ageBlock)
@@ -575,7 +588,9 @@ class BundleReader
                 unvalidated = true;
             }
             finishBlock(count, 5, crcType, blockStart, encrypt && type == 1, type == 1 && plainWholeData);
-            if (type == 7)
+            if (type == 6 && result.previousNodeBlock)
+                result.previousNodeBlock->end = cursor;
+            else if (type == 7)
                 result.ageBlock->end = cursor;
             else if (type == 10)
                 result.hopCountBlock->end = cursor;
@@ -594,6 +609,8 @@ class BundleReader
             throw BundleDecodeStatus::UNSUPPORTED_UNVALIDATED;
         if (unsupported)
             throw BundleDecodeStatus::UNSUPPORTED;
+        while (blockNumbers.count(result.firstUnusedBlockNumber))
+            ++result.firstUnusedBlockNumber;
         if (security) {
             if (!protection || administrative || fragment || flags != MUST_NOT_FRAGMENT || primaryCrcType != 2 ||
                 result.ageBlock || result.hopCountBlock || primary.source != security->getPeerNode() ||
@@ -816,38 +833,62 @@ std::optional<std::vector<uint8_t>> BundleEncoding::advanceAge(const std::vector
 
 std::optional<std::vector<uint8_t>> BundleEncoding::advanceForwardingExtensions(
     const std::vector<uint8_t>& wire, const std::optional<BundleDecodeResult::AgeBlock>& age,
-    uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop)
+    uint64_t residenceMs, const std::optional<BundleDecodeResult::HopCountBlock>& hop,
+    const std::optional<BundleDecodeResult::PreviousNodeBlock>& previousNode)
 {
     if ((age && residenceMs > UINT64_MAX - age->valueMs) || (hop && hop->count >= hop->limit))
         return std::nullopt;
 
-    auto updated = wire;
+    struct Rewrite
+    {
+        size_t start;
+        size_t end;
+        std::vector<uint8_t> block;
+    };
+    std::vector<Rewrite> rewrites;
     const auto replaceBlock = [&](const auto& range, const std::vector<uint8_t>& bytes) {
         std::vector<uint8_t> block(wire.begin() + range.start, wire.begin() + range.dataField);
         appendByteString(block, bytes);
         appendCrc(block, 0);
-        const auto position = updated.erase(updated.begin() + range.start, updated.begin() + range.end);
-        updated.insert(position, block.begin(), block.end());
+        rewrites.push_back({range.start, range.end, std::move(block)});
     };
-    const auto rewriteAge = [&] {
+    if (age) {
         std::vector<uint8_t> bytes;
         appendHead(bytes, 0, age->valueMs + residenceMs);
         replaceBlock(*age, bytes);
-    };
-    const auto rewriteHop = [&] {
+    }
+    if (hop) {
         std::vector<uint8_t> bytes{0x82};
         appendHead(bytes, 0, hop->limit);
         appendHead(bytes, 0, hop->count + 1);
         replaceBlock(*hop, bytes);
-    };
-    // Applying the later update first keeps earlier ingress offsets valid.
-    const bool hopIsEarlier = hop && age && hop->start < age->start;
-    if (hop && !hopIsEarlier)
-        rewriteHop();
-    if (age)
-        rewriteAge();
-    if (hopIsEarlier)
-        rewriteHop();
+    }
+    if (previousNode) {
+        std::vector<uint8_t> block;
+        if (!previousNode->nodeEid.empty()) {
+            std::vector<uint8_t> node;
+            appendEid(node, previousNode->nodeEid);
+            block = {0x86, 6};
+            appendHead(block, 0, previousNode->number);
+            block.insert(block.end(), {0, 2});
+            appendByteString(block, node);
+            appendCrc(block, 0);
+        }
+        rewrites.push_back({previousNode->start, previousNode->end, std::move(block)});
+    }
+    // At a shared offset, insert a new block before replacing the ingress block.
+    std::sort(rewrites.begin(), rewrites.end(), [](const auto& first, const auto& second) {
+        return std::tie(first.start, first.end) < std::tie(second.start, second.end);
+    });
+    std::vector<uint8_t> updated;
+    updated.reserve(wire.size());
+    size_t cursor = 0;
+    for (const auto& rewrite : rewrites) {
+        updated.insert(updated.end(), wire.begin() + cursor, wire.begin() + rewrite.start);
+        updated.insert(updated.end(), rewrite.block.begin(), rewrite.block.end());
+        cursor = rewrite.end;
+    }
+    updated.insert(updated.end(), wire.begin() + cursor, wire.end());
     return updated;
 }
 

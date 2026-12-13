@@ -37,6 +37,20 @@ ASSERT(decoded.status == BundleDecodeStatus::ACCEPTED);
 ASSERT(decoded.primary.source == primary.source && decoded.primary.destination == primary.destination);
 ASSERT(decoded.primary.creationMs == 1000 && decoded.primary.sequence == 0 && decoded.primary.lifetimeMs == 2000);
 ASSERT(decoded.payloadLength == 1 && golden.at(decoded.payloadOffset) == 0xaa);
+const auto previousNodeBytes = fromHex("860605000245820282170044a5b33c5b");
+auto withPreviousNode = golden;
+withPreviousNode.insert(withPreviousNode.begin() + decoded.primaryEnd, previousNodeBytes.begin(), previousNodeBytes.end());
+const auto decodedPreviousNode = BundleEncoding::decode(withPreviousNode, 1000);
+if (decodedPreviousNode.status != BundleDecodeStatus::ACCEPTED || !decodedPreviousNode.previousNodeBlock ||
+    decodedPreviousNode.previousNodeBlock->number != 5 || decodedPreviousNode.previousNodeBlock->nodeEid != "ipn:23.0")
+    throw cRuntimeError("Independent Previous Node vector did not decode");
+auto previousNodeRemoval = decodedPreviousNode.previousNodeBlock;
+previousNodeRemoval->nodeEid.clear();
+if (BundleEncoding::advanceForwardingExtensions(withPreviousNode, std::nullopt, 0, std::nullopt, previousNodeRemoval) != golden)
+    throw cRuntimeError("Removing Previous Node changed another block");
+withPreviousNode[decodedPreviousNode.previousNodeBlock->end - 1] ^= 1;
+if (BundleEncoding::decode(withPreviousNode, 1000).status != BundleDecodeStatus::BAD_CRC)
+    throw cRuntimeError("Bundle with invalid Previous Node CRC was accepted");
 const auto crc16Wire = fromHex("9f8907040182016a2f2f73696e6b2f6170708201692f2f73656e736f722f820100821903e8001907d042315d860101000141aa42e60eff");
 const auto crc16Decoded = BundleEncoding::decode(crc16Wire, 1000);
 if (crc16Decoded.status != BundleDecodeStatus::ACCEPTED || crc16Decoded.primary.source != primary.source ||
