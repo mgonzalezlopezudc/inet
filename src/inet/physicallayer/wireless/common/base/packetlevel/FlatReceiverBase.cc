@@ -9,6 +9,7 @@
 
 #include "inet/physicallayer/wireless/common/base/packetlevel/ApskModulationBase.h"
 #include "inet/physicallayer/wireless/common/base/packetlevel/NarrowbandNoiseBase.h"
+#include "inet/physicallayer/wireless/common/base/packetlevel/SnirBase.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "inet/physicallayer/wireless/common/radio/packetlevel/ListeningDecision.h"
@@ -59,6 +60,13 @@ const IListeningDecision *FlatReceiverBase::computeListeningDecision(const IList
     return new ListeningDecision(listening, isListeningPossible);
 }
 
+static double getWholePacketErrorRate(const ISnir *snir, const IErrorModel *errorModel)
+{
+    if (auto snirBase = dynamic_cast<const SnirBase *>(snir))
+        return snirBase->getWholePacketErrorRate(errorModel);
+    return errorModel->computePacketErrorRate(snir, IRadioSignal::SIGNAL_PART_WHOLE);
+}
+
 bool FlatReceiverBase::computeIsReceptionSuccessful(const IListening *listening, const IReception *reception, IRadioSignal::SignalPart part, const IInterference *interference, const ISnir *snir) const
 {
     if (!SnirReceiverBase::computeIsReceptionSuccessful(listening, reception, part, interference, snir))
@@ -66,7 +74,7 @@ bool FlatReceiverBase::computeIsReceptionSuccessful(const IListening *listening,
     else if (!errorModel)
         return true;
     else {
-        double packetErrorRate = errorModel->computePacketErrorRate(snir, part);
+        double packetErrorRate = part == IRadioSignal::SIGNAL_PART_WHOLE ? getWholePacketErrorRate(snir, errorModel) : errorModel->computePacketErrorRate(snir, part);
         if (packetErrorRate == 0.0)
             return true;
         else if (packetErrorRate == 1.0)
@@ -83,7 +91,7 @@ const IReceptionResult *FlatReceiverBase::computeReceptionResult(const IListenin
     auto receptionResult = NarrowbandReceiverBase::computeReceptionResult(listening, reception, interference, snir, decisions);
     if (errorModel != nullptr) {
         auto errorRateInd = const_cast<Packet *>(receptionResult->getPacket())->addTagIfAbsent<ErrorRateInd>();
-        errorRateInd->setPacketErrorRate(errorModel->computePacketErrorRate(snir, IRadioSignal::SIGNAL_PART_WHOLE));
+        errorRateInd->setPacketErrorRate(getWholePacketErrorRate(snir, errorModel));
         errorRateInd->setBitErrorRate(errorModel->computeBitErrorRate(snir, IRadioSignal::SIGNAL_PART_WHOLE));
         errorRateInd->setSymbolErrorRate(errorModel->computeSymbolErrorRate(snir, IRadioSignal::SIGNAL_PART_WHOLE));
     }

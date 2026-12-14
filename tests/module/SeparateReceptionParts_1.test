@@ -11,14 +11,38 @@ end of the header, before the interferer starts. The frame must have a bit
 error too, because the SNIR of the whole frame contains the interferer.
 Run 2, with separate reception parts and without the interferer: the frame has
 no bit error.
+Run 3 asks for the whole reception decision before the interferer starts.
+The decision stays successful, but the packet tag must reflect the new SNIR.
+The error model counts whole-frame calculations, including the one needed
+for the tag when the threshold check rejects the frame in runs 0 and 1.
 
 %file: test.cc
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
+#include "inet/physicallayer/wireless/apsk/packetlevel/errormodel/ApskErrorModel.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 
 namespace SeparateReceptionParts_1 {
 
 using namespace inet;
+using namespace inet::physicallayer;
+
+class CountingErrorModel : public ApskErrorModel
+{
+  public:
+    mutable int wholeCalls = 0;
+
+    virtual double computePacketErrorRate(const ISnir *snir, IRadioSignal::SignalPart part) const override
+    {
+        if (part == IRadioSignal::SIGNAL_PART_WHOLE)
+            wholeCalls++;
+        return ApskErrorModel::computePacketErrorRate(snir, part);
+    }
+};
+
+Define_Module(CountingErrorModel);
 
 // Prints whether each frame that the radio receives has a packet-level bit error.
 class BitErrorPrinter : public cSimpleModule, public cListener
@@ -26,13 +50,24 @@ class BitErrorPrinter : public cSimpleModule, public cListener
   protected:
     virtual void initialize() override
     {
-        getModuleByPath(par("radioModule"))->subscribe(receptionEndedSignal, this);
+        auto radio = getModuleByPath(par("radioModule"));
+        if (par("earlyDecision").boolValue())
+            radio->subscribe(receptionStartedSignal, this);
+        radio->subscribe(receptionEndedSignal, this);
     }
 
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *details) override
     {
+        if (signal == receptionStartedSignal) {
+            auto reception = check_and_cast<const IReception *>(object);
+            auto radio = reception->getReceiverRadio();
+            radio->getMedium()->isReceptionSuccessful(radio, reception->getTransmission(), IRadioSignal::SIGNAL_PART_WHOLE);
+            return;
+        }
         auto packet = check_and_cast<Packet *>(details);
-        std::cout << par("label").stdstringValue() << ": " << packet->getName() << (packet->hasBitError() ? " has a bit error" : " has no bit error") << std::endl;
+        auto model = check_and_cast<CountingErrorModel *>(getModuleByPath(par("radioModule"))->getModuleByPath(".receiver.errorModel"));
+        std::cout << par("label").stdstringValue() << ": " << packet->getName() << (packet->hasBitError() ? " has a bit error" : " has no bit error")
+                  << ", PER = " << packet->getTag<ErrorRateInd>()->getPacketErrorRate() << ", whole calls = " << model->wholeCalls << std::endl;
     }
 };
 
@@ -44,13 +79,20 @@ Define_Module(BitErrorPrinter);
 
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.inet.WirelessHost;
+import inet.physicallayer.wireless.apsk.packetlevel.errormodel.ApskErrorModel;
 import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
+
+module CountingErrorModel extends ApskErrorModel
+{
+    @class(CountingErrorModel);
+}
 
 simple BitErrorPrinter
 {
     parameters:
         string radioModule;
         string label;
+        bool earlyDecision;
         @class(BitErrorPrinter);
 }
 
@@ -74,7 +116,8 @@ sim-time-limit = 4300us
 ned-path = .;../../../../src
 
 *.printer.radioModule = "hostReceiver.wlan[0].radio"
-*.printer.label = "run ${run=0..2}"
+*.printer.label = "run ${run=0..3}"
+*.printer.earlyDecision = ${run} == 3
 
 **.arp.typename = "GlobalArp"
 
@@ -113,7 +156,8 @@ ned-path = .;../../../../src
 *.host*.wlan[*].radio.transmitter.power = 10mW
 
 # the variants of the runs
-*.host*.wlan[*].radio.separateReceptionParts = ${parts=false, true, true ! run}
+*.hostReceiver.wlan[*].radio.receiver.errorModel.typename = "CountingErrorModel"
+*.host*.wlan[*].radio.separateReceptionParts = ${parts=false, true, true, false ! run}
 
 # sender 1 sends one packet to the receiver
 *.hostSender1.numApps = 1
@@ -131,7 +175,7 @@ ned-path = .;../../../../src
 *.hostSender2.app[0].destAddresses = "hostSender1"
 *.hostSender2.app[0].destPort = 1000
 *.hostSender2.app[0].messageLength = 1000B
-*.hostSender2.app[0].startTime = ${interference=3500us, 3500us, 1s ! run}
+*.hostSender2.app[0].startTime = ${interference=3500us, 3500us, 1s, 3500us ! run}
 *.hostSender2.app[0].stopTime = ${interference} + 1us
 *.hostSender2.app[0].sendInterval = 1s
 
@@ -139,14 +183,16 @@ ned-path = .;../../../../src
 *.hostReceiver.app[0].typename = "UdpSink"
 *.hostReceiver.app[0].localPort = 1000
 
-%extraargs: -r 0..2
+%extraargs: -r 0..3
 
 %contains: stdout
-run 0: UdpBasicAppData-0 has a bit error
+run 0: UdpBasicAppData-0 has a bit error, PER = 1, whole calls = 1
 %contains: stdout
-run 1: UdpBasicAppData-0 has a bit error
+run 1: UdpBasicAppData-0 has a bit error, PER = 1, whole calls = 1
 %contains: stdout
-run 2: UdpBasicAppData-0 has no bit error
+run 2: UdpBasicAppData-0 has no bit error, PER = 0, whole calls = 1
+%contains: stdout
+run 3: UdpBasicAppData-0 has no bit error, PER = 1, whole calls = 2
 
 %#--------------------------------------------------------------------------------------------------------------
 %postrun-command: grep "undisposed object:" test.out > test_undisposed.out || true

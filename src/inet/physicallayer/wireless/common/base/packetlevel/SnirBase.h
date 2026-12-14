@@ -8,6 +8,8 @@
 #ifndef __INET_SNIRBASE_H
 #define __INET_SNIRBASE_H
 
+#include <atomic>
+
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INoise.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ISnir.h"
@@ -16,8 +18,14 @@ namespace inet {
 
 namespace physicallayer {
 
+class IErrorModel;
+
 class INET_API SnirBase : public virtual ISnir
 {
+  private:
+    mutable std::atomic<const IErrorModel *> packetErrorRateModel{nullptr};
+    mutable std::atomic<double> packetErrorRate{NaN};
+
   protected:
     const IReception *reception;
     const INoise *noise;
@@ -36,6 +44,9 @@ class INET_API SnirBase : public virtual ISnir
     virtual std::ostream& printToStream(std::ostream& stream, int level, int evFlags = 0) const override;
     virtual const IReception *getReception() const override { return reception; }
     virtual const INoise *getNoise() const override { return noise; }
+
+    // The medium replaces this SNIR when interference changes, even if it keeps the reception decision.
+    double getWholePacketErrorRate(const IErrorModel *errorModel) const;
 };
 
 } // namespace physicallayer
