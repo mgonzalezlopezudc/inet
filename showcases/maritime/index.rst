@@ -1,20 +1,30 @@
 Maritime Networks
 =================
 
-A ship turns in a harbor. When does its new heading appear on a
-shore display? A sensor on the seabed records a change. How long
-before someone on land can read it? Both questions involve a radio
-link, but the largest delay may occur before the first bit goes on
-the air.
+A cargo ship turns sharply inside a busy harbor: how many seconds elapse before
+its new heading appears on a coastal Vessel Traffic Services (VTS) display?
+Farther offshore, a seabed temperature sensor detects a sudden thermal anomaly:
+how long before an oceanographer ashore can actually read it? Both questions
+depend on wireless links, yet in maritime networks the largest delay frequently
+occurs *before the very first bit even leaves the antenna or transducer*—spent
+waiting for a TDMA slot, a channel grant, a depth fix, or a future contact
+window.
 
 .. figure:: sea.svg
    :width: 100%
    :alt: A vessel broadcasts its position to a coast station. An underwater network sends data to a buoy with wired, terrestrial and satellite routes to shore.
 
-   Two journeys through the maritime models. Follow the dashed blue
-   line for vessel reports or start at the sensor and follow the
-   green hops up to the gateway. The drawing brings together links
-   studied in different simulations.
+   Two archetypal journeys through the INET maritime showcases. Follow the
+   dashed blue path for surface vessel reporting (AIS and VDES), or begin at
+   the seabed sensor and follow the green acoustic hops upward to a surface
+   gateway with wired, terrestrial, and satellite paths to shore.
+
+Browse by topic
+---------------
+
+The showcases are organized into seven thematic tracks spanning surface radio,
+underwater acoustics and optics, standardized signaling, delay-tolerant
+networking, and end-to-end coastal observatories:
 
 .. toctree::
    :maxdepth: 1
@@ -27,73 +37,101 @@ the air.
    Delay-tolerant networking <dtn>
    Maritime gateways and integration <gateways>
 
-To see the underwater link in three dimensions, follow
-:doc:`Nereid's dive <../maritime-osg-underwater/doc/index>` in Qtenv and compare
-the first wavefront at the buoy with the arrival of the complete report.
-Above the surface, follow :doc:`three ships at North Light
-<../maritime-osg-vdes/doc/index>` and compare an ASM broadcast with
-an addressed transfer from shore.
+3D maritime visualization
+-------------------------
 
-Four guided experiments
------------------------
+For an immediate three-dimensional visual introduction in Qtenv (requires
+enabling the optional ``VisualizationOsg`` feature together with
+``MaritimeOsgShowcase`` or ``MaritimeOsgVdesShowcase``), follow
+:doc:`Nereid's dive <../maritime-osg-underwater/doc/index>` beneath the surface
+and compare the arrival of the leading acoustic wavefront at the buoy with the
+completion of the full report, or visit
+:doc:`three ships at North Light <../maritime-osg-vdes/doc/index>` to contrast
+an Application-Specific Message (ASM) broadcast with a shore-addressed VDE-TER
+transfer on the same coastline:
 
-**A vessel disappears from the display.** Start with
-:doc:`a harbor maneuver <../ais/vesselmobility/doc/index>`.
-Watch a ship stop and turn, then inspect the position reports received
-at shore. In :doc:`the outage experiment <../ais/vesseltracking/doc/index>`
-the vessel restarts at 240 s. Why does the tracker still show a gap?
-Follow a single burst through :doc:`the AIS receiver <../ais/phy/doc/index>`
-to distinguish radio reception from a usable position update.
-Finally, :doc:`let an incoming report steer a vessel <../ais/cosimulation/doc/index>`
-and time how soon the coast station hears about the turn.
+.. toctree::
+   :maxdepth: 1
 
-**A battery has to last through a survey.** First
-:doc:`account for a single acoustic report <../acousticenergy/doc/index>`.
-Then :doc:`let two sensors compete <../acousticfama/doc/index>`.
-A reservation can save a data frame while consuming energy of its own.
-Compare this with :doc:`the vehicle's propulsion budget <../underwatermobility/doc/index>`.
-Keep track of which devices each study meters before adding anything up.
+   ../maritime-osg-underwater/doc/index
+   ../maritime-osg-vdes/doc/index
 
-**A vessel has a hundred bytes to send.** Find room in
-:doc:`the AIS slot map <../ais/access/doc/index>` and measure
-:doc:`how long the burst lasts <../ais/multislot/doc/index>`.
-Then :doc:`export the decoded message <../ais/nmea/doc/index>`.
-Does a four-slot transmission produce four sentences on the chart
-application's input? Compare that result with
-:doc:`moving application traffic to another channel <../vdes/asmoffloading/doc/index>`.
+Four guided learning paths
+--------------------------
 
-**A measurement misses its deadline.** Compare
-:doc:`two services with perfect delivery <../maritimegateway/freshness/doc/index>`.
-Then follow
-:doc:`sequence 1 through two relays <../scheduledobservation/doc/index>`.
-Try to locate the five seconds spent waiting at the buoy. Then
-:doc:`give the gateway three ways to reach shore <../maritimegatewayvde/adaptive/doc/index>`.
-Find the first observation sent and the first one delivered. Use
-:doc:`satellite paging <../vdes/satellite/doc/index>` to explain
-why a fast radio can still take tens of seconds to complete a request.
+If you prefer to explore through a concrete engineering problem rather than by
+protocol layer, follow one of these four curated paths:
 
-Reading the simulations
------------------------
+**1. A vessel disappears from the shore display.** Start with
+:doc:`a harbor maneuver <../ais/vesselmobility/doc/index>`, watching a ship
+slow down and turn while inspecting the discrete AIS position reports decoded
+ashore. Next, open :doc:`the outage experiment <../ais/vesseltracking/doc/index>`,
+where the vessel resumes transmitting at ``240 s``, and diagnose why the shore
+tracker still displays a gap. Zoom down to a single 26.67 ms burst in
+:doc:`the AIS receiver study <../ais/phy/doc/index>` to separate physical radio
+reception from a usable position update. Finally, close the loop in
+:doc:`AIS co-simulation <../ais/cosimulation/doc/index>`, where an incoming
+radio report steers a vessel's autopilot, and measure how soon the coast
+station learns of the turn.
+
+**2. A seabed battery must survive an entire survey.** Begin by
+:doc:`accounting for a single acoustic report <../acousticenergy/doc/index>`,
+separating idle listening from framing overhead. Next,
+:doc:`let two sensors compete <../acousticfama/doc/index>` to see how a
+Slotted FAMA reservation saves data frames from collision while spending
+control-exchange energy of its own. Then compare communication energy against
+:doc:`the vehicle's mechanical propulsion budget <../underwatermobility/doc/index>`,
+keeping track of which subsystems each showcase meters before combining totals.
+
+**3. A ship needs to send a hundred application bytes.** First locate free
+slots inside :doc:`the AIS slot map <../ais/access/doc/index>` and measure
+:doc:`how contiguous multi-slot bursts behave <../ais/multislot/doc/index>`.
+Then :doc:`export the decoded message as NMEA 0183 sentences <../ais/nmea/doc/index>`
+to see whether a four-slot radio transmission produces four separate sentences
+at the chart plotter. Finally, compare crowding AIS against
+:doc:`offloading application traffic onto VDES ASM <../vdes/asmoffloading/doc/index>`.
+
+**4. A seabed measurement misses its freshness deadline.** Start by comparing
+:doc:`two services that both achieve 100% delivery <../maritimegateway/freshness/doc/index>`
+yet yield very different information ages. Trace
+:doc:`sequence 1 across two relays and a scheduled link <../scheduledobservation/doc/index>`,
+pinpointing the five seconds it spends waiting inside the buoy. Then
+:doc:`give the gateway three competing surface bearers <../maritimegatewayvde/adaptive/doc/index>`
+and observe how a newer observation overtakes an older one ashore. Finish with
+:doc:`VDE-SAT satellite paging <../vdes/satellite/doc/index>` to understand why
+a high-rate radio can still take tens of seconds to complete a request.
+
+Reading and timing the simulations
+----------------------------------
 
 .. figure:: ../underwater/figures/maritime-icons.svg
    :width: 100%
    :alt: Symbols for sensor, relay, range anchor, survey vehicle, buoy, station, bridge, shore sink, vessel classes and satellite.
 
-   Qtenv uses fixed-size symbols. Vessel bows point along the displayed
-   orientation when rotation is enabled. In a schematic view, read
-   coordinates from the mobility model to measure distance.
+   Fixed-size Qtenv icon vocabulary used across the maritime showcases. Vessel
+   bows point along their displayed heading whenever rotation is enabled; in
+   schematic layouts, always read physical distances from the mobility model
+   rather than measuring pixels on the canvas.
 
-Run commands from the directory named on each page with the OMNeT++
-and INET environments loaded and the relevant project features built.
-Use ``inet -u Qtenv -c NAME -r 0`` to inspect a named configuration or
-select ``Cmdenv`` for a batch run. Use the same build mode as the
-library. The pages distinguish seed repetitions from parameter sweeps.
-Run numbers can select different scenarios even with the same seed.
+Run every command from the directory specified on each showcase page with both
+the OMNeT++ and INET environments loaded and the required project features
+built (matching your release or debug library mode). Use
+``inet -u Qtenv -c NAME -r 0`` to inspect a run interactively, or ``Cmdenv``
+for batch data collection. Check each page's iteration table carefully: higher
+run numbers can sweep scenario parameters rather than merely changing random
+seeds.
 
-For any packet, mark the instant it is ready, the first and last bits
-sent, and the last bit received. The intervals measure waiting,
-transmission and propagation respectively. A 1 s frame sent after
-a 2 s wait on a 150 m link at 1,500 m/s finishes arriving at 3.1 s.
-Doubling the bit rate saves at most 0.5 s. Removing the wait saves
-four times as much. The rest of the tour asks which of those clocks
-you can actually change.
+Across all maritime studies, decompose every packet journey into three
+measurable intervals—**waiting** (:math:`T_{\text{wait}}`), **transmission**
+(:math:`T_{\text{tx}}`), and **propagation** (:math:`T_{\text{prop}}`):
+
+.. math::
+
+   T_{\text{total}} = T_{\text{wait}} + T_{\text{tx}} + T_{\text{prop}}
+
+For instance, a :math:`1.0\text{ s}` acoustic frame that waits :math:`2.0\text{ s}`
+before crossing a :math:`150\text{ m}` link at :math:`1{,}500\text{ m/s}`
+(:math:`T_{\text{prop}} = 0.1\text{ s}`) finishes arriving at :math:`3.1\text{ s}`.
+Doubling the modem bit rate saves at most :math:`0.5\text{ s}`; eliminating the
+access wait saves four times as much. Each showcase asks which of those clocks
+you can actually control—and what it costs to shrink it.

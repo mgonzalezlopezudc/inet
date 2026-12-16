@@ -1,91 +1,125 @@
 Protecting Data Across Maritime Relays
 ======================================
 
-A vessel collects a bundle from a sensor and carries it to shore. The vessel
-must update the number of hops traveled. The shore station wants to verify
-that the measurement still matches what the source sent. Can both
-requirements hold when the vessel has no key for the measurement?
+Consider a vessel that collects a sensor bundle at sea and carries it to shore.
+Along the way, the vessel must increment the bundle's Hop Count block to track
+forwarding depth, while the shore station must cryptographically verify that
+the measurement and its metadata remain exactly as the source created them. Can
+both requirements hold simultaneously when the vessel holds no cryptographic
+key for the measurement?
 
 .. figure:: protection.svg
    :width: 100%
    :alt: A 207-byte protected bundle reaches a relay. Incrementing the hop count from 23 to 24 makes the forwarded bundle 208 bytes. Shore verifies the original protected blocks.
 
-   The UDP waypoint experiment protects the primary block and payload.
-   The mutable Hop Count block travels alongside them. The relay has no verification key.
+   The UDP waypoint experiment protects the primary block and payload with
+   BPSec while leaving the mutable Hop Count block alongside them. The relay
+   forwards the bundle without holding a verification key.
 
-Decide what travels through storage
------------------------------------
+Deciding What Travels Through Storage
+-------------------------------------
 
-A transport security session ends at the peer. On a two-leg journey the
-relay terminates one connection and initiates another. A protection block
-inside a bundle can remain with the record during storage and transfer
-across multiple links.
+Transport-layer security (such as TLS) protects bytes only between two adjacent
+peers for the lifetime of a single connection. On a two-leg DTN journey, the
+relay terminates the first transport session, buffers the bundle in storage,
+and later opens an independent session to shore. Nothing in the second
+transport session can prove that the relay—or an attacker with access to its
+storage—left the original source's data intact.
 
-This study uses Bundle Protocol Security (BPSec). A Block Integrity Block
-(BIB) carries verification results for selected parts of the bundle. The
-primary block identifies the bundle and its lifetime. The payload holds the
-application data. In this example the destination verifies both. The relay
-can retain and forward their original wire representation while changing the
-separate Hop Count block.
+Bundle Protocol Security (BPSec) solves this by binding cryptographic
+protection directly to individual blocks inside the bundle so that security
+context travels with the data across storage intervals and multiple hops:
 
-Integrity alone leaves the contents readable. A Block Confidentiality Block
-(BCB) serves a different purpose. Keep that distinction in mind when
-inspecting the separate confidentiality example below.
+* A **Block Integrity Block (BIB)** carries cryptographic verification results
+  (such as an HMAC) over selected target blocks. Here, the primary block
+  (which identifies the bundle and fixes its lifetime) and the payload block
+  (which holds the application data) are integrity-protected so the destination
+  can verify both. Because BPSec operates block-by-block, the relay can preserve
+  their exact wire representations while freely updating the unprotected Hop
+  Count extension block.
+* A **Block Confidentiality Block (BCB)** provides authenticated encryption
+  when payloads must also remain unreadable to intermediate relays. Whereas a
+  BIB leaves protected blocks legible in transit and in storage, a BCB hides
+  their plaintext—keep this distinction in mind when inspecting the separate
+  confidentiality checks below.
 
-Predict the size at the second contact
---------------------------------------
+Predicting the Size at the Second Contact
+-----------------------------------------
 
-The scripted source sends a 207-byte bundle at 1.2 s. The next contact opens
-at 1.5 s. The initial Hop Count is 23. In the compact integer encoding used
-here, 23 fits directly into one byte. The value 24 requires an extra byte.
-The forwarded image therefore occupies 208 bytes even though the application
-still contains a single byte.
+At 1.2 s, the scripted source sends a 207-byte protected bundle whose initial
+Hop Count is 23; the relay's next contact opens at 1.5 s. Bundle Protocol
+version 7 encodes header fields in Concise Binary Object Representation
+(CBOR), where unsigned integers use a variable-length encoding:
 
-From the INET root, use a release build with bundle support, OMNeT++ build
-tools and OpenSSL development files. The helper builds the native waypoint
-fixture in a temporary directory. If the INET Makefile omits the optional
-provider, the helper compiles it into the fixture.
+.. math::
+
+   \text{len}_{\text{CBOR}}(n) =
+   \begin{cases}
+   1\text{ byte}, & 0 \le n \le 23 \\
+   2\text{ bytes}, & 24 \le n \le 255
+   \end{cases}
+
+Values up to 23 fit directly into the 5-bit additional-information field of the
+initial CBOR byte, whereas 24 requires a separate trailing argument byte.
+Incrementing the Hop Count from :math:`23 \to 24` therefore expands the
+serialized bundle by :math:`\Delta S = +1\text{ B}`, turning the 207-byte
+incoming bundle into a 208-byte outgoing bundle even though the application
+payload is still a single byte.
+
+From the INET root, using a release build with bundle support, OMNeT++ build
+tools, and OpenSSL development files, run the waypoint suite and independent
+wire verifier. The helper builds the native waypoint fixture in a temporary
+directory (compiling the optional crypto provider into the fixture if the INET
+Makefile omits it):
 
 .. code-block:: sh
 
    sh showcases/dtncollection/run_contacts.sh waypoint
    python3 doc/project/evidence/protocol/bpv7/verify_bpsec_waypoint.py --openssl
 
-The first command checks nine simulation cases. The second independently
-checks the encoded examples. Look in the printed directory for
-``case-0.sca``. One authenticated application delivery completes the
-journey.
+The first command executes nine simulation cases; the second independently
+validates the encoded CBOR/BPSec structures. Inspect ``case-0.sca`` in the
+printed output directory to confirm that one authenticated application delivery
+completes the journey.
 
-Locate the first point of failure
+Locating the First Point of Failure
+-----------------------------------
+
+Because a bundle crosses admission, storage, outgoing framing, and final
+verification boundaries in sequence, pinpointing *where* a run fails requires
+reading the counters in order:
+
+* **Case 1 (Outgoing MTU boundary).** The relay accepts the 207-byte incoming
+  bundle, but its outgoing submission limit is also 207 bytes. After the
+  :math:`23 \to 24` hop-count increment, the 208-byte bundle exceeds the limit
+  before any frame hits the wire—look for ``refusedSize 1`` at the outgoing
+  convergence layer.
+* **Case 7 (Storage residence expiry).** A 100 ms residence limit expires well
+  before the 1.5 s contact opens. The relay records one accepted bundle and
+  207 expired bytes; the outgoing size limit is never even tested.
+* **Case 6 (Policy rejection at destination).** The receiving agent rejects the
+  waypoint Hop Count profile. The relay successfully forwards the 208-byte
+  bundle, yet the destination refuses it—demonstrating that observing a
+  transmission at the relay never guarantees acceptance at shore.
+
+Comparing the Scope of Protection
 ---------------------------------
 
-**Case 1.** The relay can receive 207 bytes, but its submission limit is
-also 207 bytes. Look for ``refusedSize 1`` at the outgoing convergence
-layer. The extra byte matters before any transmission on that link.
-
-**Case 7.** A residence limit of 100 ms expires before the contact at 1.5 s.
-Look for one accepted record and 207 expired bytes at the relay. The
-outgoing size limit is irrelevant in this case.
-
-**Case 6.** The receiving agent does not accept the waypoint Hop Count
-profile. The relay forwards the record and the destination refuses it.
-Seeing a transmission at the relay cannot establish delivery at shore.
-
-Compare the scope of protection
--------------------------------
-
-The following independent examples use public test data. The first requires
-Python's ``cryptography`` package. The second requires a release build with
-``BundleTcpclTls`` enabled and exercises mutually authenticated TLS 1.3
-between TCPCL peers.
+The following two standalone checks use public test data. The first requires
+Python's ``cryptography`` package and reproduces BPSec integrity and
+authenticated encryption (BIB/BCB) contexts. The second requires a release
+build with ``BundleTcpclTls`` enabled and verifies mutually authenticated
+TLS 1.3 between adjacent TCPCL peers:
 
 .. code-block:: sh
 
    python3 doc/project/evidence/protocol/bpv7/verify_bpsec_contexts.py --aes
    python3 doc/project/evidence/model/dtn/verify_tcpcl_tls.py --mode release
 
-The first check reproduces integrity and authenticated encryption examples.
-The second checks peer agreement for one connection. Neither changes the UDP
-experiment above. Sketch two adjacent TLS connections with an interval of
-storage between them. Which information can the final station verify about
-the original source using only its own connection to the relay?
+Neither check alters the UDP waypoint experiment above, but comparing them
+clarifies the architectural boundary. Sketch two adjacent TLS 1.3 connections
+separated by a storage interval at a maritime relay: using only its own TLS
+session with the relay, what can the shore station cryptographically prove
+about the original sensor? Only that the *relay* authenticated the second leg—not
+that the payload survived storage unmodified. End-to-end provenance requires
+BPSec.

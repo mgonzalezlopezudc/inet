@@ -1,10 +1,12 @@
 Adapting Terrestrial VDE to Channel Quality
 ===========================================
 
-A coast station and a ship have already agreed to exchange data. Can the
-receiver use what it learns from the first transmissions to shorten the rest
-of the transfer? Compare two deliveries of exactly the same application
-data, first with a fixed format and then with feedback enabled.
+When a coast station and a vessel have already established a terrestrial VHF
+Data Exchange (VDE-TER) session, can the receiver use channel measurements from
+early bursts to accelerate the remainder of the transfer? This showcase answers
+that question by comparing two deliveries of the exact same application
+payloads—first with a fixed physical transmission format, and then with
+closed-loop link adaptation enabled.
 
 .. figure:: adaptation.svg
    :width: 100%
@@ -16,38 +18,59 @@ data, first with a fixed format and then with feedback enabled.
 What the feedback controls
 --------------------------
 
-Terrestrial VHF data exchange (VDE-TER) carries a large application segment
-through a sequence of radio transmissions. A Link ID selects a physical
-transmission format. A better channel can support a format that carries more
-useful data in an allocation. Switching formats requires agreement. The
-receiver has to report what it observed and the sender needs an assignment
-that permits the new format.
+Under ITU-R M.2092, VDE-TER transfers large application segments across a
+sequence of scheduled radio bursts. A coast station advertises a bulletin board
+of channel opportunities and issues explicit resource grants that govern when
+and how each burst is transmitted. Every grant carries a **Link ID** that
+selects the physical modulation, coding, bandwidth, and payload capacity per
+time slot.
 
-The INET model calculates a channel quality indicator (CQI) from the
-received signal-to-noise-and-interference ratio. It accounts for the
-bandwidth and symbol rate of the current mode. For a symbol-level ratio of
-10 dB the model computes 40 + 4 × 10 = 80. At 11 dB the value becomes 84.
-Each sample is limited to the range 0 to 255 and rounded. The rounded mean
-guides the recommendation.
+In this scenario, link adaptation switches between two 100 kHz formats operating
+at 76,800 symbols/s: **Link ID 17**, which carries 234 information bytes per
+single-slot burst, and **Link ID 19**, which carries 702 information bytes per
+slot—three times the useful payload in the same airtime. Upgrading to the
+higher-capacity format requires closed-loop agreement: the receiver measures the
+link on incoming bursts and reports its recommendation, and the scheduler then
+issues subsequent grants that permit the new Link ID.
 
-In ``VdeTerLinkQuality.cc`` a mean of at least 83 recommends Link ID 19.
-Lower values recommend 17. Without usable samples the current format stays
-in place. This threshold belongs to the functional model. It is not a
-measured operating curve for a particular radio.
+To quantify link quality, the INET model converts the mean received
+signal-to-noise-and-interference ratio (:math:`\overline{\mathrm{SNIR}}`) of
+each burst into a symbol-level SINR (in dB) using the active mode's channel
+bandwidth :math:`B` and symbol rate :math:`R_s`, and then maps it to an integer
+Channel Quality Indicator (CQI) in the range :math:`[0, 255]`:
+
+.. math::
+
+   \mathrm{SINR}_{\mathrm{sym}} = 10 \log_{10}\!\left(\overline{\mathrm{SNIR}} \cdot \frac{B}{R_s}\right),
+   \qquad
+   \mathrm{CQI} = \operatorname{round}\!\left(\operatorname{clamp}\!\left(40 + 4\,\mathrm{SINR}_{\mathrm{sym}},\, 0,\, 255\right)\right).
+
+For example, a symbol-level SINR of 10 dB yields :math:`40 + 4 \times 10 = 80`,
+whereas 11 dB yields 84. The receiver tracks the rounded mean across collected
+samples to guide its format recommendation.
+
+In ``VdeTerLinkQuality.cc``, a rounded mean CQI of at least 83 recommends
+Link ID 19, while lower values recommend Link ID 17; if no usable samples have
+been collected yet, the current format remains unchanged. Note that this
+threshold belongs to the functional signaling model rather than a measured
+operating curve for a specific hardware transceiver.
 
 Keep the offered bytes fixed
 ----------------------------
 
-The parent ``VdeTerControlled`` configuration uses different payload sizes.
-Comparing it directly with the adaptive child would change both the work and
-the policy. Start from the child twice and override just the mode switch.
+The parent ``VdeTerControlled`` configuration uses different payload sizes, so
+comparing it directly with the adaptive child would confound changes in workload
+with changes in adaptation policy. To isolate the effect of feedback cleanly,
+run ``VdeTerRateAdaptation`` twice with identical payloads and override only the
+``adaptiveMode`` switch.
 
 .. literalinclude:: ../../../../examples/vdes/omnetpp.ini
    :language: ini
    :lines: 124-129
 
-Run in ``examples/vdes``. Separate the result files because the
-configuration name and run number are identical.
+Execute the pair from ``examples/vdes``, directing each run to its own result
+directory so the identical configuration name and run number do not overwrite
+each other:
 
 .. code-block:: sh
 
@@ -61,16 +84,20 @@ configuration name and run number are identical.
 Read the two clocks
 -------------------
 
-Ship 0 submits 16,000 bytes at 35 s. Shore receives the fixed transfer at
-54.613 s and the adaptive one at 45.013 s. In both runs confirmation follows
-about 480 ms later. The gain at the receiving application is 9.6 s.
+On the uplink, ship 0 submits 16,000 bytes at 35 s. With a fixed format, shore
+receives the complete segment at 54.613 s; with adaptation enabled, reception
+moves forward to 45.013 s, saving 9.6 s at the receiving application. In both
+runs, sender confirmation follows roughly 480 ms later (dropping from 20.093 s
+to 10.493 s elapsed).
 
-The coast station submits 15,000 bytes to ship 1 at 82 s. Reception moves
-from 95.733 to 91.733 s, a saving of 4 s. Confirmation moves from 95.893 to
-93.493 s, a saving of only 2.4 s. The last acknowledgment has its own
-schedule. Earlier completion of the data leaves a longer wait for that
-response.
+On the downlink, the coast station submits 15,000 bytes to ship 1 at 82 s.
+Adaptation advances delivery from 95.733 s to 91.733 s—a 4 s improvement—yet
+sender confirmation moves only from 95.893 s to 93.493 s, a saving of 2.4 s
+(13.893 s down to 11.493 s elapsed). Because the final acknowledgment rides on
+its own scheduled return opportunity, finishing the data bursts earlier can
+leave a longer wait before that acknowledgment slot arrives.
 
-Try a shorter upload in both runs. How much data remains when the first
-recommendation can take effect? This explains why a change that helps long
-transfers may have little impact on a short message.
+As a follow-up experiment, repeat both runs with a much shorter upload and
+inspect how many bytes remain by the time the first CQI recommendation takes
+effect. You will see directly why closed-loop rate adaptation delivers dramatic
+gains on bulk transfers while having little impact on short messages.

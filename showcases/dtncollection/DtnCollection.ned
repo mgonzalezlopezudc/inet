@@ -62,6 +62,15 @@ module DtnCollectionApp like IApp
 //
 network DtnCollection
 {
+    parameters:
+        @display("bgb=640,300");
+        @figure[ocean](type=rectangle; pos=0,0; size=430,300; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[shoreLand](type=rectangle; pos=430,0; size=210,300; fillColor=#e2e6ea; lineOpacity=0; zIndex=-3);
+        @figure[coastline](type=line; points=430,0,430,300; lineColor=#7f98ab; lineWidth=2; zIndex=-2);
+        @figure[seaLabel](type=text; pos=18,16; text="Offshore / Disconnected Sea"; color=#103550; zIndex=-1);
+        @figure[shoreLabel](type=text; pos=448,272; text="Shore Station"; color=#103550; zIndex=-1);
+        @figure[c1Label](type=text; pos=210,142; anchor=s; text="Contact 1 (5–10 s)"; color=#0e455f; zIndex=-1);
+        @figure[c2Label](type=text; pos=425,142; anchor=s; text="Contact 2 (25–30 s)"; color=#0e455f; zIndex=-1);
     types:
         // Wired path between bundle nodes with 1 Mbps capacity and 1 ms propagation delay.
         channel Wire extends ned.DatarateChannel
@@ -70,15 +79,17 @@ network DtnCollection
             delay = 1ms;
         }
     submodules:
-        configurator: Ipv4NetworkConfigurator;
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=575,56;is=s");
+        }
         sensor: StandardHost {
-            @display("p=100,180;i=maritime/sensor");
+            @display("p=110,175;i=maritime/sensor");
         }
         relay: StandardHost {
-            @display("p=300,180;i=maritime/relay");
+            @display("p=315,175;i=maritime/asv");
         }
         receiver: StandardHost {
-            @display("p=500,180;i=maritime/shore");
+            @display("p=535,175;i=maritime/shore");
         }
     connections:
         sensor.pppg++ <--> Wire <--> relay.pppg++;

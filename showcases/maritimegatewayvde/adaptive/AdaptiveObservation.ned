@@ -80,19 +80,41 @@ network AdaptiveObservation
 {
     parameters:
         bool recordCapture = default(true); // Enable the experiment recorder for event correlation.
-        @display("bgb=720,440");
+        @display("bgb=740,440");
+        @figure[spaceBand](type=rectangle; pos=0,0; size=740,128; fillColor=#dcebf7; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,128; size=470,108; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,236; size=470,204; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[shoreBand](type=rectangle; pos=470,128; size=270,312; fillColor=#e2e6ea; lineOpacity=0; zIndex=-3);
+        @figure[waterline](type=line; points=0,236,470,236; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
+        @figure[coastline](type=line; points=470,128,470,440; lineColor=#7f98ab; lineWidth=2; zIndex=-2);
+        @figure[spaceLabel](type=text; pos=14,12; text="LEO Satellite (VDE-SAT)"; color=#103550; zIndex=-1);
+        @figure[seaLabel](type=text; pos=14,244; text="Ocean (Acoustic / Optical / Buoy)"; color=#103550; zIndex=-1);
+        @figure[shoreLabel](type=text; pos=484,136; text="Coastal Shore & Bridges"; color=#103550; zIndex=-1);
+        *.mobility.updateDisplayString = false;
     submodules:
-        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
-        radioMedium: VdesSatelliteRadioMedium;
-        acousticMedium: AcousticRadioMedium;
-        opticalMedium: OpticalRadioMedium;
-        configurator: Ipv4NetworkConfigurator;
-        recorder: MarineBearerRecorder if recordCapture;
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem {
+            @display("p=112,66;is=s");
+        }
+        radioMedium: VdesSatelliteRadioMedium {
+            @display("p=272,66;is=s");
+        }
+        acousticMedium: AcousticRadioMedium {
+            @display("p=82,182;is=s");
+        }
+        opticalMedium: OpticalRadioMedium {
+            @display("p=182,182;is=s");
+        }
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=688,402;is=s");
+        }
+        recorder: MarineBearerRecorder if recordCapture {
+            @display("p=570,402;is=s");
+        }
         source: StandardHost {
-            @display("p=120,310;i=maritime/sensor");
+            @display("p=105,360;i=maritime/sensor");
         }
         gateway: AdaptiveSurfaceGateway {
-            @display("p=285,310;i=maritime/buoy");
+            @display("p=280,335;i=maritime/buoy");
         }
         vessel: AdaptiveVessel {
             mmsi = 244001001;
@@ -100,12 +122,12 @@ network AdaptiveObservation
             enableSat = true;
             aisProfile = "scripted";
             mobility.initialX = 6378137m;
-            @display("p=285,180;i=maritime/cargo");
+            @display("p=280,222;i=maritime/cargo");
         }
         satellite: AdaptiveSatellite {
             hasSatApp = true;
             mobility.initialX = 6978137m;
-            @display("p=455,85;i=maritime/satellite");
+            @display("p=435,72;i=maritime/satellite");
         }
         baseStation: VdesBaseStation {
             mmsi = 244000001;
@@ -113,16 +135,16 @@ network AdaptiveObservation
             hasTerApp = true;
             mobility.initialX = 6378137m;
             mobility.initialY = 200m;
-            @display("p=455,180;i=maritime/coaststation");
+            @display("p=515,215;i=maritime/coaststation");
         }
         groundBridge: AdaptiveGroundBridge {
-            @display("p=585,85;i=maritime/bridge");
+            @display("p=635,72;i=maritime/bridge");
         }
         terBridge: StandardHost {
-            @display("p=585,180;i=maritime/bridge");
+            @display("p=635,215;i=maritime/bridge");
         }
         shore: StandardHost {
-            @display("p=585,310;i=maritime/shore");
+            @display("p=635,335;i=maritime/shore");
         }
     connections allowunconnected:
         gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;

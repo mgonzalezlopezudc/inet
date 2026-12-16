@@ -23,17 +23,18 @@ network LivePropulsionSurvey
 {
     parameters:
         bool completeEarly; // Enable the timer that completes sampling before the dwell timeout.
-        @display("bgb=300,180");
+        @display("bgb=360,220,#bfe3f6");
+        @figure[waterDeep](type=rectangle; pos=0,115; size=360,105; fillColor=#8ac5e6; lineOpacity=0; zIndex=-3);
     submodules:
         propulsion: SurveyPropulsionEnergyConsumer {
             missionModule = "^.survey";
             movingPower = 4W;
             dwellPower = 1W;
-            @display("p=185,48");
+            @display("p=205,48;is=s");
         }
         energyStorage: SimpleEpEnergyStorage {
             nominalCapacity = 500J;
-            @display("p=250,48");
+            @display("p=295,48;is=s");
         }
         survey: UnderwaterMissionMobility {
             subjectModule = ".";

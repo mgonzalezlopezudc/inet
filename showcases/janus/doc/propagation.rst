@@ -1,87 +1,102 @@
 Measuring Acoustic Propagation Delay
 ====================================
 
-A fixed underwater sensor is 150 m below a listening buoy. Compare the first
-packet at two sound speeds while keeping the geometry and transmission settings
-the same.
+Under water, acoustic waves crawl at roughly 1,500 m/s, turning even a short
+150 m vertical link into a measurable 100 ms flight. In this showcase, a fixed
+underwater sensor sits 150 m directly below a listening buoy and transmits
+standard NATO JANUS (ANEP-87) baseline packets. By holding the geometry and
+radio settings fixed while changing only the speed of sound, you can isolate
+acoustic propagation delay from the protocol's mandatory listen-before-talk
+period and frame duration.
 
 .. figure:: figures/propagation-link.svg
    :width: 100%
    :alt: A 1.1 second frame takes 100 milliseconds to travel 150 meters.
 
-   Follow either edge of the shaded region. Both the start and the end arrive
-   100 ms later at the buoy.
+   Spacetime diagram of a 1.1 s JANUS baseline frame crossing a 150 m link.
+   Following either the leading or trailing edge of the shaded region shows
+   that both boundaries arrive 100 ms later at the buoy.
 
 Which timestamps measure range?
 -------------------------------
 
-Think of a packet as a train of sound extending along the path.
-After 100 ms the front of the train reaches the buoy. The sensor is
-still transmitting and will continue for another second. The buoy
-needs the tail as well as the front before it can deliver a packet.
+Picture an acoustic packet as a continuous train of sound stretched along the
+water column. After :math:`\tau = d / c = 100\text{ ms}`, the front of the
+train reaches the buoy while the sensor is still emitting the remaining 1.0 s
+of the frame; the buoy cannot decode and deliver the packet until the tail
+arrives as well. Here, with frame duration :math:`T_{\text{tx}} = 1.1\text{ s}`,
+the propagation-to-transmission ratio is
+:math:`\beta = \tau / T_{\text{tx}} = 0.1 / 1.1 \approx 0.091`.
 
-There are two equivalent ways to time the trip on this stationary
-link. Subtract the start of transmission from the start of reception,
-or the end of transmission from the end of reception. Both differences
-should give the same travel time. Subtracting the start of transmission
-from the end of reception includes the 1.1 s frame. At 1,500 m/s that
-mistake would add 1,650 m to a range estimate.
+On a stationary link, there are two equivalent ways to measure true one-way
+propagation delay:
 
-Try the slower sound speed below. Which two edges of the receive
-interval should move? Its entire span shifts later by the difference
-in travel time. The length of that span provides a useful check that
-the frame settings stayed fixed.
+.. math::
+
+   \tau = t_{\text{rx,start}} - t_{\text{tx,start}} = t_{\text{rx,end}} - t_{\text{tx,end}} = \frac{d}{c}.
+
+Both differences yield the exact same travel time. By contrast, subtracting the
+start of transmission from the *end* of reception adds the entire 1.1 s frame
+duration—an error that at 1,500 m/s would inflate a range estimate by 1,650 m.
+
+When you switch to the slower sound speed below, predict which edges of the
+receive interval will move: the entire 1.1 s span shifts later by the change in
+propagation delay :math:`\Delta \tau`, while its width remains strictly fixed
+at 1.1 s, confirming that the physical-layer waveform did not change.
 
 Inside a JANUS transmission
 ---------------------------
 
-The sender in this experiment has a small report ready at time zero.
-The underwater acoustic communication model uses the original JANUS
-band and an eight-byte baseline packet. Both stations are half-duplex.
-A station listens to decide whether it can start a transmission and
-cannot listen to another sender while it is transmitting.
+At :math:`t = 0\text{ s}`, the sensor queues an eight-byte NATO JANUS ANEP-87
+baseline packet in the original acoustic frequency band. Both stations operate
+in half-duplex mode: each listens before transmitting to verify an idle
+channel, and neither can receive while its own transducer is active.
 
-Open ``examples/janus/JanusNetwork.ned``. Each ``JanusNode`` contains
-an application, a medium access control module (MAC), a radio and a
-mobility module. The application supplies the data. The MAC observes
-the acoustic channel and decides when to release the packet. The
-radio determines the duration of the signal. The acoustic medium
-computes when it arrives at the other radio.
+Open ``examples/janus/JanusNetwork.ned`` to inspect the node architecture. Each
+``JanusNode`` composes an application, a medium access control module (MAC), a
+radio, and a mobility module. The application supplies the payload, the MAC
+monitors channel energy and decides when to release the frame, the radio shapes
+the 1.1 s acoustic signal, and the acoustic medium computes arrival times and
+received power at the peer radio.
 
 .. literalinclude:: ../../../examples/janus/omnetpp.ini
    :language: ini
    :lines: 23-30
 
-The receiver's application has a start time of 31 s, beyond the
-30 s simulation. It can receive throughout this experiment without
-transmitting its own regular reports. Giving the nodes the same
-horizontal coordinates and different heights makes the path vertical.
-The showcase projects height onto the screen so the symbols remain
-separate. Their y coordinates in the physical model are identical.
+The buoy's application start time is set to 31 s—past the 30 s simulation
+horizon—so the buoy remains a pure listener throughout the run. Both nodes
+share identical horizontal coordinates and differ only in height, forming a
+strictly vertical path; the showcase projects height onto the Qtenv canvas so
+the two icons appear separated even though their physical :math:`y` coordinates
+are identical.
 
 Where the first 3.4 seconds go
 ------------------------------
 
-The first channel observation consists of 22 windows of 100 ms each.
-With an idle channel these account for 2.2 s before the first sound
-leaves the sensor. The baseline frame then occupies 1.1 s. Its
-leading edge arrives while most of the packet is still waiting to
-be emitted. The receiving application cannot inspect the complete
-baseline until the trailing edge arrives at 3.4 s.
+Before emitting its first packet, a JANUS ANEP-87 MAC performs an initial
+channel observation of 22 consecutive 100 ms windows, totaling
+:math:`T_{\text{listen}} = 2.2\text{ s}` on an idle channel. The baseline frame
+then occupies :math:`T_{\text{tx}} = 1.1\text{ s}` on the air, and its leading
+edge reaches the buoy after :math:`\tau = 0.1\text{ s}`. Consequently, the
+complete delivery time of the first packet decomposes cleanly as
 
-To see the distinction in the event log, look for a transmission
-start on node 0, then the matching reception start and end on node 1.
-Use the transmission identifier carried by the reception. The two
-applications have independent counters, so their local event numbers
-are poor identifiers for a matching acoustic signal.
+.. math::
 
-Try doubling the range in the faster-water case while keeping the
-channel idle. If the receiver still decodes, the first packet should
-finish at 3.5 s. Only the time of flight doubles. Doubling a measured
-end-to-end interval of 3.4 s would greatly overestimate the effect.
+   t_{\text{rx,end}} = T_{\text{listen}} + T_{\text{tx}} + \tau = 2.2\text{ s} + 1.1\text{ s} + 0.1\text{ s} = 3.4\text{ s}.
 
-Enable ``JanusExamples``, build INET and run the following commands
-from ``showcases/janus``. Use run 0 for the comparison.
+To verify this timeline in the event log, locate the transmission start on node
+0 and match it to the reception start and end on node 1 using the transmission
+identifier carried by the reception object. Avoid matching by local application
+event numbers, because the two nodes maintain independent counters.
+
+As a quick check of your intuition, imagine doubling the range to 300 m in the
+1,500 m/s scenario while keeping the channel idle. Provided the buoy can still
+decode the weaker signal, the first packet finishes at 3.5 s—not 6.8 s—because
+only the 100 ms propagation leg doubles while :math:`T_{\text{listen}}` and
+:math:`T_{\text{tx}}` stay unchanged.
+
+Enable ``JanusExamples``, build INET, and run the following commands from
+``showcases/janus`` using run 0 for the comparison.
 
 Compare the two speeds
 ----------------------
@@ -91,9 +106,9 @@ Compare the two speeds
    inet -u Qtenv -c PointToPoint
    inet -u Qtenv -c LowerSoundSpeed
 
-The sensor first observes an idle channel for 2.2 s, then transmits for 1.1 s.
-The buoy begins receiving after the signal travels 150 m. It can deliver the
-packet once the entire transmission has arrived.
+In both configurations, the sensor listens for 2.2 s and transmits for 1.1 s;
+the buoy begins receiving once the acoustic wavefront crosses the 150 m column
+and delivers the packet as soon as the trailing edge arrives.
 
 .. list-table::
    :header-rows: 1
@@ -114,18 +129,36 @@ packet once the entire transmission has arrived.
      - 2.303448276 s
      - 3.403448276 s
 
-Dividing 150 m by the configured speed gives 100 ms and approximately
-103.448 ms. Changing sound speed shifts reception by about 3.448 ms in this
-setup. The first transmit time and packet duration stay the same, and the buoy
-application receives six packets in each run.
+Dividing 150 m by 1,500 m/s and 1,450 m/s yields propagation delays of 100 ms
+and approximately 103.448 ms, respectively—a shift of about 3.448 ms. Both the
+first transmission timestamp and the 1.1 s frame duration remain invariant, and
+the buoy application delivers six packets in each 30 s run.
 
 .. figure:: figures/propagation.svg
    :alt: The first-packet propagation delay is 100 milliseconds at 1500 metres per second and 103.448 milliseconds at 1450 metres per second.
 
-   The markers show the measured first-arrival delay for each sound speed.
+   Measured first-arrival propagation delay for each configured sound speed.
 
 .. figure:: figures/qtenv-propagation.webp
    :alt: Qtenv at 2.3 seconds shows a JANUS transmission from the lower sensor to the buoy above it.
 
-   Qtenv side view of ``PointToPoint`` at 2.3 s. The first signal has reached
-   the buoy at ``node[1]``, 100 ms after the 2.2 s departure.
+   Qtenv side view of ``PointToPoint`` at 2.3 s, capturing the instant the first
+   signal arrives at the buoy (``node[1]``), 100 ms after departing at 2.2 s.
+
+Inspecting Multiple JANUS Packets in Qtenv
+------------------------------------------
+
+Running ``PointToPoint`` forward to ``25 s`` populates Qtenv's bottom packet
+log with the full sequence of periodic 64-bit ``JANUS baseline`` packets:
+
+.. figure:: figures/qtenv-propagation-packets.png
+   :align: center
+   :width: 92%
+   :alt: Live Qtenv capture of PointToPoint at 25 s showing five periodic JANUS baseline packets from node[0] to node[1] at 2.2, 7.2, 12.2, 17.2, and 22.2 s.
+
+   Live Qtenv view of ``PointToPoint`` at ``25 s``. Events ``#24``, ``#54``,
+   ``#84``, ``#114``, and ``#144`` transmit ``JANUS baseline`` (protocol
+   ``JANUS``, type ``Baseline``) every 5.000 s from ``node[0]`` to ``node[1]``.
+   Double-clicking any row opens INET's packet inspector to view the 64-bit
+   ANEP-87 header, application payload, and 8-bit CRC alongside the 1.100 s
+   ``WirelessSignal`` duration.

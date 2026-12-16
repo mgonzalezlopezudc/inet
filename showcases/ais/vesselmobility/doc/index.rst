@@ -1,131 +1,154 @@
 Vessel Mobility and AIS Position Reports
 ========================================
 
-These scenarios show how vessel motion affects the position reports received by
-a shore station. Both use the same AIS radio medium and a fixed shore station.
-The vessels' mobility modules provide position, velocity, and orientation to
-AIS reporting. A WGS84 coordinate system anchored at 52° N, 4.5° E converts
-scene positions in meters to latitude and longitude for the reports.
+Every AIS position report is a snapshot of a vessel's motion translated from
+simulation coordinates into maritime navigation fields. These two scenarios
+connect INET mobility models to AIS reporting over a shared VHF radio medium
+and a fixed shore station. A WGS84 geographic coordinate system anchored at
+52° N, 4.5° E converts local scene positions in meters into the latitude and
+longitude encoded in each transmitted burst.
 
 Three directions on a chart
 ---------------------------
 
-The bow points along the vessel's heading. The velocity vector points
-along its course over ground. The bearing to shore points from the
-vessel to the station. They answer different questions. A ship can
-hold a steady heading while the bearing to shore changes continuously
-as it passes the station.
+Navigation relies on three angles that answer different geometric questions:
+a vessel's **heading** is where its bow points, its **course over ground
+(COG)** is the direction of its velocity vector, and the **bearing to shore**
+points from the vessel toward the coastal station. A ship cruising past a
+headland can hold a constant heading and course while its bearing to shore
+sweeps continuously.
 
-To predict the next plotted position on a straight leg, multiply
-speed by elapsed time and resolve that distance along the course.
-A course of 090° is east. At 5 m/s the next position after 10 s
-should lie about 50 m east of the first. For a northbound leg,
-check the sign of the display's vertical axis before interpreting
-an increase in screen coordinates.
+Along a straight leg at constant speed, predicting the next position is simply
+velocity times elapsed time resolved along the course: heading east (course
+090°) at 5 m/s advances the vessel roughly 50 m east every 10 s. On a
+northbound leg, check the sign of the canvas's vertical axis before
+interpreting whether screen :math:`y` increases or decreases.
 
-A turn breaks a straight-line prediction even with perfect radio
-reception. Compare the mobility state at report generation with the
-decoded position first. Then compare that report with the current
-state at a later display time. The second comparison includes motion
-since measurement. A longer interval between reports can make a
-smooth turn look like a sudden change in direction.
+Even with flawless radio reception, a maneuver breaks straight-line
+extrapolation. Always check two differences separately: first compare the
+mobility state at *report generation* against the decoded report (to verify
+encoding), and then compare that report against the vessel's live state at a
+later *display time* (which includes motion during the reporting interval).
+When reports are spaced far apart, a smooth turn can look like an abrupt
+corner on a shore display.
 
 From a mobility update to an AIS report
 ---------------------------------------
 
-Open ``AisVesselMobilityShowcase.ned`` and follow one ship through
-the model. The mobility module supplies its position and velocity.
-The reporting module samples the navigation state when preparing
-an Automatic Identification System (AIS) report. The MAC arranges
-transmission on the shared VHF channels. The station on land can
-update its view only after its radio has decoded the burst.
+Open ``AisVesselMobilityShowcase.ned`` to trace a single vessel's data path.
+The mobility module continuously updates position, velocity, and orientation;
+the AIS reporting module samples that state whenever a report is due; the MAC
+schedules the VHF burst; and the shore station updates its picture only after
+its radio decodes the transmission.
 
-The visualizer has privileged access to the simulation. It can show
-a moving vessel before shore has ever heard from it. Its trail can
-also include a turn that the reporting interval skips entirely.
-This makes the chart a useful reference against which to compare
-the receiver. Hover over the vessel during the first minute and
-again after reporting starts. Look separately at current coordinates,
-reported coordinates and the age of the last report.
+Because Qtenv's visualizer reads simulator truth directly, it displays a
+moving vessel during the initial 60-second listening period before shore has
+heard a single burst—and its continuous trail reveals turns that fall between
+reports. That privileged view makes Qtenv an ideal ground-truth reference:
+hover over a vessel during the first minute and again once reporting begins to
+compare live coordinates, last reported coordinates, and report age side by
+side.
 
 Predict the point of closest approach
---------------------------------------
+-------------------------------------
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
    :lines: 36-49
 
-The two ships start at x = 200 and 1,900 m. Their east-west
-separation closes at 7 + 5 = 12 m/s. Dividing 1,700 m by that
-speed gives 141.67 s. At that instant both ships are at about
-x = 1,192 m. Their north-south separation remains 800 − 420 =
-380 m. Neither a large icon nor a change in chart zoom can alter
-that minimum distance.
+In ``OpposingTraffic``, the two vessels start at :math:`x = 200\;\text{m}` and
+:math:`x = 1{,}900\;\text{m}` and close horizontally at
+:math:`7 + 5 = 12\;\text{m/s}`. Dividing their :math:`1{,}700\;\text{m}`
+initial separation by that closing speed predicts their point of closest
+approach at
 
-The two headings in the mobility configuration use a different
-angular convention from the navigation fields. The positive x
-direction corresponds to 0° in the planar motion settings and
-to 90° in a course measured clockwise from north. Similarly,
-the westbound vessel's 180° motion angle becomes a 270° course.
-To check the speed, multiply meters per second by 3,600 and
-divide by the 1,852 meters in a nautical mile.
+.. math::
 
-After the crossing, switch to the maneuvering case. A repeated
-waypoint with a later timestamp creates a dwell. During that
-interval the displacement and speed vanish. A remembered body
-orientation is still meaningful, while the direction of a zero
-velocity vector is undefined. This distinction explains why the
-ship can keep its last orientation on screen while the report
-has no course over ground.
+   t_{\text{CPA}} = \frac{1{,}700\;\text{m}}{12\;\text{m/s}} \approx 141.67\;\text{s},
+
+when both ships reach :math:`x \approx 1{,}192\;\text{m}` while maintaining a
+north-south lane separation of :math:`800 - 420 = 380\;\text{m}`—a physical
+clearance unaffected by icon size or chart zoom.
+
+Notice also the angular convention shift between mobility parameters and
+maritime navigation fields. Planar mobility measures angles counterclockwise
+from positive :math:`x` (east), whereas maritime course is measured clockwise
+from north: so 0° in the mobility config becomes a 90° (east) course, and
+180° becomes a 270° (west) course. To check speed over ground in knots,
+convert from meters per second via
+
+.. math::
+
+   v_{\text{kn}} = v_{\text{m/s}} \times \frac{3{,}600}{1{,}852}.
+
+In the maneuvering scenario, repeating a waypoint at a later timestamp creates
+a stationary dwell. While stopped, displacement and speed drop to zero, so the
+direction of the velocity vector—and therefore course over ground—becomes
+undefined, even though the hull still retains a well-defined physical heading
+on screen.
 
 Run the scenarios
 -----------------
 
-Load the INET environment, then launch either scenario from
-``showcases/ais/vesselmobility``.
+Load the INET environment and launch either scenario from
+``showcases/ais/vesselmobility``:
 
 .. code-block:: sh
 
    inet -u Qtenv -c OpposingTraffic
    inet -u Qtenv -c HarborManeuver
 
-Qtenv shows maritime vessel icons, trails, velocity arrows, and orientation
-indicators.
-Hover over a vessel to compare its current position and motion with its most
-recent position report decoded by the shore station. The tooltip shows the
-report's age in simulation seconds, or indicates that no report has arrived.
-Vessels listen for the first 60 seconds before they start reporting.
-Replace ``Qtenv`` with ``Cmdenv`` to run both scenarios headlessly. The
-``reportsReceived:count`` scalar at ``shore.reporting`` counts decoded
-reports delivered to the shore station.
+Qtenv renders maritime vessel icons, trails, velocity arrows, and orientation
+indicators. Hover over any vessel to compare its live position and motion
+against the most recent report decoded by the shore station; the tooltip
+displays the report's age in simulation seconds or notes that no report has
+arrived yet (vessels listen for the first 60 seconds before transmitting).
+Replace ``Qtenv`` with ``Cmdenv`` for headless runs and check the
+``reportsReceived:count`` scalar at ``shore.reporting``.
 
 Opposing traffic
 ----------------
 
-A Class A vessel travels east at 7 m/s while a Class B SO vessel travels west
-at 5 m/s. Both use ``LinearMobility``. Their parallel lanes are 380 m apart,
-and they pass about 142 seconds into the run.
+A Class A vessel steams east at 7 m/s while a Class B SO vessel steams west at
+5 m/s, both driven by ``LinearMobility`` along parallel lanes 380 m apart.
+They pass each other about 142 seconds into the run.
 
-Watch the vessels' longitudes change in opposite directions. The Class A
-position reports show a speed over ground of 13.6 knots and a course of about
-90°. The Class B position reports show 9.7 knots and about 270°. With seed 1,
-the shore station receives 24 reports over 240 seconds.
+.. figure:: figures/qtenv-opposing-traffic.png
+   :width: 100%
+   :alt: Qtenv view of OpposingTraffic shortly after the two vessels pass on parallel east-west lanes.
+
+   ``OpposingTraffic`` in Qtenv just after the two vessels pass near 142 s,
+   showing their opposing trails, velocity arrows, and AIS VHF bursts
+   delivered to the shore station.
+
+As their longitudes move in opposite directions, the Class A vessel reports
+13.6 knots on a course of about 90°, while the Class B vessel reports
+9.7 knots on a course of about 270°. With seed 1, the shore station decodes
+24 reports over 240 seconds.
 
 Harbor maneuver
 ---------------
 
-One Class A vessel uses ``BonnMotionMobility`` to follow the synthetic
-``harbor.movements`` trace at 6 m/s between waypoints. The file gives one
-``time x y`` triplet per waypoint, in seconds and meters. Positive X points
-east and positive Y points south in this scene.
+A single Class A vessel uses ``BonnMotionMobility`` to follow the synthetic
+``harbor.movements`` trace at 6 m/s between waypoints, specified as
+``time x y`` triplets in seconds and meters (with positive X pointing east and
+positive Y pointing south).
 
 .. figure:: figures/harbor.svg
    :width: 100%
    :alt: Three 600 m legs run east, north and east. A one-minute stop separates the northbound leg from the last eastbound leg.
 
-   Read the map on the left and the motion on the right. Two timestamps
-   mark the same corner because the ship stops there. Predict which
-   part of the track produces a report with zero speed over ground.
+   Spatial track on the left and speed profile on the right. Two timestamps
+   coincide at the upper corner because the vessel holds position there for
+   60 s—producing position reports with zero speed over ground.
+
+.. figure:: figures/qtenv-harbor-maneuver.png
+   :width: 100%
+   :alt: Qtenv view of HarborManeuver during the 200 to 260 second dwell at the northern waypoint.
+
+   ``HarborManeuver`` in Qtenv during the 200–260 s dwell: the vessel holds
+   position at the corner after completing its eastbound and northbound legs
+   while continuing to transmit AIS position reports to shore.
 
 .. list-table::
    :header-rows: 1
@@ -146,32 +169,32 @@ east and positive Y points south in this scene.
      - Resumes eastbound travel
      - 11.7 knots
 
-During the stop, the reported latitude and longitude hold steady and the
-course over ground is unavailable. The heading retains the vessel's last
-orientation until motion resumes. With seed 1, the shore station receives 45
-reports over 360 seconds, including six position reports during the stop.
+During the 200–260 s stop, reported latitude and longitude remain steady,
+course over ground is marked unavailable, and true heading preserves the
+vessel's last orientation until eastbound motion resumes. With seed 1, the
+shore station decodes 45 reports over 360 seconds, including six reports
+transmitted during the stop.
 
 A Coruña chart variants
 -----------------------
 
-``ChartedOpposingTraffic`` and ``ChartedHarborManeuver`` use geographic
-waypoints off A Coruña. They keep the respective lane speeds and maneuver dwell
-while showing the offline chart, a UTC clock, and vessel icons that turn with
-the projected direction of travel. Watch the cargo ship's trail turn north and
-stop at the repeated waypoint in ``ChartedHarborManeuver``.
-
-Run the chart variants from the same directory:
+``ChartedOpposingTraffic`` and ``ChartedHarborManeuver`` map the same lane
+speeds and maneuver dwell onto geographic waypoints off A Coruña, adding an
+offline nautical chart, a UTC clock starting at 08:00 UTC on June 14, 2026,
+and vessel icons rotated to their projected direction of travel. Run them from
+the same directory:
 
 .. code-block:: sh
 
    inet -u Qtenv -i ../../../examples/mobility/maritime/images -c ChartedOpposingTraffic
    inet -u Qtenv -i ../../../examples/mobility/maritime/images -c ChartedHarborManeuver
 
-Zoom out to see the chart and UTC clock together. The clock starts at 08:00 UTC
-on June 14, 2026. The chart and waypoints are local assets. The map source and
-attribution are recorded in ``examples/mobility/maritime/README.md`` in the INET
-checkout.
+Zoom out to frame the chart and UTC clock together, and watch the cargo ship's
+trail turn north and pause at the repeated waypoint in
+``ChartedHarborManeuver``. The chart and waypoint files are local assets whose
+map source and attribution are documented in
+``examples/mobility/maritime/README.md``.
 
-For the view from shore, see :doc:`../../vesseltracking/doc/index`.
-Compare a stationary vessel that continues reporting with a vessel
-that disappears from the track because its reports stop.
+Continue with :doc:`../../vesseltracking/doc/index` for the shore tracker's
+perspective—and contrast a stationary vessel that keeps reporting against a
+moving vessel that drops off the track because its transmissions stop.

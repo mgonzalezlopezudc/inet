@@ -1,95 +1,106 @@
 When Every Reading Arrives but Some Arrive Late
-================================================
+===============================================
 
-A coastal observatory collects salinity measurements. The shore
-operator needs a new reading within ten seconds of sampling. A wired
-gateway and a terrestrial VHF data exchange (VDE-TER) gateway both
-deliver all three readings. Do they provide the same service?
+A coastal observatory streams salinity measurements to shore, where operators
+need every new reading within 10 s of sampling. Both a wired UDP gateway and a
+terrestrial VHF Data Exchange (VDE-TER) gateway deliver all three readings
+without a single lost packet—yet do they provide the same operational service?
 
-We will compare the age of the data on a continuously visible display
-with the delivery delay of each individual measurement. The difference
-becomes especially clear after the instrument stops reporting.
+This showcase contrasts per-packet *delivery delay* with *Age of Information
+(AoI)* on a continuously visible shore display. The distinction becomes
+unmistakable not only when packets arrive late, but also during the quiet
+interval after the seabed instrument stops reporting.
 
 .. figure:: age.svg
    :width: 100%
    :alt: The wired display has a reading after 8 s and VDE-TER after 12.826 s. Both finish with a 25-second-old reading.
 
-   Each dot marks a shore receipt. The gap before the first dot is
-   time without a reading. The long final slope appears even though
-   no packet is lost.
+   Each dot marks a shore receipt. The initial gap represents time with no
+   reading on screen, and the long final ramp reflects aging after the last
+   sample even though zero packets were lost.
 
-Three quantities to keep separate
-----------------------------------
+Three Quantities to Keep Separate
+---------------------------------
 
-**Delivery delay** belongs to a particular observation. Subtract
-the time it was generated from its first receipt at shore. A copy
-of the same observation arriving later cannot improve that delay.
+Evaluating real-time telemetry requires separating three metrics that answer
+fundamentally different questions:
 
-**Deadline success** belongs to the entire set of generated
-observations whose deadlines have passed. Count a record as timely
-if its first matching receipt occurs at or before generation plus
-ten seconds. A missing reading and a late one both miss the target,
-but they call for different investigations. A measurement created
-just before a simulation ends may still have time left. Exclude
-such unfinished cases from the denominator until their deadlines
-have passed.
+* **Delivery delay** belongs to an individual observation :math:`i`:
+  :math:`D_i = t_{\text{arr},i}^{(1)} - t_{\text{gen},i}`, measured from
+  generation to its *first* receipt at shore. Duplicate copies arriving later
+  cannot improve :math:`D_i`.
+* **Deadline success** evaluates the set of observations whose deadlines have
+  elapsed, counting record :math:`i` as timely when
+  :math:`D_i \le 10\text{ s}`. Missing and late readings both fail the target,
+  but they have different root causes. Observations generated too close to the
+  end of the simulation still have time remaining and must be excluded from the
+  denominator until their deadlines expire.
+* **Age of Information (AoI)** describes the shore display at any instant
+  :math:`t`. Let
+  :math:`t_{\text{gen}}^{\text{latest}}(t) = \max\{t_{\text{gen},i} : t_{\text{arr},i} \le t\}`
+  be the generation time of the freshest reading received by time :math:`t`.
+  The instantaneous age follows a sawtooth waveform:
 
-**Age of information** belongs to the display at an instant. Take the
-current time and subtract the generation time of the newest reading
-received so far. Between arrivals this age grows by one second per
-second. A newer measurement makes the curve drop. An older observation
-arriving out of order cannot make the display younger. Until the first
-receipt the age is undefined. Report how much time has a reading
-alongside any average over that time.
+  .. math::
 
-Setting up the comparison
+     \Delta(t) = t - t_{\text{gen}}^{\text{latest}}(t)
+
+  Between fresh arrivals, :math:`\Delta(t)` grows linearly at unit slope
+  (:math:`d\Delta/dt = 1`). When a newer observation arrives, :math:`\Delta(t)`
+  drops abruptly by the difference between the new and previous generation
+  timestamps; an older reading arriving out of order cannot rejuvenate the
+  display. Before the very first receipt, :math:`\Delta(t)` is undefined, so
+  always report the valid coverage duration alongside any time-averaged age.
+
+Setting Up the Comparison
 -------------------------
 
-A seabed instrument sends measurements over the same acoustic path to
-the surface in both runs. Service at the buoy opens at 8 s. In the
-wired case the buoy forwards a UDP datagram. In the radio case a
-vessel submits an acknowledged short data request to the coast
-station, which passes the recovered record to shore over UDP.
+In both runs, a seabed instrument transmits measurements over the same acoustic
+link to the surface, where buoy service opens at 8 s. On the wired path, the
+buoy forwards a UDP datagram directly to shore. On the radio path, a surface
+vessel submits an acknowledged VDE-TER short data request to the coast station,
+which forwards the recovered record to shore over UDP.
 
-Both cases include a recorder at generation and final receipt. The
-local service acknowledgment is deliberately outside this pair of
-measurement points. Read the common source configuration first.
+Both scenarios place recorders at the original generation point and at the
+final shore application—deliberately excluding the local VDE-TER service
+acknowledgment from the end-to-end measurement pair. The common workload
+configuration is shared across both paths:
 
 .. literalinclude:: ../../observatory-workload.ini
    :language: ini
    :lines: 5-17
 
-The salinity source sends at 1, 6 and 11 s. Each 11-byte application
-payload occupies 34 bytes with its observation header. The recorder
-includes the original record bytes. This lets the analyzer distinguish
-two readings with the same salinity value and verify that the contents
-survived the journey.
+The salinity sensor transmits at 1, 6, and 11 s. Each 11-byte application
+payload expands to 34 bytes with its observation header, and the recorder logs
+the raw record bytes so the analyzer can distinguish identical salinity values
+and verify payload integrity end to end.
 
-Read the first drop in the plot
---------------------------------
+Reading the First Drop in the Plot
+----------------------------------
 
-At about 8 s the wired sink receives the reading made at 1 s. The
-first displayed age is therefore about 7 s. One second later the
-reading made at 6 s arrives. Just before that receipt the old value
-was 8 s old. The new one is only 3 s old. The five-second drop is
-the difference in generation times, even though only one second
-separates the two arrivals.
+On the wired path, the reading sampled at 1 s reaches shore at roughly 8 s,
+initializing the displayed age at :math:`\Delta \approx 7\text{ s}`. Just 1 s
+later, the reading sampled at 6 s arrives. Immediately prior to that arrival,
+the displayed value was 8 s old; afterward it is 3 s old. That 5 s vertical
+drop equals the spacing between generation timestamps (:math:`6 - 1 = 5\text{ s}`),
+even though only 1 s separated the two arrivals at shore.
 
-On the VDE-TER path the first receipt occurs at 12.825853 s.
-Its delay of 11.825853 s misses the deadline. The second arrives
-at 15.705841 s, just inside its deadline of 16 s. The third arrives
-at 17.305841 s. From then on both displays show the measurement made
-at 11 s. At the end of the 36 s analysis interval they agree exactly,
-with a reading 25 s old. Comparing just the final value would hide
-the different experiences of the operators.
+On the VDE-TER path, the first receipt does not arrive until 12.825853 s—a
+delivery delay of 11.825853 s that misses the 10 s deadline. The second reading
+arrives at 15.705841 s (just inside its 16 s deadline), and the third arrives
+at 17.305841 s. From that point onward, both displays hold the 11 s sample and
+finish the 36 s analysis horizon in exact agreement at
+:math:`\Delta(36) = 36 - 11 = 25\text{ s}`. Comparing only the final age would
+completely conceal the operator's delay penalty during the first 17 s.
 
-Change the sampling cadence
+Changing the Sampling Cadence
 -----------------------------
 
-The aquaculture workload sends four oxygen readings four seconds
-apart. The offshore survey sends two temperature readings eight
-seconds apart. The payloads also change. Compare the two services
-within each workload to keep the application input constant.
+Two additional workloads vary cadence and payload size while keeping the path
+comparison controlled: the aquaculture workload sends four dissolved-oxygen
+readings 4 s apart, and the offshore survey sends two temperature readings 8 s
+apart. Compare wired UDP against VDE-TER within each workload so the
+application input stays identical.
 
 .. list-table:: Distinct receipts within ten seconds, seed set 0
    :header-rows: 1
@@ -115,19 +126,20 @@ within each workload to keep the application input constant.
      - 1
      - 0
 
-The six runs offer nine observations per path. Four arrive late
-over VDE-TER. The comparison describes the specified service windows
-and submission schedule. Changing the first sampling time relative
-to the opening could change the deadline counts immediately.
+Across the six runs, each path carries nine offered observations with zero
+losses, yet four arrive late over VDE-TER. Because timeliness depends on how
+sampling times align with the 8 s service opening and radio schedule, shifting
+the first sample relative to the window can immediately alter the deadline
+counts.
 
-Reproduce the measurements
----------------------------
+Reproducing the Measurements
+----------------------------
 
 Enable ``MaritimeObservationGatewayExamples`` and
-``MaritimeVdeGatewayShowcases`` with their dependencies. Build INET
-in debug mode, load its environment and run from the INET root.
-The recorder configurations run to 36.001 s so the analysis can
-close the common horizon at 36 s.
+``MaritimeVdeGatewayShowcases`` along with their dependencies, build INET in
+debug mode, load the environment, and run from the INET root. Each recorder
+configuration runs to 36.001 s so the analyzer can close the common horizon
+cleanly at 36 s:
 
 .. code-block:: sh
 
@@ -146,16 +158,15 @@ close the common horizon at 36 s.
        done
    done
 
-With Matplotlib installed, redraw the two age curves from the captures.
+With Matplotlib installed, regenerate the age plot from the captured CSV files:
 
 .. code-block:: sh
 
    python3 showcases/maritimegateway/freshness/plot.py "$result_dir" age.svg
 
-**Try a failed last hop.** Run ``RecordedUnboundShorePort`` from
-the VDE-TER recorder file with the same analyzer settings. The UDP
-bridge sends to a port with no listening application. Look for three
-successful radio completions, three missing readings and no defined
-display age. The :doc:`bulk transfer experiment <../../../maritimegatewayvde/doc/index>`
-uses a similar control to distinguish an incomplete object from an
-expired one.
+**Diagnose a failed last hop.** Run ``RecordedUnboundShorePort`` from the
+VDE-TER recorder file with the same analyzer flags. The UDP bridge forwards to
+a port with no listening application, yielding three successful radio
+completions, three missing readings, and an undefined display age throughout.
+The :doc:`bulk transfer experiment <../../../maritimegatewayvde/doc/index>`
+applies a similar control to separate an incomplete object from an expired one.

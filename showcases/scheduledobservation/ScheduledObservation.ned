@@ -119,6 +119,17 @@ module ScheduledBundleShore extends StandardHost
 //
 network ScheduledObservation
 {
+    parameters:
+        @display("bgb=760,420");
+        @figure[sky](type=rectangle; pos=0,0; size=760,104; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[waterUpper](type=rectangle; pos=0,104; size=535,156; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[waterDeep](type=rectangle; pos=0,260; size=535,160; fillColor=#7ebce0; lineOpacity=0; zIndex=-3);
+        @figure[shoreLand](type=rectangle; pos=535,104; size=225,316; fillColor=#e2e6ea; lineOpacity=0; zIndex=-3);
+        @figure[surfaceLine](type=line; points=0,104,535,104; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
+        @figure[coastLine](type=line; points=535,104,535,420; lineColor=#7f98ab; lineWidth=2; zIndex=-2);
+        @figure[seaLabel](type=text; pos=14,112; text="Underwater DBR + Ranging"; color=#103550; zIndex=-1);
+        @figure[shoreLabel](type=text; pos=550,112; text="Shore"; color=#103550; zIndex=-1);
+        *.mobility.updateDisplayString = false;
     types:
         // Wired path between bundle nodes with 1 Mbps capacity and 1 ms propagation delay.
         channel Wire extends ned.DatarateChannel
@@ -127,27 +138,35 @@ network ScheduledObservation
             delay = 1ms;
         }
     submodules:
-        configurator: Ipv4NetworkConfigurator;
-        acousticMedium: ImportedAcousticRadioMedium;
-        rangingMedium: AcousticRadioMedium;
-        scenarioManager: ScenarioManager;
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=60,42;is=s");
+        }
+        acousticMedium: ImportedAcousticRadioMedium {
+            @display("p=165,42;is=s");
+        }
+        rangingMedium: AcousticRadioMedium {
+            @display("p=275,42;is=s");
+        }
+        scenarioManager: ScenarioManager {
+            @display("p=685,42;is=s");
+        }
         source: StandardHost {
-            @display("i=maritime/sensor");
+            @display("p=110,355;i=maritime/sensor");
         }
         relay: ScheduledRangingRelay {
-            @display("i=maritime/relay");
+            @display("p=235,245;i=maritime/relay");
         }
         sink: ScheduledSurfaceHost {
-            @display("i=maritime/buoy");
+            @display("p=345,104;i=maritime/buoy");
         }
         anchor[4]: ScheduledRangingAnchor {
-            @display("i=maritime/anchor");
+            @display("p=395,215,m,2,85,110;i=maritime/anchor");
         }
         dtnRelay: ScheduledBundleRelay {
-            @display("i=maritime/relay");
+            @display("p=465,104;i=maritime/asv");
         }
         shore: ScheduledBundleShore {
-            @display("i=maritime/shore");
+            @display("p=650,175;i=maritime/shore");
         }
         recorder: ScheduledObservationRecorder {
             sourceModule = "^.source.app[0]";
@@ -159,6 +178,7 @@ network ScheduledObservation
             shoreClaModule = "^.shore.app[0]";
             shoreSinkModule = "^.shore.app[1]";
             estimatorModule = "^.relay.estimator";
+            @display("p=650,350;is=s");
         }
     connections:
         sink.pppg++ <--> Wire <--> dtnRelay.pppg++;

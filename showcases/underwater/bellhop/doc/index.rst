@@ -1,11 +1,13 @@
 From an Ocean Profile to a Simulated Channel
 ============================================
 
-Two hydrophones hang at the same depth in calm water. A pulse from one can
-reach the other directly or bounce off the surface. How can we keep the
-timing and power predicted by an acoustic solver while running a network
-simulation with many packets? Work through one link by hand, generate its
-channel data offline and replay it in INET.
+Two hydrophones are suspended at the same depth in calm water. An acoustic pulse
+leaving one can reach the other along a straight direct path or bounce off the
+sea surface along a slightly longer reflected path. How do we preserve the
+arrival timing and power predicted by a ray-tracing solver like BELLHOP while
+still running fast network simulations with many packets? This showcase walks
+through one link by hand, generates its channel dataset offline, and replays it
+inside INET.
 
 .. figure:: bellhop.svg
    :width: 100%
@@ -14,34 +16,54 @@ channel data offline and replay it in INET.
    The surface path has the same length as a straight path from a mirror
    source 10 m above the water. Depth is exaggerated for clarity.
 
-Predict the first two arrivals
-------------------------------
+Predicting the First Two Arrivals
+---------------------------------
 
-Start with the fixed request in ``examples/acousticchannels``. The local Z
-axis points up. Both radios are 10 m below the surface. Sound speed is 1,500
-m/s and the flat bottom is 1,000 m deep.
+Start with the fixed-geometry request in ``examples/acousticchannels``. In the
+local coordinate frame, the :math:`Z` axis points upward from the sea surface:
+both radios sit 10 m below the surface (:math:`z = -10\text{ m}`), separated
+horizontally by :math:`d = 150\text{ m}`, over a flat seabed 1,000 m deep with
+constant sound speed :math:`c = 1{,}500\text{ m/s}`.
 
 .. literalinclude:: ../../../../examples/acousticchannels/data/bellhop/generated-fixed-request.json
    :language: text
    :lines: 9-18
 
-The direct arrival takes 150/1500 = 0.1 s. Reflect one endpoint across the
-surface. The vertical difference becomes 20 m, and the length of the
-reflected path is the square root of 150² + 20², about 151.327 m. Its delay
-is roughly 100.885 ms. The two arrivals differ by about 885 µs.
+The direct eigenray travels :math:`d_1 = 150\text{ m}` in
+:math:`\tau_1 = 150 / 1{,}500 = 0.1\text{ s}`. By the method of images, the
+surface-reflected eigenray has the same length as a straight line from a mirror
+source 10 m above the water, giving a vertical offset of :math:`2z = 20\text{ m}`:
 
-The replay format represents the link by effective power gain, propagation
-delay and a delay spread statistic. The spread describes the distribution of
-arrival energy around its mean. For two equal contributions the root mean
-square spread is half their separation. This explains why a value near 442
-µs can coexist with an 885 µs arrival gap.
+.. math::
 
-Run the experiment without the solver
--------------------------------------
+   d_2 = \sqrt{150^2 + 20^2} \approx 151.327\text{ m}, \qquad
+   \tau_2 = \frac{d_2}{c} \approx 100.885\text{ ms}.
 
-The repository includes a prepared dataset. From
-``showcases/acousticmobilereplay`` run the analytical link and its imported
-counterpart. Both send three 16-byte application reports at 1, 6 and 11 s.
+The two arrivals are therefore separated by
+:math:`\Delta\tau = \tau_2 - \tau_1 \approx 885\,\mu\text{s}`.
+
+INET's replay format summarizes the multipath impulse response using three
+quantities: effective power gain, first-arrival propagation delay, and root-mean-square
+(RMS) delay spread,
+
+.. math::
+
+   \sigma_\tau = \sqrt{\frac{\sum_i P_i (\tau_i - \bar{\tau})^2}{\sum_i P_i}},
+
+where :math:`\bar{\tau}` is the power-weighted mean arrival time. For two
+equal-power arrivals separated by :math:`\Delta\tau`, each lies
+:math:`\Delta\tau / 2` from the mean, so :math:`\sigma_\tau = \Delta\tau / 2`.
+That immediately explains why a delay spread near 442 µs coexists with an 885 µs
+gap between the direct and surface-reflected rays.
+
+Running the Experiment Without the Solver
+-----------------------------------------
+
+Because the repository ships with a precomputed dataset, you can compare the
+analytical link against its BELLHOP-generated counterpart immediately without
+installing the external solver. From ``showcases/acousticmobilereplay``, run
+both fixed configurations, each of which sends three 16-byte application reports
+at 1, 6, and 11 s:
 
 .. code-block:: sh
 
@@ -50,18 +72,19 @@ counterpart. Both send three 16-byte application reports at 1, 6 and 11 s.
            --result-dir="results/$c"
    done
 
-The generated case delivers three reports at the logger. Check
-``logger.app[0] packetReceived:count`` in the scalar file. A successful
-delivery count alone cannot identify which channel supplied the propagation
-parameters.
+Inspect ``logger.app[0] packetReceived:count`` in the scalar files: the
+generated case delivers all three reports, illustrating once again that a
+packet delivery count alone cannot reveal which channel model supplied the
+underlying propagation parameters.
 
-Regenerate the data
--------------------
+Regenerating the Data
+---------------------
 
-Use the external BELLHOP executable qualified in
-``examples/acousticchannels/README.md``. Set ``solver`` to its absolute
-path. From ``examples/acousticchannels`` use a fresh directory. The input
-preparation step can run without the executable.
+To regenerate the dataset from scratch, obtain the external BELLHOP executable
+qualified in ``examples/acousticchannels/README.md`` and point ``solver`` to its
+absolute path. Working from ``examples/acousticchannels`` with a fresh output
+directory (note that the input-preparation script itself runs without the
+solver):
 
 .. code-block:: sh
 
@@ -75,16 +98,18 @@ preparation step can run without the executable.
    inet --release -u Cmdenv -f generated.ini -c GeneratedFixedReplay -r 0 \
        "--*.radioMedium.datasetDirectory=\"$out/fixed/playback\"" --result-dir="$out/run"
 
-Inspect the link before trusting the packets
---------------------------------------------
+Inspecting the Link Before Trusting the Packets
+-----------------------------------------------
 
-At 11,520 Hz, the row from a to b gives 100.000001 ms, gain 0.0000881125 and
-spread 0.442466 ms. The analytical model predicts nearly the same first
-arrival with gain about 0.000516526. Agreement on travel time says very
-little about received power.
+At 11,520 Hz, the generated table row from ``a`` to ``b`` reports a delay of
+100.000001 ms, an effective power gain of 0.0000881125, and an RMS delay spread
+of 0.442466 ms. Although the analytical model predicts virtually the same
+first-arrival travel time, its power gain is roughly 0.000516526—nearly six
+times larger. Close agreement on propagation delay says very little about
+received signal power.
 
-The generator retains the solver inputs and arrivals for inspection. INET
-uses the normalized link rows. This experiment does not resolve two separate
-packets at the receiver. To see the effect of replacing one fixed row with a
-sequence of snapshots, continue with
-:doc:`../../../acousticmobilereplay/doc/index`.
+The generator preserves both the raw BELLHOP inputs and individual eigenray
+arrivals for auditing, while INET consumes the normalized link rows without
+resolving separate multipath copies at the receiver. To see how a single fixed
+row generalizes to a time-indexed sequence of snapshots for moving platforms,
+continue with :doc:`../../../acousticmobilereplay/doc/index`.

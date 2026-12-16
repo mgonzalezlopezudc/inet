@@ -1,22 +1,28 @@
 Maritime Gateways and Integration
 =================================
 
-An observation has a longer life than any one of the packets that
-carries it. At a buoy, a received frame can become a new datagram,
-a request to a vessel radio or a bundle held for the next contact.
-Follow the observation identity and its creation time across that
-change of format.
+A seabed measurement lives longer than any single packet that carries it. At a
+surface buoy, an incoming acoustic UDP datagram—or a validated JANUS baseline
+frame—can be transformed into a shore Ethernet datagram, a VDE-TER or VDE-SAT
+radio request, or a DTN bundle stored for a future contact. Across every
+protocol translation, two fields preserve continuity: the observation's unique
+identity ``(sourceId, sequence)`` and its original creation timestamp
+:math:`t_{\text{gen}}`.
 
 .. figure:: ../scheduledobservation/doc/figures/route.svg
    :width: 100%
    :alt: Two acoustic hops feed a surface gateway and two scheduled links.
 
-   At the underwater relay ask whether the packet can advance. At
-   the surface gateway ask when the next link can carry it. At shore
-   ask how old the measurement has become.
+   End-to-end architecture of a multi-hop coastal observatory. At the
+   underwater relay, ask whether the packet can advance upward; at the surface
+   gateway, ask when and over which bearer to submit it; at shore, ask how old
+   the displayed reading has become.
 
-Start with a connected buoy
----------------------------
+Start with a continuously connected buoy
+----------------------------------------
+
+Begin with five focused studies that keep the surface link available while
+varying the underwater channel, gateway buffering, and surface bearer:
 
 .. toctree::
    :maxdepth: 1
@@ -27,8 +33,10 @@ Start with a connected buoy
    ../maritimegatewayvde/doc/index
    ../maritimegateway/freshness/doc/index
 
-Then remove continuous connectivity
------------------------------------
+Remove continuous connectivity and rank competing bearers
+---------------------------------------------------------
+
+Next, introduce intermittent contacts and competing multi-bearer links:
 
 .. toctree::
    :maxdepth: 1
@@ -36,8 +44,11 @@ Then remove continuous connectivity
    ../scheduledobservation/doc/index
    ../maritimegatewayvde/adaptive/doc/index
 
-The final two experiments answer different design questions. Use
-scheduled delivery when the next contact is known in advance. Use
-the adaptive gateway to see what happens when several services
-compete for the same observation and their delay estimates disagree
-with the actual arrival times.
+These final two studies address complementary architectural questions. Use
+**scheduled delivery** (:doc:`../scheduledobservation/doc/index`) when future
+contact windows are known in advance and storage bridges the gaps between them.
+Use the **adaptive multi-bearer gateway**
+(:doc:`../maritimegatewayvde/adaptive/doc/index`) when UDP, VDE-TER, and
+VDE-SAT compete for the same queued observations—and see how out-of-order
+deliveries emerge when configured delay estimates diverge from live service
+latencies.

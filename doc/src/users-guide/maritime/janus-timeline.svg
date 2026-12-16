@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="376" viewBox="0 0 840 376" font-family="DejaVu Sans, sans-serif">
+<title>NATO JANUS Frame Anatomy and 10 s Single-Repeat</title>
+<defs>
+  <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1"/>
+  </marker>
+  <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f"/>
+  </marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218"/>
+  </marker>
+  <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b"/>
+  </marker>
+  <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e"/>
+  </marker>
+  <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="840" height="376" rx="14" fill="#edf5f9" stroke="#cbdce6" stroke-width="1.5"/>
+<text x="24" y="38" fill="#103550" font-size="22" font-weight="700">NATO JANUS Frame Anatomy and 10 s Single-Repeat</text>
+
+<rect x="24" y="56" width="792" height="84" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<text x="38" y="82" fill="#103550" font-size="15.5" font-weight="700">ANEP-87 Baseline Packet (9.44–13.6 kHz, 64 Bits + CRC)</text>
+<rect x="38" y="96" width="154" height="32" rx="4" fill="#d98218"/>
+<text x="115" y="117" fill="#fff" font-size="13.5" font-weight="700" text-anchor="middle">Preamble 0.2 s</text>
+<rect x="196" y="96" width="604" height="32" rx="4" fill="#2856a1"/>
+<text x="498" y="117" fill="#fff" font-size="13.5" font-weight="700" text-anchor="middle">Encoded Payload + CRC: 0.9 s  (Total = 1.100 s)</text>
+<rect x="24" y="154" width="792" height="202" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<text x="38" y="180" fill="#103550" font-size="15.5" font-weight="700">Channel Sensing (100 ms) &amp; Single-Repeat Reservation</text>
+<text x="38" y="237" fill="#103550" font-size="14" font-weight="700">Sender</text>
+<text x="38" y="303" fill="#103550" font-size="14" font-weight="700">Listener</text>
+<line x1="128" y1="232" x2="796" y2="232" stroke="#cbdce6" stroke-width="1.5"/>
+<line x1="128" y1="298" x2="796" y2="298" stroke="#cbdce6" stroke-width="1.5"/>
+<rect x="128.0" y="217" width="105.0" height="28" rx="4" fill="#e0edf4" stroke="#4b6b82" stroke-dasharray="3 2"/>
+<text x="180.5" y="236" fill="#103550" font-size="13" font-weight="700" text-anchor="middle">Listen 2.2 s</text>
+<rect x="233.0" y="217" width="81.1" height="28" rx="4" fill="#2856a1"/>
+<text x="273.5" y="236" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Announce</text>
+<rect x="700.6" y="217" width="81.1" height="28" rx="4" fill="#00776f"/>
+<text x="741.1" y="236" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Repeat</text>
+<line x1="233.0" y1="208" x2="700.6" y2="208" stroke="#d98218" stroke-width="2" marker-start="url(#arr-amber)" marker-end="url(#arr-amber)"/>
+<text x="466.8" y="201" fill="#d98218" font-size="13.5" font-weight="700" text-anchor="middle">Single-repeat offset = 10.0 s</text>
+<rect x="242.5" y="283" width="95.4" height="28" rx="4" fill="#2856a1" opacity="0.85"/>
+<text x="290.2" y="302" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">energyBusy</text>
+<rect x="691.0" y="283" width="100.2" height="28" rx="4" fill="#f5b841" stroke="#d98218" stroke-width="1.6"/>
+<text x="741.1" y="302" fill="#103550" font-size="12.5" font-weight="700" text-anchor="middle">accessBusy</text>
+<path d="M 337.9 310 Q 514.5 332 686.3 312" fill="none" stroke="#d98218" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-amber)"/>
+<text x="514.5" y="342" fill="#4b6b82" font-size="13" text-anchor="middle">Decoded header reserves future slot while water is quiet</text>
+</svg>

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="446" viewBox="0 0 840 446" font-family="DejaVu Sans, sans-serif">
+<title>Underwater MACs: Propagation Blind Window vs. Scheduling</title>
+<defs>
+  <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1"/>
+  </marker>
+  <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f"/>
+  </marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218"/>
+  </marker>
+  <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b"/>
+  </marker>
+  <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e"/>
+  </marker>
+  <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="840" height="446" rx="14" fill="#edf5f9" stroke="#cbdce6" stroke-width="1.5"/>
+<text x="24" y="38" fill="#103550" font-size="22" font-weight="700">Underwater MACs: Propagation Blind Window vs. Scheduling</text>
+
+<text x="24" y="61" fill="#4b6b82" font-size="13.8">Two sensors 150 m from a buoy (300 m apart). At 1,500 m/s: τ_buoy = 100 ms, τ_peer = 200 ms.</text>
+<rect x="24" y="76" width="792" height="162" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<text x="38" y="102" fill="#c0392b" font-size="15.5" font-weight="700">1. CSMA Blind Window (200 ms Peer Propagation)</text>
+<text x="38" y="141" fill="#103550" font-size="13.5" font-weight="700">Sensor A</text>
+<line x1="122" y1="136" x2="796" y2="136" stroke="#cbdce6" stroke-width="1.5"/>
+<text x="38" y="181" fill="#103550" font-size="13.5" font-weight="700">Buoy</text>
+<line x1="122" y1="176" x2="796" y2="176" stroke="#cbdce6" stroke-width="1.5"/>
+<text x="38" y="221" fill="#103550" font-size="13.5" font-weight="700">Sensor B</text>
+<line x1="122" y1="216" x2="796" y2="216" stroke="#cbdce6" stroke-width="1.5"/>
+<rect x="140" y="122" width="250" height="26" rx="4" fill="#2856a1"/>
+<text x="265" y="140" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Frame A (T_tx)</text>
+<rect x="218" y="202" width="250" height="26" rx="4" fill="#00776f"/>
+<text x="343" y="220" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Frame B (senses idle!)</text>
+<line x1="140" y1="148" x2="262" y2="202" stroke="#2856a1" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-blue)"/>
+<rect x="200" y="162" width="250" height="26" rx="4" fill="#2856a1" fill-opacity="0.3" stroke="#2856a1"/>
+<rect x="278" y="162" width="250" height="26" rx="4" fill="#00776f" fill-opacity="0.3" stroke="#00776f"/>
+<rect x="278" y="162" width="172" height="26" rx="3" fill="#c0392b" fill-opacity="0.9"/>
+<text x="364" y="180" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">COLLISION</text>
+<text x="546" y="172" fill="#4b6b82" font-size="13.5">Carrier sensing cannot</text>
+<text x="546" y="192" fill="#4b6b82" font-size="13.5">hear waves still in flight.</text>
+<rect x="24" y="254" width="386" height="172" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<text x="38" y="280" fill="#d98218" font-size="15.5" font-weight="700">2. Slotted FAMA (RTS / CTS)</text>
+<rect x="38" y="298" width="62" height="26" rx="4" fill="#d98218"/>
+<text x="69" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">RTS</text>
+<rect x="112" y="298" width="62" height="26" rx="4" fill="#00776f"/>
+<text x="143" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">CTS</text>
+<rect x="186" y="298" width="140" height="26" rx="4" fill="#2856a1"/>
+<text x="256" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">DATA</text>
+<rect x="336" y="298" width="58" height="26" rx="4" fill="#229a6c"/>
+<text x="365" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">ACK</text>
+<text x="38" y="354" fill="#103550" font-size="13.5">• CTS silences hidden peers.</text>
+<text x="38" y="378" fill="#103550" font-size="13.5">• Slot ≥ τ_max + T_ctrl.</text>
+<text x="38" y="402" fill="#4b6b82" font-size="13">Tradeoff: RTT &amp; control energy.</text>
+<rect x="430" y="254" width="386" height="172" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<text x="444" y="280" fill="#229a6c" font-size="15.5" font-weight="700">3. Static TDMA (Slots + Guard)</text>
+<rect x="444" y="298" width="122" height="26" rx="4" fill="#2856a1"/>
+<text x="505" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Slot 0: A</text>
+<rect x="570" y="298" width="52" height="26" rx="3" fill="#e2edf3" stroke="#4b6b82" stroke-dasharray="3 2"/>
+<text x="596" y="316" fill="#4b6b82" font-size="12.5" font-weight="700" text-anchor="middle">G</text>
+<rect x="626" y="298" width="122" height="26" rx="4" fill="#00776f"/>
+<text x="687" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Slot 1: B</text>
+<rect x="752" y="298" width="52" height="26" rx="3" fill="#e2edf3" stroke="#4b6b82" stroke-dasharray="3 2"/>
+<text x="778" y="316" fill="#4b6b82" font-size="12.5" font-weight="700" text-anchor="middle">G</text>
+<text x="444" y="354" fill="#103550" font-size="13.5">• Zero collisions when synced.</text>
+<text x="444" y="378" fill="#103550" font-size="13.5">• T_tx ≤ T_slot − T_guard.</text>
+<text x="444" y="402" fill="#4b6b82" font-size="13">Tradeoff: idle slots stay unused.</text>
+</svg>

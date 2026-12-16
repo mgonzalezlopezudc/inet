@@ -1,29 +1,37 @@
 VHF Data Exchange (VDES)
 ========================
 
-Which event tells you a message has arrived? The VHF Data Exchange
-System (VDES) examples separate access to the channel, receipt of a
-message and acknowledgment at the sender.
+Which event actually proves that a maritime radio message has arrived? The
+VHF Data Exchange System (VDES) showcases carefully separate **channel
+access**, **over-the-air delivery at the receiver**, and **completion
+acknowledgment back at the sender** across Application-Specific Messages (ASM),
+coastal terrestrial VDE (VDE-TER), and satellite VDE (VDE-SAT).
 
-For a 3D introduction, enable ``MaritimeOsgVdesShowcase`` and visit
-:doc:`North Light <../maritime-osg-vdes/doc/index>` in Qtenv. Switch
-between AIS, ASM and terrestrial VDE while the same fleet sails past.
+For an interactive 3D introduction before diving into the trace comparisons,
+enable ``MaritimeOsgVdesShowcase`` and visit
+:doc:`North Light <../maritime-osg-vdes/doc/index>` in Qtenv to watch AIS, ASM,
+and terrestrial VDE operate concurrently across the same coastal fleet.
 
-* Start with :doc:`terrestrial/doc/index` to compare an upload
-  under shore control with a direct transfer between ships.
-* In :doc:`satellite/doc/index`, move the satellite out of view
-  while keeping the application requests unchanged.
-* In :doc:`sharing/doc/index`, find the downlink receipt at
-  127.992 s. Then find the unused acknowledgment opportunity at
-  136.133 s. A delayed acknowledgment can coexist with a successful
-  delivery.
+Where to start
+--------------
 
-To follow a record beyond the radio link, try the
-:doc:`observation gateway <../maritimegatewayvde/adaptive/doc/index>`.
+* Open :doc:`terrestrial/doc/index` to watch a ship transition from a
+  shore-controlled coastal upload to an autonomous ship-to-ship transfer once
+  the shore bulletin expires.
+* Open :doc:`satellite/doc/index` to move a LEO satellite out of line of sight
+  while holding the application requests fixed, seeing how paging and bulletin
+  acquisition dominate transfer latency.
+* Open :doc:`sharing/doc/index` and trace the downlink receipt at
+  ``127.992 s`` alongside the unused acknowledgment opportunity at
+  ``136.133 s``—demonstrating that a delayed acknowledgment can coexist with a
+  completely successful payload delivery.
 
-Enable ``VdesShowcases`` and run the VDES configurations
-from ``showcases/vdes``. The studies reuse the harbor topologies from
-``examples/vdes``.
+To follow a decoded VDES observation onward through a multi-bearer coastal
+gateway, continue with the
+:doc:`adaptive observation gateway <../maritimegatewayvde/adaptive/doc/index>`.
+
+Enable ``VdesShowcases`` and run all configurations below from
+``showcases/vdes`` (which reuse the harbor topologies from ``examples/vdes``):
 
 .. toctree::
    :maxdepth: 1
@@ -40,10 +48,10 @@ from ``showcases/vdes``. The studies reuse the harbor topologies from
 Reproduce the figures
 ---------------------
 
-From ``showcases/vdes``, record the seed set 1 debug traces and regenerate
-the plots with Python and Matplotlib. The plots use application receipts
-and request outcomes from the traces. The shared acknowledgment timeline
-uses radio transmission events.
+From ``showcases/vdes``, record the seed-set 1 debug traces and regenerate the
+comparison plots with Python and Matplotlib. The performance charts extract
+application receipts and request outcomes from the logs, while the
+shared-acknowledgment timeline reconstructs exact RF transmission intervals.
 
 .. code-block:: sh
 
@@ -57,7 +65,8 @@ uses radio transmission events.
    python plot-performance.py traces
    python plot-sharing.py traces sharing/doc/shared-acknowledgment.png
 
-Each plotted condition is one run. To open the views captured in
-OMNeT++ 6.5.0, use ``-u Qtenv`` with the configuration and run number
-in the caption. Icon positions are schematic. The radio paths use the
-positions and trajectories configured in the simulation.
+Each plotted condition represents a single run. To inspect the Qtenv scenes
+captured in OMNeT++ 6.5.0, launch ``inet -u Qtenv`` with the configuration and
+run number noted in each figure caption. Remember that canvas icons are
+schematic—actual radio propagation always uses the configured geographic
+coordinates and trajectories.

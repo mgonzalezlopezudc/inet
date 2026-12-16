@@ -1,18 +1,22 @@
 Underwater Networking
 =====================
 
-A hydrophone can be listening to a quiet channel even as a packet
-travels toward it. Put two sensors on opposite sides of a buoy.
-At 150 m from the buoy and 1,500 m/s, each packet spends 100 ms
-in transit. The sensors are twice as far apart. What can one
-sensor learn about the other's transmission in the first 200 ms?
+In underwater acoustic networks, a hydrophone can listen to completely silent
+water even while an interfering packet is already racing toward it. Place two
+seabed sensors 150 m on opposite sides of a surface buoy (300 m apart). At
+:math:`1{,}500\text{ m/s}`, each packet spends 100 ms traveling to the buoy—and
+a full **200 ms** crossing the gap between the two sensors. During those first
+200 ms, carrier sensing tells the second sensor nothing about the first
+sensor's transmission.
 
 .. figure:: scheduling/doc/scheduling.svg
    :width: 100%
    :alt: Two senders wait for a common slot or transmit in separate assigned slots.
 
-   Follow the first two reports. Scheduling can bring separate
-   arrivals together as easily as it can keep them apart.
+   Contrasting shared contention slots (Slotted ALOHA) with dedicated assigned
+   slots (Static TDMA). Depending on slot alignment and guard times,
+   synchronization can align colliding arrivals just as easily as it can
+   separate them.
 
 .. toctree::
    :maxdepth: 1
@@ -23,10 +27,16 @@ sensor learn about the other's transmission in the first 200 ms?
    ../underwaterrouting/doc/index
    ../underwaterranging/doc/index
 
-The first three studies ask who gets the channel. The next two ask
-who should forward the packet. Even a perfectly scheduled relay
-may be unable to decide whether it is closer to the surface if
-its last depth estimate has expired.
+How these five studies fit together
+-----------------------------------
 
-Continue to :doc:`../maritime/gateways` to follow the measurement
-through a change of medium.
+The first three showcases examine **medium access**—who gets to speak on the
+shared acoustic channel and at what latency and energy cost (CSMA, Slotted
+ALOHA, Static TDMA, Slotted FAMA, and out-of-band tone access). The final two
+examine **multi-hop forwarding and localization**—deciding which relays should
+advance a packet upward and showing why even a perfectly scheduled Depth-Based
+Routing (DBR) relay stalls if its live acoustic depth fix expires.
+
+Once packets reliably reach the surface buoy, continue to
+:doc:`../maritime/gateways` to carry them across the air–water boundary to
+shore.

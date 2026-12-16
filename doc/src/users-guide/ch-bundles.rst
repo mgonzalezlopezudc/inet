@@ -3,26 +3,39 @@
 Delay-tolerant bundle delivery
 ==============================
 
-A sensor can reach a vessel at 5 s. The vessel can reach shore at 25 s. An IP
-route requiring both links to be available at once cannot use this sequence.
-A bundle agent can accept an application record, store it and pass it to the
-next peer when a contact opens. Each hop uses a separate transport exchange.
+Imagine a seabed mooring that can upload readings to a passing survey vessel at
+:math:`t = 5\text{ s}`, while the vessel will not enter coastal radio range
+until :math:`t = 25\text{ s}`. At no single moment in time does a complete
+end-to-end path exist between sensor and shore. Conventional IP routing—which
+assumes contemporaneous end-to-end connectivity and drops packets when no
+next-hop link is up—cannot bridge this gap.
+
+**Delay-Tolerant Networking (DTN)** and the **Bundle Protocol Version 7 (BPv7,
+RFC 9171)** solve partitioned connectivity through **store-carry-forward**
+custody. Application data is packaged into a self-contained **bundle** tagged
+with a destination endpoint ID (EID), a creation timestamp, and an explicit
+**lifetime**. Each intermediate bundle agent accepts the bundle into persistent
+storage, carries or buffers it across arbitrarily long link outages, and
+forwards it over a fresh transport exchange whenever an eligible contact
+opens.
 
 .. figure:: maritime/contacts.svg
    :width: 100%
    :alt: A bundle created at 1 s crosses at 5 and 25 s. A 15 s lifetime ends before the second contact.
 
-   Storage at the relay joins two disjoint windows. The lifetime starts
-   at the source. A new UDP datagram at the relay does not renew it.
+   Store-carry-forward delivery across two disjoint contact windows. Crucially,
+   a bundle's lifetime clock starts ticking at the *source* upon creation—a new
+   UDP or TCP transfer at the relay never resets its expiry deadline.
 
 Create a store-and-forward path
 -------------------------------
 
-Enable ``BundleProtocolResearch`` and ``DtnCollectionShowcase``. In
-``showcases/dtncollection`` run ``Delivered`` and ``Expired``. Both use a
-sensor, relay and receiver. IP forwarding at the relay is disabled. Compare
-the bundle agent's deliveries, expired records and retained bytes at each
-node.
+Enable ``BundleProtocolResearch`` and ``DtnCollectionShowcase``, then run
+``Delivered`` and ``Expired`` in ``showcases/dtncollection``. Both scenarios
+connect a sensor, a relay, and a shore sink over wired PPP links with **IPv4
+forwarding deliberately disabled at the relay**—so the only way data can reach
+shore is through the Bundle Protocol agents. Compare the agents' delivered
+counts, expired records, and retained storage bytes at each node.
 
 .. code-block:: ini
 
@@ -30,122 +43,185 @@ node.
    *.sensor.app[0].routes = "dtn://sink/app 0"
    *.sensor.app[0].contacts = "0 5 10"
 
-The destination endpoint ID names the final service. The route selects peer
-index 0. That peer uses the relay's first PPP address, UDP port 9020 and a
-93-byte IP budget. The contact permits submission to this peer between 5 and
-10 s. In the example a 59-byte bundle plus 28 bytes of UDP and IPv4 headers
-fits. Account for PPP overhead separately when computing wire time.
+Each line plays a distinct architectural role:
 
-The ``Expired`` configuration gives a record created at 1 s a lifetime of
-15,000 ms. At 16 s its age equals its lifetime. The first expired millisecond
-is 16.001 s. The 25 s window is too late. One record can expire in more than
-one store. Count distinct application identities at the receiver to measure
-delivery.
+* ``routes`` maps the final application destination EID (``dtn://sink/app``) to
+  local peer index ``0``.
+* ``peers`` binds peer index ``0`` to a concrete convergence-layer endpoint:
+  the relay's ``ppp0`` address, UDP port ``9020``, and a 93-byte IPv4 payload
+  budget.
+* ``contacts`` opens a transmission window to peer ``0`` from ``5 s`` to
+  ``10 s``.
+
+In this scenario, a 59-byte encoded bundle plus 28 bytes of UDP (8 B) and IPv4
+(20 B) headers totals 87 bytes, fitting cleanly within the 93-byte IP budget
+(remember to add PPP framing overhead separately when computing wire
+serialization time).
+
+In ``Expired``, the source creates a bundle at ``1.000 s`` with a lifetime of
+``15,000 ms``. Because age is checked in whole milliseconds, the bundle's age
+equals its lifetime at ``16.000 s`` and it first expires at ``16.001 s``—well
+before the relay's second contact opens at ``25 s``. Notice that if both the
+source and the relay retain copies, the *same* logical bundle can expire in
+multiple stores; always count distinct application identities at the sink when
+measuring delivery ratio.
+
+.. figure:: maritime/qtenv-dtncollection.png
+   :width: 72%
+   :alt: Qtenv canvas of the dtncollection showcase showing sensor, relay, and sink connected across contact-gated links.
+
+   ``Delivered`` in ``showcases/dtncollection`` opened in Qtenv. Although the
+   physical PPP links stay attached throughout the run, the bundle agents only
+   submit datagrams during configured contact windows.
 
 Choose a forwarding policy
 --------------------------
 
-Begin with ``CollectionStatic`` to select next hops explicitly. Use
-``CollectionBlind`` when the comparison calls for replication at each
-outgoing opportunity. ``CollectionSpray`` transfers a bounded number of
-replication credits. Its four credits and two attempts constrain network load
-without predicting when a copy will reach shore. Compare these with
-``CollectionScheduled`` and then repeat with the ``Late`` suffix.
+How should a bundle agent decide whether to spend a scarce contact window?
+``showcases/dtncollection`` compares four classic DTN forwarding policies on
+identical workloads—first when the second contact arrives on time, and then
+with the ``Late`` suffix when the second contact opens *after* bundle expiry:
 
-Inspect the source's submitted bytes even when no records arrive. A plan that
-rules out the second contact can save the first transmission. The local agent
-cannot reserve capacity on another node. The same contact may look attractive
-to several senders.
+* **Static forwarding (``CollectionStatic``):** Follows a fixed next-hop table
+  without checking whether downstream contacts will open before expiry.
+* **Blind / Epidemic replication (``CollectionBlind``):** Replicates bundles
+  onto every available outgoing contact, maximizing delivery chances in
+  unpredictable networks at the cost of heavy channel and buffer overhead.
+* **Spray-and-Wait (``CollectionSpray``):** Attaches a finite replication
+  budget (here four credits and two attempts), bounding network load without
+  needing a schedule of future contacts.
+* **Scheduled / Contact-Plan forwarding (``CollectionScheduled``):** Evaluates
+  a directed graph of known future contacts (in the spirit of Contact Graph
+  Routing) and checks whether an end-to-end path can deliver the bundle
+  *before* its expiry timestamp.
 
-Scheduled bundle forwarding
----------------------------
+When comparing policies, inspect **source submitted bytes** even in runs where
+zero bundles reach shore: in ``CollectionScheduledLate``, the source sees from
+the contact plan that the relay's late contact misses the deadline and avoids
+wasting the first transmission altogether! Keep in mind that each agent plans
+locally and cannot reserve capacity on another node, so multiple senders can
+still contend for the same attractive contact.
 
-The :ned:`BundleUdpCla` module can choose its next hop from a directed
-contact plan. Keep the existing IPv4 peer triples and give each peer one
-canonical node ID, in the same order. The sensor in the
-``CollectionScheduled`` configuration uses the following settings::
+Scheduled bundle forwarding with a contact plan
+-----------------------------------------------
 
-    *.sensor.app[0].peers = "relay%ppp0 9020 256"
-    **.app[0].routes = ""
-    **.app[0].contacts = ""
-    **.app[0].cla.scheduledRouting = true
-    **.app[0].cla.contactPlanFile = "contacts.csv"
-    *.sensor.app[0].cla.scheduledPeerNodes = "dtn://relay/"
+To enable scheduled routing on :ned:`BundleUdpCla`, keep your IPv4 ``peers``
+triples, clear static ``routes`` and ``contacts``, and map each peer index in
+the same order to a canonical DTN node ID via ``scheduledPeerNodes``:
 
-Each node needs its own ordered peer mapping. Use the same plan file at
-each node, relative to the run directory.
-The first two rows in ``showcases/dtncollection/contacts.csv`` are::
+.. code-block:: ini
 
-    contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
-    collect,dtn://sensor/,dtn://relay/,5,10,1000000,0.001
+   *.sensor.app[0].peers = "relay%ppp0 9020 256"
+   **.app[0].routes = ""
+   **.app[0].contacts = ""
+   **.app[0].cla.scheduledRouting = true
+   **.app[0].cla.contactPlanFile = "contacts.csv"
+   *.sensor.app[0].cla.scheduledPeerNodes = "dtn://relay/"
 
-Use unique contact IDs and nonoverlapping transmission windows per sender.
-Times are exact simulation seconds. The logical service interval includes
-the bundle and 28 bytes of UDP and IPv4 headers. A transfer may finish at
-window close, but predicted arrival must precede expiry. The next node
-recomputes its route when it receives the bundle. Each agent attempts only
-one local handoff per retained identity, even after downstream loss.
+Every node uses its own ordered ``scheduledPeerNodes`` mapping while reading
+the same contact-plan CSV relative to the run directory. The first two rows of
+``showcases/dtncollection/contacts.csv`` look like:
 
-Use accurate clocks and unprotected, unfragmented bundles without mutable
-forwarding extensions. Keep TCPCL, replication, static deletion and
-residence limits disabled. These restrictions apply to scheduled routing.
+.. code-block:: text
 
-Bound storage and observe failures
-----------------------------------
+   contact_id,from_node,to_node,open_s,close_s,rate_bps,owlt_s
+   collect,dtn://sensor/,dtn://relay/,5,10,1000000,0.001
 
-:ned:`BundleProtocolAgent` limits the number of records and the total stored
-bytes independently. A large number of small bundles can exhaust
-``maxRecords`` before ``maxStoredBytes``. Retained duplicate history has its
-own ``maxTombstones`` limit. A local residence cap limits time spent at a
-particular agent. It does not rewrite the bundle lifetime seen by a
-downstream peer.
+Follow these modeling rules when authoring contact plans:
+
+* Give every row a unique ``contact_id`` and ensure transmission windows from
+  the same sender do not overlap.
+* Express ``open_s``, ``close_s``, and one-way light/sound time ``owlt_s`` in
+  exact simulation seconds.
+* The scheduler budgets logical service time over the encoded bundle plus 28
+  bytes of UDP/IPv4 headers. A transfer may finish right at ``close_s``, but
+  predicted arrival at the destination must strictly precede bundle expiry.
+* Each downstream agent recomputes its route upon receipt, and attempts at most
+  one local handoff per retained bundle identity (even after downstream loss).
+* Scheduled routing currently requires synchronized clocks and unprotected,
+  unfragmented bundles without mutable forwarding extensions, with TCPCL,
+  replication, static deletion, and residence limits disabled.
+
+Bound storage, fragmentation, and status reports
+------------------------------------------------
+
+:ned:`BundleProtocolAgent` enforces storage caps along two independent axes:
+``maxRecords`` (bundle count) and ``maxStoredBytes`` (total memory). A burst of
+tiny sensor readings can exhaust ``maxRecords`` long before filling
+``maxStoredBytes``. Duplicate-suppression history is bounded separately by
+``maxTombstones``. A local **residence limit** caps how long a bundle may sit
+at a specific relay without altering the global bundle lifetime seen
+downstream.
 
 For static UDP forwarding, ``deleteOnNoKnownRoute`` and
-``deleteOnNoTimelyContact`` distinguish a missing next hop from a missing
-opportunity to use one. The optional reception, forwarding, delivery and
-deletion reports describe different events. Enable the corresponding report
-capability and request the relevant reports at the producer. A generated
-report still needs a route home.
+``deleteOnNoTimelyContact`` let you distinguish a missing next hop from a
+contact that opens too late. Optional BPv7 **status reports** (reception,
+forwarding, delivery, and deletion) must be both enabled as agent capabilities
+and requested by the bundle producer—and remember that a generated status
+report is itself a bundle that requires a return route home.
 
-When fragmenting a record, budget separately for each encoded bundle and for
-the original application data unit at the receiver. ``fragmentPayloadBytes``
-controls local fragmentation. ``maxReassemblyBytes`` must accommodate the
-object being reconstructed. Forwarding fragments, refragmentation, Hop Count
-and Previous Node handling are separate options with profile-specific
-restrictions. Begin with a working whole-bundle configuration and change one
-option at a time.
+When links have small MTUs, enable **bundle fragmentation** via
+``fragmentPayloadBytes`` at the sender and size ``maxReassemblyBytes`` at the
+destination to hold the full original application data unit (ADU). Always
+budget separately for each encoded fragment on the wire and the reassembled ADU
+at the receiver. Fragment forwarding, refragmentation, Hop Count, and Previous
+Node blocks carry profile-specific options—start from a verified whole-bundle
+setup and toggle one feature at a time.
 
-Transfer over TCP
------------------
+Reliable convergence over TCP (TCPCLv4)
+---------------------------------------
 
-With ``BundleTcpcl`` enabled, :ned:`BundleTcpCla` exchanges bundles over TCP
-using TCPCLv4. The peer's segment limit controls how much of a transfer fits
-in one segment. Its transfer limit controls whether the entire bundle is
-acceptable. For 59 encoded bytes a 19-byte segment limit needs four segments.
-A 58-byte transfer limit prevents the transfer from starting.
+When an intermittent maritime link supports TCP (for example, a vessel docking
+at a pier or a high-rate surface backhaul), enable ``BundleTcpcl`` to exchange
+bundles via :ned:`BundleTcpCla` using **TCPCLv4 (RFC 9174)**. Two negotiated
+limits govern every session:
 
-From the INET root, run ``sh showcases/dtncollection/run_contacts.sh tcpcl``
-with the OMNeT++ build tools and a release library. Compare the printed
-temporary directory's cases 0 and 1 for segmentation, 5 for refusal and 14
-and 15 for reassembly. The :docs:`TCPCL walkthrough
-<showcases/dtncollection/tcpcl/doc/index.html>` explains the session timeout
-and keepalive controls.
+* **Segment MRU (segment limit):** Maximum bytes carried in a single TCPCL
+  ``XFER_SEGMENT`` message. A 59-byte bundle crossing a 19-byte segment limit
+  splits into four segments (:math:`\lceil 59 / 19 \rceil = 4`).
+* **Transfer MRU (transfer limit):** Maximum total bundle size a peer will
+  accept. A 58-byte transfer limit causes the peer to refuse a 59-byte bundle
+  before transfer even begins.
 
-Select the scope of protection
-------------------------------
+From the INET root (with OMNeT++ build tools and a release library), run
+``sh showcases/dtncollection/run_contacts.sh tcpcl`` and inspect the printed
+temporary directory: compare cases ``0`` and ``1`` for segmentation, case ``5``
+for transfer refusal, and cases ``14`` and ``15`` for reassembly. See the
+:docs:`TCPCL walkthrough <showcases/dtncollection/tcpcl/doc/index.html>` for
+session idle timeouts and keepalive tuning.
 
-``BundleTcpclTls`` enables a mutually authenticated TLS session between TCPCL
-peers. A relay terminates one session and establishes another.
-``BundleSecurity`` provides configured protection for bundle content. A Block
-Integrity Block authenticates selected blocks. A Block Confidentiality Block
-can also hide payload contents. The sender and destination must agree on the
-profile.
+Select the right scope of security: TLS vs. BPSec
+-------------------------------------------------
 
-For the bounded UDP waypoint example run ``sh
-showcases/dtncollection/run_contacts.sh waypoint``. The relay can advance the
-Hop Count while leaving the protected primary block and payload intact.
-Changing 23 to 24 needs one extra encoded byte. The outgoing size limit can
-therefore reject a bundle that fit on ingress. Compare the :docs:`waypoint
+In a multi-hop DTN, encrypting a link is *not* the same as protecting the
+bundle end to end:
+
+* **``BundleTcpclTls`` (hop-by-hop transport security):** Establishes a
+  mutually authenticated TLS session between adjacent TCPCL peers. The relay
+  terminates the incoming TLS session, stores the bundle locally, and opens a
+  separate TLS session on the outgoing hop.
+* **``BundleSecurity`` (end-to-end BPSec, RFC 9172):** Protects specific blocks
+  inside the bundle itself across untrusted relays. A **Block Integrity Block
+  (BIB)** cryptographically authenticates target blocks (such as the immutable
+  primary block and payload), while a **Block Confidentiality Block (BCB)**
+  encrypts payload bytes so intermediate relays cannot read them. Source and
+  destination must share a compatible security profile.
+
+.. figure:: maritime/dtn-security-boundaries.svg
+   :width: 100%
+   :alt: Architecture diagram contrasting hop-by-hop TCPCLv4+TLS sessions with end-to-end BPSec BIB/BCB protection while a relay updates the mutable Hop Count block.
+
+   Hop-by-hop TLS versus end-to-end BPSec. While TLS secures each individual
+   contact link, BPSec protects the primary and payload blocks across storage
+   at intermediate relays—even as the relay legitimately mutates the Hop Count
+   extension block.
+
+Run ``sh showcases/dtncollection/run_contacts.sh waypoint`` to explore a subtle
+real-world edge case in CBOR-encoded bundles: the relay validly increments the
+mutable **Hop Count** block while leaving the BIB/BCB-protected primary and
+payload blocks untouched—yet incrementing a CBOR integer from ``23`` to ``24``
+adds **one extra encoded byte**, which can cause a tight outgoing size limit to
+reject a bundle that fit on ingress! Review the :docs:`waypoint protection
 cases <showcases/dtncollection/protection/doc/index.html>` before combining
-features. A successful session alone cannot establish end-to-end application
-delivery.
+security and fragmentation features, and always remember that a successful
+transport session alone does not prove end-to-end application delivery.

@@ -1,11 +1,11 @@
 Mobile Acoustic Channel Replay
 ==============================
 
-Two survey nodes travel along parallel tracks with 150 m separation.
-Both configurations send three identical UDP observations. The imported
-medium selects delay and gain using the declared tracks and departure
-time. The analytical medium computes those values from the same
-trajectory and direct-path model.
+Two underwater survey nodes cruise along parallel tracks separated by 150 m,
+exchanging three identical UDP observations along the way. This showcase
+compares an imported channel medium—which looks up precomputed delay and power
+gain from the declared trajectories and packet departure time—against an
+analytical medium that evaluates direct-path propagation from the same motion.
 
 .. figure:: media/mobile-departures.svg
    :align: center
@@ -15,84 +15,103 @@ trajectory and direct-path model.
    Each row shows both positions at departure. The dotted lines follow
    the moving endpoints. The arrows give the propagation delay in both runs.
 
-Does motion imply a changing delay?
------------------------------------
-
-Stand on one of the moving platforms. If the other keeps the same
-course and speed, its bearing and range stay fixed. In coordinates,
-subtract the two positions at the same instant. Any translation common
-to both cancels. Dividing the length of that difference by the sound
-speed gives a useful direct-path prediction.
-
-At 150 m separation the prediction is 100 ms. Now let the receiver
-open the range by 1 m every second. Each additional meter costs about
-0.667 ms at 1,500 m/s. Over eight seconds the change is only about
-5.3 ms. Plotting absolute arrival times would largely hide it behind
-the spacing between sends. Plot **arrival time minus departure time**
-for corresponding signal edges instead.
-
-The replay samples the channel at discrete times. Between updates the
-previous sample remains in force, a technique called a zero-order
-hold. A smooth track can therefore produce steps in delay. To identify
-the cause, mark the snapshot times on the plot and compare the steps
-with the distance at those instants. Finer sampling can reduce the
-steps even when the underlying motion is unchanged.
-
-Keeping motion and channel data consistent
+Does Motion Always Imply a Changing Delay?
 ------------------------------------------
 
-A replay has two inputs that must describe the same experiment. The
-first says where each endpoint is at time t. The second says what
-happens to a signal that leaves one endpoint for the other at t.
-An apparently successful run can still be misleading if the animation
-follows one track while the channel was prepared for another.
+Imagine riding aboard one of the moving platforms. If the partner vehicle holds
+the exact same course and speed, its bearing and range never change. Expressed
+in coordinates, the direct-path propagation delay depends only on the relative
+position vector between the two nodes at departure time :math:`t`:
 
-The ``MobileChannelReplay`` network contains a surveyor and a logger.
-Each has one acoustic interface. A UDP application sends a 16-byte
-observation at 1, 6 and 11 s. Both nodes are 10 m below the surface.
-In the local coordinate system east and south are positive in the
-horizontal plane and height increases upward. Both nodes move east
-at 1 m/s. A change in the absolute x coordinate is therefore a poor
-test of whether the link itself has changed.
+.. math::
+
+   \mathbf{r}(t) = \mathbf{p}_b(t) - \mathbf{p}_a(t), \qquad
+   \tau(t) = \frac{\|\mathbf{r}(t)\|}{c}.
+
+Any translation shared by both platforms cancels out identically. At a constant
+150 m separation and sound speed :math:`c = 1{,}500\text{ m/s}`, the direct-path
+delay stays fixed at 100 ms.
+
+Now suppose the receiver instead opens the range by 1 m every second. At
+1,500 m/s, each extra meter adds roughly 0.667 ms of travel time, so over eight
+seconds the delay grows by only about 5.3 ms. On a plot of absolute arrival
+times, a 5.3 ms drift would be dwarfed by the multi-second gaps between packets.
+Plotting **arrival time minus departure time** for corresponding signal edges
+brings that subtle drift cleanly into focus.
+
+Because a time-indexed channel replay samples the acoustic environment at
+discrete timestamps, it holds the most recent snapshot constant between updates
+(a *zero-order hold*). As a result, even a perfectly smooth trajectory can
+produce staircase steps in replayed delay or gain. Marking the snapshot instants
+on your plot immediately distinguishes sampling discretization from physical
+motion; finer snapshot spacing shrinks those steps without changing the
+underlying tracks.
+
+Keeping Motion and Channel Data Consistent
+------------------------------------------
+
+Every mobile channel replay relies on two coupled inputs that must describe the
+same physical experiment: the node trajectories :math:`\mathbf{p}(t)` and the
+channel state experienced by a signal departing at time :math:`t`. A simulation
+can appear to succeed while producing misleading results if the mobility module
+follows one track while the channel table was generated for another.
+
+The ``MobileChannelReplay`` network pairs a surveyor and a logger, each equipped
+with an acoustic interface. A UDP application sends a 16-byte observation at 1,
+6, and 11 s. Both nodes operate 10 m below the water surface in a local frame
+where east and south are positive horizontally and height increases upward.
+Because both platforms translate east at 1 m/s, a changing absolute :math:`x`
+coordinate alone never proves that the acoustic link geometry has changed.
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
    :lines: 38-49
 
-In this configuration the medium owns the channel data. The binding
-maps endpoint ``a`` to the surveyor radio and ``b`` to the logger radio.
-Each ``MobileAcousticMobility`` instance reads the corresponding track
-from that same data source. The control uses ``BonnMotionMobility`` to
-replay those positions while the analytical medium computes the link.
-Check the two endpoint identifiers before inspecting any power values.
+In ``Imported``, the radio medium owns the channel dataset and maps endpoint
+``a`` to the surveyor radio and endpoint ``b`` to the logger radio. Each
+``MobileAcousticMobility`` instance reads its own trajectory directly from that
+same dataset, guaranteeing lockstep alignment. The ``Analytical`` control uses
+``BonnMotionMobility`` to replay the identical positions while computing
+direct-path propagation analytically. Always verify the endpoint identifier
+mapping before interpreting power measurements.
 
-Read one observation end to end
---------------------------------
+Reading One Observation End to End
+----------------------------------
 
-For the first packet, mark 1.000 s on the transmit trace. The leading
-edge should arrive at 1.100 s. A 10 ms frame finishes arriving at
-1.110 s. The last of those times is the earliest instant at which the
-logger has the whole frame. The distinction matters when comparing
-a propagation plot with an application's delivery log.
+Trace the first packet across the link: its leading edge leaves the surveyor at
+1.000 s and reaches the logger at 1.100 s. For a 10 ms frame, the trailing edge
+arrives at 1.110 s—the earliest instant at which the logger holds the complete
+packet. Keeping this distinction in mind prevents off-by-frame-duration
+discrepancies when comparing physical-layer propagation traces against
+application-layer delivery logs.
 
-The replay gain is 0.000040. Multiplying by the 1 µW transmit power
-gives 40 pW at the receiver. Dividing by 1 pW of background gives
-a linear SNIR of 40. This is roughly 16 dB. The analytical gain is
-larger, yet the delay is the same. A comparison based solely on UDP
-counts would miss almost a factor of thirteen in received power.
+With a transmitted power of :math:`P_{\mathrm{tx}} = 1\,\mu\text{W}`, a
+background noise floor of :math:`N = 1\text{ pW}`, and an imported power gain of
+:math:`G = 0.000040`, the received signal power is 40 pW and the linear SNIR is
 
-The second study below uses a different dataset. Its two rays can
-arrive at different times. The first arrival provides a timing
-reference while the sum of the ray powers describes received energy
-per unit time. This reduction discards relative phase. Compare it
-with :doc:`coherent reflection over the sea <../../wireless/maritimepropagation/doc/index>`
-where a second path can actually reduce received power.
+.. math::
+
+   \mathrm{SNIR} = \frac{G\,P_{\mathrm{tx}}}{N}
+   = \frac{0.000040 \times 1\,\mu\text{W}}{1\text{ pW}} = 40 \approx 16\text{ dB}.
+
+Although the analytical medium yields the exact same 100 ms delay, its power
+gain is nearly thirteen times larger—a dramatic difference that a comparison
+based solely on UDP packet delivery counts would miss completely.
+
+The second experiment below switches to a BELLHOP-generated dataset with two
+multipath rays. Its effective channel uses the first arrival as the propagation
+delay and sums the ray powers incoherently,
+:math:`G_{\mathrm{eff}} = \sum_i |a_i|^2`, discarding relative carrier phase.
+Contrast this with
+:doc:`coherent reflection over the sea <../../wireless/maritimepropagation/doc/index>`,
+where destructive phase interference from a second ray can actually reduce
+received power.
 
 Running the Showcase
 --------------------
 
 Enable ``MobileAcousticReplayShowcase`` and run from
-``showcases/acousticmobilereplay``.
+``showcases/acousticmobilereplay``:
 
 .. code-block:: sh
 
@@ -103,19 +122,37 @@ Enable ``MobileAcousticReplayShowcase`` and run from
 Results
 -------
 
-Each configuration delivered three observations with 100 ms propagation
-delay. The imported gain of 0.00004 produced a linear SNIR of 40. The
-analytical gain was approximately 0.000517 and yielded a linear SNIR of
-517. The imported gain is a synthetic input.
+Both configurations deliver all three observations with a constant 100 ms
+propagation delay. The imported gain of 0.00004 produces a linear SNIR of 40,
+whereas the analytical gain of approximately 0.000517 yields a linear SNIR of
+517, confirming that the synthetic imported gain governs the replayed link
+budget.
 
-What changes when the receiver moves away?
+Inspecting Replayed Acoustic Packets in Qtenv
+---------------------------------------------
+
+Run ``Analytical`` in Qtenv to ``25 s`` to follow the series of mobile survey
+packets in Qtenv's bottom packet log:
+
+.. figure:: media/qtenv-mobilereplay-packets.png
+   :align: center
+   :width: 92%
+   :alt: Live Qtenv capture of Analytical at 25 s showing survey-observation-0 through survey-observation-4 sent from surveyor (10.0.0.1:1025) to logger (10.0.0.2:5000) over UDP.
+
+   Live Qtenv view of ``Analytical`` at ``25 s``. Events ``#29`` through
+   ``#301`` log ``survey-observation-0`` through ``survey-observation-4``
+   every 5 s from ``surveyor`` (``10.0.0.1:1025``) to ``logger``
+   (``10.0.0.2:5000``) over UDP; opening each packet confirms identical UDP/IPv4
+   headers while the underlying channel snapshot updates its gain and delay.
+
+What Changes When the Receiver Moves Away?
 ------------------------------------------
 
-In the separate ``generated.ini`` experiment, the receiver moves from
-150 to 160 m away. At each departure the two models use the same
-distance. The analytical model evaluates a direct path. The generated
-channel uses the first BELLHOP arrival for delay and adds the powers
-of two rays. Each offer falls exactly on a snapshot tick.
+In the companion ``generated.ini`` study, the receiver pulls away from 150 m to
+160 m so that every packet departure lands squarely on a snapshot tick at the
+exact same distance in both models. While the analytical model evaluates a
+single direct path, the generated dataset takes the first BELLHOP arrival for
+delay and sums the powers of two eigenrays.
 
 .. figure:: figures/gain.svg
    :width: 100%
@@ -125,9 +162,10 @@ of two rays. Each offer falls exactly on a snapshot tick.
    microsecond. The bars share a zero origin. At 1 s the analytical
    gain is about 5.9 times the generated gain.
 
-Both moving runs delivered all three observations. Delivery counts
-alone would hide the difference in received power. Compare the two
-fixed runs to remove motion from the experiment.
+Both moving runs deliver all three observations, again illustrating why delivery
+counts alone mask large differences in received power. Run the two fixed
+configurations alongside them to isolate the channel-model difference from node
+motion:
 
 .. code-block:: sh
 
@@ -138,5 +176,5 @@ fixed runs to remove motion from the experiment.
    done
    python3 ../acousticchannels/plot_comparison.py --generated "$runs" --output "$runs/plots"
 
-The README explains how to regenerate and check the dataset.
-:download:`README <../README.md>`
+The :download:`README <../README.md>` explains how to regenerate and validate
+the dataset.

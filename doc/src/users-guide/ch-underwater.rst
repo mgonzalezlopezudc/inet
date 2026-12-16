@@ -3,39 +3,50 @@
 Underwater motion, access and routing
 =====================================
 
-A vehicle moves above a seabed sensor. Should the sensor transmit
-immediately, wait for a slot or pass the report to a relay? The decision
-depends on three kinds of information. The mobility model supplies physical
-positions, the medium determines which signals arrive, and the forwarding
-algorithm uses whatever position estimates have been made available to it.
+Picture an autonomous survey vehicle gliding above a seabed sensor while a
+surface buoy waits overhead. Should the sensor transmit immediately, wait for
+an assigned time slot, reserve the channel with a handshake, or hand its
+reading to an intermediate relay? In underwater acoustic networks, that
+decision is governed by three separate layers of reality: the **mobility
+model** determines true 3D physical coordinates, the **acoustic medium**
+determines which signals survive propagation and interference, and the
+**forwarding protocol** acts solely on whatever position or depth estimates
+have been delivered to it.
 
-Put every depth in the same frame
----------------------------------
+Keep every depth in the same coordinate frame
+---------------------------------------------
 
 .. figure:: maritime/qtenv-underwatermobility.png
    :width: 65%
    :alt: Qtenv shows the survey vehicle, sensor and buoy over the bathymetric grid.
 
-   ``Survey`` in ``showcases/underwatermobility``. The orange route is a
-   projection of the prepared track. Select ``Vertical`` to see depth
-   change while horizontal position stays fixed.
+   The ``Survey`` scenario in ``showcases/underwatermobility``. The orange line
+   projects the prepared 3D vehicle track onto the horizontal plane. Switch to
+   the ``Vertical`` configuration to watch depth vary while horizontal position
+   remains fixed.
 
-Enable ``UnderwaterMobilityExamples``. The survey uses a local Cartesian
-frame with height increasing upward. With the surface at zero, a sensor at 30
-m depth has Z = −30 m. A vehicle at Z = −10 m directly above it is still 20 m
-away. At 1,500 m/s that separation adds 13.33 ms to an acoustic path.
+Enable ``UnderwaterMobilityExamples`` to explore 3D underwater motion. The
+survey scenarios use a local Cartesian coordinate frame in which **height
+increases upward**: the sea surface sits at :math:`Z = 0\text{ m}`, so a
+seabed sensor at 30 m depth has :math:`Z = -30\text{ m}`. Even when an AUV at
+:math:`Z = -10\text{ m}` is directly overhead horizontally, the vertical
+separation is still :math:`20\text{ m}`, which at :math:`1{,}500\text{ m/s}`
+adds :math:`20 / 1{,}500 \approx 13.33\text{ ms}` of acoustic transit time.
 
-In ``examples/underwatermobility`` the prepared three-dimensional tracks and
-bathymetry constrain the route before replay. Check clearance along the legs
-as well as at the waypoints. The static canvas overlay does not steer the
-vehicle. Use ``Drift`` to inspect the prepared horizontal displacement and
-``waypoint-mission.ini`` in the showcase to follow a planned dwell.
+In ``examples/underwatermobility``, prepared 3D tracks and bathymetric grids
+constrain the route before replay. Always check bottom clearance along entire
+track legs—not just at individual waypoints—and remember that the static canvas
+overlay is purely visual and does not steer the vehicle. Run ``Drift`` to
+inspect prepared current-induced horizontal displacement, and open
+``waypoint-mission.ini`` in ``showcases/underwatermobility`` to follow a
+planned station-keeping dwell.
 
-Let a sampling event change motion
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Let a sampling event change vehicle motion and propulsion energy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Enable ``UnderwaterMissionPropulsionShowcase``. From
-``showcases/underwatermobility`` run the following pair.
+To couple sensing events directly with AUV trajectory and battery draw, enable
+``UnderwaterMissionPropulsionShowcase`` and run the following matched pair from
+``showcases/underwatermobility``:
 
 .. code-block:: sh
 
@@ -43,142 +54,255 @@ Enable ``UnderwaterMissionPropulsionShowcase``. From
        inet --release -u Cmdenv -f livepropulsion.ini -c "$c" -r 0
    done
 
-:ned:`UnderwaterMissionMobility` approaches the sample point, waits and
-follows the leg selected by completion or timeout.
-:ned:`SurveyPropulsionEnergyConsumer` accounts for propulsion separately from
-radio energy. The two runs spend 15 s moving at 4 W and either three or two
-seconds sampling at 1 W. Look for 63 J and 62 J respectively. The 1 J
-difference is the cost of the extra second of dwell.
+Here :ned:`UnderwaterMissionMobility` guides the vehicle to the sampling site,
+waits for either completion or timeout, and then follows the corresponding
+departure leg. :ned:`SurveyPropulsionEnergyConsumer` meters mechanical
+propulsion separately from radio electronics. Both runs spend 15 s cruising at
+:math:`4\text{ W}` (:math:`60\text{ J}`), followed by either 3 s or 2 s of
+sampling dwell at :math:`1\text{ W}`. Total propulsion energy therefore comes
+out to **63 J** (``Timeout``) and **62 J** (``EarlyCompletion``)—the exact 1 J
+difference isolates the cost of one extra second of station-keeping.
 
-Choose an access method
------------------------
+Why underwater MAC protocols differ from terrestrial Wi-Fi
+----------------------------------------------------------
 
-For a single packet, first check :doc:`ch-acoustic`. Then put two sensors on
-opposite sides of a buoy. Each is 150 m from the buoy but 300 m from the
-other sensor. A sensor can hear a quiet channel for 200 ms after the other
-starts transmitting. Carrier sensing cannot eliminate this interval.
+In terrestrial Wi-Fi, radio waves cross 300 m in a single microsecond—orders of
+magnitude shorter than a packet—so carrier sensing tells every nearby station
+almost instantaneously whether the channel is busy. Underwater, the ratio of
+propagation delay to packet duration,
+
+.. math::
+
+   \beta = \frac{\tau_{\text{prop}}}{T_{\text{tx}}}
+
+is no longer negligible. Place two seabed sensors 150 m on opposite sides of a
+surface buoy (300 m apart). At :math:`1{,}500\text{ m/s}`, a packet takes
+:math:`100\text{ ms}` to reach the buoy and **200 ms** to reach the peer
+sensor. That means Sensor B can listen to a completely silent channel for a
+full 200 ms *after* Sensor A has already begun transmitting—transmitting right
+into the middle of A's frame at the buoy. Carrier sensing cannot eliminate a
+blind window caused by waves still in flight.
+
+.. figure:: maritime/underwater-mac-timeline.svg
+   :width: 100%
+   :alt: Space-time diagram comparing CSMA's 200 ms blind collision window with Slotted FAMA RTS/CTS reservation and Static TDMA slots with guard time.
+
+   Three strategies for sharing a slow acoustic channel. Top: CSMA suffers
+   hidden-in-time collisions during the 200 ms peer propagation window. Bottom
+   left: Slotted FAMA aligns RTS/CTS handshakes to slots of at least
+   :math:`\tau_{\max} + T_{\text{ctrl}}` so neighbors hear the CTS and defer.
+   Bottom right: Static TDMA eliminates contention altogether by pairing each
+   assigned slot with a guard interval :math:`T_{\text{guard}} \ge \tau_{\max}`.
+
+Choose an underwater access method
+----------------------------------
+
+For single-packet link budgets, verify your timings with :doc:`ch-acoustic`
+first. Once multiple nodes share a channel, select the INET acoustic MAC
+interface that matches your traffic pattern and synchronization capabilities:
 
 .. list-table::
    :header-rows: 1
+   :widths: 30 32 38
 
    * - Interface
-     - Decision
-     - What to check
+     - Channel-access decision
+     - Key parameters & pitfalls to check
    * - :ned:`AcousticInterface`
-     - Send when ready
-     - Overlap at the receiver
+     - Transmit immediately when ready (ALOHA)
+     - Frame overlap at the receiver
    * - :ned:`AcousticCsmaInterface`
-     - Sense the local channel
-     - Propagation between senders
+     - Sense local carrier before transmitting
+     - Peer-to-peer propagation blind window
    * - :ned:`AcousticSlottedAlohaInterface`
-     - Attempt at a common slot boundary
+     - Contend only at common slot boundaries
      - ``epoch``, ``slotDuration``, ``probability``
    * - :ned:`AcousticTdmaInterface`
-     - Use a designated slot in each frame
-     - ``slotCount``, ``assignedSlot`` and guard time
+     - Transmit in an assigned slot each frame
+     - ``slotCount``, ``assignedSlot``, and guard time
    * - :ned:`AcousticFamaInterface`
-     - Reserve time using a request and grant
-     - Round trip, control airtime and listening energy
+     - Reserve floor via slotted RTS / CTS handshake
+     - Round-trip delay, control airtime, listening energy
    * - :ned:`AcousticToneAccessInterface`
-     - Contend using a separate tone band
-     - Tone range, synchronization and the second radio's power
+     - Contend on a separate narrowband tone channel
+     - Tone range, synchronization, and dual-radio power
 
 With ``AcousticNetworkingExamples`` enabled, run ``SlottedAloha`` and
-``StaticTdma`` in ``examples/acousticnetwork``. For a matched two-source
-experiment use ``schedule.ini`` in ``showcases/acousticnetwork``. A 2 s slot
-with a 0.5 s guard allows at most 1.5 s for the entire transmission. Check
-the maximum allowed frame against this bound, even if your application
-usually sends short packets.
+``StaticTdma`` in ``examples/acousticnetwork``, or run ``schedule.ini`` in
+``showcases/acousticnetwork`` for a matched two-source comparison. In Static
+TDMA, every transmission must complete *plus* clear the propagation guard
+before the next slot begins:
 
-For Slotted FAMA enable ``AcousticReservationMac`` and
-``AcousticReservationMacShowcases``. Compare ``Aloha`` and ``Fama`` in
-``showcases/acousticfama``. For tone access add ``AcousticToneObservation``
-and ``AcousticToneMac``. Use ``tonecomparison.ini`` with ``ToneShortRange``
-and compare only with the two short-range controls in that file. Include both
-radios in energy totals.
+.. math::
 
-Choose who forwards
--------------------
+   T_{\text{tx}} \le T_{\text{slot}} - T_{\text{guard}}
 
-Enable ``UnderwaterForwarding``. The forwarding overlay exchanges records
-over UDP through the acoustic interface. Set a distinct ``originId`` for each
-participant and configure the source's hop budget, age limit and payload. The
-overlay's forwarding decision is separate from IPv4 route selection. In
-``showcases/underwaterrouting`` compare the dense configurations against the
-sparse and void topologies.
+For example, a 2.0 s slot with a 0.5 s guard time permits at most **1.5 s** of
+frame airtime. Always verify your maximum frame size against this bound even
+when routine payloads are short.
 
-* :ned:`UnderwaterFlooding` forwards a first copy after jitter. Count
-  relay transmissions as well as distinct deliveries.
-* :ned:`UnderwaterDbr` uses depth-based routing (DBR). An observation
-  sent at 200 m depth makes 100 m of upward progress at a 100 m relay.
-  A candidate with less progress waits longer, allowing another copy
-  to suppress its pending transmission.
-* :ned:`UnderwaterVbf` uses a fixed source-to-target forwarding pipe.
-  Compare ``VbfPipeEdgeEstimate`` and ``VbfOutsidePipeEstimate``.
-  Moving the estimated position can exclude a relay whose physical
-  radio still receives the packet.
-* :ned:`UnderwaterHhVbf` constructs the pipe from the previous
-  forwarder toward the target at each hop. Configure the local and
-  target coordinates in meters. The radius and range parameters ending
-  in ``Mm`` use millimeters.
+.. figure:: maritime/qtenv-acousticnetwork.png
+   :width: 72%
+   :alt: Qtenv canvas of the acousticnetwork showcase showing two sensors, a surface buoy sink, and the acoustic radio medium.
 
-Obtain a position from ranges
------------------------------
+   ``Csma`` in ``showcases/acousticnetwork`` opened in Qtenv. The two sensors
+   contend for the same buoy over the shared :ned:`AcousticRadioMedium`.
 
-Use ``SyntheticAcousticRanging`` to replay prepared observations in
-``examples/syntheticacousticranging``. The supplied XML lets you inspect the
-estimator inputs independently of packet timing. For live exchanges enable
-``SyntheticAcousticRangingExchange``. An initiator visits the responders in
-order. A timeout also consumes part of the freshness budget for the first
-successful range.
+To evaluate floor-reservation access (**Slotted FAMA**), enable
+``AcousticReservationMac`` and ``AcousticReservationMacShowcases``, then
+compare ``Aloha`` against ``Fama`` in ``showcases/acousticfama``. Notice the
+classic acoustic tradeoff: RTS/CTS saves long data frames from collisions, but
+each handshake consumes round-trip latency and control energy. For out-of-band
+tone contention, also enable ``AcousticToneObservation`` and
+``AcousticToneMac``, and run ``ToneShortRange`` in ``tonecomparison.ini``
+alongside the two matched short-range controls in that file—remembering to
+include *both* radios when totaling node energy.
+
+Choose who forwards: Flooding, DBR, VBF, and HH-VBF
+---------------------------------------------------
+
+In multi-hop underwater sensor fields, maintaining proactive IP routing tables
+over slow, high-loss acoustic links is often impractical. Instead, underwater
+overlays make receiver-based forwarding decisions using local depth or 3D
+coordinates. Enable ``UnderwaterForwarding`` to run these overlays over UDP
+through the acoustic interface. Assign each participant a distinct ``originId``
+and configure the source's hop budget, age limit, and payload; keep in mind
+that overlay forwarding decisions operate independently of IPv4 routing tables.
+
+.. figure:: maritime/underwater-routing-geometry.svg
+   :width: 100%
+   :alt: Three-panel geometric diagram of Depth-Based Routing (DBR), Vector-Based Forwarding (VBF / HH-VBF), and 4-anchor 3D acoustic multilateration.
+
+   How underwater forwarding protocols avoid blind flooding and how a relay
+   acquires live depth. Left: DBR assigns shorter holding times to shallower
+   relays so the best upward candidate suppresses deeper neighbors. Center: VBF
+   and HH-VBF restrict forwarding to nodes inside a virtual cylinder (pipe) of
+   radius :math:`W`. Right: Four noncoplanar acoustic anchors solve for live
+   3D coordinates and depth via sequential two-way ranging.
+
+Compare the dense, sparse, and void topologies in
+``showcases/underwaterrouting`` across four built-in forwarding modules:
+
+* **:ned:`UnderwaterFlooding`:** Forwards the first copy of each unseen packet
+  after a small random jitter. Simple and resilient, so always measure total
+  relay transmissions alongside distinct deliveries to see its broadcast cost.
+* **:ned:`UnderwaterDbr` (Depth-Based Routing):** Requires only a node's depth
+  (no full 3D localization). Each receiving relay computes its upward depth
+  progress :math:`\Delta d = d_{\text{prev}} - d_{\text{self}}`. For example,
+  a packet sent from 200 m depth achieves :math:`\Delta d = 100\text{ m}` of
+  upward progress at a 100 m relay. Shallower relays with larger
+  :math:`\Delta d` schedule shorter holding timers; when the shallowest relay
+  transmits first, deeper candidates overhear the copy and suppress their own
+  pending transmissions.
+* **:ned:`UnderwaterVbf` (Vector-Based Forwarding):** Constructs a single
+  virtual routing cylinder ("pipe") directly from the source to the sink. Only
+  relays inside the pipe radius participate. Compare ``VbfPipeEdgeEstimate``
+  with ``VbfOutsidePipeEstimate`` to see how a small localization error can
+  push a relay logically outside the pipe even while its physical radio hears
+  every packet clearly.
+* **:ned:`UnderwaterHhVbf` (Hop-by-Hop VBF):** Re-centers the virtual pipe
+  from each *previous forwarder* toward the target at every hop, navigating
+  around sparse voids that defeat a fixed source-to-sink pipe. Configure local
+  and target positions in meters; note that radius and range parameters ending
+  in ``Mm`` are specified in millimeters.
+
+.. figure:: maritime/qtenv-underwaterrouting.png
+   :width: 72%
+   :alt: Qtenv canvas of the DbrDense multi-hop underwater routing showcase.
+
+   ``DbrDense`` in ``showcases/underwaterrouting`` opened in Qtenv, showing the
+   multi-hop seabed-to-surface relay geometry.
+
+Obtain a live 3D position from sequential acoustic ranging
+----------------------------------------------------------
+
+Because GPS signals cannot penetrate seawater, underwater nodes determine
+their coordinates through **acoustic multilateration**: measuring two-way
+travel-time ranges :math:`r_i = \frac{1}{2}\,c\,\Delta t_{\text{RTT},i}` to at
+least **four noncoplanar surveyed anchors** :math:`\mathbf{a}_i = (x_i, y_i,
+z_i)` and solving the overdetermined system
+
+.. math::
+
+   \left\|\mathbf{p} - \mathbf{a}_i\right\|_2 = r_i, \qquad i = 1, \dots, N \ge 4
+
+for the unknown 3D position :math:`\mathbf{p} = (x, y, z)`. Four noncoplanar
+anchors are strictly required in 3D: three anchors leave a mirror ambiguity
+across their plane, and four coplanar anchors leave vertical depth
+ill-conditioned.
+
+INET separates estimation from live packet timing so you can debug each piece:
+
+* Enable ``SyntheticAcousticRanging`` to replay prepared range observations
+  from XML in ``examples/syntheticacousticranging``, isolating estimator math
+  and survey bias from radio timing.
+* Enable ``SyntheticAcousticRangingExchange`` for live sequential exchanges:
+  the initiator interrogates responders one by one. Remember that a missed
+  reply (timeout) consumes part of the observation freshness budget before the
+  next anchor is queried.
 
 Sequential acoustic ranging
-----------------------------
+---------------------------
 
 Set ``acquisitionMode = "sequential"`` on the initiating
-:ned:`SyntheticRangingEndpoint`. Each line in ``anchorList`` gives the
-responder ID, a unique survey reference and its clock rate. For a requester with four anchors, use::
+:ned:`SyntheticRangingEndpoint`. Each line in ``anchorList`` specifies a
+responder ID, a unique survey reference key, and its clock rate. For a
+requester querying four anchors:
 
-    *.requester.endpoint.initiator = true
-    *.requester.endpoint.acquisitionMode = "sequential"
-    *.requester.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
-    *.requester.endpoint.acquisitionStartTime = 100ms
-    *.requester.endpoint.interAnchorInterval = 10ms
+.. code-block:: ini
 
-A response or timeout advances acquisition. Leave the default external
-mode in place when another module triggers exchanges.
+   *.requester.endpoint.initiator = true
+   *.requester.endpoint.acquisitionMode = "sequential"
+   *.requester.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
+   *.requester.endpoint.acquisitionStartTime = 100ms
+   *.requester.endpoint.interAnchorInterval = 10ms
 
-The :ned:`RuntimeRangePositionEstimator` needs at least four
-noncoplanar survey references in the same frame. Give each reference its
-Cartesian coordinates in meters::
+Each committed reply or timeout advances acquisition to the next anchor. (Leave
+the default external mode active when an external coordinator triggers
+exchanges.)
 
-    *.requester.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
-    *.requester.estimator.maxObservationAge = 5.5s
-    *.requester.estimator.maxRangeResidual = 0.1m
+Next, configure :ned:`RuntimeRangePositionEstimator` with at least four
+noncoplanar survey references in the same coordinate frame (coordinates in
+meters):
 
-The estimator discards stale samples and rejects ill-conditioned geometry
-and excessive residuals. A common error in surveyed positions can bias
-a fit even when its residual is small.
+.. code-block:: ini
 
-Bind the two modules reciprocally within a node to feed the estimator
-from committed exchanges::
+   *.requester.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
+   *.requester.estimator.maxObservationAge = 5.5s
+   *.requester.estimator.maxRangeResidual = 0.1m
 
-    *.requester.endpoint.estimatorModule = "^.estimator"
-    *.requester.estimator.producerModule = "^.endpoint"
+The estimator automatically discards stale range observations and rejects
+ill-conditioned geometries or excessive fit residuals. Keep in mind a subtle
+geodetic pitfall: if all surveyed anchor coordinates share a systematic offset,
+the estimator can produce a *biased* position fix whose internal residual
+nevertheless looks small.
 
-The frame identifier and reference sets must agree. Stopping the requester
-withdraws its observations. Restart requires fresh exchanges. The estimate
-alone leaves node mobility unchanged. Forwarding uses it only through
-the explicit adapter below.
+Bind the endpoint and estimator reciprocally inside the node so committed
+exchanges feed the solver:
 
-Supply a relay with live depth
-------------------------------
+.. code-block:: ini
 
-Enable ``RuntimeUnderwaterRanging`` and ``RuntimeRoutingShowcase``. From
-``showcases/underwaterranging`` run ``DbrIdeal``, ``DbrReplayBias`` and
-``DbrLive``. The first uses a configured reference depth. The second isolates
-the effect of biased survey data. The third adds acquisition time and a
-temporary outage. The ranging medium is separate from the data medium.
+   *.requester.endpoint.estimatorModule = "^.estimator"
+   *.requester.estimator.producerModule = "^.endpoint"
+
+Both modules must share the same frame identifier and reference set. Stopping
+the requester withdraws its active observations, and restarting requires fresh
+ranging exchanges. Computing a position estimate never alters the node's
+physical mobility—forwarding protocols only see the estimate when wired through
+an explicit adapter.
+
+Supply a DBR relay with live depth
+----------------------------------
+
+To see localization directly drive routing behavior, enable
+``RuntimeUnderwaterRanging`` and ``RuntimeRoutingShowcase`` and run
+``DbrIdeal``, ``DbrReplayBias``, and ``DbrLive`` in
+``showcases/underwaterranging``:
+
+* ``DbrIdeal`` supplies an exact configured reference depth.
+* ``DbrReplayBias`` injects biased survey data to isolate localization error.
+* ``DbrLive`` adds real sequential acquisition latency and a temporary ranging
+  outage on a dedicated ranging medium (kept separate from the data medium).
 
 .. code-block:: ini
 
@@ -187,13 +311,14 @@ temporary outage. The ranging medium is separate from the data medium.
    *.relay.app[0].useLiveDepth = true
    *.relay.app[0].depthAdapterModule = "^.adapter"
 
-Here ``liveDepth`` is a parameter of this example node. The last three
-settings belong to its DBR forwarder. Follow the reciprocal paths in
-:doc:`ch-routing`. A valid estimate is available for only part of the run. In
-``DbrLive`` it disappears at 5.743 s and returns at 8.215 s. A valid physical
-link throughout that gap cannot supply missing depth information.
+Here ``liveDepth`` is a parameter of this showcase's relay node, while the
+final three lines configure its DBR forwarder (see :doc:`ch-routing` for the
+reciprocal path wiring). In ``DbrLive``, the relay's valid depth fix expires at
+``5.743 s`` and does not recover until ``8.215 s``—demonstrating that even a
+crystal-clear physical data link cannot forward DBR packets while the relay
+lacks a fresh depth estimate.
 
-The :docs:`underwater networking studies
-<showcases/underwater/networking.html>` show how to isolate each cause of
-loss. Continue with :doc:`ch-observations` to carry a surviving record to
-shore.
+Explore the :docs:`underwater networking showcases
+<showcases/underwater/networking.html>` to isolate each source of packet loss,
+then continue to :doc:`ch-observations` to carry surviving readings across a
+surface gateway to shore.

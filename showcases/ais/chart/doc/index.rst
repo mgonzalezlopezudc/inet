@@ -1,72 +1,97 @@
 From Geographic Fixes to a Maritime Scenario
 ============================================
 
-A trail on a chart answers two questions at once. Where was the vessel and
-when was it there? A list of coordinates answers only the first. Build the
-traffic scene off A Coruña from two short tracks, then check whether the
-chart, the velocity arrows and the recorded positions tell the same story.
+A track plotted on a nautical chart answers two questions at once—where a
+vessel was and when it was there—whereas a bare list of coordinates answers
+only the first. In this showcase, you build a maritime traffic scene off
+A Coruña from two short waypoint files and verify that the chart projection,
+the Qtenv velocity arrows, and the recorded 3D coordinates all tell the same
+kinematic story.
 
 .. figure:: chart.svg
    :width: 100%
    :alt: The cargo ship travels northwest and the tanker southeast for 540 seconds before both stop for 180 seconds.
 
-   The waypoints use the same local scale east and north. Both ships remain
-   at the last plotted position from 540 to 720 s. The offline chart in Qtenv adds the coastline.
+   Waypoints plotted with equal east and north local scales. Both vessels
+   travel for 540 s and then hold their final position from 540 to 720 s; the
+   offline chart in Qtenv adds the surrounding coastline.
 
 Decode one leg before pressing Run
 ----------------------------------
 
-From ``examples/mobility/maritime`` open the cargo track. Latitude and
-longitude are in degrees. Time is elapsed seconds and altitude is in meters.
+From ``examples/mobility/maritime``, inspect the cargo vessel's synthetic
+track. Each row specifies elapsed time in seconds, latitude and longitude in
+degrees, and altitude in meters.
 
 .. literalinclude:: ../../../../examples/mobility/maritime/tracks/synthetic/cargo01.csv
    :language: text
 
-The latitude increases by 0.005 degrees in the first 180 s. Longitude
-becomes more negative by 0.010 degrees, so the vessel heads west as well as
-north. Near latitude 43.45 degrees, one degree of longitude spans roughly
-111 km times the cosine of latitude. This gives about 806 m west and 555 m
-north, or 979 m along the leg. Dividing by 180 s gives 5.44 m/s, about 10.6
-knots.
+Over the first 180 s, latitude increases by :math:`\Delta\phi = +0.005^\circ`
+while longitude shifts by :math:`\Delta\lambda = -0.010^\circ`, placing the
+vessel on a northwesterly leg. For a quick hand check near latitude
+:math:`\phi \approx 43.45^\circ`, one degree of latitude spans roughly
+:math:`111\;\text{km}` and one degree of longitude shrinks by
+:math:`\cos\phi`:
 
-The calculation uses a local approximation. The mobility model interpolates
-along great-circle arcs. Both ships use a shared Earth-centered, Earth-fixed
-(ECEF) coordinate system. The canvas projects that geometry onto the chart.
-Pixel distance changes with zoom while the simulated separation stays fixed.
+.. math::
+
+   \Delta y \approx 111\;\text{km} \cdot \Delta\phi \approx 555\;\text{m north}, \qquad
+   \Delta x \approx 111\;\text{km} \cdot \cos(43.45^\circ) \cdot \Delta\lambda \approx 806\;\text{m west}.
+
+Combining the two components gives a leg length of
+:math:`\sqrt{806^2 + 555^2} \approx 979\;\text{m}`, which over 180 s yields a
+speed of 5.44 m/s (about 10.6 knots).
+
+That hand estimate uses a local tangent-plane approximation, whereas the
+simulation's mobility model interpolates along great-circle arcs and represents
+both vessels in a shared Earth-centered, Earth-fixed (ECEF) coordinate system.
+The Qtenv canvas then projects that 3D geometry onto the 2D chart, so zooming
+changes pixel distances while leaving the true simulated separation untouched.
 
 Read three different visual cues
 --------------------------------
+
+Launch the scenario in Qtenv to compare the chart overlay with the live motion
+indicators:
 
 .. code-block:: sh
 
    inet --release -u Qtenv -i images -c SyntheticTraffic -r 0
 
-Zoom out to find the station and buoy. Zoom in on the two vessels northwest
-of A Coruña. The cargo ship carries containers and the tanker has two
-circular tanks. The trail records previous positions. The velocity arrow
-projects the present motion forward, while the bow shows orientation. Pause
-before 540 s and predict where each arrow will disappear.
+Zoom out first to locate the shore station and buoy, then zoom in on the two
+vessels northwest of A Coruña—the container-carrying cargo ship and the tanker
+with its two circular deck tanks. Each vessel displays three distinct cues:
+its trail records past positions, its bow shows body orientation, and its
+velocity arrow projects instantaneous motion forward. Pause the simulation
+shortly before 540 s and predict where each velocity arrow will vanish.
 
-The last two cargo fixes repeat the same coordinates. The tanker has the
-same dwell interval. A ship that remains in place for 180 s contributes many
-samples at its endpoint. This matters when comparing a sample mean against
-the midpoint of the route.
+Because the last two cargo fixes repeat identical coordinates—and the tanker
+shares the same dwell window—both vessels remain stationary for 180 s. Keep
+this dwell in mind when summarizing trajectories: a stopped ship accumulates
+many identical time samples at its endpoint, pulling a time-averaged position
+away from the geometric midpoint of its route.
 
 Check the underlying coordinates
 --------------------------------
+
+To verify the visual cues directly against the simulated positions, run
+headlessly with vector recording enabled:
 
 .. code-block:: sh
 
    inet --release -u Cmdenv -c SyntheticTraffic -r 0 \
        '--**.position*.result-recording-modes=default,+vector'
 
-Plot ``positionX``, ``positionY`` and ``positionZ`` for a vessel. All three
-are in meters. An ECEF Z coordinate can vary as a ship moves north at
-constant altitude. Each coordinate should flatten during the dwell.
+Plot ``positionX``, ``positionY``, and ``positionZ`` (all in meters) for
+either vessel. Because the simulator tracks positions in ECEF rather than a
+flat map plane, ``positionZ`` changes as a ship moves north even at constant
+altitude—and all three coordinates flatten into horizontal lines during the
+180 s dwell.
 
-For an imported fleet, follow ``examples/ais/imported-fleet.md``. Use the
-same UTC window for every vessel and retain fixes bracketing its edges.
-Inspect the preparation manifest for rejected tracks and gaps. Aligning each
-vessel to its own first fix could create an encounter between ships that
-passed hours apart. Continue with :doc:`../../vesselmobility/doc/index` to
-connect motion to position reports.
+When preparing an imported real-world fleet rather than synthetic tracks,
+follow ``examples/ais/imported-fleet.md``: clip every vessel to a single
+shared UTC window, retain the fixes bracketing its edges, and inspect the
+preparation manifest for rejected tracks or gaps. Shifting each ship to start
+at its own first fix would fabricate close encounters between vessels that
+actually passed hours apart. Continue with :doc:`../../vesselmobility/doc/index`
+to see how vessel motion feeds into transmitted AIS position reports.

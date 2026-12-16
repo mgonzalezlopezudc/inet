@@ -1,106 +1,146 @@
 Analytical Acoustic Links
 =========================
 
-Can two underwater links have the same loss at the center frequency
-and still deliver different amounts of signal power? Imagine dividing
-a receiver's passband into narrow strips. The sound in each strip
-travels the same distance, but the water absorbs some frequencies
-more strongly than others.
+Can two underwater links experience the exact same transmission loss at their
+center frequency and still deliver noticeably different amounts of signal power?
+Picture slicing a receiver's passband into narrow frequency strips: although the
+acoustic wave in every strip travels the same distance through water, absorption
+attenuates higher frequencies far more strongly than lower ones.
 
-Send one packet along a direct path. First change the background
-noise spectrum and watch the receiver's estimate of signal quality.
-Then keep the noise fixed and compare two ways to calculate the
-power reaching the end of a 10 km path across a 4.16 kHz band.
+This showcase isolates those spectral effects by sending a single packet along a
+direct underwater path. First, we swap the background noise model while holding
+the signal fixed and observe how the receiver's signal-quality estimate responds.
+Next, we hold the noise model fixed and compare two ways of evaluating
+attenuation across a 4.16 kHz band over a 10 km link.
 
-Why does the bandwidth matter?
-------------------------------
+Why Bandwidth Matters
+---------------------
 
-A hydrophone picks up the wanted signal along with background noise.
-Write their received powers as S and N and the power from other
-transmissions as I. The signal-to-noise-and-interference ratio (SNIR)
-is S / (N + I). Add powers in watts before converting a ratio to
-decibels with 10 log₁₀. Here there is only one transmitter, so I is zero.
+A hydrophone captures the desired signal together with ambient background noise
+and any competing transmissions. Writing their in-band received powers in watts
+as :math:`S`, :math:`N`, and :math:`I`, respectively, the
+signal-to-noise-and-interference ratio (SNIR) is
 
-A noise spectrum gives power **per unit bandwidth**. For flat noise,
-doubling the admitted bandwidth doubles N. If all the signal was already
-in the original band, that costs about 3 dB of SNIR. For a sloping
-spectrum, add up the contributions of narrow frequency strips, each
-weighted by its width. This is why a noise value at one frequency
-cannot describe every receiver.
+.. math::
 
-The signal undergoes a similar calculation. Spreading distributes
-energy over a growing area. Absorption removes energy at a rate that
-depends on frequency. Over 10 km even a small difference in loss per
-kilometer accumulates. Applying a single center-frequency loss to every
-strip can hide a strong contribution from one edge of the band.
+   \mathrm{SNIR} = \frac{S}{N + I}, \qquad
+   \mathrm{SNIR}_{\mathrm{dB}} = 10 \log_{10}\!\left(\frac{S}{N + I}\right).
 
-**Before running**, predict which measurement will reveal the difference
-if both packets clear the decoding threshold. The two attenuation bars
-below differ by 3.14 dB, a factor of about 2.06 in the reported linear
-ratio. A success counter gives exactly the same value in both runs.
+Powers must always be summed in linear units (watts) before converting the ratio
+to decibels. Because only one transmitter is active in this experiment,
+:math:`I = 0`.
 
-Building the link budget in INET
+Ambient ocean noise is specified as a power spectral density (PSD),
+:math:`S_N(f)`, measured in watts per hertz. The total noise power admitted by a
+receiver with passband :math:`[f_1, f_2]` is therefore the spectral integral
+
+.. math::
+
+   N = \int_{f_1}^{f_2} S_N(f)\,df.
+
+For a flat (white) spectrum, doubling the passband width simply doubles
+:math:`N`, which costs roughly 3 dB of SNIR if the signal already fits inside
+the narrower band. Under a realistic, frequency-sloping Wenz ambient noise
+spectrum—shaped by surface wind and shipping activity—each narrow frequency
+strip contributes differently according to its local spectral density. A single
+noise value quoted at one frequency therefore cannot describe every receiver.
+
+The signal power undergoes an analogous spectral weighting. As sound propagates
+over distance :math:`d`, geometric spreading distributes energy over an
+expanding wavefront while frequency-dependent Thorp absorption :math:`\alpha(f)`
+(in dB/km) removes energy exponentially with range. The resulting transmission
+loss at frequency :math:`f` is
+
+.. math::
+
+   \mathrm{TL}(d, f) = k \cdot 10 \log_{10}(d) + \alpha(f)\,d,
+
+where :math:`k` is the spreading factor. Over a 10 km path, even a modest
+difference in :math:`\alpha(f)` across the passband compounds into a substantial
+gap in linear power. Integrating the attenuated signal power across frequency
+sub-bands,
+
+.. math::
+
+   S = \int_{f_1}^{f_2} S_{\mathrm{tx}}(f)\,10^{-\mathrm{TL}(d, f)/10}\,df,
+
+preserves the stronger contribution from the lower-frequency edge of the band,
+whereas collapsing the entire passband onto the center-frequency loss hides it.
+
+**Before running**, predict which measurement will expose this difference if
+both packets still clear the decoding threshold. In the attenuation pair below,
+the two bars differ by 3.14 dB—a factor of about 2.06 in linear SNIR—yet a
+packet-success counter would report the exact same result in both runs.
+
+Building the Link Budget in INET
 --------------------------------
 
-Imagine selecting a hydrophone for a seabed instrument. One specification
-gives its operating band and another gives the noise spectrum at the
-deployment site. To decide whether a report can be heard, we need to know
-how much of the transmitted signal survives in *that same band*. The
-experiment deliberately removes the complications of channel access,
-retransmission and queueing.
+Imagine selecting a hydrophone for a seabed instrument: one datasheet specifies
+its operating passband, while a site survey characterizes the local ambient
+noise spectrum. To determine whether telemetry reports will be decodable, we
+need to know how much transmitted signal power survives inside *that same band*.
+This showcase deliberately strips away channel access, retransmissions, and
+queueing so that the physical-layer link budget stands alone.
 
-Open ``AcousticComparison.ned``. An active source feeds a transmitting
-``GenericRadio`` and a second radio feeds a passive sink. The antenna
-positions come from two stationary mobility modules. ``AcousticRadioMedium``
-connects the radios through the simulated water. The source offers one
-14-bit abstract packet. Its small size is convenient because we are
-studying a signal rather than the contents of a network frame.
+Open ``AcousticComparison.ned`` to inspect the topology. An active packet source
+feeds a transmitting ``GenericRadio``, while a second radio feeds a passive
+sink. Two stationary mobility modules fix the antenna positions, and
+``AcousticRadioMedium`` models the intervening water. The source emits a single
+14-bit abstract packet—small enough to keep attention squarely on signal physics
+rather than protocol framing.
 
-A dimensional signal describes power as a function of time and frequency.
-This lets the receiver admit only the power within its listening band.
-The two radios must agree on the center frequency and bandwidth to make
-a fair comparison. In the first pair they use 12 kHz and a bandwidth of
-1 kHz at a range of 1 km. Only the model of the background changes.
+Because INET's dimensional signal representation models power as a function of
+both time and frequency, the receiver admits only the energy falling within its
+listening band. To ensure a fair comparison, both radios share the same center
+frequency and bandwidth. In the first pair of runs, the link operates at 12 kHz
+with a 1 kHz bandwidth over a 1 km path, and only the background noise model
+changes:
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
    :lines: 30-37
 
-The fixed reference spreads a constant power density over frequency.
-The ambient model computes a spectrum using the specified wind speed
-and shipping activity. Do not interpret the word *ambient* as a promise
-of higher noise. A spectrum can lie above the reference at one frequency
-and below it at another. Here the signal is unchanged, so the 5.38 dB
-improvement corresponds to about 3.45 times less effective noise.
+The fixed reference spreads a constant power spectral density across frequency,
+whereas the ambient model computes a frequency-dependent spectrum from the
+configured wind speed and shipping activity. Do not assume that *ambient*
+automatically means noisier: a realistic spectrum can sit above a flat reference
+in one frequency region and below it in another. Here the transmitted signal is
+identical in both runs, so the 5.38 dB SNIR improvement reflects roughly 3.45
+times less effective in-band noise power.
 
-Testing the loss model separately
+Testing the Loss Model Separately
 ---------------------------------
 
-The second pair moves the receiver to 10 km and uses a 1 W source.
-The 4.16 kHz band spans 42.92 to 47.08 kHz. Suppose the low end
-experiences less absorption than the high end. The stronger end can
-contribute disproportionately to the power sum. Averaging the two
-losses in decibels first would give a different answer.
+The second pair of configurations moves the receiver to 10 km and drives a 1 W
+source across a 4.16 kHz band centered at 45 kHz (spanning 42.92 to 47.08 kHz).
+Because absorption increases steeply with frequency in this range, the lower
+edge of the passband experiences noticeably less attenuation than the upper edge
+and therefore contributes disproportionately to the total received power.
+Averaging the decibel losses first before converting to linear power would
+underestimate that contribution.
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
    :lines: 49-52
 
-The last setting makes the model evaluate attenuation across ten
-frequency intervals. Compare the mean SNIR within each pair. A
-comparison of the first and last bars would mix changes in distance,
-power, frequency, bandwidth and noise.
+Enabling frequency-resolved attenuation instructs the medium to evaluate
+transmission loss across ten frequency intervals rather than only at the center
+frequency. When interpreting the results, compare mean SNIR *within* each pair:
+comparing the first and last bars directly would conflate simultaneous changes
+in range, transmit power, center frequency, bandwidth, and background noise.
 
-In Qtenv expand the two radios and follow the first transmission.
-At the configured sound speed, the corresponding signal edges should
-be separated by about 0.67 s at 1 km and 6.67 s at 10 km. Check
-the duration of the reception independently. A longer propagation
-time delays the packet even if the radio uses exactly the same rate.
+If you open the simulation in Qtenv, expand both radios and trace the first
+transmission. At the configured sound speed, the leading edges of transmission
+and reception should be separated by about 0.67 s at 1 km and 6.67 s at 10 km.
+Check the reception duration separately: increasing the propagation distance
+shifts the packet in time without altering its on-air duration for a given
+bitrate.
 
 Running the Showcase
 --------------------
 
-Enable ``AcousticAnalyticalExamples`` and run from ``showcases/acoustic``.
+Enable ``AcousticAnalyticalExamples`` and run the four configurations from
+``showcases/acoustic``:
 
 .. code-block:: sh
 
@@ -119,11 +159,12 @@ Results
    Compare the two 12 kHz noise settings above the line and the two
    45 kHz attenuation calculations below it. Each bar represents one packet.
 
-The spectrum change raised the measured signal-to-noise-and-interference
-ratio from 33.36 dB to 38.74 dB in the noise pair. Resolving attenuation
-across the band raised it from −8.34 dB to −5.20 dB in the attenuation pair.
-The low receiver threshold lets all four packets arrive. The numerical
-comparison illustrates the model's noise and attenuation calculations.
+Switching from the flat reference to the ambient noise spectrum raises the
+measured SNIR from 33.36 dB to 38.74 dB in the 12 kHz noise pair. Resolving
+attenuation across ten frequency intervals raises the measured SNIR from
+−8.34 dB to −5.20 dB in the 45 kHz attenuation pair. Because the receiver
+threshold is set low, all four packets are decoded successfully, making the
+scalar SNIR measurements a clean window into the noise and attenuation models.
 
-The README documents the source powers and reference units.
-:download:`README <../README.md>`
+The :download:`README <../README.md>` documents the source powers and reference
+units.

@@ -1,17 +1,19 @@
 Satellite Discovery, Paging and Data Transfer
 =============================================
 
-Imagine a ship with a report ready to send and a satellite with a
-message for that ship. How do they find each other? In satellite
-VHF data exchange (VDE-SAT), a broadcast bulletin tells listening
-ships how to access the service. A page alerts a particular ship
-to waiting traffic. The experiment follows both directions of the
-exchange, starting with the pair of radio channels used for discovery.
+When a vessel sails beyond coastal VHF range, how do a ship with a report to
+send and an orbiting satellite with traffic for that ship find each other? Under
+ITU-R M.2092, satellite VHF Data Exchange (VDE-SAT) coordinates both directions
+using dedicated discovery and signaling channels (**pair A**): the satellite
+periodically broadcasts a bulletin describing how vessels may request service,
+and it transmits pages to alert individual ships to waiting downlink traffic.
 
-Three vessels listen for the satellite bulletin on pair A. In run 0 the
-prescribed satellite track has line of sight to the ships. In run 1 the
-track lies on the opposite side of Earth. The same applications submit
-an uplink to the satellite and a separate downlink to ship 1 in both runs.
+In this showcase, three vessels listen for the satellite bulletin on pair A. In
+run 0, the prescribed low-Earth-orbit (LEO) satellite track has unobstructed
+line of sight to the fleet; in run 1, the track is placed on the opposite side
+of the Earth. Both runs submit the exact same 1,500-byte uplink from ship 0 and
+2,200-byte downlink to ship 1, revealing how orbital visibility governs both
+delivery and failure behavior.
 
 .. figure:: exchange.svg
    :width: 100%
@@ -23,47 +25,47 @@ an uplink to the satellite and a separate downlink to ship 1 in both runs.
 Why a blocked path produces two different failures
 --------------------------------------------------
 
-Discovery is a prerequisite for the uplink. The vessel first needs
-the satellite's bulletin to learn how to ask for service. Only then
-can it request a resource, receive a grant and send data. The downlink
-begins with the satellite trying to reach a particular vessel. Paging
-gives that vessel an opportunity to respond before data transfer.
+Uplink and downlink transfers begin differently, which is why Earth occultation
+produces asymmetric failures. On the **uplink**, discovery is a strict
+prerequisite: the vessel must first decode the satellite's bulletin to learn
+where to send a resource request, receive a grant, and transmit data bursts. On
+the **downlink**, the satellite initiates the exchange by paging the target
+vessel and waiting for a paging response before transmitting payload bursts.
 
-The geometry controls whether the participants can hear one another.
-Imagine drawing a straight line between their Earth-centered positions.
-When it cuts through Earth, the modeled direct path is blocked. In
-that case a ship can already know at submission that it lacks access.
-The satellite must still wait through its response opportunities to
-discover that its pages went unanswered.
+Radio visibility is determined in three-dimensional WGS84 Earth-centered,
+Earth-fixed (ECEF) coordinates. A direct path exists only when the straight
+line segment between the ship and the satellite clears the Earth's surface—for
+a 600 km satellite altitude, the geometric horizon extends to roughly 3,000 km
+of slant range. When the line of sight cuts through the Earth, the ship already
+knows at submission time that it holds no valid bulletin and can fail
+immediately. The satellite, by contrast, cannot tell whether a vessel is
+shadowed or merely silent without attempting to reach it, so it must wait
+through its scheduled paging opportunities before declaring a timeout.
 
-**Estimate the waiting time.** In the visible run the uplink application
-submits at 64 s and the first data fragment starts at 94.400 s.
-That is 30.4 s before any payload transmission. The subsequent transfer
-takes about 0.55 s to reach complete delivery. Most of the elapsed
-time is explained by scheduled access, even with an unobstructed path.
+**Estimate the waiting time.** Even with an unobstructed overhead pass,
+scheduled access dominates total latency. In the visible run, the uplink
+application submits at 64 s, yet the first data fragment does not start until
+94.400 s—a 30.4 s wait before any payload leaves the radio. Once granted, the
+payload transfer itself takes only about 0.55 s to reach complete delivery.
 
 Building a visible pass and a blocked control
 ---------------------------------------------
 
-For a ship at sea the nearest land station may lie outside radio
-range. A satellite adds a different access procedure and a path
-whose visibility changes with the platform's position. Here we
-replace a full orbit with two prescribed tracks. This lets us ask
-a specific question. Does the receiver's view of Earth explain
-why two identical application requests end differently?
+Rather than simulating a full orbital propagator, the showcase defines two
+prescribed tracks in WGS84 ECEF coordinates (in meters) to isolate geometric
+visibility cleanly. Ship 0 sits near :math:`x = 6{,}378{,}137\text{ m}`. On the
+visible track, the satellite starts directly overhead at
+:math:`x = 6{,}978{,}137\text{ m}`; on the blocked track, the sign of the
+satellite's :math:`x` coordinate is negated so the satellite passes behind the
+Earth. Both tracks advance :math:`y` by 20 km over 240 s. Note that the Qtenv
+satellite icon remains in the sky region of the schematic canvas in both runs,
+so inspect the trajectory parameter for the physical ECEF coordinates.
 
-The topology uses Earth-centered, Earth-fixed coordinates, in meters.
-The ship is near x = 6,378,137 m. On the visible track the satellite
-starts at x = 6,978,137 m, directly above the first ship. On the
-blocked track the sign of the satellite's x coordinate is reversed.
-Both tracks change y by 20 km over 240 s. The Qtenv icon stays in the
-sky region of the drawing in either case. Inspect the trajectory
-parameter for the physical position.
-
-The initial visible slant range is about 600 km. At radio propagation
-speed the one-way trip takes roughly 2 ms. This order of magnitude
-is useful when interpreting the seconds-long gaps below. An access
-schedule can dominate the latency even on a satellite link.
+Directly overhead, the initial visible slant range is about 600 km. At the
+speed of light, one-way radio propagation takes only
+:math:`\tau = d / c \approx 600\text{ km} / c \approx 2\text{ ms}`—three
+orders of magnitude smaller than the multi-second intervals between protocol
+events below.
 
 .. literalinclude:: ../../omnetpp.ini
    :language: ini
@@ -72,31 +74,31 @@ schedule can dominate the latency even on a satellite link.
 Read the application logs in both directions
 --------------------------------------------
 
-The satellite first distributes a bulletin in fragments. The
-vessel needs enough of it to identify an access opportunity. Look
-for a resource request from ship 0, a grant from the satellite and
-the first data burst in that order. The receiver reassembles the
-1,500 bytes. At 94.954 s the satellite application has them. The
-ship receives its successful completion at about 101.192 s. The
-difference of roughly 6.24 s belongs to the rest of the exchange.
+At the start of the visible pass, the satellite broadcasts its bulletin in
+fragments so listening ships can acquire the access schedule. On the uplink,
+follow the sequence from ship 0's resource request to the satellite's grant and
+the first data burst. The satellite reassembles the 1,500-byte segment and
+delivers it to its application at 94.954 s, while ship 0 receives its
+successful completion notification at about 101.192 s—the roughly 6.24 s gap
+captures the remaining acknowledgment phase of the exchange.
 
-A separate application on the satellite submits 2,200 bytes at
-106 s for ship 1. The satellite pages the intended receiver. A
-response shows that the ship heard the page and can participate.
-Only then does the sequence of data bursts deliver the segment.
-Look at the receiver identity as well as the request number.
-The ship and the satellite each start their own request numbering.
+On the downlink, a separate satellite application submits 2,200 bytes for
+ship 1 at 106 s. The satellite pages ship 1, waits for a response confirming
+that the vessel is reachable, and then transmits the sequence of data bursts.
+When inspecting the logs, always pair each request number with its station
+identity, because the ship and the satellite maintain independent request
+counters.
 
-For the blocked case, locate the first event that disappears in
-each direction. On the uplink the ship lacks the information to
-start. On the downlink the satellite still transmits pages. Even
-though neither application receives data, only one of the senders
-spends most of the experiment waiting for a response.
+In the blocked run, locate the first missing event in each direction. On the
+uplink, ship 0 lacks a valid bulletin and never transmits a request; on the
+downlink, the satellite still transmits its scheduled pages into the shadow of
+the Earth. Although neither transfer delivers data, only the satellite spends
+most of the simulation waiting for a response that cannot arrive.
 
 Run the showcase
 ----------------
 
-From ``showcases/vdes``, run both tracks.
+From ``showcases/vdes``, run both tracks:
 
 .. code-block:: sh
 
@@ -111,21 +113,22 @@ From ``showcases/vdes``, run both tracks.
 Results
 -------
 
-In the visible run, the satellite sends its first six bulletin fragments
-starting at 59.998 s. The ship requests resources at 76.800 s, the
-satellite grants them at 81.598 s, and the first Link ID 21 fragment
-starts at 94.400 s. The satellite delivers the complete 1,500-byte
-segment at 94.954 s. For the downlink, paging starts at 122.398 s, the
-ship responds at 136.800 s, and four Link ID 25 bursts deliver 2,200
-bytes by 207.192 s. The last acknowledgment confirms the transfer at
-215.461 s.
+In the visible run, the satellite begins transmitting its first six bulletin
+fragments at 59.998 s. Ship 0 sends a resource request at 76.800 s, the
+satellite issues a grant at 81.598 s, and the first Link ID 21 uplink fragment
+starts at 94.400 s, delivering the complete 1,500-byte segment at the satellite
+by 94.954 s. For the downlink, paging starts at 122.398 s, ship 1 responds at
+136.800 s, and four Link ID 25 bursts deliver all 2,200 bytes by 207.192 s,
+with the final acknowledgment confirming the transfer at 215.461 s.
 
-In the blocked run the ship has no usable bulletin when its application
-submits the uplink at 64 s, so it reports no access. The satellite sends
-two pages, at 122.398 and 160.798 s. With no ship response, the downlink
-finishes with a timeout at 201.469 s. The receive path uses ECEF
-visibility and one-way propagation. The transmission log and
-application delivery log provide separate observations.
+In the blocked run, ship 0 holds no usable bulletin when its application
+submits the uplink at 64 s and immediately reports no access. On the downlink,
+the satellite transmits two pages—at 122.398 s and 160.798 s—and, receiving no
+reply, terminates the request with a timeout at 201.469 s. Because the receive
+path evaluates ECEF line-of-sight visibility and one-way propagation
+independently of local transmit attempts, comparing the RF transmission log
+with the application delivery log separates what was sent from what could be
+heard.
 
 .. figure:: request-latency.png
    :alt: Both visible transfers deliver, while the blocked uplink fails at submission and the blocked downlink times out after about 95 seconds.

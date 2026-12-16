@@ -72,22 +72,37 @@ network RuntimeRouting
 {
     parameters:
         bool recordCapture = default(true); // Enable the experiment recorder for event correlation.
+        @display("bgb=640,380");
+        @figure[sky](type=rectangle; pos=0,0; size=640,74; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[waterUpper](type=rectangle; pos=0,74; size=640,146; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[waterDeep](type=rectangle; pos=0,220; size=640,160; fillColor=#7ebce0; lineOpacity=0; zIndex=-3);
+        @figure[surfaceLine](type=line; points=0,74,640,74; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
+        @figure[surfaceLabel](type=text; pos=14,80; text="Surface (Z = 0 m)"; color=#103550; zIndex=-1);
+        *.mobility.updateDisplayString = false;
     submodules:
-        configurator: Ipv4NetworkConfigurator;
-        acousticMedium: AcousticRadioMedium;
-        rangingMedium: AcousticRadioMedium;
-        scenarioManager: ScenarioManager;
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=65,36;is=s");
+        }
+        acousticMedium: AcousticRadioMedium {
+            @display("p=485,36;is=s");
+        }
+        rangingMedium: AcousticRadioMedium {
+            @display("p=575,36;is=s");
+        }
+        scenarioManager: ScenarioManager {
+            @display("p=160,36;is=s");
+        }
         source: StandardHost {
-            @display("i=maritime/sensor");
+            @display("p=320,330;i=maritime/sensor");
         }
         relay: RuntimeRangingRelay {
-            @display("i=maritime/relay");
+            @display("p=320,205;i=maritime/relay");
         }
         sink: StandardHost {
-            @display("i=maritime/buoy");
+            @display("p=320,74;i=maritime/buoy");
         }
         anchor[4]: RuntimeRangingAnchor {
-            @display("i=maritime/anchor");
+            @display("p=150,145,m,2,340,130;i=maritime/anchor");
         }
         recorder: RuntimeRoutingRecorder if recordCapture {
             sourceModule = "^.source.app[0]";
@@ -96,5 +111,6 @@ network RuntimeRouting
             estimatorModule = "^.relay.estimator";
             rangingRadioModules = "^.relay.rangingRadio ^.anchor[0].radio ^.anchor[1].radio ^.anchor[2].radio ^.anchor[3].radio";
             ipRadioModules = "^.source.wlan[0].radio ^.relay.wlan[0].radio ^.sink.wlan[0].radio";
+            @display("p=575,335;is=s");
         }
 }

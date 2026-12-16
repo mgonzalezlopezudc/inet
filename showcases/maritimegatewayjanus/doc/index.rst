@@ -1,93 +1,119 @@
 JANUS Observations to Shore
 ===========================
 
-A sensor 150 m below the surface sends JANUS baseline packets. The
-buoy maps each validated receipt to a timestamped observation, hands it
-to the gateway over UDP loopback, and forwards it over Ethernet.
+An underwater sensor stationed 150 m below the surface transmits JANUS baseline
+packets to a surface buoy. Upon validating each acoustic reception, the buoy
+maps the payload into a timestamped marine observation, hands it across UDP
+loopback to its local gateway module, and forwards it to shore over Ethernet.
 
 .. figure:: media/janus-path.svg
    :align: center
    :width: 100%
    :alt: The buoy timestamps a JANUS receipt and queues it for Ethernet delivery.
 
-   The inset shows the local UDP handoff at the buoy. The shore delay
-   measurement starts here, after the acoustic transmission.
+   The inset highlights the local UDP loopback handoff inside the buoy. Shore
+   observation delay is measured from this surface handoff rather than from the
+   subsea transmission.
 
-Where does an observation begin?
+.. figure:: media/qtenv-janusgateway.png
+   :align: center
+   :width: 82%
+   :alt: Qtenv canvas of JanusObservationGateway showing the underwater JANUS sensor, relay receiver, surface buoy, and shore sink over blue water and light-gray shore.
+
+   ``JanusObservation`` opened in Qtenv, showing the seabed JANUS transmitter
+   and acoustic receiver in the blue ocean zone bridged by the surface buoy to
+   the shore sink.
+
+Where Does an Observation Begin?
 --------------------------------
 
-The underwater frame and the shore record have different lifetimes.
-The receiver must collect and validate a JANUS packet before it can
-construct the observation. The adapter timestamps that new record at
-the buoy. A local UDP transfer then passes it to the queue on the same
-node. That transfer introduces no second journey through the water.
+In this architecture, the underwater acoustic frame and the shore-bound
+observation have distinct lifecycles. The buoy's receiver must first decode and
+validate a JANUS baseline packet before the adapter constructs an observation
+record and stamps it with the buoy's current time. A local UDP loopback datagram
+then delivers that record to the gateway queue on the same host—introducing no
+second acoustic traversal.
 
-Draw a vertical line at 4 s, when service opens. The first record
-appears at 3.4 s, so it must wait at least 4 − 3.4 = 0.6 s. The second
-appears at 9.4 s, when service is already open. With an idle queue,
-its remaining delay is just the local handoff and onward service.
-The six seconds between receipts tell us how far apart the records
-were created at the buoy.
+Because the wired shore service window opens at :math:`t_{\text{open}} = 4\text{ s}`,
+any record arriving earlier incurs a deterministic gateway wait:
 
-**Change the measurement question.** A scientist may want the time
-since a sample was taken below the surface. That would require a
-source timestamp or a matched source event in the trace. Adding
-150 / 1,500 = 0.1 s of propagation alone would still omit channel
-access and transmission time.
+.. math::
 
-Tracing the protocol boundary
+   W_{\text{gw}} = \max\!\left(0,\, t_{\text{open}} - t_{\text{rx}}\right)
+
+The first observation is created at :math:`t_{\text{rx},1} = 3.4\text{ s}` and
+must therefore wait at least :math:`4 - 3.4 = 0.6\text{ s}`. The second arrives
+at :math:`t_{\text{rx},2} = 9.4\text{ s}`, while the shore window is already
+open and the queue is idle, so it experiences only the local handoff and onward
+service. The 6 s interval between the two buoy receipts directly reflects their
+creation spacing at the surface.
+
+**Reframing the measurement question.** An oceanographer who needs the elapsed
+time since a sample was *acquired* on the seabed requires either an embedded
+source timestamp or a trace-level match back to the subsea event. Simply adding
+the acoustic propagation time (:math:`150\text{ m} / 1500\text{ m/s} = 0.1\text{ s}`)
+would still omit channel-access listening and frame serialization.
+
+Tracing the Protocol Boundary
 -----------------------------
 
-The model separates the underwater receiver from the buoy's IP
-host. They are at the same physical station. The receiver understands
-a JANUS baseline packet. The shore application expects a marine
-observation with a source number, a sequence, a timestamp and a
-payload. The handoff connects these two representations.
+Although the underwater receiver and the IP gateway reside on the same physical
+buoy, the simulation models them as separate functional layers. The acoustic
+receiver speaks JANUS baseline packets, whereas the shore sink expects a
+structured marine observation carrying a source ID, sequence number, timestamp,
+and payload. The loopback handoff bridges those two representations.
 
-The baseline carries eight bytes. After a successful reception the
-mapper prefixes the local event byte, producing nine bytes of
-application data. The local convention gives the source number 77
-and assigns successive sequences starting at zero. The event byte
-belongs to the mapping used in this experiment. A capture of the
-underwater frame alone does not contain the new observation envelope.
+Each JANUS baseline packet carries 8 bytes. After a valid reception, the mapper
+prepends a local event byte to produce a 9-byte application payload, assigns
+source number 77, and increments sequence numbers starting from zero. Because
+that event byte and observation envelope are synthesized at the buoy, a raw
+capture of the underwater acoustic frame does not contain them.
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
    :lines: 38-53
 
-Read the addresses in pairs. ``MarineJanusUdpForwarder`` sends from
-loopback port 1000 to port 2000. ``MarineObservationGateway`` listens
-on that port and uses the Ethernet address 10.2.0.1 for its output.
-The remote sink listens at 10.2.0.2 on port 3000. Seeing two UDP
-transfers for the same sequence is therefore expected. To count
-reports at shore, include only the final receiver.
+Read the socket addresses in pairs to keep the two UDP hops straight:
+``MarineJanusUdpForwarder`` sends from loopback port 1000 to port 2000;
+``MarineObservationGateway`` listens on port 2000 and transmits out its
+Ethernet interface at 10.2.0.1; and the shore sink listens at 10.2.0.2 on port
+3000. Seeing two UDP transfers for the same sequence number is therefore normal
+and expected—count only the final shore receiver when tallying delivered
+reports.
 
-Predict the queue trace
------------------------
+Predicting the Queue Trace
+--------------------------
 
-The first packet becomes ready at 0 s. The MAC observes the channel
-for 2.2 s, transmits for 1.1 s and the signal travels for 0.1 s.
-The last bit reaches the receiver at 3.4 s. The next offer is six
-seconds later. With the same listening interval and travel time the
-next receipt falls at 9.4 s.
+Each JANUS transmission follows a deterministic three-stage acoustic timeline
+consisting of channel listening (:math:`T_{\text{listen}} = 2.2\text{ s}`),
+frame transmission (:math:`T_{\text{tx}} = 1.1\text{ s}`), and propagation
+(:math:`d/c = 150 / 1500 = 0.1\text{ s}`):
 
-The queue holds one record and has a separate 32-byte limit. Service
-is available from 4 to 11 s. Draw the queue length on paper. It
-rises to one at the first handoff and returns to zero at opening.
-The second record can pass straight through. A coarse periodic
-sample of queue length could miss that second handoff altogether.
+.. math::
 
-**Try delaying opening until 10 s.** Both observations would then
-reach the gateway before the first departure. The second would
-encounter a full queue. Check the baseline receipt count, gateway
-admission and shore delivery in order. A successful acoustic exchange
-alone cannot tell you whether the record survived the queue.
+   t_{\text{rx}} = t_{\text{offer}} + T_{\text{listen}} + T_{\text{tx}} + \frac{d}{c}
+   = t_{\text{offer}} + 2.2 + 1.1 + 0.1 = t_{\text{offer}} + 3.4\text{ s}
+
+With the first packet offered at 0 s and the second 6 s later, their final bits
+reach the buoy at 3.4 s and 9.4 s, respectively.
+
+The gateway queue holds at most 1 record and enforces a separate 32-byte limit,
+with shore service open from 4 to 11 s. Sketching queue occupancy over time
+shows a single pulse: occupancy jumps to 1 at 3.4 s and drains back to 0 at
+4 s, after which the 9.4 s record passes straight through. A coarse periodic
+queue sampler could easily miss that second handoff entirely.
+
+**Try delaying the service opening to 10 s.** Both acoustic receptions would
+then arrive before the first departure, causing the second observation to
+encounter a full queue. Always audit baseline receptions, gateway admissions,
+and shore deliveries in sequence—a clean underwater reception never guarantees
+that a record survived the surface buffer.
 
 Running the Showcase
 --------------------
 
 Enable ``MaritimeJanusGatewayShowcases`` and run from
-``showcases/maritimegatewayjanus``.
+``showcases/maritimegatewayjanus``:
 
 .. code-block:: sh
 
@@ -96,34 +122,49 @@ Enable ``MaritimeJanusGatewayShowcases`` and run from
 Results
 -------
 
-The buoy receives the two baseline packets at 3.4 s and 9.4 s. The first
-observation waits for the wired service window to open at 4 s. The
-second can be submitted immediately. The shore sink measures delay
-from the buoy receipt timestamp.
+The buoy receives the two JANUS baseline packets at 3.4 s and 9.4 s. The first
+observation waits in the gateway queue until the wired service window opens at
+4 s, whereas the second is forwarded immediately. The shore sink reports delay
+measured from each buoy receipt timestamp.
 
-Measuring the handoff in Qtenv
+Measuring the Handoff in Qtenv
 ------------------------------
 
-Pause just after 3.4 s and inspect the buoy. At this point the
-underwater frame has finished, the forwarder has submitted the
-local UDP datagram and the gateway can already hold the observation.
-The remote sink still has no reading. Advance past 4 s and inspect
-the gateway's local submission count and the sink's unique receipts.
+Run ``JanusObservation`` in Qtenv until ``12 s`` to watch the complete
+three-stage packet pipeline for both observations in a single view:
 
-To check the timestamp convention, draw the same three points for
-the second observation. The application offered its baseline packet
-at 6 s and the receiver created the observation at 9.4 s. The
-first 3.4 s of the journey are absent from the shore observation
-delay. This is correct for measuring the gateway service. It would
-underestimate the delay of a complete sampling system.
+.. figure:: media/qtenv-janusgateway-packets.png
+   :align: center
+   :width: 92%
+   :alt: Live Qtenv capture of JanusObservation at 12 s showing all six message hops across two observations: JANUS baseline, JANUS observation, and UDP shore observation.
 
-**Try a path with a source timestamp.** In
-:doc:`../../scheduledobservation/doc/index` the sensor creates the
-observation before the first acoustic transmission. The gateway
-preserves the timestamp when changing packet format. Compare the
-two definitions before placing either set of delays on the same
-axis. The point at which a sample becomes an observation is an
-experimental choice.
+   Live Qtenv view of ``JanusObservation`` at ``12 s``. Notice how six packet
+   log entries trace both observations end to end: events ``#28`` (``2.200 s``)
+   and ``#77`` (``8.200 s``) carry ``JANUS baseline`` from ``sensor`` to
+   ``receiver``; events ``#33`` (``3.400 s``) and ``#82`` (``9.400 s``) hand
+   ``JANUS observation`` into ``buoy``; and events ``#45`` (``4.000 s``,
+   after a 0.6 s wait) and ``#94`` (``9.400 s``, immediate) forward the
+   resulting UDP ``observation`` from ``10.2.0.1:2001`` to ``shore``
+   (``10.2.0.2:3000``).
 
-The README gives the mapping and timestamp details.
-:download:`README <../README.md>`
+Pause Qtenv just after 3.4 s and inspect the buoy: the acoustic frame has
+completed, the forwarder has sent its local UDP datagram, and the gateway
+already buffers the observation while the shore sink still shows zero receipts.
+Advance past 4 s and watch the gateway's submission count and the sink's unique
+receipt count increment together.
+
+Repeat the same three checkpoints for the second observation. Offered subsea at
+6 s and timestamped at the buoy at 9.4 s, its first 3.4 s of underwater latency
+are absent from the shore delay metric. That convention is exact for evaluating
+gateway service time, but it would understate the latency of an end-to-end
+subsea sampling system.
+
+**Compare against a source-timestamped path.** In
+:doc:`../../scheduledobservation/doc/index`, the seabed sensor creates the
+observation *before* acoustic transmission and the gateway preserves that
+original timestamp across format conversions. Always align timestamp
+definitions before plotting delays from two architectures on the same axis—the
+point at which a sample becomes an observation is an explicit modeling choice.
+
+The README documents the payload mapping and timestamp conventions:
+:download:`README <../README.md>`.

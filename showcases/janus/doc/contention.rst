@@ -1,86 +1,101 @@
 Carrier Sensing and Simultaneous Transmissions
-===============================================
+==============================================
 
-Two senders sit 300 m apart at the same depth. A listener halfway between them
-is 150 m from each sender. A signal takes 200 ms to reach the other sender
-and 100 ms to reach the listener.
+Listen-before-talk is the cornerstone of NATO JANUS (ANEP-87) medium access,
+yet slow acoustic propagation creates a fundamental vulnerability window in
+which two well-behaved senders can still collide. In this showcase, two senders
+sit 300 m apart at the same depth with a passive listener halfway between them
+(150 m from each). An acoustic signal therefore takes 100 ms to reach the
+listener, but a full 200 ms to reach the competing sender.
 
 .. figure:: figures/contention-link.svg
    :width: 100%
    :alt: Each transmitter is 150 m from the listener and 300 m from the other transmitter.
 
-   The middle node hears a transmission a full 100 ms before the other sender
-   can sense it.
+   Symmetric three-node geometry: the central listener hears a transmission a
+   full 100 ms before the opposite sender can sense it.
 
 Why listening first can still fail
 ----------------------------------
 
-Put yourself at sender 1 when sender 0 starts. For the next 200 ms
-the local observations at sender 1 are identical to what they would
-have been had sender 0 stayed silent. Listening longer before a
-simultaneous start does nothing to close this interval. Both nodes
-can complete the same idle test and act on it together.
+Place yourself at sender 1 at the exact instant sender 0 begins transmitting.
+For the next :math:`\tau_{01} = 300\text{ m} / 1{,}500\text{ m/s} = 200\text{ ms}`,
+the acoustic wavefront is still crossing the water between them, so sender 1's
+local channel measurements are indistinguishable from complete silence.
+Extending the initial listen period cannot close this 200 ms **CSMA blind
+window**: if both senders finish their 2.2 s idle test together, both transmit
+blindly into the channel.
 
-Now move to the midpoint. Two simultaneous transmissions cover the
-same 150 m and arrive together. With equal received power S, each
-has an interference term of S from the other. Even with negligible
-noise the ratio S / (S + N) approaches one, or 0 dB. A 3 dB threshold
-requires roughly twice that ratio. Increasing both powers equally
-cannot restore the missing margin.
+Now shift perspective to the midpoint listener. Two simultaneous transmissions
+traverse equal 150 m paths and arrive together at identical received power
+:math:`S`. Each signal acts as co-channel interference against the other, so
+even with negligible ambient noise :math:`N`, the signal-to-noise-plus-interference
+ratio is bounded by
 
-Use the staggered start as a control. Check when the first signal
-reaches the other sender relative to the end of its observation.
-Then look for the extra wait caused by contention.
+.. math::
+
+   \text{SNIR} = \frac{S}{S + N} < 1 \quad (0\text{ dB}).
+
+Because the receiver requires a 3 dB SNIR margin (a linear ratio of
+approximately 2), neither packet can be decoded—and boosting both transmitters'
+power equally leaves :math:`S/(S+N)` trapped below 0 dB.
+
+The staggered-start configuration provides a clean control: check when sender
+0's wavefront reaches sender 1 relative to the end of sender 1's 2.2 s initial
+observation, and then trace the extra deferral and contention delay that
+follows.
 
 What does the sender actually measure?
 --------------------------------------
 
-The model uses half-duplex JANUS nodes and eight-byte baseline
-packets. Node 2's application starts after the end of the run so it
-can listen throughout. Nodes 0 and 1 both generate a new report every
-five seconds. They differ initially only in when the first becomes
-available. The following settings define the staggered case.
+The scenario uses half-duplex JANUS nodes exchanging eight-byte ANEP-87 baseline
+packets (1.1 s on-air duration after a 2.2 s idle observation). Node 2's
+application starts after the simulation ends so that it acts purely as a
+listener, while nodes 0 and 1 each generate a new report every five seconds.
+The only initial difference between the two experiments is whether the two
+senders queue their first packet simultaneously or staggered in time; the
+snippet below defines the staggered configuration.
 
 .. literalinclude:: ../../../examples/janus/omnetpp.ini
    :language: ini
    :lines: 32-40
 
-A transmitter cannot inspect the queue of the other station. It
-measures power in its own band. For fixed background sensing the
-configured estimate is 1 pW. A window is energy-busy when the
-mean power exceeds that estimate by 3 dB, a factor of about two.
-The window has a duration of 100 ms. A brief high-power signal
-and a weaker signal spanning the whole window can therefore
-produce the same average.
+Because a transmitter cannot inspect its peer's queue, it relies on in-band
+energy detection. Under fixed background sensing, the reference noise floor is
+configured to 1 pW, and any 100 ms observation window whose mean power exceeds
+that floor by 3 dB (roughly a factor of two) is declared energy-busy. Note that
+because the detector integrates power over the full 100 ms window, a brief
+high-power burst and a weaker signal spanning the entire window can yield the
+same window average.
 
-Keep the two 3 dB decisions separate. The sender compares measured
-channel power with background to decide whether to defer. The
-listener compares a wanted signal with interference and noise to
-decide whether it can decode. The same number in the configuration
-answers two different questions at two different nodes.
+Keep the two 3 dB thresholds conceptually distinct: at the *sender*, a 3 dB
+margin above the background estimate decides whether the channel is busy; at
+the *listener*, a 3 dB SNIR margin above interference plus noise decides
+whether a packet can be decoded. The same numerical threshold answers two
+different physical questions at two different nodes.
 
 Read a busy window backward
 ---------------------------
 
-For the staggered start, node 0 begins at 2.2 s. Its signal first
-reaches node 1 at 2.4 s. The interval from 2.4 through 2.5 s is
-therefore the first full observation window containing that
-signal. In a sample-hold plot the marker is placed at 2.5 s.
-Interpreting the marker as the instant the sound arrived would
-overestimate the range by a full 150 m.
+In the staggered run, node 0 begins transmitting at 2.2 s and its wavefront
+arrives at node 1 at 2.4 s. The interval from 2.4 to 2.5 s is therefore the
+first complete 100 ms observation window containing that signal. Because the
+MAC records each window's decision at its *end* timestamp, the sample-hold
+trace rises at 2.5 s—mistaking that 2.5 s marker for the wavefront's arrival
+instant would overestimate the inter-sender range by a full 150 m.
 
-After the channel clears, watch the transition from waiting for
-idle to contention. The first idle measurement permits the access
-procedure to continue. Transmission need not begin immediately.
-This accounts for the gap between the last busy sample and the
-diamond in the plot below.
+Once node 0 finishes and the channel clears, watch the transition from waiting
+for idle into random contention: the first idle window allows the access state
+machine to proceed, but transmission does not start instantaneously, explaining
+the gap between the last busy sample and sender 1's departure diamond in the
+plot below.
 
-To study a background that must be estimated, try
-``inet -u Cmdenv -c AdaptiveBackground -r 0`` from ``showcases/janus``.
-This is a two-node control with an idle initial observation. Open
-``backgroundEstimate:vector`` at node 0. Its first value at 2.2 s is
-about 1 pW and six frames reach the buoy in 30 s. Use the fixed
-background cases below to isolate the effect of the sender offset.
+To observe how JANUS handles an unknown noise floor, run
+``inet -u Cmdenv -c AdaptiveBackground -r 0`` from ``showcases/janus``. In that
+two-node control with an idle initial observation, ``backgroundEstimate:vector``
+at node 0 settles at about 1 pW at 2.2 s and six frames reach the buoy in 30 s.
+The fixed-background configurations below remove estimator dynamics so that the
+sender start offset is the sole variable.
 
 Compare the start times
 -----------------------
@@ -91,16 +106,17 @@ Compare the start times
    inet -u Qtenv -c SimultaneousStart
 
 In ``Contention``, ``node[0]`` queues its first packet at 0 s and transmits at
-2.2 s. ``node[1]`` queues its packet at 0.5 s. Its initial observation ends
-at 2.7 s, after the first signal reaches it at 2.4 s. The MAC records busy
-windows ending at 2.5 through 3.5 s. The next window ends idle at 3.6 s
-and the sender enters contention. It starts transmitting at 4.7 s in this run.
+2.2 s. ``node[1]`` queues its first packet at 0.5 s, so its 2.2 s initial
+observation would finish at 2.7 s—after node 0's signal has already arrived at
+2.4 s. Its MAC records busy windows ending at 2.5 through 3.5 s, measures an
+idle window ending at 3.6 s, enters contention, and transmits cleanly at 4.7 s.
 
-In ``SimultaneousStart``, both senders finish their initial observation
-at 2.2 s and transmit before either can sense the other's signal. Both signals
-reach the listener at 2.3 s. The receiver attempts the first arrival and
-measures a minimum SNIR of about 0.998 as a linear ratio, below its configured
-3 dB threshold. The two periodic senders remain synchronized in this run.
+In ``SimultaneousStart``, both senders finish their 2.2 s observation at the
+exact same instant and transmit within each other's 200 ms blind window. Both
+signals arrive at ``node[2]`` at 2.3 s; attempting the first arrival yields a
+minimum linear SNIR of about 0.998, well below the 3 dB threshold. Because both
+sources are strictly periodic, they remain phase-locked in collision for the
+entire run.
 
 .. list-table::
    :header-rows: 1
@@ -121,17 +137,18 @@ measures a minimum SNIR of about 0.998 as a linear ratio, below its configured
 .. figure:: figures/contention.svg
    :alt: Sender 1 senses a busy period in the staggered run, then transmits later than in the simultaneous run. The listener receives eight versus zero packets.
 
-   A raised trace indicates a busy observation window. Diamonds mark sender
-   1's first departure. The traces stop when that packet leaves the MAC.
+   Busy-window trace for sender 1 (raised level indicates an energy-busy 100 ms
+   window) with diamonds marking sender 1's first departure. Each trace stops
+   when that packet leaves the MAC.
 
 .. figure:: figures/qtenv-contention.webp
    :alt: Qtenv at 2.3 seconds shows signals from opposite sides reaching the middle listener at the same time.
 
-   Qtenv side view of ``SimultaneousStart`` at 2.3 s. Both signals reach
-   ``node[2]`` in the middle after leaving the two outer nodes at 2.2 s.
+   Qtenv side view of ``SimultaneousStart`` at 2.3 s, showing simultaneous
+   wavefronts from the two outer transmitters colliding at ``node[2]``.
 
-In the recorded results, open ``energyBusy:vector`` for
-``JanusNetwork.node[1].mac``. Each sample represents the average-power decision
-for a 100 ms observation window and is timestamped at the end of the window.
-Compare the samples against the two senders' first departure times. Use
-``--cmdenv-log-level=debug`` for the minimum-SNIR decision.
+In the recorded scalar and vector results, inspect ``energyBusy:vector`` on
+``JanusNetwork.node[1].mac``—each sample reflects the average-power decision
+for a 100 ms window timestamped at the window's end—and compare it against both
+senders' departure times. Pass ``--cmdenv-log-level=debug`` to inspect the
+receiver's minimum-SNIR decoding decision directly.

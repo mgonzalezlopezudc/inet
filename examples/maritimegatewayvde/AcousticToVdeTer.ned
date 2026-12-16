@@ -18,47 +18,56 @@ network AcousticToVdeTer
 {
     parameters:
         **.terMac.reuseFreeDataForRac = false;
-        @display("bgb=640,280");
+        @display("bgb=660,310");
+        @figure[sky](type=rectangle; pos=0,0; size=660,130; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[waterUpper](type=rectangle; pos=0,130; size=370,90; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[waterDeep](type=rectangle; pos=0,220; size=370,90; fillColor=#7ebce0; lineOpacity=0; zIndex=-3);
+        @figure[shoreLand](type=rectangle; pos=370,130; size=290,180; fillColor=#e2e6ea; lineOpacity=0; zIndex=-3);
+        @figure[surfaceLine](type=line; points=0,130,370,130; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
+        @figure[coastLine](type=line; points=370,130,370,310; lineColor=#7f98ab; lineWidth=2; zIndex=-2);
+        @figure[seaLabel](type=text; pos=14,138; text="Offshore Ocean"; color=#103550; zIndex=-1);
+        @figure[shoreLabel](type=text; pos=384,138; text="Coastal Shore"; color=#103550; zIndex=-1);
+        *.mobility.updateDisplayString = false;
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
             sceneLatitude = 52deg;
             sceneLongitude = 4.5deg;
-            @display("p=110,50");
+            @display("p=115,44;is=s");
         }
         acousticMedium: AcousticRadioMedium {
-            @display("p=250,50");
+            @display("p=275,44;is=s");
         }
         radioMedium: VdesRadioMedium {
-            @display("p=390,50");
+            @display("p=415,44;is=s");
         }
         configurator: Ipv4NetworkConfigurator {
-            @display("p=530,50");
+            @display("p=555,44;is=s");
         }
         sensor: StandardHost {
-            @display("p=100,230;i=maritime/sensor");
+            @display("p=105,260;i=maritime/sensor");
         }
         buoy: StandardHost {
-            @display("p=210,150;i=maritime/buoy");
+            @display("p=205,175;i=maritime/buoy");
         }
         ship: VdesVessel {
             mmsi = 244001001;
             utcEpochSeconds = 946684800;
             enableTer = true;
             hasTerApp = true;
-            @display("p=270,150;i=maritime/cargo");
+            @display("p=295,122;i=maritime/cargo");
         }
         baseStation: VdesBaseStation {
             mmsi = 244000001;
             utcEpochSeconds = 946684800;
             enableTer = true;
             hasTerApp = true;
-            @display("p=410,150;i=maritime/coaststation");
+            @display("p=420,185;i=maritime/coaststation");
         }
         shoreBridge: StandardHost {
-            @display("p=470,150;i=maritime/bridge");
+            @display("p=505,185;i=maritime/bridge");
         }
         shore: StandardHost {
-            @display("p=570,150;i=maritime/shore");
+            @display("p=600,185;i=maritime/shore");
         }
     connections:
         shoreBridge.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;

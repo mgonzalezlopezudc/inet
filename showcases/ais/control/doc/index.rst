@@ -1,49 +1,58 @@
 Controlling AIS Traffic from Shore
 ==================================
 
-One vessel transmits 42 times in eight minutes. After the coast station
-sends two commands, the same vessel transmits 69 times in eight minutes.
-Which command caused the change? Start at the transmitter. At a distant
-receiver a lost report and an omitted report look identical.
+In an eight-minute harbor run, a Class A vessel transmits 42 position reports
+on its own—but after the shore base station issues two management commands,
+that same vessel transmits 69 times. Which command actually drove the
+increase? To answer cleanly, start at the transmitter's own MAC counter rather
+than a distant receiver, where an omitted transmission and a lost radio burst
+are indistinguishable.
 
 .. figure:: control.svg
    :width: 100%
    :alt: Ship 0 transmits 42 times with neither command or Message 22 alone, and 69 times whenever Message 16 is present.
 
-   Run 0, seed set 1, 480 s. The counts come from the ship MAC.
-   The two single-command controls separate effects hidden in the combined run.
+   Run 0, seed set 1, 480 s, measured at the ship MAC. Separating the two
+   commands into single-intervention controls reveals an effect that is hidden
+   in the combined run.
 
 Two ways to influence a fleet
 -----------------------------
 
-A ship normally schedules position reports according to its operating state.
-Shore control can address a particular station or provide instructions that
-depend on the region where a station is operating. Changing a reporting
-interval changes the demand for slots. Changing channel management can
-affect where a listener needs to tune even if the total number of
-transmissions stays the same.
+Under normal autonomous operation, an AIS transceiver selects its own
+reporting interval according to its vessel class, speed, and course changes.
+Shore authorities can override that behavior in two complementary ways:
 
-Open ``examples/ais/omnetpp.ini``. The local harbor places three ships 1,200
-m north of the origin with different east-west offsets. Ship 0 uses Class A.
-Ship 1 is Class B self-organizing and ship 2 uses Class B carrier sense.
+* **Assigned mode (Message 16)** addresses specific stations by MMSI and
+  instructs them to adopt a prescribed reporting rate or slot offset, directly
+  altering how many slots they demand per minute.
+* **Channel management (Message 22)** defines geographic regions and assigns
+  operating frequencies or transmit power within them, which can redirect where
+  receivers must listen even when total transmission counts remain unchanged.
+
+Open ``examples/ais/omnetpp.ini`` to inspect the harbor geometry. Three ships
+sit 1,200 m north of the origin at different east-west offsets: ship 0 is a
+Class A vessel, ship 1 is Class B self-organizing (SO), and ship 2 is Class B
+carrier-sense (CS).
 
 .. literalinclude:: ../../../../examples/ais/omnetpp.ini
    :language: ini
    :lines: 28-36
 
-``ShoreControl`` adds two commands on channel A. At 86 s the station
-schedules a Message 16 position-rate assignment. At 130 s it schedules a
-regional Message 22. The hexadecimal strings in the configuration describe
-logical messages. The base station still has to transmit each one, and a
-vessel must decode a command before applying it.
+The ``ShoreControl`` configuration adds two commands on channel A: a
+Message 16 position-rate assignment scheduled at 86 s, followed by a regional
+Message 22 at 130 s. The hexadecimal strings in the INI file define logical
+AIS messages—the base station must still transmit each burst over the air, and
+each vessel must successfully decode a command before its MAC applies it.
 
 Separate the two interventions
 ------------------------------
 
-From ``examples/ais``, run the baseline and both commands. For the
-individual controls, take each existing command from the same configuration.
-Use a fresh output directory so the three runs named ``ShoreControl`` cannot
-overwrite each other.
+From ``examples/ais``, run the uncommanded baseline (``MixedFleet``), the
+combined ``ShoreControl`` scenario, and two single-command variants extracted
+directly from the same configuration. Writing each run into its own
+subdirectory prevents the three ``ShoreControl`` executions from overwriting
+one another's scalar files.
 
 .. code-block:: sh
 
@@ -60,14 +69,18 @@ overwrite each other.
 Interpret the four counts
 -------------------------
 
-At shore the counter reads 77 without commands, 78 with either one and 79
-with both. On ship 0 the difference is 27 reports whenever the rate
-assignment is present. Ships 1 and 2 each transmit five times in every
-condition.
+At the shore base station, ``reportsTransmitted:count`` rises cleanly with the
+number of injected commands: 77 without commands, 78 with either single
+command, and 79 with both. On ship 0, the count jumps by exactly 27 reports
+whenever the Message 16 rate assignment at 86 s is present—and stays at 42
+when only Message 22 is sent—while ships 1 and 2 transmit five times under all
+four conditions.
 
-These totals isolate the rate effect in this geometry. They cannot establish
-whether a vessel accepted the regional settings. To investigate that
-question, inspect the channel of the transmitted bursts and the vessel's
-position relative to the region. For a different question, compare the cost
-of the extra reports with :doc:`../../trafficdensity/doc/index`. Would a
-receiver see all 27 additional reports in a crowded harbor?
+Those totals isolate the reporting-rate effect in this geometry, but they do
+not by themselves prove whether a vessel adopted the regional Message 22
+settings. To verify regional channel management, inspect the carrier frequency
+of each transmitted burst alongside the vessel's coordinates relative to the
+configured region. And to see what happens when extra transmissions collide
+with dense traffic, compare these counts with
+:doc:`../../trafficdensity/doc/index`: in a crowded harbor, would a shore
+receiver actually decode all 27 additional reports?

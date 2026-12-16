@@ -1,22 +1,29 @@
 Underwater Physical Layers
 ==========================
 
-How far can a sensor send a measurement? Begin with the path that
-sound takes through the water. Work out how much power reaches the
-receiver, then ask what the receiver can decode. Compare that path
-with a beam of light on the same survey.
+How far can a seabed sensor actually transmit a measurement before seawater
+swallows the signal? Answering that question requires building the underwater
+link budget from the ground up: first tracing the 3D path sound takes through
+the water column, then computing geometric spreading, frequency-dependent Thorp
+absorption, and Wenz ambient noise, and finally comparing acoustic propagation
+against a short-range blue-green optical beam on the very same survey route.
 
 .. figure:: media/coastal-observatory.svg
    :align: center
    :width: 100%
    :alt: A survey vehicle, underwater sensors, a buoy and a coastal station.
 
-   The studies explore different parts of this path. Follow a vehicle
-   underwater, compare links between nodes, or trace an observation
-   through a gateway to shore.
+   Overview of the coastal observatory domain explored across the underwater
+   showcases. Follow an autonomous survey vehicle in 3D, compare physical
+   acoustic and optical link budgets, or trace observations upward through a
+   surface buoy to shore.
 
 Motion and physical links
 -------------------------
+
+Work through the physical-layer showcases in order, progressing from 3D vehicle
+motion and analytical propagation to imported ray-tracing channels and
+underwater optical links:
 
 .. toctree::
    :maxdepth: 1
@@ -31,23 +38,24 @@ Motion and physical links
    ../acousticmobilereplay/doc/index
    ../underwateroptical/doc/index
 
-To put several transmitters on one channel, continue with :doc:`networking`.
+Once a single link is well understood, add multiple contending transmitters and
+multi-hop relays in :doc:`networking`.
 
 Reproducing the Plots
 ---------------------
 
 From the INET root, run ``python3 showcases/underwater/plot_results.py OUTPUT``
-with Python 3.10 or later. This redraws the depth, mean SNIR, CSMA and
-Slotted FAMA plots under ``OUTPUT/showcases`` using the prepared tracks
-and published results. The channel snapshot and charted gateway pages
-include commands to plot fresh simulation results.
+(Python 3.10 or newer) to regenerate the depth, mean SNIR, CSMA, and Slotted
+FAMA figures under ``OUTPUT/showcases`` from the prepared tracks and published
+results. The channel-snapshot and charted-gateway pages provide their own
+commands for plotting fresh simulation outputs.
 
-To redraw the additional plots, set the shell variables below to the
-result directories from the corresponding pages. Each input is optional.
-Use run 0 after checking the captures with each showcase's analyzer.
-The timing schematics use published AIS, JANUS and bundle contact
-timings. The harbor map reads the supplied vessel track. These four
-figures need no additional files.
+To regenerate the cross-showcase lesson figures, point the environment
+variables below at the result directories produced by the corresponding pages
+(each input argument is optional; use run 0 after verifying captures with each
+showcase's analyzer). The four timing schematics and the harbor track map rely
+only on published timings and the bundled vessel track, requiring no extra
+result files:
 
 .. code-block:: sh
 
@@ -58,6 +66,6 @@ figures need no additional files.
        --channels "$replay/plots/comparison.csv" \
        --tracking "$ais/TrackingOutage-0.csv"
 
-The script writes files below ``OUTPUT/<showcase>/doc/figures``.
-The plots show single runs. Packets and tracker samples within a run
-do not provide independent repetitions.
+The script writes its figures beneath ``OUTPUT/<showcase>/doc/figures``. Each
+plot illustrates a single simulation run; packets and tracker samples drawn
+from one run are correlated and do not represent independent seed repetitions.

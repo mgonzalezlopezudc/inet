@@ -1,17 +1,22 @@
 From Shore-Controlled VDE to Autonomous Access
 ==============================================
 
-How do ships agree on when to transmit when instructions from shore
-stop arriving? In terrestrial VHF data exchange (VDE-TER), a coast
-station can publish a map of transmission opportunities. Each ship
-keeps a local copy. A lifetime on that copy lets the ship decide
-when the coast station's instructions have grown stale.
+How do vessels coordinate terrestrial radio transmissions once instructions from
+a coast station stop arriving? Under ITU-R M.2092, terrestrial VHF Data
+Exchange (VDE-TER) supports two distinct operating regimes. Within coastal
+coverage, a shore station publishes a **bulletin board**—a time-limited map of
+transmission opportunities—and governs channel access through explicit resource
+grants. Each ship maintains a local copy whose finite lifetime lets it detect
+when shore coordination has grown stale and fall back to **autonomous**
+ship-to-ship access.
 
-A shore station advertises a terrestrial bulletin with a one-minute
-lifetime. One vessel begins a large upload while that bulletin is valid.
-After expiry a second vessel starts a separate ship-to-ship transfer on
-the autonomous upper-leg map. All stations stay at their starting
-positions so that the bulletin expiry controls the change in access.
+In this showcase, a coast station advertises a terrestrial bulletin with a
+one-minute lifetime. Ship 0 initiates a large 60,000-byte upload while that
+bulletin is active, and after the bulletin expires at 60 s, ship 1 starts a
+separate 1,400-byte peer-to-peer transfer to ship 0 using the autonomous
+upper-leg map. All stations remain stationary throughout the run so that
+bulletin expiry—rather than vessel movement—drives the transition between
+access modes.
 
 .. figure:: exchange.svg
    :width: 100%
@@ -23,45 +28,48 @@ positions so that the bulletin expiry controls the change in access.
 A bulletin is a time-limited map
 --------------------------------
 
-Several vessels can hear the same shore station. A common map lets
-them identify where to ask for resources and which transmissions the
-station has authorized. A request expresses demand. A grant assigns
-an opportunity to serve it. A large application segment may need
-many bursts before its receiver has all the pieces.
+When multiple vessels share a coast station, a common bulletin board tells each
+ship where to request channel resources and which transmissions the shore
+station has authorized. The lifecycle follows three steps: a vessel sends a
+**request** expressing demand, the coast station replies with a **grant**
+assigning specific slots, and the sender transmits its application segment
+across as many fragmented radio bursts as required.
 
-Treat the bulletin's expiry as a limit on the remaining service time.
-At 35 s the first minute has only 25 s left. To move 60,000 bytes
-in that interval would require an average of 19.2 kbit/s of useful
-payload across the entire interval, including time spent waiting for
-grants. A high bit rate during an individual burst alone cannot ensure
-completion.
+Because the bulletin expires at 60 s, its lifetime acts as a hard ceiling on
+remaining shore-coordinated service time. When ship 0 submits 60,000 bytes at
+35 s, only 25 s remain before expiry. Completing that upload before the
+deadline would require a sustained average application goodput of
 
-After expiry the vessels can use the autonomous map to coordinate a
-new transfer. Follow the destination address as well as the time.
-The 1,400-byte peer segment has a new sender and recipient. Its
-successful receipt does not complete the earlier upload to shore.
+.. math::
+
+   \frac{60{,}000\text{ B} \times 8\text{ bit/B}}{60\text{ s} - 35\text{ s}} = 19.2\text{ kbit/s}
+
+across the entire interval, including all time spent waiting for grants. A high
+instantaneous bit rate during an individual burst cannot by itself guarantee
+completion before the map expires.
+
+Once the shore bulletin expires, vessels switch to the autonomous map to
+coordinate direct peer exchanges. When tracing the simulation, track both the
+destination address and the timestamp: the 1,400-byte segment submitted at 72 s
+has a new sender (ship 1) and a new recipient (ship 0), so its successful
+delivery is completely independent of the earlier interrupted shore upload.
 
 From application segment to radio bursts
 ----------------------------------------
 
-Terrestrial VHF data exchange (VDE-TER) lets devices transfer
-application data in transmission opportunities shared with other
-stations. In this example the shore station coordinates the first
-exchange. The second takes place between vessels after the map
-distributed by shore is no longer valid.
+An application hands VDE-TER a **segment** defined by a destination identity
+and a byte length. For an allocated transfer, the MAC requests channel
+resources and transmits the segment as a sequence of fragments across multiple
+radio bursts. Two distinct milestones matter for every transfer: the receiving
+application needs the complete reassembled segment, while the sending
+application waits for its service layer to report the final request outcome.
+Observing both events is essential because a receiver typically completes
+delivery before the sender receives confirmation.
 
-An application submits a **segment** with a destination and length.
-An allocated transfer asks for channel resources. Data can then be
-carried in fragments across several bursts. The receiving application
-is interested in a complete segment. The sending application also
-needs the service to report how its request ended. Watch for both
-events because a receiver may finish before the sender learns the
-outcome.
-
-In the coastal network, ``ship[0]`` has identity 244001001 and
-the shore station has identity 244000001. The second ship uses
-the first ship's identity as its destination. Ship 2 participates
-in the network without submitting either application transfer.
+In this coastal topology, ``ship[0]`` has MMSI 244001001 and the shore station
+has MMSI 244000001. Ship 1 addresses its autonomous peer transfer to ship 0's
+identity, while ship 2 participates in the network without submitting either
+application transfer.
 
 .. literalinclude:: ../../omnetpp.ini
    :language: ini
@@ -70,33 +78,31 @@ in the network without submitting either application transfer.
 Why use two different segment sizes?
 ------------------------------------
 
-A short upload could finish comfortably within the lifetime of the
-bulletin. Here the large upload keeps the request active through
-the expiry boundary. Inspect data bursts between 35 and 60 s.
-Seeing some RF traffic confirms that access began. Look separately
-for a complete 60,000-byte segment at shore. There is no such
-delivery before the request terminates.
+A small upload would finish comfortably before the bulletin expires; choosing
+60,000 bytes intentionally keeps ship 0's shore-controlled request active
+across the 60 s boundary. Inspecting RF traffic between 35 and 60 s confirms
+that shore grants and uplink bursts do take place, yet checking the shore
+application log confirms that no complete 60,000-byte segment is delivered
+before the request is interrupted at expiry.
 
-For the second transfer start a fresh stopwatch at 72 s. This
-request uses autonomous access. The participating vessels exchange
-the information needed to coordinate a peer transmission on the
-upper leg. The 1,400-byte segment is small enough to complete in
-the available opportunities. Subtract the receipt time below from
-the confirmation time. The difference is about 1.28 s during which
-ship 0 already has the payload but ship 1 still awaits confirmation.
+For the autonomous transfer, start a fresh stopwatch at 72 s. Without a valid
+shore bulletin, ship 1 and ship 0 coordinate directly on the autonomous upper
+leg using peer announcements, grants, and data bursts. At 1,400 bytes, the
+segment completes cleanly: ship 0 delivers the payload at 77.893 s, and ship 1
+receives confirmation at 79.173 s—a gap of about 1.28 s during which the
+receiver already holds the data while the sender awaits final acknowledgment.
 
-**Change one thing at a time.** To investigate the lifetime,
-keep the first segment size fixed and extend the bulletin lifetime.
-Check that the station still has a valid map at 60 s. This change
-also affects the conditions of the second request at 72 s, so
-interpret the first exchange in isolation. To investigate load,
-restore the one-minute lifetime and reduce only the upload size.
-Compare the number of bursts required before expiry.
+**Change one thing at a time.** To explore the effect of bulletin lifetime,
+keep the 60,000-byte segment fixed and extend the bulletin lifetime so the map
+remains valid past 60 s; because doing so also alters the access state at 72 s,
+evaluate the first transfer in isolation. Conversely, to study offered load,
+restore the one-minute lifetime and reduce only the upload size, comparing how
+many bursts are needed to finish before expiry.
 
 Run the showcase
 ----------------
 
-From ``showcases/vdes``, run the seed set 1 scenario.
+From ``showcases/vdes``, run the seed set 1 scenario:
 
 .. code-block:: sh
 
@@ -126,10 +132,10 @@ Results
    * - 79.173
      - Ship 1 reports successful completion.
 
-Compare the shore grant and data RF before expiry with the peer
-announcement, grant and data RF after expiry. This scenario uses an
-application-selected peer destination for the second exchange. The
-interrupted shore request terminates at the first bulletin's expiry.
+Compare the shore grant and data RF bursts before 60 s against the peer
+announcement, grant, and data RF bursts after expiry. In this scenario, the
+second exchange uses an application-selected peer destination, while the
+interrupted shore upload terminates cleanly when the first bulletin expires.
 
 .. figure:: request-latency.png
    :alt: The shore request is interrupted after 25 seconds. The peer receives the segment after 5.893 seconds and the sender confirms after 7.173 seconds.

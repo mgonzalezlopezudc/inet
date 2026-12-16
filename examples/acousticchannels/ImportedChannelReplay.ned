@@ -17,36 +17,44 @@ network ImportedChannelReplay
 {
     parameters:
         @display("bgb=640,300");
+        @figure[sky](type=rectangle; pos=0,0; size=640,76; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[waterUpper](type=rectangle; pos=0,76; size=640,124; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[waterDeep](type=rectangle; pos=0,200; size=640,100; fillColor=#7ebce0; lineOpacity=0; zIndex=-3);
+        @figure[surfaceLine](type=line; points=0,76,640,76; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
+        @figure[surfaceLabel](type=text; pos=14,82; text="Imported underwater acoustic channel"; color=#103550; zIndex=-1);
     submodules:
         radioMedium: <default("ImportedAcousticRadioMedium")> like IRadioMedium {
-            @display("p=320,75");
+            @display("p=320,38;is=s");
         }
         source: ActivePacketSource {
-            @display("p=70,170");
+            @display("p=68,180;is=s");
         }
         sink: PassivePacketSink {
-            @display("p=570,170");
+            @display("p=572,140;is=s");
         }
         sourcePosition: StationaryMobility {
-            @display("p=160,245");
+            updateDisplayString = false;
+            @display("p=165,256;is=s");
         }
         buoyPosition: StationaryMobility {
-            @display("p=445,245");
+            updateDisplayString = false;
+            @display("p=455,256;is=s");
         }
         thirdPosition: StationaryMobility {
-            @display("p=320,245");
+            updateDisplayString = false;
+            @display("p=320,256;is=s");
         }
         transmitter: GenericRadio {
             antenna.mobilityModule = "^.^.sourcePosition";
-            @display("p=160,170;i=maritime/sensor");
+            @display("p=165,180;i=maritime/sensor");
         }
         receiver: GenericRadio {
             antenna.mobilityModule = "^.^.buoyPosition";
-            @display("p=445,170;i=maritime/buoy");
+            @display("p=455,140;i=maritime/buoy");
         }
         thirdRadio: GenericRadio {
             antenna.mobilityModule = "^.^.thirdPosition";
-            @display("p=320,170");
+            @display("p=320,175;i=maritime/relay");
         }
     connections allowunconnected:
         source.out --> transmitter.upperLayerIn;

@@ -1,26 +1,32 @@
 Three ships at North Light
 ==========================
 
-Can a single broadcast reach three stations? Can three radios hear
-a frame meant for just one ship? At sunset, follow **Aurora**,
-**Meridian** and **Vega** past the lighthouse at **North Light**.
-The fleet shares a VHF Data Exchange System (VDES) radio medium.
-Switch between five views of the same two minutes of traffic.
+Can a single maritime broadcast reach three stations simultaneously, and can
+three radios physically overhear a frame addressed to just one ship? At sunset,
+follow **Aurora**, **Meridian**, and **Vega** past the coastal lighthouse at
+**North Light** as the fleet shares a VHF Data Exchange System (VDES) radio
+medium across five filtered 3D views of the same two minutes of traffic.
+
+Unlike underwater acoustics—where sound crawls at :math:`1500\text{ m/s}`—VHF
+radio waves cross a coastal harbor at :math:`c \approx 3 \times 10^8\text{ m/s}`
+in microseconds (:math:`\tau = d / c \sim 10^{-5}\text{ s}`). Instead of slow
+expanding wavefronts, the visual story above the water is dominated by shared
+spectrum access, TDMA scheduling, and multi-burst protocol exchanges.
 
 .. figure:: media/roadstead.png
    :width: 100%
    :alt: At sunset three ships cross a coastal harbor. Cyan, gold and violet radio paths connect the ships and the lighthouse.
 
-   **General** at 60.8 s in Qtenv. The counter shows 13 AIS transmissions,
-   one ASM transmission and 49 terrestrial VDE transmissions so far.
-   The arcs show the most recent radio receptions.
+   **General** at 60.8 s in Qtenv. The cumulative HUD shows 13 AIS, one ASM,
+   and 49 terrestrial VDE transmissions so far, while glowing arcs highlight
+   the most recent radio receptions.
 
-Enter the harbor
-----------------
+Entering the Harbor
+-------------------
 
-Use an OMNeT++ build with Qtenv, OpenSceneGraph and an OpenGL
-compatibility context supporting GLSL 1.20. From the INET root,
-with the OMNeT++ environment active, run
+This showcase requires OMNeT++ with Qtenv, OpenSceneGraph (OSG), and an OpenGL
+compatibility context supporting GLSL 1.20. From the INET root with the OMNeT++
+environment active, build and launch the overview:
 
 .. code-block:: shell
 
@@ -32,22 +38,26 @@ with the OMNeT++ environment active, run
    cd showcases/maritime-osg-vdes
    inet --release -u Qtenv -c General -r 0
 
-Select **3D scene** in the network inspector. Press **Run** and pause
-near 61 s. Drag to orbit and use the wheel to zoom. Change the name
-after ``-c`` to try the other views. A wide inspector gives the ships
-room to pass each other.
+Open the **3D scene** tab in the network inspector, press **Run**, and pause
+near 61 s. Drag to orbit and scroll to zoom; widening the inspector window
+gives the ships room to pass cleanly. Replace ``General`` after ``-c`` to
+switch among the other camera and service views.
 
-Read the lights
----------------
+Reading the Lights
+------------------
 
-* A **ring** marks a transmitter starting a frame. The counter advances
-  once, however many receivers hear the frame.
-* An **arc** appears when a radio finishes receiving a frame without a
-  bit error. A highlight travels toward that receiver. The radio can
-  overhear traffic addressed to another station.
-* The artwork remains for four simulated seconds. Repeated frames
-  refresh the same directed path. Height, brightness and animation
-  speed carry no information about radio range, power or latency.
+Each visual primitive maps to a specific physical-layer event rather than an
+application-layer guarantee:
+
+* A **ring** expands around a transmitter when its radio starts a frame. The
+  transmission counter increments once per frame, regardless of how many
+  stations receive it.
+* An **arc** appears when a receiver completes a frame without bit errors, with
+  a highlight gliding toward that station. Because VHF is a broadcast medium, a
+  radio regularly overhears frames addressed to other ships.
+* Visual markers persist for four simulated seconds, and repeated frames
+  refresh the same directed arc. Arc height, brightness, and animation speed
+  are purely visual—they do not encode range, received power, or latency.
 
 .. list-table::
    :header-rows: 1
@@ -69,89 +79,97 @@ Read the lights
      - All three services
      - A moving viewpoint centered on Aurora
 
-**General** shows all three services from a fixed viewpoint. In the
-single-service views the grey counters keep advancing. The filter
-changes the picture while the radios continue to operate.
+**General** displays all three VDES services from a fixed harbor viewpoint. In
+the single-service views, notice that the greyed-out counters still advance—the
+filter hides visual arcs without silencing the underlying radios.
 
-One broadcast, three deliveries
+One Broadcast, Three Deliveries
 -------------------------------
 
-Run **Broadcast**. Vega's application asks to send ``PILOT ABOARD``
-at 12 s. Pause just before 60 s. Why is the ASM counter still zero?
-Submitting a request leaves channel access to the MAC. In this run
-the transmitter starts at 60.480 s. Advance to 61 s and count the arcs.
+Run **Broadcast**. Vega's application requests to transmit ``PILOT ABOARD`` at
+12 s, yet if you pause just before 60 s the ASM counter still reads zero.
+Submitting a message to the link layer delegates transmission timing to the MAC
+scheduler; in this run, Vega's radio finally gains channel access at 60.480 s.
+Advance to 61 s and count the gold arcs radiating outward.
 
 .. figure:: media/broadcast.png
    :width: 100%
    :alt: A gold ring surrounds Vega. Three gold arcs lead to Aurora, Meridian and North Light.
 
-   The gold counter reads one. Each of the other three ASM applications
-   receives Message 2 at about 60.506 s. The three delivery records
-   establish that the broadcast reached all three applications.
+   The gold counter reads one while three arcs connect Vega to Aurora,
+   Meridian, and North Light. Each receiving ASM application delivers Message 2
+   at about 60.506 s—confirming that a single transmission yielded three
+   distinct application deliveries.
 
-Now try **Positions** and pause near 72 s. Find a ring around Aurora
-or Meridian. Compare the number of paths with the cumulative AIS
-count. The count includes earlier frames whose paths have faded.
+Next, run **Positions** and pause near 72 s. Locate an active cyan ring around
+Aurora or Meridian and compare the few currently visible paths against the
+higher cumulative AIS count, which tallies earlier frames whose four-second
+visual arcs have already faded.
 
 .. figure:: media/ais.png
    :width: 100%
    :alt: Cyan AIS paths link the fleet to North Light and to neighboring ships.
 
-   **Positions** at 71.8 s. The ships use Class A AIS independently
-   of the ASM application. The two other services remain active.
+   **Positions** at 71.8 s. Ships transmit Class A AIS position reports
+   independently of ASM while the other two services remain active in the
+   background.
 
-Who received the berth plan?
+Who Received the Berth Plan?
 ----------------------------
 
-Select **Bridge**. Follow Aurora's wake and watch the violet traffic
-after 35 s. Aurora requests an 8,000-byte voyage report upload.
-North Light receives the complete segment at 46.773 s. Aurora learns
-that its request succeeded at 47.893 s. These are separate events.
+Switch to **Bridge** to ride along with Aurora's wake and watch the violet
+VDE-TER traffic after 35 s. Aurora submits an 8,000-byte voyage report upload
+to shore: North Light assembles the complete segment at 46.773 s, and Aurora
+learns that its request succeeded at 47.893 s—two separate events on opposite
+ends of the link.
 
 .. figure:: media/aurora.png
    :width: 100%
    :alt: Close view of Aurora, its wake and the violet transmission ring, with North Light across the harbor.
 
-   **Bridge** during the upload. A large segment needs several
-   transmissions. Control frames also contribute to the violet count.
+   **Bridge** during Aurora's upload. A multi-kilobyte transfer requires
+   multiple radio bursts, and accompanying signaling frames also increment the
+   violet transmission counter.
 
-In **Duplex**, run to 89 s. North Light submitted a 7,400-byte berth
-plan at 82 s. Several radios can hear the exchange. Only Meridian,
-station 244001002, receives the plan at its application.
+Finally, open **Duplex** and run to 89 s. At 82 s, North Light submitted a
+7,400-byte berth plan addressed specifically to Meridian (station 244001002).
+Although violet arcs show multiple ships overhearing the physical-layer bursts,
+only Meridian delivers the berth plan to its application layer.
 
 .. figure:: media/downlink.png
    :width: 100%
    :alt: Violet arcs reach several vessels during an addressed transfer from shore.
 
-   North Light uses station ID 244000001. Look for its ID in the
-   receive log of ``ship[1].terApp`` at 89.813 s. The shore application
-   records completion at 91.093 s.
+   North Light transmits as station ID 244000001. Check the receive log of
+   ``ship[1].terApp`` at 89.813 s for that ID; the shore application records
+   transfer completion later at 91.093 s.
 
-Check the evidence
-------------------
+Checking the Evidence
+---------------------
 
-Run the supplied comparison from the showcase directory.
+From ``showcases/maritime-osg-vdes``, run the automated invariance check:
 
 .. code-block:: shell
 
    python3 check.py
 
-It runs **Reference** without the observer, then the five views with
-Cmdenv's simulated GUI refresh enabled. It compares transmission starts,
-requests, local outcomes and deliveries in order, including their times.
-For run 0 with seed set 1, expect 37 AIS, one ASM and 93 VDE-TER
-transmissions. The five application deliveries counted here are the
-three ASM copies and two VDE segments. AIS reports are counted separately
-by each station's ``reporting`` module.
+The script executes **Reference** without the 3D observer and then all five
+views with Cmdenv's simulated GUI refresh active, confirming that transmission
+starts, requests, local completions, and application deliveries match in exact
+order and timestamp. For run 0 with seed set 1, expect 37 AIS, 1 ASM, and 93
+VDE-TER transmissions, together with five application deliveries (the three ASM
+copies plus the two VDE-TER segments); AIS reports are tallied separately by
+each station's ``reporting`` module.
 
-The lighthouse, ships, harbor buildings, turbines and wakes are generated
-locally. The artwork enlarges the models by a factor of 1.7. Propagation
-uses the actual station positions. The scene covers terrestrial services.
-For a link beyond the horizon see the :doc:`satellite study
-<../../vdes/satellite/doc/index>`. To explore a much slower wavefront,
-visit the :doc:`underwater survey <../../maritime-osg-underwater/doc/index>`.
+The lighthouse, ships, harbor buildings, turbines, and wakes are generated
+procedurally and enlarged by a factor of 1.7 for readability, while radio
+propagation always uses true station coordinates. This scene focuses on
+terrestrial VDES services—for beyond-the-horizon links, see the
+:doc:`satellite study <../../vdes/satellite/doc/index>`, and to experience a
+much slower acoustic wavefront, visit the
+:doc:`underwater survey <../../maritime-osg-underwater/doc/index>`.
 
-For configuration see :ref:`the VDES scene settings
+For scene parameters, see :ref:`the VDES scene settings
 <ug:sec:visualization:vdes-osg>`. The :doc:`developer walkthrough
-</developers-guide/ch-maritime-visualization>` follows a frame from
-the radio signal to the scene.
+</developers-guide/ch-maritime-visualization>` traces a frame all the way from
+the radio signal to the OpenSceneGraph scene graph.

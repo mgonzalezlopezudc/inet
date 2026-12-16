@@ -1,18 +1,22 @@
 Vessel Tracking and AIS
 =======================
 
-An Automatic Identification System (AIS) report is a snapshot of a
-vessel. The shore station has to build a moving picture from a sequence
-of those snapshots. Start with a single ship and work outward to the
-entire harbor.
+Every Automatic Identification System (AIS) transmission is a discrete snapshot
+of a moving ship—its position, speed over ground (SOG), course over ground
+(COG), and Maritime Mobile Service Identity (MMSI) at a single instant. A shore
+station or nearby bridge must stitch a stream of those snapshots back into a
+continuous picture of harbor traffic, even as slots fill up, bursts collide,
+and ships change heading between reports. These showcases start with a single
+vessel and scale outward to dense fleets, live NMEA feeds, and closed-loop
+autopilot co-simulation.
 
 .. figure:: vesselmobility/doc/figures/harbor.svg
    :width: 100%
    :alt: A vessel follows a waypoint route through the harbor.
 
-   Compare the shape of the track with the positions a receiver can
-   reconstruct from individual reports. A turn between reports is
-   especially revealing.
+   Comparing a ship's continuous waypoint trajectory with the discrete position
+   reports decoded ashore. Turns that occur between scheduled reporting
+   intervals expose the limits of dead-reckoning extrapolation.
 
 .. toctree::
    :maxdepth: 1
@@ -29,16 +33,24 @@ entire harbor.
    nmea/doc/index
    cosimulation/doc/index
 
-Where does a missing position go?
----------------------------------
+Diagnostic workflow: where did a missing position go?
+-----------------------------------------------------
 
-A vessel can be moving perfectly normally while its symbol on a
-shore display stands still. Work backward from the tracker. If a
-recent report exists, check whether it contains a usable position.
-If there is no such report, inspect the bursts arriving at the
-receiver. If there is no burst, check the transmitting station's
-schedule and the propagation geometry. Each of the studies above
-isolates one of these steps.
+A ship can be steaming smoothly through a harbor while its symbol on a shore
+display freezes in place. To find the root cause quickly, always work backward
+from the shore tracker down to the transmitter:
 
-For application traffic sharing a vessel's radios, continue with
+1. **Tracker layer:** If a recent report was decoded, verify whether its
+   position fields were actually valid (an unavailable position never refreshes
+   a retained fix).
+2. **Physical receiver:** If no report decoded, check whether RF bursts
+   physically reached the antenna—they may have dropped below sensitivity or
+   overlapped an interfering transmission during the training sequence.
+3. **Channel access and propagation:** If no burst arrived at all, inspect the
+   vessel's TDMA slot schedule, reporting interval, and over-water propagation
+   geometry.
+
+Each showcase in the list above isolates one link in this diagnostic chain.
+Once you are ready to study how non-safety application traffic shares a
+vessel's VHF radios without crowding AIS, continue with
 :doc:`../vdes/asmoffloading/doc/index`.

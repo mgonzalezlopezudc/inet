@@ -1,25 +1,29 @@
 Sharing Terrestrial and Satellite VDE Resources
 ===============================================
 
-Can a ship receive its data on time and still keep the satellite
-waiting? In the VHF Data Exchange System (VDES), terrestrial and
-satellite VHF data exchange (VDE) can draw on the same frequencies.
-A channel pair gives traffic a path in each direction. Even after
-a clear downlink, the ship needs an uplink opportunity to reply.
+Can a vessel receive its satellite payload on schedule and still keep the
+satellite waiting for confirmation? Under ITU-R M.2092, terrestrial VHF Data
+Exchange (VDE-TER) and satellite VHF Data Exchange (VDE-SAT) can share radio
+spectrum through paired uplink and downlink channels. Even after an
+uninterrupted satellite downlink, the receiving vessel still requires a clear
+uplink opportunity to transmit its acknowledgment—and on shared spectrum,
+terrestrial allocations take priority.
 
-A shore station advertises a terrestrial map while a satellite pages
-ship 1 and sends it a 1,800-byte segment. The two runs of
-``SharedChannels`` use the same traffic and track. Run 0 carries
-satellite data and its acknowledgment on pair A. Run 1 uses pair C
-for those bursts and retains pair-A paging and grants.
+In this showcase, a coast station advertises a terrestrial channel map while a
+satellite pages ship 1 and delivers an 1,800-byte segment. The two runs of
+``SharedChannels`` share the exact same traffic and satellite track: run 0
+carries satellite data and acknowledgments on dedicated **pair A** (50 kHz,
+Link ID 25), whereas run 1 moves those bursts onto wider, terrestrial-shared
+**pair C** (100 kHz, Link ID 28) while keeping paging and grants on pair A.
 
-``SharedChannelsWithAllocation`` replaces ship 0's terrestrial short
-request with a 300-byte controlled upload. The shore's grant makes
-terrestrial lane 5 active from 129.6 to 136.8 s. The pair-C
-acknowledgment opportunity at 136.133 s overlaps that grant on the
-shared uplink band. Ship 1 has decoded the grant and skips the first
-shared acknowledgment opportunity. It acknowledges after the next
-satellite grant. The 1,800-byte segment is delivered once, at 127.992 s.
+``SharedChannelsWithAllocation`` keeps pair C active and replaces ship 0's
+short terrestrial request with a 300-byte controlled upload. The shore
+station's grant activates terrestrial lane 5 from 129.6 to 136.8 s, overlapping
+ship 1's first pair-C acknowledgment opportunity at 136.133 s on the shared
+uplink band. Because ship 1 has decoded the terrestrial grant, it defers that
+conflicting reply and transmits its acknowledgment only after the next
+satellite grant—even though the 1,800-byte downlink was already delivered once
+at 127.992 s.
 
 .. figure:: exchange.svg
    :width: 100%
@@ -31,80 +35,84 @@ satellite grant. The 1,800-byte segment is delivered once, at 127.992 s.
 Read a grant in three dimensions
 --------------------------------
 
-A resource assignment specifies **when**, **where in frequency** and
-**in which direction** a burst can occur. Draw the terrestrial
-allocation as a rectangle on a time-frequency plot. Place a candidate
-satellite reply at its scheduled time on the corresponding uplink.
-A time overlap by itself is insufficient if the bands are disjoint.
+Every VDES resource assignment defines a region in three dimensions: **when**
+it is active in time, **where** it sits in frequency, and **in which direction**
+(uplink or downlink) the burst travels. Visualized on a time-frequency grid, a
+terrestrial allocation forms a reserved rectangle. Overlapping in time alone
+does not create a conflict if the frequency bands are disjoint; a conflict
+arises only when a candidate satellite reply lands inside the same shared
+uplink band during the reserved window.
 
-Now test the first reply at 136.133 s. It lies 0.667 s before the
-terrestrial allocation ends. On the shared uplink the ship knows
-about the conflict from the decoded grant, so the reply stays silent.
-Look for a missing transmission at the ship before attributing a
-missing reception to radio loss.
+Testing the first pair-C acknowledgment opportunity at 136.133 s makes the
+overlap concrete: it arrives :math:`136.8 - 136.133 = 0.667\text{ s}` before
+the terrestrial allocation ends. Because ship 1 decoded the shore grant, its
+MAC keeps the transmitter silent rather than colliding with the terrestrial
+uplink. Whenever a reply seems delayed, check for a suppressed transmission at
+the ship before attributing the delay to radio loss.
 
-The downlink segment had already arrived at 127.992 s. Waiting for
-a later reply opportunity extends the time the sender remains
-uncertain. It cannot change the first delivery time of that segment.
-Track acknowledgments and distinct delivered bytes separately when
-comparing the channel pairs.
+Notice also that the downlink payload had already been delivered to ship 1's
+application at 127.992 s. Waiting for a later acknowledgment opportunity extends
+how long the *sender* remains uncertain, without altering the *receiver's*
+first delivery time. Tracking acknowledgments and distinct delivered bytes
+separately keeps these two metrics clear when comparing channel pairs.
 
 Separating channel sharing from a larger data block
 ---------------------------------------------------
 
-A dual-service terminal has two sources of scheduling information.
-A terrestrial station can assign resources to a ship. A satellite
-can independently offer time for a reply. To avoid a conflicting
-transmission the terminal has to bring those decisions together
-before it uses the radio.
+A dual-service VDES terminal reconciles two independent scheduling authorities:
+a coast station assigning terrestrial resources and a satellite offering return
+opportunities. To prevent harmful interference on shared frequencies, the ship
+must combine both schedules before keying the transmitter.
 
-Keep track of three experiments. First run ``SharedChannels``
-with sharing disabled. This uses pair A for the satellite transfer.
-Then enable sharing so the satellite data and acknowledgment use
-pair C. The control messages still use pair A. This comparison
-changes the format used for data as well as the resource pair.
-A Link ID identifies the burst format. Different information block
-sizes mean the same segment may require different numbers of
-fragments.
+The showcase isolates two distinct effects across three experiments:
 
-The third experiment keeps pair C and changes the terrestrial
-workload. An allocated upload now gives the shore station a reason
-to issue a grant covering the relevant resource. Compare it with
-the second experiment to isolate the effect of this reservation.
+1. ``SharedChannels`` run 0 (sharing disabled) sends the 1,800-byte downlink
+   over **pair A** using **Link ID 25** (50 kHz, 597 information bytes per
+   90-slot burst), requiring 4 fragments.
+2. ``SharedChannels`` run 1 (sharing enabled) moves the data and acknowledgment
+   to **pair C** using **Link ID 28** (100 kHz, 2,640 information bytes per
+   90-slot burst) while retaining control messages on pair A. Because Link ID 28
+   carries a much larger information block, the entire 1,800-byte segment fits
+   into a single fragment.
+3. ``SharedChannelsWithAllocation`` run 1 keeps pair C and Link ID 28 fixed and
+   introduces an allocated terrestrial upload, giving the shore station a reason
+   to reserve the overlapping uplink lane. Comparing experiment 3 against
+   experiment 2 isolates the pure effect of the terrestrial reservation.
 
 .. literalinclude:: ../../omnetpp.ini
    :language: ini
    :lines: 125-131
 
 Read the addresses before interpreting the conflict
-----------------------------------------------------
+---------------------------------------------------
 
-Ship 0 requests the terrestrial upload. Ship 1 is the destination
-of the satellite segment. The reserved lane belongs to a different
-ship from the one that would send the satellite acknowledgment.
-A rule that checked only ship 1's own transmit queue would therefore
-miss the conflict. What matters is that ship 1 decoded the allocation
-and can avoid the reserved opportunity.
+Pay close attention to station identities: ship 0 requests the terrestrial
+upload, whereas ship 1 receives the satellite downlink. The reserved
+terrestrial lane belongs to a *different* vessel from the one scheduled to
+acknowledge the satellite. A conflict check that inspected only ship 1's own
+transmit queue would miss the overlap entirely; compliance depends on ship 1
+decoding the shore station's broadcast grant and avoiding the reserved uplink
+opportunity.
 
-Use the satellite's 100 s submission as the time origin. With pair C
-the receiver finishes at 127.992 s, an elapsed 27.992 s. With no
-overlapping grant, confirmation at 136.261 s takes another 8.269 s.
-With the grant, the new opportunity starts at 155.333 s. Subtracting
-the two possible reply starts gives 19.200 s, exactly the extra
-time seen in the confirmation bars.
+Taking the satellite's 100 s submission as the time origin, pair C delivers the
+segment at 127.992 s (27.992 s elapsed). Without an overlapping terrestrial
+grant, confirmation arrives at 136.261 s—8.269 s after delivery. With the
+overlapping grant, ship 1 skips 136.133 s and replies at the next opportunity,
+155.333 s; the difference :math:`155.333 - 136.133 = 19.200\text{ s}` matches
+the exact extra latency visible in the confirmation bars.
 
-**Test a competing explanation.** If the first transmission had
-been attempted and lost at the satellite, we would expect to see an
-RF start at ship 1 followed by an unsuccessful reception. Inspect
-the RF timeline below. The missing start at 136.133 s is evidence
-of deferral. It also explains why a successful data transfer can
-show a longer completion time without another application delivery.
+**Test a competing explanation.** If ship 1 had actually transmitted at
+136.133 s and lost the burst to interference at the satellite, the RF trace
+would show a transmission start at ship 1 followed by a failed reception. The
+complete absence of an RF start at 136.133 s in the timeline below proves local
+deferral—and explains why sender confirmation takes longer without any second
+application delivery.
 
 Run the showcase
 ----------------
 
-From ``showcases/vdes``, run both channel pairs in each configuration.
-See :ref:`vdes-showcase-figures` to capture the traces for the plots.
+From ``showcases/vdes``, run both channel pairs in each configuration. See
+:ref:`vdes-showcase-figures` to capture the debug traces used for the plots:
 
 .. code-block:: sh
 
@@ -142,10 +150,11 @@ Results
      - 155.333
      - 155.461
 
-With the same 1,800-byte segment, the two modes need different fragment
-counts because Link ID 28 has a larger information block. The payload
-reaches ship 1 at the same time in both pair-C runs. The later result
-with the grant comes from the delayed acknowledgment.
+Although all three runs carry the same 1,800-byte segment, Link ID 28's larger
+information block reduces the transfer from four fragments to one. Across both
+pair-C runs, ship 1 receives the payload at the exact same instant (127.992 s);
+the 19.2 s shift in sender confirmation comes solely from deferring the
+conflicting uplink acknowledgment.
 
 .. figure:: downlink-latency.png
    :alt: Pair A confirms in 96.261 seconds. Pair C confirms in 36.261 seconds without a terrestrial grant and in 55.461 seconds with the grant.

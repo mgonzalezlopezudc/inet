@@ -16,36 +16,42 @@ import inet.queueing.source.ActivePacketSource;
 network ModemTimingSweep
 {
     parameters:
-        @display("bgb=640,205");
+        @display("bgb=640,240");
+        @figure[sky](type=rectangle; pos=0,0; size=640,68; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[waterUpper](type=rectangle; pos=0,68; size=640,102; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
+        @figure[waterDeep](type=rectangle; pos=0,170; size=640,70; fillColor=#7ebce0; lineOpacity=0; zIndex=-3);
+        @figure[surfaceLine](type=line; points=0,68,640,68; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         radioMedium: AcousticRadioMedium {
-            @display("p=325,52");
+            @display("p=320,34;is=s");
         }
         sourcePosition: StationaryMobility {
-            @display("p=183,163");
+            updateDisplayString = false;
+            @display("p=183,205;is=s");
         }
         receiverPosition: StationaryMobility {
-            @display("p=420,163");
+            updateDisplayString = false;
+            @display("p=420,205;is=s");
         }
         source: ActivePacketSource {
-            @display("p=63,110");
+            @display("p=63,128;is=s");
         }
         service: FixedModemTimingTx {
             mobilityModule = "^.^.^.sourcePosition";
             @statistic[serviceAttempts](source=transmissionStarted; record=count); // Number of modem transmissions started, including unsuccessful receptions.
-            @display("p=183,110;i=maritime/sensor");
+            @display("p=183,128;i=maritime/sensor");
         }
         receiver: FixedAcousticModemRadio {
             antenna.mobilityModule = "^.^.receiverPosition";
             initialRadioMode = "receiver";
-            @display("p=420,110;i=maritime/buoy");
+            @display("p=420,128;i=maritime/buoy");
         }
         validReception: ContentBasedFilter {
             packetFilter = expr(!hasBitError);
-            @display("p=502,110");
+            @display("p=505,128;is=s");
         }
         sink: PassivePacketSink {
-            @display("p=590,110");
+            @display("p=590,128;is=s");
         }
     connections allowunconnected:
         source.out --> service.in;

@@ -1,15 +1,19 @@
 JANUS Signaling
 ===============
 
-Start with :doc:`doc/propagation` and identify three events on the
-timeline. When does transmission begin, when does the first signal
-reach the buoy, and when can it deliver the packet? Use the same
-distinction to read the repeat schedule in :doc:`doc/scheduling`.
+NATO's **JANUS** standard (ANEP-87 Edition A, Version 1) defines a universal
+digital acoustic signaling layer in the 9.44–13.6 kHz band so underwater assets
+from different manufacturers can discover one another and exchange short
+alerts. Start with :doc:`doc/propagation` to separate three fundamental instants
+on the acoustic timeline: when transmission begins, when the leading wavefront
+reaches the buoy, and when the full 1.1 s frame finishes arriving so the
+receiver can verify the CRC. Carry that same timeline directly into
+:doc:`doc/scheduling` to interpret 10-second single-repeat reservations.
 
-These showcases use the same acoustic medium and half-duplex JANUS nodes.
-Each run uses the original
-JANUS band and eight-byte baseline packets. Run the configurations from
-``showcases/janus`` with the INET environment loaded.
+All four showcases share the same :ned:`AcousticRadioMedium` and half-duplex
+:ned:`JanusNode` stack operating on the original JANUS band with 64-bit
+(8-byte) baseline packets. Run the configurations from ``showcases/janus`` with
+the OMNeT++ and INET environments loaded:
 
 .. toctree::
    :maxdepth: 1
@@ -19,22 +23,21 @@ JANUS band and eight-byte baseline packets. Run the configurations from
    doc/mobility
    doc/scheduling
 
-Reading the results
--------------------
+Reading the results and Qtenv captures
+--------------------------------------
 
-The reported observations use run 0, seed set 0, and a 30 s simulation.
-Qtenv projects the simulation onto the horizontal-distance and depth plane.
-To reproduce the captures, use **Run Until** with a stop time of 2.31 s for
-``PointToPoint`` or ``SimultaneousStart``, or 7.21 s for ``MobileNodes``.
-The displayed time is the last event processed. For the uncluttered
-canvas views shown here, disable next-event markers, message names
-and class names in Qtenv and add
-``'--*.visualizer.mediumVisualizer.displaySignals=false'`` to the command.
-This hides the packet labels and wave animation. The direct-send
-arrows remain visible.
-For precise timing, replace Qtenv with Cmdenv and enable detailed output.
-For example, the following commands show radio events and application
-delivery counts for the point-to-point configuration.
+All reported measurements use run 0, seed set 0, over a 30 s simulation window.
+Qtenv projects the underwater scene onto the horizontal-distance and depth
+plane. To reproduce the canvas views shown in these pages, use **Run Until**
+with a stop time of ``2.31 s`` for ``PointToPoint`` or ``SimultaneousStart``,
+or ``7.21 s`` for ``MobileNodes`` (the displayed clock shows the last processed
+event). For uncluttered captures, disable next-event markers, message names,
+and class names in Qtenv and pass
+``'--*.visualizer.mediumVisualizer.displaySignals=false'`` so direct-send
+arrows remain crisp without overlapping wave animations.
+
+For exact microsecond timing, switch to ``Cmdenv`` with info-level logging and
+query the generated scalar files with ``opp_scavetool``:
 
 .. code-block:: sh
 
@@ -42,17 +45,15 @@ delivery counts for the point-to-point configuration.
    rg 'Transmission started:|Reception started:|Reception ended:' PointToPoint.log
    opp_scavetool query -l -T s -f 'name =~ "baselineReceived:count"' results/PointToPoint-*.sca
 
-Match the transmission ``id`` to the reception's ``transmissionId`` and select
-the intended listener radio. Subtract the transmission's ``startTime`` from
-the reception's ``startTime`` to measure propagation delay. The
-``baselineReceived:count`` scalar counts valid packets delivered to the
-application over the entire run.
+Join each transmission's ``id`` to the listener's reception ``transmissionId``
+and subtract ``startTime`` values to verify propagation delay; read
+``baselineReceived:count`` to count valid packets delivered to the application.
 
 Reproducing the plots
 ---------------------
 
-From ``showcases/janus``, use an OMNeT++ Python environment with
-``omnetpp.scave``, NumPy and Matplotlib installed.
+From ``showcases/janus``, using an OMNeT++ Python environment with
+``omnetpp.scave``, NumPy, and Matplotlib installed, run:
 
 .. code-block:: sh
 
@@ -63,12 +64,11 @@ From ``showcases/janus``, use an OMNeT++ Python environment with
    done
    python plot_results.py --results "$data"
 
-The script writes the three SVGs to ``doc/figures``. It joins departures
-and arrivals by transmission ID for delay and distance, and reads the MAC
-busy vectors and listener delivery counts from the simulation results. Each
-configuration contributes one seed-0 run. The plots illustrate these scenarios
-and have no across-run uncertainty estimate.
-
-The acoustic medium uses straight-line paths and configurable sound speed.
-The radio abstracts modem waveforms. The example powers and distances
-illustrate model behavior and require calibration before use in a range study.
+The script writes three vector SVG charts into ``doc/figures``, correlating
+departures and arrivals by transmission ID alongside MAC busy vectors and
+listener delivery counts. Because each configuration plots a single seed-0 run,
+the charts illustrate deterministic scenario mechanics rather than multi-seed
+confidence intervals. Keep in mind that the straight-line acoustic medium and
+abstract packet-level JANUS radio model timing and SNIR arbitration cleanly,
+but require external acoustic calibration before making absolute field-range
+predictions.

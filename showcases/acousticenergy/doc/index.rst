@@ -1,14 +1,16 @@
 What Does One Acoustic Report Cost?
-====================================
+===================================
 
-A sensor can send a 72-byte observation in one packet or split it
-into two 36-byte updates. The buoy receives the same number of useful
-bytes either way. Should the battery last equally long?
+A seabed sensor can transmit a 72-byte observation in a single packet or split
+it into two 36-byte updates. Either way, the surface buoy receives the exact
+same 72 bytes of useful data—so should the battery last equally long?
 
-In this experiment we measure the electrical cost at both ends of a
-150 m link. Start with two modems listening in silence. Add one
-report, then split it in two. Keeping the experiment at five seconds
-makes the cost of listening visible even in the run without traffic.
+This showcase measures the electrical energy consumed at both ends of a 150 m
+underwater acoustic link across three five-second scenarios: an idle control
+where both modems merely listen, a single 72-byte report, and two 36-byte
+reports. Keeping the observation window fixed at five seconds makes the baseline
+cost of idle listening immediately visible alongside the active transmission and
+reception overhead.
 
 .. figure:: budget.svg
    :width: 100%
@@ -18,62 +20,83 @@ makes the cost of listening visible even in the run without traffic.
    The colored extension measures the extra energy of transmitting or
    receiving instead of listening.
 
-Where the watts go
+Where the Watts Go
 ------------------
 
-Two powers appear in the model. The acoustic signal power enters the
-propagation calculation. It determines how much signal can reach the
-hydrophone after spreading and absorption. Electrical power is drawn
-from storage on the node. It includes the cost assigned to keeping the
-modem ready, processing a reception and driving a transmission.
+Two distinct notions of power appear in the simulation model. *Acoustic signal
+power* enters the physical propagation calculation and determines how much
+energy survives spreading and absorption to reach the hydrophone. *Electrical
+power* is drawn from the node's battery to keep the modem awake, decode incoming
+frames, and drive the transducer during transmission.
 
-The configured transmitter radiates 1 µW into the acoustic model
-while the electrical consumer draws 1 W during transmission. Treat
-these as independent synthetic settings. Changing the link budget
-alone will not change the consumer's table of power levels. A radio
-that remains on draws 0.1 W while listening and 0.2 W while receiving
-a frame in this experiment.
+Here the transmitter radiates 1 µW into the acoustic channel while its
+electrical energy consumer draws 1 W during transmission. Treat these as
+independent synthetic parameters: adjusting the acoustic link budget alone does
+not alter the consumer's state power table. In this experiment, a powered radio
+draws :math:`P_{\mathrm{idle}} = 0.1\text{ W}` while listening,
+:math:`P_{\mathrm{rx}} = 0.2\text{ W}` while receiving, and
+:math:`P_{\mathrm{tx}} = 1\text{ W}` while transmitting.
 
-Power is energy per unit time. To recover energy in joules, multiply
-each state duration in seconds by its power in watts and sum the
-products. An equivalent calculation starts with five seconds at the
-idle power and adds the difference whenever the state changes. The
-silent control therefore costs 5 × 0.1 = 0.5 J at each node.
+Because electrical power is the rate of energy expenditure, total energy over a
+window of duration :math:`T` is the sum of each operating state's power
+multiplied by its duration:
 
-Count the bytes on the channel
-------------------------------
+.. math::
 
-Open ``examples/acousticenergy/omnetpp.ini``. The sensor runs
-``UdpBasicApp`` and the buoy runs ``UdpSink``. Each host has one
-``AcousticInterface``. ``GlobalArp`` supplies address resolution so
-the first report can leave without another exchange. The stations
-are fixed, and the only application traffic travels toward the buoy.
+   E = P_{\mathrm{idle}} T_{\mathrm{idle}}
+     + P_{\mathrm{tx}} T_{\mathrm{tx}}
+     + P_{\mathrm{rx}} T_{\mathrm{rx}}
+     = P_{\mathrm{idle}} T
+     + (P_{\mathrm{tx}} - P_{\mathrm{idle}})\,T_{\mathrm{tx}}
+     + (P_{\mathrm{rx}} - P_{\mathrm{idle}})\,T_{\mathrm{rx}}.
 
-Follow the 72 bytes down the protocol stack. UDP and IPv4 add 28
-bytes. The MAC adds 23 and the physical layer adds another 12. That
-puts 135 bytes on the link. At 1,000 bit/s the bits occupy 1.080 s.
-The preamble adds 0.100 s. Starting at 1 s, the sensor therefore
-transmits until 2.180 s. At 1,500 m/s the buoy receives from 1.100
-to 2.280 s. Both active periods last 1.180 s.
+The second form separates the baseline listening floor from the incremental cost
+of active communication. In the silent control, each node spends the entire 5 s
+window listening, consuming :math:`5\text{ s} \times 0.1\text{ W} = 0.5\text{ J}`.
 
-The sensor's extra cost over listening is 1.180 × (1 − 0.1) =
-1.062 J. The buoy's extra cost is only 1.180 × (0.2 − 0.1) =
-0.118 J. Notice that the 100 ms travel time shifts the buoy's
-active interval. It does not extend it.
+Counting the Bytes on the Channel
+---------------------------------
 
-Now split the report. Each packet carries 36 + 63 = 99 bytes and
-occupies 0.100 + 792 / 1,000 = 0.892 s. Together they occupy 1.784 s.
-The additional 0.604 s buys a second preamble and another set of
-headers. Predict the extra joules at each endpoint before running.
+Open ``examples/acousticenergy/omnetpp.ini`` to inspect the protocol stack. The
+sensor runs ``UdpBasicApp`` and the buoy runs ``UdpSink``, each attached to an
+``AcousticInterface``. ``GlobalArp`` resolves addresses statically so that the
+first observation leaves immediately without an extra control exchange. Both
+nodes remain stationary and all application traffic flows toward the buoy.
 
-Run the three cases
--------------------
+Tracing the 72-byte payload down the stack reveals the true on-air footprint:
+UDP and IPv4 add 28 bytes, the MAC header adds 23 bytes, and the physical layer
+adds 12 bytes—a fixed 63-byte framing overhead per packet. A single report
+therefore places :math:`72 + 63 = 135\text{ bytes}` on the link. At a bitrate of
+:math:`R = 1{,}000\text{ bit/s}` with a preamble duration of
+:math:`T_{\mathrm{preamble}} = 0.100\text{ s}`, the frame's on-air duration is
 
-Enable ``AcousticNetworkingEnergyExamples`` and its dependencies,
-including Power. Build INET and work in ``showcases/acousticenergy``.
-The configuration inherits the example's radio and power settings.
-The first control removes the sensor application. The last case
-sends at 1 and 3 s, leaving time for both receptions to finish.
+.. math::
+
+   T_{\mathrm{frame}} = T_{\mathrm{preamble}} + \frac{8 L_{\mathrm{total}}}{R}
+   = 0.100 + \frac{8 \times 135}{1{,}000} = 1.180\text{ s}.
+
+Starting at 1 s, the sensor transmits until 2.180 s. At a sound speed of
+1,500 m/s over the 150 m path, the 100 ms propagation delay shifts the buoy's
+reception window to 1.100–2.280 s without extending its 1.180 s duration. Using
+the incremental energy formula above, the sensor spends an extra
+:math:`1.180 \times (1 - 0.1) = 1.062\text{ J}` above listening, whereas the
+buoy spends only :math:`1.180 \times (0.2 - 0.1) = 0.118\text{ J}`.
+
+Splitting the observation into two 36-byte reports doubles the framing and
+preamble overhead. Each packet now carries :math:`36 + 63 = 99\text{ bytes}` and
+occupies :math:`0.100 + 792 / 1{,}000 = 0.892\text{ s}`, for a combined active
+duration of 1.784 s. That additional 0.604 s of channel occupancy buys nothing
+except a second preamble and a second set of protocol headers. Predict the extra
+joules required at each endpoint before running the simulations.
+
+Running the Three Cases
+-----------------------
+
+Enable ``AcousticNetworkingEnergyExamples`` along with its dependencies
+(including Power), build INET, and work from ``showcases/acousticenergy``. The
+configuration inherits the example's radio and power models: ``Listening``
+removes the sensor application, while ``TwoReports`` transmits at 1 and 3 s so
+both receptions complete cleanly within the 5 s window.
 
 .. literalinclude:: ../omnetpp.ini
    :language: ini
@@ -85,20 +108,21 @@ sends at 1 and 3 s, leaving time for both receptions to finish.
    done
    opp_scavetool query -l -T s -f 'name =~ "powerConsumption:timeavg" OR name =~ "packetReceived:count"' results/*.sca
 
-With Matplotlib installed, run ``python3 plot.py results budget.svg``
-to check the delivery counts and energy against the state durations
-and regenerate the chart.
+With Matplotlib installed, run ``python3 plot.py results budget.svg`` to verify
+delivery counts and energy totals against the state durations and regenerate the
+figure.
 
-Select the two ``energyStorage`` modules and the buoy's application.
-``StateBasedEpEnergyConsumer`` changes its draw as the radio moves
-between states. ``SimpleEpEnergyStorage`` tracks the total demand.
-The time average weights every level by its duration. Multiplying
-it by 5 s includes the idle tail after the last packet. Taking an
-ordinary average of the vector samples would instead give more
-weight to intervals containing frequent changes.
+When inspecting scalars, select the two ``energyStorage`` modules and the buoy's
+application. ``StateBasedEpEnergyConsumer`` adjusts power draw whenever the
+radio changes state, while ``SimpleEpEnergyStorage`` integrates the cumulative
+demand. Note that the recorded time average, :math:`\bar{P} = E / T`, weights
+each power level by its exact duration; multiplying it by 5 s properly accounts
+for the idle tail after the final packet, whereas taking an unweighted average
+of vector samples would bias the result toward intervals with frequent state
+transitions.
 
-Compare the results
--------------------
+Comparing the Results
+---------------------
 
 .. list-table::
    :header-rows: 1
@@ -124,20 +148,20 @@ Compare the results
      - 0.13568 W
      - 2.7840 J
 
-The sensor spends 0.5436 J more when the report is split, about 35%
-of its one-report budget. At the buoy the difference is 0.0604 J.
-Both runs deliver 72 useful bytes. Subtract the silent control and
-divide by 72 to get about 16.4 and 24.8 mJ per delivered byte for
-the pair above idle.
+Splitting the 72-byte report costs the sensor an additional 0.5436 J—about 35%
+of its entire one-report budget—and adds 0.0604 J at the buoy. Subtracting the
+1.0000 J silent control from the pair energy and dividing by 72 delivered bytes
+yields roughly 16.4 mJ/byte for a single packet versus 24.8 mJ/byte when split
+in two.
 
-**Try changing the observation period.** Extend the run to 10 s
-without changing the application stop times. Each node should spend
-another 0.5 J listening. Its average power can fall while total energy
-rises. If the instrument sleeps between reports, its wake-up time
-and sleep power would require a different model.
+**Try changing the observation period.** Extend the simulation to 10 s without
+changing the application stop times: each node will spend an extra 0.5 J
+listening, causing its time-averaged power to drop even as total energy rises.
+If an instrument instead duty-cycles into sleep mode between reports, its
+sleep power and wake-up latency require a dedicated power model.
 
-There is also a reason to consider smaller reports. In a lossy link,
-one damaged long frame can cost the entire observation. The current
-run has no competing sender and both transfers succeed. Continue with
-:doc:`../../acousticnetwork/doc/index` to see what happens when
-another sensor starts transmitting.
+Still, smaller packets have a real operational role. Over a noisy or contested
+channel, losing a single long frame forfeits the entire observation. Here both
+transfers succeed without contention; continue with
+:doc:`../../acousticnetwork/doc/index` to see what happens when a second sensor
+starts transmitting on the same medium.
