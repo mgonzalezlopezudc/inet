@@ -1,26 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="358" viewBox="0 0 920 358" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="358" viewBox="0 0 920 358" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#103550">
   <title>From simulation signals to a survey frame</title>
-  <desc>The shared base samples mobility notifications. The OSG subclass also stores wave origins. Refresh uses the saved state without polling mobility.</desc>
+  <defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><desc>The shared base samples mobility notifications. The OSG subclass also stores wave origins. Refresh uses the saved state without polling mobility.</desc>
   <defs>
     <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
-      <path d="M0 0L6 3 0 6Z" fill="#225c73"/>
+      <path d="M0 0L6 3 0 6Z" fill="#225c73" />
     </marker>
   </defs>
-  <rect width="920" height="358" rx="14" fill="#edf5f9"/>
+  <rect width="920" height="358" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
   <g text-anchor="middle" font-size="21" font-weight="bold">
     <text x="159" y="40">Signal source</text>
     <text x="466" y="40">State at the event</text>
     <text x="766" y="40">Display refresh</text>
   </g>
   <g fill="#fff" stroke="#7193a3" stroke-width="2">
-    <rect x="20" y="70" width="278" height="94" rx="10"/>
-    <rect x="20" y="229" width="278" height="94" rx="10"/>
+    <rect x="20" y="70" width="278" height="94" rx="10" />
+    <rect x="20" y="229" width="278" height="94" rx="10" />
   </g>
-  <rect x="346" y="70" width="240" height="94" rx="10" fill="#c6ebe4"/>
-  <rect x="346" y="229" width="240" height="94" rx="10" fill="#ffe2bb"/>
+  <rect x="346" y="70" width="240" height="94" rx="10" fill="#c6ebe4" />
+  <rect x="346" y="229" width="240" height="94" rx="10" fill="#ffe2bb" />
   <g fill="#16445c">
-    <rect x="656" y="70" width="220" height="94" rx="10"/>
-    <rect x="656" y="229" width="220" height="94" rx="10"/>
+    <rect x="656" y="70" width="220" height="94" rx="10" />
+    <rect x="656" y="229" width="220" height="94" rx="10" />
   </g>
   <g text-anchor="middle">
     <g font-weight="bold">
@@ -35,8 +91,8 @@
     </g>
   </g>
   <g fill="none" stroke="#225c73" stroke-width="3" marker-end="url(#arrow)">
-    <path d="M298 117H342"/><path d="M298 276H342"/>
-    <path d="M586 117H652"/><path d="M586 276H652"/>
-    <path d="M586 141H620V247H652"/>
+    <path d="M298 117H342" /><path d="M298 276H342" />
+    <path d="M586 117H652" /><path d="M586 276H652" />
+    <path d="M586 141H620V247H652" />
   </g>
 </svg>

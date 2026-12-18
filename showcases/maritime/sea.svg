@@ -1,23 +1,151 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="458" viewBox="0 0 900 458" font-family="DejaVu Sans, sans-serif" font-size="19">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="458" viewBox="0 0 900 458" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="19">
   <title>Radio above the surface and sound below it</title>
-  <defs>
+  <defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046" />
+    <stop offset="45%" stop-color="#f5941d" />
+    <stop offset="100%" stop-color="#b85706" />
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9" />
+    <stop offset="100%" stop-color="#0e7490" />
+  </linearGradient>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066" />
+    <stop offset="50%" stop-color="#f59e0b" />
+    <stop offset="100%" stop-color="#b45309" />
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1" />
+    <stop offset="100%" stop-color="#64748b" />
+  </linearGradient>
+<linearGradient id="mi-cargo-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f" />
+    <stop offset="50%" stop-color="#18324d" />
+    <stop offset="100%" stop-color="#0d1e31" />
+  </linearGradient>
+  <linearGradient id="mi-cargo-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#486885" />
+    <stop offset="100%" stop-color="#2c4863" />
+  </linearGradient>
+  <linearGradient id="mi-cargo-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff" />
+    <stop offset="100%" stop-color="#c9dae8" />
+  </linearGradient>
+<linearGradient id="mi-cs-tower" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1" />
+    <stop offset="55%" stop-color="#64748b" />
+    <stop offset="100%" stop-color="#334155" />
+  </linearGradient>
+<linearGradient id="mi-relay-box" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#c6d8e8" />
+    <stop offset="55%" stop-color="#7c9ab5" />
+    <stop offset="100%" stop-color="#43607a" />
+  </linearGradient>
+  <linearGradient id="mi-relay-cap" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fbbf24" />
+    <stop offset="100%" stop-color="#d97706" />
+  </linearGradient>
+<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#3b82f6" />
+    <stop offset="100%" stop-color="#1e3a8a" />
+  </linearGradient>
+  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#fde68a" />
+    <stop offset="50%" stop-color="#f59e0b" />
+    <stop offset="100%" stop-color="#b45309" />
+  </linearGradient>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5" />
+    <stop offset="50%" stop-color="#9fb8cc" />
+    <stop offset="100%" stop-color="#53728c" />
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc" />
+    <stop offset="55%" stop-color="#14b8a6" />
+    <stop offset="100%" stop-color="#0f5c5c" />
+  </radialGradient>
+<linearGradient id="mi-shore-wall" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff" />
+    <stop offset="100%" stop-color="#c9dce9" />
+  </linearGradient>
+  <linearGradient id="mi-shore-roof" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3b6e94" />
+    <stop offset="100%" stop-color="#1e4261" />
+  </linearGradient>
+</defs><defs>
     <linearGradient id="depth" x2="0" y2="1">
-      <stop stop-color="#147996"/><stop offset="1" stop-color="#092b49"/>
+      <stop stop-color="#147996" /><stop offset="1" stop-color="#092b49" />
     </linearGradient>
-    <clipPath id="edge"><rect width="900" height="458" rx="18"/></clipPath>
+    <clipPath id="edge"><rect width="900" height="458" rx="18" /></clipPath>
   </defs>
   <g clip-path="url(#edge)">
-    <rect width="900" height="458" fill="#eaf4fa"/>
-    <path d="M629 184L735 89 789 105 869 49 900 65V200Z" fill="#bedbd6"/>
-    <path d="M0 184Q100 178 200 184T400 184T600 184H900V458H0Z" fill="url(#depth)"/>
-    <path d="M0 390Q107 411 220 395T450 367L568 321 651 304 716 219 747 193 900 205V458H0Z" fill="#0c4056"/>
-    <path d="M0 418Q153 431 216 409T447 385L572 339 674 317 726 241 776 223 900 238V458H0Z" fill="#0a3147"/>
-    <path d="M623 184L721 142 795 139 900 97V297L812 260 739 237Z" fill="#86bfab"/>
-    <path d="M155 168Q387 26 717 106" stroke="#1b648a" stroke-width="3" fill="none" stroke-dasharray="9 6"/>
-    <path d="M465 164L562 56 725 103M497 168L726 117" stroke="#7d469d" stroke-width="3" fill="none"/>
-    <path d="M487 189Q634 255 822 146" stroke="#fdd270" fill="none" stroke-width="5"/>
-    <path d="M130 363L301 292 449 199" fill="none" stroke="#91f6dd" stroke-dasharray="9 6" stroke-width="4"/>
-    <path d="M151 263L281 285" stroke="#9fe7ff" stroke-width="3"/>
+    <rect width="900" height="458" fill="#eaf4fa" />
+    <path d="M629 184L735 89 789 105 869 49 900 65V200Z" fill="#bedbd6" />
+    <path d="M0 184Q100 178 200 184T400 184T600 184H900V458H0Z" fill="url(#depth)" />
+    <path d="M0 390Q107 411 220 395T450 367L568 321 651 304 716 219 747 193 900 205V458H0Z" fill="#0c4056" />
+    <path d="M0 418Q153 431 216 409T447 385L572 339 674 317 726 241 776 223 900 238V458H0Z" fill="#0a3147" />
+    <path d="M623 184L721 142 795 139 900 97V297L812 260 739 237Z" fill="#86bfab" />
+    <path d="M155 168Q387 26 717 106" stroke="#1b648a" stroke-width="3" fill="none" stroke-dasharray="9 6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M465 164L562 56 725 103M497 168L726 117" stroke="#7d469d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M487 189Q634 255 822 146" stroke="#fdd270" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M130 363L301 292 449 199" fill="none" stroke="#91f6dd" stroke-dasharray="9 6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M151 263L281 285" stroke="#9fe7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
     <g fill="#113958" font-weight="bold">
       <text x="30" y="40">AIS position reports</text>
       <text x="117" y="134" text-anchor="middle">Vessel</text>
@@ -35,54 +163,138 @@
       <text x="545" y="179" fill="#673284">Terrestrial VDE</text>
       <text x="691" y="246" fill="#ffe59e" text-anchor="middle">Cable</text>
       <text x="452" y="310" fill="#99f6e1">Acoustic hops</text>
-      <path d="M438 304l-55-41" stroke="#99f6e1" fill="none"/>
+      <path d="M438 304l-55-41" stroke="#99f6e1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
     </g>
-    <g transform="translate(117 178) scale(2.1) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 12h23l10 8-10 8H4Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 12h23l10 8-10 8H4Z" fill="#28b67e"/>
-      <path d="M7 14h4v12H7Z" fill="white"/><path d="M14 15h12v10H14Z" fill="#8feabb"/><path d="M20 15v10m-6-5h12m3 0h3"/>
-    </g></g>
-    <g transform="translate(562 51) scale(1.7) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 9h10v9h1v-5h12v5h1V9h10v15H27v-3h-1v5H14v-5h-1v3H3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M3 9h10v9h1v-5h12v5h1V9h10v15H27v-3h-1v5H14v-5h-1v3H3Z" fill="#4487d7"/>
-      <path d="M5 16h6M8 11v11m21-6h6m-3-5v11" stroke="white" stroke-width="1.3"/><path d="M14 13h12v13H14Z" fill="#ffe279"/><path d="M11 27q9 12 18 0Z" fill="white" stroke="white" stroke-width="5"/><path d="M11 27q9 12 18 0ZM20 33v3" fill="white"/>
-    </g></g>
-    <g transform="translate(740 108) scale(1.75) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M10 36l8-21h4l8 21h-5l-5-13-5 13Z" fill="#a7c7d7"/>
-      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10" stroke="white" stroke-width="5" fill="none"/>
-      <path d="M10 4q-9 9 0 18M30 4q9 9 0 18M14 8q-5 5 0 10M26 8q5 5 0 10M14 32h12" stroke-width="2.6" fill="none"/>
-      <circle cx="20" cy="13" r="4" fill="#ffad2e"/>
-    </g></g>
-    <g transform="translate(834 133) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 34V17l10-6 10 6v-6h-3V5h11v6h-3v9h7v14Z" fill="#e3f6fa"/>
-      <path d="M4 17l10-6 10 6M24 11h5m-5 6v17"/><path d="M10 34V23h8v11m10-9h4v4h-4Z" fill="#218eab"/>
-    </g></g>
-    <g transform="translate(466 178) scale(1.85) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 25h6l6-14V7a4 4 0 0 1 8 0v4l6 14h6l-6 9H10Z" fill="#ffd447"/>
-      <path d="M4 25h32l-6 9H10Z" fill="#ffa12b"/><path d="M16 11h8m-11 7h14"/>
-      <path d="M18 7h4" stroke="white"/>
-    </g></g>
-    <g transform="translate(111 367) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
-      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
-      <path d="M19 19v6" stroke="white"/>
-    </g></g>
-    <g transform="translate(307 289) scale(1.65) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M20 3l15 9v16l-15 9-15-9V12Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M20 3l15 9v16l-15 9-15-9V12Z" fill="#ffc451"/>
-      <path d="M12 16h16l-5-5m5 13H12l5 5" fill="none" stroke-width="3"/>
-    </g></g>
-    <g transform="translate(114 262) scale(1.9) translate(-20 -20)"><g stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" fill="#ff9839"/>
-      <path d="M11 16v8m5-10v12m11-12v12" fill="none"/>
-      <path d="M19 17h5" stroke="white" stroke-width="2.6"/><circle cx="31" cy="20" r="1.4"/>
-    </g></g>
+    <g transform="translate(117 178) scale(2.1) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-cargo" transform="translate(-2 -2) scale(0.9167)">
+  <path d="M3 16 Q3 14 5 14 H33 Q40 14 45 24 Q40 34 33 34 H5 Q3 34 3 32 Z" fill="url(#mi-cargo-hull)" stroke="#0a1929" stroke-width="1.4" stroke-linejoin="round" />
+  <path d="M5.5 16.5 H32.5 Q38.5 16.5 42.2 24 Q38.5 31.5 32.5 31.5 H5.5 Z" fill="url(#mi-cargo-deck)" />
+  
+  <rect x="6.5" y="17.5" width="7" height="13" rx="1.6" fill="url(#mi-cargo-bridge)" stroke="#24425c" stroke-width="0.9" />
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#18324d" />
+  <rect x="8.2" y="21.5" width="2" height="5" rx="0.6" fill="#d97706" />
+  
+  <rect x="15.5" y="18" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6" />
+  <rect x="15.5" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6" />
+  <rect x="15.5" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6" />
+  <rect x="21.6" y="18" width="5.2" height="3.5" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6" />
+  <rect x="21.6" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6" />
+  <rect x="21.6" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6" />
+  <rect x="27.7" y="18.3" width="5.2" height="3.4" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6" />
+  <rect x="27.7" y="22.3" width="5.2" height="3.4" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6" />
+  <rect x="27.7" y="26.3" width="5.2" height="3.4" rx="0.7" fill="#2aa376" stroke="#12543b" stroke-width="0.6" />
+  
+  <path d="M35 24 H40.5" stroke="#a6cde8" stroke-width="1.3" stroke-linecap="round" />
+  <circle cx="36.2" cy="24" r="1.4" fill="#d7eaf8" />
+</g>
+</g>
+    <g transform="translate(562 51) scale(1.7) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-satellite" transform="translate(-2 -2) scale(0.9167)">
+  <g transform="rotate(-18 24 24)">
+    
+    <rect x="3" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1" />
+    <line x1="7.5" y1="16" x2="7.5" y2="28" stroke="#93c5fd" stroke-width="0.8" />
+    <line x1="12" y1="16" x2="12" y2="28" stroke="#93c5fd" stroke-width="0.8" />
+    <line x1="3" y1="22" x2="16.5" y2="22" stroke="#93c5fd" stroke-width="0.8" />
+    <rect x="31.5" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1" />
+    <line x1="36" y1="16" x2="36" y2="28" stroke="#93c5fd" stroke-width="0.8" />
+    <line x1="40.5" y1="16" x2="40.5" y2="28" stroke="#93c5fd" stroke-width="0.8" />
+    <line x1="31.5" y1="22" x2="45" y2="22" stroke="#93c5fd" stroke-width="0.8" />
+    
+    <rect x="18" y="14.5" width="12" height="15" rx="2.2" fill="url(#mi-sat-bus)" stroke="#78350f" stroke-width="1.2" />
+    <rect x="20.5" y="17" width="7" height="4.5" rx="0.8" fill="#fef3c7" opacity="0.65" />
+    
+    <path d="M19 32.5 Q24 37.5 29 32.5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2" />
+    <line x1="24" y1="29.5" x2="24" y2="35" stroke="#334155" stroke-width="1.3" />
+  </g>
+</g>
+</g>
+    <g transform="translate(740 108) scale(1.75) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-coaststation" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M13 8 Q7 14 13 20 M35 8 Q41 14 35 20" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" opacity="0.75" />
+  <path d="M16.5 11 Q12.5 14 16.5 17 M31.5 11 Q35.5 14 31.5 17" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" />
+  
+  <path d="M15 41 L22.2 14 H25.8 L33 41" fill="none" stroke="url(#mi-cs-tower)" stroke-width="2.6" stroke-linejoin="round" />
+  <path d="M17.2 33 H30.8 M19.2 25 H28.8 M17.2 33 L28.8 25 M30.8 33 L19.2 25" stroke="#475569" stroke-width="1.4" />
+  
+  <rect x="27" y="33" width="12" height="8.5" rx="1.5" fill="#e2edf5" stroke="#334e68" stroke-width="1.1" />
+  <rect x="29.5" y="35.5" width="3.5" height="3" rx="0.5" fill="#1e40af" />
+  
+  <circle cx="24" cy="12" r="3.4" fill="#f59e0b" stroke="#92400e" stroke-width="1" />
+  <circle cx="23" cy="11" r="1.1" fill="#fef3c7" />
+</g>
+</g>
+    <g transform="translate(834 133) scale(1.65) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-shore" transform="translate(-2 -2) scale(0.9167)">
+  
+  <rect x="7" y="19" width="34" height="21" rx="2.5" fill="url(#mi-shore-wall)" stroke="#243b53" stroke-width="1.3" />
+  <path d="M5.5 20 L24 12 L42.5 20 Z" fill="url(#mi-shore-roof)" stroke="#102a43" stroke-width="1.2" stroke-linejoin="round" />
+  
+  <rect x="11" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8" />
+  <rect x="20" y="23" width="8" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8" />
+  <rect x="31" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8" />
+  <rect x="20.5" y="31" width="7" height="9" rx="1" fill="#1e40af" stroke="#102a43" stroke-width="0.9" />
+  
+  <line x1="33" y1="7" x2="33" y2="15" stroke="#334e68" stroke-width="1.8" stroke-linecap="round" />
+  <circle cx="33" cy="6.5" r="1.8" fill="#f59e0b" />
+  <path d="M13 13 A4.5 4.5 0 0 1 19 10" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" />
+</g>
+</g>
+    <g transform="translate(466 178) scale(1.85) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-buoy" transform="translate(-2 -2) scale(0.9167)">
+  
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3" />
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9" />
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7" />
+  
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" />
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1" />
+  
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9" />
+  
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9" />
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a" />
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round" />
+</g>
+</g>
+    <g transform="translate(111 367) scale(1.65) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-sensor" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85" />
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round" />
+  
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1" />
+  
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2" />
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1" />
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1" />
+  
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1" />
+</g>
+</g>
+    <g transform="translate(307 289) scale(1.65) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-relay" transform="translate(-2 -2) scale(0.9167)">
+  
+  <rect x="20" y="6" width="8" height="5" rx="1.8" fill="#64748b" stroke="#1e293b" stroke-width="1.1" />
+  
+  <rect x="9" y="10" width="30" height="30" rx="6" fill="url(#mi-relay-cap)" stroke="#78350f" stroke-width="1.2" />
+  
+  <rect x="11.5" y="12.5" width="25" height="25" rx="4" fill="url(#mi-relay-box)" stroke="#1e3a56" stroke-width="1.1" />
+  
+  <path d="M16 21 H31 M27 17.5 L31.5 21 L27 24.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M32 29 H17 M21 25.5 L16.5 29 L21 32.5" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+</g>
+    <g transform="translate(114 262) scale(1.9) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-auv" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round" />
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1" />
+  
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3" />
+  
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
+  
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)" />
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8" />
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6" />
+  
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56" />
+</g>
+</g>
   </g>
 </svg>

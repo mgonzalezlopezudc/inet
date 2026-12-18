@@ -1,18 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="336" viewBox="0 0 800 336" font-family="DejaVu Sans, sans-serif" fill="#12334c">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="336" viewBox="0 0 800 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" fill="#12334c">
 <title>Two propagation models for the same one-kilometer link</title>
-<desc>The transmitter is 5 m high and the receiver 20 m high. The flat-sea model adds a path reflected at the sea surface. Received power falls from 21.68 to 6.92 nanowatts.</desc>
-<rect width="800" height="336" rx="12" fill="#f5f9fb"/>
-<text x="26" y="39" font-size="23" font-weight="bold">What changes when the sea reflects the signal?</text>
-<path d="M470 67V308" stroke="#c6dce4" stroke-width="2"/>
-<path d="M30 245H442V285Q442 292 435 292H37Q30 292 30 285Z" fill="#c6e8ed"/>
-<path d="M30 245H442" stroke="#00756f" stroke-width="3"/>
-<path d="M65 245V209M407 245V101" stroke="#12334c" stroke-width="5"/>
-<path d="M65 209L407 101" stroke="#2856a1" stroke-width="4"/>
-<path d="M65 209L133.4 245L407 101" stroke="#b34619" stroke-width="3.5" stroke-dasharray="9 5" fill="none"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><desc>The transmitter is 5 m high and the receiver 20 m high. The flat-sea model adds a path reflected at the sea surface. Received power falls from 21.68 to 6.92 nanowatts.</desc>
+<rect width="800" height="336" rx="12" fill="#f5f9fb" />
+<text x="26" y="39" font-size="23" font-weight="bold" letter-spacing="-0.015em">What changes when the sea reflects the signal?</text>
+<path d="M470 67V308" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M30 245H442V285Q442 292 435 292H37Q30 292 30 285Z" fill="#c6e8ed" />
+<path d="M30 245H442" stroke="#00756f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M65 245V209M407 245V101" stroke="#12334c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M65 209L407 101" stroke="#2856a1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M65 209L133.4 245L407 101" stroke="#b34619" stroke-width="3.5" stroke-dasharray="9 5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
 <g fill="#12334c" stroke="white" stroke-width="2">
-  <circle cx="65" cy="209" r="8"/><circle cx="407" cy="101" r="8"/>
+  <circle cx="65" cy="209" r="8" /><circle cx="407" cy="101" r="8" />
 </g>
-<circle cx="133.4" cy="245" r="5" fill="#b34619"/>
+<circle cx="133.4" cy="245" r="5" fill="#b34619" />
 <g font-size="16" font-weight="bold" text-anchor="middle">
   <text x="65" y="187">5 m</text>
   <text x="407" y="80">20 m</text>
@@ -27,7 +83,7 @@
   <text x="769" y="137" text-anchor="end">21.68 nW</text>
   <text x="769" y="216" text-anchor="end">6.92 nW</text>
 </g>
-<rect x="503" y="151" width="266" height="19" rx="4" fill="#2856a1"/>
-<rect x="503" y="230" width="84.9" height="19" rx="4" fill="#00756f"/>
+<rect x="503" y="151" width="266" height="19" rx="4" fill="#2856a1" />
+<rect x="503" y="230" width="84.9" height="19" rx="4" fill="#00756f" />
 <text x="503" y="289" font-size="16" fill="#435f71">Same antennas, 1 W at 162 MHz</text>
 </svg>

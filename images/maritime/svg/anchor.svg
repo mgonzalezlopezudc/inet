@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-anch-metal" gradientUnits="userSpaceOnUse" x1="8" y1="10" x2="40" y2="42">
+    <stop offset="0%" stop-color="#dbe7f0"/>
+    <stop offset="50%" stop-color="#7c96ad"/>
+    <stop offset="100%" stop-color="#334e68"/>
+  </linearGradient>
+</defs>
+<g id="icon-anchor">
+  <circle cx="24" cy="11.5" r="4.2" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
+  <line x1="15" y1="18.5" x2="33" y2="18.5" stroke="url(#mi-anch-metal)" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="24" y1="15.5" x2="24" y2="39" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M10.5 29 Q11.5 40 24 40 Q36.5 40 37.5 29" fill="none" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M8 31.5 L10.5 27 L14.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 31.5 L37.5 27 L33.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

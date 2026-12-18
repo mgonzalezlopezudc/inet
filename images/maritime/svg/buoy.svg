@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+</defs>
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+</svg>

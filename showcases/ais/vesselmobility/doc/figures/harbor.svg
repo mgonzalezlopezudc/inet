@@ -1,31 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="332" viewBox="0 0 800 332" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="332" viewBox="0 0 800 332" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>One route, three legs and a minute at rest</title>
-<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
-<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">One route, three legs and a minute at rest</text>
-<path d="M416 65 L416 305" stroke="#c6dce4" stroke-width="2"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">One route, three legs and a minute at rest</text>
+<path d="M416 65 L416 305" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <text x="32" y="87" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">N</text>
-<path d="M32 100 L32 131" stroke="#12334c" stroke-width="2"/>
-<path d="M32 94l-6 13 6 -3 6 3Z" fill="#12334c"/>
-<path d="M58.0 263.5 L208.0 263.5" stroke="#2856a1" stroke-width="5"/>
-<path transform="translate(133.0 263.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1"/>
-<circle cx="58.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
-<circle cx="208.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M32 100 L32 131" stroke="#12334c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M32 94l-6 13 6 -3 6 3Z" fill="#12334c" />
+<path d="M58.0 263.5 L208.0 263.5" stroke="#2856a1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(133.0 263.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1" />
+<circle cx="58.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
+<circle cx="208.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
 <text x="443" y="113" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">0–100 s</text>
 <text x="557" y="113" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">East</text>
 <text x="764" y="113" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>
-<path d="M208.0 263.5 L208.0 113.5" stroke="#00756f" stroke-width="5"/>
-<path transform="translate(208.0 188.5) rotate(-90)" d="M10 0L-8 -10V10Z" fill="#00756f"/>
-<circle cx="208.0" cy="113.5" r="8" fill="#00756f" stroke="white" stroke-width="2"/>
+<path d="M208.0 263.5 L208.0 113.5" stroke="#00756f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(208.0 188.5) rotate(-90)" d="M10 0L-8 -10V10Z" fill="#00756f" />
+<circle cx="208.0" cy="113.5" r="8" fill="#00756f" stroke="white" stroke-width="2" />
 <text x="443" y="163" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">100–200 s</text>
 <text x="557" y="163" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">North</text>
 <text x="764" y="163" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>
-<rect x="201.0" y="106.5" width="14" height="14" fill="#b34619" stroke="white" stroke-width="2"/>
+<rect x="201.0" y="106.5" width="14" height="14" fill="#b34619" stroke="white" stroke-width="2" />
 <text x="443" y="213" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">200–260 s</text>
 <text x="557" y="213" text-anchor="start" fill="#b34619" font-size="17" font-weight="700">Stopped</text>
 <text x="764" y="213" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">0 m/s</text>
-<path d="M208.0 113.5 L358.0 113.5" stroke="#2856a1" stroke-width="5"/>
-<path transform="translate(283.0 113.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1"/>
-<circle cx="358.0" cy="113.5" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M208.0 113.5 L358.0 113.5" stroke="#2856a1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+<path transform="translate(283.0 113.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1" />
+<circle cx="358.0" cy="113.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
 <text x="443" y="263" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">260–360 s</text>
 <text x="557" y="263" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">East</text>
 <text x="764" y="263" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>

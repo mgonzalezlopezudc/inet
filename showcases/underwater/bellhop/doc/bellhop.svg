@@ -1,37 +1,117 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>One transmission, two arrival times</title>
-<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
-<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">One transmission, two arrival times</text>
-<rect x="16" y="123" width="808" height="197" rx="10" fill="#103550"/>
-<path d="M17 122 L823 122" stroke="#46d0c0" stroke-width="4" stroke-dasharray="none"/>
-<path d="M97 61 L420 122" stroke="#2856a1" stroke-width="2" stroke-dasharray="6 5"/>
-<circle cx="97" cy="61" r="6" stroke="white" stroke-width="2" fill="#2856a1"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5" />
+    <stop offset="50%" stop-color="#9fb8cc" />
+    <stop offset="100%" stop-color="#53728c" />
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc" />
+    <stop offset="55%" stop-color="#14b8a6" />
+    <stop offset="100%" stop-color="#0f5c5c" />
+  </radialGradient>
+</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">One transmission, two arrival times</text>
+<rect x="16" y="123" width="808" height="197" rx="10" fill="#103550" />
+<path d="M17 122 L823 122" stroke="#46d0c0" stroke-width="4" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M97 61 L420 122" stroke="#2856a1" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="97" cy="61" r="6" stroke="white" stroke-width="2" fill="#2856a1" />
 <text x="80" y="101" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Mirror source</text>
 <text x="670" y="108" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Sea surface</text>
-<path d="M97 247 L420 123" stroke="#ecab36" stroke-width="4" stroke-dasharray="none"/>
-<path d="M420 123 L729 243" stroke="#ecab36" stroke-width="3" stroke-dasharray="none"/>
-<path d="M0 0L-13 -7V7Z" transform="translate(729 243) rotate(21.223656502766215)" fill="#ecab36"/>
-<path d="M98 248 L728 248" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none"/>
-<path d="M0 0L-13 -7V7Z" transform="translate(728 248) rotate(0)" fill="#46d0c0"/>
+<path d="M97 247 L420 123" stroke="#ecab36" stroke-width="4" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M420 123 L729 243" stroke="#ecab36" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0 0L-13 -7V7Z" transform="translate(729 243) rotate(21.223656502766215)" fill="#ecab36" />
+<path d="M98 248 L728 248" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0 0L-13 -7V7Z" transform="translate(728 248) rotate(0)" fill="#46d0c0" />
 <text x="420" y="181" fill="#ecab36" font-size="19" text-anchor="middle" font-weight="700">Surface reflection</text>
 <text x="420" y="207" fill="white" font-size="17" text-anchor="middle" font-weight="700">100.885 ms</text>
 <text x="420" y="280" fill="#46d0c0" font-size="18" text-anchor="middle" font-weight="700">Direct path   •   150 m   •   100 ms</text>
-<g transform="translate(97 248) rotate(0) scale(1.3) translate(-20 -20)"><g id="sensor" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
-      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
-      <path d="M19 19v6" stroke="white"/>
-    </g></g>
-<g transform="translate(749 248) rotate(0) scale(1.3) translate(-20 -20)"><g id="sensor" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M7 36l4-6h5V17q4-4 8 0v13h5l4 6Z" fill="#28d0c2"/>
-      <path d="M7 36l4-6h18l4 6Z" fill="#4384a5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke="white" stroke-width="5"/>
-      <path d="M10 19a10 10 0 0 1 20 0M5 19a15 15 0 0 1 30 0" fill="none" stroke-width="2.5"/>
-      <path d="M19 19v6" stroke="white"/>
-    </g></g>
+<g transform="translate(97 248) rotate(0) scale(1.3) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-sensor" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85" />
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round" />
+  
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1" />
+  
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2" />
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1" />
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1" />
+  
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1" />
+</g>
+</g>
+<g transform="translate(749 248) rotate(0) scale(1.3) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-sensor" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85" />
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round" />
+  
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1" />
+  
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2" />
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1" />
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1" />
+  
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1" />
+</g>
+</g>
 <text x="37" y="161" fill="white" font-size="17" text-anchor="start" font-weight="500">10 m</text>
 <text x="704" y="161" fill="white" font-size="17" text-anchor="start" font-weight="500">10 m</text>
 </svg>

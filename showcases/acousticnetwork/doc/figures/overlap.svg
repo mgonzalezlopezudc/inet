@@ -1,10 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="310" viewBox="0 0 840 310">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="310" viewBox="0 0 840 310" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
   <title>From transmission to reception on two 150 m links</title>
-  <rect width="840" height="310" rx="14" fill="#eff6f9"/>
+  <defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect width="840" height="310" rx="14" fill="#eff6f9" />
   <g font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
     <g stroke="#c3d6df" fill="none">
-      <path d="M170 44v209m155-209v209m155-209v209m155-209v209m155-209v209"/>
-      <path d="M170 253h620" stroke="#68859b"/>
+      <path d="M170 44v209m155-209v209m155-209v209m155-209v209m155-209v209" />
+      <path d="M170 253h620" stroke="#68859b" stroke-linecap="round" stroke-linejoin="round" />
     </g>
     <g text-anchor="middle">
       <text x="170" y="280">0</text><text x="325" y="280">0.5</text>
@@ -13,18 +69,18 @@
     </g>
     <text x="27" y="74">A sends</text><text x="27" y="115">B sends</text>
     <text x="27" y="189">Sink hears A</text><text x="27" y="230">Sink hears B</text>
-    <path d="M170 77l31 90m279-90 31 90m-93-49 31 90m279-90 31 90" fill="none" stroke="#698799" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M170 77l31 90m279-90 31 90m-93-49 31 90m279-90 31 90" fill="none" stroke="#698799" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round" stroke-linejoin="round" />
     <g fill="#185983">
-      <rect x="170" y="53" width="310" height="26" rx="5"/>
-      <rect x="201" y="168" width="310" height="26" rx="5"/>
+      <rect x="170" y="53" width="310" height="26" rx="5" />
+      <rect x="201" y="168" width="310" height="26" rx="5" />
     </g>
     <g fill="#008274">
-      <rect x="418" y="94" width="310" height="26" rx="5"/>
-      <rect x="449" y="209" width="310" height="26" rx="5"/>
+      <rect x="418" y="94" width="310" height="26" rx="5" />
+      <rect x="449" y="209" width="310" height="26" rx="5" />
     </g>
-    <path d="M449 168h62v67h-62Z" fill="#ffb448" fill-opacity=".92" stroke="#a0450d" stroke-width="2"/>
-    <path d="M449 163v-6h62v6" stroke="#a0450d" fill="none" stroke-width="2"/>
-    <rect x="408" y="125" width="144" height="30" rx="8" fill="#ffedd0"/>
+    <path d="M449 168h62v67h-62Z" fill="#ffb448" fill-opacity=".92" stroke="#a0450d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M449 163v-6h62v6" stroke="#a0450d" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="408" y="125" width="144" height="30" rx="8" fill="#ffedd0" />
     <text x="480" y="147" font-weight="bold" text-anchor="middle" fill="#903c0d">0.2 s overlap</text>
     <text x="325" y="32" font-weight="bold" text-anchor="middle">1 s on air</text>
   </g>

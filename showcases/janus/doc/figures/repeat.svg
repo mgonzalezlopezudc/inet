@@ -1,38 +1,94 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="302" viewBox="0 0 800 302" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="302" viewBox="0 0 800 302" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>One announcement schedules one follow-up</title>
-<rect width="100%" height="100%" rx="12" fill="#f5f9fb"/>
-<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700">One announcement schedules one follow-up</text>
-<path d="M180.0 72 L180.0 251" stroke="#c6dce4" stroke-width="1"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
+<text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">One announcement schedules one follow-up</text>
+<path d="M180.0 72 L180.0 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="180.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
-<path d="M262.29 72 L262.29 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M262.29 72 L262.29 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="262.29" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">2 s</text>
-<path d="M344.57 72 L344.57 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M344.57 72 L344.57 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="344.57" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">4 s</text>
-<path d="M426.86 72 L426.86 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M426.86 72 L426.86 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="426.86" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">6 s</text>
-<path d="M509.14 72 L509.14 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M509.14 72 L509.14 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="509.14" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8 s</text>
-<path d="M591.43 72 L591.43 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M591.43 72 L591.43 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="591.43" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
-<path d="M673.71 72 L673.71 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M673.71 72 L673.71 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="673.71" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">12 s</text>
-<path d="M756.0 72 L756.0 251" stroke="#c6dce4" stroke-width="1"/>
+<path d="M756.0 72 L756.0 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 <text x="756.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">14 s</text>
 <text x="26" y="104" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Regular</text>
-<rect x="270.51" y="87" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<rect x="270.51" y="87" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="293.14" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
-<rect x="476.23" y="87" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<rect x="476.23" y="87" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="498.86" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">7.2 s</text>
 <text x="26" y="165" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Single repeat</text>
-<rect x="270.51" y="148" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<rect x="270.51" y="148" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="293.14" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
-<rect x="681.94" y="148" width="45.25999999999999" height="22" rx="3" fill="#2856a1"/>
+<rect x="681.94" y="148" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="704.57" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">12.2 s</text>
-<rect x="591.43" y="148" width="90.5100000000001" height="22" rx="3" fill="#f9e3ce"/>
+<rect x="591.43" y="148" width="90.5100000000001" height="22" rx="3" fill="#f9e3ce" />
 <text x="636.69" y="164" text-anchor="middle" fill="#b34619" font-size="15" font-weight="700">Sense</text>
 <text x="26" y="226" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">At the buoy</text>
-<rect x="274.63" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f"/>
-<rect x="686.06" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f"/>
-<path d="M319.89 220 L686.06 220" stroke="#00756f" stroke-width="2"/>
+<rect x="274.63" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f" />
+<rect x="686.06" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f" />
+<path d="M319.89 220 L686.06 220" stroke="#00756f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <text x="502.97" y="211" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">Buoy expects the repeat</text>
 </svg>

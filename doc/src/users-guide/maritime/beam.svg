@@ -1,36 +1,121 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>Two angles determine optical alignment</title>
-<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
-<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Two angles determine optical alignment</text>
-<rect x="16" y="59" width="398" height="261" rx="11" fill="#103550"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046" />
+    <stop offset="45%" stop-color="#f5941d" />
+    <stop offset="100%" stop-color="#b85706" />
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9" />
+    <stop offset="100%" stop-color="#0e7490" />
+  </linearGradient>
+</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">Two angles determine optical alignment</text>
+<rect x="16" y="59" width="398" height="261" rx="11" fill="#103550" />
 <text x="215" y="96" fill="white" font-size="19" text-anchor="middle" font-weight="700">Both ends aligned</text>
-<path d="M73 181l226 -76v152Z" fill="#12616d"/>
-<path d="M74 181 L294 181" stroke="#46d0c0" stroke-width="3" stroke-dasharray="7 5"/>
-<g transform="translate(71 181) rotate(0) scale(1.4) translate(-20 -20)"><g id="auv" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" fill="#ff9839"/>
-      <path d="M11 16v8m5-10v12m11-12v12" fill="none"/>
-      <path d="M19 17h5" stroke="white" stroke-width="2.6"/><circle cx="31" cy="20" r="1.4"/>
-    </g></g>
-<path d="M299 181l-89 -36v72Z" fill="#f3b54e" fill-opacity="0.62"/>
-<path d="M299 181 L217 181" stroke="#ecab36" stroke-width="4" stroke-dasharray="none"/>
-<rect x="290" y="157" width="18" height="48" rx="5" fill="white"/>
+<path d="M73 181l226 -76v152Z" fill="#12616d" />
+<path d="M74 181 L294 181" stroke="#46d0c0" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(71 181) rotate(0) scale(1.4) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-auv" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round" />
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1" />
+  
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3" />
+  
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
+  
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)" />
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8" />
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6" />
+  
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56" />
+</g>
+</g>
+<path d="M299 181l-89 -36v72Z" fill="#f3b54e" fill-opacity="0.62" />
+<path d="M299 181 L217 181" stroke="#ecab36" stroke-width="4" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="290" y="157" width="18" height="48" rx="5" fill="white" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
 <text x="72" y="237" fill="white" font-size="15" text-anchor="middle" font-weight="700">Source</text>
 <text x="299" y="237" fill="white" font-size="15" text-anchor="middle" font-weight="700">Receiver</text>
 <text x="215" y="289" fill="#46d0c0" font-size="18" text-anchor="middle" font-weight="700">Check received power</text>
-<rect x="425" y="59" width="398" height="261" rx="11" fill="#103550"/>
+<rect x="425" y="59" width="398" height="261" rx="11" fill="#103550" />
 <text x="624" y="96" fill="white" font-size="19" text-anchor="middle" font-weight="700">Receiver turned away</text>
-<path d="M482 181l226 -76v152Z" fill="#12616d"/>
-<path d="M483 181 L703 181" stroke="#46d0c0" stroke-width="3" stroke-dasharray="7 5"/>
-<g transform="translate(480 181) rotate(0) scale(1.4) translate(-20 -20)"><g id="auv" stroke="#0a2941" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" stroke="#fff" stroke-width="4.6" fill="white"/>
-      <path d="M4 13l7 3 2-7h4l3 5h8q6 0 9 6-3 6-9 6h-8l-3 5h-4l-2-7-7 3Z" fill="#ff9839"/>
-      <path d="M11 16v8m5-10v12m11-12v12" fill="none"/>
-      <path d="M19 17h5" stroke="white" stroke-width="2.6"/><circle cx="31" cy="20" r="1.4"/>
-    </g></g>
-<path d="M708 181l89 -36v72Z" fill="#f3b54e" fill-opacity="0.62"/>
-<path d="M708 181 L790 181" stroke="#ecab36" stroke-width="4" stroke-dasharray="none"/>
-<rect x="699" y="157" width="18" height="48" rx="5" fill="white"/>
+<path d="M482 181l226 -76v152Z" fill="#12616d" />
+<path d="M483 181 L703 181" stroke="#46d0c0" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(480 181) rotate(0) scale(1.4) translate(-20 -20)" filter="url(#mm-icon-shadow)"><g id="icon-auv" transform="translate(-2 -2) scale(0.9167)">
+  
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round" />
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1" />
+  
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3" />
+  
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85" />
+  
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)" />
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8" />
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6" />
+  
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56" />
+</g>
+</g>
+<path d="M708 181l89 -36v72Z" fill="#f3b54e" fill-opacity="0.62" />
+<path d="M708 181 L790 181" stroke="#ecab36" stroke-width="4" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="699" y="157" width="18" height="48" rx="5" fill="white" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
 <text x="481" y="237" fill="white" font-size="15" text-anchor="middle" font-weight="700">Source</text>
 <text x="708" y="237" fill="white" font-size="15" text-anchor="middle" font-weight="700">Receiver</text>
 <text x="624" y="289" fill="#ecab36" font-size="18" text-anchor="middle" font-weight="700">Outside field of view</text>

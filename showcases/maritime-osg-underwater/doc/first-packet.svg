@@ -1,14 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="306" viewBox="0 0 900 306" font-family="DejaVu Sans, sans-serif" font-size="18" fill="#103550">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="306" viewBox="0 0 900 306" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#103550">
   <title>First datagram in Telemetry, run 0</title>
-  <desc>The first and last bits both travel for 138 milliseconds. Transmission and reception each last 1.18 seconds.</desc>
-  <rect width="900" height="306" rx="14" fill="#edf5f9"/>
-  <text x="24" y="34" font-weight="bold" font-size="22">One packet, two radios</text>
+  <defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><desc>The first and last bits both travel for 138 milliseconds. Transmission and reception each last 1.18 seconds.</desc>
+  <rect width="900" height="306" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+  <text x="24" y="34" font-weight="bold" font-size="22" letter-spacing="-0.015em">One packet, two radios</text>
   <text x="874" y="34" text-anchor="end">Simulation time (s) →</text>
-  <path d="M194 106L737 106 800 196 257 196Z" fill="#d5e8ec"/>
-  <path d="M194 106L257 196M737 106L800 196" stroke="#146275" stroke-width="3" stroke-dasharray="6 4"/>
-  <path d="M148 106H865M148 196H865" stroke="#7894a2" stroke-width="2"/>
-  <rect x="194" y="86" width="543" height="40" rx="5" fill="#974400"/>
-  <rect x="257" y="176" width="543" height="40" rx="5" fill="#006962"/>
+  <path d="M194 106L737 106 800 196 257 196Z" fill="#d5e8ec" />
+  <path d="M194 106L257 196M737 106L800 196" stroke="#146275" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M148 106H865M148 196H865" stroke="#7894a2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="194" y="86" width="543" height="40" rx="5" fill="#974400" />
+  <rect x="257" y="176" width="543" height="40" rx="5" fill="#006962" />
   <g font-weight="bold">
     <text x="24" y="112">Nereid</text><text x="24" y="202">Relay</text>
     <text x="465" y="112" text-anchor="middle" fill="white">Transmitting for 1.180 s</text>
@@ -19,6 +75,6 @@
     <text x="257" y="241">0.238</text><text x="800" y="241">1.418</text>
     <text x="497" y="157">Each edge travels for 0.138 s</text>
   </g>
-  <path d="M194 256v10h63v-10M257 256v10h543v-10" fill="none" stroke="#146275" stroke-width="2"/>
+  <path d="M194 256v10h63v-10M257 256v10h543v-10" fill="none" stroke="#146275" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   <text x="497" y="293" text-anchor="middle" font-weight="bold">Application delay = 0.138 s + 1.180 s = 1.318 s</text>
 </svg>

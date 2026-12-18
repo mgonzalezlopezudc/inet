@@ -1,64 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>Four free slots can still be too few</title>
-<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
-<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Four free slots can still be too few</text>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">Four free slots can still be too few</text>
 <text x="26" y="103" fill="#103550" font-size="17" text-anchor="start" font-weight="700">40 bytes</text>
-<rect x="222" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="271" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="320" y="79" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="222" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="271" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="320" y="79" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="342" y="103" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="369" y="79" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="369" y="79" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="391" y="103" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="418" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="467" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="516" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="565" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="614" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="663" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="712" y="79" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="761" y="79" width="44" height="36" rx="6" fill="#fff"/>
+<rect x="418" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="467" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="516" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="565" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="614" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="663" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="712" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="761" y="79" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
 <text x="26" y="181" fill="#103550" font-size="17" text-anchor="start" font-weight="700">100 bytes</text>
-<rect x="222" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="271" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="320" y="157" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="222" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="271" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="320" y="157" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="342" y="181" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="369" y="157" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="369" y="157" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="391" y="181" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="418" y="157" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="418" y="157" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="440" y="181" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="467" y="157" width="44" height="36" rx="6" fill="#00776f"/>
+<rect x="467" y="157" width="44" height="36" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="489" y="181" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">•</text>
-<rect x="516" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="565" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="614" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="663" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="712" y="157" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="761" y="157" width="44" height="36" rx="6" fill="#fff"/>
+<rect x="516" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="565" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="614" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="663" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="712" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="761" y="157" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
 <text x="26" y="259" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Four gaps</text>
-<rect x="222" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="222" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="244" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="271" y="235" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="320" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="271" y="235" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="320" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="342" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="369" y="235" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="418" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="369" y="235" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="418" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="440" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="467" y="235" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="516" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="467" y="235" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="516" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="538" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="565" y="235" width="44" height="36" rx="6" fill="#fff"/>
-<rect x="614" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="565" y="235" width="44" height="36" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
+<rect x="614" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="636" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="663" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="663" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="685" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="712" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="712" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="734" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="761" y="235" width="44" height="36" rx="6" fill="#2856a1"/>
+<rect x="761" y="235" width="44" height="36" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="783" y="259" fill="#fff" font-size="20" text-anchor="middle" font-weight="700">×</text>
-<rect x="27" y="296" width="22" height="22" rx="6" fill="#2856a1"/>
+<rect x="27" y="296" width="22" height="22" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="59" y="313" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Busy</text>
-<rect x="296" y="296" width="22" height="22" rx="6" fill="#00776f"/>
+<rect x="296" y="296" width="22" height="22" rx="6" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
 <text x="328" y="313" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Message 8</text>
-<rect x="596" y="296" width="22" height="22" rx="6" fill="#fff"/>
+<rect x="596" y="296" width="22" height="22" rx="6" fill="#fff" stroke="#c4d7e5" stroke-width="1.25" filter="url(#mm-shadow-sm)" />
 <text x="628" y="313" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Unclaimed</text>
 </svg>

@@ -1,33 +1,89 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>Why a new fix cannot rescue a pending hold</title>
-<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
-<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">Why a new fix cannot rescue a pending hold</text>
-<rect x="24" y="64" width="173" height="47" rx="6" fill="#103550"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">Why a new fix cannot rescue a pending hold</text>
+<rect x="24" y="64" width="173" height="47" rx="6" fill="#103550" />
 <text x="110" y="94" fill="white" font-size="17" text-anchor="middle" font-weight="700">Anchor replies</text>
-<path d="M199 87 L226 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
-<path d="M0 0L-13 -7V7Z" transform="translate(226 87) rotate(0)" fill="#00776f"/>
-<rect x="230" y="64" width="173" height="47" rx="6" fill="#103550"/>
+<path d="M199 87 L226 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0 0L-13 -7V7Z" transform="translate(226 87) rotate(0)" fill="#00776f" />
+<rect x="230" y="64" width="173" height="47" rx="6" fill="#103550" />
 <text x="316" y="94" fill="white" font-size="17" text-anchor="middle" font-weight="700">Position fit</text>
-<path d="M405 87 L432 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
-<path d="M0 0L-13 -7V7Z" transform="translate(432 87) rotate(0)" fill="#00776f"/>
-<rect x="436" y="64" width="173" height="47" rx="6" fill="#103550"/>
+<path d="M405 87 L432 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0 0L-13 -7V7Z" transform="translate(432 87) rotate(0)" fill="#00776f" />
+<rect x="436" y="64" width="173" height="47" rx="6" fill="#103550" />
 <text x="522" y="94" fill="white" font-size="17" text-anchor="middle" font-weight="700">Depth adapter</text>
-<path d="M611 87 L638 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
-<path d="M0 0L-13 -7V7Z" transform="translate(638 87) rotate(0)" fill="#00776f"/>
-<rect x="642" y="64" width="173" height="47" rx="6" fill="#2856a1"/>
+<path d="M611 87 L638 87" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0 0L-13 -7V7Z" transform="translate(638 87) rotate(0)" fill="#00776f" />
+<rect x="642" y="64" width="173" height="47" rx="6" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <text x="728" y="94" fill="white" font-size="17" text-anchor="middle" font-weight="700">DBR relay</text>
 <text x="29" y="161" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Fix A</text>
-<rect x="184" y="144" width="348" height="22" rx="6" fill="#2856a1"/>
-<circle cx="184" cy="155" r="7" stroke="white" stroke-width="2" fill="#2856a1"/>
+<rect x="184" y="144" width="348" height="22" rx="6" fill="#2856a1" />
+<circle cx="184" cy="155" r="7" stroke="white" stroke-width="2" fill="#2856a1" />
 <text x="29" y="210" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Fix B</text>
-<rect x="418" y="193" width="380" height="22" rx="6" fill="#00776f"/>
-<circle cx="418" cy="204" r="7" stroke="white" stroke-width="2" fill="#00776f"/>
+<rect x="418" y="193" width="380" height="22" rx="6" fill="#00776f" />
+<circle cx="418" cy="204" r="7" stroke="white" stroke-width="2" fill="#00776f" />
 <text x="29" y="261" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Relay hold</text>
-<rect x="308" y="244" width="224" height="22" rx="6" fill="#2856a1"/>
-<circle cx="308" cy="255" r="7" stroke="white" stroke-width="2" fill="#2856a1"/>
-<path d="M532 128 L532 276" stroke="#b7551d" stroke-width="3" stroke-dasharray="6 4"/>
-<path d="M532 255 L721 255" stroke="#b7551d" stroke-width="3" stroke-dasharray="7 5"/>
-<text x="721" y="262" fill="#b7551d" font-size="25" text-anchor="middle" font-weight="700">×</text>
+<rect x="308" y="244" width="224" height="22" rx="6" fill="#2856a1" />
+<circle cx="308" cy="255" r="7" stroke="white" stroke-width="2" fill="#2856a1" />
+<path d="M532 128 L532 276" stroke="#b7551d" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M532 255 L721 255" stroke="#b7551d" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="721" y="262" fill="#b7551d" font-size="25" text-anchor="middle" font-weight="700" letter-spacing="-0.015em">×</text>
 <text x="308" y="301" fill="#2856a1" font-size="16" text-anchor="middle" font-weight="700">Admit</text>
 <text x="532" y="301" fill="#b7551d" font-size="16" text-anchor="middle" font-weight="700">A expires</text>
 <text x="718" y="301" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">Planned send</text>

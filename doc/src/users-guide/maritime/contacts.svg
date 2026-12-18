@@ -1,37 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="336" viewBox="0 0 840 336" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>The relay stores a bundle between contacts</title>
-<rect x="0" y="0" width="840" height="336" rx="14" fill="#edf5f9"/>
-<text x="26" y="39" fill="#103550" font-size="23" text-anchor="start" font-weight="700">The relay stores a bundle between contacts</text>
-<path d="M173 77 L173 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">The relay stores a bundle between contacts</text>
+<path d="M173 77 L173 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="173" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">0 s</text>
-<path d="M275.5 77 L275.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M275.5 77 L275.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="275.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">5 s</text>
-<path d="M378 77 L378 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M378 77 L378 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="378" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">10 s</text>
-<path d="M480.5 77 L480.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M480.5 77 L480.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="480.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">15 s</text>
-<path d="M583 77 L583 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M583 77 L583 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="583" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">20 s</text>
-<path d="M685.5 77 L685.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M685.5 77 L685.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="685.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">25 s</text>
-<path d="M788 77 L788 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none"/>
+<path d="M788 77 L788 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="788" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">30 s</text>
-<rect x="275.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4"/>
+<rect x="275.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4" />
 <text x="326.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
-<rect x="685.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4"/>
+<rect x="685.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4" />
 <text x="736.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
 <text x="26" y="113" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Source</text>
 <text x="26" y="176" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Relay</text>
 <text x="26" y="239" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Destination</text>
-<path d="M193.5 107 L275.5 107" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
-<circle cx="193.5" cy="107" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
-<path d="M275.5 107 L275.5 170" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
-<path d="M275.5 170 L685.5 170" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
-<circle cx="275.5" cy="170" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
-<path d="M685.5 170 L685.5 233" stroke="#00776f" stroke-width="3" stroke-dasharray="none"/>
-<path d="M685.5 233 L788 233" stroke="#00776f" stroke-width="5" stroke-dasharray="none"/>
-<circle cx="685.5" cy="233" r="6" stroke="white" stroke-width="2" fill="#00776f"/>
-<path d="M501 78 L501 261" stroke="#ad501d" stroke-width="3" stroke-dasharray="6 4"/>
+<path d="M193.5 107 L275.5 107" stroke="#00776f" stroke-width="5" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="193.5" cy="107" r="6" stroke="white" stroke-width="2" fill="#00776f" />
+<path d="M275.5 107 L275.5 170" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M275.5 170 L685.5 170" stroke="#00776f" stroke-width="5" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="275.5" cy="170" r="6" stroke="white" stroke-width="2" fill="#00776f" />
+<path d="M685.5 170 L685.5 233" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M685.5 233 L788 233" stroke="#00776f" stroke-width="5" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="685.5" cy="233" r="6" stroke="white" stroke-width="2" fill="#00776f" />
+<path d="M501 78 L501 261" stroke="#ad501d" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round" />
 <text x="501" y="65" fill="#ad501d" font-size="16" text-anchor="middle" font-weight="700">Short lifetime</text>
 <text x="521.5" y="199" fill="#00776f" font-size="16" text-anchor="start" font-weight="500">Still waiting</text>
 <text x="188.5" y="141" fill="#103550" font-size="15" text-anchor="start" font-weight="500">Created</text>

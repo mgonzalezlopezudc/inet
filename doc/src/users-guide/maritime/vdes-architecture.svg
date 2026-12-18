@@ -1,68 +1,124 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="460" viewBox="0 0 840 460" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="460" viewBox="0 0 840 460" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>VDES Services, Frequency Bands, and Priority Order</title>
-<defs>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><defs>
   <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1" />
   </marker>
   <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f" />
   </marker>
   <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218" />
   </marker>
   <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b" />
   </marker>
   <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e" />
   </marker>
   <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550" />
   </marker>
 </defs>
-<rect x="0" y="0" width="840" height="460" rx="14" fill="#edf5f9" stroke="#cbdce6" stroke-width="1.5"/>
-<text x="24" y="38" fill="#103550" font-size="22" font-weight="700">VDES Services, Frequency Bands, and Priority Order</text>
+<rect x="0" y="0" width="840" height="460" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="24" y="38" fill="#0c2d48" font-size="22" font-weight="700" letter-spacing="-0.015em">VDES Services, Frequency Bands, and Priority Order</text>
 
-<rect x="24" y="58" width="492" height="84" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
-<rect x="24" y="58" width="10" height="84" rx="3" fill="#2856a1"/>
+<rect x="24" y="58" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
+<rect x="24" y="58" width="10" height="84" rx="3" fill="url(#mm-accent-blue)" />
 <text x="44" y="84" fill="#2856a1" font-size="15.5" font-weight="700">1. AIS (Priority 1)</text>
-<rect x="336" y="68" width="168" height="22" rx="11" fill="#eef5f9" stroke="#2856a1" stroke-width="1"/>
+<rect x="336" y="68" width="168" height="22" rx="11" fill="#eef5f9" stroke="#2856a1" stroke-width="1" />
 <text x="420" y="83" fill="#2856a1" font-size="12.5" font-weight="700" text-anchor="middle">25 kHz • AIS 1/2</text>
 <text x="44" y="109" fill="#103550" font-size="13.5">Safety position reports (SOTDMA/RATDMA).</text>
 <text x="44" y="129" fill="#4b6b82" font-size="13.5">Protected from local ASM/VDE preemption.</text>
-<rect x="24" y="154" width="492" height="84" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
-<rect x="24" y="154" width="10" height="84" rx="3" fill="#00776f"/>
+<rect x="24" y="154" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
+<rect x="24" y="154" width="10" height="84" rx="3" fill="url(#mm-accent-teal)" />
 <text x="44" y="180" fill="#00776f" font-size="15.5" font-weight="700">2. ASM (Priority 2)</text>
-<rect x="336" y="164" width="168" height="22" rx="11" fill="#eef5f9" stroke="#00776f" stroke-width="1"/>
+<rect x="336" y="164" width="168" height="22" rx="11" fill="#eef5f9" stroke="#00776f" stroke-width="1" />
 <text x="420" y="179" fill="#00776f" font-size="12.5" font-weight="700" text-anchor="middle">16 kHz • ASM 1/2</text>
 <text x="44" y="205" fill="#103550" font-size="13.5">Binary broadcasts and geographic multicasts.</text>
 <text x="44" y="225" fill="#4b6b82" font-size="13.5">Offloads application traffic from AIS.</text>
-<rect x="24" y="250" width="492" height="84" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
-<rect x="24" y="250" width="10" height="84" rx="3" fill="#229a6c"/>
+<rect x="24" y="250" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
+<rect x="24" y="250" width="10" height="84" rx="3" fill="url(#mm-accent-emerald)" />
 <text x="44" y="276" fill="#229a6c" font-size="15.5" font-weight="700">3. VDE-TER (Priority 3)</text>
-<rect x="336" y="260" width="168" height="22" rx="11" fill="#eef5f9" stroke="#229a6c" stroke-width="1"/>
+<rect x="336" y="260" width="168" height="22" rx="11" fill="#eef5f9" stroke="#229a6c" stroke-width="1" />
 <text x="420" y="275" fill="#229a6c" font-size="12.5" font-weight="700" text-anchor="middle">25–100 kHz • Coastal</text>
 <text x="44" y="301" fill="#103550" font-size="13.5">Shore bulletin board + grants (or peer leg).</text>
 <text x="44" y="321" fill="#4b6b82" font-size="13.5">Adaptive Link IDs 17 and 19 rate feedback.</text>
-<rect x="24" y="346" width="492" height="84" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
-<rect x="24" y="346" width="10" height="84" rx="3" fill="#6d4c9e"/>
+<rect x="24" y="346" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
+<rect x="24" y="346" width="10" height="84" rx="3" fill="url(#mm-accent-purple)" />
 <text x="44" y="372" fill="#6d4c9e" font-size="15.5" font-weight="700">4. VDE-SAT (Priority 4)</text>
-<rect x="336" y="356" width="168" height="22" rx="11" fill="#eef5f9" stroke="#6d4c9e" stroke-width="1"/>
-<text x="420" y="371" fill="#6d4c9e" font-size="12.5" font-weight="700" text-anchor="middle">Pair A & C • LEO</text>
+<rect x="336" y="356" width="168" height="22" rx="11" fill="#eef5f9" stroke="#6d4c9e" stroke-width="1" />
+<text x="420" y="371" fill="#6d4c9e" font-size="12.5" font-weight="700" text-anchor="middle">Pair A &amp; C • LEO</text>
 <text x="44" y="397" fill="#103550" font-size="13.5">Open-ocean WGS84 links (≤ 3,000 km range).</text>
 <text x="44" y="417" fill="#4b6b82" font-size="13.5">Pair C yields to coastal terrestrial grants.</text>
-<rect x="534" y="58" width="282" height="202" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<rect x="534" y="58" width="282" height="202" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="550" y="84" fill="#103550" font-size="15.5" font-weight="700">VDE-SAT Line of Sight</text>
-<path d="M 552 236 Q 675 176 798 236" fill="#d7eaf3" stroke="#0e455f" stroke-width="2.5"/>
+<path d="M 552 236 Q 675 176 798 236" fill="#d7eaf3" stroke="#0e455f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
 <text x="675" y="248" fill="#0e455f" font-size="13" font-weight="700" text-anchor="middle">WGS84 Ellipsoid</text>
-<rect x="729" y="113" width="22" height="14" rx="2" fill="#6d4c9e"/>
-<line x1="714" y1="120" x2="766" y2="120" stroke="#6d4c9e" stroke-width="3.2"/>
+<rect x="729" y="113" width="22" height="14" rx="2" fill="#6d4c9e" />
+<line x1="714" y1="120" x2="766" y2="120" stroke="#6d4c9e" stroke-width="3.2" stroke-linecap="round" />
 <text x="740" y="106" fill="#6d4c9e" font-size="13" font-weight="700" text-anchor="middle">LEO Satellite</text>
-<circle cx="606" cy="206" r="6" fill="#2856a1"/>
+<circle cx="606" cy="206" r="6" fill="#2856a1" />
 <text x="602" y="194" fill="#2856a1" font-size="13" font-weight="700" text-anchor="middle">Ship</text>
-<line x1="611" y1="202" x2="731" y2="127" stroke="#d98218" stroke-width="2.5" stroke-dasharray="5 3"/>
+<line x1="611" y1="202" x2="731" y2="127" stroke="#d98218" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" />
 <text x="669" y="156" fill="#d98218" font-size="13" font-weight="700" text-anchor="middle" transform="rotate(-33 669 156)">d ≤ 3,000 km</text>
-<rect x="534" y="274" width="282" height="156" rx="8" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<rect x="534" y="274" width="282" height="156" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="550" y="300" fill="#103550" font-size="15.5" font-weight="700">Ship Coordinator</text>
 <text x="550" y="324" fill="#4b6b82" font-size="13">One local TX at a time:</text>
 <text x="675" y="350" fill="#2856a1" font-size="13.5" font-weight="700" text-anchor="middle">AIS &gt; ASM &gt; TER &gt; SAT</text>

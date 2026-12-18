@@ -1,77 +1,133 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="390" viewBox="0 0 840 390" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="390" viewBox="0 0 840 390" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
 <title>RuntimeRouting: Dual-Medium Ranging and Live DBR</title>
-<defs>
+<defs id="mm-theme-defs">
+  <linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+  <linearGradient id="mm-sky-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e5f4fc" />
+    <stop offset="65%" stop-color="#cce7f6" />
+    <stop offset="100%" stop-color="#b6dcf0" />
+  </linearGradient>
+  <linearGradient id="mm-ocean-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0f6488" />
+    <stop offset="45%" stop-color="#0b4664" />
+    <stop offset="100%" stop-color="#06283d" />
+  </linearGradient>
+  <linearGradient id="mm-shore-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#b8dfd0" />
+    <stop offset="100%" stop-color="#7bb6a1" />
+  </linearGradient>
+  <linearGradient id="mm-card-blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f6fafe" />
+    <stop offset="100%" stop-color="#e8f2fb" />
+  </linearGradient>
+  <linearGradient id="mm-card-teal" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f1fbf8" />
+    <stop offset="100%" stop-color="#e0f4ee" />
+  </linearGradient>
+  <linearGradient id="mm-accent-blue" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3568ba" />
+    <stop offset="100%" stop-color="#204a91" />
+  </linearGradient>
+  <linearGradient id="mm-accent-teal" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#0d9488" />
+    <stop offset="100%" stop-color="#076e66" />
+  </linearGradient>
+  <linearGradient id="mm-accent-emerald" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#29b17c" />
+    <stop offset="100%" stop-color="#1b835b" />
+  </linearGradient>
+  <linearGradient id="mm-accent-purple" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#7e5cb2" />
+    <stop offset="100%" stop-color="#5d3f8f" />
+  </linearGradient>
+  <linearGradient id="mm-accent-amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f09b28" />
+    <stop offset="100%" stop-color="#cf7610" />
+  </linearGradient>
+  <filter id="mm-shadow" x="-6%" y="-10%" width="112%" height="128%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0b2942" flood-opacity="0.09" />
+  </filter>
+  <filter id="mm-shadow-sm" x="-10%" y="-14%" width="120%" height="136%">
+    <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0b2942" flood-opacity="0.11" />
+  </filter>
+  <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
+  </filter>
+</defs><defs>
   <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2856a1" />
   </marker>
   <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#00776f" />
   </marker>
   <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d98218" />
   </marker>
   <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#c0392b" />
   </marker>
   <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d4c9e" />
   </marker>
   <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550"/>
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#103550" />
   </marker>
 </defs>
-<rect x="0" y="0" width="840" height="390" rx="14" fill="#edf5f9" stroke="#cbdce6" stroke-width="1.5"/>
-<text x="24" y="38" fill="#103550" font-size="22" font-weight="700">RuntimeRouting: Dual-Medium Ranging and Live DBR</text>
+<rect x="0" y="0" width="840" height="390" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+<text x="24" y="38" fill="#0c2d48" font-size="22" font-weight="700" letter-spacing="-0.015em">RuntimeRouting: Dual-Medium Ranging and Live DBR</text>
 
-<rect x="24" y="56" width="236" height="314" rx="10" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<rect x="24" y="56" width="236" height="314" rx="10" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="38" y="82" fill="#6d4c9e" font-size="15.5" font-weight="700">Ranging Medium</text>
 <text x="38" y="102" fill="#4b6b82" font-size="13">4 noncoplanar anchors</text>
-<rect x="42" y="118" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4"/>
+<rect x="42" y="118" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4" />
 <text x="90" y="138" fill="#6d4c9e" font-size="13.5" font-weight="700" text-anchor="middle">A[0]</text>
 <text x="90" y="156" fill="#4b6b82" font-size="12.5" text-anchor="middle">(0,0,0)</text>
-<rect x="146" y="118" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4"/>
+<rect x="146" y="118" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4" />
 <text x="194" y="138" fill="#6d4c9e" font-size="13.5" font-weight="700" text-anchor="middle">A[1]</text>
 <text x="194" y="156" fill="#4b6b82" font-size="12.5" text-anchor="middle">(4,0,0)</text>
-<rect x="42" y="178" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4"/>
+<rect x="42" y="178" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4" />
 <text x="90" y="198" fill="#6d4c9e" font-size="13.5" font-weight="700" text-anchor="middle">A[2]</text>
 <text x="90" y="216" fill="#4b6b82" font-size="12.5" text-anchor="middle">(0,4,0)</text>
-<rect x="146" y="178" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4"/>
+<rect x="146" y="178" width="96" height="46" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4" />
 <text x="194" y="198" fill="#6d4c9e" font-size="13.5" font-weight="700" text-anchor="middle">A[3]</text>
 <text x="194" y="216" fill="#4b6b82" font-size="12.5" text-anchor="middle">(0,0,4)</text>
 <text x="38" y="254" fill="#103550" font-size="13">• Sequential 2-way RTT</text>
 <text x="38" y="278" fill="#103550" font-size="13">• Separate from data</text>
 <text x="38" y="302" fill="#103550" font-size="13">• Independent outages</text>
 <text x="38" y="340" fill="#6d4c9e" font-size="13.5" font-weight="700">Measured ranges rᵢ →</text>
-<rect x="282" y="56" width="316" height="314" rx="10" fill="#ffffff" stroke="#d98218" stroke-width="1.8"/>
+<rect x="282" y="56" width="316" height="314" rx="10" fill="#ffffff" stroke="#d98218" stroke-width="1.8" filter="url(#mm-shadow)" />
 <text x="298" y="82" fill="#d98218" font-size="15.5" font-weight="700">RuntimeRangingRelay</text>
 <text x="298" y="102" fill="#4b6b82" font-size="13">Live depth pipeline in relay</text>
-<rect x="300" y="118" width="126" height="52" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4"/>
+<rect x="300" y="118" width="126" height="52" rx="6" fill="#f3effa" stroke="#6d4c9e" stroke-width="1.4" />
 <text x="363" y="140" fill="#6d4c9e" font-size="13.5" font-weight="700" text-anchor="middle">endpoint</text>
 <text x="363" y="159" fill="#103550" font-size="12.5" text-anchor="middle">rangingRadio</text>
-<rect x="454" y="118" width="126" height="52" rx="6" fill="#fff7eb" stroke="#d98218" stroke-width="1.4"/>
+<rect x="454" y="118" width="126" height="52" rx="6" fill="#fff7eb" stroke="#d98218" stroke-width="1.4" />
 <text x="517" y="140" fill="#d98218" font-size="13.5" font-weight="700" text-anchor="middle">estimator</text>
 <text x="517" y="159" fill="#103550" font-size="12.5" text-anchor="middle">3D fix + age</text>
-<rect x="454" y="196" width="126" height="48" rx="6" fill="#e6f6f4" stroke="#00776f" stroke-width="1.4"/>
+<rect x="454" y="196" width="126" height="48" rx="6" fill="#e6f6f4" stroke="#00776f" stroke-width="1.4" />
 <text x="517" y="217" fill="#00776f" font-size="13.5" font-weight="700" text-anchor="middle">adapter</text>
 <text x="517" y="235" fill="#103550" font-size="12.5" text-anchor="middle">liveDepth</text>
-<rect x="300" y="272" width="280" height="72" rx="6" fill="#eaf1fb" stroke="#2856a1" stroke-width="1.6"/>
+<rect x="300" y="272" width="280" height="72" rx="6" fill="#eaf1fb" stroke="#2856a1" stroke-width="1.6" />
 <text x="440" y="300" fill="#2856a1" font-size="14.5" font-weight="700" text-anchor="middle">UnderwaterDbr + wlan[0]</text>
 <text x="440" y="324" fill="#103550" font-size="13" text-anchor="middle">Forwards iff valid fix is shallower</text>
-<line x1="260" y1="144" x2="298" y2="144" stroke="#6d4c9e" stroke-width="2.4" marker-end="url(#arr-purple)"/>
-<line x1="426" y1="144" x2="452" y2="144" stroke="#6d4c9e" stroke-width="2.2" marker-end="url(#arr-purple)"/>
-<line x1="517" y1="170" x2="517" y2="194" stroke="#00776f" stroke-width="2.2" marker-end="url(#arr-teal)"/>
-<line x1="517" y1="244" x2="517" y2="270" stroke="#00776f" stroke-width="2.2" marker-end="url(#arr-teal)"/>
-<rect x="620" y="56" width="196" height="314" rx="10" fill="#ffffff" stroke="#cbdce6" stroke-width="1.2"/>
+<line x1="260" y1="144" x2="298" y2="144" stroke="#6d4c9e" stroke-width="2.4" marker-end="url(#arr-purple)" stroke-linecap="round" />
+<line x1="426" y1="144" x2="452" y2="144" stroke="#6d4c9e" stroke-width="2.2" marker-end="url(#arr-purple)" stroke-linecap="round" />
+<line x1="517" y1="170" x2="517" y2="194" stroke="#00776f" stroke-width="2.2" marker-end="url(#arr-teal)" stroke-linecap="round" />
+<line x1="517" y1="244" x2="517" y2="270" stroke="#00776f" stroke-width="2.2" marker-end="url(#arr-teal)" stroke-linecap="round" />
+<rect x="620" y="56" width="196" height="314" rx="10" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="634" y="82" fill="#2856a1" font-size="15.5" font-weight="700">Data Medium</text>
 <text x="634" y="102" fill="#4b6b82" font-size="13">Acoustic DBR path</text>
-<rect x="642" y="124" width="152" height="52" rx="8" fill="#fff7eb" stroke="#d98218" stroke-width="1.6"/>
+<rect x="642" y="124" width="152" height="52" rx="8" fill="#fff7eb" stroke="#d98218" stroke-width="1.6" />
 <text x="718" y="147" fill="#103550" font-size="14" font-weight="700" text-anchor="middle">sink (Buoy)</text>
 <text x="718" y="166" fill="#4b6b82" font-size="12.5" text-anchor="middle">Receives copies</text>
-<rect x="642" y="284" width="152" height="52" rx="8" fill="#eaf1fb" stroke="#2856a1" stroke-width="1.6"/>
+<rect x="642" y="284" width="152" height="52" rx="8" fill="#eaf1fb" stroke="#2856a1" stroke-width="1.6" />
 <text x="718" y="307" fill="#2856a1" font-size="14" font-weight="700" text-anchor="middle">source</text>
 <text x="718" y="326" fill="#4b6b82" font-size="12.5" text-anchor="middle">Seabed DBR</text>
-<path d="M 642 310 L 582 310" stroke="#2856a1" stroke-width="2.4" marker-end="url(#arr-blue)"/>
-<path d="M 582 288 C 618 260, 628 205, 642 158" fill="none" stroke="#00776f" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+<path d="M 642 310 L 582 310" stroke="#2856a1" stroke-width="2.4" marker-end="url(#arr-blue)" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M 582 288 C 618 260, 628 205, 642 158" fill="none" stroke="#00776f" stroke-width="2.5" marker-end="url(#arr-teal)" stroke-linecap="round" stroke-linejoin="round" />
 <text x="718" y="220" fill="#00776f" font-size="13" font-weight="700" text-anchor="middle">Forwarded only</text>
 <text x="718" y="239" fill="#00776f" font-size="13" font-weight="700" text-anchor="middle">with valid fix</text>
 </svg>

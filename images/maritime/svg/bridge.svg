@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-br-steel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#94a3b8"/>
+    <stop offset="100%" stop-color="#334155"/>
+  </linearGradient>
+</defs>
+<g id="icon-bridge">
+  <path d="M4 31 H44" stroke="#1e3a56" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="13" y="13" width="3.5" height="23" rx="1" fill="url(#mi-br-steel)" stroke="#0f172a" stroke-width="0.9"/>
+  <rect x="31.5" y="13" width="3.5" height="23" rx="1" fill="url(#mi-br-steel)" stroke="#0f172a" stroke-width="0.9"/>
+  <path d="M5 30 Q14.7 15 14.7 15 Q24 28 33.2 15 Q33.2 15 43 30" fill="none" stroke="#0284c7" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M6 37 Q15 35 24 37 T42 37" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-linecap="round"/>
+</g>
+</svg>

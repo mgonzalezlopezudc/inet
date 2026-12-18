@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-tanker-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#c94a38"/>
+    <stop offset="55%" stop-color="#9c2d20"/>
+    <stop offset="100%" stop-color="#5c1710"/>
+  </linearGradient>
+  <linearGradient id="mi-tanker-deck" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#e06753"/>
+    <stop offset="100%" stop-color="#a83928"/>
+  </linearGradient>
+</defs>
+<g id="icon-tanker">
+  <path d="M3 15.5 Q3 13.5 5 13.5 H32 Q40 13.5 45 24 Q40 34.5 32 34.5 H5 Q3 34.5 3 32.5 Z" fill="url(#mi-tanker-hull)" stroke="#380c08" stroke-width="1.4"/>
+  <path d="M5.5 16 H31.8 Q38.2 16 42 24 Q38.2 32 31.8 32 H5.5 Z" fill="url(#mi-tanker-deck)"/>
+  <!-- Aft superstructure -->
+  <rect x="6.5" y="17.5" width="7.2" height="13" rx="1.8" fill="#f7fbff" stroke="#364a5e" stroke-width="0.9"/>
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#1e3a56"/>
+  <circle cx="8.8" cy="24" r="1.8" fill="#e67e22"/>
+  <!-- Metallic pipeline spine & tank hatches -->
+  <line x1="14.5" y1="24" x2="38" y2="24" stroke="#e2ecf5" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="15" y1="21.2" x2="35" y2="21.2" stroke="#bfd2e2" stroke-width="1.1" stroke-linecap="round"/>
+  <line x1="15" y1="26.8" x2="35" y2="26.8" stroke="#bfd2e2" stroke-width="1.1" stroke-linecap="round"/>
+  <circle cx="19.5" cy="24" r="1.8" fill="#8fa8be" stroke="#2a3d4f" stroke-width="0.7"/>
+  <circle cx="26.5" cy="24" r="1.8" fill="#8fa8be" stroke="#2a3d4f" stroke-width="0.7"/>
+  <circle cx="33.5" cy="24" r="1.8" fill="#8fa8be" stroke="#2a3d4f" stroke-width="0.7"/>
+</g>
+</svg>
