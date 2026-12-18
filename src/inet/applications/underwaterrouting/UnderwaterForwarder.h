@@ -69,11 +69,17 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
         std::set<Ipv4Address> forwarders;
         bool vbfHistoryFull = false;
         uint32_t localDepthMm = 0;
+        std::array<int64_t, 3> localPositionMm = {};
         std::optional<simtime_t> estimateExpiry;
     };
 
     struct DepthEstimate {
         uint32_t depthMm;
+        simtime_t expiry;
+    };
+
+    struct PositionEstimate {
+        std::array<int64_t, 3> positionMm;
         simtime_t expiry;
     };
 
@@ -114,6 +120,9 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     std::vector<DepthUpdate> depthUpdates;
     size_t nextDepthUpdate = 0;
     std::optional<DepthEstimate> activeDepthEstimate;
+    bool useLivePosition = false;
+    int positionAdapterId = -1;
+    std::optional<PositionEstimate> activePositionEstimate;
     uint16_t initialHopBudget = 0;
     uint64_t nextSequence = 0;
     int64_t remaining = 0;
@@ -162,7 +171,7 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     simtime_t computeDbrHold(int64_t progressMm) const;
     simtime_t computeVbfHold(long double suitability, long double distanceMm) const;
     void rememberForwardingDecision(const Record& record);
-    void submit(const Record& record, uint16_t budget, uint32_t localDepthMm);
+    void submit(const Record& record, uint16_t budget, uint32_t localDepthMm, const std::array<int64_t, 3>& localPositionMm);
     void loadDepthTrace();
     void applyDepthUpdates(simtime_t now);
     void expire();
@@ -190,6 +199,13 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     void updateLiveDepth(uint32_t depthMm, simtime_t exclusiveExpiry);
     /** Invalidate the current depth estimate and discard pending forwards that relied on it. */
     void withdrawLiveDepth();
+    /**
+     * Supply a 3D position in millimetres from the configured adapter. While active, the relay
+     * requires coordinates within the VBF domain and a future exclusive expiry.
+     */
+    void updateLivePosition(const std::array<int64_t, 3>& positionMm, simtime_t exclusiveExpiry);
+    /** Invalidate the current 3D position estimate and discard pending forwards that relied on it. */
+    void withdrawLivePosition();
     ~UnderwaterForwarder() override { if (timer != nullptr) cancelAndDelete(timer); }
 };
 

@@ -22,6 +22,9 @@ simple UnderwaterForwarder extends SimpleModule like IApp
         xml dbrEstimateTrace = default(xml("<depthTrace/>")); // Prepared depth updates and withdrawals for a DBR relay.
         bool useLiveDepth = default(false); // Select typed live estimates instead of static or replay depth.
         string depthAdapterModule = default(""); // Same-node producer of live depth estimates.
+        bool useLivePosition = default(false); // Select typed live 3D position estimates instead of static VBF coordinates.
+        string vbfEstimateFrame = default(""); // Frame of live 3D position estimates for a VBF or HH-VBF relay.
+        string positionAdapterModule = default(""); // Same-node producer of live 3D position estimates.
         string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding"); // Select flooding, depth-based routing, or one of the two vector-based forwarding policies.
         int dbrRangeMm = default(150000); // Assumed forwarding range in millimetres for depth-based holding time.
         int dbrDeltaMm = default(30000); // Depth difference scale in millimetres used to separate relay holding times.

@@ -99,6 +99,12 @@ void UnderwaterForwarder::initialize(int stage)
             throw cRuntimeError("Live DBR depth requires a same-node adapter");
         depthAdapterId = adapter->getId();
     }
+    if (stage == INITSTAGE_TRANSPORT_LAYER && useLivePosition) {
+        auto adapter = getModuleByPath(par("positionAdapterModule").stringValue());
+        if (!adapter || adapter == this || getContainingNode(adapter) != getContainingNode(this))
+            throw cRuntimeError("Live VBF position requires a same-node adapter");
+        positionAdapterId = adapter->getId();
+    }
     if (stage != INITSTAGE_LOCAL)
         return;
     auto configuredOrigin = par("originId").intValue();
@@ -181,6 +187,17 @@ void UnderwaterForwarder::initialize(int stage)
     const auto adapterPath = par("depthAdapterModule").stdstringValue();
     if ((useLiveDepth && adapterPath.empty()) || (!useLiveDepth && !adapterPath.empty()))
         throw cRuntimeError("Live DBR depth requires exactly one configured adapter");
+    useLivePosition = par("useLivePosition");
+    const auto positionAdapterPath = par("positionAdapterModule").stdstringValue();
+    const auto vbfFrame = par("vbfEstimateFrame").stdstringValue();
+    if ((useLivePosition && positionAdapterPath.empty()) || (!useLivePosition && !positionAdapterPath.empty()))
+        throw cRuntimeError("Live VBF position requires exactly one configured adapter");
+    if (useLivePosition) {
+        if (!usesCoordinates() || !relay || sink || remaining > 0 || vbfFrame.empty() || useLiveDepth)
+            throw cRuntimeError("Live VBF position requires a dedicated VBF or HH-VBF relay and a frame");
+    }
+    else if (!vbfFrame.empty())
+        throw cRuntimeError("A VBF estimate frame requires useLivePosition");
     loadDepthTrace();
     auto payload = par("payload").stdstringValue();
     sourcePayload.assign(payload.begin(), payload.end());
@@ -276,6 +293,8 @@ void UnderwaterForwarder::clearState()
     sourceDue.reset();
     if (useLiveDepth)
         activeDepthEstimate.reset();
+    if (useLivePosition)
+        activePositionEstimate.reset();
     stoppedDiscards += pending.size();
     pending.clear();
     forwarded.clear();
@@ -309,6 +328,41 @@ void UnderwaterForwarder::withdrawLiveDepth()
         return;
     expire();
     activeDepthEstimate.reset();
+    estimateDiscards += pending.size();
+    pending.clear();
+    scheduleNext();
+}
+
+void UnderwaterForwarder::updateLivePosition(const std::array<int64_t, 3>& newPositionMm, simtime_t exclusiveExpiry)
+{
+    const auto caller = getSimulation()->getContextModule();
+    Enter_Method_Silent();
+    if (!useLivePosition || positionAdapterId == -1 || !caller || caller->getId() != positionAdapterId)
+        throw cRuntimeError("Unauthorized live VBF position producer");
+    if (!accepting)
+        return;
+    if (exclusiveExpiry <= simTime())
+        throw cRuntimeError("Live VBF position expiry must be in the future");
+    for (auto coordinate : newPositionMm)
+        if (std::abs(coordinate) > MAX_VBF_COORDINATE_MM)
+            throw cRuntimeError("Live VBF position must be within 100 km of the local origin");
+    expire();
+    if (!activePositionEstimate || activePositionEstimate->positionMm != newPositionMm ||
+        activePositionEstimate->expiry != exclusiveExpiry)
+        activePositionEstimate = PositionEstimate{newPositionMm, exclusiveExpiry};
+    scheduleNext();
+}
+
+void UnderwaterForwarder::withdrawLivePosition()
+{
+    const auto caller = getSimulation()->getContextModule();
+    Enter_Method_Silent();
+    if (!useLivePosition || positionAdapterId == -1 || !caller || caller->getId() != positionAdapterId)
+        throw cRuntimeError("Unauthorized live VBF position producer");
+    if (!accepting)
+        return;
+    expire();
+    activePositionEstimate.reset();
     estimateDiscards += pending.size();
     pending.clear();
     scheduleNext();
@@ -439,7 +493,7 @@ void UnderwaterForwarder::rememberForwardingDecision(const Record& record)
     forwarded.emplace_back(record.id, record.expiry);
 }
 
-void UnderwaterForwarder::submit(const Record& record, uint16_t budget, uint32_t localDepthMm)
+void UnderwaterForwarder::submit(const Record& record, uint16_t budget, uint32_t localDepthMm, const Position& localPositionMm)
 {
     std::vector<uint8_t> bytes;
     bytes.reserve(headerBytes() + record.payload.size());
@@ -450,7 +504,7 @@ void UnderwaterForwarder::submit(const Record& record, uint16_t budget, uint32_t
     appendUnsigned(bytes, record.id.second, 8);
     appendUnsigned(bytes, record.created.raw(), 8);
     if (usesCoordinates()) {
-        for (const auto position : std::array<const Position *, 3>{&record.source, &record.target, &vbfPosition})
+        for (const auto position : std::array<const Position *, 3>{&record.source, &record.target, &localPositionMm})
             for (auto coordinate : *position)
                 appendUnsigned(bytes, static_cast<uint32_t>(coordinate), 4);
     }
@@ -470,6 +524,8 @@ void UnderwaterForwarder::expire()
 {
     auto now = simTime();
     applyDepthUpdates(now);
+    if (activePositionEstimate && activePositionEstimate->expiry <= now)
+        activePositionEstimate.reset();
     for (auto it = pending.begin(); it != pending.end();) {
         if (it->second.record.expiry <= now) {
             it = pending.erase(it);
@@ -499,6 +555,8 @@ void UnderwaterForwarder::scheduleNext()
         due = depthUpdates[nextDepthUpdate].time;
     if (activeDepthEstimate && (!due || activeDepthEstimate->expiry < *due))
         due = activeDepthEstimate->expiry;
+    if (activePositionEstimate && (!due || activePositionEstimate->expiry < *due))
+        due = activePositionEstimate->expiry;
     for (const auto& entry : pending) {
         auto candidate = std::min(entry.second.due, entry.second.record.expiry);
         if (entry.second.estimateExpiry)
@@ -532,7 +590,7 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
         Record record{{originId, nextSequence++}, initialHopBudget, depthMm, now, now + maxAge, std::move(payload)};
         record.source = vbfPosition;
         record.target = vbfTarget;
-        submit(record, initialHopBudget, depthMm);
+        submit(record, initialHopBudget, depthMm, vbfPosition);
         sourceSubmitted++;
         remaining--;
         sourceDue = remaining > 0 && sendInterval <= SimTime::getMaxTime() - now ?
@@ -557,7 +615,7 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
                 continue;
             }
         }
-        submit(candidate.record, candidate.record.remainingHops - 1, candidate.localDepthMm);
+        submit(candidate.record, candidate.record.remainingHops - 1, candidate.localDepthMm, candidate.localPositionMm);
         relaySubmitted++;
     }
     scheduleNext();
@@ -617,6 +675,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     long double distanceMm = 0;
     int64_t projectedProgress = 0;
     Ipv4Address vbfPeer;
+    Position localPositionMm = vbfPosition;
     if (usesCoordinates()) {
         const auto& peer = addresses->getSrcAddress();
         if (peer.getType() != L3Address::IPv4 || peer.isUnspecified()) {
@@ -624,7 +683,17 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
             return;
         }
         vbfPeer = peer.toIpv4();
-        const auto hop = difference(vbfPosition, record->forwarder);
+        if (useLivePosition) {
+            if (pendingEntry != pending.end())
+                localPositionMm = pendingEntry->second.localPositionMm;
+            else if (activePositionEstimate)
+                localPositionMm = activePositionEstimate->positionMm;
+            else {
+                estimateUnavailable++;
+                return;
+            }
+        }
+        const auto hop = difference(localPositionMm, record->forwarder);
         const auto toward = difference(record->target, record->forwarder);
         const auto hopSquared = dot(hop, hop);
         if (algorithm == HH_VBF && pendingEntry != pending.end()) {
@@ -643,7 +712,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
         const auto& pipeStart = algorithm == HH_VBF ? record->forwarder : record->source;
         const auto axis = difference(record->target, pipeStart);
-        const auto offset = difference(vbfPosition, pipeStart);
+        const auto offset = difference(localPositionMm, pipeStart);
         if (hopSquared > vbfRangeMm * vbfRangeMm || !inVbfPipe(offset, axis, vbfPipeRadiusMm)) {
             outOfRange++;
             return;
@@ -671,7 +740,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
     }
     bool seenDelivery = deliveredEntry != delivered.end();
-    if (sink && !seenDelivery && (!usesCoordinates() || vbfPosition == record->target)) {
+    if (sink && !seenDelivery && (!usesCoordinates() || localPositionMm == record->target)) {
         if (delivered.size() == sinkCapacity) {
             sinkFull++;
             return;
@@ -698,7 +767,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     if (!relay)
         return;
-    if (usesCoordinates() && (projectedProgress <= 0 || vbfPosition == record->target))
+    if (usesCoordinates() && (projectedProgress <= 0 || localPositionMm == record->target))
         return;
     if (record->remainingHops == 0) {
         zeroBudget++;
@@ -732,9 +801,11 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         return;
     }
     auto id = record->id;
-    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, std::nullopt};
+    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, localPositionMm, std::nullopt};
     if (activeDepthEstimate)
         candidate.estimateExpiry = activeDepthEstimate->expiry;
+    else if (activePositionEstimate)
+        candidate.estimateExpiry = activePositionEstimate->expiry;
     if (usesCoordinates())
         candidate.forwarders.insert(vbfPeer);
     pending.emplace(id, std::move(candidate));
@@ -762,7 +833,7 @@ void UnderwaterForwarder::finish()
     recordScalar("outOfRange", outOfRange);
     recordScalar("cancelled", cancelled);
     recordScalar("advanced", advanced);
-    if (useLiveDepth || !depthUpdates.empty()) {
+    if (useLiveDepth || useLivePosition || !depthUpdates.empty()) {
         recordScalar("estimateUnavailable", estimateUnavailable);
         recordScalar("estimateDiscards", estimateDiscards);
     }

@@ -1,0 +1,316 @@
+%description:
+Check live 3D position estimates from RuntimeRangePositionEstimator through
+RuntimePositionAdapter into VBF and HH-VBF relays, including exact 9/10/11 m
+pipe boundaries, wire coordinate serialization, withdrawal during hold, and
+rejection without fallback to static coordinates when unavailable.
+
+%file: observer.cc
+#include <array>
+#include <cmath>
+#include <vector>
+
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+static void require(bool condition, const char *reason)
+{
+    if (!condition)
+        throw cRuntimeError("%s", reason);
+}
+
+class DrivenVbfRangeEstimator : public RuntimeRangePositionEstimator
+{
+  public:
+    void bindTestProducer(const cModule& producer) { bindProducer(producer); }
+};
+Define_Module(DrivenVbfRangeEstimator);
+
+class VbfEstimateDriver : public cSimpleModule
+{
+    using Group = SyntheticRangeObservationGroup;
+    cMessage *timer = new cMessage("vbf estimate driver");
+    DrivenVbfRangeEstimator *estimator = nullptr;
+    int scenario = -1;
+    int step = 0;
+
+    static double dist(const std::array<double, 3>& p, const std::array<double, 3>& a)
+    {
+        const double dx = p[0] - a[0];
+        const double dy = p[1] - a[1];
+        const double dz = p[2] - a[2];
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    void offerPosition(const std::array<double, 3>& pos)
+    {
+        // Anchors: a=(0,0,0), b=(4,0,0), c=(0,4,0), d=(0,0,4)
+        estimator->acceptObservationGroup(*this, Group("tank", simTime(), {
+            {"a", dist(pos, {0, 0, 0}), true},
+            {"b", dist(pos, {4, 0, 0}), true},
+            {"c", dist(pos, {0, 4, 0}), true},
+            {"d", dist(pos, {0, 0, 4}), true}
+        }));
+    }
+
+    void initialize() override
+    {
+        scenario = par("scenario").intValue();
+        estimator = check_and_cast<DrivenVbfRangeEstimator *>(getParentModule()->getSubmodule("estimator"));
+        estimator->bindTestProducer(*this);
+        if (scenario != 4)
+            scheduleAt(SimTime(500, SIMTIME_MS), timer);
+    }
+
+    void handleMessage(cMessage *) override
+    {
+        if (step++ == 0) {
+            if (scenario == 0 || scenario == 3)
+                offerPosition({40.0, 9.0, 0.0});
+            else if (scenario == 1 || scenario == 5 || scenario == 6)
+                offerPosition({40.0, 10.0, 0.0});
+            else if (scenario == 2)
+                offerPosition({40.0, 11.0, 0.0});
+            if (scenario == 3 || scenario == 6)
+                scheduleAt(SimTime(1100, SIMTIME_MS), timer);
+        }
+        else {
+            // Withdraw before relay hold completes
+            estimator->acceptObservationGroup(*this, Group("tank", simTime(), {
+                {"a", 0.0, false}
+            }));
+        }
+    }
+
+    ~VbfEstimateDriver() override { cancelAndDelete(timer); }
+};
+Define_Module(VbfEstimateDriver);
+
+class RuntimeVbfObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    int scenario = -1;
+    int relaySubmissions = 0;
+    int sinkDeliveries = 0;
+    int64_t observedForwarderX = 0;
+    int64_t observedForwarderY = 0;
+    int64_t observedForwarderZ = 0;
+
+    static int64_t readSigned32(const std::vector<uint8_t>& bytes, size_t offset)
+    {
+        uint64_t wire = 0;
+        for (size_t i = 0; i < 4; i++)
+            wire = (wire << 8) | bytes[offset + i];
+        return wire >= 0x80000000ULL ? static_cast<int64_t>(wire) - 0x100000000LL : static_cast<int64_t>(wire);
+    }
+
+    void initialize() override
+    {
+        scenario = par("scenario").intValue();
+        getParentModule()->getSubmodule("relay")->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
+        getParentModule()->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *object, cObject *) override
+    {
+        if (signal == packetReceivedSignal) {
+            sinkDeliveries++;
+            return;
+        }
+        const auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
+        require(bytes.size() == 67 && bytes[0] == 1, "Unexpected VBF wire packet size or version");
+        const uint8_t expectedAlg = scenario >= 5 ? 3 : 2;
+        require(bytes[1] == expectedAlg, "Unexpected VBF/HH-VBF algorithm byte");
+        observedForwarderX = readSigned32(bytes, 48);
+        observedForwarderY = readSigned32(bytes, 52);
+        observedForwarderZ = readSigned32(bytes, 56);
+        relaySubmissions++;
+    }
+
+    void finish() override
+    {
+        if (scenario == 0) {
+            require(relaySubmissions == 1 && sinkDeliveries == 1, "9 m inside pipe must forward and deliver");
+            require(observedForwarderX == 40000 && observedForwarderY == 9000 && observedForwarderZ == 0,
+                    "Wire forwarder must carry live 3D coordinates (40000, 9000, 0)");
+        }
+        else if (scenario == 1 || scenario == 5) {
+            require(relaySubmissions == 1 && sinkDeliveries == 1, "10 m boundary must forward and deliver");
+            require(observedForwarderX == 40000 && observedForwarderY == 10000 && observedForwarderZ == 0,
+                    "Wire forwarder must carry live 3D coordinates (40000, 10000, 0)");
+        }
+        else {
+            require(relaySubmissions == 0 && sinkDeliveries == 0,
+                    "Out-of-pipe, withdrawn, or unavailable estimate must not forward or fall back to static coordinates");
+        }
+        EV << "Runtime VBF estimate case " << scenario << " passed\n";
+    }
+};
+Define_Module(RuntimeVbfObserver);
+
+%file: test.ned
+import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
+import inet.applications.ranging.runtime.RuntimePositionAdapter;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple DrivenVbfRangeEstimator extends RuntimeRangePositionEstimator
+{
+    parameters:
+        @class(::DrivenVbfRangeEstimator);
+}
+
+simple VbfEstimateDriver
+{
+    parameters:
+        int scenario;
+        @class(::VbfEstimateDriver);
+}
+
+module LiveVbfRelayHost extends StandardHost
+{
+    parameters:
+        int scenario;
+    submodules:
+        estimator: DrivenVbfRangeEstimator;
+        positionAdapter: RuntimePositionAdapter;
+        driver: VbfEstimateDriver {
+            scenario = parent.scenario;
+        }
+}
+
+simple RuntimeVbfObserver
+{
+    parameters:
+        int scenario;
+        @class(::RuntimeVbfObserver);
+}
+
+network RuntimeVbfFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        source: StandardHost;
+        relay: LiveVbfRelayHost {
+            scenario = parent.scenario;
+        }
+        sink: StandardHost;
+        observer: RuntimeVbfObserver {
+            scenario = parent.scenario;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RuntimeVbfFixture
+simtime-resolution = ns
+sim-time-limit = 3s
+seed-set = 0
+*.scenario = ${scenario=0..6}
+
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+*.source.numWlanInterfaces = 1
+*.relay.numWlanInterfaces = 1
+*.sink.numWlanInterfaces = 1
+**.wlan[0].typename = "AcousticInterface"
+**.wlan[0].bitrate = 26000bps
+**.wlan[0].radio.transmitter.preambleDuration = 0.01s
+**.wlan[0].radio.radioMediumModule = "acousticMedium"
+**.wlan[0].radio.sendRawBytes = true
+**.wlan[0].radio.receiver.energyDetection = -85dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+
+*.source.mobility.typename = "StationaryMobility"
+*.relay.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+*.source.mobility.initFromDisplayString = false
+*.relay.mobility.initFromDisplayString = false
+*.sink.mobility.initFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.relay.mobility.initialX = 40m
+*.sink.mobility.initialX = 90m
+*.source.mobility.initialY = 0m
+*.relay.mobility.initialY = 0m
+*.sink.mobility.initialY = 0m
+*.source.mobility.initialZ = 0m
+*.relay.mobility.initialZ = 0m
+*.sink.mobility.initialZ = 0m
+
+*.source.numApps = 1
+*.relay.numApps = 1
+*.sink.numApps = 1
+**.app[0].typename = "UnderwaterForwarder"
+**.app[0].algorithm = ${scenario} >= 5 ? "hhVbf" : "vbf"
+**.app[0].hhVbfRedundancyRadiusMm = 10000
+**.app[0].port = 5555
+**.app[0].vbfTargetX = 90m
+**.app[0].vbfTargetY = 0m
+**.app[0].vbfTargetZ = 0m
+**.app[0].vbfPipeRadiusMm = 10000
+**.app[0].vbfRangeMm = 60000
+**.app[0].vbfSoundSpeed = 1500mps
+**.app[0].vbfDelayFactor = 0.5s
+**.app[0].vbfThreshold = 3.0
+**.app[0].maxAge = 30s
+
+*.source.app[0].originId = 42
+*.source.app[0].vbfX = 0m
+*.source.app[0].vbfY = 0m
+*.source.app[0].vbfZ = 0m
+*.source.app[0].recordCount = 1
+*.source.app[0].startTime = 1s
+*.source.app[0].initialHopBudget = 1
+*.source.app[0].payload = "water"
+
+# Deliberately set static vbfPosition inside the pipe at (40,0,0) so any
+# fallback to static coordinates in negative cases is immediately caught.
+*.relay.app[0].originId = 43
+*.relay.app[0].relay = true
+*.relay.app[0].vbfX = 40m
+*.relay.app[0].vbfY = 0m
+*.relay.app[0].vbfZ = 0m
+*.relay.app[0].useLivePosition = true
+*.relay.app[0].vbfEstimateFrame = "tank"
+*.relay.app[0].positionAdapterModule = "^.positionAdapter"
+
+*.relay.estimator.frameId = "tank"
+*.relay.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
+*.relay.estimator.maxObservationAge = 5s
+*.relay.estimator.maxRangeResidual = 0.01m
+*.relay.positionAdapter.estimatorModule = "^.estimator"
+*.relay.positionAdapter.forwarderModule = "^.app[0]"
+
+*.sink.app[0].originId = 44
+*.sink.app[0].sink = true
+*.sink.app[0].vbfX = 90m
+*.sink.app[0].vbfY = 0m
+*.sink.app[0].vbfZ = 0m
+
+%extraargs: -r 0..6
+
+%contains: stdout
+Runtime VBF estimate case 0 passed
+%contains: stdout
+Runtime VBF estimate case 1 passed
+%contains: stdout
+Runtime VBF estimate case 2 passed
+%contains: stdout
+Runtime VBF estimate case 3 passed
+%contains: stdout
+Runtime VBF estimate case 4 passed
+%contains: stdout
+Runtime VBF estimate case 5 passed
+%contains: stdout
+Runtime VBF estimate case 6 passed

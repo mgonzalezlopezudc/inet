@@ -1,0 +1,32 @@
+%description:
+Check binary64 3D metre-to-millimetre conversion for VBF/HH-VBF at zero,
+half-millimetre ties, negative values, and the +/-100 km domain boundary.
+
+%includes:
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include "inet/applications/ranging/runtime/RuntimePositionAdapter.h"
+
+%activity:
+using namespace inet;
+using Adapter = RuntimePositionAdapter;
+
+auto exact = Adapter::convertPosition({40.0, -10.0, 0.0});
+ASSERT(exact && (*exact == std::array<int64_t, 3>{40000, -10000, 0}));
+
+auto ties = Adapter::convertPosition({0.0005, -0.0005, 0.0015});
+ASSERT(ties && (*ties == std::array<int64_t, 3>{1, -1, 2}));
+
+auto boundary = Adapter::convertPosition({100000.0, -100000.0, 0.0});
+ASSERT(boundary && (*boundary == std::array<int64_t, 3>{100000000, -100000000, 0}));
+
+ASSERT(!Adapter::convertPosition({std::nextafter(100000.0, INFINITY), 0.0, 0.0}));
+ASSERT(!Adapter::convertPosition({0.0, -std::nextafter(100000.0, INFINITY), 0.0}));
+ASSERT(!Adapter::convertPosition({0.0, 0.0, std::numeric_limits<double>::quiet_NaN()}));
+ASSERT(!Adapter::convertPosition({std::numeric_limits<double>::infinity(), 0.0, 0.0}));
+EV << "Runtime position conversion verified" << endl;
+
+%contains: stdout
+Runtime position conversion verified
