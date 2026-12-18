@@ -49,15 +49,20 @@ Reading the Lights
 Each visual primitive maps to a specific physical-layer event rather than an
 application-layer guarantee:
 
-* A **ring** expands around a transmitter when its radio starts a frame. The
-  transmission counter increments once per frame, regardless of how many
-  stations receive it.
-* An **arc** appears when a receiver completes a frame without bit errors, with
-  a highlight gliding toward that station. Because VHF is a broadcast medium, a
-  radio regularly overhears frames addressed to other ships.
-* Visual markers persist for four simulated seconds, and repeated frames
-  refresh the same directed arc. Arc height, brightness, and animation speed
-  are purely visual—they do not encode range, received power, or latency.
+* A **ring** expands around a transmitter when its radio starts a frame,
+  tracking the moving vessel. The transmission counter increments once per
+  frame, regardless of how many stations receive it.
+* A **directed arc** with a midpoint arrowhead appears when a receiver
+  completes a frame, with a highlight gliding toward that station. For
+  VDE-TER, data fragments arch higher and brighter than control frames
+  (bulletins, grants, and acknowledgments), addressed unicast deliveries shine
+  at full brightness while overheard unicast receptions are dimmed, and frames
+  corrupted by bit errors are highlighted in coral-red.
+* A **live packet ticker** above the lower-left service counters logs the most
+  recent timestamped transmissions and addressed receptions (or ``[ERR]``
+  events). Visual markers persist for four simulated seconds and stay anchored
+  to moving ships; arc height, brightness, and animation speed are purely
+  visual—they do not encode range, received power, or latency.
 
 .. list-table::
    :header-rows: 1
@@ -133,8 +138,10 @@ ends of the link.
 
 Finally, open **Duplex** and run to 89 s. At 82 s, North Light submitted a
 7,400-byte berth plan addressed specifically to Meridian (station 244001002).
-Although violet arcs show multiple ships overhearing the physical-layer bursts,
-only Meridian delivers the berth plan to its application layer.
+The bright, high violet data arc and arrowhead connect North Light directly to
+Meridian (logged in the lower-left ticker), while fainter violet arcs show
+Aurora and Vega physically overhearing the same bursts without delivering the
+berth plan to their application layers.
 
 .. figure:: media/downlink.png
    :width: 100%

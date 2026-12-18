@@ -3,6 +3,10 @@
 #ifndef __INET_MARITIMEOSGVISUALIZER_H
 #define __INET_MARITIMEOSGVISUALIZER_H
 
+#include <deque>
+#include <string>
+#include <vector>
+
 #include <osg/Geometry>
 #include <osg/Depth>
 #include <osg/MatrixTransform>
@@ -26,9 +30,24 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
 
     struct Wave {
         simtime_t start;
+        simtime_t end;
         double speed;
         ::osg::Vec3 center;
         ::osg::MatrixTransform *shell = nullptr;
+        ::osg::MatrixTransform *trailShell = nullptr;
+        ::osg::Uniform *leadRadius = nullptr;
+        ::osg::Uniform *trailRadius = nullptr;
+    };
+
+    struct ReceptionHalo {
+        simtime_t start;
+        simtime_t end;
+        bool active = true;
+        bool errored = false;
+        ::osg::Vec3 center;
+        ::osg::MatrixTransform *ring = nullptr;
+        ::osg::Uniform *tint = nullptr;
+        ::osg::Uniform *alpha = nullptr;
     };
 
     ::osg::ref_ptr<::osg::MatrixTransform> world;
@@ -40,9 +59,16 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     double approachTime = 0;
     mutable std::map<int, Contact> contacts;
     mutable std::vector<Wave> waves;
+    mutable std::map<int, ReceptionHalo> receptions;
+    mutable std::deque<std::string> tickerLines;
+    mutable std::vector<osgText::Text *> tickerTexts;
+    mutable bool tickerChanged = false;
     int followId = -1;
     int mediumId = -1;
     double modelScale = 1;
+    bool displayReceptions = true;
+    bool displayTicker = true;
+    simtime_t receptionPersistence;
 
     virtual void initialize(int stage) override;
     virtual void preDelete(cComponent *root) override;
@@ -51,10 +77,13 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     virtual void removeContact(int id) override;
 
     ::osg::Vec3 position(const Coord& sample) const;
+    ::osg::Vec3 contactPosition(int hostId, const ::osg::Vec3& fallback) const;
     virtual void buildModel(::osg::Group *model, Role role) const;
     virtual void updateLabel(osgText::Text *label, cModule *module, Role role, const ::osg::Vec3& p) const;
     void createContact(Contact& contact, cModule *module, Role role) const;
+    void pushTicker(const std::string& line) const;
     void updateWaves() const;
+    void updateReceptions() const;
     void updateView() const;
 };
 

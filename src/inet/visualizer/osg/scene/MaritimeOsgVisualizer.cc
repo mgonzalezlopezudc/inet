@@ -3,18 +3,24 @@
 #include "inet/visualizer/osg/scene/MaritimeOsgVisualizer.h"
 
 #include <omnetpp/osgutil.h>
+#include <osg/Camera>
 #include <osg/Depth>
 #include <osg/LineWidth>
 #include <osg/Point>
 #include <osg/Program>
 #include <osg/ShapeDrawable>
 
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
 #include "inet/mobility/contract/IMobility.h"
 #include "inet/visualizer/osg/util/OsgScene.h"
 
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IPropagation.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #endif
 
@@ -474,27 +480,143 @@ void instrument(Group *parent, bool buoy)
     }
 }
 
-MatrixTransform *waveShell()
+MatrixTransform *waveShell(float centerZ, bool trailing, Uniform *& radiusUniform)
 {
     auto shell = new MatrixTransform();
     shape(shell, new Sphere(Vec3(), 1), teal);
     transparent(shell);
+    auto state = shell->getOrCreateStateSet();
+    state->addUniform(new Uniform("waveCenterZ", centerZ));
+    radiusUniform = new Uniform("waveRadius", 1.0f);
+    state->addUniform(radiusUniform);
+    state->addUniform(new Uniform("waveColor", trailing ? Vec4(.18, .72, .96, 1.) : Vec4(.25, 1., .94, 1.)));
+    state->addUniform(new Uniform("waveStrength", trailing ? 0.55f : 1.0f));
     shader(shell, R"glsl(
 #version 120
-varying float facing;
+uniform float waveCenterZ, waveRadius;
+varying float facing, worldZ;
 void main() {
     vec3 v = normalize((gl_ModelViewMatrix*gl_Vertex).xyz);
     facing = dot(normalize(gl_NormalMatrix*gl_Normal),v);
+    worldZ = waveCenterZ + waveRadius * gl_Vertex.z;
     gl_Position = ftransform();
 }
 )glsl", R"glsl(
 #version 120
-varying float facing;
+uniform vec4 waveColor;
+uniform float waveStrength;
+varying float facing, worldZ;
 void main() {
-    gl_FragColor = vec4(.25,1.,.94,.035+.76*pow(1.-abs(facing),5.));
+    if (worldZ > 0.0)
+        discard;
+    float rim = smoothstep(-2.4, 0.0, worldZ);
+    float fresnel = pow(1. - abs(facing), 5.);
+    float a = waveStrength * (.035 + .76 * fresnel + .48 * rim);
+    gl_FragColor = vec4(mix(waveColor.rgb, vec3(.84, 1., .98), rim * .55), a);
 }
 )glsl");
     return shell;
+}
+
+MatrixTransform *receptionRing(double radius, Uniform *& tintUniform, Uniform *& alphaUniform)
+{
+    auto ring = new MatrixTransform();
+    transparent(ring);
+    auto points = new Vec3Array();
+    for (int i = 0; i < 64; i++) {
+        double angle = i * 2.0 * M_PI / 64.0;
+        points->push_back(Vec3(radius * cos(angle), radius * sin(angle), 0));
+    }
+    auto addLoop = [&](float width, float gain) {
+        auto geom = new Geometry();
+        geom->setVertexArray(points);
+        geom->addPrimitiveSet(new DrawArrays(GL_LINE_LOOP, 0, points->size()));
+        auto st = geom->getOrCreateStateSet();
+        st->setAttributeAndModes(new LineWidth(width));
+        st->addUniform(new Uniform("gain", gain));
+        ring->addChild(geom);
+    };
+    addLoop(9.0f, 0.30f);
+    addLoop(3.2f, 1.0f);
+    auto state = ring->getOrCreateStateSet();
+    tintUniform = new Uniform("tint", Vec4(.25, 1., .94, 1.));
+    alphaUniform = new Uniform("alpha", 1.0f);
+    state->addUniform(tintUniform);
+    state->addUniform(alphaUniform);
+    shader(ring, R"glsl(
+#version 120
+void main() {
+    gl_Position = ftransform();
+}
+)glsl", R"glsl(
+#version 120
+uniform vec4 tint;
+uniform float alpha, gain;
+void main() {
+    gl_FragColor = vec4(tint.rgb, alpha * gain);
+}
+)glsl");
+    return ring;
+}
+
+std::string shortNodeName(const cModule *module)
+{
+    if (!module)
+        return "?";
+    if (const char *dn = module->getDisplayName(); dn && *dn)
+        return dn;
+    return module->getFullName();
+}
+
+std::string truncateLabel(const std::string& text, size_t maxLen)
+{
+    if (text.size() <= maxLen)
+        return text;
+    return text.substr(0, maxLen - 3) + "...";
+}
+
+constexpr int kAcousticTickerRows = 3;
+
+std::vector<osgText::Text *> createAcousticTicker(Group *world)
+{
+    auto camera = new Camera();
+    camera->setReferenceFrame(Transform::ABSOLUTE_RF);
+    camera->setProjectionMatrix(Matrix::ortho2D(0, 1600, 0, 800));
+    camera->setViewMatrix(Matrix::identity());
+    camera->setRenderOrder(Camera::POST_RENDER);
+    camera->setClearMask(0);
+    camera->setAllowEventFocus(false);
+    auto state = camera->getOrCreateStateSet();
+    state->setMode(GL_DEPTH_TEST, StateAttribute::OFF);
+    state->setMode(GL_BLEND, StateAttribute::ON);
+    auto panel = new Geometry();
+    auto corners = new Vec3Array();
+    for (float x : {28.f, 590.f})
+        for (float y : {24.f, 142.f})
+            corners->push_back(Vec3(x, y, 0));
+    auto colors = new Vec4Array();
+    colors->push_back(Vec4(.015, .068, .115, .86));
+    panel->setVertexArray(corners);
+    panel->setColorArray(colors, Array::BIND_OVERALL);
+    panel->addPrimitiveSet(new DrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+    camera->addChild(panel);
+    auto makeText = [&](float x, float y, float size, const char *font, Vec4 color, const char *value) {
+        auto label = new osgText::Text();
+        label->setFont(font);
+        label->setFontResolution(64, 64);
+        label->setCharacterSize(size);
+        label->setPosition(Vec3(x, y, 0));
+        label->setColor(color);
+        label->setText(value);
+        camera->addChild(label);
+        return label;
+    };
+    makeText(46, 112, 16, "DejaVuSans-Bold.ttf", ivory, "ACOUSTIC   /   RECENT PACKETS");
+    std::vector<osgText::Text *> rows;
+    for (int i = 0; i < kAcousticTickerRows; i++)
+        rows.push_back(makeText(46, 84 - i * 24, 15, "DejaVuSansMono.ttf", Vec4(.82, .95, .97, 1), i == 0 ? "waiting for traffic..." : ""));
+    world->addChild(camera);
+    return rows;
 }
 
 } // namespace
@@ -552,12 +674,23 @@ void MaritimeOsgVisualizer::initialize(int stage)
     surfaceDepth->setWriteMask(!overview);
     ridge(world, extent);
     world->setMatrix(Matrix::translate(0, 0, extent.z / 2));
+    displayReceptions = par("displayReceptions");
+    displayTicker = par("displayTicker");
+    receptionPersistence = par("receptionPersistence");
+    if (receptionPersistence <= SIMTIME_ZERO)
+        throw cRuntimeError("receptionPersistence must be positive");
     if (*par("radioMediumModule").stringValue()) {
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
         auto medium = getModuleByPath(par("radioMediumModule"));
         check_and_cast<physicallayer::IRadioMedium *>(medium);
         mediumId = medium->getId();
         medium->subscribe(physicallayer::IRadioMedium::signalAddedSignal, this);
+        if (displayReceptions || displayTicker) {
+            visualizationSubjectModule->subscribe(receptionStartedSignal, this);
+            visualizationSubjectModule->subscribe(receptionEndedSignal, this);
+        }
+        if (displayTicker)
+            tickerTexts = createAcousticTicker(world);
 #else
         throw cRuntimeError("Wavefronts require the PhysicalLayerWirelessCommon feature");
 #endif
@@ -570,7 +703,16 @@ void MaritimeOsgVisualizer::preDelete(cComponent *root)
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
         if (auto medium = getSimulation()->getModule(mediumId))
             medium->unsubscribe(physicallayer::IRadioMedium::signalAddedSignal, this);
+        if (mediumId != -1 && (displayReceptions || displayTicker)) {
+            if (auto subject = findModuleByPath(par("visualizationSubjectModule"))) {
+                subject->unsubscribe(receptionStartedSignal, this);
+                subject->unsubscribe(receptionEndedSignal, this);
+            }
+        }
 #endif
+        waves.clear();
+        receptions.clear();
+        tickerTexts.clear();
         if (world->getNumParents())
             world->getParent(0)->removeChild(world);
         world = nullptr;
@@ -586,7 +728,62 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
         auto transmission = check_and_cast<physicallayer::ITransmission *>(object);
         Coord start = transmission->getStartPosition() - origin;
         double speed = transmission->getMedium()->getPropagation()->getPropagationSpeed().get();
-        waves.push_back({transmission->getStartTime(), speed, Vec3(start.x - extent.x / 2, start.y - extent.y / 2, start.z)});
+        waves.push_back({transmission->getStartTime(), transmission->getEndTime(), speed,
+            Vec3(start.x - extent.x / 2, start.y - extent.y / 2, start.z)});
+        if (displayTicker) {
+            auto txRadio = dynamic_cast<const cModule *>(transmission->getTransmitterRadio());
+            auto txHost = txRadio ? findContainingNode(txRadio) : nullptr;
+            auto pkt = transmission->getPacket();
+            std::string pktName = pkt ? truncateLabel(pkt->getName(), 20) : "signal";
+            int64_t bytes = pkt ? pkt->getByteLength() : 0;
+            pushTicker(opp_stringf("%5.1fs TX  %-10s %s (%lld B)",
+                simTime().dbl(), truncateLabel(shortNodeName(txHost), 10).c_str(), pktName.c_str(), (long long)bytes));
+        }
+        return;
+    }
+    if (mediumId != -1 && (signal == receptionStartedSignal || signal == receptionEndedSignal)) {
+        Enter_Method_Silent();
+        auto reception = dynamic_cast<physicallayer::IReception *>(object);
+        auto srcMod = dynamic_cast<cModule *>(source);
+        auto rxHost = srcMod ? findContainingNode(srcMod) : nullptr;
+        if (!reception || !rxHost)
+            return;
+        auto transmission = reception->getTransmission();
+        auto txMedium = transmission ? dynamic_cast<const cModule *>(transmission->getMedium()) : nullptr;
+        if (!txMedium || txMedium->getId() != mediumId)
+            return;
+        Coord pos = reception->getStartPosition() - origin;
+        Vec3 localPos(pos.x - extent.x / 2, pos.y - extent.y / 2, pos.z);
+        if (signal == receptionStartedSignal) {
+            if (displayReceptions) {
+                auto& halo = receptions[rxHost->getId()];
+                halo.start = simTime();
+                halo.active = true;
+                halo.errored = false;
+                halo.center = localPos;
+            }
+        }
+        else {
+            auto frame = dynamic_cast<Packet *>(details);
+            bool errored = frame && frame->hasBitError();
+            if (displayReceptions) {
+                auto& halo = receptions[rxHost->getId()];
+                halo.end = simTime();
+                halo.active = false;
+                halo.errored = errored;
+                halo.center = localPos;
+            }
+            if (displayTicker) {
+                auto txRadio = dynamic_cast<const cModule *>(transmission->getTransmitterRadio());
+                auto txHost = txRadio ? findContainingNode(txRadio) : nullptr;
+                std::string pktName = frame ? truncateLabel(frame->getName(), 16) : "signal";
+                pushTicker(opp_stringf("%5.1fs %s %-8s<- %-8s %s",
+                    simTime().dbl(), errored ? "ERR" : "RX ",
+                    truncateLabel(shortNodeName(rxHost), 8).c_str(),
+                    truncateLabel(shortNodeName(txHost), 8).c_str(),
+                    pktName.c_str()));
+            }
+        }
         return;
     }
 #endif
@@ -607,6 +804,26 @@ void MaritimeOsgVisualizer::removeContact(int id)
 Vec3 MaritimeOsgVisualizer::position(const Coord& sample) const
 {
     return Vec3((sample.x - .5) * extent.x, (sample.y - .5) * extent.y, -sample.z * extent.z);
+}
+
+Vec3 MaritimeOsgVisualizer::contactPosition(int hostId, const Vec3& fallback) const
+{
+    if (auto host = getSimulation()->getModule(hostId)) {
+        if (auto mob = host->getSubmodule("mobility")) {
+            auto it = tracks.find(mob->getId());
+            if (it != tracks.end() && !it->second.samples.empty())
+                return position(it->second.samples.back());
+        }
+    }
+    return fallback;
+}
+
+void MaritimeOsgVisualizer::pushTicker(const std::string& line) const
+{
+    tickerLines.push_front(line);
+    while ((int)tickerLines.size() > kAcousticTickerRows)
+        tickerLines.pop_back();
+    tickerChanged = true;
 }
 
 void MaritimeOsgVisualizer::buildModel(Group *model, Role role) const
@@ -661,23 +878,74 @@ void MaritimeOsgVisualizer::createContact(Contact& contact, cModule *module, Rol
 
 void MaritimeOsgVisualizer::updateWaves() const
 {
+    double maxRadius = extent.length();
     for (auto it = waves.begin(); it != waves.end(); ) {
-        double radius = (simTime() - it->start).dbl() * it->speed;
-        if (radius > extent.length() || it->speed <= 0) {
+        double leadR = (simTime() - it->start).dbl() * it->speed;
+        double trailR = (simTime() - it->end).dbl() * it->speed;
+        if (trailR > maxRadius || it->speed <= 0) {
             if (it->shell)
                 world->removeChild(it->shell);
+            if (it->trailShell)
+                world->removeChild(it->trailShell);
             it = waves.erase(it);
         }
         else {
-            if (radius > 0) {
+            if (leadR > 0 && leadR <= maxRadius) {
                 if (!it->shell) {
-                    it->shell = waveShell();
+                    it->shell = waveShell(it->center.z(), false, it->leadRadius);
                     world->addChild(it->shell);
                 }
-                it->shell->setMatrix(Matrix::scale(radius, radius, radius) * Matrix::translate(it->center));
+                it->leadRadius->set(float(leadR));
+                it->shell->setMatrix(Matrix::scale(leadR, leadR, leadR) * Matrix::translate(it->center));
+            }
+            else if (it->shell) {
+                world->removeChild(it->shell);
+                it->shell = nullptr;
+                it->leadRadius = nullptr;
+            }
+            if (trailR > 0 && trailR <= maxRadius) {
+                if (!it->trailShell) {
+                    it->trailShell = waveShell(it->center.z(), true, it->trailRadius);
+                    world->addChild(it->trailShell);
+                }
+                it->trailRadius->set(float(trailR));
+                it->trailShell->setMatrix(Matrix::scale(trailR, trailR, trailR) * Matrix::translate(it->center));
             }
             ++it;
         }
+    }
+}
+
+void MaritimeOsgVisualizer::updateReceptions() const
+{
+    for (auto it = receptions.begin(); it != receptions.end(); ) {
+        auto& halo = it->second;
+        if (!halo.active && (simTime() - halo.end) >= receptionPersistence) {
+            if (halo.ring)
+                world->removeChild(halo.ring);
+            it = receptions.erase(it);
+            continue;
+        }
+        if (!halo.ring) {
+            halo.ring = receptionRing(14.0 * modelScale, halo.tint, halo.alpha);
+            world->addChild(halo.ring);
+        }
+        Vec3 p = contactPosition(it->first, halo.center);
+        double scale = 1.0;
+        if (halo.active) {
+            double phase = 0.5 + 0.5 * sin((simTime() - halo.start).dbl() * 10.0);
+            scale = 0.92 + 0.22 * phase;
+            halo.tint->set(Vec4(.25, 1., .94, 1.));
+            halo.alpha->set(float(0.65 + 0.35 * phase));
+        }
+        else {
+            double age = (simTime() - halo.end) / receptionPersistence;
+            scale = 1.0 + 0.35 * age;
+            halo.tint->set(halo.errored ? Vec4(1., .26, .22, 1.) : Vec4(.18, .96, .48, 1.));
+            halo.alpha->set(float(1.0 - age * age));
+        }
+        halo.ring->setMatrix(Matrix::scale(scale, scale, 1.0) * Matrix::translate(p + Vec3(0, 0, 1.5)));
+        ++it;
     }
 }
 
@@ -711,6 +979,12 @@ void MaritimeOsgVisualizer::refreshDisplay() const
     timeUniform->set(float(simTime().dbl()));
     updateView();
     updateWaves();
+    updateReceptions();
+    if (tickerChanged && !tickerTexts.empty()) {
+        for (size_t i = 0; i < tickerTexts.size(); i++)
+            tickerTexts[i]->setText(i < tickerLines.size() ? tickerLines[i] : "");
+        tickerChanged = false;
+    }
     for (auto& entry : tracks) {
         auto& track = entry.second;
         if (!track.dirty)

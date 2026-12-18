@@ -99,9 +99,10 @@ Watching the First Transmission
 
 Run **Telemetry** from :math:`t = 0`. This configuration slows playback to 0.1
 simulation seconds per animation second and transmits the first 72-byte UDP
-payload at :math:`t_0 = 0.1\text{ s}` (instead of 1 s). Pause near 0.2 s: the
+payload at :math:`t_0 = 0.1\text{ s}` (instead of 1 s). Pause near 0.14 s: the
 turquoise acoustic shell expands spherically from the exact 3D position where
-Nereid *started* transmitting, even as the vehicle continues moving:
+Nereid *started* transmitting, clipped cleanly at the air-water boundary with a
+bright surface intersection rim, even as the vehicle continues moving:
 
 .. math::
 
@@ -109,11 +110,11 @@ Nereid *started* transmitting, even as the vehicle continues moving:
 
 .. figure:: media/wavefront.png
    :width: 100%
-   :alt: A turquoise shell expanding from Nereid appears to surround the buoy in the projected view.
+   :alt: A turquoise acoustic shell expanding from Nereid, clipped cleanly at the sea surface, with the lower-left acoustic packet ticker showing the transmission.
 
-   Qtenv in **Telemetry** at 0.2 s. Perspective projection makes Relay appear
-   inside the wavefront outline—orbit the 3D scene to verify the true spatial
-   separation.
+   Qtenv in **Telemetry** at 0.14 s. The leading acoustic wavefront expands
+   from Nereid and is clipped at the sea surface, while the lower-left ticker
+   logs the outgoing 135-byte UDP packet.
 
 At :math:`t = 0.2\text{ s}`, the leading edge has traveled only
 :math:`r(0.2) = 1500 \times 0.1 = 150\text{ m}`, whereas Relay is roughly
@@ -144,9 +145,20 @@ preamble:
    \qquad
    D_{\text{e2e}} = \frac{d}{c} + T_{\text{tx}} \approx 0.138 + 1.180 = 1.318\text{ s}
 
-Because the wavefront shell visualizes only geometric propagation of the start
-of transmission, it depicts neither frame duration, received power, nor
-decoding success.
+Because the wavefront shells visualize geometric propagation of the leading
+and trailing edges of the transmission, they are complemented by contact
+reception halos and the lower-left acoustic ticker: a pulsing cyan ring marks
+an active reception in progress, turning emerald-green on clean decode (or
+coral-red on a bit error).
+
+.. figure:: media/reception.png
+   :width: 100%
+   :alt: Emerald-green reception halos surround Calypso, Relay, West, and South after clean decoding while East still displays a cyan active-reception ring, and the lower-left ticker lists the completed RX events.
+
+   Qtenv in **Telemetry** at 1.42 s, just after the trailing edge of the 1.18 s
+   frame finishes arriving. Closer contacts (**Calypso**, **Relay**, **West**,
+   and **South**) show emerald-green decoded halos, while the more distant
+   seabed sensor (**East**) is still completing reception in cyan.
 
 Checking the Result
 -------------------

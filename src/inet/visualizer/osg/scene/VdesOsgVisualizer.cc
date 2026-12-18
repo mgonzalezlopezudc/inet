@@ -5,8 +5,11 @@
 #ifdef INET_WITH_VDES
 
 #include <array>
+#include <deque>
+#include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #include <osg/Camera>
 #include <osg/Depth>
@@ -16,6 +19,10 @@
 
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
+#include "inet/linklayer/vdes/ter/VdeTerDataFragment_m.h"
+#include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
+#include "inet/linklayer/vdes/ter/VdeTerMessage_m.h"
+#include "inet/linklayer/vdes/ter/VdeTerResourceMessage_m.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
@@ -190,6 +197,87 @@ void main() {
 enum Service { AIS, ASM, TER, NUM_SERVICES };
 const char *const services[] = {"AIS", "ASM", "VDE-TER"};
 const Vec4 palette[] = {{.07, 1, .94, 1}, {1, .65, .04, 1}, {.94, .33, 1, 1}};
+const Vec4 errorTint(1.0f, 0.26f, 0.22f, 1.0f);
+constexpr int kVdesTickerRows = 3;
+constexpr int kArcSegments = 80;
+
+struct VdesTickerEntry {
+    std::string text;
+    Vec4 color;
+};
+
+std::string stationLabel(const cModule *module)
+{
+    if (!module)
+        return "?";
+    if (const char *dn = module->getDisplayName(); dn && *dn)
+        return dn;
+    return module->getFullName();
+}
+
+std::string shorten(const std::string& s, size_t maxLen)
+{
+    if (s.size() <= maxLen)
+        return s;
+    return s.substr(0, maxLen - 3) + "...";
+}
+
+void classifyVdeTer(const Packet *frame, const cModule *receiver, bool errored,
+    bool& isControl, bool& isBroadcast, bool& addressed)
+{
+    isControl = true;
+    isBroadcast = true;
+    addressed = true;
+    if (!frame)
+        return;
+    std::string_view name = frame->getName();
+    if (name.find("data fragment") != std::string_view::npos || name.find("short data") != std::string_view::npos)
+        isControl = false;
+    if (errored)
+        return;
+    using namespace inet::vdes::ter;
+    const auto messages = decodeVdeTerFrames(*frame);
+    if (messages.empty())
+        return;
+    uint32_t rxStationId = 0;
+    bool hasRxId = false;
+    if (receiver) {
+        if (auto mac = receiver->getSubmodule("terMac")) {
+            if (mac->hasPar("stationId")) {
+                rxStationId = static_cast<uint32_t>(mac->par("stationId").intValue());
+                hasRxId = rxStationId != 0;
+            }
+        }
+    }
+    bool sawUnicast = false;
+    bool matchedRx = false;
+    for (const auto& msg : messages) {
+        uint32_t dest = 0;
+        if (auto m = dynamicPtrCast<const VdeTerDataFragment>(msg)) {
+            isControl = false;
+            dest = m->getDestinationId();
+        }
+        else if (auto m = dynamicPtrCast<const VdeTerShortData>(msg)) {
+            isControl = false;
+            dest = m->getDestinationId();
+        }
+        else if (auto m = dynamicPtrCast<const VdeTerAcknowledgment>(msg))
+            dest = m->getDestinationId();
+        else if (auto m = dynamicPtrCast<const VdeTerResourceRequest>(msg))
+            dest = m->getDestinationId();
+        else if (auto m = dynamicPtrCast<const VdeTerResourceAllocation>(msg))
+            dest = m->getDestinationId();
+        if (dest != 0) {
+            sawUnicast = true;
+            if (hasRxId && dest == rxStationId)
+                matchedRx = true;
+        }
+    }
+    if (sawUnicast) {
+        isBroadcast = false;
+        addressed = !hasRxId || matchedRx;
+    }
+}
 
 osgText::Text *caption(Group *group, float x, float y, float size, Vec4 color, const char *value)
 {
@@ -205,7 +293,7 @@ osgText::Text *caption(Group *group, float x, float y, float size, Vec4 color, c
 }
 
 // Draw a compact key in screen space, independent of trackball rotations.
-Camera *legend(Group *world)
+Camera *legend(Group *world, float width, float top)
 {
     auto camera = new Camera();
     camera->setReferenceFrame(Transform::ABSOLUTE_RF);
@@ -219,8 +307,8 @@ Camera *legend(Group *world)
     state->setMode(GL_BLEND, StateAttribute::ON);
     auto panel = new Geometry();
     auto corners = new Vec3Array();
-    for (float x : {28.f, 460.f})
-        for (float y : {27.f, 117.f})
+    for (float x : {28.f, 28.f + width})
+        for (float y : {27.f, top})
             corners->push_back(Vec3(x, y, 0));
     auto colors = new Vec4Array();
     colors->push_back(Vec4(.015, .068, .115, .89));
@@ -260,9 +348,11 @@ void main() {
     return program;
 }
 
-void stroke(Group *group, Vec3Array *points, float width, float opacity)
+Geometry *stroke(Group *group, Vec3Array *points, float width, float opacity)
 {
     auto geometry = new Geometry();
+    geometry->setUseDisplayList(false);
+    geometry->setDataVariance(Object::DYNAMIC);
     auto uv = new Vec2Array();
     for (size_t i = 0; i < points->size(); i++)
         uv->push_back(Vec2(float(i) / (points->size() - 1), 0));
@@ -273,6 +363,28 @@ void stroke(Group *group, Vec3Array *points, float width, float opacity)
     state->setAttributeAndModes(new LineWidth(width));
     state->addUniform(new Uniform("opacity", opacity));
     group->addChild(geometry);
+    return geometry;
+}
+
+Program *makeSolidProgram()
+{
+    auto program = new Program();
+    program->addShader(new Shader(Shader::VERTEX, R"glsl(
+#version 120
+void main() {
+    gl_Position = ftransform();
+}
+)glsl"));
+    program->addShader(new Shader(Shader::FRAGMENT, R"glsl(
+#version 120
+uniform float age, opacity;
+uniform vec4 tint;
+void main() {
+    float fade = 1.0 - smoothstep(.60, 1.0, age);
+    gl_FragColor = vec4(mix(tint.rgb, vec3(1.), .25), fade * opacity);
+}
+)glsl"));
+    return program;
 }
 
 } // namespace
@@ -291,7 +403,14 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         simtime_t start;
         Vec3 from;
         Vec3 to;
+        bool errored = false;
+        bool overheard = false;
+        bool isControl = false;
         ref_ptr<Group> artwork;
+        ref_ptr<MatrixTransform> ringXform;
+        ref_ptr<MatrixTransform> arrowXform;
+        ref_ptr<Vec3Array> points;
+        std::array<Geometry *, 3> strokes = {};
         ref_ptr<Uniform> age;
     };
 
@@ -299,9 +418,16 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
     using Key = std::tuple<Service, int, int>;
     mutable std::map<Key, Event> events;
     ref_ptr<Program> program;
+    ref_ptr<Program> solidProgram;
     std::array<int, NUM_SERVICES> transmissions = {};
     std::array<osgText::Text *, NUM_SERVICES> counters = {};
+    std::vector<osgText::Text *> vdesTickerRows;
+    mutable std::deque<VdesTickerEntry> vdesTicker;
     mutable bool countsChanged = false;
+    mutable bool vdesTickerChanged = false;
+    bool displayErrors = true;
+    bool displayOverheard = true;
+    bool showVdesTicker = true;
     simtime_t persistence;
     std::string service;
 
@@ -314,17 +440,40 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         if (persistence <= SIMTIME_ZERO)
             throw cRuntimeError("Radio event persistence must be positive");
         service = par("service").stdstringValue();
+        displayErrors = par("displayErrors");
+        displayOverheard = par("displayOverheard");
+        showVdesTicker = par("displayTicker");
         program = makeProgram();
+        solidProgram = makeSolidProgram();
         coastline(world);
-        if (par("displayLegend").boolValue()) {
-            auto panel = legend(world);
-            caption(panel, 48, 86, 16, fog, "VDES   /   TRANSMISSIONS");
-            for (int i = 0; i < NUM_SERVICES; i++) {
-                bool selected = service == "all" || service == services[i];
-                auto color = selected ? palette[i] : Vec4(.55, .62, .68, 1);
-                float x = 48 + 127 * i;
-                caption(panel, x, 49, 18, color, services[i]);
-                counters[i] = caption(panel, x + (i == TER ? 98 : 60), 49, 18, color, "0");
+        bool showLegend = par("displayLegend").boolValue();
+        if (showLegend || showVdesTicker) {
+            float width = showVdesTicker ? 590.f : 432.f;
+            float top = showLegend && showVdesTicker ? 212.f : (showLegend ? 117.f : 138.f);
+            auto panel = legend(world, width, top);
+            if (showLegend) {
+                caption(panel, 48, 86, 16, fog, "VDES   /   TRANSMISSIONS");
+                for (int i = 0; i < NUM_SERVICES; i++) {
+                    bool selected = service == "all" || service == services[i];
+                    auto color = selected ? palette[i] : Vec4(.55, .62, .68, 1);
+                    float x = 48 + 127 * i;
+                    caption(panel, x, 49, 18, color, services[i]);
+                    counters[i] = caption(panel, x + (i == TER ? 98 : 60), 49, 18, color, "0");
+                }
+            }
+            if (showVdesTicker) {
+                float baseY = showLegend ? 178.f : 106.f;
+                for (int i = 0; i < kVdesTickerRows; i++) {
+                    auto row = new osgText::Text();
+                    row->setFont("DejaVuSansMono.ttf");
+                    row->setFontResolution(64, 64);
+                    row->setCharacterSize(15);
+                    row->setPosition(Vec3(48, baseY - i * 24, 0));
+                    row->setColor(Vec4(.82, .92, .95, 1));
+                    row->setText(i == 0 ? "waiting for traffic..." : "");
+                    panel->addChild(row);
+                    vdesTickerRows.push_back(row);
+                }
             }
         }
         visualizationSubjectModule->subscribe(transmissionStartedSignal, this);
@@ -339,6 +488,7 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
                 subject->unsubscribe(receptionEndedSignal, this);
             }
             events.clear();
+            vdesTickerRows.clear();
         }
         MaritimeOsgVisualizer::preDelete(root);
     }
@@ -369,6 +519,14 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         return Vec3(delta.x - extent.x / 2, delta.y - extent.y / 2, delta.z);
     }
 
+    void pushVdesTicker(const std::string& text, const Vec4& color) const
+    {
+        vdesTicker.push_front({text, color});
+        while ((int)vdesTicker.size() > kVdesTickerRows)
+            vdesTicker.pop_back();
+        vdesTickerChanged = true;
+    }
+
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *details) override
     {
         if (signal != transmissionStartedSignal && signal != receptionEndedSignal) {
@@ -379,8 +537,14 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         using namespace physicallayer;
         auto reception = dynamic_cast<IReception *>(object);
         auto frame = dynamic_cast<Packet *>(details);
-        if (signal == receptionEndedSignal && (!reception || !frame || frame->hasBitError()))
-            return;
+        bool errored = false;
+        if (signal == receptionEndedSignal) {
+            if (!reception || !frame)
+                return;
+            errored = frame->hasBitError();
+            if (errored && !displayErrors)
+                return;
+        }
         auto transmission = reception ? reception->getTransmission() : dynamic_cast<ITransmission *>(object);
         if (!transmission)
             return;
@@ -409,13 +573,74 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         auto receiver = reception && receiverPort ? receiverPort->getParentModule() : sender;
         if (!sender || !receiver || (reception && receiver == sender))
             return;
+        const Packet *pkt = reception ? frame : transmission->getPacket();
+        bool isControl = false;
+        bool isBroadcast = true;
+        bool addressed = true;
+        if (kind == TER && pkt)
+            classifyVdeTer(pkt, reception ? receiver : nullptr, errored, isControl, isBroadcast, addressed);
+        bool overheard = reception && !errored && !isBroadcast && !addressed;
+        if (overheard && !displayOverheard)
+            return;
+        if (showVdesTicker) {
+            const char *svc = kind == TER ? "TER" : services[kind];
+            std::string pktName = pkt ? shorten(pkt->getName(), 22) : "";
+            if (!reception && isBroadcast) {
+                pushVdesTicker(opp_stringf("%5.1fs %-3s %-11s -> all  %s",
+                    simTime().dbl(), svc, shorten(stationLabel(sender), 11).c_str(), pktName.c_str()), palette[kind]);
+            }
+            else if (reception && errored) {
+                pushVdesTicker(opp_stringf("%5.1fs %-3s %-11s -> %-11s [ERR]",
+                    simTime().dbl(), svc, shorten(stationLabel(sender), 11).c_str(),
+                    shorten(stationLabel(receiver), 11).c_str()), errorTint);
+            }
+            else if (reception && !isBroadcast && addressed) {
+                pushVdesTicker(opp_stringf("%5.1fs %-3s %-11s -> %-11s %s",
+                    simTime().dbl(), svc, shorten(stationLabel(sender), 11).c_str(),
+                    shorten(stationLabel(receiver), 11).c_str(), pktName.c_str()), palette[kind]);
+            }
+        }
         auto& event = events[{kind, sender->getId(), receiver->getId()}];
         event.start = simTime();
         event.from = local(transmission->getStartPosition());
         event.to = reception ? local(reception->getEndPosition()) : event.from;
+        event.errored = errored;
+        event.overheard = overheard;
+        event.isControl = isControl;
         if (event.artwork) {
             world->removeChild(event.artwork);
             event.artwork = nullptr;
+            event.ringXform = nullptr;
+            event.arrowXform = nullptr;
+            event.points = nullptr;
+            event.strokes = {};
+        }
+    }
+
+    Vec3 arcPoint(const Vec3& from, const Vec3& to, Service kind, bool isControl, double t) const
+    {
+        double crest = kind == TER ? (isControl ? 22 + 6 * kind : 42 + 10 * kind) : (33 + 9 * kind);
+        double height = 13 * modelScale + 4 * t * (1 - t) * crest;
+        return from * (1 - t) + to * t + Vec3(0, 0, height);
+    }
+
+    void updateArcGeometry(Event& event, Service kind) const
+    {
+        for (int i = 0; i <= kArcSegments; i++)
+            (*event.points)[i] = arcPoint(event.from, event.to, kind, event.isControl, double(i) / kArcSegments);
+        event.points->dirty();
+        for (auto *s : event.strokes) {
+            if (s)
+                s->dirtyBound();
+        }
+        if (event.arrowXform) {
+            Vec3 mid = arcPoint(event.from, event.to, kind, event.isControl, 0.54);
+            Vec3 ahead = arcPoint(event.from, event.to, kind, event.isControl, 0.57);
+            Vec3 tangent = ahead - mid;
+            Quat rot;
+            if (tangent.normalize() > 0)
+                rot.makeRotate(Vec3(0, 0, 1), tangent);
+            event.arrowXform->setMatrix(Matrix::rotate(rot) * Matrix::translate(mid));
         }
     }
 
@@ -430,23 +655,49 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         state->setRenderingHint(StateSet::TRANSPARENT_BIN);
         state->setAttributeAndModes(new Depth(Depth::LEQUAL, 0, 1, false));
         state->addUniform(event.age);
-        state->addUniform(new Uniform("tint", palette[kind]));
-        auto points = new Vec3Array();
-        for (int i = 0; i <= 80; i++) {
-            double t = i / 80.;
-            if (transmitting) {
-                double angle = t * 2 * M_PI;
-                double radius = (27 + 3 * kind) * modelScale;
-                points->push_back(event.from + Vec3(radius * cos(angle), radius * sin(angle), 2));
+        state->addUniform(new Uniform("tint", event.errored ? errorTint : palette[kind]));
+        event.points = new Vec3Array(kArcSegments + 1);
+        float widthScale = 1.0f;
+        float opacityScale = 1.0f;
+        if (!transmitting) {
+            if (kind == TER) {
+                widthScale *= event.isControl ? 0.72f : 1.15f;
+                opacityScale *= event.isControl ? 0.85f : 1.0f;
             }
-            else {
-                double height = 13 * modelScale + 4 * t * (1 - t) * (33 + 9 * kind);
-                points->push_back(event.from * (1 - t) + event.to * t + Vec3(0, 0, height));
+            if (event.overheard) {
+                widthScale *= 0.65f;
+                opacityScale *= 0.28f;
             }
         }
-        stroke(group, points, 12, .13);
-        stroke(group, points, 6, .32);
-        stroke(group, points, 2.5, 1);
+        if (transmitting) {
+            event.ringXform = new MatrixTransform();
+            event.ringXform->setMatrix(Matrix::translate(event.from));
+            for (int i = 0; i <= kArcSegments; i++) {
+                double angle = (double(i) / kArcSegments) * 2 * M_PI;
+                double radius = (27 + 3 * kind) * modelScale;
+                (*event.points)[i] = Vec3(radius * cos(angle), radius * sin(angle), 2);
+            }
+            event.strokes[0] = stroke(event.ringXform, event.points, 12 * widthScale, .13f * opacityScale);
+            event.strokes[1] = stroke(event.ringXform, event.points, 6 * widthScale, .32f * opacityScale);
+            event.strokes[2] = stroke(event.ringXform, event.points, 2.5f * widthScale, opacityScale);
+            group->addChild(event.ringXform);
+        }
+        else {
+            event.strokes[0] = stroke(group, event.points, 12 * widthScale, .13f * opacityScale);
+            event.strokes[1] = stroke(group, event.points, 6 * widthScale, .32f * opacityScale);
+            event.strokes[2] = stroke(group, event.points, 2.5f * widthScale, opacityScale);
+            event.arrowXform = new MatrixTransform();
+            float coneScale = event.overheard ? 0.72f : (kind == TER && event.isControl ? 0.85f : 1.0f);
+            auto cone = new Cone(Vec3(), 2.2f * modelScale * coneScale, 7.5f * modelScale * coneScale);
+            auto drawable = new ShapeDrawable(cone);
+            drawable->setColor(Vec4(1, 1, 1, 1));
+            auto arrowState = event.arrowXform->getOrCreateStateSet();
+            arrowState->setAttributeAndModes(solidProgram);
+            arrowState->addUniform(new Uniform("opacity", 0.92f * opacityScale));
+            event.arrowXform->addChild(drawable);
+            group->addChild(event.arrowXform);
+            updateArcGeometry(event, kind);
+        }
         world->addChild(group);
     }
 
@@ -458,6 +709,17 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
                 counters[i]->setText(std::to_string(transmissions[i]));
             countsChanged = false;
         }
+        if (vdesTickerChanged && !vdesTickerRows.empty()) {
+            for (size_t i = 0; i < vdesTickerRows.size(); i++) {
+                if (i < vdesTicker.size()) {
+                    vdesTickerRows[i]->setText(vdesTicker[i].text);
+                    vdesTickerRows[i]->setColor(vdesTicker[i].color);
+                }
+                else
+                    vdesTickerRows[i]->setText("");
+            }
+            vdesTickerChanged = false;
+        }
         for (auto it = events.begin(); it != events.end(); ) {
             auto& event = it->second;
             auto [kind, sender, receiver] = it->first;
@@ -468,8 +730,20 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
                 it = events.erase(it);
             }
             else {
+                bool transmitting = sender == receiver;
+                Vec3 curFrom = contactPosition(sender, event.from);
+                Vec3 curTo = transmitting ? curFrom : contactPosition(receiver, event.to);
+                bool moved = (curFrom - event.from).length2() > 1e-4f || (curTo - event.to).length2() > 1e-4f;
+                event.from = curFrom;
+                event.to = curTo;
                 if (!event.artwork)
-                    drawEvent(event, kind, sender == receiver);
+                    drawEvent(event, kind, transmitting);
+                else if (moved) {
+                    if (transmitting && event.ringXform)
+                        event.ringXform->setMatrix(Matrix::translate(event.from));
+                    else if (!transmitting && event.points)
+                        updateArcGeometry(event, kind);
+                }
                 event.age->set(float(age));
                 ++it;
             }

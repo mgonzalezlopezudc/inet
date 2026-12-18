@@ -24,4 +24,7 @@ simple MaritimeOsgVisualizer extends MaritimeVisualizerBase
         string radioMediumModule = default(""); // Optional source of transmission wavefronts
         double modelScale = default(1); // Scales contact artwork only
         bool displayLabels = default(true);
+        bool displayReceptions = default(true); // Highlight active and completed receptions when radioMediumModule is set
+        bool displayTicker = default(true); // Show recent acoustic packet events in the lower left when radioMediumModule is set
+        double receptionPersistence @unit(s) = default(1.5s); // How long a completed reception highlight remains visible
 }
