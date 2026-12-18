@@ -16,7 +16,7 @@ namespace inet::marineobservation {
  * Identifies an observation transport and provides the final tie break between equally ranked
  * candidates.
  */
-enum class BearerId { ACOUSTIC = 0, OPTICAL = 1, UDP = 2, TER = 3, SAT = 4 };
+enum class BearerId { ACOUSTIC = 0, OPTICAL = 1, UDP = 2, TER = 3, SAT = 4, DTN = 5 };
 /**
  * @ingroup maritime_observations
  *

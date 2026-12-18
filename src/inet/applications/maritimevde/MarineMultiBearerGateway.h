@@ -46,13 +46,14 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
         ServiceDisposition disposition = ServiceDisposition::NO_WORK;
         std::optional<marineobservation::BearerId> bearer;
         std::optional<simtime_t> next;
-        uint8_t readyMask = 0; // UDP=1, TER=2, SAT=4
+        uint8_t readyMask = 0; // UDP=1, TER=2, SAT=4, DTN=8
     };
     bool exactRecordSelection = false;
     marineobservation::BearerSelectionConfig selectionConfig;
     std::vector<marineobservation::BearerEstimate> bearerEstimates;
     std::optional<marineobservation::BearerId> previousBearer;
-    ServiceDecision previewExactService(std::optional<simtime_t> sat = std::nullopt) const;
+    ServiceDecision previewExactService(std::optional<simtime_t> sat = std::nullopt,
+            std::optional<simtime_t> dtn = std::nullopt, bool preferDtn = false) const;
     void submitExactRecord(const ServiceDecision& decision);
     void submitLegacyHead(uint8_t extraReadyMask = 0);
     void emitBearerHandoff(const QueuedRecord& record, marineobservation::BearerId bearer,

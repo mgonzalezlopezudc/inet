@@ -66,6 +66,7 @@ const char *MarineBearerRecorder::bearerName(marineobservation::BearerId bearer)
         case marineobservation::BearerId::UDP: return "udp";
         case marineobservation::BearerId::TER: return "ter";
         case marineobservation::BearerId::SAT: return "sat";
+        case marineobservation::BearerId::DTN: return "dtn";
     }
     throw cRuntimeError("Unknown bearer in observation capture");
 }

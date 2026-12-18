@@ -133,7 +133,7 @@ class ObservationDtnMonitor : public cSimpleModule, public cListener
             REQUIRE((second == std::vector<simtime_t>{secondTime, SimTime(3400, SIMTIME_MS)}));
             REQUIRE(claReceipts == 2 && delivered == 1);
         }
-        else if (mode == 4 || mode == 6 || mode == 7) {
+        else if (mode == 4 || mode == 6 || mode == 7 || mode == 8 || mode == 9) {
             REQUIRE((second == std::vector<simtime_t>{secondTime}));
             REQUIRE(claReceipts == 1 && delivered == 1);
         }
@@ -284,10 +284,13 @@ output-scalar-file = "${case}.sca"
 *.gateway.app[0].bearerSelectionMode = ${mode} == 9 ? "adaptive" : "legacy"
 *.gateway.app[0].udpDeliveryProbability = ${mode} == 9 ? 0.9 : -1
 *.gateway.app[0].terDeliveryProbability = ${mode} == 9 ? 0.98 : -1
+*.gateway.app[0].dtnDeliveryProbability = ${mode} == 9 ? 0.95 : -1
 *.gateway.app[0].udpEstimatedDelay = ${mode} == 9 ? 1s : -1s
 *.gateway.app[0].terEstimatedDelay = ${mode} == 9 ? 5s : -1s
+*.gateway.app[0].dtnEstimatedDelay = ${mode} == 9 ? 2s : -1s
 *.gateway.app[0].udpAttemptEnergy = ${mode} == 9 ? 0.1J : -1J
 *.gateway.app[0].terAttemptEnergy = ${mode} == 9 ? 1J : -1J
+*.gateway.app[0].dtnAttemptEnergy = ${mode} == 9 ? 0.5J : -1J
 *.gateway.app[0].localAddress = "10.1.0.2"
 *.gateway.app[0].localPort = 2000
 *.gateway.app[0].outputAddress = "10.4.0.1"
@@ -337,21 +340,21 @@ output-scalar-file = "${case}.sca"
 *.wiredShore.numApps = 1
 *.wiredShore.app[0].typename = "MarineObservationSink"
 *.wiredShore.app[0].localPort = 3000
-description = "${case=positive,early-expiry,no-contact,full,delayed-result,same-bucket,stop,crash,ExactRecordRejected,AdaptiveRejected}"
+description = "${case=positive,early-expiry,no-contact,full,delayed-result,same-bucket,stop,crash,exact-record,adaptive}"
 
 %extraargs: -r 0..9
-%exitcode: 1
 
 %contains: stdout
-Run statistics: total 10, successful 8, errors 2
+Run statistics: total 10, successful 10
 
-%contains: stderr
-Exact record selection is not supported by the DTN gateway
-
-%contains: stderr
-Adaptive bearer selection is not supported by the DTN gateway
 %contains: stdout
 Observation DTN path verified for mode 7
+
+%contains: stdout
+Observation DTN path verified for mode 8
+
+%contains: stdout
+Observation DTN path verified for mode 9
 
 %contains: positive.sca
 scalar MarineDtnGatewayFixture.shore.agent duplicates 1

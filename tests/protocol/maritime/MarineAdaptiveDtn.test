@@ -1,0 +1,221 @@
+%description:
+Verify adaptive and exact-record bearer selection in MarineDtnMultiBearerGateway
+between UDP and DTN under delay utility, energy utility, deadline filtering, and
+static exact fallback.
+
+%file: observer.cc
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
+#include "inet/common/InitStages.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+
+using namespace inet;
+
+class AdaptiveDtnObserver : public cSimpleModule, public cListener
+{
+    int scenario = -1;
+    int dtnHandoffs = 0;
+    int dtnDelivered = 0;
+    int udpDelivered = 0;
+
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            scenario = par("scenario").intValue();
+            auto *net = getParentModule();
+            net->getSubmodule("gateway")->getSubmodule("app", 0)->subscribe(registerSignal("dtnHandoff"), this);
+            net->getSubmodule("shore")->getSubmodule("app", 1)->subscribe(packetReceivedSignal, this);
+            net->getSubmodule("wiredShore")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+        }
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t signal, cObject *, cObject *) override
+    {
+        if (signal == registerSignal("dtnHandoff"))
+            dtnHandoffs++;
+        else if (component->getParentModule()->getName() == std::string("shore"))
+            dtnDelivered++;
+        else
+            udpDelivered++;
+    }
+
+    using cListener::finish;
+    virtual void finish() override
+    {
+        if (scenario == 0 || scenario == 2) {
+            // Case 0: delay utility prefers UDP over DTN.
+            // Case 2: energy utility prefers DTN, but DTN estimated delay exceeds deadline -> falls back to UDP.
+            REQUIRE(dtnHandoffs == 0 && dtnDelivered == 0 && udpDelivered == 1);
+        }
+        else {
+            // Case 1: energy utility prefers DTN over UDP.
+            // Case 3: exact-record fallback to DTN when UDP is closed.
+            REQUIRE(dtnHandoffs == 1 && dtnDelivered == 1 && udpDelivered == 0);
+        }
+        EV << "Adaptive DTN selection case " << scenario << " passed\n";
+    }
+
+  public:
+    virtual ~AdaptiveDtnObserver() override { unsubscribeAll(); }
+};
+Define_Module(AdaptiveDtnObserver);
+
+%file: fixture.ned
+import inet.applications.dtn.BundleProtocolAgent;
+import inet.linklayer.vdes.ter.VdeTerMac;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.EthernetLink;
+import inet.node.inet.StandardHost;
+
+simple AdaptiveDtnObserver
+{
+    parameters:
+        int scenario;
+        @class(::AdaptiveDtnObserver);
+}
+
+module AdaptiveDtnGatewayHost extends StandardHost
+{
+    submodules:
+        agent: BundleProtocolAgent;
+        terMac: VdeTerMac;
+    connections allowunconnected:
+        app[0].vdeSocketOut --> terMac.appIn;
+        terMac.appOut --> app[0].vdeSocketIn;
+        app[0].dtnRequestOut --> agent.producerIn++;
+        agent.producerOut++ --> app[0].dtnResultIn;
+        app[1].bundleOut --> agent.bundleIn;
+}
+
+module AdaptiveDtnShoreHost extends StandardHost
+{
+    submodules:
+        agent: BundleProtocolAgent;
+    connections allowunconnected:
+        app[0].bundleOut --> agent.bundleIn;
+        app[1].registrationOut --> agent.registrationIn++;
+        agent.consumerOut++ --> app[1].bundleIn;
+}
+
+network AdaptiveDtnFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        sensor: StandardHost;
+        gateway: AdaptiveDtnGatewayHost;
+        shore: AdaptiveDtnShoreHost;
+        wiredShore: StandardHost;
+        observer: AdaptiveDtnObserver {
+            scenario = parent.scenario;
+        }
+    connections:
+        sensor.ethg++ <--> EthernetLink { datarate = 10Mbps; delay = 1ms; } <--> gateway.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 10Mbps; delay = 1ms; } <--> shore.ethg++;
+        gateway.ethg++ <--> EthernetLink { datarate = 10Mbps; delay = 1ms; } <--> wiredShore.ethg++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = AdaptiveDtnFixture
+simtime-resolution = ns
+sim-time-limit = 6s
+seed-set = 0
+*.scenario = ${scenario=0..3}
+*.configurator.config = xml("<config>\
+<interface hosts='sensor' names='eth0' address='10.1.0.1' netmask='255.255.255.0'/>\
+<interface hosts='gateway' names='eth0' address='10.1.0.2' netmask='255.255.255.0'/>\
+<interface hosts='gateway' names='eth1' address='10.2.0.1' netmask='255.255.255.0'/>\
+<interface hosts='shore' names='eth0' address='10.2.0.2' netmask='255.255.255.0'/>\
+<interface hosts='gateway' names='eth2' address='10.3.0.1' netmask='255.255.255.0'/>\
+<interface hosts='wiredShore' names='eth0' address='10.3.0.2' netmask='255.255.255.0'/>\
+</config>")
+*.configurator.addStaticRoutes = false
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+*.sensor.numApps = 1
+*.sensor.app[0].typename = "MarineObservationSource"
+*.sensor.app[0].sourceId = 42
+*.sensor.app[0].startTime = 1s
+*.sensor.app[0].sendInterval = 10s
+*.sensor.app[0].recordCount = 1
+*.sensor.app[0].payload = "temperature"
+*.sensor.app[0].localAddress = "10.1.0.1"
+*.sensor.app[0].localPort = 1000
+*.sensor.app[0].destAddress = "10.1.0.2"
+*.sensor.app[0].destPort = 2000
+
+*.gateway.numApps = 2
+*.gateway.app[0].typename = "MarineDtnMultiBearerGateway"
+*.gateway.app[0].exactRecordSelection = true
+*.gateway.app[0].bearerSelectionMode = ${scenario} == 3 ? "legacy" : "adaptive"
+*.gateway.app[0].bearerUtilityMetric = (${scenario} == 1 || ${scenario} == 2) ? "energy" : "delay"
+*.gateway.app[0].preferDtn = false
+*.gateway.app[0].udpDeliveryProbability = ${scenario} == 3 ? -1 : 0.9
+*.gateway.app[0].terDeliveryProbability = ${scenario} == 3 ? -1 : 0.95
+*.gateway.app[0].dtnDeliveryProbability = ${scenario} == 3 ? -1 : 0.95
+*.gateway.app[0].udpEstimatedDelay = ${scenario} == 3 ? -1s : 1s
+*.gateway.app[0].terEstimatedDelay = ${scenario} == 3 ? -1s : 5s
+*.gateway.app[0].dtnEstimatedDelay = ${scenario} == 3 ? -1s : (${scenario} == 2 ? 3s : 2s)
+*.gateway.app[0].udpAttemptEnergy = ${scenario} == 3 ? -1J : 1.0J
+*.gateway.app[0].terAttemptEnergy = ${scenario} == 3 ? -1J : 3.0J
+*.gateway.app[0].dtnAttemptEnergy = ${scenario} == 3 ? -1J : 0.2J
+*.gateway.app[0].localAddress = "10.1.0.2"
+*.gateway.app[0].localPort = 2000
+*.gateway.app[0].outputAddress = "10.3.0.1"
+*.gateway.app[0].outputPort = 2001
+*.gateway.app[0].destAddress = "10.3.0.2"
+*.gateway.app[0].destPort = 3000
+*.gateway.app[0].egressIpv4Mtu = 1500B
+*.gateway.app[0].shoreStationId = 244000001
+*.gateway.app[0].availability = ${scenario} == 3 ? "40s 41s" : "2.1s 4s"
+*.gateway.app[0].vdeAvailability = "40s 41s"
+*.gateway.app[0].dtnAvailability = "2.1s 4s"
+*.gateway.app[0].serviceInterval = 1s
+*.gateway.app[0].maxRecordAge = 3.5s
+*.gateway.app[0].dtnProducerId = "observations"
+*.gateway.app[0].dtnDestination = "dtn://shore/app"
+
+*.gateway.app[1].typename = "BundleUdpCla"
+*.gateway.app[1].agentModule = "^.agent"
+*.gateway.app[1].localPort = 9010
+*.gateway.app[1].peers = "10.2.0.2 9020 1500"
+*.gateway.app[1].routes = "dtn://shore/app 0"
+*.gateway.app[1].contacts = "0 2.2 2.5"
+
+*.shore.numApps = 2
+*.shore.app[0].typename = "BundleUdpCla"
+*.shore.app[0].agentModule = "^.agent"
+*.shore.app[0].localPort = 9020
+*.shore.app[0].peers = "10.2.0.1 9010 1500"
+*.shore.app[1].typename = "MarineDtnObservationSink"
+*.shore.app[1].serviceEid = "dtn://shore/app"
+*.shore.app[1].maxRecordAge = 3.5s
+
+**.agent.epochOffsetMs = 1000
+*.gateway.agent.sourceEid = "dtn://gateway/"
+*.shore.agent.sourceEid = "dtn://shore/"
+*.gateway.agent.udpClaModule = "^.app[1]"
+*.shore.agent.udpClaModule = "^.app[0]"
+*.gateway.agent.producerIds = "observations"
+*.shore.agent.localServiceEids = "dtn://shore/app"
+
+*.wiredShore.numApps = 1
+*.wiredShore.app[0].typename = "MarineObservationSink"
+*.wiredShore.app[0].localPort = 3000
+
+%extraargs: -r 0..3
+
+%contains: stdout
+Adaptive DTN selection case 0 passed
+%contains: stdout
+Adaptive DTN selection case 1 passed
+%contains: stdout
+Adaptive DTN selection case 2 passed
+%contains: stdout
+Adaptive DTN selection case 3 passed

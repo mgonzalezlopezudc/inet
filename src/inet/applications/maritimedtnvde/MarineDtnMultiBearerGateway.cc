@@ -42,7 +42,9 @@ class MarineDtnMultiBearerGateway : public MarineMultiBearerGateway
     int64_t dtnUnknown = 0;
     int64_t dtnStaleResult = 0;
 
-    std::optional<simtime_t> getNextDtnTime() const;
+    std::optional<simtime_t> getNextDtnTime(const QueuedRecord& record) const;
+    ServiceDecision previewDtnService() const;
+    void submitDtnRecord(QueuedRecord record, uint64_t lifetimeMs, uint8_t readyMask, bool exact);
     void submitDtnHead(uint64_t lifetimeMs);
     void handleDtnResult(const BundleRequestResult& result);
 
@@ -70,10 +72,7 @@ void MarineDtnMultiBearerGateway::initialize(int stage)
 {
     MarineMultiBearerGateway::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
-        if (selectionConfig.adaptive)
-            throw cRuntimeError("Adaptive bearer selection is not supported by the DTN gateway");
-        if (exactRecordSelection)
-            throw cRuntimeError("Exact record selection is not supported by the DTN gateway");
+        bearerEstimates.push_back(marineobservation::readBearerEstimate(this, "dtn", marineobservation::BearerId::DTN, selectionConfig.adaptive));
         dtnProducerId = par("dtnProducerId").stringValue();
         dtnDestination = par("dtnDestination").stringValue();
         dtnAvailability = marineobservation::readAvailability(par("dtnAvailability"));
@@ -110,41 +109,65 @@ bool MarineDtnMultiBearerGateway::fitsAnyEgress(int bytes) const
     return bytes <= maxDtnAduBytes || MarineMultiBearerGateway::fitsAnyEgress(bytes);
 }
 
-std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextDtnTime() const
+std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextDtnTime(const QueuedRecord& record) const
 {
-    const auto& head = queue.front();
-    if (dtnPending || head.data->getChunkLength().get<B>() > maxDtnAduBytes || !head.deadline)
+    if (dtnPending || record.data->getChunkLength().get<B>() > maxDtnAduBytes || !record.deadline)
         return std::nullopt;
     const auto next = marineobservation::getNextServiceTime(nextEligible, simTime(), dtnAvailability);
-    if (!next || !marineobservation::computeDtnLifetimeMillis(*next, *head.deadline))
+    if (!next || !marineobservation::computeDtnLifetimeMillis(*next, *record.deadline))
         return std::nullopt;
     return next;
 }
 
+MarineMultiBearerGateway::ServiceDecision MarineDtnMultiBearerGateway::previewDtnService() const
+{
+    if (queue.empty())
+        return {};
+    const auto index = selectQueuedRecord();
+    auto decision = previewExactService(std::nullopt, getNextDtnTime(queue[index]), preferDtn);
+    ASSERT(decision.index == index);
+    return decision;
+}
+
 std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextServiceTime() const
 {
-    const auto dtn = getNextDtnTime();
+    if (exactRecordSelection)
+        return previewDtnService().next;
+    const auto dtn = getNextDtnTime(queue.front());
     const auto other = MarineMultiBearerGateway::getNextServiceTime();
     return !other ? dtn : !dtn ? other : std::min(*other, *dtn);
 }
 
 void MarineDtnMultiBearerGateway::submitHead()
 {
-    if (getNextDtnTime() != simTime() ||
-        (!preferDtn && MarineMultiBearerGateway::getNextServiceTime() == simTime())) {
-        MarineMultiBearerGateway::submitHead();
+    if (exactRecordSelection) {
+        auto decision = previewDtnService();
+        ASSERT(decision.disposition == ServiceDisposition::SUBMIT && decision.index);
+        if (decision.bearer == marineobservation::BearerId::DTN) {
+            const auto& selected = queue[*decision.index];
+            const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *selected.deadline);
+            ASSERT(lifetime);
+            submitDtnRecord(takeQueuedRecord(*decision.index), *lifetime, decision.readyMask, true);
+        }
+        else
+            submitExactRecord(decision);
         return;
     }
-    const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *queue.front().deadline);
+    const auto& head = queue.front();
+    const auto dtnReady = getNextDtnTime(head) == simTime();
+    if (!dtnReady || (!preferDtn && MarineMultiBearerGateway::getNextServiceTime() == simTime())) {
+        submitLegacyHead(dtnReady ? 8 : 0);
+        return;
+    }
+    const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *head.deadline);
     ASSERT(lifetime);
     submitDtnHead(*lifetime);
 }
 
-void MarineDtnMultiBearerGateway::submitDtnHead(uint64_t lifetimeMs)
+void MarineDtnMultiBearerGateway::submitDtnRecord(QueuedRecord record, uint64_t lifetimeMs, uint8_t readyMask, bool exact)
 {
     if (lastRequestId == std::numeric_limits<uint64_t>::max())
         throw cRuntimeError("DTN observation request identity exhausted");
-    const auto record = takeHeadForSubmission();
     const Packet observation("observation bundle ADU", record.data);
     const auto header = observation.peekAtFront<MarineObservationHeader>();
     const auto& bytes = staticPtrCast<const BytesChunk>(record.data)->getBytes();
@@ -156,13 +179,30 @@ void MarineDtnMultiBearerGateway::submitDtnHead(uint64_t lifetimeMs)
     request->setAduArraySize(bytes.size());
     for (size_t i = 0; i < bytes.size(); ++i)
         request->setAdu(i, bytes[i]);
+    if (exact) {
+        chargeSubmission();
+        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        previousBearer = marineobservation::BearerId::DTN;
+    }
     dtnPending = {lastRequestId, epochOffsetMs + simTime().raw() / ticksPerMillisecond,
                   header->getSourceId(), header->getSequence(), bytes.size()};
     send(request.release(), "dtnRequestOut");
     dtnHandoffs++;
+    emitBearerHandoff(record, marineobservation::BearerId::DTN, lastRequestId, readyMask);
     emit(dtnHandoffSignal, &observation);
     emitQueueWait(record);
     emitQueueLength();
+}
+
+void MarineDtnMultiBearerGateway::submitDtnHead(uint64_t lifetimeMs)
+{
+    const auto& head = queue.front();
+    const auto bytes = head.data->getChunkLength().get<B>();
+    const auto readyMask = static_cast<uint8_t>(8 |
+        (getNextUdpTime(bytes) == simTime() ? 1 : 0) |
+        (getNextTerTime(bytes) == simTime() ? 2 : 0));
+    submitDtnRecord(takeHeadForSubmission(), lifetimeMs, readyMask, false);
 }
 
 bool MarineDtnMultiBearerGateway::canFinishStop() const
@@ -180,8 +220,11 @@ void MarineDtnMultiBearerGateway::handleCrashOperation(LifecycleOperation *opera
 {
     MarineMultiBearerGateway::handleCrashOperation(operation);
     if (dtnPending) {
+        const auto aborted = *dtnPending;
         dtnPending.reset();
         dtnUnknown++;
+        emitBearerCompletion(marineobservation::BearerId::DTN, aborted.observationSource,
+                aborted.observationSequence, aborted.requestId, -1);
         emit(dtnUnknownSignal, 1L);
     }
 }
@@ -220,11 +263,15 @@ void MarineDtnMultiBearerGateway::handleDtnResult(const BundleRequestResult& res
         if (result.getCreationMs() != pending.expectedCreationMs)
             throw cRuntimeError("BPA creation time does not match the DTN handoff bucket");
         dtnAdmitted++;
+        emitBearerCompletion(marineobservation::BearerId::DTN, pending.observationSource,
+                pending.observationSequence, pending.requestId, static_cast<int>(result.getOutcome()));
         emit(dtnAdmittedSignal, 1L);
     }
     else {
         recordEvent(LOCAL_DROP);
         dtnRejected++;
+        emitBearerCompletion(marineobservation::BearerId::DTN, pending.observationSource,
+                pending.observationSequence, pending.requestId, static_cast<int>(result.getOutcome()));
         emit(dtnRejectedSignal, 1L);
     }
     if (operationalState == State::STOPPING_OPERATION && canFinishStop())

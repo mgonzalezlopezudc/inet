@@ -134,7 +134,8 @@ void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
     emitQueueLength();
 }
 
-MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService(std::optional<simtime_t> sat) const
+MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService(
+        std::optional<simtime_t> sat, std::optional<simtime_t> dtn, bool preferDtn) const
 {
     if (queue.empty())
         return {};
@@ -146,25 +147,36 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     bool udpReady = udp == simTime();
     bool terReady = ter == simTime();
     bool satReady = sat == simTime();
-    uint8_t readyMask = (udpReady ? 1 : 0) | (terReady ? 2 : 0) | (satReady ? 4 : 0);
+    bool dtnReady = dtn == simTime();
+    uint8_t readyMask = (udpReady ? 1 : 0) | (terReady ? 2 : 0) | (satReady ? 4 : 0) | (dtnReady ? 8 : 0);
     std::optional<marineobservation::BearerId> selected;
     if (selectionConfig.adaptive) {
         auto estimates = bearerEstimates;
-        estimates[0].ready = udpReady;
-        estimates[1].ready = terReady;
-        if (estimates.size() > 2)
-            estimates[2].ready = satReady;
+        for (auto& estimate : estimates) {
+            if (estimate.id == marineobservation::BearerId::UDP)
+                estimate.ready = udpReady;
+            else if (estimate.id == marineobservation::BearerId::TER)
+                estimate.ready = terReady;
+            else if (estimate.id == marineobservation::BearerId::SAT)
+                estimate.ready = satReady;
+            else if (estimate.id == marineobservation::BearerId::DTN)
+                estimate.ready = dtnReady;
+        }
         selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
                 selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
     }
+    else if (dtnReady && preferDtn)
+        selected = marineobservation::BearerId::DTN;
     else if (udpReady || terReady)
         selected = udpReady && (!terReady || !preferVde) ? marineobservation::BearerId::UDP : marineobservation::BearerId::TER;
     else if (satReady)
         selected = marineobservation::BearerId::SAT;
+    else if (dtnReady)
+        selected = marineobservation::BearerId::DTN;
     if (selected)
         return {index, ServiceDisposition::SUBMIT, selected, simTime(), readyMask};
     std::optional<simtime_t> next;
-    for (auto candidate : {udp, ter, sat})
+    for (auto candidate : {udp, ter, sat, dtn})
         if (candidate && *candidate > simTime() && (!next || *candidate < *next))
             next = candidate;
     return {index, ServiceDisposition::WAIT, std::nullopt, next, readyMask};
