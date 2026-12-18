@@ -16,6 +16,7 @@ import inet.physicallayer.wireless.ais.AisRadioPort;
 import inet.physicallayer.wireless.vdes.AsmRadioPort;
 import inet.physicallayer.wireless.vdes.VdeSatRadioPort;
 import inet.physicallayer.wireless.vdes.VdeTerRadioPort;
+import inet.power.contract.IEnergyStorage;
 
 // Combines AIS and ASM with optional terrestrial and satellite VDE on shared equipment.
 // Enable each VDE service before adding its application. For each enabled application
@@ -40,10 +41,16 @@ module VdesVessel
         string aisReceptionModel @enum("threshold","gmsk") = default("threshold"); // Select threshold or GMSK probability decisions for AIS reception.
         string radioMediumModule = default("^.^.^.radioMedium"); // Path to the shared medium as resolved by the radio.
         string geographicCoordinateSystemModule = default("^.^.geographicCoordinateSystem"); // Path to the coordinate system mapping scene positions to geographic coordinates.
+        terRadio.*.energySourceModule = default("^.^.energyStorage");
+        satRadio.*.energySourceModule = default("^.^.energyStorage");
+        asmRadio.*.energySourceModule = default("^.^.energyStorage");
         @networkNode;
         @display("i=misc/containership");
     submodules:
         status: NodeStatus;
+        energyStorage: <default("")> like IEnergyStorage if typename != "" {
+            @display("p=100,100;is=s");
+        }
         mobility: <default("StationaryMobility")> like IMobility;
         coordinator: VdesTransmissionCoordinator {
             asmMacModule = default("^.asmMac");

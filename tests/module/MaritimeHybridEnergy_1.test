@@ -1,0 +1,165 @@
+%description:
+Verify physically grounded StateBasedEpEnergyConsumer energy accounting across
+optical, acoustic, and VDES vessel (TER/SAT) radio legs into SimpleEpEnergyStorage.
+
+%file: observer.cc
+#include <cmath>
+#include "inet/power/storage/SimpleEpEnergyStorage.h"
+
+using namespace inet;
+using namespace inet::power;
+
+class HybridEnergyVerifier : public cSimpleModule
+{
+    void finish() override
+    {
+        auto *sourceStorage = check_and_cast<SimpleEpEnergyStorage *>(getParentModule()->getSubmodule("source")->getSubmodule("energyStorage"));
+        auto *gatewayStorage = check_and_cast<SimpleEpEnergyStorage *>(getParentModule()->getSubmodule("gateway")->getSubmodule("energyStorage"));
+        auto *vesselStorage = check_and_cast<SimpleEpEnergyStorage *>(getParentModule()->getSubmodule("vessel")->getSubmodule("energyStorage"));
+
+        const double sourceConsumed = (sourceStorage->getNominalEnergyCapacity() - sourceStorage->getResidualEnergyCapacity()).get();
+        const double gatewayConsumed = (gatewayStorage->getNominalEnergyCapacity() - gatewayStorage->getResidualEnergyCapacity()).get();
+        const double vesselConsumed = (vesselStorage->getNominalEnergyCapacity() - vesselStorage->getResidualEnergyCapacity()).get();
+
+        // Source has optical (0.05 W idle) + acoustic (0.10 W idle) over 2 s -> > 0.30 J with TX burst.
+        if (!(sourceConsumed > 0.30))
+            throw cRuntimeError("Expected positive optical+acoustic energy consumption at source, got %.6f J", sourceConsumed);
+        // Gateway has optical + acoustic receivers over 2 s -> > 0.30 J with RX.
+        if (!(gatewayConsumed > 0.30))
+            throw cRuntimeError("Expected positive optical+acoustic energy consumption at gateway, got %.6f J", gatewayConsumed);
+        // Vessel has TER transmitter (0.50 W idle) + 3 active TER receivers (0.50 W each) + 1 sleeping TER receiver (0.05 W)
+        // + SAT transmitter (0.40 W idle) + SAT receiver (0.40 W idle) over 2 s -> ~5.70 J.
+        if (!(vesselConsumed > 5.0))
+            throw cRuntimeError("Expected positive VDES TER/SAT energy consumption at vessel, got %.6f J", vesselConsumed);
+
+        EV << "Hybrid maritime energy verified\n";
+    }
+};
+Define_Module(HybridEnergyVerifier);
+
+%file: test.ned
+import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.node.vdes.VdesVessel;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.opticalradio.OpticalRadioMedium;
+import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
+
+simple HybridEnergyVerifier
+{
+    @class(::HybridEnergyVerifier);
+}
+
+network HybridEnergyFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
+        radioMedium: VdesSatelliteRadioMedium;
+        acousticMedium: AcousticRadioMedium;
+        opticalMedium: OpticalRadioMedium;
+        configurator: Ipv4NetworkConfigurator;
+        source: StandardHost;
+        gateway: StandardHost;
+        vessel: VdesVessel {
+            mmsi = 244001001;
+            enableTer = true;
+            enableSat = true;
+            aisProfile = "scripted";
+            mobility.initialX = 6378137m;
+        }
+        verifier: HybridEnergyVerifier;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = HybridEnergyFixture
+simtime-resolution = ns
+sim-time-limit = 2s
+seed-set = 0
+
+*.source.numWlanInterfaces = 2
+*.gateway.numWlanInterfaces = 2
+**.wlan[0].typename = "OpticalInterface"
+**.wlan[0].energySourceModule = "^.energyStorage"
+**.wlan[0].radio.radioMediumModule = "opticalMedium"
+**.wlan[0].emittedPower = 1W
+**.wlan[0].sensitivity = 10uW
+**.wlan[1].typename = "AcousticInterface"
+**.wlan[1].bitrate = 10kbps
+**.wlan[1].radio.radioMediumModule = "acousticMedium"
+**.wlan[1].radio.receiver.analogModel.defaultSensitivity = -130dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.opticalMedium.propagation.refractiveIndex = 1.33
+*.opticalMedium.pathLoss.wavelength = 520nm
+*.opticalMedium.pathLoss.beamHalfAngle = 20deg
+*.opticalMedium.pathLoss.fieldOfViewHalfAngle = 20deg
+*.opticalMedium.pathLoss.apertureArea = 0.01m2
+*.opticalMedium.pathLoss.extinctionCoefficient = 0.1per_m
+*.opticalMedium.pathLoss.minimumDistance = 5m
+*.opticalMedium.mediumLimitCache.maxTransmissionDuration = 2ms
+
+*.source.mobility.typename = "StationaryMobility"
+*.gateway.mobility.typename = "StationaryMobility"
+**.mobility.initFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.gateway.mobility.initialX = 10m
+*.gateway.mobility.initialHeading = 180deg
+*.source.mobility.initialY = 0m
+*.gateway.mobility.initialY = 0m
+*.vessel.mobility.initialY = 0m
+*.source.mobility.initialZ = -5m
+*.gateway.mobility.initialZ = -5m
+*.vessel.mobility.initialZ = 0m
+
+*.source.numApps = 1
+*.source.app[0].typename = "UdpBasicApp"
+*.source.app[0].destAddresses = "gateway"
+*.source.app[0].destPort = 5000
+*.source.app[0].messageLength = 32B
+*.source.app[0].startTime = 0.5s
+*.source.app[0].stopTime = 0.51s
+*.source.app[0].sendInterval = 10s
+*.gateway.numApps = 1
+*.gateway.app[0].typename = "UdpSink"
+*.gateway.app[0].localPort = 5000
+
+*.source.hasStatus = true
+*.gateway.hasStatus = true
+*.source.energyStorage.typename = "SimpleEpEnergyStorage"
+*.gateway.energyStorage.typename = "SimpleEpEnergyStorage"
+*.vessel.energyStorage.typename = "SimpleEpEnergyStorage"
+**.energyStorage.nominalCapacity = 1000J
+**.energyStorage.initialCapacity = 1000J
+
+**.wlan[0].radio.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+**.wlan[0].radio.energyConsumer.receiverIdlePowerConsumption = 0.05W
+**.wlan[0].radio.energyConsumer.receiverBusyPowerConsumption = 0.15W
+**.wlan[0].radio.energyConsumer.receiverReceivingPowerConsumption = 0.15W
+**.wlan[0].radio.energyConsumer.transmitterTransmittingPowerConsumption = 2.5W
+
+**.wlan[1].radio.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+**.wlan[1].radio.energyConsumer.receiverIdlePowerConsumption = 0.10W
+**.wlan[1].radio.energyConsumer.receiverBusyPowerConsumption = 0.30W
+**.wlan[1].radio.energyConsumer.receiverReceivingPowerConsumption = 0.30W
+**.wlan[1].radio.energyConsumer.transmitterTransmittingPowerConsumption = 10.0W
+
+*.vessel.terRadio.transmitter.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+*.vessel.terRadio.transmitter.energyConsumer.receiverIdlePowerConsumption = 0.50W
+*.vessel.terRadio.transmitter.energyConsumer.transmitterIdlePowerConsumption = 0.50W
+*.vessel.terRadio.transmitter.energyConsumer.transmitterTransmittingPowerConsumption = 25.0W
+*.vessel.terRadio.receiver[*].energyConsumer.typename = "StateBasedEpEnergyConsumer"
+*.vessel.terRadio.receiver[*].energyConsumer.sleepPowerConsumption = 0.05W
+*.vessel.terRadio.receiver[*].energyConsumer.receiverIdlePowerConsumption = 0.50W
+*.vessel.terRadio.receiver[*].energyConsumer.receiverReceivingPowerConsumption = 1.50W
+*.vessel.satRadio.transmitter.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+*.vessel.satRadio.transmitter.energyConsumer.receiverIdlePowerConsumption = 0.40W
+*.vessel.satRadio.transmitter.energyConsumer.transmitterIdlePowerConsumption = 0.40W
+*.vessel.satRadio.transmitter.energyConsumer.transmitterTransmittingPowerConsumption = 12.0W
+*.vessel.satRadio.receiver.energyConsumer.typename = "StateBasedEpEnergyConsumer"
+*.vessel.satRadio.receiver.energyConsumer.receiverIdlePowerConsumption = 0.40W
+*.vessel.satRadio.receiver.energyConsumer.receiverReceivingPowerConsumption = 1.20W
+
+%contains: stdout
+Hybrid maritime energy verified
