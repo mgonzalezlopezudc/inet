@@ -577,7 +577,124 @@ std::string truncateLabel(const std::string& text, size_t maxLen)
 
 constexpr int kAcousticTickerRows = 3;
 
-std::vector<osgText::Text *> createAcousticTicker(Group *world)
+MatrixTransform *opticalBeamCone(double length, double halfAngleRad, Uniform *& alphaUniform)
+{
+    auto cone = new MatrixTransform();
+    transparent(cone);
+    constexpr int slices = 32;
+    const double radius = length * std::tan(halfAngleRad);
+    auto vertices = new Vec3Array();
+    auto texCoords = new Vec2Array();
+    // Side surface triangles from apex (0,0,0) to base ring at x = length
+    for (int i = 0; i < slices; i++) {
+        double a0 = i * 2.0 * M_PI / slices;
+        double a1 = (i + 1) * 2.0 * M_PI / slices;
+        vertices->push_back(Vec3(0, 0, 0));
+        texCoords->push_back(Vec2(0, 0));
+        vertices->push_back(Vec3(length, radius * cos(a0), radius * sin(a0)));
+        texCoords->push_back(Vec2(1, 0));
+        vertices->push_back(Vec3(length, radius * cos(a1), radius * sin(a1)));
+        texCoords->push_back(Vec2(1, 0));
+    }
+    auto geom = new Geometry();
+    geom->setVertexArray(vertices);
+    geom->setTexCoordArray(0, texCoords);
+    geom->addPrimitiveSet(new DrawArrays(GL_TRIANGLES, 0, vertices->size()));
+    cone->addChild(geom);
+
+    // Crisp outer rim circle at the beam far end
+    auto rimPts = new Vec3Array();
+    auto rimUv = new Vec2Array();
+    for (int i = 0; i < slices; i++) {
+        double a = i * 2.0 * M_PI / slices;
+        rimPts->push_back(Vec3(length, radius * cos(a), radius * sin(a)));
+        rimUv->push_back(Vec2(0.5f, 1.0f));
+    }
+    auto rim = new Geometry();
+    rim->setVertexArray(rimPts);
+    rim->setTexCoordArray(0, rimUv);
+    rim->addPrimitiveSet(new DrawArrays(GL_LINE_LOOP, 0, rimPts->size()));
+    rim->getOrCreateStateSet()->setAttributeAndModes(new LineWidth(2.2f));
+    cone->addChild(rim);
+
+    auto state = cone->getOrCreateStateSet();
+    alphaUniform = new Uniform("alpha", 1.0f);
+    state->addUniform(alphaUniform);
+    shader(cone, R"glsl(
+#version 120
+varying float axial;
+void main() {
+    axial = gl_MultiTexCoord0.x;
+    gl_Position = ftransform();
+}
+)glsl", R"glsl(
+#version 120
+uniform float alpha;
+varying float axial;
+void main() {
+    float fade = (1.0 - 0.72 * axial);
+    vec3 col = mix(vec3(.22, 1., .86), vec3(.04, .78, .66), axial);
+    gl_FragColor = vec4(col, alpha * fade * 0.42);
+}
+)glsl");
+    return cone;
+}
+
+Group *dtnTransferArc(const Vec3& from, const Vec3& to, double lift, Uniform *& alphaUniform)
+{
+    auto group = new Group();
+    transparent(group);
+    constexpr int segments = 48;
+    auto pts = new Vec3Array();
+    for (int i = 0; i <= segments; i++) {
+        double t = double(i) / segments;
+        Vec3 p = from * (1.0 - t) + to * t;
+        p.z() += 4.0 * lift * t * (1.0 - t);
+        pts->push_back(p);
+    }
+    auto addStroke = [&](float width, float gain) {
+        auto geom = new Geometry();
+        geom->setVertexArray(pts);
+        geom->addPrimitiveSet(new DrawArrays(GL_LINE_STRIP, 0, pts->size()));
+        auto st = geom->getOrCreateStateSet();
+        st->setAttributeAndModes(new LineWidth(width));
+        st->addUniform(new Uniform("gain", gain));
+        group->addChild(geom);
+    };
+    addStroke(8.0f, 0.28f);
+    addStroke(2.8f, 1.0f);
+
+    // Endpoint markers
+    auto caps = new Geometry();
+    auto capPts = new Vec3Array();
+    capPts->push_back(from);
+    capPts->push_back(to);
+    caps->setVertexArray(capPts);
+    caps->addPrimitiveSet(new DrawArrays(GL_POINTS, 0, capPts->size()));
+    auto capState = caps->getOrCreateStateSet();
+    capState->setAttributeAndModes(new Point(9.0f));
+    capState->addUniform(new Uniform("gain", 1.0f));
+    group->addChild(caps);
+
+    auto state = group->getOrCreateStateSet();
+    alphaUniform = new Uniform("alpha", 1.0f);
+    state->addUniform(alphaUniform);
+    shader(group, R"glsl(
+#version 120
+void main() {
+    gl_Position = ftransform();
+}
+)glsl", R"glsl(
+#version 120
+uniform float alpha, gain;
+void main() {
+    gl_FragColor = vec4(1.0, 0.72, 0.14, alpha * gain);
+}
+)glsl");
+    return group;
+}
+
+std::vector<osgText::Text *> createAcousticTicker(Group *world, const char *title)
 {
     auto camera = new Camera();
     camera->setReferenceFrame(Transform::ABSOLUTE_RF);
@@ -611,7 +728,7 @@ std::vector<osgText::Text *> createAcousticTicker(Group *world)
         camera->addChild(label);
         return label;
     };
-    makeText(46, 112, 16, "DejaVuSans-Bold.ttf", ivory, "ACOUSTIC   /   RECENT PACKETS");
+    makeText(46, 112, 16, "DejaVuSans-Bold.ttf", ivory, title);
     std::vector<osgText::Text *> rows;
     for (int i = 0; i < kAcousticTickerRows; i++)
         rows.push_back(makeText(46, 84 - i * 24, 15, "DejaVuSansMono.ttf", Vec4(.82, .95, .97, 1), i == 0 ? "waiting for traffic..." : ""));
@@ -679,6 +796,15 @@ void MaritimeOsgVisualizer::initialize(int stage)
     receptionPersistence = par("receptionPersistence");
     if (receptionPersistence <= SIMTIME_ZERO)
         throw cRuntimeError("receptionPersistence must be positive");
+    opticalBeamHalfAngleRad = par("opticalBeamHalfAngle").doubleValueInUnit("rad");
+    opticalBeamLength = par("opticalBeamLength").doubleValueInUnit("m");
+    opticalBeamPersistence = par("opticalBeamPersistence");
+    displayDtnTransfers = par("displayDtnTransfers");
+    dtnTransferPersistence = par("dtnTransferPersistence");
+    if (opticalBeamHalfAngleRad <= 0 || opticalBeamHalfAngleRad >= M_PI_2 ||
+        opticalBeamLength <= 0 || opticalBeamPersistence <= SIMTIME_ZERO || dtnTransferPersistence <= SIMTIME_ZERO)
+        throw cRuntimeError("Invalid optical beam or DTN overlay visualization parameters");
+    bool needTicker = false;
     if (*par("radioMediumModule").stringValue()) {
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
         auto medium = getModuleByPath(par("radioMediumModule"));
@@ -689,11 +815,37 @@ void MaritimeOsgVisualizer::initialize(int stage)
             visualizationSubjectModule->subscribe(receptionStartedSignal, this);
             visualizationSubjectModule->subscribe(receptionEndedSignal, this);
         }
-        if (displayTicker)
-            tickerTexts = createAcousticTicker(world);
+        needTicker = true;
 #else
         throw cRuntimeError("Wavefronts require the PhysicalLayerWirelessCommon feature");
 #endif
+    }
+    if (*par("opticalMediumModule").stringValue()) {
+#ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
+        auto optMedium = getModuleByPath(par("opticalMediumModule"));
+        check_and_cast<physicallayer::IRadioMedium *>(optMedium);
+        opticalMediumId = optMedium->getId();
+        optMedium->subscribe(physicallayer::IRadioMedium::signalAddedSignal, this);
+        needTicker = true;
+#else
+        throw cRuntimeError("Optical beams require the PhysicalLayerWirelessCommon feature");
+#endif
+    }
+    if (displayDtnTransfers) {
+        dtnHandoffSig = registerSignal("dtnHandoff");
+        dtnAdmittedSig = registerSignal("dtnAdmitted");
+        bundleSubmittedSig = registerSignal("bundleSubmitted");
+        bundleReceivedSig = registerSignal("bundleReceived");
+        visualizationSubjectModule->subscribe(dtnHandoffSig, this);
+        visualizationSubjectModule->subscribe(dtnAdmittedSig, this);
+        visualizationSubjectModule->subscribe(bundleSubmittedSig, this);
+        visualizationSubjectModule->subscribe(bundleReceivedSig, this);
+        needTicker = true;
+    }
+    if (displayTicker && needTicker) {
+        const char *title = (opticalMediumId != -1 || displayDtnTransfers) ?
+            "MARITIME   /   RECENT EVENTS" : "ACOUSTIC   /   RECENT PACKETS";
+        tickerTexts = createAcousticTicker(world, title);
     }
 }
 
@@ -703,6 +855,8 @@ void MaritimeOsgVisualizer::preDelete(cComponent *root)
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
         if (auto medium = getSimulation()->getModule(mediumId))
             medium->unsubscribe(physicallayer::IRadioMedium::signalAddedSignal, this);
+        if (auto optMedium = getSimulation()->getModule(opticalMediumId))
+            optMedium->unsubscribe(physicallayer::IRadioMedium::signalAddedSignal, this);
         if (mediumId != -1 && (displayReceptions || displayTicker)) {
             if (auto subject = findModuleByPath(par("visualizationSubjectModule"))) {
                 subject->unsubscribe(receptionStartedSignal, this);
@@ -710,8 +864,19 @@ void MaritimeOsgVisualizer::preDelete(cComponent *root)
             }
         }
 #endif
+        if (displayDtnTransfers) {
+            if (auto subject = findModuleByPath(par("visualizationSubjectModule"))) {
+                subject->unsubscribe(dtnHandoffSig, this);
+                subject->unsubscribe(dtnAdmittedSig, this);
+                subject->unsubscribe(bundleSubmittedSig, this);
+                subject->unsubscribe(bundleReceivedSig, this);
+            }
+        }
         waves.clear();
         receptions.clear();
+        opticalBeams.clear();
+        dtnCustodians.clear();
+        dtnTransfers.clear();
         tickerTexts.clear();
         if (world->getNumParents())
             world->getParent(0)->removeChild(world);
@@ -726,10 +891,26 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
     if (signal == physicallayer::IRadioMedium::signalAddedSignal) {
         Enter_Method_Silent();
         auto transmission = check_and_cast<physicallayer::ITransmission *>(object);
+        auto srcMod = dynamic_cast<cModule *>(source);
         Coord start = transmission->getStartPosition() - origin;
+        Vec3 localPos(start.x - extent.x / 2, start.y - extent.y / 2, start.z);
+        if (srcMod && srcMod->getId() == opticalMediumId) {
+            auto q = transmission->getStartOrientation();
+            opticalBeams.push_back({transmission->getStartTime(), transmission->getEndTime(),
+                localPos, Quat(q.v.x, q.v.y, q.v.z, q.s)});
+            if (displayTicker) {
+                auto txRadio = dynamic_cast<const cModule *>(transmission->getTransmitterRadio());
+                auto txHost = txRadio ? findContainingNode(txRadio) : nullptr;
+                auto pkt = transmission->getPacket();
+                std::string pktName = pkt ? truncateLabel(pkt->getName(), 18) : "optical";
+                int64_t bytes = pkt ? pkt->getByteLength() : 0;
+                pushTicker(opp_stringf("%5.1fs OPT %-10s %s (%lld B)",
+                    simTime().dbl(), truncateLabel(shortNodeName(txHost), 10).c_str(), pktName.c_str(), (long long)bytes));
+            }
+            return;
+        }
         double speed = transmission->getMedium()->getPropagation()->getPropagationSpeed().get();
-        waves.push_back({transmission->getStartTime(), transmission->getEndTime(), speed,
-            Vec3(start.x - extent.x / 2, start.y - extent.y / 2, start.z)});
+        waves.push_back({transmission->getStartTime(), transmission->getEndTime(), speed, localPos});
         if (displayTicker) {
             auto txRadio = dynamic_cast<const cModule *>(transmission->getTransmitterRadio());
             auto txHost = txRadio ? findContainingNode(txRadio) : nullptr;
@@ -787,7 +968,72 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
         return;
     }
 #endif
+    if (displayDtnTransfers && (signal == dtnHandoffSig || signal == bundleSubmittedSig || signal == bundleReceivedSig)) {
+        Enter_Method_Silent();
+        auto srcMod = dynamic_cast<cModule *>(source);
+        auto host = srcMod ? findContainingNode(srcMod) : nullptr;
+        if (!host)
+            return;
+        Vec3 pos = hostLocalPosition(host);
+        if (signal == dtnHandoffSig) {
+            auto& beacon = dtnCustodians[host->getId()];
+            beacon.updated = simTime();
+            beacon.holding = true;
+            beacon.center = pos;
+            if (displayTicker)
+                pushTicker(opp_stringf("%5.1fs DTN %-10s custody buffered",
+                    simTime().dbl(), truncateLabel(shortNodeName(host), 10).c_str()));
+        }
+        else if (signal == bundleSubmittedSig) {
+            lastDtnSenderHostId = host->getId();
+            lastDtnSenderPos = pos;
+            lastDtnSubmitTime = simTime();
+            auto it = dtnCustodians.find(host->getId());
+            if (it != dtnCustodians.end()) {
+                it->second.holding = false;
+                it->second.updated = simTime();
+            }
+            if (displayTicker)
+                pushTicker(opp_stringf("%5.1fs DTN %-10s bundle forwarded",
+                    simTime().dbl(), truncateLabel(shortNodeName(host), 10).c_str()));
+        }
+        else if (signal == bundleReceivedSig) {
+            auto& beacon = dtnCustodians[host->getId()];
+            beacon.updated = simTime();
+            beacon.holding = false;
+            beacon.center = pos;
+            if (lastDtnSenderHostId != -1 && lastDtnSenderHostId != host->getId() &&
+                (simTime() - lastDtnSubmitTime) <= dtnTransferPersistence)
+            {
+                dtnTransfers.push_back({simTime(), lastDtnSenderHostId, host->getId(), lastDtnSenderPos, pos});
+                if (displayTicker) {
+                    auto senderHost = getSimulation()->getModule(lastDtnSenderHostId);
+                    pushTicker(opp_stringf("%5.1fs XFR %-8s-> %-8s bundle",
+                        simTime().dbl(), truncateLabel(shortNodeName(senderHost), 8).c_str(),
+                        truncateLabel(shortNodeName(host), 8).c_str()));
+                }
+            }
+        }
+        return;
+    }
     MaritimeVisualizerBase::receiveSignal(source, signal, object, details);
+}
+
+void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal, intval_t value, cObject *details)
+{
+    if (displayDtnTransfers && signal == dtnAdmittedSig && value > 0) {
+        Enter_Method_Silent();
+        auto srcMod = dynamic_cast<cModule *>(source);
+        auto host = srcMod ? findContainingNode(srcMod) : nullptr;
+        if (host) {
+            auto& beacon = dtnCustodians[host->getId()];
+            beacon.updated = simTime();
+            beacon.holding = true;
+            beacon.center = hostLocalPosition(host);
+        }
+        return;
+    }
+    cListener::receiveSignal(source, signal, value, details);
 }
 
 void MaritimeOsgVisualizer::removeContact(int id)
@@ -816,6 +1062,17 @@ Vec3 MaritimeOsgVisualizer::contactPosition(int hostId, const Vec3& fallback) co
         }
     }
     return fallback;
+}
+
+Vec3 MaritimeOsgVisualizer::hostLocalPosition(const cModule *host) const
+{
+    if (host) {
+        if (auto mob = dynamic_cast<IMobility *>(host->getSubmodule("mobility"))) {
+            Coord c = mob->getCurrentPosition() - origin;
+            return Vec3(c.x - extent.x / 2, c.y - extent.y / 2, c.z);
+        }
+    }
+    return Vec3();
 }
 
 void MaritimeOsgVisualizer::pushTicker(const std::string& line) const
@@ -949,6 +1206,80 @@ void MaritimeOsgVisualizer::updateReceptions() const
     }
 }
 
+void MaritimeOsgVisualizer::updateOpticalBeams() const
+{
+    for (auto it = opticalBeams.begin(); it != opticalBeams.end(); ) {
+        double age = (simTime() - it->end).dbl();
+        if (age >= opticalBeamPersistence.dbl()) {
+            if (it->cone)
+                world->removeChild(it->cone);
+            it = opticalBeams.erase(it);
+            continue;
+        }
+        if (!it->cone) {
+            it->cone = opticalBeamCone(opticalBeamLength, opticalBeamHalfAngleRad, it->alpha);
+            world->addChild(it->cone);
+        }
+        double fade = age <= 0 ? 1.0 : std::max(0.0, 1.0 - age / opticalBeamPersistence.dbl());
+        it->alpha->set(float(fade * fade));
+        it->cone->setMatrix(Matrix::rotate(it->orientation) * Matrix::translate(it->center));
+        ++it;
+    }
+}
+
+void MaritimeOsgVisualizer::updateDtnOverlays() const
+{
+    for (auto it = dtnCustodians.begin(); it != dtnCustodians.end(); ) {
+        auto& beacon = it->second;
+        double age = (simTime() - beacon.updated).dbl();
+        if (!beacon.holding && age >= dtnTransferPersistence.dbl()) {
+            if (beacon.ring)
+                world->removeChild(beacon.ring);
+            it = dtnCustodians.erase(it);
+            continue;
+        }
+        if (!beacon.ring) {
+            beacon.ring = receptionRing(18.0 * modelScale, beacon.tint, beacon.alpha);
+            world->addChild(beacon.ring);
+        }
+        Vec3 p = contactPosition(it->first, beacon.center);
+        double scale = 1.0;
+        if (beacon.holding) {
+            double pulse = 0.5 + 0.5 * sin(age * 4.5);
+            scale = 0.90 + 0.25 * pulse;
+            beacon.tint->set(Vec4(1.0, 0.74, 0.16, 1.0));
+            beacon.alpha->set(float(0.55 + 0.40 * pulse));
+        }
+        else {
+            double norm = std::min(1.0, age / dtnTransferPersistence.dbl());
+            scale = 1.0 + 0.4 * norm;
+            beacon.tint->set(Vec4(1.0, 0.84, 0.30, 1.0));
+            beacon.alpha->set(float(1.0 - norm * norm));
+        }
+        beacon.ring->setMatrix(Matrix::scale(scale, scale, 1.0) * Matrix::translate(p + Vec3(0, 0, 3.0)));
+        ++it;
+    }
+    for (auto it = dtnTransfers.begin(); it != dtnTransfers.end(); ) {
+        double age = (simTime() - it->start).dbl();
+        if (age >= dtnTransferPersistence.dbl()) {
+            if (it->arc)
+                world->removeChild(it->arc);
+            it = dtnTransfers.erase(it);
+            continue;
+        }
+        if (!it->arc) {
+            Vec3 from = contactPosition(it->fromHostId, it->fromFallback);
+            Vec3 to = contactPosition(it->toHostId, it->toFallback);
+            double lift = std::max(18.0, 0.22 * (to - from).length());
+            it->arc = dtnTransferArc(from, to, lift, it->alpha);
+            world->addChild(it->arc);
+        }
+        double norm = std::max(0.0, age / dtnTransferPersistence.dbl());
+        it->alpha->set(float(1.0 - norm * norm));
+        ++it;
+    }
+}
+
 void MaritimeOsgVisualizer::updateView() const
 {
     auto it = tracks.find(followId);
@@ -980,6 +1311,8 @@ void MaritimeOsgVisualizer::refreshDisplay() const
     updateView();
     updateWaves();
     updateReceptions();
+    updateOpticalBeams();
+    updateDtnOverlays();
     if (tickerChanged && !tickerTexts.empty()) {
         for (size_t i = 0; i < tickerTexts.size(); i++)
             tickerTexts[i]->setText(i < tickerLines.size() ? tickerLines[i] : "");

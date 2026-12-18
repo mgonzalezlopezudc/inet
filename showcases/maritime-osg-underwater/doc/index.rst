@@ -195,6 +195,25 @@ settings <ug:sec:visualization:maritime-osg>`. To customize how contacts and
 wavefronts are rendered, see :doc:`the renderer walkthrough
 </developers-guide/ch-maritime-visualization>`.
 
+Optical Beam Cones and DTN Custody Overlays
+-------------------------------------------
+
+``MaritimeOsgVisualizer`` also supports two opt-in 3D overlays for hybrid
+seabed-to-shore networks while keeping simulation outcomes strictly invariant:
+
+- **Directional optical beam cones:** Set ``opticalMediumModule`` to an
+  ``OpticalRadioMedium`` (with optional ``opticalBeamHalfAngle``,
+  ``opticalBeamLength``, and ``opticalBeamPersistence``) to render translucent
+  blue-green beam cones oriented along each optical transmission.
+- **DTN custody beacons and transfer arcs:** Set ``displayDtnTransfers = true``
+  (with optional ``dtnTransferPersistence``) to display pulsing amber custody
+  rings on hosts holding buffered BPv7 bundles and elevated amber-gold
+  parabolic arcs when bundles transfer across contacts.
+
+See **Step 5** of the :doc:`Maritime Seabed-to-Shore Tutorial
+<../../tutorials/maritime/doc/index>` for a complete runnable configuration
+combining acoustic wavefronts, optical beam cones, and DTN custody transfers.
+
 To contrast slow underwater sound propagation with near-instantaneous VHF
 activity above the surface, visit :doc:`North Light
 <../../maritime-osg-vdes/doc/index>`.

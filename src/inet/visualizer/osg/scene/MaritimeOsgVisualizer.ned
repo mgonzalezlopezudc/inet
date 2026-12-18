@@ -21,7 +21,13 @@ simple MaritimeOsgVisualizer extends MaritimeVisualizerBase
         bool startWithOverview = default(false); // Frame the survey volume and show contacts through the water surface
         double approachTime @unit(s) = default(5s); // Time to move from the overview to a followed contact
         string followMobility = default(""); // Path relative to this visualizer, empty for fixed world
-        string radioMediumModule = default(""); // Optional source of transmission wavefronts
+        string radioMediumModule = default(""); // Optional source of acoustic transmission wavefronts
+        string opticalMediumModule = default(""); // Optional source of directional underwater optical beam cones
+        double opticalBeamHalfAngle @unit(deg) = default(20deg); // Half-angle of rendered optical beam cones
+        double opticalBeamLength @unit(m) = default(25m); // Visual reach of rendered optical beam cones
+        double opticalBeamPersistence @unit(s) = default(1.2s); // How long an optical beam cone remains visible after transmission
+        bool displayDtnTransfers = default(false); // Render 3D custody beacons and transfer arcs for DTN bundles
+        double dtnTransferPersistence @unit(s) = default(3.0s); // How long a DTN custody transfer arc remains visible
         double modelScale = default(1); // Scales contact artwork only
         bool displayLabels = default(true);
         bool displayReceptions = default(true); // Highlight active and completed receptions when radioMediumModule is set
