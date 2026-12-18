@@ -91,19 +91,25 @@ Draw a transmission
 -------------------
 
 When ``radioMediumModule`` is set, the OSG visualizer subscribes to
-``IRadioMedium::signalAddedSignal`` on that medium. The subscription
-and handler require ``INET_WITH_PHYSICALLAYERWIRELESSCOMMON``.
-The handler copies the transmission start time, its start position
-in scene coordinates and the propagation speed into a ``Wave``.
-This snapshot keeps the center fixed as the transmitter moves and
-avoids keeping a pointer to a transmission after the callback.
+``IRadioMedium::signalAddedSignal`` on that medium and, when
+``displayReceptions`` or ``displayTicker`` is enabled, to
+``receptionStartedSignal`` and ``receptionEndedSignal`` on
+``visualizationSubjectModule``. These subscriptions and handlers require
+``INET_WITH_PHYSICALLAYERWIRELESSCOMMON``. The ``signalAdded`` handler copies
+the transmission start time, end time, start position in scene coordinates,
+and propagation speed into a ``Wave``. This snapshot keeps the center fixed as
+the transmitter moves and avoids keeping a pointer to a transmission after the
+callback.
 
-On each refresh, ``updateWaves()`` computes the radius from elapsed
-simulation time and propagation speed. A positive radius creates the
-shell on demand. Once it exceeds the volume diagonal, the renderer
-detaches the shell and erases the wave. A nonpositive speed also
-discards it. The renderer never infers reception from this geometry.
-To display successful delivery, observe a receiver event separately.
+On each refresh, ``updateWaves()`` computes both the leading radius
+(from ``start``) and trailing radius (from ``end``). Each shell uses a GLSL
+1.20 Fresnel shader that computes ``worldZ = waveCenterZ + waveRadius * gl_Vertex.z``,
+discards fragments above ``z = 0``, and boosts alpha near the waterline to
+form a crisp surface intersection rim. Once the trailing radius exceeds the
+volume diagonal (or if speed is nonpositive), both shells are detached and the
+wave is erased. Separately, ``updateReceptions()`` draws per-contact reception
+halos anchored via ``contactPosition()`` (reading only from ``tracks`` so
+mobility is never polled) and updates the lower-left acoustic ticker HUD.
 
 Trace a VDES frame through the harbor
 -------------------------------------
@@ -128,19 +134,27 @@ Follow Vega's broadcast at 60.48 s in the :docs:`VDES showcase
    from the transmitter's parent radio port. A transmit event increments
    the service counter before the display filter is applied.
 2. On reception, use the ``IReception`` object to find the original
-   transmission and inspect the frame in the signal details. An absent
-   frame or a bit error produces no arc. One broadcast can produce
-   several receiver events. This callback cannot establish the outcome
-   of reassembly or address filtering.
-3. Save the simulation time and endpoint positions under a key made
-   from the service and the sending and receiving station IDs. A
-   self-pair represents a ring. Further frames on a path replace its
-   previous snapshot. No packet or transmission pointer is retained.
-4. ``refreshDisplay()`` draws each active path and advances the highlight
-   from the saved timestamp. The screen-space legend stays fixed as
-   the user orbits. ``persistence`` controls removal. Use
-   ``showcases/maritime-osg-vdes/check.py`` to compare each view with
-   the observer-free control, then inspect the geometry in Qtenv.
+   transmission and inspect the frame in the signal details. When
+   ``frame->hasBitError()`` is true, the visualizer either skips it or
+   records a coral-red error event when ``displayErrors`` is enabled. For
+   VDE-TER frames without bit errors, ``classifyVdeTer()`` calls the pure
+   const ``vdes::ter::decodeVdeTerFrames()`` helper to separate control from
+   data frames and compares any unicast ``destinationId`` against the
+   receiving station's ``terMac.stationId`` to dim (or hide, via
+   ``displayOverheard``) overheard receptions.
+3. Save the simulation time, endpoint positions, and style flags
+   (``errored``, ``overheard``, ``isControl``) under a key made from the
+   service and the sending and receiving station IDs. A self-pair represents
+   a ring. Further frames on a path replace its previous snapshot, and
+   significant events are pushed to the three-row HUD ticker. No packet or
+   transmission pointer is retained.
+4. ``refreshDisplay()`` draws each active path—three glow-layered
+   ``GL_LINE_STRIP`` strokes plus an oriented midpoint ``osg::Cone``
+   arrowhead on reception arcs—and updates ring transforms and arc vertices
+   in place from ``contactPosition()`` as ships move. The screen-space legend
+   and ticker stay fixed as the user orbits. ``persistence`` controls
+   removal. Use ``showcases/maritime-osg-vdes/check.py`` to compare each view
+   with the observer-free control, then inspect the geometry in Qtenv.
 
 Clean up and test
 -----------------

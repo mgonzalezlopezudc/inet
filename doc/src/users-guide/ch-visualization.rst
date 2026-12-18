@@ -188,11 +188,24 @@ symbols while their positions and link distances stay fixed.
 To draw wavefronts, set ``*.visualizer.radioMediumModule = "^.radioMedium"``
 when the radio medium is a sibling called ``radioMedium``. This requires
 ``PhysicalLayerWirelessCommon``. Leave the path empty for a mobility-only
-scene. If the shell passes too quickly, try
-``*.visualizer.animationSpeed = 0.1``. This requests 0.1 simulated seconds
-per animation second. Zero leaves the speed to other components.
-Check delivery at the receiver using ``packetReceived:count``. The
-shell represents only the leading edge of each transmission.
+scene. Each acoustic transmission draws a leading cyan-teal shell for its
+start time and a softer aqua-blue trailing shell for its end time, both
+clipped at the :math:`z = 0` air-water boundary with a bright surface
+intersection rim. When ``radioMediumModule`` is set, three additional
+parameters control reception feedback:
+
+* ``displayReceptions`` (default ``true``) highlights receiving contacts with
+  a live-anchored ring that pulses cyan during reception and turns
+  emerald-green on clean decode or coral-red on a bit error.
+* ``receptionPersistence`` (default ``1.5s``) sets how long a completed
+  reception ring fades out.
+* ``displayTicker`` (default ``true``) shows a compact lower-left HUD listing
+  the last three timestamped acoustic TX, RX, and ERR events.
+
+If the shell passes too quickly, try ``*.visualizer.animationSpeed = 0.1``.
+This requests 0.1 simulated seconds per animation second. Zero leaves the
+speed to other components. Check application-layer delivery at the receiver
+using ``packetReceived:count``.
 
 .. _ug:sec:visualization:vdes-osg:
 
@@ -219,15 +232,25 @@ these settings in the showcase INI file.
    *.visualizer.service = "VDE-TER"
    *.visualizer.persistence = 2s
    *.visualizer.displayLegend = true
+   *.visualizer.displayTicker = true
+   *.visualizer.displayOverheard = true
+   *.visualizer.displayErrors = true
    *.visualizer.followMobility = "^.ship[1].mobility"
 
 This follows Meridian. Use ``"AIS"``, ``"ASM"``, ``"VDE-TER"``
 or ``"all"`` to select the paths. The legend counts every transmission
-even if its service is hidden. A ring marks a transmission start. An
-arc marks a frame received without a bit error at the radio. Each new
-frame on the same directed path restarts the positive persistence
+even if its service is hidden, and ``displayTicker`` adds a live three-line
+message log above the counters. A ring marks a transmission start and tracks
+the moving vessel. A directed arc with a midpoint arrowhead marks a completed
+radio reception; both endpoints stay anchored to the moving contacts across
+``persistence``. For VDE-TER, data fragments arch higher and brighter than
+control frames (bulletins, grants, and acknowledgments), addressed unicast
+deliveries shine at full brightness while overheard unicast receptions are
+dimmed (controlled by ``displayOverheard``), and frames with bit errors are
+drawn in coral-red instead of being hidden (controlled by ``displayErrors``).
+Each new frame on the same directed path restarts the positive persistence
 interval. The renderer draws no acoustic shells. Use the receiver's
-application log to confirm that the complete message arrived.
+application log to confirm that the complete segment arrived.
 
 .. _ug:sec:visualization:network-communication:
 
