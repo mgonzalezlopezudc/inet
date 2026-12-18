@@ -12,6 +12,7 @@
 
 #include "inet/applications/base/ApplicationBase.h"
 #include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/mobility/contract/IMobility.h"
 
 namespace inet {
 
@@ -40,6 +41,16 @@ class INET_API RuntimeRangePositionEstimator : public ApplicationBase
         std::optional<simtime_t> expiry;
     };
 
+    /**
+     * One range observation paired with the anchor position and the platform's dead-reckoned
+     * position at the observation timestamp.
+     */
+    struct MobileObservation {
+        std::array<double, 3> anchor;
+        double range;
+        std::array<double, 3> drPosition;
+    };
+
   private:
     struct Sample {
         simtime_t timestamp;
@@ -47,18 +58,32 @@ class INET_API RuntimeRangePositionEstimator : public ApplicationBase
         double range;
         bool valid;
         bool conflict;
+        std::array<double, 3> drPosition = {};
+    };
+    struct FusedFix {
+        std::array<double, 3> position;
+        std::array<double, 3> drPosition;
+        simtime_t expiry;
     };
     std::string frameId;
     std::map<std::string, std::array<double, 3>> anchors;
     std::map<std::string, Sample> samples;
     simtime_t maxAge;
     double maxResidual = 0;
+    bool motionCompensation = false;
+    bool deadReckoningFusion = false;
+    double drFusionAlpha = 1.0;
+    std::array<double, 3> drVelocityBias = {};
+    IMobility *mobility = nullptr;
+    simtime_t drEpoch;
+    std::optional<FusedFix> fusedFix;
     cMessage *expiryTimer = nullptr;
     int producerId = -1;
     Result result;
     long resultRevision = 0;
     static const simsignal_t positionEstimateChangedSignal;
 
+    std::array<double, 3> getDeadReckonedPosition(simtime_t at) const;
     void reevaluate();
     void scheduleExpiry();
     void notifyResultChange(const Result& previous);
@@ -80,6 +105,12 @@ class INET_API RuntimeRangePositionEstimator : public ApplicationBase
      * before reading the optional position and residual.
      */
     static Result solveRanges(const std::vector<std::pair<std::array<double, 3>, double>>& observations, double maxResidual);
+    /**
+     * Solve for the platform position at referenceDrPosition from non-simultaneous anchor ranges
+     * by shifting each anchor into an equivalent virtual anchor at the reference time.
+     */
+    static Result solveMobileRanges(const std::vector<MobileObservation>& observations,
+            const std::array<double, 3>& referenceDrPosition, double maxResidual);
     const std::string& getFrameId() const { return frameId; }
     std::vector<std::string> getAnchorIds() const;
     /**

@@ -1,0 +1,67 @@
+%description:
+Verify RuntimeRangePositionEstimator::solveMobileRanges on non-simultaneous
+anchor ranges collected along a 3D moving AUV trajectory, contrasting against
+uncompensated static solveRanges and checking invalid-input rejection.
+
+%includes:
+#include <array>
+#include <cmath>
+#include <limits>
+#include <vector>
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+
+%activity:
+using namespace inet;
+using Estimator = RuntimeRangePositionEstimator;
+
+auto dist = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
+    return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) +
+                     (a[1] - b[1]) * (a[1] - b[1]) +
+                     (a[2] - b[2]) * (a[2] - b[2]));
+};
+
+// AUV moves at v = (2.0, 1.0, -0.5) m/s from p0 = (10, 5, -20) m.
+// Four non-simultaneous ranges are collected at t = 0, 1, 2, 3 s.
+const std::array<double, 3> p0 = {10.0, 5.0, -20.0};
+const std::array<double, 3> vel = {2.0, 1.0, -0.5};
+auto posAt = [&](double t) -> std::array<double, 3> {
+    return {p0[0] + vel[0] * t, p0[1] + vel[1] * t, p0[2] + vel[2] * t};
+};
+
+const std::array<std::array<double, 3>, 4> anchors = {{
+    {0.0, 0.0, 0.0},
+    {40.0, 0.0, 0.0},
+    {0.0, 40.0, 0.0},
+    {0.0, 0.0, -40.0}
+}};
+
+std::vector<Estimator::MobileObservation> mobileObs;
+std::vector<std::pair<std::array<double, 3>, double>> staticObs;
+for (size_t i = 0; i < 4; ++i) {
+    const auto p = posAt(static_cast<double>(i));
+    const double r = dist(p, anchors[i]);
+    mobileObs.push_back({anchors[i], r, p});
+    staticObs.emplace_back(anchors[i], r);
+}
+
+// Uncompensated static solve fails with a large residual or position error > 1 m.
+const auto uncomp = Estimator::solveRanges(staticObs, 0.1);
+const auto truthAt3 = posAt(3.0);
+bool staticFailed = (uncomp.status != Estimator::Status::VALID) ||
+    (dist(*uncomp.position, truthAt3) > 1.0);
+ASSERT(staticFailed);
+
+// Motion-compensated solve recovers exact 3D position at t = 3 s within 1e-9 m.
+const auto comp = Estimator::solveMobileRanges(mobileObs, truthAt3, 0.1);
+ASSERT(comp.status == Estimator::Status::VALID && comp.position && comp.residual);
+ASSERT(*comp.residual < 1e-9);
+ASSERT(dist(*comp.position, truthAt3) < 1e-9);
+
+// Non-finite reference DR position is rejected cleanly.
+const auto badRef = Estimator::solveMobileRanges(mobileObs, {std::numeric_limits<double>::quiet_NaN(), 0, 0}, 0.1);
+ASSERT(badRef.status == Estimator::Status::INVALID_SOLUTION);
+
+EV << "Runtime mobile range position verified" << endl;
+
+%contains: stdout
+Runtime mobile range position verified

@@ -25,6 +25,7 @@ simple SyntheticRangingEndpoint extends SimpleModule
         string anchorList = default(""); // LF-separated responderId,referenceId,clockRate
         double acquisitionStartTime @unit(s) = default(0s); // Time of the first measurement in sequential mode.
         double interAnchorInterval @unit(s) = default(10ms); // Spacing between successive anchor acquisitions.
+        bool timestampAtMidpoint = default(false); // Stamp valid range observations at the request-end/reply-start midpoint for moving platforms.
         string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
         @lifecycleSupport;

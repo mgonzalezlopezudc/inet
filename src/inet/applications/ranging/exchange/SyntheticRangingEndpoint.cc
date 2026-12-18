@@ -84,6 +84,7 @@ void SyntheticRangingEndpoint::initialize(int stage)
     if (stage != INITSTAGE_LOCAL)
         return;
     initiator = par("initiator");
+    timestampAtMidpoint = par("timestampAtMidpoint");
     const auto mode = par("acquisitionMode").stdstringValue();
     sequential = mode == "sequential";
     const auto list = par("anchorList").stdstringValue();
@@ -237,7 +238,10 @@ void SyntheticRangingEndpoint::submitFrame(const Frame& frame)
 
 void SyntheticRangingEndpoint::publishObservation(bool valid, double valueM)
 {
-    SyntheticRangeObservationGroup observation(frameId, requestEndTime, {{referenceId, valueM, valid}});
+    simtime_t stamp = requestEndTime;
+    if (valid && timestampAtMidpoint && completedReceptionStartTime >= requestStartTime)
+        stamp = SimTime::fromRaw(requestStartTime.raw() + (completedReceptionStartTime.raw() - requestStartTime.raw()) / 2);
+    SyntheticRangeObservationGroup observation(frameId, stamp, {{referenceId, valueM, valid}});
     if (estimatorModuleId != -1) {
         auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorModuleId));
         estimator->acceptObservationGroup(*this, observation);
@@ -408,8 +412,10 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
             throw cRuntimeError("Synthetic ranging reply turnaround changed before radio departure");
         activeTransmission = transmission->getId();
         awaitingTransmission = false;
-        if (outgoingKind == Kind::REQUEST)
+        if (outgoingKind == Kind::REQUEST) {
             captureGeneration = clockGeneration;
+            requestStartTime = simTime();
+        }
     }
     else if (signal == transmissionEndedSignal) {
         const auto transmission = check_and_cast<const ITransmission *>(object);
@@ -432,6 +438,7 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
         const auto reception = check_and_cast<const IReception *>(object);
         completedPacketId = -1;
         receptionId = reception->getTransmission()->getId();
+        receptionStartTime = simTime();
         receptionStartClock = clock->getClockTime();
         receptionGeneration = clockGeneration;
     }
@@ -440,6 +447,7 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
         if (reception->getTransmission()->getId() == receptionId) {
             const auto packet = dynamic_cast<const Packet *>(details);
             completedPacketId = packet ? packet->getId() : -1;
+            completedReceptionStartTime = receptionStartTime;
             completedReceptionStartClock = receptionStartClock;
             completedReceptionEndClock = clock->getClockTime();
             completedReceptionEndTime = simTime();

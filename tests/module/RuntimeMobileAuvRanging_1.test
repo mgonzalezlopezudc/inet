@@ -1,0 +1,236 @@
+%description:
+Verify sequential over-the-air acoustic ranging from a moving AUV (LinearMobility)
+with SyntheticRangingEndpoint (timestampAtMidpoint) and RuntimeRangePositionEstimator
+(motionCompensation + deadReckoningFusion), contrasting against uncompensated static
+estimation and verifying continuous dead-reckoned propagation between fixes.
+
+%file: observer.cc
+#include <cmath>
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#include "inet/mobility/contract/IMobility.h"
+
+using namespace inet;
+
+class MobileAuvRangingProbe : public cSimpleModule
+{
+    cMessage *checkTimer = new cMessage("check mobile auv estimate");
+    int scenario = -1;
+    bool checkedFix = false;
+    bool checkedDr = false;
+
+    void initialize() override
+    {
+        scenario = par("scenario").intValue();
+        scheduleAt(SimTime(3000, SIMTIME_MS), checkTimer);
+    }
+
+    void handleMessage(cMessage *) override
+    {
+        auto *auv = getParentModule()->getSubmodule("auv");
+        auto *estimator = check_and_cast<RuntimeRangePositionEstimator *>(auv->getSubmodule("estimator"));
+        auto *mobility = check_and_cast<IMobility *>(auv->getSubmodule("mobility"));
+        const Coord truth = mobility->getCurrentPosition();
+        const auto res = estimator->getResult();
+
+        auto err = [&](const std::array<double, 3>& est) {
+            return std::sqrt((est[0] - truth.x) * (est[0] - truth.x) +
+                             (est[1] - truth.y) * (est[1] - truth.y) +
+                             (est[2] - truth.z) * (est[2] - truth.z));
+        };
+
+        if (!checkedFix) {
+            checkedFix = true;
+            if (scenario == 0) {
+                // Static uncompensated estimator on a 2 m/s moving AUV either fails residual or has > 1 m error.
+                if (res.status == RuntimeRangePositionEstimator::Status::VALID && res.position && err(*res.position) < 1.0)
+                    throw cRuntimeError("Uncompensated static estimator unexpectedly achieved < 1 m error on moving AUV");
+            }
+            else if (scenario == 1) {
+                if (res.status != RuntimeRangePositionEstimator::Status::VALID || !res.position)
+                    throw cRuntimeError("Motion-compensated mobile estimator failed to produce a valid fix (status=%d)",
+                            static_cast<int>(res.status));
+                if (err(*res.position) > 0.05)
+                    throw cRuntimeError("Motion-compensated mobile fix error %.4f m exceeds 0.05 m", err(*res.position));
+            }
+            else if (scenario == 2) {
+                if (res.status != RuntimeRangePositionEstimator::Status::VALID || !res.position)
+                    throw cRuntimeError("DR-fused estimator with small bias failed to produce a valid fix (status=%d)",
+                            static_cast<int>(res.status));
+                if (err(*res.position) > 0.25)
+                    throw cRuntimeError("DR-fused fix error %.4f m exceeds 0.25 m", err(*res.position));
+            }
+            scheduleAt(SimTime(4000, SIMTIME_MS), checkTimer);
+        }
+        else {
+            checkedDr = true;
+            if (scenario == 1) {
+                if (res.status != RuntimeRangePositionEstimator::Status::VALID || !res.position)
+                    throw cRuntimeError("DR-propagated estimate lost validity prematurely");
+                if (err(*res.position) > 0.05)
+                    throw cRuntimeError("DR-propagated position error %.4f m at 4 s exceeds 0.05 m", err(*res.position));
+            }
+        }
+    }
+
+    void finish() override
+    {
+        if (!checkedFix || !checkedDr)
+            throw cRuntimeError("Mobile AUV ranging probe did not complete both checks");
+        EV << "Mobile AUV ranging scenario " << scenario << " passed\n";
+    }
+
+    ~MobileAuvRangingProbe() override { cancelAndDelete(checkTimer); }
+};
+Define_Module(MobileAuvRangingProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.model.OscillatorBasedClock;
+import inet.mobility.contract.IMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+module RangingAnchorNode
+{
+    parameters:
+        @networkNode;
+    submodules:
+        mobility: <default("StationaryMobility")> like IMobility;
+        clock: OscillatorBasedClock;
+        radio: GenericRadio;
+        endpoint: SyntheticRangingEndpoint;
+    connections allowunconnected:
+        endpoint.radioOut --> radio.upperLayerIn;
+        radio.upperLayerOut --> endpoint.radioIn;
+}
+
+module MobileRangingAuvNode
+{
+    parameters:
+        @networkNode;
+    submodules:
+        mobility: <default("LinearMobility")> like IMobility;
+        clock: OscillatorBasedClock;
+        radio: GenericRadio;
+        endpoint: SyntheticRangingEndpoint;
+        estimator: RuntimeRangePositionEstimator;
+    connections allowunconnected:
+        endpoint.radioOut --> radio.upperLayerIn;
+        radio.upperLayerOut --> endpoint.radioIn;
+}
+
+simple MobileAuvRangingProbe
+{
+    parameters:
+        int scenario;
+        @class(::MobileAuvRangingProbe);
+}
+
+network MobileAuvRangingFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        acousticMedium: AcousticRadioMedium;
+        anchorA: RangingAnchorNode;
+        anchorB: RangingAnchorNode;
+        anchorC: RangingAnchorNode;
+        anchorD: RangingAnchorNode;
+        auv: MobileRangingAuvNode;
+        probe: MobileAuvRangingProbe {
+            scenario = parent.scenario;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MobileAuvRangingFixture
+simtime-resolution = ns
+sim-time-limit = 5s
+seed-set = 0
+*.scenario = ${scenario=0..2}
+
+*.acousticMedium.backgroundNoise.power = -120dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.acousticMedium.propagation.propagationSpeed = 1500mps
+
+**.clock.oscillator.nominalTickLength = 1ns
+**.radio.radioMediumModule = "^.^.acousticMedium"
+**.radio.antenna.mobilityModule = "^.^.mobility"
+**.radio.initialRadioMode = "transceiver"
+**.radio.signalAnalogRepresentation = "dimensional"
+**.radio.transmitter.bitrate = 1000bps
+**.radio.transmitter.headerLength = 96b
+**.radio.transmitter.analogModel.power = 1uW
+**.radio.transmitter.analogModel.centerFrequency = 11520Hz
+**.radio.transmitter.analogModel.bandwidth = 4160Hz
+**.radio.receiver.typename = "AcousticReceiver"
+**.radio.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.radio.receiver.analogModel.defaultBandwidth = 4160Hz
+**.radio.receiver.analogModel.defaultSensitivity = -140dBm
+**.radio.separateTransmissionParts = false
+**.radio.separateReceptionParts = false
+**.radio.allowConcurrentTransmissions = false
+**.radio.allowConcurrentReceptions = false
+
+**.mobility.initFromDisplayString = false
+*.anchorA.mobility.initialX = 0m
+*.anchorA.mobility.initialY = 0m
+*.anchorA.mobility.initialZ = 0m
+*.anchorB.mobility.initialX = 40m
+*.anchorB.mobility.initialY = 0m
+*.anchorB.mobility.initialZ = 0m
+*.anchorC.mobility.initialX = 0m
+*.anchorC.mobility.initialY = 40m
+*.anchorC.mobility.initialZ = 0m
+*.anchorD.mobility.initialX = 0m
+*.anchorD.mobility.initialY = 0m
+*.anchorD.mobility.initialZ = -40m
+
+# AUV moves steadily at 2 m/s along +X from (10, 10, -15) m
+*.auv.mobility.typename = "LinearMobility"
+*.auv.mobility.initialX = 10m
+*.auv.mobility.initialY = 10m
+*.auv.mobility.initialZ = -15m
+*.auv.mobility.speed = 2mps
+*.auv.mobility.initialMovementHeading = 0deg
+*.auv.mobility.initialMovementElevation = 0deg
+
+*.anchorA.endpoint.responderId = 2
+*.anchorB.endpoint.responderId = 3
+*.anchorC.endpoint.responderId = 4
+*.anchorD.endpoint.responderId = 5
+*.anchor*.endpoint.initiator = false
+*.anchor*.endpoint.requesterId = 1
+*.anchor*.endpoint.turnaround = 60ms
+
+*.auv.endpoint.initiator = true
+*.auv.endpoint.requesterId = 1
+*.auv.endpoint.acquisitionMode = "sequential"
+*.auv.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
+*.auv.endpoint.acquisitionStartTime = 100ms
+*.auv.endpoint.interAnchorInterval = 10ms
+*.auv.endpoint.responseTimeout = 700ms
+*.auv.endpoint.timestampAtMidpoint = ${scenario} >= 1
+*.auv.endpoint.estimatorModule = "^.estimator"
+
+*.auv.estimator.frameId = "tank"
+*.auv.estimator.anchorPositions = "a,0,0,0\nb,40,0,0\nc,0,40,0\nd,0,0,-40"
+*.auv.estimator.producerModule = "^.endpoint"
+*.auv.estimator.maxObservationAge = 5.5s
+*.auv.estimator.maxRangeResidual = 0.25m
+*.auv.estimator.motionCompensation = ${scenario} >= 1
+*.auv.estimator.deadReckoningFusion = ${scenario} >= 1
+*.auv.estimator.mobilityModule = ${scenario} >= 1 ? "^.mobility" : ""
+*.auv.estimator.drFusionAlpha = ${scenario} == 2 ? 0.8 : 1.0
+*.auv.estimator.drVelocityBiasX = ${scenario} == 2 ? 0.05mps : 0mps
+
+%extraargs: -r 0..2
+
+%contains: stdout
+Mobile AUV ranging scenario 0 passed
+%contains: stdout
+Mobile AUV ranging scenario 1 passed
+%contains: stdout
+Mobile AUV ranging scenario 2 passed

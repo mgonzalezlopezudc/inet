@@ -37,13 +37,33 @@ void RuntimeRangePositionEstimator::initialize(int stage)
                 throw cRuntimeError("Invalid runtime ranging producer association");
             bindProducer(*producer);
         }
+        const auto mobPath = par("mobilityModule").stdstringValue();
+        if (!mobPath.empty()) {
+            auto mobMod = getModuleByPath(mobPath.c_str());
+            if (getContainingNode(mobMod) != getContainingNode(this))
+                throw cRuntimeError("Runtime ranging mobility module must belong to the same node");
+            mobility = check_and_cast<IMobility *>(mobMod);
+        }
     }
     if (stage != INITSTAGE_LOCAL)
         return;
     frameId = par("frameId").stdstringValue();
     maxAge = par("maxObservationAge");
     maxResidual = par("maxRangeResidual").doubleValueInUnit("m");
-    if (frameId.empty() || maxAge < SIMTIME_ZERO || !std::isfinite(maxResidual) || maxResidual < 0)
+    motionCompensation = par("motionCompensation");
+    deadReckoningFusion = par("deadReckoningFusion");
+    drFusionAlpha = par("drFusionAlpha");
+    drVelocityBias = {
+        par("drVelocityBiasX").doubleValueInUnit("mps"),
+        par("drVelocityBiasY").doubleValueInUnit("mps"),
+        par("drVelocityBiasZ").doubleValueInUnit("mps")
+    };
+    const auto mobPath = par("mobilityModule").stdstringValue();
+    if (frameId.empty() || maxAge < SIMTIME_ZERO || !std::isfinite(maxResidual) || maxResidual < 0 ||
+        !std::isfinite(drFusionAlpha) || drFusionAlpha <= 0 || drFusionAlpha > 1 ||
+        !std::isfinite(drVelocityBias[0]) || !std::isfinite(drVelocityBias[1]) || !std::isfinite(drVelocityBias[2]) ||
+        ((motionCompensation || deadReckoningFusion) && mobPath.empty()) ||
+        (deadReckoningFusion && !motionCompensation))
         throw cRuntimeError("Invalid runtime ranging estimator configuration");
     const auto text = par("anchorPositions").stdstringValue();
     const std::regex referencePattern("[A-Za-z0-9_-]{1,64}");
@@ -125,10 +145,12 @@ void RuntimeRangePositionEstimator::acceptObservationGroup(const cModule& produc
             ++it;
     }
     if (expiry > simTime()) {
+        const auto drAtStamp = (motionCompensation || deadReckoningFusion) ?
+            getDeadReckonedPosition(stamp) : std::array<double, 3>{0, 0, 0};
         for (const auto& item : group.getObservations()) {
             auto it = samples.find(item.referenceId);
             if (it == samples.end() || it->second.timestamp < stamp)
-                samples[item.referenceId] = {stamp, expiry, item.valueM, item.valid, false};
+                samples[item.referenceId] = {stamp, expiry, item.valueM, item.valid, false, drAtStamp};
             else if (it->second.timestamp == stamp && !it->second.conflict &&
                      (it->second.valid != item.valid || (item.valid && it->second.range != item.valueM))) {
                 it->second.valid = false;
@@ -150,6 +172,7 @@ void RuntimeRangePositionEstimator::withdraw(const cModule& producer)
         return;
     const auto previous = result;
     samples.clear();
+    fusedFix.reset();
     reevaluate();
     scheduleExpiry();
     notifyResultChange(previous);
@@ -167,24 +190,88 @@ void RuntimeRangePositionEstimator::notifyResultChange(const Result& previous)
     emit(positionEstimateChangedSignal, resultRevision);
 }
 
+std::array<double, 3> RuntimeRangePositionEstimator::getDeadReckonedPosition(simtime_t at) const
+{
+    ASSERT(mobility != nullptr);
+    const Coord pos = mobility->getCurrentPosition();
+    const Coord vel = mobility->getCurrentVelocity();
+    const double backDt = (simTime() - at).dbl();
+    const double driftDt = (at - drEpoch).dbl();
+    return {
+        pos.x - vel.x * backDt + drVelocityBias[0] * driftDt,
+        pos.y - vel.y * backDt + drVelocityBias[1] * driftDt,
+        pos.z - vel.z * backDt + drVelocityBias[2] * driftDt
+    };
+}
+
 void RuntimeRangePositionEstimator::reevaluate()
 {
     result = {};
     std::vector<std::pair<std::array<double, 3>, double>> usable;
+    std::vector<MobileObservation> mobileUsable;
+    std::array<double, 3> refDrPos = {};
     for (const auto& [id, sample] : samples) {
         if (!sample.valid || sample.expiry <= simTime())
             continue;
         result.references.push_back(id);
         result.oldest = result.oldest ? std::min(*result.oldest, sample.timestamp) : sample.timestamp;
-        result.newest = result.newest ? std::max(*result.newest, sample.timestamp) : sample.timestamp;
+        if (!result.newest || sample.timestamp >= *result.newest) {
+            result.newest = sample.timestamp;
+            refDrPos = sample.drPosition;
+        }
         usable.emplace_back(anchors.at(id), sample.range);
+        if (motionCompensation)
+            mobileUsable.push_back({anchors.at(id), sample.range, sample.drPosition});
     }
-    const auto fit = solveRanges(usable, maxResidual);
+    const auto fit = motionCompensation ?
+        solveMobileRanges(mobileUsable, refDrPos, maxResidual) : solveRanges(usable, maxResidual);
     result.status = fit.status;
     result.residual = fit.residual;
     result.position = fit.position;
-    if (result.status == Status::VALID)
+    if (result.status == Status::VALID) {
         result.expiry = SimTime::fromRaw(result.oldest->raw() + maxAge.raw() + 1);
+        if (deadReckoningFusion && result.position) {
+            std::array<double, 3> fused = *result.position;
+            if (fusedFix && fusedFix->expiry > simTime() && drFusionAlpha < 1.0) {
+                for (size_t j = 0; j < 3; ++j) {
+                    const double prior = fusedFix->position[j] + (refDrPos[j] - fusedFix->drPosition[j]);
+                    fused[j] = drFusionAlpha * fused[j] + (1.0 - drFusionAlpha) * prior;
+                }
+            }
+            fusedFix = FusedFix{fused, refDrPos, *result.expiry};
+            result.position = fused;
+        }
+    }
+    else if (deadReckoningFusion)
+        fusedFix.reset();
+}
+
+RuntimeRangePositionEstimator::Result RuntimeRangePositionEstimator::solveMobileRanges(
+        const std::vector<MobileObservation>& observations,
+        const std::array<double, 3>& referenceDrPosition, double maxResidual)
+{
+    for (double c : referenceDrPosition) {
+        if (!std::isfinite(c)) {
+            Result invalid;
+            invalid.status = Status::INVALID_SOLUTION;
+            return invalid;
+        }
+    }
+    std::vector<std::pair<std::array<double, 3>, double>> shifted;
+    shifted.reserve(observations.size());
+    for (const auto& obs : observations) {
+        std::array<double, 3> virtualAnchor = {};
+        for (size_t j = 0; j < 3; ++j) {
+            if (!std::isfinite(obs.drPosition[j])) {
+                Result invalid;
+                invalid.status = Status::INVALID_SOLUTION;
+                return invalid;
+            }
+            virtualAnchor[j] = obs.anchor[j] + (referenceDrPosition[j] - obs.drPosition[j]);
+        }
+        shifted.emplace_back(virtualAnchor, obs.range);
+    }
+    return solveRanges(shifted, maxResidual);
 }
 
 RuntimeRangePositionEstimator::Result RuntimeRangePositionEstimator::solveRanges(
@@ -334,6 +421,13 @@ RuntimeRangePositionEstimator::Result RuntimeRangePositionEstimator::getResult()
             break;
         }
     }
+    if (deadReckoningFusion && copy.status == Status::VALID && copy.position && fusedFix) {
+        const auto currentDr = getDeadReckonedPosition(simTime());
+        std::array<double, 3> propagated = {};
+        for (size_t j = 0; j < 3; ++j)
+            propagated[j] = fusedFix->position[j] + (currentDr[j] - fusedFix->drPosition[j]);
+        copy.position = propagated;
+    }
     return copy;
 }
 
@@ -361,7 +455,9 @@ void RuntimeRangePositionEstimator::handleMessageWhenDown(cMessage *message)
 void RuntimeRangePositionEstimator::handleStartOperation(LifecycleOperation *)
 {
     const auto previous = result;
+    drEpoch = simTime();
     samples.clear();
+    fusedFix.reset();
     reevaluate();
     notifyResultChange(previous);
 }
@@ -371,6 +467,7 @@ void RuntimeRangePositionEstimator::handleStopOperation(LifecycleOperation *)
     const auto previous = result;
     cancelEvent(expiryTimer);
     samples.clear();
+    fusedFix.reset();
     reevaluate();
     result.status = Status::DOWN;
     notifyResultChange(previous);
@@ -381,6 +478,7 @@ void RuntimeRangePositionEstimator::handleCrashOperation(LifecycleOperation *)
     const auto previous = result;
     cancelEvent(expiryTimer);
     samples.clear();
+    fusedFix.reset();
     reevaluate();
     result.status = Status::DOWN;
     notifyResultChange(previous);

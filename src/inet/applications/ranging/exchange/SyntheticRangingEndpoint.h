@@ -61,6 +61,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     simtime_t acquisitionStartTime;
     simtime_t interAnchorInterval;
     bool sequential = false;
+    bool timestampAtMidpoint = false;
     bool startedOnce = false;
     long acquisitionFailures = 0;
     int estimatorModuleId = -1;
@@ -79,8 +80,11 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     int activeTransmission = -1;
     int receptionId = -1;
     simtime_t submissionTime;
+    simtime_t requestStartTime;
     simtime_t deadline;
     simtime_t requestEndTime;
+    simtime_t receptionStartTime;
+    simtime_t completedReceptionStartTime;
     simtime_t completedReceptionEndTime;
     clocktime_t requestEndClock;
     clocktime_t requestReceptionEndClock;
