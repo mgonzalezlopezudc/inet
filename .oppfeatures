@@ -46,7 +46,7 @@
         requires = "OpticalNetworkingExamples AcousticNetworking"
         recommended = ""
         labels = "wireless applications"
-        nedPackages = "inet.showcases.underwateroptical"
+        nedPackages = "inet.showcases.underwateroptical inet.applications.underwater"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = ""

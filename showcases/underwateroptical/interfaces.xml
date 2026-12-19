@@ -7,4 +7,5 @@
     <wireless id="acoustic" hosts="surveyor logger" interfaces="wlan1"/>
     <route hosts="surveyor" destination="10.0.0.2" netmask="255.255.255.255" gateway="*" interface="wlan0"/>
     <route hosts="surveyor" destination="10.0.1.2" netmask="255.255.255.255" gateway="*" interface="wlan1"/>
+    <route hosts="logger" destination="10.0.0.1" netmask="255.255.255.255" gateway="*" interface="wlan0"/>
 </config>
