@@ -46,6 +46,13 @@ class EmergencyRepetition(unittest.TestCase):
     def test_default(self):
         self.check_submissions([810])
 
+    def test_submission_budget(self):
+        for limit, times in [(1, [810]), (3, [810, 825, 840]), (10, list(range(810, 900, 15)))]:
+            with self.subTest(limit=limit):
+                self.check_submissions(times, repetitionInterval="15ms", repetitionDuration="90ms",
+                                       maxSubmissions=limit)
+        self.simulate(invalid="submission limit", maxSubmissions=-1)
+
     def test_exclusive_end_and_duplicate_filter(self):
         log = self.check_submissions([810, 840, 870], repetitionInterval="30ms", repetitionDuration="90ms")
         self.assertEqual(log.count("|BrakeCommand "), 1)
@@ -98,6 +105,16 @@ class EmergencyRepetition(unittest.TestCase):
     def test_relaxed_intervals(self):
         self.assertIn("urgent=0 interval=0.045", self.check_risk(45))
         self.assertIn("urgent=0 interval=0.03", self.check_risk(30, congestionThreshold=1))
+
+    def test_deadline_tables(self):
+        tables = dict(deadlineIntervals='"30ms 15ms"', congestedDeadlineIntervals='"15ms 45ms"')
+        self.assertIn("index=1", self.check_risk(45, **tables))
+        self.assertIn("index=1", self.check_risk(15, congestionThreshold=1, **tables))
+        self.assertIn("index=0", self.check_risk(15, processingAllowance="10s", **tables))
+        self.assertIn("risk unavailable", self.check_risk(45, maxCamAge="1ms", **tables))
+        self.check_risk(15, invalid="Invalid brake deadline", deadlineIntervals='"15ms"')
+        self.check_risk(15, invalid="Invalid brake deadline", deadlineStep="0s", **tables)
+        self.check_risk(15, invalid="intervals must be positive", deadlineIntervals='"0ms"')
 
     def test_unusable_pair_falls_back_to_congestion(self):
         for options in (dict(maxCamAge="1ms"), dict(followerId=88), dict(leaderId=12, followerId=11)):

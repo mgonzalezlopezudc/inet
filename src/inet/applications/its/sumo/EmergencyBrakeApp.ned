@@ -25,6 +25,7 @@ simple EmergencyBrakeApp extends SimpleModule
         bool broadcast = default(true);
         double repetitionInterval @unit(s) = default(0s); // Time between DENM submissions. Zero sends only the initial warning.
         double repetitionDuration @unit(s) = default(0s); // Exclusive repetition window from brake onset, bounded by validity.
+        int maxSubmissions = default(0); // Active warnings including the initial submission. Zero leaves the duration limit unchanged.
         string congestionSourceModule = default(""); // Optional ItsG5Dcc module sampled once at brake onset.
         double congestionThreshold = default(0.2); // Effective busy fraction at or above which to use congestedRepetitionInterval.
         double congestedRepetitionInterval @unit(s) = default(repetitionInterval); // Zero suppresses repeats under congestion.
@@ -37,6 +38,12 @@ simple EmergencyBrakeApp extends SimpleModule
         double assumedFollowerDeceleration @unit(mps2) = default(5.5mps2);
         double urgentTime @unit(s) = default(50ms); // At or below this estimated braking delay budget, use the base interval even under congestion.
         double relaxedRepetitionInterval @unit(s) = default(repetitionInterval); // Nonurgent pair on an uncongested channel.
+        // Optional calibrated intervals for remaining radio time after onboard processing.
+        // Entry i starts at i * deadlineStep. Clamp to the first and last entries.
+        string deadlineIntervals = default(""); // Space-separated times, e.g. "15ms 15ms 30ms".
+        string congestedDeadlineIntervals = default(""); // Same number of entries under congestion.
+        double deadlineStep @unit(s) = default(10ms);
+        double processingAllowance @unit(s) = default(0s);
         @class(EmergencyBrakeApp);
         @signal[brakeEngaged](type=long);
         @statistic[brakeEngaged](record=vector);

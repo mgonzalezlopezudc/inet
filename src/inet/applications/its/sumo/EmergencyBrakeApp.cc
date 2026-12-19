@@ -5,6 +5,7 @@
 #include "inet/applications/its/DenmService.h"
 
 #include <cmath>
+#include <vector>
 
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/packet/Packet.h"
@@ -26,6 +27,7 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
     };
 
     Observation leader, follower;
+    std::vector<simtime_t> deadlineIntervals, congestedDeadlineIntervals;
     opp_component_ptr<cModule> cam;
     opp_component_ptr<ItsPosition> position;
     cMessage *timer = nullptr;
@@ -45,6 +47,22 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
                 par("congestedRepetitionInterval").doubleValue() < 0)
             throw cRuntimeError("Brake warning repetition times must be nonnegative");
         const auto threshold = par("congestionThreshold").doubleValue();
+        if (par("maxSubmissions").intValue() < 0)
+            throw cRuntimeError("Brake warning submission limit must be nonnegative");
+        auto readIntervals = [&](const char *name, std::vector<simtime_t>& intervals) {
+            for (const auto& token : cStringTokenizer(par(name)).asVector()) {
+                auto interval = SimTime::parse(token.c_str());
+                if (interval <= SIMTIME_ZERO)
+                    throw cRuntimeError("Brake deadline intervals must be positive");
+                intervals.push_back(interval);
+            }
+        };
+        readIntervals("deadlineIntervals", deadlineIntervals);
+        readIntervals("congestedDeadlineIntervals", congestedDeadlineIntervals);
+        if (deadlineIntervals.size() != congestedDeadlineIntervals.size() ||
+                (!deadlineIntervals.empty() && (par("riskCamModule").stdstringValue().empty() ||
+                !(par("deadlineStep").doubleValue() > 0) || !(par("processingAllowance").doubleValue() >= 0))))
+            throw cRuntimeError("Invalid brake deadline configuration");
         if (!(threshold >= 0 && threshold <= 1))
             throw cRuntimeError("Brake warning congestion threshold must be in [0, 1]");
         if (!par("riskCamModule").stdstringValue().empty()) {
@@ -122,7 +140,15 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
         const double budget = (available - required) / follower.speed;
         const bool urgent = budget <= par("urgentTime").doubleValue();
         simtime_t interval = fallback;
-        if (urgent)
+        if (!deadlineIntervals.empty()) {
+            const auto& intervals = congested ? congestedDeadlineIntervals : deadlineIntervals;
+            const double remaining = budget - par("processingAllowance").doubleValue();
+            const double slot = std::floor(remaining / par("deadlineStep").doubleValue());
+            const size_t index = std::min<double>(intervals.size() - 1, std::max(0.0, slot));
+            interval = intervals[index];
+            EV_INFO << "Brake deadline remaining=" << remaining << " index=" << index << "\n";
+        }
+        else if (urgent)
             interval = par("repetitionInterval");
         else if (!congested)
             interval = par("relaxedRepetitionInterval");
@@ -173,6 +199,11 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
         if (cam)
             event.repetitionInterval = selectInterval(event.repetitionInterval, congested, sender);
         event.repetitionDuration = par("repetitionDuration");
+        const auto limit = par("maxSubmissions").intValue();
+        // DenmService excludes the endpoint. A cancellation is a separate submission.
+        if (limit > 0 && event.repetitionInterval > SIMTIME_ZERO &&
+                limit <= event.repetitionDuration.raw() / event.repetitionInterval.raw())
+            event.repetitionDuration = event.repetitionInterval * limit;
         event.approachingPath = {{0, 0, 0}};
         action = getModuleFromPar<DenmService>(par("denmModule"), this)->trigger(event);
     }
