@@ -6,6 +6,10 @@
 measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
 
+[Multi-bearer receipts](../../maritimegatewayvde/unified/RECEIPTS.md)
+measure how reverse Ethernet traffic changes the gateway's estimates
+for UDP, terrestrial VDE, satellite VDE and BPv7.
+
 [BPv7 restart recovery](../delivery/RESTART.md) and
 [two-of-three coding](../../dtncollection/ERASURE.md) cover storage
 outages and partial contacts. In the combined control a relay recovered
@@ -240,7 +244,7 @@ position, energy, arrival and acknowledgement consistency.
 
 | Proposals | Available here | Remaining work |
 |---|---|---|
-| M76–M84 | Native extrema selection, UDP feedback, class and congestion scheduling, bounded retries, simulated nonvolatile BPv7 storage and single-record coded collection. Python relay with alternate paths and SQLite queue. | Multi-bearer feedback, cross-process persistence and concurrent coded records. SQLite retains queued records only. |
+| M76–M84 | Native extrema selection, transmitted UDP feedback for four forward services, class and congestion scheduling, bounded retries, simulated nonvolatile BPv7 storage and single-record coded collection. Python relay with alternate paths and SQLite queue. | Cross-process persistence and concurrent coded records. SQLite retains queued records only. |
 | M85–M94 | Linear sound-speed sensitivity, ray fan, two-path spread, spatial noise, rate and power selection, lock thresholds and proximity contacts. | Native propagation, modem states, coding, negotiated access, optical tracking and induction PHY. Empty ray cells depend on angular sampling. |
 | M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections and one dock. | Packet-based cooperation, distributed replanning, target tracking, formations and hardware controller integration. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
@@ -260,7 +264,7 @@ and 149 s for every mission. A full browser render remains unverified.
 
 OMNeT++ enumerated 756 runs in 296 configurations before the crossing
 case was added. The separate crossing query adds one configuration and
-one run. Ten feedback, fifteen restart and eleven coded collection cases
-bring the total to **793 runs in 333 configurations**. The two offloading
+one run. Ten feedback, fifteen restart, eleven coded collection and eleven
+UDP receipt cases bring the total to **804 runs in 344 configurations**. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

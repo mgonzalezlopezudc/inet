@@ -5,6 +5,7 @@
 #include "inet/applications/maritime/MarineNumericReading.h"
 #include "inet/applications/maritime/MarineObservationAck.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritime/MarineObservationTiming.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
@@ -16,6 +17,7 @@ namespace inet {
 Define_Module(MarineObservationSink);
 
 static simsignal_t uniqueSignal = cComponent::registerSignal("unique");
+static simsignal_t observationConfirmedSignal = cComponent::registerSignal("observationConfirmed");
 static simsignal_t duplicatesSignal = cComponent::registerSignal("duplicates");
 static simsignal_t conflictsSignal = cComponent::registerSignal("conflicts");
 static simsignal_t malformedSignal = cComponent::registerSignal("malformed");
@@ -138,7 +140,10 @@ void MarineObservationSink::acceptObservation(Packet *packet)
         if (conflict)
             emit(conflictsSignal, 1L);
     }
-    if (par("acknowledgeObservations").boolValue() && (inserted || bytes->getBytes() == first->second->getBytes())) {
+    bool confirmed = inserted || bytes->getBytes() == first->second->getBytes();
+    if (confirmed && hasListeners(observationConfirmedSignal))
+        emit(observationConfirmedSignal, packet);
+    if (confirmed && par("acknowledgeObservations").boolValue()) {
         auto address = packet->findTag<L3AddressInd>();
         auto port = packet->findTag<L4PortInd>();
         if (address && port && socket.isOpen() && port->getSrcPort() > 0) {
@@ -261,5 +266,102 @@ void MarineObservationSink::finish()
         recordScalar("rejectedBatches", rejectedBatches);
     }
 }
+
+/**
+ * @ingroup maritime_observations
+ *
+ * Collects confirmations at the receiving host only. The gateway learns
+ * about delivery through a datagram traversing the simulated return path.
+ */
+class MarineReceiptSender : public ApplicationBase, public cListener, public UdpSocket::ICallback
+{
+  private:
+    UdpSocket socket;
+    L3Address destination;
+    std::vector<marineobservation::AvailabilityInterval> availability;
+    int64_t sent = 0;
+    int64_t unavailable = 0;
+    int64_t errors = 0;
+
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+
+    virtual void initialize(int stage) override
+    {
+        ApplicationBase::initialize(stage);
+        if (stage == INITSTAGE_LOCAL) {
+            availability = marineobservation::readAvailability(par("availability"));
+            for (auto name : {"localPort", "destPort"})
+                if (par(name).intValue() <= 0 || par(name).intValue() > 65535)
+                    throw cRuntimeError("Invalid receipt port %s", name);
+            cStringTokenizer paths(par("sinkModules").stringValue());
+            if (!paths.hasMoreTokens())
+                throw cRuntimeError("Specify at least one local observation sink");
+            while (paths.hasMoreTokens()) {
+                auto sink = dynamic_cast<MarineObservationSink *>(getModuleByPath(paths.nextToken()));
+                if (!sink || getContainingNode(sink) != getContainingNode(this))
+                    throw cRuntimeError("Receipt sender requires observation sinks on its own host");
+                sink->subscribe(observationConfirmedSignal, this);
+            }
+        }
+    }
+
+    virtual void handleStartOperation(LifecycleOperation *) override
+    {
+        auto local = L3AddressResolver().resolve(par("localAddress"));
+        destination = L3AddressResolver().resolve(par("destAddress"));
+        if (local.isUnspecified() || destination.isUnspecified() ||
+            local.getType() != L3Address::IPv4 || destination.getType() != L3Address::IPv4)
+            throw cRuntimeError("Receipt sender requires IPv4 endpoints");
+        socket.setCallback(this);
+        socket.setOutputGate(gate("socketOut"));
+        socket.bind(local, par("localPort").intValue());
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        Enter_Method_Silent();
+        if (operationalState != State::OPERATING || !socket.isOpen() ||
+            marineobservation::getNextServiceTime(simTime(), simTime(), availability) != simTime()) {
+            unavailable++;
+            return;
+        }
+        auto data = check_and_cast<Packet *>(value)->peekDataAsBytes();
+        auto ack = new Packet("observationReceipt", makeShared<BytesChunk>(marineobservation::acknowledgment(*data)));
+        socket.sendTo(ack, destination, par("destPort").intValue());
+        sent++;
+    }
+
+    virtual void handleMessageWhenUp(cMessage *msg) override { socket.processMessage(msg); }
+    virtual void socketDataArrived(UdpSocket *, Packet *packet) override { delete packet; }
+    virtual void socketErrorArrived(UdpSocket *, Indication *error) override { errors++; delete error; }
+    virtual void socketClosed(UdpSocket *) override
+    {
+        if (operationalState == State::STOPPING_OPERATION)
+            finishActiveOperation();
+    }
+
+    virtual void handleStopOperation(LifecycleOperation *) override
+    {
+        socket.close();
+        delayActiveOperationFinish(par("stopOperationTimeout"));
+    }
+
+    virtual void handleCrashOperation(LifecycleOperation *operation) override
+    {
+        if (operation->getRootModule() != getContainingNode(this))
+            socket.destroy();
+    }
+
+    virtual void finish() override
+    {
+        ApplicationBase::finish();
+        recordScalar("receiptsSent", sent);
+        recordScalar("receiptsUnavailable", unavailable);
+        recordScalar("receiptErrors", errors);
+    }
+};
+
+Define_Module(MarineReceiptSender);
 
 } // namespace inet

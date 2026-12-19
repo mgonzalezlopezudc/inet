@@ -34,6 +34,9 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     int64_t timelyReceipts = 0;
     int64_t confirmationTimeouts = 0;
     int64_t ambiguousHandoffs = 0;
+    int64_t ignoredReceipts = 0;
+    int feedbackPort = 0;
+    virtual void socketDataArrived(UdpSocket *socket, Packet *packet) override;
     void trackHandoff(const QueuedRecord& record, marineobservation::BearerId bearer);
     void updateEstimate(Attempt& attempt, bool success);
     void expireFeedback();

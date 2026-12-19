@@ -33,6 +33,7 @@ simple MarineObservationSink extends SimpleModule like IApp
         @signal[uniquePayloadBytes](type=long); // Payload bytes contributed by a newly accepted identity, excluding the observation header.
         @signal[observationDelay](type=simtime_t); // Elapsed simulation time since the record's original creation.
         @signal[batchItemReceived](type=inet::Packet); // Individual sample recovered from a batch at the sink.
+        @signal[observationConfirmed](type=inet::Packet); // Valid first record or byte-identical repeat for a local receipt sender.
         @statistic[uniquePayloadBytes](source=uniquePayloadBytes; unit=B; record=sum,vector); // Payload bytes contributed by a newly accepted identity, excluding the observation header.
         @statistic[observationDelay](source=observationDelay; unit=s; record=histogram,vector; interpolationmode=none); // Elapsed simulation time since the record's original creation.
     gates:

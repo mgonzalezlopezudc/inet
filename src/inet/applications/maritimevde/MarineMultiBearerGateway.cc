@@ -4,6 +4,9 @@
 
 #include "inet/applications/maritimevde/MarineVdeTerProfile.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritime/MarineObservationAck.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/lifecycle/LifecycleOperation.h"
 
@@ -98,6 +101,37 @@ void MarineMultiBearerGateway::expireFeedback()
         rescheduleAt(*next, feedbackTimer);
 }
 
+void MarineMultiBearerGateway::socketDataArrived(UdpSocket *socket, Packet *packet)
+{
+    if (!feedbackPort || socket != &outputSocket) {
+        MarineObservationGateway::socketDataArrived(socket, packet);
+        return;
+    }
+    std::unique_ptr<Packet> owned(packet);
+    auto address = packet->findTag<L3AddressInd>();
+    auto port = packet->findTag<L4PortInd>();
+    if (accepting && address && port && address->getSrcAddress() == destination &&
+        port->getSrcPort() == feedbackPort && packet->getDataLength() == B(MarineObservationCodec::HEADER_BYTES - 2)) {
+        auto data = packet->peekDataAsBytes();
+        const auto& bytes = data->getBytes();
+        // The acknowledgment preserves the network-order observation identity.
+        uint32_t source = 0;
+        uint64_t sequence = 0;
+        for (size_t i = 1; i < 5; i++)
+            source = (source << 8) | bytes[i];
+        for (size_t i = 5; i < 13; i++)
+            sequence = (sequence << 8) | bytes[i];
+        auto it = attempts.find({source, sequence});
+        if (it != attempts.end() && it->second.wire && simTime() < it->second.timeout &&
+            bytes == marineobservation::acknowledgment(*it->second.wire)) {
+            updateEstimate(it->second, true);
+            rescheduleService();
+            return;
+        }
+    }
+    ignoredReceipts++;
+}
+
 void MarineMultiBearerGateway::receiveSignal(cComponent *source, simsignal_t, cObject *value, cObject *)
 {
     Enter_Method_Silent();
@@ -158,7 +192,11 @@ void MarineMultiBearerGateway::initialize(int stage)
         };
         if (satellite)
             satellite->initialize();
-        if (*par("feedbackSinks").stringValue()) {
+        auto port = par("feedbackPort").intValue();
+        if (port < 0 || port > 65535 || (port && *par("feedbackSinks").stringValue()))
+            throw cRuntimeError("Set feedbackPort to a valid UDP port or configure feedbackSinks, never both");
+        feedbackPort = port;
+        if (feedbackPort || *par("feedbackSinks").stringValue()) {
             double weight = par("feedbackWeight");
             double power = par("feedbackActivePower");
             if (!selectionConfig.adaptive || maxRecordAge <= SIMTIME_ZERO || !(weight > 0 && weight < 1) ||
@@ -166,7 +204,7 @@ void MarineMultiBearerGateway::initialize(int stage)
                 par("feedbackCapacity").intValue() <= 0)
                 throw cRuntimeError("Online feedback requires adaptive selection, a deadline, positive timeout and capacity, and weight in (0,1)");
             cStringTokenizer paths(par("feedbackSinks").stringValue());
-            if (!paths.hasMoreTokens())
+            if (!feedbackPort && !paths.hasMoreTokens())
                 throw cRuntimeError("Missing observation sink paths");
             while (paths.hasMoreTokens()) {
                 auto sink = getModuleByPath(paths.nextToken());
@@ -543,6 +581,8 @@ void MarineMultiBearerGateway::finish()
     recordScalar("vdeStaleIndication", vdeStaleIndication);
     if (feedbackTimer) {
         recordScalar("timelyReceipts", timelyReceipts);
+        if (feedbackPort)
+            recordScalar("ignoredReceipts", ignoredReceipts);
         recordScalar("confirmationTimeouts", confirmationTimeouts);
         recordScalar("ambiguousHandoffs", ambiguousHandoffs);
         for (const auto& estimate : bearerEstimates) {

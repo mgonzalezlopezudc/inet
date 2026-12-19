@@ -1,5 +1,8 @@
 # Four ways to reach shore
 
+[Transmitted receipts](RECEIPTS.md) compare local delivery signals with
+UDP confirmations returned from shore for all four forward services.
+
 The surface gateway can send each observation over UDP, terrestrial VDE,
 allocated satellite VDE or a scheduled BPv7 link. It has one paced queue.
 Each decision compares the services available for the **same record**.
