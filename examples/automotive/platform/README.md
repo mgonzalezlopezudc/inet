@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [1,800-run timing study](phase-study.md) extends this benchmark to
+100 incident times across six SUMO steps. It explains how the same
+3 ms mean delay can arise from many small differences or three large ones.
+
 **The incident time determined whether a few milliseconds of onboard delay
 changed the observed response.** With a warning at 810 ms, the rear car
 first slowed at 1.000 s in all three layouts. With a warning at 898 ms,

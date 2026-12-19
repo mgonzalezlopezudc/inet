@@ -1,0 +1,13 @@
+step_ms,layout,faster,same,slower,mean_delta_ms,max_delta_ms
+1,Domain,0,0,100,3.0,5
+1,Zonal,0,100,0,0.0,0
+5,Domain,0,40,60,3.0,5
+5,Zonal,0,100,0,0.0,0
+10,Domain,0,70,30,3.0,10
+10,Zonal,0,100,0,0.0,0
+20,Domain,0,85,15,3.0,20
+20,Zonal,0,100,0,0.0,0
+50,Domain,0,94,6,3.0,50
+50,Zonal,0,100,0,0.0,0
+100,Domain,0,97,3,3.0,100
+100,Zonal,0,100,0,0.0,0

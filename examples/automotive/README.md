@@ -1,5 +1,10 @@
 # Automotive experiments and implementation report
 
+The [incident timing study](platform/phase-study.md) compares 600 matched
+triplets of distributed, domain and zonal control. At 100 ms resolution,
+three of 100 incident times exposed the extra domain delay. At 1 ms
+resolution, all 100 did.
+
 Start with the [integrated vehicle platform](platform/README.md) to compare
 distributed, domain and zonal control in the same three-car incident.
 The [50-run benchmark](platform/measurements.csv) measures command delay,
