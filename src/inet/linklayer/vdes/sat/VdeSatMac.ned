@@ -30,7 +30,11 @@ simple VdeSatMac extends SimpleModule
         double transmitPower @unit(W) = default(12.5W); // RF power requested for outgoing frames.
         @class(vdes::sat::VdeSatMac);
         @signal[serviceInterrupted](type=long); // Number of service requests interrupted by the satellite MAC.
+        @signal[satelliteHandover](type=long); // Satellite identifier adopted when a mobile station acquires or hands over to a satellite pass.
+        @signal[activeSatelliteId](type=long); // Currently active satellite identifier (0 when no satellite bulletin is active).
         @statistic[interruptedRequests](source=serviceInterrupted; record=sum); // Interrupted satellite service requests summed across interruption events.
+        @statistic[satelliteHandovers](source=count(satelliteHandover); record=last); // Total satellite acquisitions and pass handovers observed by the mobile station.
+        @statistic[activeSatelliteId](record=vector); // Timeline of active satellite identifiers.
     gates:
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.

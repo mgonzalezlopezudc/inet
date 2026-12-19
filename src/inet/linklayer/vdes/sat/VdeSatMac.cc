@@ -31,6 +31,8 @@ constexpr auto downlinkMode = 32;
 constexpr auto sbbSlots = 90;
 constexpr auto slotsPerFragment = 15;
 const simsignal_t transmissionEnded = cComponent::registerSignal("transmissionEnded");
+const simsignal_t satelliteHandoverSignal = cComponent::registerSignal("satelliteHandover");
+const simsignal_t activeSatelliteIdSignal = cComponent::registerSignal("activeSatelliteId");
 
 const VdeSatSlotMap& defaultMap()
 {
@@ -171,6 +173,7 @@ void VdeSatMac::stop()
     boards.clear();
     settings.clear();
     advertisements.clear();
+    activeSatelliteId.reset();
 }
 
 simtime_t VdeSatMac::utcTime(int64_t secondsSince2000) const
@@ -415,6 +418,17 @@ void VdeSatMac::updateBoard()
         }
         else
             ++it;
+    }
+    if (!satellite) {
+        const auto *active = getActiveBoard();
+        const std::optional<uint16_t> nextSat = active && active->value.start ?
+            std::optional<uint16_t>(active->value.start->getSatelliteId()) : std::nullopt;
+        if (nextSat != activeSatelliteId) {
+            activeSatelliteId = nextSat;
+            emit(activeSatelliteIdSignal, static_cast<long>(nextSat.value_or(0)));
+            if (nextSat)
+                emit(satelliteHandoverSignal, static_cast<long>(*nextSat));
+        }
     }
     scheduleBoardCheck();
     serviceChanged();

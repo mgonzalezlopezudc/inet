@@ -194,9 +194,9 @@ void main() {
     model->addChild(foam);
 }
 
-enum Service { AIS, ASM, TER, NUM_SERVICES };
-const char *const services[] = {"AIS", "ASM", "VDE-TER"};
-const Vec4 palette[] = {{.07, 1, .94, 1}, {1, .65, .04, 1}, {.94, .33, 1, 1}};
+enum Service { AIS, ASM, TER, SAT, NUM_SERVICES };
+const char *const services[] = {"AIS", "ASM", "VDE-TER", "VDE-SAT"};
+const Vec4 palette[] = {{.07, 1, .94, 1}, {1, .65, .04, 1}, {.94, .33, 1, 1}, {.42, .68, 1, 1}};
 const Vec4 errorTint(1.0f, 0.26f, 0.22f, 1.0f);
 constexpr int kVdesTickerRows = 3;
 constexpr int kArcSegments = 80;
@@ -448,17 +448,18 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         coastline(world);
         bool showLegend = par("displayLegend").boolValue();
         if (showLegend || showVdesTicker) {
-            float width = showVdesTicker ? 590.f : 432.f;
+            float width = showLegend ? 660.f : 590.f;
             float top = showLegend && showVdesTicker ? 212.f : (showLegend ? 117.f : 138.f);
             auto panel = legend(world, width, top);
             if (showLegend) {
                 caption(panel, 48, 86, 16, fog, "VDES   /   TRANSMISSIONS");
+                const float offsets[NUM_SERVICES] = {48, 172, 300, 480};
+                const float countOffsets[NUM_SERVICES] = {56, 62, 104, 104};
                 for (int i = 0; i < NUM_SERVICES; i++) {
                     bool selected = service == "all" || service == services[i];
                     auto color = selected ? palette[i] : Vec4(.55, .62, .68, 1);
-                    float x = 48 + 127 * i;
-                    caption(panel, x, 49, 18, color, services[i]);
-                    counters[i] = caption(panel, x + (i == TER ? 98 : 60), 49, 18, color, "0");
+                    caption(panel, offsets[i], 49, 18, color, services[i]);
+                    counters[i] = caption(panel, offsets[i] + countOffsets[i], 49, 18, color, "0");
                 }
             }
             if (showVdesTicker) {
@@ -560,6 +561,8 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
             kind = ASM;
         else if (type == "inet.physicallayer.wireless.vdes.VdeTerRadioPort")
             kind = TER;
+        else if (type == "inet.physicallayer.wireless.vdes.VdeSatRadioPort")
+            kind = SAT;
         else
             return;
         if (!reception && counters[kind]) {
@@ -583,7 +586,7 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
         if (overheard && !displayOverheard)
             return;
         if (showVdesTicker) {
-            const char *svc = kind == TER ? "TER" : services[kind];
+            const char *svc = kind == TER ? "TER" : (kind == SAT ? "SAT" : services[kind]);
             std::string pktName = pkt ? shorten(pkt->getName(), 22) : "";
             if (!reception && isBroadcast) {
                 pushVdesTicker(opp_stringf("%5.1fs %-3s %-11s -> all  %s",
@@ -600,10 +603,23 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
                     shorten(stationLabel(receiver), 11).c_str(), pktName.c_str()), palette[kind]);
             }
         }
+        auto clampOrbit = [&](const Vec3& pt, const Vec3& anchor) -> Vec3 {
+            if (kind != SAT)
+                return pt;
+            Vec3 delta = pt - anchor;
+            const double limit = std::max(250.0, 1.8 * extent.length());
+            if (delta.length() > limit) {
+                delta.normalize();
+                return anchor + delta * limit;
+            }
+            return pt;
+        };
         auto& event = events[{kind, sender->getId(), receiver->getId()}];
         event.start = simTime();
-        event.from = local(transmission->getStartPosition());
-        event.to = reception ? local(reception->getEndPosition()) : event.from;
+        Vec3 rawFrom = local(transmission->getStartPosition());
+        Vec3 rawTo = reception ? local(reception->getEndPosition()) : rawFrom;
+        event.from = clampOrbit(rawFrom, rawTo);
+        event.to = reception ? clampOrbit(rawTo, rawFrom) : event.from;
         event.errored = errored;
         event.overheard = overheard;
         event.isControl = isControl;
@@ -619,7 +635,7 @@ class VdesOsgVisualizer : public MaritimeOsgVisualizer
 
     Vec3 arcPoint(const Vec3& from, const Vec3& to, Service kind, bool isControl, double t) const
     {
-        double crest = kind == TER ? (isControl ? 22 + 6 * kind : 42 + 10 * kind) : (33 + 9 * kind);
+        double crest = kind == SAT ? 85.0 : (kind == TER ? (isControl ? 22 + 6 * kind : 42 + 10 * kind) : (33 + 9 * kind));
         double height = 13 * modelScale + 4 * t * (1 - t) * crest;
         return from * (1 - t) + to * t + Vec3(0, 0, height);
     }

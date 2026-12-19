@@ -15,7 +15,7 @@ simple VdesOsgVisualizer extends MaritimeOsgVisualizer
         vesselFilter = default("**.ship[*].mobility");
         sensorFilter = default("**.shore.mobility");
         radioMediumModule = "";
-        string service @enum("all","AIS","ASM","VDE-TER") = default("all"); // Select which radio events to draw.
+        string service @enum("all","AIS","ASM","VDE-TER","VDE-SAT") = default("all"); // Select which radio events to draw.
         double persistence @unit(s) = default(4s); // How long a radio event remains visible.
         bool displayLegend = default(true); // Show the cumulative transmission count by service in the lower left.
         bool displayErrors = default(true); // Draw receptions with bit errors in coral-red instead of hiding them.

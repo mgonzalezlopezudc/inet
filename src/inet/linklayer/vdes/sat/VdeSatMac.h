@@ -137,6 +137,7 @@ class INET_API VdeSatMac : public OperationalBase, public cListener
     std::optional<ShortRequest> shortActive;
     std::optional<ResponseWait> response;
     std::optional<BoardKey> serviceBoard;
+    std::optional<uint16_t> activeSatelliteId;
     std::optional<ter::VdeServiceResult> completion;
     bool rfCompleted = true;
     int pagesSent = 0;
