@@ -82,6 +82,35 @@ class EmergencyRepetition(unittest.TestCase):
             with self.subTest(threshold=threshold):
                 self.simulate(invalid="congestion threshold must be in [0, 1]", congestionThreshold=threshold)
 
+    def check_risk(self, interval, **overrides):
+        parameters = dict(fast_steps=True, brakeTime="1500ms", riskCamModule='"^.cam"', leaderId=11, followerId=12,
+                          congestionSourceModule='"^.wlan.dcc"', congestionThreshold=0, repetitionInterval="15ms",
+                          repetitionDuration="90ms", relaxedRepetitionInterval="30ms", congestedRepetitionInterval="45ms")
+        parameters["cmdenv-log-level"] = "info"
+        parameters.update(overrides)
+        if "invalid" in parameters:
+            return self.simulate(**parameters)
+        return self.check_submissions(list(range(1500, 1590, interval)), **parameters)
+
+    def test_urgency_overrides_busy_channel(self):
+        self.assertIn("urgent=1 interval=0.015", self.check_risk(15, urgentTime="10s"))
+
+    def test_relaxed_intervals(self):
+        self.assertIn("urgent=0 interval=0.045", self.check_risk(45))
+        self.assertIn("urgent=0 interval=0.03", self.check_risk(30, congestionThreshold=1))
+
+    def test_unusable_pair_falls_back_to_congestion(self):
+        for options in (dict(maxCamAge="1ms"), dict(followerId=88), dict(leaderId=12, followerId=11)):
+            with self.subTest(options=options):
+                self.assertIn("Brake risk unavailable interval=0.045", self.check_risk(45, **options))
+
+    def test_invalid_pair_settings(self):
+        for message, options in (("distinct station IDs", dict(followerId=11)),
+                                 ("Invalid brake warning timing", dict(maxCamAge="2s")),
+                                 ("Invalid brake warning parameter", dict(assumedFollowerDeceleration="0mps2"))):
+            with self.subTest(options=options):
+                self.check_risk(15, invalid=message, **options)
+
 
 if __name__ == "__main__":
     unittest.main()

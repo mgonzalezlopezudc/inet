@@ -9,6 +9,9 @@ import inet.common.SimpleModule;
 // Scripted electronic brake engagement on one live vehicle. Broadcasts
 // dangerousSituation99/emergencyElectronicBrakeEngaged and releases the
 // local SUMO target at the end of the event.
+// For a known pair following the sender along a straight road, optionally
+// estimate the time left for the follower to start braking from received
+// CAMs. Missing or stale reports leave the ordinary congestion rule in place.
 simple EmergencyBrakeApp extends SimpleModule
 {
     parameters:
@@ -25,6 +28,15 @@ simple EmergencyBrakeApp extends SimpleModule
         string congestionSourceModule = default(""); // Optional ItsG5Dcc module sampled once at brake onset.
         double congestionThreshold = default(0.2); // Effective busy fraction at or above which to use congestedRepetitionInterval.
         double congestedRepetitionInterval @unit(s) = default(repetitionInterval); // Zero suppresses repeats under congestion.
+        string riskCamModule = default(""); // Optional sender-side CamService observing the following pair.
+        int leaderId = default(-1); // Station immediately ahead of the endangered follower.
+        int followerId = default(-1); // Station whose stopping margin is estimated.
+        double maxCamAge @unit(s) = default(500ms);
+        double leaderLength @unit(m) = default(5m);
+        double assumedLeaderDeceleration @unit(mps2) = default(8.5mps2);
+        double assumedFollowerDeceleration @unit(mps2) = default(5.5mps2);
+        double urgentTime @unit(s) = default(50ms); // At or below this estimated braking delay budget, use the base interval even under congestion.
+        double relaxedRepetitionInterval @unit(s) = default(repetitionInterval); // Nonurgent pair on an uncongested channel.
         @class(EmergencyBrakeApp);
         @signal[brakeEngaged](type=long);
         @statistic[brakeEngaged](record=vector);
