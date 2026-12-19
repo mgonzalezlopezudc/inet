@@ -26,8 +26,8 @@ CASES = {
 }
 
 
-def verify(directory, name):
-    expected, echoes = CASES[name]
+def verify(directory, name, expectations=None):
+    expected, echoes = (CASES if expectations is None else expectations)[name]
     ids = {}
     choices, arrivals = [], []
     frames = [[], []]

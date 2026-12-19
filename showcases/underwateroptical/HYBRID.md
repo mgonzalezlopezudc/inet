@@ -51,6 +51,10 @@ of the link direction for each transmission. It takes no time or energy
 and does not model competing targets, acquisition or motor motion.
 Both steering limits default to zero.
 
+The [dynamic tracking study](DYNAMIC-TRACKING.md) uses separate
+antenna mobility with a sampled pointing controller and finite slew
+rate in place of the instantaneous steering correction.
+
 ## What the exchange costs
 
 The [sender](../../src/inet/applications/underwater/UnderwaterProbeApp.cc)

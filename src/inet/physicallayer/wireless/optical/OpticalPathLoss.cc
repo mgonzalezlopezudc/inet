@@ -8,12 +8,13 @@
 
 #include "inet/common/ModuleAccess.h"
 #include "inet/mobility/contract/IMobility.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 
 namespace inet::physicallayer {
 
 Define_Module(OpticalPathLoss);
 
-// Evaluate the same far-field gain as the PHY at the current host poses.
+// Evaluate the same far-field gain as the PHY at the current antenna poses.
 // This is an ideal geometry estimate. The PHY still decides the later arrival.
 static cNEDValue nedf_opticalLinkAvailable(cComponent *context, cNEDValue argv[], int argc)
 {
@@ -23,8 +24,8 @@ static cNEDValue nedf_opticalLinkAvailable(cComponent *context, cNEDValue argv[]
     auto receiver = network->getModuleByPath(argv[2].stringValue());
     if (!transmitter || !receiver)
         throw cRuntimeError("opticalLinkAvailable needs a transmitter and receiver interface");
-    auto tx = check_and_cast<IMobility *>(getContainingNode(transmitter)->getSubmodule("mobility"));
-    auto rx = check_and_cast<IMobility *>(getContainingNode(receiver)->getSubmodule("mobility"));
+    auto tx = check_and_cast<IRadio *>(transmitter->getSubmodule("radio"))->getAntenna()->getMobility();
+    auto rx = check_and_cast<IRadio *>(receiver->getSubmodule("radio"))->getAntenna()->getMobility();
     auto link = pathLoss->getGeometry().computeGain(tx->getCurrentPosition(), rx->getCurrentPosition(),
             tx->getCurrentAngularPosition().rotate(Coord::X_AXIS), rx->getCurrentAngularPosition().rotate(Coord::X_AXIS));
     return link.status == OpticalPathLoss::LinkStatus::IN_DOMAIN &&
