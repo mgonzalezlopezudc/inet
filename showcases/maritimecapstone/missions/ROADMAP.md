@@ -73,12 +73,12 @@ from the bundle agent’s in-memory forwarding state.
 | M32 | Vehicle digital twins | **Study** · [Six synthetic profiles](../../maritimeswarm/cooperative_mission.py) represent speed, sensors, power and drag. There is no live telemetry synchronization. |
 | M33 | Energy-aware navigation | **Study** · Evaluate through-water velocity, cubic propulsion, hotel load, reserve and available charging. |
 | M34 | Two-way commands | **Study** · [Accept or reject commands](../../maritimeswarm/mission_control.py) with acknowledgements, duplicate detection and expiry. |
-| M35 | Distributed task allocation | **Study** · Accept timely bids after modeled delay and loss. A central coordinator assigns jobs. |
+| M35 | Distributed task allocation | **INET** · [Two cooperative AUVs](../../maritimecooperation/TASKS.md) exchange timed bids and independently compute the same assignment. A missing bid prevents local commitment. |
 | M36 | Communication-aware trajectories | **Study** · [Select a feasible path](../../maritimeswarm/contact_mission.py) by offload completion and energy within the supplied alternatives. |
 | M37 | Docking and charging | **Study** · Model request, grant, arrival, timeout and charging, with a separate ramp-power calculation. |
 | M38 | Failure recovery | **Study** · Detect heartbeat timeout, return interrupted tasks to the pending pool and reassign after repair. |
 | M39 | Cooperative mapping | **Study** · Merge distinct samples by cell. Conflicting identities are rejected. |
-| M40 | Collision avoidance | **Study** · Compare closest approach with and without a received warning on constant-velocity tracks. |
+| M40 | Collision avoidance | **INET** · [Acoustic pose reports](../../maritimecooperation/NAVIGATION.md) drive yield and resume decisions in a synthetic crossing. Fixed right of way and instantaneous stopping are assumed. |
 | M41 | Probabilistic contacts | **Study** · Compare policies with shared seeded contact openings and packet-loss opportunities. |
 | M42 | Adaptive replication | **Study** · Vary the number of coded transmissions per contact as a deadline approaches. |
 | M43 | Information value | **Study** · Rank anomaly sources, remaining lifetimes and creation times before transmission. |

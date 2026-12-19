@@ -1,5 +1,18 @@
 <features cppSourceRoots = "src" definesFile = "src/inet/features.h">
     <feature
+        id = "CooperativeUnderwaterNetworking"
+        name = "Packet-based cooperative underwater missions"
+        description = "Two-peer task assignment and position-based yield decisions over acoustic links."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.applications.underwatercooperation inet.showcases.maritimecooperation"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MobileAcousticReplayShowcase"
         name = "Mobile acoustic channel replay showcase"
         description = "Matched trajectory-bound imported and analytical acoustic survey links."

@@ -5,6 +5,10 @@ a vehicle fails or is repaired. It uses the same deterministic round-trip,
 current and charging calculations as [mission_planner.py](mission_planner.py).
 The initial decisions can also drive the existing INET collection experiment.
 
+The [native cooperative vehicle experiments](../maritimecooperation/README.md)
+extend this work with packet-based distributed bidding, runtime waypoint
+replanning after vehicle crashes, and position-report-based yielding.
+
 ```mermaid
 sequenceDiagram
     participant C as Controller
