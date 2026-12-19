@@ -19,8 +19,8 @@ network Step1AcousticLink
 {
     parameters:
         @display("bgb=520,300");
-        @figure[airBand](type=rectangle; pos=0,0; size=520,96; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,96; size=520,204; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=520,96; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,96; size=520,204; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,96,520,96; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {
@@ -101,8 +101,8 @@ network Step4DtnScheduledDelivery
 {
     parameters:
         @display("bgb=600,320");
-        @figure[airBand](type=rectangle; pos=0,0; size=600,104; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,104; size=600,216; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=600,104; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,104; size=600,216; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,104,600,104; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {

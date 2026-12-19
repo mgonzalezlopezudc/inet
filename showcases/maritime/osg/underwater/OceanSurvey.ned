@@ -27,9 +27,9 @@ network OceanSurvey
             @display("p=231,210;i=maritime/buoy");
         }
         vehicle[1]: StandardHost {
-            @display("p=66,93;i=misc/sensor");
+            @display("p=66,93;i=maritime/auv");
         }
         sensor[3]: StandardHost {
-            @display("p=45,265,row,105;i=misc/sensor2");
+            @display("p=45,265,row,105;i=maritime/sensor");
         }
 }

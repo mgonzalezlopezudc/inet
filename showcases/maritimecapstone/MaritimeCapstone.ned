@@ -51,8 +51,8 @@ network MaritimeCapstoneNetwork
     parameters:
         bool enable3d = default(false);
         @display("bgb=700,400");
-        @figure[airBand](type=rectangle; pos=0,0; size=700,130; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,130; size=700,270; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=700,130; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,130; size=700,270; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,130,700,130; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {
@@ -88,8 +88,8 @@ network MaritimeCapstoneMultiHop
     parameters:
         bool enable3d = default(false);
         @display("bgb=700,400");
-        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,120; size=700,280; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,120; size=700,280; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,120,700,120; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {
@@ -154,8 +154,8 @@ network MaritimeCapstoneLocalizedVbf
     parameters:
         bool enable3d = default(false);
         @display("bgb=700,420");
-        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,120; size=700,300; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,120; size=700,300; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,120,700,120; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {
@@ -197,8 +197,8 @@ network MaritimeCapstoneContention
 {
     parameters:
         @display("bgb=700,420");
-        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eef6fc; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,120; size=700,300; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[airBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,120; size=700,300; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,120,700,120; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         configurator: Ipv4NetworkConfigurator {

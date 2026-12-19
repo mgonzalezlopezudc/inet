@@ -53,8 +53,8 @@ network VdesConstellationDtn
         int utcEpochSeconds = default(946684800);
         bool enable3d = default(false);
         @display("bgb=700,360");
-        @figure[spaceBand](type=rectangle; pos=0,0; size=700,120; fillColor=#dcebf7; lineOpacity=0; zIndex=-3);
-        @figure[oceanBand](type=rectangle; pos=0,120; size=700,240; fillColor=#9fd1ec; lineOpacity=0; zIndex=-3);
+        @figure[spaceBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
+        @figure[oceanBand](type=rectangle; pos=0,120; size=700,240; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
         @figure[waterline](type=line; points=0,120,700,120; lineColor=#2b7ab0; lineWidth=2; zIndex=-2);
     submodules:
         geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem {
