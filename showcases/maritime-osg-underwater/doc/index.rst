@@ -211,7 +211,7 @@ seabed-to-shore networks while keeping simulation outcomes strictly invariant:
   parabolic arcs when bundles transfer across contacts.
 
 See **Step 5** of the :doc:`Maritime Seabed-to-Shore Tutorial
-<../../tutorials/maritime/doc/index>` for a complete runnable configuration
+</tutorials/maritime/doc/index>` for a complete runnable configuration
 combining acoustic wavefronts, optical beam cones, and DTN custody transfers.
 
 To contrast slow underwater sound propagation with near-instantaneous VHF

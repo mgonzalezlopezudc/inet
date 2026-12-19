@@ -205,8 +205,8 @@ Next Steps
 ----------
 
 - Explore 3D underwater wavefronts and moving AUVs in
-  :doc:`Ocean survey in OpenSceneGraph <../../showcases/maritime-osg-underwater/doc/index>`.
+  :doc:`Ocean survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.
 - Explore 3D coastal VDES/AIS/satellite links in
-  :doc:`North Light in OpenSceneGraph <../../showcases/maritime-osg-vdes/doc/index>`.
+  :doc:`North Light in OpenSceneGraph </showcases/maritime-osg-vdes/doc/index>`.
 - Compare full multi-bearer policies (UDP, VDE-TER, VDE-SAT) with grounded
   energy in ``showcases/maritimegatewayvde/adaptive/energy.ini``.

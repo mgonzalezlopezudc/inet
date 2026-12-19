@@ -1,5 +1,7 @@
 # BPSec waypoint over UDP
 
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** —
+
 A scripted source sends one independently generated protected bundle to
 a keyless relay. The relay uses the native bundle agent and UDP CLA.
 The registered destination uses the production OpenSSL provider.

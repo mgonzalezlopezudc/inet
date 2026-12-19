@@ -1,5 +1,7 @@
 # Terrestrial VDES verification
 
+> **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** —
+
 The terrestrial examples run for 190 seconds in OMNeT++ 6.5.0 with seed set 1. Access delay runs from application submission to the first data burst on RF. Delivery delay runs from submission to the receive indication. Goodput divides delivered application bits by 190 seconds. Grants count RF bursts carrying Message 4, including renewals. Retries count repeated actual data ordinals for the same sending request. TER occupied time sums recorded transmission durations across both physical legs and includes bulletin and signaling bursts.
 
 | Configuration | Access delay by request (s) | Delivery delay by request (s) | Delivered bytes | Goodput (bit/s) | Grants | Repeated RF fragments | TER airtime (s) |
