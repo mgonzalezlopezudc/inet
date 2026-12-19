@@ -2,9 +2,9 @@
     <feature
         id = "CooperativeUnderwaterNetworking"
         name = "Packet-based cooperative underwater missions"
-        description = "Two-peer task assignment and position-based yield decisions over acoustic links."
+        description = "Task assignment, navigation, beacon localization and target tracking over acoustic links."
         initiallyEnabled = "true"
-        requires = "AcousticNetworking"
+        requires = "AcousticNetworking SyntheticAcousticRangingExchange"
         recommended = ""
         labels = "wireless applications"
         nedPackages = "inet.applications.underwatercooperation inet.showcases.maritimecooperation"

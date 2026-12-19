@@ -7,12 +7,14 @@
 #include <optional>
 
 #include "inet/applications/udpapp/UdpBasicApp.h"
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #include "inet/common/MemoryInputStream.h"
 #include "inet/common/MemoryOutputStream.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/mobility/single/CooperativeWaypointMobility.h"
 #include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/common/L4PortTag_m.h"
 
 namespace inet {
@@ -384,6 +386,229 @@ class CooperativeAvoidanceApp : public CooperativePeerApp
 };
 
 Define_Module(CooperativeAvoidanceApp);
+
+class CooperativeObservationApp : public UdpBasicApp
+{
+  protected:
+    struct Observation {
+        simtime_t timestamp;
+        Coord position;
+        double range;
+    };
+    std::string role;
+    CooperativeWaypointMobility *mobility = nullptr;
+    std::optional<Coord> waypoint;
+    std::map<L3Address, Observation> observations;
+    std::vector<L3Address> sources;
+    simtime_t maxAge, serializationDelay, lookahead;
+    double soundSpeed, maxResidual;
+    bool extrapolate, valid = false;
+    cMessage *expiryTimer = nullptr;
+    simsignal_t validSignal, xSignal, ySignal, zSignal, residualSignal, ageSignal;
+
+    virtual void initialize(int stage) override
+    {
+        UdpBasicApp::initialize(stage);
+        if (stage == INITSTAGE_LOCAL) {
+            role = par("role").stdstringValue();
+            maxAge = par("maxReportAge");
+            serializationDelay = par("serializationDelay");
+            lookahead = par("lookahead");
+            soundSpeed = par("soundSpeed");
+            maxResidual = par("maxRangeResidual");
+            extrapolate = par("extrapolate");
+            auto sourceNames = cStringTokenizer(par("sources").stringValue()).asVector();
+            auto destinations = cStringTokenizer(par("destAddresses").stringValue()).asVector();
+            if ((role != "beacon" && role != "localizer" && role != "tracker") ||
+                (role == "beacon" ? destinations.size() != 1 || !sourceNames.empty() :
+                    !destinations.empty() || (role == "tracker" ? sourceNames.size() != 1 : sourceNames.size() < 4)) ||
+                maxAge <= SIMTIME_ZERO || serializationDelay < SIMTIME_ZERO || lookahead < SIMTIME_ZERO ||
+                !std::isfinite(soundSpeed) || soundSpeed <= 0 || !std::isfinite(maxResidual) || maxResidual < 0 ||
+                localPort <= 0 || localPort > 65535 || destPort <= 0 || destPort > 65535 ||
+                !par("clockModule").stdstringValue().empty())
+                throw cRuntimeError("Invalid cooperative observation configuration");
+            if (role != "localizer")
+                mobility = check_and_cast<CooperativeWaypointMobility *>(getContainingNode(this)->getSubmodule("mobility"));
+            if (check_and_cast<cValueArray *>(par("beaconWaypoint").objectValue())->size() != 0) {
+                if (role != "beacon")
+                    throw cRuntimeError("Only a beacon can specify a beacon waypoint");
+                waypoint = readPosition(par("beaconWaypoint"));
+            }
+            expiryTimer = new cMessage("expire observation");
+            validSignal = registerSignal("estimateValid");
+            xSignal = registerSignal("estimateX");
+            ySignal = registerSignal("estimateY");
+            zSignal = registerSignal("estimateZ");
+            residualSignal = registerSignal("rangeResidual");
+            ageSignal = registerSignal("reportAge");
+        }
+    }
+
+    virtual void processStart() override
+    {
+        destAddresses.clear();
+        destAddressStr.clear();
+        sources.clear();
+        for (const auto& name : cStringTokenizer(par("sources").stringValue()).asVector()) {
+            auto address = L3AddressResolver().resolve(name.c_str());
+            if (address.isUnspecified() || std::find(sources.begin(), sources.end(), address) != sources.end())
+                throw cRuntimeError("Expected distinct resolved observation sources");
+            sources.push_back(address);
+        }
+        if (waypoint)
+            mobility->moveTo(*waypoint);
+        UdpBasicApp::processStart();
+    }
+
+    virtual void sendPacket() override
+    {
+        MemoryOutputStream stream;
+        stream.writeUint64Be(simTime().raw());
+        auto position = mobility->getCurrentPosition();
+        for (double value : {position.x, position.y, position.z})
+            writeDouble(stream, value);
+        auto packet = new Packet("positionBeacon", makeShared<BytesChunk>(stream.getData()));
+        emit(packetSentSignal, packet);
+        socket.sendTo(packet, chooseDestAddr(), destPort);
+        numSent++;
+    }
+
+    void setValid(bool value)
+    {
+        if (valid != value) {
+            valid = value;
+            emit(validSignal, valid);
+        }
+    }
+
+    void publish(const Coord& position)
+    {
+        setValid(true);
+        emit(xSignal, position.x);
+        emit(ySignal, position.y);
+        emit(zSignal, position.z);
+    }
+
+    void expire()
+    {
+        for (auto it = observations.begin(); it != observations.end(); ) {
+            if (simTime() - it->second.timestamp >= maxAge)
+                it = observations.erase(it);
+            else
+                ++it;
+        }
+        cancelEvent(expiryTimer);
+        for (const auto& entry : observations) {
+            auto deadline = entry.second.timestamp + maxAge;
+            if (!expiryTimer->isScheduled() || deadline < expiryTimer->getArrivalTime()) {
+                cancelEvent(expiryTimer);
+                scheduleAt(deadline, expiryTimer);
+            }
+        }
+    }
+
+    void localize()
+    {
+        std::vector<std::pair<std::array<double, 3>, double>> ranges;
+        for (const auto& entry : observations) {
+            const auto& sample = entry.second;
+            ranges.push_back({{sample.position.x, sample.position.y, sample.position.z}, sample.range});
+        }
+        auto result = RuntimeRangePositionEstimator::solveRanges(ranges, maxResidual);
+        if (result.residual)
+            emit(residualSignal, *result.residual);
+        if (result.status == RuntimeRangePositionEstimator::Status::VALID) {
+            const auto& position = *result.position;
+            publish(Coord(position[0], position[1], position[2]));
+        }
+        else
+            setValid(false);
+    }
+
+    virtual void processPacket(Packet *packet) override
+    {
+        auto source = packet->getTag<L3AddressInd>()->getSrcAddress();
+        if (!packet->hasBitError() && packet->getDataLength() == B(32) &&
+            packet->getTag<L4PortInd>()->getSrcPort() == destPort &&
+            std::find(sources.begin(), sources.end(), source) != sources.end()) {
+            MemoryInputStream stream(packet->peekDataAsBytes()->getBytes());
+            auto ticks = stream.readUint64Be();
+            double x = readDouble(stream), y = readDouble(stream), z = readDouble(stream);
+            if (ticks <= static_cast<uint64_t>(simTime().raw()) &&
+                std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
+                auto timestamp = SimTime::fromRaw(ticks);
+                auto age = simTime() - timestamp;
+                auto previous = observations.find(source);
+                if (age < maxAge && (previous == observations.end() || timestamp > previous->second.timestamp) &&
+                    (role != "localizer" || age >= serializationDelay)) {
+                    Coord position(x, y, z);
+                    emit(ageSignal, age.dbl());
+                    if (role == "tracker") {
+                        Coord velocity = Coord::ZERO;
+                        if (extrapolate && previous != observations.end() &&
+                            simTime() - previous->second.timestamp < maxAge)
+                            velocity = (position - previous->second.position) / (timestamp - previous->second.timestamp).dbl();
+                        Coord estimate = position + velocity * age.dbl();
+                        publish(estimate);
+                        mobility->moveTo(estimate + velocity * lookahead.dbl());
+                    }
+                    observations.insert_or_assign(source, Observation{timestamp, position, (age - serializationDelay).dbl() * soundSpeed});
+                    expire();
+                    if (role == "localizer")
+                        localize();
+                }
+            }
+        }
+        UdpBasicApp::processPacket(packet);
+    }
+
+    virtual void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message == expiryTimer) {
+            expire();
+            if (role == "localizer")
+                localize();
+            else if (role == "tracker" && observations.empty()) {
+                setValid(false);
+                mobility->hold();
+            }
+        }
+        else
+            UdpBasicApp::handleMessageWhenUp(message);
+    }
+
+    void resetObservations()
+    {
+        cancelEvent(expiryTimer);
+        observations.clear();
+        setValid(false);
+        if (mobility)
+            mobility->hold();
+    }
+
+    virtual void processStop() override
+    {
+        resetObservations();
+        UdpBasicApp::processStop();
+    }
+
+    virtual void handleStopOperation(LifecycleOperation *operation) override
+    {
+        resetObservations();
+        UdpBasicApp::handleStopOperation(operation);
+    }
+
+    virtual void handleCrashOperation(LifecycleOperation *operation) override
+    {
+        resetObservations();
+        UdpBasicApp::handleCrashOperation(operation);
+    }
+
+  public:
+    virtual ~CooperativeObservationApp() { cancelAndDelete(expiryTimer); }
+};
+
+Define_Module(CooperativeObservationApp);
 
 class CooperativePositionProbe : public cSimpleModule
 {

@@ -1,7 +1,7 @@
 # Cooperative underwater missions
 
 The two AUVs communicate over a native shared acoustic link using
-21-byte task bids or 56-byte position reports. Their controllers
+21-byte task bids, 56-byte pose reports or 32-byte position beacons. Their controllers
 command continuous, bounded-speed waypoint motion. The experiments
 use a common Cartesian coordinate system, synchronized simulation
 time, fixed task positions and synthetic link settings.
@@ -10,6 +10,7 @@ time, fixed task positions and synthetic link settings.
 |---|---|---:|
 | [Distributed task allocation](TASKS.md) | Distinct assignments despite a shared preferred task, including replanning after one-sided bid loss and vehicle restart | 9 |
 | [Cooperative navigation](NAVIGATION.md) | A received velocity report triggers a yield that raises sampled minimum separation from 0.283 m to 4.201 m | 6 |
+| [Cooperative localization and target tracking](OBSERVATIONS.md) | Four surveyed beacons support a static 3D fix. Extrapolating target motion reduces mean following separation from 2.076 m to 1.159 m. | 9 |
 
 These are separate controller experiments. Assignment minimizes
 travel distance for two vehicles and two tasks. Navigation estimates
@@ -39,6 +40,8 @@ separation. It also recomputes closest approach from independently
 integrated trajectories and the timestamps of the transmitted reports.
 
 All 15 configurations passed in both release and debug builds.
+The [observation experiments](OBSERVATIONS.md#reproduction-and-checks)
+add nine configurations that also passed in both modes.
 The six additional invalid release configurations rejected an
 out-of-range rank, zero decision window, duplicate target coordinates,
 zero waypoint speed, zero clearance and zero report lifetime.

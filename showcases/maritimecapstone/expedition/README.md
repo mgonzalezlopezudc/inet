@@ -61,6 +61,11 @@ the next round and completes its remaining leg. In the
 [cooperative navigation experiment](../../maritimecooperation/NAVIGATION.md),
 a received pose report triggers a six-second hold, increasing sampled
 minimum separation from 0.283 to 4.201 m.
+The [cooperative localization and tracking experiments](../../maritimecooperation/OBSERVATIONS.md)
+use actual acoustic position beacons for a static 3D fix and moving
+target estimation. Compared with following the last reported
+position, extrapolation reduces mean separation from 2.076 to
+1.159 m. Both receivers invalidate expired estimates.
 
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
@@ -313,7 +318,7 @@ position, energy, arrival and acknowledgement consistency.
 |---|---|---|
 | M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), concurrent coded collection. | Transfer covers unsent whole bundles only. Coding uses one batch and two-of-three recovery. SQLite retains queued records only. |
 | M85–M94 | Native direct-ray and simultaneous echo timing, spatial noise, scheduled listening, adaptive power and bitrate, transmitted modem feedback, parity recovery, optical probing, sampled tracking and three-bearer selection including coaxial induction. | Transmitted feedback uses dedicated return radios and a simulation-local identity and timestamp. Multipath combines powers incoherently, erasure detection is ideal and tracking uses sampled perfect target positions. Phase-resolved equalization, actuator acceleration and field calibration remain open. |
-| M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections, one dock, native two-peer bidding and runtime waypoint replanning, and packet-based yielding. | Cooperative allocation assumes two fixed tasks and shared rounds. Navigation assumes constant velocity and fixed right of way. Target tracking, formations, larger fleets and physical controller integration remain open. |
+| M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections, one dock, native two-peer bidding and runtime waypoint replanning, packet-based yielding, synchronized beacon localization and target tracking. | Cooperative allocation assumes two fixed tasks and shared rounds. Navigation assumes constant velocity and fixed right of way. Localization assumes surveyed static anchors and calibrated delay. Formations, larger fleets and physical controller integration remain open. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
 | M115–M124 | Geometric routing atlas. Separate corridor model with overlapping beams, channel reuse, shared quota, handover and finite beam budgets. | Native beam PHY, orbital queues, routing, service coexistence and energy accounting. Corridor coordinates are independent of the atlas. |
 | M125–M134 | Offline synchronized comparison, animated rays, ray density, battery histories, active beams, relay events and generated figures. | Geographic 3D ocean, map editing, live instrumentation and packet correlation across native layers. |
@@ -347,6 +352,9 @@ give 968 runs in 486 configurations. Nine three-bearer cases and
 ten transmitted feedback cases give 987 runs in 505 configurations.
 Nine distributed allocation cases and six cooperative navigation
 cases extend the catalogue to **1002 runs in 520 configurations**.
+The merged 2D visualization branch adds seven configurations.
+Localization and tracking add nine, bringing the discovered
+catalogue to **536 configurations**.
 Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
