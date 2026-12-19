@@ -1,5 +1,7 @@
 # INET Maritime — U7–U16 implementation programme
 
+The [maritime inventory](maritime-inventory.md) links the current models and tests to the original programme below.
+
 **Revision 21 | 11 December 2026 | Status: proposed**
 
 Repository: [`mgonzalezlopezudc/inet`, `inet-maritime`](https://github.com/mgonzalezlopezudc/inet/tree/inet-maritime). Historical review pin [`6c188f9476`](https://github.com/mgonzalezlopezudc/inet/commit/6c188f9476b2d5c58122224dd3d6d5d175d6ba30). Existing U1–U6 remain governed by their own [programme](https://github.com/mgonzalezlopezudc/inet/blob/6c188f9476b2d5c58122224dd3d6d5d175d6ba30/plan/pending/README.md). This package adds ten prospective plans, each with a separate human summary and example/diagram. No GitHub source modifications, commits, builds or new test executions were made. Source/coverage anchors were inspected in the remote repository; resolved core contracts are specified; production API probes and unavailable evidence require C0 qualification. No empirical calibration, full BPv7 conformance or standard compatibility assumed.

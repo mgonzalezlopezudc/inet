@@ -1,5 +1,7 @@
 # Implementation plan: INET maritime — five next research capabilities
 
+For later implementations and the evidence behind each model, see the [maritime inventory](maritime-inventory.md).
+
 > **Kind:** plan · **Status:** in progress · **Seal:** none · **Owns:** — · **Stands on:** existing U1–U16 programme and the repository's [planning procedure](https://github.com/mgonzalezlopezudc/inet/blob/0818a4751066264ccc1936d0069f55b3ffea3b08/doc/project/guide/write-an-implementation-plan.md).
 
 **Revision:** 11 · 2026-12-13. **Repository:** `mgonzalezlopezudc/inet`, branch `inet-maritime`. **Path:** `plan/pending/maritime-next-five.md`. **Audience:** implementation agents and maintainers. **Implementation scope:** The maintainer’s 2026-12-13 instruction “implement” covers revision 11 with its qualification gates. Sealed changes, baseline replacements, publication and merge remain outside scope.

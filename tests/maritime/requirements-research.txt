@@ -1,0 +1,24 @@
+# Python 3.14.4, Linux x86_64. Versions observed in the maritime research runs.
+# Install into a separate compatible Python environment and activate OMNeT++/INET.
+affine==3.0.1
+attrs==26.1.0
+certifi==2026.11.20
+click==8.5.1
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
+numpy==2.5.5
+packaging==26.4
+pandas==3.1.2
+pillow==13.0.0
+pyais==3.3.1
+pyparsing==3.3.4
+pyproj==3.8.0
+python-dateutil==4.0.0
+rasterio==1.5.2
+scipy==1.18.1
+sgp4==2.27
+simpy==4.1.1
+tzdata==2026.6

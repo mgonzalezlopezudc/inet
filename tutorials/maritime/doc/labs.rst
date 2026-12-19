@@ -158,10 +158,20 @@ Open Tab 4 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
    inet --release -u Cmdenv -c ConstellationHandover -r 0
    grep -F 'satelliteHandovers' results/ConstellationHandover-#0.sca
 
-   # Part C: Generate a custom 4-satellite Keplerian SSO schedule
+   # Follow two observations into separate ground contacts.
+   for cfg in ConstellationTwoPassDelivery ConstellationTwoPassMissedContact; do
+     inet --release -u Cmdenv -c "$cfg" -r 0
+     grep -F 'shore.app[1] unique ' "results/$cfg-#0.sca"
+   done
+
+   # Part C: Run a custom four-satellite circular orbit schedule
+   config=$(mktemp --suffix=.ini)
+   printf 'include %s/omnetpp.ini\n\n[Config GeneratedPasses]\nextends = ConstellationObservation\n' "$PWD" > "$config"
    python3 generate_leo_pass.py \
      --altitude-km 600 --inclination-deg 97.8 --num-sats 4 \
-     --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30
+     --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30 >> "$config"
+   inet --release -u Cmdenv -f "$config" -c GeneratedPasses -r 0
+   grep -F 'shore.app[1] unique ' results/GeneratedPasses-#0.sca
 
 **Deliverables & Grading Rubric (15 min)**
 
@@ -170,7 +180,8 @@ Open Tab 4 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
   at the buoy.
 - **Check 2 (35%):** Confirm ``satelliteHandovers:last = 2`` on both vessels in
   ``ConstellationHandover`` and describe the Pass 1 → Pass 2 bulletin expiry
-  transition.
+  transition. Explain why the two delivery runs both acquire the second
+  satellite but only one delivers the second record to shore.
 - **Check 3 (35%):** Inspect the generated 4-satellite Keplerian pass windows
   and explain how ``BundleUdpCla.pacingSeconds`` bounds the maximum observations
   drainable per pass.
