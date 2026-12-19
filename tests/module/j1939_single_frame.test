@@ -1,0 +1,46 @@
+%description:
+Transmit PDU1 and PDU2 Classical CAN frames through CanApp and CanMac.
+
+%file: test.ned
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+network J1939TestNet
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = J1939TestNet
+sim-time-limit = 0.05s
+*.bus.nominalBitrate = 500kbps
+*.sender.can[0].bitrate = 500kbps
+*.receiver.can[0].bitrate = 500kbps
+*.sender.numApps = 2
+*.sender.app[*].typename = "J1939App"
+*.sender.app[*].sourceAddress = 0x80
+*.sender.app[*].priority = 6
+*.sender.app[*].sendCount = 1
+*.sender.app[*].receiveEnabled = false
+*.sender.app[0].pgn = 0xea00
+*.sender.app[0].destinationAddress = 0x20
+*.sender.app[0].startTime = 2ms
+*.sender.app[1].pgn = 0xf004
+*.sender.app[1].startTime = 5ms
+*.receiver.numApps = 1
+*.receiver.app[0].sendCount = 0
+
+%contains: stdout
+J1939 CAN identifier 417996928
+%contains: stdout
+J1939 CAN identifier 418382976
+%contains: stdout
+outGate = (omnetpp::cGate)out[0] --> app[0].socketIn, packet = (Packet)can-0x18ea2080-0 (8 B) BytesChunk, bytes = {170, 170, 170, 170, 170, 170, 170, 170}.
+%contains: stdout
+outGate = (omnetpp::cGate)out[0] --> app[0].socketIn, packet = (Packet)can-0x18f00480-0 (8 B) BytesChunk, bytes = {170, 170, 170, 170, 170, 170, 170, 170}.

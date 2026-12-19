@@ -250,12 +250,17 @@ void CanApp::sendCanFrame(bool overrideRtr, bool rtrVal, int overrideLen, int ov
             effectiveDlc = isRtr ? len : CanBitTiming::lengthToDlc(fmt, len);
     }
 
+    // A signal source can reject its current sample. Validate and pack it
+    // before allocating a packet so a failed release leaves no owned object.
+    std::vector<uint8_t> data;
+    if (!isRtr && len > 0)
+        data = buildPayloadBytes(len, fmt, effectiveDlc);
+
     char name[64];
     snprintf(name, sizeof(name), "can-0x%x-%d", canId, numSent);
     auto packet = new Packet(name);
 
     if (!isRtr && len > 0) {
-        auto data = buildPayloadBytes(len, fmt, effectiveDlc);
         auto payload = makeShared<BytesChunk>(data);
         payload->addTag<CreationTimeTag>()->setCreationTime(simTime());
         packet->insertAtBack(payload);

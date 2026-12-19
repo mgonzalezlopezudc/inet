@@ -492,7 +492,9 @@ void IsoTp::deliverSdu(const std::vector<uint8_t>& data, uint32_t canId, bool ex
     ind->setRxCanId(canId);
     ind->setExtendedAddressing(extAddr);
     ind->setTargetAddress(ta);
-    pkt->addTagIfAbsent<DispatchProtocolReq>()->setProtocol(&isotp::protocol);
+    auto dispatch = pkt->addTagIfAbsent<DispatchProtocolReq>();
+    dispatch->setProtocol(&isotp::protocol);
+    dispatch->setServicePrimitive(SP_INDICATION);
     emit(packetSentToUpperSignal, pkt);
     send(pkt, "upperLayerOut");
 }
