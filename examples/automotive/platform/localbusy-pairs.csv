@@ -1,0 +1,8 @@
+reference_case,case,policy,changed,avoided,added,reduction,exact_p
+early,early,local,31,1,0,0.015625,1
+early,early,notice,36,1,0,0.015625,1
+aligned,onset,measured,0,18,0,0.28125,7.62939453125e-06
+onset,onset,local,0,0,0,0.0,
+onset,onset,notice,36,0,0,0.0,
+false,false,local,0,0,0,0.0,
+false,false,notice,36,1,0,0.015625,1

@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [local congestion study](localbusy.md) tests a live override
+using the sender's own radio measurement. It includes a synchronized
+control, randomized packet phases and false announcements.
+
 The [congestion timing study](onset.md) tests six burst start times.
 It compares the deadline scheduler with an ideal schedule announcement
 and checks how much a local radio measurement can reveal.

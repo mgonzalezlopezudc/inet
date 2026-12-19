@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [local congestion study](platform/localbusy.md) tests live
+warning scheduling with randomized competing traffic and false
+burst announcements.
+
 The [congestion timing study](platform/onset.md) varies when radio
 traffic starts relative to braking. It compares advance notice with
 measured congestion and traces the delay between the two signals.
