@@ -17,6 +17,7 @@ simple CooperativeObservationApp extends UdpBasicApp
         double maxRangeResidual @unit(m) = default(0.1m);
         bool extrapolate = default(true);
         double lookahead @unit(s) = default(1s);
+        object trackingOffset = default([0,0,0]); // Desired Cartesian offset from the reported target.
         messageLength = 32B;
         @class(CooperativeObservationApp);
         @signal[estimateValid](type=bool);
