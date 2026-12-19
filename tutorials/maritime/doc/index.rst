@@ -29,6 +29,22 @@ step layers one core capability from the maritime stack (summarized in
 All source files live in ``tutorials/maritime/``:
 ``MaritimeTutorial.ned``, ``omnetpp.ini``, and ``interfaces.xml``.
 
+Companion guides in this tutorial:
+
+- :doc:`Maritime Learning Map, Model Decision Matrix & Glossary <learning-map>` —
+  curated reading tracks by role, a "which model should I pick?" decision
+  matrix, and a units/coordinates reference.
+- :doc:`Interactive Maritime Physics Explorer <explorer>` — live in-browser
+  calculators for Thorp/Wenz acoustic link budgets, Beer-Lambert underwater
+  optical budgets, DBR holding times, and mobile AUV ranging compensation.
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
+
+   learning-map
+   explorer
+
 Running the Tutorial
 --------------------
 
@@ -74,9 +90,34 @@ nodes through ``AcousticRadioMedium`` using ``AcousticInterface`` (10 kbps) and
    **.wlan[0].radio.receiver.analogModel.defaultSensitivity = -130dBm
 
 **What to check:** After running ``Step1``, ``results/Step1-#0.sca`` records
-``buoy.app[0] packetReceived:count = 3``. Because sound travels at
-:math:`1500\text{ m/s}`, the 25 m slant path adds ~16.7 ms of propagation delay
-on top of the acoustic frame airtime.
+``buoy.app[0] packetReceived:count = 3`` with mean ``endToEndDelay = 0.2055 s``.
+Because sound travels at :math:`1500\text{ m/s}`, the 25 m slant path adds
+~16.7 ms of propagation delay on top of ~188.8 ms of acoustic frame airtime.
+
+.. admonition:: Try It Yourself — Propagation Delay vs. Link Budget
+
+   1. Move the surface buoy 3 km away and compare the mean end-to-end delay:
+
+      .. code-block:: shell
+
+         inet --release -u Cmdenv -c Step1 -r 0 --*.buoy.mobility.initialX=3000m
+
+      **Expected result:** ``packetReceived:count = 3`` and
+      ``endToEndDelay:histogram`` mean jumps to ``2.1888 s`` (+1.983 s of
+      underwater acoustic propagation delay at 1500 m/s).
+
+   2. Now tighten the receiver sensitivity at 3 km to ``-80 dBm``:
+
+      .. code-block:: shell
+
+         inet --release -u Cmdenv -c Step1 -r 0 \
+           --*.buoy.mobility.initialX=3000m \
+           --**.wlan[0].radio.receiver.analogModel.defaultSensitivity=-80dBm
+
+      **Expected result:** ``packetReceived:count = 0`` because geometric
+      spreading and Thorp absorption push received power below ``-80 dBm``.
+      Use the :doc:`Interactive Maritime Physics Explorer <explorer>` to inspect
+      the exact dB margin.
 
 ---
 
@@ -100,6 +141,22 @@ switches to:
 
 **What to check:** ``results/Step2-#0.sca`` reports
 ``shore.app[0] unique = 3`` and ``uniquePayloadBytes = 30``.
+
+.. admonition:: Try It Yourself — Freshness Expiry in the Buoy FIFO
+
+   Slow down the gateway egress pacing to 5 s while tightening ``maxRecordAge``
+   to 2 s:
+
+   .. code-block:: shell
+
+      inet --release -u Cmdenv -c Step2 -r 0 \
+        --*.buoy.app[0].serviceInterval=5s \
+        --*.buoy.app[0].maxRecordAge=2s
+
+   **Expected result:** ``buoy.app[0] expiredInQueue = 1``,
+   ``shore.app[0] unique = 2``, and ``uniquePayloadBytes = 20``. One observation
+   waited longer than its freshness budget in the buoy FIFO and was dropped
+   before shore transmission.
 
 ---
 
@@ -133,6 +190,22 @@ while ``results/Step3-#0.sca`` records exact residual battery energy:
 consumed) and ``buoy.energyStorage residualEnergyCapacity:last ≈ 999.17 J``
 (0.83 J consumed).
 
+.. admonition:: Try It Yourself — Quantify the Optical Energy Savings
+
+   Force all three observations onto the acoustic modem by moving the optical
+   availability window past ``sim-time-limit``:
+
+   .. code-block:: shell
+
+      inet --release -u Cmdenv -c Step3 -r 0 \
+        --'*.sensor.app[0].opticalAvailability="40s 41s"'
+
+   **Expected result:** All 3 records still arrive (``unique = 3``), but
+   ``sensor.energyStorage residualEnergyCapacity:last`` drops to ``993.67 J``
+   (**6.33 J** consumed vs. **2.83 J** in the hybrid run — more than 2.2× the
+   sensor battery drain), and ``buoy.energyStorage`` drops to ``998.82 J``
+   (**1.18 J** vs. **0.83 J**).
+
 ---
 
 Step 4: Delay-Tolerant Custody Delivery (BPv7)
@@ -157,6 +230,22 @@ BPv7 bundles on the surface buoy until a scheduled contact opens.
 
 **What to check:** ``results/Step4-#0.sca`` records
 ``buoy.app[0] dtnAdmitted = 3`` and ``shore.app[1] unique = 3``.
+
+.. admonition:: Try It Yourself — DTN Delay vs. End-to-End Freshness
+
+   Tighten the shore sink's ``maxRecordAge`` to 8 s while the DTN contact still
+   opens at :math:`t = 10\text{ s}`:
+
+   .. code-block:: shell
+
+      inet --release -u Cmdenv -c Step4 -r 0 --*.shore.app[1].maxRecordAge=8s
+
+   **Expected result:** The buoy still admits all three bundles
+   (``buoy.app[0] dtnAdmitted = 3``), but at the shore sink
+   ``shore.app[1] unique = 2`` and ``expiredAtDestination = 1``. Record 0
+   (created at :math:`t = 1\text{ s}`, age ~9 s at delivery) exceeds the 8 s
+   freshness threshold, while records 1 (:math:`t = 4\text{ s}`) and 2
+   (:math:`t = 7\text{ s}`) arrive fresh.
 
 ---
 
@@ -201,12 +290,66 @@ When launched in Qtenv (switch to the **3D scene** tab):
 produces identical ``dtnAdmitted``, ``unique``, and ``residualEnergyCapacity``
 scalars byte for byte.
 
+.. admonition:: Try It Yourself — Verify Observer-Only Visualization
+
+   Run both ``Step4`` and ``Step5`` in Cmdenv and compare their key scalars:
+
+   .. code-block:: shell
+
+      inet --release -u Cmdenv -c Step4 -r 0
+      inet --release -u Cmdenv -c Step5 -r 0
+      diff -u \
+        <(grep -E "dtnAdmitted|unique |residualEnergyCapacity:last" results/Step4-#0.sca | sed 's/Step4DtnScheduledDelivery/NET/g') \
+        <(grep -E "dtnAdmitted|unique |residualEnergyCapacity:last" results/Step5-#0.sca | sed 's/Step5Osg3dVisualization/NET/g')
+
+   **Expected result:** Empty diff (exit code ``0``) — attaching
+   ``MaritimeOsgVisualizer`` never perturbs packet timing, custody state, or
+   energy consumption.
+
+---
+
+How to Debug a Dropped Maritime Packet
+--------------------------------------
+
+When an observation or datagram fails to reach its sink in a maritime scenario,
+walk the stack bottom-up in Cmdenv (add ``--cmdenv-express-mode=false`` for
+event-level traces):
+
+1. **PHY sensitivity & SNIR:** Check whether the receiver's
+   ``defaultSensitivity`` (acoustic) or ``sensitivity`` (optical) is tighter
+   than the received power, or whether ``mediumLimitCache.maxTransmissionDuration``
+   is shorter than the slow acoustic frame airtime. For optical links, verify
+   both nodes' ``initialHeading``/orientation keep the partner inside
+   ``beamHalfAngle`` and ``fieldOfViewHalfAngle`` and beyond ``minimumDistance``.
+2. **MAC deferral, contention, or broadcast support:** Check MAC drop counters
+   and queue overflow scalars. Long acoustic propagation delays amplify
+   hidden-terminal collisions in ALOHA; switch to ``AcousticToneAccessMac``
+   (T-Lohi) or ``AcousticFamaMac`` (Slotted FAMA) for contested channels.
+3. **IPv4 MTU & ARP:** Acoustic and optical links often configure small MTUs
+   (e.g., ``100B``–``256B``). Ensure ``egressIpv4Mtu`` and payload sizes fit
+   without unexpected fragmentation, and verify ``GlobalArp`` or static routes
+   match ``interfaces.xml``.
+4. **Gateway queue & freshness:** Inspect ``expiredOnArrival``,
+   ``expiredInQueue``, ``overflow``, and ``admissionRefused`` on
+   ``MarineObservationGateway`` / ``MarineDtnMultiBearerGateway``.
+5. **DTN contact & custody:** On ``BundleProtocolAgent`` and ``BundleUdpCla`` /
+   ``BundleTcpCla``, verify ``contacts`` overlap ``sim-time-limit``, EIDs
+   (``dtn://...``) match ``routes`` and ``localServiceEids``, and
+   ``maxRecordAge`` at the sink accommodates the scheduled contact delay.
+
 Next Steps
 ----------
 
+- Browse the :doc:`Maritime Learning Map, Model Decision Matrix & Glossary <learning-map>`
+  to choose the right MAC, routing, channel, and backhaul models for your own
+  scenario.
+- Experiment with live link-budget and DBR formulas in the
+  :doc:`Interactive Maritime Physics Explorer <explorer>`.
 - Explore 3D underwater wavefronts and moving AUVs in
   :doc:`Ocean survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.
 - Explore 3D coastal VDES/AIS/satellite links in
   :doc:`North Light in OpenSceneGraph </showcases/maritime-osg-vdes/doc/index>`.
+- Explore multi-satellite LEO VDE-SAT pass handovers in
+  :doc:`VDE-SAT LEO Constellation Pass Handover </showcases/vdes/constellation/doc/index>`.
 - Compare full multi-bearer policies (UDP, VDE-TER, VDE-SAT) with grounded
   energy in ``showcases/maritimegatewayvde/adaptive/energy.ini``.
