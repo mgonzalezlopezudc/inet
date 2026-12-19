@@ -26,7 +26,7 @@ def migrate_feature_state(root, feature_tool):
     disable = []
     # The native feature tool may already have saved the defaults. Check the
     # station feature before the showcases that depend on it.
-    for feature_id in ("ItsG5", "ItsG5Showcases"):
+    for feature_id in ("ItsG5", "ItsG5Showcases", "Someip", "AutomotiveGateway"):
         if feature_id not in features:
             continue
         required = features[feature_id].get("requires", "").split()

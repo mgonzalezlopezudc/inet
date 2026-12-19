@@ -1,0 +1,7 @@
+<configuration>
+    <input>
+        <net-file value="merge.net.xml"/>
+        <route-files value="merge.rou.xml"/>
+    </input>
+    <time><step-length value="0.1"/></time>
+</configuration>

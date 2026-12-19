@@ -1,0 +1,17 @@
+# SOME/IP service and method checks
+
+The branch previously lacked a SOME/IP endpoint. [SomeIpDiscovery.test](SomeIpDiscovery.test) connects two production applications over UDP, IPv4 and Ethernet. It compares transmitted application bytes with explicit vectors derived from [AUTOSAR FO R22-11 SOME/IP §4.1.2](https://www.autosar.org/fileadmin/standards/R22-11/FO/AUTOSAR_PRS_SOMEIPProtocol.pdf#page=24) and [FO R21-11 SOME/IP-SD §4.1.2 and Table 4.7](https://www.autosar.org/fileadmin/standards/R21-11/FO/AUTOSAR_PRS_SOMEIPServiceDiscoveryProtocol.pdf#page=21).
+
+Run 0 observes FindService, OfferService, a 32-bit echo request and its matching response in order. The offer must carry the provider's actual IPv4 address and UDP port 30501. The client must use that endpoint and record a positive round-trip time. The next FindService must use session 2 exactly one second after the offer arrived.
+
+Run 1 suppresses the RPC reply. The test checks the timeout for session 1 exactly 50 ms after the offer, rejects early successful completion and checks rediscovery at the original offer expiry. Run 2 changes the provider's instance ID. It checks silence at the client and a second FindService at 110 ms.
+
+Run 3 shuts the client down at 30 ms with a pending RPC and restarts it at 100 ms. The old timeout must be cancelled, discovery starts again at 110 ms, and only RPC session 2 times out. A Boolean signal observer verifies that the old offer is withdrawn at shutdown and the new offer becomes available after startup. Run 4 keeps the provider silent and raises the RPC timeout to two seconds. A timeout must occur when the one-second offer expires, followed by immediate rediscovery. See the [discovery and timeout sequence](../../../examples/automotive/someip/README.md#figure-1-discovery-call-and-expiry).
+
+Run from the checkout root with a debug library and `Someip` enabled.
+
+```sh
+opp_run_protocol_tests --load ./inet.opp -p inet -m debug -w '^tests/protocol/someip$' -f 'SomeIpDiscovery\.test$'
+```
+
+This checks one concrete service and one client. It cannot establish full discovery behavior or interoperability with a third-party implementation.

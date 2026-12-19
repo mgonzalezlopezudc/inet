@@ -1,0 +1,23 @@
+<lin>
+    <frame id="0x12" length="2"/>
+    <frame id="0x23" length="2"/>
+    <frame id="1" length="1"/>
+    <frame id="2" length="1"/>
+    <frame id="7" length="1" checksum="classic"/>
+
+    <schedule name="normal">
+        <event id="0x20" members="0x12 0x23" resolve="doors" duration="6ms"/>
+        <sporadic members="1 2" duration="6ms"/>
+        <slot id="7" duration="8ms"/>
+    </schedule>
+    <schedule name="doors">
+        <slot id="0x12" duration="5ms"/>
+        <slot id="0x23" duration="7ms"/>
+    </schedule>
+    <schedule name="park">
+        <sleep duration="10ms"/>
+    </schedule>
+    <schedule name="quiet">
+        <sporadic members="1 2" duration="6ms"/>
+    </schedule>
+</lin>

@@ -1,0 +1,8 @@
+VERSION ""
+NS_ :
+BS_:
+BU_: ECU
+BO_ 256 Vehicle: 4 ECU
+ SG_ Speed : 0|16@1+ (0.1,0) [0|6553.5] "km/h" ECU
+ SG_ Temperature : 23|8@0- (1,-40) [-168|87] "degC" ECU
+ SG_ Status : 24|4@1+ (1,0) [0|15] "" ECU

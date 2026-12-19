@@ -1,0 +1,46 @@
+%description:
+Check eight-byte brake snapshots, including cancellation with and without
+remaining actions, serial wrap, and a delayed enable following a release.
+
+%includes:
+#include "inet/applications/automotive/vehicle/BrakeCommand.h"
+
+using inet::automotive::BrakeCommand;
+
+%activity:
+const BrakeCommand enable{255, 0x12345678, 1000, 45, false};
+const std::vector<uint8_t> expected = {0xff, 0x12, 0x34, 0x56, 0x78, 0x03, 0xe8, 0x2d};
+ASSERT(enable.encode() == expected);
+auto padded = expected;
+padded.resize(46);
+auto decoded = BrakeCommand::decode(padded);
+ASSERT(decoded && decoded->encode() == expected);
+ASSERT(!decoded->isNewerThan(enable));
+
+// Two commands in one millisecond straddle the serial wrap.
+const BrakeCommand release{0, enable.generationMs, 0, 0, true};
+ASSERT(release.isNewerThan(enable));
+ASSERT(!enable.isNewerThan(release));
+ASSERT(release.encode().back() == 0x80);
+ASSERT(BrakeCommand::decode(release.encode())->expirationMs() == enable.generationMs);
+const BrakeCommand ambiguous{128, enable.generationMs, 1000, 45, false};
+ASSERT(!ambiguous.isNewerThan(release));
+const BrakeCommand delayed{1, enable.generationMs - 1, 1000, 45, false};
+ASSERT(!delayed.isNewerThan(release));
+
+// The triggering action cancelled, but another one remains.
+const BrakeCommand remaining{0, UINT32_MAX, UINT16_MAX, 127, true};
+ASSERT(remaining.isNewerThan(release));
+ASSERT(remaining.encode().back() == 0xff);
+decoded = BrakeCommand::decode(remaining.encode());
+ASSERT(decoded && decoded->cancellation && decoded->decelerationTenths == 127);
+ASSERT(decoded->expirationMs() == 4295032830LL);
+
+ASSERT(!BrakeCommand::decode({1, 0, 0, 0, 1, 0, 1}));
+ASSERT(!BrakeCommand::decode({1, 0, 0, 0, 1, 0, 1, 0x80}));
+ASSERT(!BrakeCommand::decode({1, 0, 0, 0, 1, 0, 0, 45}));
+ASSERT(!BrakeCommand::decode({1, 0, 0, 0, 1, 0, 0, 0}));
+EV << "Verified brake snapshots and ordering\n";
+
+%contains: stdout
+Verified brake snapshots and ordering

@@ -1,0 +1,174 @@
+%description:
+Check the one-entry Find and Offer, request and response bytes, timeout,
+instance mismatch, and rediscovery at the advertised TTL.
+
+%extraargs: -r 0..4
+
+%file: SomeIpDiscovery.cc
+#include "ProtocolTest.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
+
+namespace inet::protocoltest {
+
+// ProtocolTester accepts numeric and packet signals. Observe the Boolean
+// service state separately so a stale offer on shutdown fails this case.
+class AvailabilityMonitor : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    unsigned changes = 0;
+
+    virtual void initialize() override
+    {
+        getModuleByPath("^.client.app[0]")->subscribe("serviceAvailable", this);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, bool available, cObject *) override
+    {
+        if (changes < 3 && (available != (changes != 1) || (changes == 1 && simTime() != SimTime(30, SIMTIME_MS))))
+            throw cRuntimeError("Expected service withdrawal at shutdown and rediscovery after startup");
+        ++changes;
+    }
+
+    virtual void finish() override
+    {
+        if (changes < 3)
+            throw cRuntimeError("Missing SOME/IP availability transitions");
+    }
+};
+
+Define_Module(AvailabilityMonitor);
+
+Define_ProtocolTest(someip_discovery)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto sent = on("client.app[0]").signal("packetSent");
+    const auto received = on("client.app[0]").signal("packetReceived");
+    const auto complete = on("client.app[0]").signal("rpcRoundTripTime");
+    const std::vector<uint8_t> find = {
+        0xFF, 0xFF, 0x81, 0, 0, 0, 0, 36, 0, 0, 0, 1, 1, 1, 2, 0,
+        0xC0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0x12, 0x34, 0, 1,
+        1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0
+    };
+    ProtocolTest test("someip_discovery");
+    test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == find;
+        }).within(0.02));
+    if (run == 2) {
+        return test.meanwhile(never(EventPattern(received).within(0.15)))
+            .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+                auto retry = find;
+                retry[11] = 2;
+                return c.event.time == SimTime(110, SIMTIME_MS) && c.event.packet->peekDataAsBytes()->getBytes() == retry;
+            }).within(0.11));
+    }
+    const std::vector<uint8_t> request = {
+        0x12, 0x34, 0, 1, 0, 0, 0, 12, 0, 1, 0, 1, 1, 1, 0, 0, 0x12, 0x34, 0x56, 0x78
+    };
+    test.once(EventPattern(received).assertEvent([=](const MatchContext& c) {
+            auto offer = find;
+            offer[7] = 48;
+            offer[24] = 1;
+            offer[27] = 0x10;
+            offer[43] = 12;
+            auto address = c.event.packet->getTag<L3AddressInd>()->getSrcAddress().toIpv4().getInt();
+            offer.insert(offer.end(), {0, 9, 4, 0, uint8_t(address >> 24), uint8_t(address >> 16),
+                    uint8_t(address >> 8), uint8_t(address), 0, 17, 0x77, 0x25});
+            return c.event.packet->peekDataAsBytes()->getBytes() == offer;
+        }).capture("offerTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
+        .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == request;
+        }).within(0.001));
+    if (run == 3) {
+        return test.meanwhile(never(on("client.app[0]").signal("rpcTimeout").within(0.09)))
+            .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+                return c.event.time == SimTime(110, SIMTIME_MS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
+            }).within(0.11))
+            .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+                auto restarted = request;
+                restarted[11] = 2;
+                return c.event.packet->peekDataAsBytes()->getBytes() == restarted;
+            }).within(0.01))
+            .once(on("client.app[0]").signal("rpcTimeout").assertValue(2).within(0.06));
+    }
+    if (run == 4) {
+        test.once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {
+            return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(1);
+        }).within(1.01));
+    }
+    else if (run == 1) {
+        test.meanwhile(never(EventPattern(complete).within(0.1)))
+            .once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(50, SIMTIME_MS);
+            }).within(0.06));
+    }
+    else {
+        test.once(EventPattern(received).assertEvent([=](const MatchContext& c) {
+                auto response = request;
+                response[14] = 0x80;
+                return c.event.packet->getTag<L4PortInd>()->getSrcPort() == 30501 &&
+                        c.event.packet->peekDataAsBytes()->getBytes() == response;
+            }).within(0.01))
+            .once(EventPattern(complete).assertValueBetween(1e-6, 0.01).within(0.001));
+    }
+    return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+        auto next = find;
+        next[11] = 2;
+        return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(1) &&
+                c.event.packet->peekDataAsBytes()->getBytes() == next;
+    }).within(1.01));
+}
+
+} // namespace inet::protocoltest
+
+%file: SomeIpDiscovery.ned
+@namespace(inet::protocoltest);
+
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.Eth100M;
+import inet.node.inet.StandardHost;
+import inet.protocoltest.ProtocolTester;
+
+simple AvailabilityMonitor {}
+
+network SomeIpTestNetwork
+{
+    parameters:
+        bool restartClient;
+    submodules:
+        scenarioManager: ScenarioManager if restartClient {
+            script = xml("<script><at t='30ms'><shutdown module='client.app[0]'/></at><at t='100ms'><startup module='client.app[0]'/></at></script>");
+        }
+        monitor: AvailabilityMonitor if restartClient;
+        tester: ProtocolTester;
+        configurator: Ipv4NetworkConfigurator;
+        client: StandardHost;
+        server: StandardHost;
+    connections:
+        client.ethg++ <--> Eth100M <--> server.ethg++;
+}
+
+%inifile: test.ini
+[General]
+network = SomeIpTestNetwork
+sim-time-limit = 1.2s
+seed-set = 0
+*.tester.testName = "someip_discovery"
+*.client.numApps = 1
+*.server.numApps = 1
+**.app[0].typename = "SomeIpApp"
+*.client.app[0].discoveryAddress = "server"
+*.client.app[0].argument = 0x12345678
+*.server.app[0].provider = true
+*.server.app[0].localPort = 30501
+*.server.app[0].suppressResponse = ${silent=false,true,false,true,true}
+*.server.app[0].instanceId = ${1,1,2,1,1 ! silent}
+*.client.app[0].rpcTimeout = ${50ms,50ms,50ms,50ms,2s ! silent}
+*.restartClient = ${false,false,false,true,false ! silent}
+
+%contains: stdout
+PROTOCOLTEST someip_discovery: PASS
+
+%not-contains: stdout
+PROTOCOLTEST someip_discovery: FAIL

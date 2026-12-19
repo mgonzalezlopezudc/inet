@@ -1,0 +1,9 @@
+VERSION ""
+NS_ :
+BS_:
+BU_: Source Gateway
+BO_ 256 DriveSample: 8 Source
+ SG_ Counter : 0|8@1+ (1,0) [0|255] "" Gateway
+ SG_ Speed : 8|16@1+ (0.1,0) [0|6553.5] "km/h" Gateway
+ SG_ Temperature : 31|8@0- (1,-40) [-168|87] "degC" Gateway
+ SG_ Status : 39|12@0+ (1,0) [0|4095] "" Gateway

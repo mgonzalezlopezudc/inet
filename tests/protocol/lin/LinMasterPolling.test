@@ -1,0 +1,85 @@
+%description:
+Switch a master-published frame between sporadic and unconditional tables.
+Check payload retention, consumption of new samples during a direct poll
+and silence of the first sporadic slot after that poll.
+
+%file: LinMasterPolling.cc
+#include "ProtocolTest.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(lin_master_polling)
+{
+    ProtocolTest test("lin_master_polling");
+    auto transfer = [&](int ms, const std::vector<uint8_t>& bytes) {
+        auto start = SimTime(ms, SIMTIME_MS);
+        auto end = start + SimTime(34.0 / 19200) + SimTime(20.0 / 19200);
+        test.once(on("master").signal("linHeader").assertValue(bytes[1]).assertEvent([=](const MatchContext& c) {
+            return c.event.time == start;
+        }).within(0.010));
+        test.once(on("monitor").signal("linFrameReceived").assertEvent([=](const MatchContext& c) {
+            return c.event.time == end && c.event.packet->peekDataAsBytes()->getBytes() == bytes;
+        }).within(0.003));
+    };
+    test.meanwhile(never(on("master").signal("linMissingResponse").within(0.029)));
+    test.meanwhile(never(on("master").signal("linInvalidResponse").within(0.029)));
+    transfer(0, {0x55, 0x08, 1, 0xf6});
+    test.act(action().at(0.004).setParameter("master", "activeSchedule", "\"poll\""));
+    transfer(5, {0x55, 0x08, 1, 0xf6});
+    transfer(10, {0x55, 0x08, 2, 0xf5});
+    test.act(action().at(0.014).setParameter("master", "activeSchedule", "\"sporadic\""));
+    test.meanwhile(never(on("master").signal("linHeader").within(0.005)));
+    transfer(20, {0x55, 0x08, 3, 0xf4});
+    test.act(action().at(0.024).setParameter("master", "activeSchedule", "\"initial\""));
+    transfer(25, {0x55, 0x49, 0, 0xb6});
+    return test;
+}
+
+} // namespace inet::protocoltest
+
+%file: LinMasterPolling.ned
+@namespace(inet::protocoltest);
+
+import inet.linklayer.lin.LinBus;
+import inet.linklayer.lin.LinNode;
+import inet.protocoltest.ProtocolTester;
+
+network LinMasterPolling
+{
+    submodules:
+        tester: ProtocolTester;
+        master: LinBus;
+        monitor: LinNode;
+    connections:
+        master.port++ <--> monitor.bus;
+}
+
+%file: master.xml
+<lin>
+    <frame id="8" length="1"/>
+    <frame id="9" length="1"/>
+    <schedule name="sporadic">
+        <sporadic members="8 9" duration="5ms"/>
+    </schedule>
+    <schedule name="poll">
+        <slot id="8" duration="5ms"/>
+    </schedule>
+    <schedule name="initial">
+        <slot id="9" duration="5ms"/>
+    </schedule>
+</lin>
+
+%inifile: test.ini
+[General]
+network = LinMasterPolling
+sim-time-limit = 30ms
+seed-set = 0
+*.tester.testName = "lin_master_polling"
+*.master.schedule = xmldoc("master.xml")
+*.master.masterUpdates = [{id: 8, time: 0ms, data: [1]}, {id: 8, time: 8ms, data: [2]}, {id: 8, time: 19ms, data: [3]}]
+
+%contains: stdout
+PROTOCOLTEST lin_master_polling: PASS
+
+%not-contains: stdout
+PROTOCOLTEST lin_master_polling: FAIL

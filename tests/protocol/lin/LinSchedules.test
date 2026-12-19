@@ -1,0 +1,136 @@
+%description:
+A collision in an event-triggered slot must start resolution at the following slot.
+Check resumption, sporadic priority and silence, classic checksum, delayed responses,
+a switch during an active transfer and sleep/wake timing.
+
+%file: LinSchedules.cc
+#include "ProtocolTest.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(lin_schedules)
+{
+    ProtocolTest test("lin_schedules");
+    auto header = [&](int microseconds, int pid) {
+        test.once(on("master").signal("linHeader").assertValue(pid).assertEvent([=](const MatchContext& c) {
+            return c.event.time == SimTime(microseconds, SIMTIME_US);
+        }).within(0.030));
+    };
+    auto frame = [&](int milliseconds, const std::vector<uint8_t>& bytes) {
+        auto expected = SimTime(milliseconds, SIMTIME_MS) + SimTime(34.0 / 19200) + SimTime(100, SIMTIME_US) +
+                SimTime(10.0 * (bytes.size() - 2) / 19200);
+        test.once(on("monitor").signal("linFrameReceived").assertEvent([=](const MatchContext& c) {
+            return c.event.time == expected && c.event.packet->peekDataAsBytes()->getBytes() == bytes;
+        }).within(0.007));
+    };
+    test.meanwhile(never(on("master").signal("linMissingResponse").within(0.096)));
+    test.meanwhile(never(on("master").signal("linInvalidResponse").within(0.096)));
+    header(0, 0x20);
+    test.once(on("master").signal("linCollision").assertValue(0x20).within(0.002));
+    test.meanwhile(never(on("monitor").signal("linFrameReceived").within(0.004)));
+    header(6000, 0x92);
+    frame(6, {0x55, 0x92, 0x92, 0x10, 0xca});
+    header(11000, 0xa3);
+    frame(11, {0x55, 0xa3, 0xa3, 0x20, 0x98});
+    header(18000, 0xc1);
+    frame(18, {0x55, 0xc1, 0x11, 0x2d});
+    header(24000, 0x47);
+    frame(24, {0x55, 0x47, 1, 0xfe});
+    header(32000, 0x20);
+    test.meanwhile(never(on("monitor").signal("linFrameReceived").within(0.0059)));
+    header(38000, 0x42);
+    frame(38, {0x55, 0x42, 0x22, 0x9b});
+    header(44000, 0x47);
+    frame(44, {0x55, 0x47, 1, 0xfe});
+    header(52000, 0x20);
+    frame(52, {0x55, 0x20, 0x92, 0x33, 0x1a});
+    test.meanwhile(never(on("master").signal("linHeader").within(0.008)));
+    header(64000, 0x47);
+    test.act(action().at(0.065).setParameter("master", "activeSchedule", "\"park\""));
+    frame(64, {0x55, 0x47, 1, 0xfe});
+    header(72000, 0x3c);
+    frame(72, {0x55, 0x3c, 0, 255, 255, 255, 255, 255, 255, 255, 0});
+    test.meanwhile(never(on("master").signal("linHeader").within(0.0136)));
+    test.act(action().at(0.085).setParameter("master", "activeSchedule", "\"normal\""));
+    header(92250, 0x20);
+    return test;
+}
+
+} // namespace inet::protocoltest
+
+%file: LinSchedules.ned
+@namespace(inet::protocoltest);
+
+import inet.linklayer.lin.LinBus;
+import inet.linklayer.lin.LinNode;
+import inet.protocoltest.ProtocolTester;
+
+network LinScheduleNetwork
+{
+    submodules:
+        tester: ProtocolTester;
+        master: LinBus;
+        leftDoor: LinNode {
+            frameId = 0x12;
+            eventId = 0x20;
+            initiallyUpdated = true;
+            data = [0, 0x10];
+        }
+        rightDoor: LinNode {
+            frameId = 0x23;
+            eventId = 0x20;
+            initiallyUpdated = true;
+            data = [0, 0x20];
+            wakeTime = 90ms;
+        }
+        lamp: LinNode {
+            frameId = 7;
+            data = [1];
+            classicChecksum = true;
+        }
+        monitor: LinNode;
+    connections:
+        master.port++ <--> leftDoor.bus;
+        master.port++ <--> rightDoor.bus;
+        master.port++ <--> lamp.bus;
+        master.port++ <--> monitor.bus;
+}
+
+%file: body.xml
+<lin>
+    <frame id="0x12" length="2"/>
+    <frame id="0x23" length="2"/>
+    <frame id="1" length="1"/>
+    <frame id="2" length="1"/>
+    <frame id="7" length="1" checksum="classic"/>
+    <schedule name="normal">
+        <event id="0x20" members="0x12 0x23" resolve="doors" duration="6ms"/>
+        <sporadic members="1 2" duration="6ms"/>
+        <slot id="7" duration="8ms"/>
+    </schedule>
+    <schedule name="doors">
+        <slot id="0x12" duration="5ms"/>
+        <slot id="0x23" duration="7ms"/>
+    </schedule>
+    <schedule name="park">
+        <sleep duration="10ms"/>
+    </schedule>
+</lin>
+
+%inifile: test.ini
+[General]
+network = LinScheduleNetwork
+sim-time-limit = 100ms
+seed-set = 0
+*.tester.testName = "lin_schedules"
+*.master.schedule = xmldoc("body.xml")
+*.master.responseDelay = 100us
+*.master.masterUpdates = [{id: 2, time: 1ms, data: [0x22]}, {id: 1, time: 3ms, data: [0x11]}]
+*.master.wakeDelay = 2ms
+*.leftDoor.dataUpdates = [{time: 51ms, data: [0, 0x33]}]
+
+%contains: stdout
+PROTOCOLTEST lin_schedules: PASS
+
+%not-contains: stdout
+PROTOCOLTEST lin_schedules: FAIL

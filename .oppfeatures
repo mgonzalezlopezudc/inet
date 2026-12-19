@@ -122,6 +122,51 @@
         linkerFlags = ""
         />
     <feature
+        id = "Lin"
+        name = "LIN scheduled bus"
+        description = "Scheduled body communication, event-triggered responses and sleep/wakeup."
+        initiallyEnabled = "true"
+        labels = "automotive"
+        nedPackages = "inet.linklayer.lin inet.examples.automotive.lin"
+        />
+    <feature
+        id = "Someip"
+        name = "SOME/IP"
+        description = "Unicast service discovery and request response over UDP."
+        initiallyEnabled = "true"
+        requires = "Udp Ipv4 Ethernet Loopback"
+        labels = "automotive"
+        nedPackages = "inet.applications.someip inet.examples.automotive.someip"
+        />
+    <feature
+        id = "ConnectedVehicle"
+        name = "Connected vehicle"
+        description = "Emergency braking with a simulated vehicle network."
+        initiallyEnabled = "false"
+        requires = "ItsG5SumoShowcases AutomotiveGateway SumoEmbedded"
+        labels = "automotive"
+        nedPackages = "inet.applications.automotive.vehicle inet.examples.automotive.connected"
+        />
+    <feature
+        id = "AutomotiveGateway"
+        name = "Automotive gateway"
+        description = "Forward CAN data to FlexRay and Ethernet."
+        initiallyEnabled = "true"
+        requires = "Can FlexRayExamples Ethernet"
+        recommended = "Ieee8021q"
+        labels = "automotive"
+        nedPackages = "inet.applications.automotive.gateway inet.examples.automotive.gateway inet.examples.automotive.ecu"
+        />
+    <feature
+        id = "AutomotivePlatform"
+        name = "Integrated vehicle architectures"
+        description = "Distributed, domain and zonal vehicle networks with computation and traffic feedback."
+        initiallyEnabled = "false"
+        requires = "ConnectedVehicle Lin Ieee8021q"
+        labels = "automotive"
+        nedPackages = "inet.examples.automotive.platform"
+        />
+    <feature
         id = "Can"
         name = "CAN bus"
         description = "Provides Controller Area Network (Classical CAN, CAN FD, CAN XL) link-layer and physical-layer models."
@@ -888,6 +933,7 @@
         labels = "wireless"
         nedPackages = "
                        inet.applications.its
+                       inet.examples.automotive.awareness
                        inet.networklayer.geonetworking
                        inet.node.its
                        inet.transportlayer.btp
@@ -941,7 +987,7 @@
         requires = "ItsG5Showcases SumoShowcases"
         recommended = ""
         labels = "wireless mobility"
-        nedPackages = "inet.applications.its.sumo inet.showcases.wireless.itsg5.sumo"
+        nedPackages = "inet.applications.its.sumo inet.showcases.wireless.itsg5.sumo inet.examples.automotive.merge"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = ""
@@ -1812,6 +1858,7 @@
         nedPackages = "
                        inet.applications.sumo
                        inet.environment.sumo
+                       inet.showcases.wireless.itsg5.coverage
                        inet.showcases.mobility.sumo.basic
                        inet.showcases.mobility.sumo.crossing
                        inet.showcases.mobility.sumo.dynamic

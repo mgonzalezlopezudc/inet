@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Schedule excerpt for the passive cluster. Controller parameters come from passive.xml. -->
+<fx:FIBEX xmlns:fx="http://www.asam.net/xml/fbx" VERSION="3.1.0">
+    <fx:ELEMENTS>
+        <fx:CHANNELS>
+            <fx:CHANNEL ID="bus">
+                <fx:FRAME-TRIGGERINGS>
+                    <fx:FRAME-TRIGGERING ID="startup1">
+                        <fx:TIMINGS>
+                            <fx:ABSOLUTELY-SCHEDULED-TIMING>
+                                <fx:SLOT-ID>1</fx:SLOT-ID>
+                                <fx:BASE-CYCLE>0</fx:BASE-CYCLE>
+                                <fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION>
+                            </fx:ABSOLUTELY-SCHEDULED-TIMING>
+                        </fx:TIMINGS>
+                        <fx:FRAME-REF ID-REF="sync"/>
+                    </fx:FRAME-TRIGGERING>
+                    <fx:FRAME-TRIGGERING ID="startup2">
+                        <fx:TIMINGS>
+                            <fx:ABSOLUTELY-SCHEDULED-TIMING>
+                                <fx:SLOT-ID>2</fx:SLOT-ID>
+                                <fx:BASE-CYCLE>0</fx:BASE-CYCLE>
+                                <fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION>
+                            </fx:ABSOLUTELY-SCHEDULED-TIMING>
+                        </fx:TIMINGS>
+                        <fx:FRAME-REF ID-REF="sync"/>
+                    </fx:FRAME-TRIGGERING>
+                    <fx:FRAME-TRIGGERING ID="periodic">
+                        <fx:TIMINGS>
+                            <fx:ABSOLUTELY-SCHEDULED-TIMING>
+                                <fx:SLOT-ID>3</fx:SLOT-ID>
+                                <fx:BASE-CYCLE>0</fx:BASE-CYCLE>
+                                <fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION>
+                            </fx:ABSOLUTELY-SCHEDULED-TIMING>
+                        </fx:TIMINGS>
+                        <fx:FRAME-REF ID-REF="control"/>
+                    </fx:FRAME-TRIGGERING>
+                    <fx:FRAME-TRIGGERING ID="dynamic">
+                        <fx:TIMINGS>
+                            <fx:ABSOLUTELY-SCHEDULED-TIMING>
+                                <fx:SLOT-ID>87</fx:SLOT-ID>
+                                <fx:BASE-CYCLE>0</fx:BASE-CYCLE>
+                                <fx:CYCLE-REPETITION>8</fx:CYCLE-REPETITION>
+                            </fx:ABSOLUTELY-SCHEDULED-TIMING>
+                        </fx:TIMINGS>
+                        <fx:FRAME-REF ID-REF="sample"/>
+                    </fx:FRAME-TRIGGERING>
+                </fx:FRAME-TRIGGERINGS>
+            </fx:CHANNEL>
+        </fx:CHANNELS>
+        <fx:ECUS>
+            <fx:ECU ID="sender">
+                <fx:CONNECTORS>
+                    <fx:CONNECTOR ID="first">
+                        <fx:CHANNEL-REF ID-REF="bus"/>
+                        <fx:OUTPUTS>
+                            <fx:OUTPUT-PORT ID="port1"><fx:FRAME-TRIGGERING-REF ID-REF="startup1"/><fx:COMPLETE-FRAME/></fx:OUTPUT-PORT>
+                            <fx:OUTPUT-PORT ID="port3"><fx:FRAME-TRIGGERING-REF ID-REF="periodic"/><fx:COMPLETE-FRAME/></fx:OUTPUT-PORT>
+                        </fx:OUTPUTS>
+                    </fx:CONNECTOR>
+                </fx:CONNECTORS>
+            </fx:ECU>
+            <fx:ECU ID="responder">
+                <fx:CONNECTORS>
+                    <fx:CONNECTOR ID="second">
+                        <fx:CHANNEL-REF ID-REF="bus"/>
+                        <fx:OUTPUTS>
+                            <fx:OUTPUT-PORT ID="port2"><fx:FRAME-TRIGGERING-REF ID-REF="startup2"/><fx:COMPLETE-FRAME/></fx:OUTPUT-PORT>
+                            <fx:OUTPUT-PORT ID="port87"><fx:FRAME-TRIGGERING-REF ID-REF="dynamic"/><fx:COMPLETE-FRAME/></fx:OUTPUT-PORT>
+                        </fx:OUTPUTS>
+                    </fx:CONNECTOR>
+                </fx:CONNECTORS>
+            </fx:ECU>
+            <fx:ECU ID="listener"/>
+        </fx:ECUS>
+        <fx:FRAMES>
+            <fx:FRAME ID="sync"><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH></fx:FRAME>
+            <fx:FRAME ID="control"><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH></fx:FRAME>
+            <fx:FRAME ID="sample"><fx:BYTE-LENGTH>2</fx:BYTE-LENGTH></fx:FRAME>
+        </fx:FRAMES>
+    </fx:ELEMENTS>
+</fx:FIBEX>

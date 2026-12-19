@@ -1,0 +1,5 @@
+<edges>
+    <edge id="main" from="main" to="merge" priority="2" speed="15" numLanes="1"/>
+    <edge id="ramp" from="ramp" to="merge" priority="1" speed="15" numLanes="1"/>
+    <edge id="shared" from="merge" to="end" priority="2" speed="15" numLanes="1"/>
+</edges>

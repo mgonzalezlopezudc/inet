@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Compare matched two-vehicle merges and plot the measured approach speeds."""
+
+import argparse
+from collections import defaultdict
+from pathlib import Path
+import subprocess
+
+HERE = Path(__file__).resolve().parent
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def measure(config, output, backend):
+    name = output / config
+    command = [
+        "inet", "--debug", "-u", "Cmdenv", "-c", config, "-r", "0",
+        f'--*.sumoManager.backend="{backend}"', f"--result-dir={output}",
+        f"--output-scalar-file={name}.sca", f"--output-vector-file={name}.vec",
+    ]
+    with name.with_suffix(".log").open("w") as log:
+        process = subprocess.run(command, cwd=HERE, stdout=log, stderr=subprocess.STDOUT, timeout=90)
+    require(not process.returncode, f"Run {config} failed, see {name}.log")
+
+    result = defaultdict(list)
+    vectors = {}
+    for line in name.with_suffix(".vec").read_text().splitlines():
+        fields = line.split()
+        if fields[:1] == ["vector"] and fields[2].endswith(".advice"):
+            require(fields[-1] == "ETV", f"Unexpected vector format in {name}")
+            vectors[fields[1]] = (fields[2].split(".")[1], fields[3].split(":")[0])
+        elif fields and fields[0] in vectors:
+            result[vectors[fields[0]]].append((float(fields[-2]), float(fields[-1])))
+    for line in name.with_suffix(".sca").read_text().splitlines():
+        fields = line.split()
+        if fields[:1] == ["scalar"] and fields[2] == "mergeCrossing:last":
+            result[fields[1].split(".")[1], "crossing"] = float(fields[3])
+    for vehicle in ("main", "ramp"):
+        require(0 < result[vehicle, "crossing"] <= 21, f"Missing {vehicle} crossing in {config}")
+        require(result[vehicle, "mergeApproachSpeed"], f"Missing {vehicle} speed trace in {config}")
+    print(f"{config:10s}  main {result['main', 'crossing']:.1f} s, ramp {result['ramp', 'crossing']:.1f} s, "
+          f"{len(result['main', 'mergeCamAge'])} accepted CAMs, {len(result['main', 'mergeTarget'])} target events")
+    return result
+
+
+def plot(results, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, panels = plt.subplots(1, 3, figsize=(13, 4), sharey=True, layout="constrained")
+    for panel, config, title in zip(panels, ("Control", "ShortGap", "Cooperate"),
+                                    ("A   SUMO control", "B   4 s target gap", "C   8 s target gap")):
+        panel.set_title(title, loc="left", weight="bold")
+        panel.set(xlim=(0, 21), ylim=(0, 17), xlabel="Simulation time (s)")
+        panel.grid(axis="y", alpha=0.25)
+        for vehicle, label, colour in (("main", "Mainline", "#006b83"), ("ramp", "Ramp", "#b24619")):
+            samples = results[config][vehicle, "mergeApproachSpeed"]
+            crossing = results[config][vehicle, "crossing"]
+            times, speeds = zip(*samples)
+            panel.step(times, speeds, where="post", label=f"{label} crosses at {crossing:.1f} s",
+                       linestyle="-" if vehicle == "main" else "--", color=colour, linewidth=2)
+            panel.axvline(crossing, linewidth=1.2, linestyle=":", color=colour)
+        panel.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), frameon=False)
+    panels[0].set_ylabel("Approach speed (m/s)")
+    fig.savefig(path, dpi=160)
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--backend", choices=("embedded", "traci"), default="embedded")
+    parser.add_argument("--plot", type=Path)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    results = {config: measure(config, args.output.resolve(), args.backend)
+               for config in ("Control", "Cooperate", "ShortGap", "Stale", "WrongPeer", "Expire")}
+    base, coop = results["Control"], results["Cooperate"]
+    require(base["main", "crossing"] < base["ramp", "crossing"], "Mainline did not merge first in control")
+    require(coop["main", "crossing"] > coop["ramp", "crossing"], "Yielding failed to reverse merge order")
+    short = results["ShortGap"]
+    require(short["ramp", "crossing"] > short["main", "crossing"] > base["main", "crossing"],
+            "The short target gap no longer reproduces the unsuccessful yield")
+    require(not base["main", "mergeTarget"] and base["main", "mergeCamAge"], "Control must hear and ignore CAMs")
+    require(coop["main", "mergeTarget"][-1][1] == -1, "Missing withdrawal after merge")
+    for config in ("Stale", "WrongPeer"):
+        rejected = results[config]
+        require(not rejected["main", "mergeTarget"] and not rejected["main", "mergeCamAge"],
+                f"{config} accepted a peer report")
+        for car in ("main", "ramp"):
+            for metric in ("crossing", "mergeApproachSpeed"):
+                require(rejected[car, metric] == base[car, metric], f"{config} changed {car} {metric}")
+    timed = results["Expire"]
+    first, withdrawal = timed["main", "mergeTarget"][:2]
+    received, age = timed["main", "mergeCamAge"][0]
+    require(first[0] == received and first[1] > 0 and withdrawal[1] == -1 and
+            abs(withdrawal[0] - (received - age + 0.180)) < 1e-9, "Withdrawal did not follow CAM generation")
+    require(any(t < 1.536 for t, _ in coop["main", "mergeCamAge"]) and
+            any(t > 1.536 for t, _ in coop["main", "mergeCamAge"]), "CAM timestamp wrap not exercised")
+    if args.plot:
+        plot(results, args.plot)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-19T19:08:09.923997+01:00 by Eclipse SUMO netconvert 1.25.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="merge.nod.xml"/>
+        <edge-files value="merge.edg.xml"/>
+    </input>
+
+    <output>
+        <output-file value="merge.net.xml"/>
+    </output>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="0.00,0.00" convBoundary="0.00,0.00,360.00,30.00" origBoundary="0.00,0.00,360.00,30.00" projParameter="!"/>
+
+    <edge id=":merge_0" function="internal">
+        <lane id=":merge_0_0" index="0" speed="15.00" length="20.36" shape="141.75,24.95 146.26,25.88 151.74,27.02 157.25,27.99 161.80,28.40"/>
+    </edge>
+    <edge id=":merge_1" function="internal">
+        <lane id=":merge_1_0" index="0" speed="15.00" length="20.36" shape="141.43,28.40 161.80,28.40"/>
+    </edge>
+
+    <edge id="main" from="main" to="merge" priority="2">
+        <lane id="main_0" index="0" speed="15.00" length="141.43" shape="-0.00,28.40 141.43,28.40"/>
+    </edge>
+    <edge id="ramp" from="ramp" to="merge" priority="1">
+        <lane id="ramp_0" index="0" speed="15.00" length="143.92" shape="0.29,-1.57 141.75,24.95"/>
+    </edge>
+    <edge id="shared" from="merge" to="end" priority="2">
+        <lane id="shared_0" index="0" speed="15.00" length="198.20" shape="161.80,28.40 360.00,28.40"/>
+    </edge>
+
+    <junction id="end" type="dead_end" x="360.00" y="30.00" incLanes="shared_0" intLanes="" shape="360.00,26.80 360.00,30.00"/>
+    <junction id="main" type="dead_end" x="0.00" y="30.00" incLanes="" intLanes="" shape="-0.00,30.00 -0.00,26.80"/>
+    <junction id="merge" type="priority" x="160.00" y="30.00" incLanes="ramp_0 main_0" intLanes=":merge_0_0 :merge_1_0" shape="161.80,30.00 161.80,26.80 157.54,26.67 154.41,26.32 151.86,25.78 149.32,25.09 146.24,24.27 142.05,23.38 141.46,26.52 141.43,26.80 141.43,30.00">
+        <request index="0" response="10" foes="10" cont="0"/>
+        <request index="1" response="00" foes="01" cont="0"/>
+    </junction>
+    <junction id="ramp" type="dead_end" x="0.00" y="0.00" incLanes="" intLanes="" shape="-0.00,-0.00 0.59,-3.15"/>
+
+    <connection from="main" to="shared" fromLane="0" toLane="0" via=":merge_1_0" dir="s" state="M"/>
+    <connection from="ramp" to="shared" fromLane="0" toLane="0" via=":merge_0_0" dir="s" state="m"/>
+
+    <connection from=":merge_0" to="shared" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":merge_1" to="shared" fromLane="0" toLane="0" dir="s" state="M"/>
+
+</net>

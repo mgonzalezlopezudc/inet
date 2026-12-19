@@ -1,0 +1,7 @@
+<configuration>
+    <input>
+        <net-file value="../../../showcases/mobility/sumo/basic/road.net.xml"/>
+        <route-files value="cars.rou.xml"/>
+    </input>
+    <time><step-length value="0.1"/></time>
+</configuration>

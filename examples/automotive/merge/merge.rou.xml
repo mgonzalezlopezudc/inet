@@ -1,0 +1,7 @@
+<routes>
+    <vType id="car" maxSpeed="15" speedFactor="1" sigma="0"/>
+    <route id="through" edges="main shared"/>
+    <route id="entry" edges="ramp shared"/>
+    <vehicle id="main" type="car" route="through" depart="0" departPos="20" departSpeed="15"/>
+    <vehicle id="ramp" type="car" route="entry" depart="0" departPos="20" departSpeed="15"/>
+</routes>

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- Dual active stars for the gateway and integrated vehicle examples. -->
+<cluster>
+    <node name="gateway" channels="AB" pKeySlotID="1" pDelayCompensationA="10" pDelayCompensationB="10">
+        <transmit slotId="1" channel="A" headerCrc="0x11B" mode="continuous"/>
+        <transmit slotId="1" channel="B" headerCrc="0x11B" mode="continuous"/>
+        <transmit slotId="3" channel="A" headerCrc="0x5D2" mode="continuous"/>
+        <transmit slotId="3" channel="B" headerCrc="0x5D2" mode="continuous"/>
+    </node>
+    <node name="peer[0]" channels="AB" pKeySlotID="2" pDelayCompensationA="10" pDelayCompensationB="10">
+        <transmit slotId="2" channel="A" headerCrc="0x304" mode="continuous"/>
+        <transmit slotId="2" channel="B" headerCrc="0x304" mode="continuous"/>
+    </node>
+    <node name="peer[1]" channels="AB" pDelayCompensationA="10" pDelayCompensationB="10"/>
+</cluster>

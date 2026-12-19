@@ -1,0 +1,84 @@
+%description:
+Check nominal unconditional frame timing and bytes at a passive node. A missing
+or corrupt response must not reach it, and the next slot must still start on time.
+
+%extraargs: -r 0..2
+
+%file: LinUnconditional.cc
+#include "ProtocolTest.h"
+
+namespace inet::protocoltest {
+
+Define_ProtocolTest(lin_unconditional)
+{
+    const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const auto received = on("monitor").signal("linFrameReceived");
+    ProtocolTest test("lin_unconditional");
+    test.once(on("master").signal("linHeader").assertValue(0x92).within(0.001));
+    if (run == 0) {
+        test.once(EventPattern(received).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>{0x55, 0x92, 0x10, 0xF5, 0x67} &&
+                    c.event.time == SimTime(34.0 / 19200) + SimTime(30.0 / 19200);
+        }).within(0.004));
+    }
+    else {
+        test.meanwhile(never(EventPattern(received).within(0.009)));
+        test.once(on("master").signal(run == 1 ? "linMissingResponse" : "linInvalidResponse")
+                .assertValue(0x12).within(0.011));
+    }
+    return test.once(on("master").signal("linHeader").assertValue(0xA3).assertEvent([](const MatchContext& c) {
+            return c.event.time == SimTime(10, SIMTIME_MS);
+        }).within(0.011))
+        .once(EventPattern(received).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() ==
+                    std::vector<uint8_t>{0x55, 0xA3, 0x4A, 0x55, 0x93, 0xE5, 0x43} &&
+                    c.event.time == SimTime(10, SIMTIME_MS) + SimTime(34.0 / 19200) + SimTime(50.0 / 19200);
+        }).within(0.005));
+}
+
+} // namespace inet::protocoltest
+
+%file: LinUnconditional.ned
+@namespace(inet::protocoltest);
+
+import inet.linklayer.lin.LinBus;
+import inet.linklayer.lin.LinNode;
+import inet.protocoltest.ProtocolTester;
+
+network LinTestNetwork
+{
+    submodules:
+        tester: ProtocolTester;
+        master: LinBus {
+            frameIds = [0x12, 0x23];
+            dataLengths = [2, 4];
+        }
+        door: LinNode {
+            frameId = 0x12;
+            data = [0x10, 0xF5];
+        }
+        mirror: LinNode {
+            frameId = 0x23;
+            data = [0x4A, 0x55, 0x93, 0xE5];
+        }
+        monitor: LinNode;
+    connections:
+        master.port++ <--> door.bus;
+        master.port++ <--> mirror.bus;
+        master.port++ <--> monitor.bus;
+}
+
+%inifile: test.ini
+[General]
+network = LinTestNetwork
+sim-time-limit = 20ms
+seed-set = 0
+*.tester.testName = "lin_unconditional"
+*.door.suppressResponse = ${silent=false,true,false}
+*.door.corruptChecksum = ${false,false,true ! silent}
+
+%contains: stdout
+PROTOCOLTEST lin_unconditional: PASS
+
+%not-contains: stdout
+PROTOCOLTEST lin_unconditional: FAIL
