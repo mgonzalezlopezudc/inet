@@ -34,7 +34,7 @@ simple AutomotiveEcu
         @display("i=block/process");
         @lifecycleSupport;
         @signal[ecuBusy](type=bool);
-        @signal[ecuReleased](type=long);
+        @signal[ecuReleased](type=long); // Job ID with the foreground input packet in details, or null for background work.
         @signal[ecuPreempted](type=long);
         @signal[ecuCompleted](type=long);
         @signal[ecuSent](type=long);

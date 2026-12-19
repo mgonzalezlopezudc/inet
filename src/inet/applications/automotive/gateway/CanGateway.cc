@@ -193,7 +193,7 @@ void CanGateway::handleMessageWhenUp(cMessage *message)
     };
     if (outageStart >= SIMTIME_ZERO && simTime() >= outageStart && simTime() < outageEnd) {
         trace("outage");
-        emit(outageDroppedSignal, 1L);
+        emit(outageDroppedSignal, 1L, packet);
         delete packet;
         return;
     }
@@ -201,13 +201,13 @@ void CanGateway::handleMessageWhenUp(cMessage *message)
     if (route == routes.end() || ind->getFrameFormat() != can::CAN_CBFF || ind->getRtr() ||
             packet->getDataLength() != B(8) || (!started && !route->second.channels.empty())) {
         trace("rejected");
-        emit(rejectedSignal, 1L);
+        emit(rejectedSignal, 1L, packet);
         delete packet;
         return;
     }
     if (capacity >= 0 && pending.getLength() >= capacity) {
         trace("overflow");
-        emit(overflowSignal, 1L);
+        emit(overflowSignal, 1L, packet);
         delete packet;
         return;
     }
@@ -247,7 +247,7 @@ void CanGateway::forwardPacket(Packet *packet)
         send(ethernetPacket, "ethernetOut");
     }
     emit(residenceTimeSignal, simTime() - packet->getArrivalTime());
-    emit(forwardedSignal, 1L);
+    emit(forwardedSignal, 1L, packet);
     delete packet;
 }
 

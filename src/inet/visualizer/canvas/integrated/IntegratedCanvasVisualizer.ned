@@ -10,6 +10,7 @@ package inet.visualizer.canvas.integrated;
 import inet.visualizer.contract.IChannelVisualizer;
 import inet.visualizer.contract.IPacketExchangeVisualizer;
 import inet.visualizer.contract.IAutomotiveBusVisualizer;
+import inet.visualizer.contract.IAutomotiveEventChainVisualizer;
 import inet.visualizer.contract.IDataLinkVisualizer;
 import inet.visualizer.contract.IEnergyStorageVisualizer;
 import inet.visualizer.contract.IFailureProtectionConfigurationVisualizer;
@@ -170,6 +171,10 @@ module IntegratedCanvasVisualizer like IIntegratedVisualizer
         automotiveBusVisualizer: <default("")> like IAutomotiveBusVisualizer if typename != "" {
             parameters:
                 @display("p=750,800");
+        }
+        automotiveEventChainVisualizer: <default("")> like IAutomotiveEventChainVisualizer if typename != "" {
+            parameters:
+                @display("p=750,900");
         }
         geoMapVisualizer: <default("")> like IGeoMapVisualizer if typename != "" {
             parameters:

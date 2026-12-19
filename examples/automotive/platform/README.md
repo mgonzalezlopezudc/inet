@@ -1,5 +1,16 @@
 # Integrated vehicle platform and implementation report
 
+Run `inet --debug -u Qtenv -c DomainVisualized -r 0` here and pause at
+813 ms. Both followers accept the lead car's warning. The panel follows the
+rear car's command through the ECU and gateway. The Ethernet monitor
+verifies a parallel copy before the FlexRay actuator accepts its own.
+
+Compare `DomainOutageVisualized` and `DomainCutSingleVisualized` at the
+same time. The outage drops the command at the gateway. With the FlexRay
+branch cut, the monitor can still verify the payload while the actuator
+row stays empty. The [Qtenv guide](../visualization.md) explains how the
+panel matches events. The original `Domain` experiment omits the panel.
+
 The [1,800-run timing study](phase-study.md) extends this benchmark to
 100 incident times across six SUMO steps. It explains how the same
 3 ms mean delay can arise from many small differences or three large ones.

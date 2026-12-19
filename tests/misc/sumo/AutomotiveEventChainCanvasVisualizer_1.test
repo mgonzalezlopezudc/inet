@@ -1,0 +1,96 @@
+%description:
+Follow the latest brake command through the detailed vehicle in the fake GUI.
+Check a successful FlexRay command and a gateway outage, each with the panel
+enabled and disabled. A monitor receipt must not be mistaken for actuation.
+
+%extraargs: -c Check -r 0..3
+
+%file: Check.ned
+import inet.examples.automotive.platform.VisualizedVehiclePlatform;
+
+simple ChainProbe {}
+
+network Check extends VisualizedVehiclePlatform
+{
+    submodules:
+        probe: ChainProbe;
+}
+
+%file: ChainProbe.cc
+#include <cstring>
+#include <omnetpp.h>
+using namespace omnetpp;
+
+namespace AutomotiveEventChainCanvasVisualizer_1 {
+class ChainProbe : public cSimpleModule
+{
+    void initialize() override
+    {
+        scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("before"));
+        scheduleAt(SimTime(810600, SIMTIME_US), new cMessage("release"));
+        scheduleAt(SimTime(813, SIMTIME_MS), new cMessage("after"));
+    }
+    void handleMessage(cMessage *msg) override
+    {
+        bool before = msg->isName("before");
+        bool release = msg->isName("release");
+        delete msg;
+        auto network = getParentModule();
+        bool enabled = network->getSubmodule("eventChainVisualizer")->par("displayEventChain");
+        bool outage = network->getModuleByPath(".onboard.gateway.host")->par("outageStart").doubleValue() >= 0;
+        auto layer = network->getCanvas()->getFigure("automotiveEventChain");
+        if (enabled != (layer != nullptr))
+            throw cRuntimeError("Unexpected panel visibility");
+        if (!enabled)
+            return;
+        auto card = layer->getFigure("observations");
+        auto text = [card](const char *name) { return check_and_cast<cTextFigure *>(card->getFigure(name))->getText(); };
+        auto expect = [&](const char *row, const char *part) {
+            if (!strstr(text(row), part))
+                throw cRuntimeError("Row %s missing '%s': %s", row, part, text(row));
+        };
+        if (before) {
+            expect("Front DENM", "awaiting observation");
+            expect("FlexRay actuator", "awaiting observation");
+        }
+        else {
+            expect("Front DENM", "submitted packet tree");
+            expect("Rear DENM", "accepted packet tree");
+            expect("CAN command", "snapshot serial 1");
+            if (release)
+                expect("ECU", "released job 1");
+            else {
+                expect("ECU", "sent job 1");
+                expect("Gateway", outage ? "dropped: outage" : "forwarded");
+                expect("FlexRay actuator", outage ? "awaiting observation" : "accepted serial 1");
+                expect("Ethernet monitor", outage ? "awaiting observation" : "payload verified");
+            }
+        }
+    }
+    void finish() override { EV_INFO << "Checked automotive event observations" << endl; }
+};
+Define_Module(ChainProbe);
+}
+
+%inifile: omnetpp.ini
+include ../../../../../examples/automotive/platform/omnetpp.ini
+
+[Config Check]
+extends = DomainVisualized
+network = Check
+sim-time-limit = 820ms
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+# The panel updates synchronously. Avoid redrawing for every FlexRay bit.
+cmdenv-fake-gui-before-event-probability = 0
+cmdenv-fake-gui-after-event-probability = 0
+cmdenv-fake-gui-on-simtime-probability = 0
+cmdenv-fake-gui-on-hold-probability = 0
+**.vector-recording = false
+*.eventChainVisualizer.displayEventChain = ${display=true,false}
+*.onboard.gateway.host.outageStart = ${outage=-1s,800ms}
+*.onboard.gateway.host.outageEnd = ${outage} < 0s ? -1s : 900ms
+*.probe.cmdenv-log-level = info
+
+%contains: stdout
+Checked automotive event observations

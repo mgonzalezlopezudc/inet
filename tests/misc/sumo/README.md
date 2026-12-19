@@ -16,6 +16,7 @@
 | [Speed control](SumoSpeedControl.md) | Request timing, command ordering, and invalid requests |
 | [ITS-G5 vehicles](sumo-its-g5.md) | CAM and DENM delivery with live SUMO vehicles |
 | [ITS-G5 intersection](sumo-its-g5-intersection.md) | MAPEM and SPATEM delivery and timing at a live SUMO junction |
+| [Brake command](AutomotiveEventChainCanvasVisualizer_1.test) and [isolated actuator](AutomotiveEventChainCanvasVisualizer_2.test) | Match the warning, ECU job, gateway decision and separate actuator and monitor outcomes on the 2D canvas |
 | [Traffic-light timing](sumo-traffic-light-timing.md) | Phase changes, configured offsets and state-only snapshots on both backends |
 | [Building conversion](test_buildings.md) | Conversion of selected SUMO footprints to INET cuboids |
 | [Basic showcase](check-showcase.md) | Standalone SUMO pose comparison and near/far packet outcomes |
@@ -40,6 +41,10 @@ python3 tests/misc/sumo/check-followup-showcases.py /tmp/inet-sumo-checks
 
 With `ItsG5SumoShowcases` also enabled, use the same test command with
 `-f 'SumoItsG5(Intersection)?\.test$'` to check the native ITS-G5 scenarios.
+
+With `AutomotivePlatform` enabled, use the same command with
+`-f 'AutomotiveEventChainCanvasVisualizer_[12]\.test$'` for the live
+brake-command panel. These tests use embedded SUMO and Cmdenv's fake GUI.
 
 ## Checking the 3D showcases
 

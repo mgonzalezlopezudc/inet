@@ -1,0 +1,62 @@
+%description:
+The disconnected FlexRay actuator does not receive a command, while the
+independent Ethernet monitor still verifies its copy.
+
+%extraargs: -c CheckCut
+
+%file: CheckCut.ned
+import inet.examples.automotive.platform.VisualizedVehiclePlatform;
+
+simple CutProbe {}
+
+network CheckCut extends VisualizedVehiclePlatform
+{
+    submodules:
+        probe: CutProbe;
+}
+
+%file: CutProbe.cc
+#include <cstring>
+#include <omnetpp.h>
+using namespace omnetpp;
+
+namespace AutomotiveEventChainCanvasVisualizer_2 {
+class CutProbe : public cSimpleModule
+{
+    void initialize() override { scheduleAt(SimTime(813, SIMTIME_MS), new cMessage("check")); }
+    void handleMessage(cMessage *msg) override
+    {
+        delete msg;
+        auto layer = getParentModule()->getCanvas()->getFigure("automotiveEventChain");
+        if (!layer)
+            throw cRuntimeError("Missing event panel");
+        auto card = layer->getFigure("observations");
+        auto actuator = check_and_cast<cTextFigure *>(card->getFigure("FlexRay actuator"))->getText();
+        auto monitor = check_and_cast<cTextFigure *>(card->getFigure("Ethernet monitor"))->getText();
+        if (!strstr(actuator, "awaiting observation") || !strstr(monitor, "payload verified"))
+            throw cRuntimeError("Monitor and actuator must remain independent: %s; %s", monitor, actuator);
+        EV_INFO << "Checked isolated actuator and Ethernet monitor" << endl;
+    }
+};
+Define_Module(CutProbe);
+}
+
+%inifile: omnetpp.ini
+include ../../../../../examples/automotive/platform/omnetpp.ini
+
+[Config CheckCut]
+extends = DomainCutSingleVisualized
+network = CheckCut
+sim-time-limit = 820ms
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+# The panel updates synchronously. Avoid redrawing for every FlexRay bit.
+cmdenv-fake-gui-before-event-probability = 0
+cmdenv-fake-gui-after-event-probability = 0
+cmdenv-fake-gui-on-simtime-probability = 0
+cmdenv-fake-gui-on-hold-probability = 0
+**.vector-recording = false
+*.probe.cmdenv-log-level = info
+
+%contains: stdout
+Checked isolated actuator and Ethernet monitor
