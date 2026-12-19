@@ -2,13 +2,14 @@
 """Measure rear-end contact with a faster-braking immediate leader."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 
+from inet.automotive import campaign
+
+import experiments
 from check import HERE
 
 SPEEDS = (12, 18)
@@ -97,17 +98,19 @@ sim-time-limit = {seconds}s
                        stderr=subprocess.STDOUT, check=True)
 
 
-def run(folder, jobs, extended=False):
-    selection = followups() if extended else cases()
+RAW = ("trial.ini", "trial.sumocfg", "trial.rou.xml", "trial.log", "motion.xml", "contacts.xml",
+       "Contact-#0.sca", "Contact-#0.vec")
 
-    def trial(item):
-        index, case = item
-        simulate(folder / str(index), case, 8 if extended else 4)
-        print(index, *case, flush=True)
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(trial, enumerate(selection)))
+def trials():
+    plan = {str(i): dict(case=list(case), seconds=4, seed_set=0) for i, case in enumerate(cases())}
+    for i, case in enumerate(followups()):
+        plan[f"extended-{i}"] = dict(case=list(case), seconds=8, seed_set=0, directory=f"extended/{i}")
+    return plan
+
+
+def execute(path, item):
+    simulate(path, tuple(item["case"]), item["seconds"])
 
 
 def measure(folder, case, seconds=4):
@@ -251,12 +254,8 @@ def analyze(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/clearance")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true", help="analyze an existing complete campaign")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-        run(folder / "extended", args.jobs, extended=True)
-    analyze(folder)
+    args = campaign.arguments(parser, HERE / "results/clearance", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "clearance", trials(), execute, raw=RAW) as outputs:
+        analyze(folder)
+        outputs.extend(experiments.outputs("clearance"))

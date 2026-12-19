@@ -48,12 +48,16 @@ def evidence(folder, files):
 
 
 @contextmanager
-def campaign(args, study, trials, files, simulate, inputs, *, prepare=None, archive=None, calibration=None):
+def campaign(args, study, trials, files, simulate, inputs, *, prepare=None, archive=None, calibration=None,
+             legacy_complete=None, version_one_files=None):
     """Yield a list for analysis outputs after all raw jobs succeed.
 
     trials maps unique run names to JSON parameters. files(name) lists required
     relative paths. archive(name) can group those files with derived indexes.
     inputs() returns the simulation identity and descriptive provenance.
+    legacy_complete is reserved for studies that already supported recovery
+    before manifests. Imported evidence has unknown original build identity.
+    version_one_files describes the earlier receipt format for analysis only.
     """
     folder = args.results
     manifest = folder / "manifest.json"
@@ -70,25 +74,42 @@ def campaign(args, study, trials, files, simulate, inputs, *, prepare=None, arch
             print("Legacy reuse without a manifest. Only the study checks are available.")
             yield []
             return
-        existing = args.resume or args.reuse
-        if existing:
+        importing = (args.resume and legacy_complete is not None and
+                     not manifest.exists() and not receipts.exists())
+        if (args.resume or args.reuse) and not importing:
             if not manifest.is_file():
                 raise ValueError(f"No campaign manifest in {folder}")
             record = json.loads(manifest.read_text())
             plan = record["plan"]
-            if plan["version"] != 1 or plan["study"] != study or plan["trials"] != trials:
+            if plan["version"] not in (1, 2) or plan["study"] != study or plan["trials"] != trials:
                 raise ValueError("Campaign study or trial definitions changed")
+            if plan["version"] == 1 and version_one_files and args.reuse:
+                print("Checking original version 1 receipts. Vector indexes were not hashed.")
+                files = version_one_files
             if plan.get("calibration") != calibration:
                 raise ValueError("Calibration changed. Use the original training data.")
             if args.resume and plan["inputs"] != inputs()[0]:
                 raise ValueError("Simulation inputs changed. Use a new results directory.")
         else:
-            if manifest.exists() or receipts.exists() or any(
-                    (folder / path).exists() for key in trials for path in (archive or files)(key)):
+            if not importing and (manifest.exists() or receipts.exists() or any(
+                    (folder / path).exists() for key in trials for path in (archive or files)(key))):
                 raise FileExistsError(f"Existing evidence in {folder}. Use --resume, --reuse or a fresh folder.")
             identity, provenance = inputs()
-            record = dict(plan=dict(version=1, study=study, trials=trials, inputs=identity, calibration=calibration),
+            record = dict(plan=dict(version=2, study=study, trials=trials, inputs=identity, calibration=calibration),
                           provenance=provenance, attempts=[])
+            if importing:
+                print("Resuming legacy results. Original build identity is unknown.")
+                provenance["legacy_runs_unknown_build"] = [key for key in trials if legacy_complete(key)]
+                record["state"] = "importing"
+                write_json(manifest, record)
+        if record.get("state") == "importing":
+            if not args.resume:
+                raise ValueError("Interrupted legacy import. Continue with --resume.")
+            receipts.mkdir(exist_ok=True)
+            for key in record["provenance"]["legacy_runs_unknown_build"]:
+                receipt = receipts / f"{key}.json"
+                if not receipt.exists() and legacy_complete and legacy_complete(key):
+                    write_json(receipt, dict(sha256=evidence(folder, files(key)), legacy=True))
         pending = []
         for key in trials:
             receipt = receipts / f"{key}.json"

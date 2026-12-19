@@ -3,12 +3,13 @@
 
 import argparse
 import csv
-from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 
+from inet.automotive import campaign
+
+import experiments
 from check import HERE, LAYOUTS, STEPS
 
 GRID = (*STEPS, 100)
@@ -82,17 +83,49 @@ def complete(folder, task):
     return True
 
 
-def sweep(folder, jobs, resume):
-    folder.mkdir(parents=True, exist_ok=True)
-    configure(folder)
-    tasks = [(layout, step, start, start + 19)
-             for start in range(0, 100, 20)
-             for step in GRID for layout in ("Domain", "Distributed", "Zonal")]
-    tasks.extend(("NoWarning", step, run, run) for step in GRID for run in (0, 99))
-    if resume:
-        tasks = [task for task in tasks if not complete(folder, task)]
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(lambda task: simulate(folder, *task), tasks))
+def trials():
+    batches = [(layout, step, start, start + 19)
+               for start in range(0, 100, 20)
+               for step in GRID for layout in ("Domain", "Distributed", "Zonal")]
+    batches.extend(("NoWarning", step, run, run) for step in GRID for run in (0, 99))
+    return {f"{layout}{step}-{start}": dict(layout=layout, step_ms=step, start=start, end=end, seed_set=0)
+            for layout, step, start, end in batches}
+
+
+def batch(item):
+    return item["layout"], item["step_ms"], item["start"], item["end"]
+
+
+def files(item, *, archive=False):
+    layout, step, start, end = batch(item)
+    name = f"{layout}{step}"
+    paths = [f"{name}-{start}.log"]
+    for run in range(start, end + 1):
+        paths.append(f"{name}-{run}.vec")
+        # Scalar recording is disabled. Preserve any metadata-only files on retry.
+        if archive:
+            paths.append(f"{name}-incident={800 + run}-#0.sca")
+        # Reindexing a .vec can omit empty series needed by the no-warning control.
+        paths.append(f"{name}-{run}.vci")
+    return paths
+
+
+def sweep(args, plan):
+    folder = args.results
+
+    def execute(key, item):
+        simulate(folder, *batch(item))
+        if not complete(folder, batch(item)):
+            raise ValueError(f"Incomplete batch {key}")
+
+    def legacy_complete(key):
+        return complete(folder, batch(plan[key])) and all(
+            (folder / path).is_file() and (folder / path).stat().st_size for path in files(plan[key]))
+
+    return campaign.campaign(args, "phase", plan, lambda key: files(plan[key]), execute,
+                             lambda: experiments.inputs("phase"), prepare=configure,
+                             archive=lambda key: files(plan[key], archive=True),
+                             legacy_complete=legacy_complete if (folder / "phase.ini").is_file() else None)
 
 
 def measure(name, step, offset, series):
@@ -235,17 +268,13 @@ def plot(folder, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results" / "phase")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--reuse", action="store_true", help="Only analyze the existing vectors")
-    mode.add_argument("--resume", action="store_true", help="Repeat incomplete batches from this same build and setup")
-    parser.add_argument("--jobs", type=int, default=4)
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not __debug__ or args.jobs < 1:
-        parser.error("Use positive job count and Python without -O")
-    if not args.reuse:
-        sweep(folder, args.jobs, args.resume)
+    args = campaign.arguments(parser, HERE / "results/phase", 4)
+    with sweep(args, trials()) as outputs:
+        analyze(args.results)
+        outputs.extend(experiments.outputs("phase"))
+
+
+def analyze(folder):
     rows = []
     for step in GRID:
         export_group(folder, "NoWarning", step)

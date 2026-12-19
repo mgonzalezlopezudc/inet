@@ -2,13 +2,14 @@
 """Cross post-onset radio traffic with ECU preemption on matched episodes."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from itertools import product
-from pathlib import Path
 import random
 import re
 from statistics import mean
 
+from inet.automotive import campaign
+
+import experiments
 import deadline
 import resilience as base
 from check import HERE
@@ -39,16 +40,13 @@ def simulate(folder, trial, calibration, *, extra=""):
     deadline.simulate(folder, trial, "deadline", calibration, extra=settings + extra)
 
 
-def run(folder, jobs, calibration):
-    def execute(item):
-        i, (load, preemptive) = item
-        arm = name(load, preemptive)
-        simulate(folder / f"{i}-{arm}", scenario(i, load, preemptive), calibration)
-        print(i, arm, flush=True)
+def trials():
+    return {f"{i}-{name(load, preemptive)}": dict(scenario=scenario(i, load, preemptive), seed_set=13000 + i)
+            for i, (load, preemptive) in product(EPISODES, ARMS)}
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, ARMS)))
+
+def execute(path, item, calibration):
+    simulate(path, item["scenario"], calibration)
 
 
 def measure(folder, trial, calibration):
@@ -233,14 +231,12 @@ def plot(groups, summaries, effects, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/queueing")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true")
-    args = parser.parse_args()
-    folder = args.results.resolve()
+    args = campaign.arguments(parser, HERE / "results/queueing", 4)
+    folder = args.results
     calibration = deadline.calibrate()
-    if not args.reuse:
-        run(folder, args.jobs, calibration)
-    groups, summaries, effects = analyze(folder, calibration)
-    plot(groups, summaries, effects, folder / "queueing.png")
-    plot_timeline(groups, folder / "queueing-timeline.png")
+    with experiments.trial_campaign(args, "queueing", trials(), lambda path, item: execute(path, item, calibration),
+                                    calibration=dict(overhead_ms=calibration[0], table=calibration[1])) as outputs:
+        groups, summaries, effects = analyze(folder, calibration)
+        plot(groups, summaries, effects, folder / "queueing.png")
+        plot_timeline(groups, folder / "queueing-timeline.png")
+        outputs.extend(experiments.outputs("queueing"))

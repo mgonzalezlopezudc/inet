@@ -1,8 +1,10 @@
 # Consolidating the vehicle experiments
 
-The first milestone keeps the existing models, seeds and measurement checks.
-It covers the architecture benchmark and two studies that share warning
-calibration but use different experimental designs.
+All twelve studies now use the same campaign runner. The first migration
+covered architecture, deadline scheduling and local sensing. The second
+added the remaining nine studies and checked the effect of visualization
+on the domain controller. Study-specific models, seeds, measurement checks
+and reference files remain in place.
 
 ## Inventory before migration
 
@@ -15,7 +17,7 @@ A summary alone cannot reproduce the timing and contact checks.
 | Script | Main cases | Additional cases | Reference table |
 |---|---:|---:|---|
 | check.py | 50 | | measurements.csv |
-| phase_sweep.py | 1800 | | phase.csv |
+| phase_sweep.py | 1800 | 12 no-warning controls | phase.csv |
 | braking.py | 288 | | braking.csv |
 | clearance.py | 144 | 36 extended | clearance.csv |
 | resilience.py | 336 | | resilience.csv |
@@ -46,13 +48,13 @@ flowchart LR
     H --> I[Tables and figures]
 ```
 
-## Running and comparing the three studies
+## Running and comparing studies
 
 Use the [platform build instructions](README.md) with the OMNeT++ and
 INET environments loaded. The current campaign implementation targets
 Linux, Python 3.11 or later, and shared library builds. It uses directory
 locks and `ldd` to identify the linked OMNeT++ and embedded SUMO libraries.
-Build debug for architecture and release for both warning studies.
+Build debug for architecture and release for the other eleven studies.
 Use Matplotlib for figures. Run these commands from this directory.
 
 ```sh
@@ -66,6 +68,21 @@ python3 experiments.py compare deadline results/deadline
 python3 experiments.py compare deadline-audit results/deadline-audit
 python3 experiments.py compare localbusy results/localbusy
 ```
+
+The other study names are `phase`, `braking`, `clearance`, `resilience`,
+`adaptive`, `risk`, `capability`, `queueing` and `onset`. For example,
+these commands run the five policies for each of 128 risk episodes,
+check all three tables, then repeat analysis only.
+
+```sh
+python3 experiments.py risk --results results/risk-new --jobs 4
+python3 experiments.py compare risk results/risk-new
+python3 experiments.py risk --results results/risk-new --reuse
+```
+
+Capability reads the tracked `risk.csv` for its matched controls.
+Deadline, queueing, onset and local sensing calibrate from that same
+file. Running risk in a fresh directory leaves these inputs untouched.
 
 Choose a fresh directory per campaign. The [launcher](experiments.py)
 forwards study options to the original scripts. Direct calls such as
@@ -94,13 +111,18 @@ Git metadata describes the checkout. Input hashes govern resume eligibility,
 so changing even comments in a hashed script can require a new directory.
 The manifest does not preserve the source of uncommitted edits.
 
-Architecture uses seed set 0. Warning studies use 13000 plus the episode
+Architecture, phase, braking and clearance use seed set 0.
+Warning studies use 13000 plus the episode
 number, shared by all arms of an episode. SUMO uses seed 42. A worker
 writes `.campaign/<run>.json` atomically after the simulation returns and
 all required files are nonempty. This receipt records the duration and
 file hashes. Architecture requires the log, scalar and vector files.
 Warning runs also require their generated configuration, routes, motion
-and contacts. Vector indexes can be regenerated.
+and contacts. Preserve original vector indexes (`.vci`) alongside vectors.
+Architecture and phase campaigns now hash them because regenerating an
+index can omit empty series. Older managed architecture receipts lack
+these hashes. Analysis-only reuse checks their original evidence and prints
+a notice about unverified indexes.
 
 ```mermaid
 flowchart TD
@@ -125,8 +147,9 @@ files when moving a campaign. A hard stop can leave the state marked
 Use `--reuse` for analysis only. It checks the planned trials, calibration
 and raw hashes for managed campaigns. It allows analysis without the
 original simulator build. Older directories without campaign metadata
-retain their original scientific checks and receive no retrospective
-provenance. They cannot be resumed. Both modes rewrite derived products.
+retain their original scientific checks on reuse. Only phase supported
+recovery before manifests. Its legacy recovery procedure is described
+below. Both modes rewrite derived products.
 Neither mode changes checked-in references unless explicitly given those
 paths as outputs.
 
@@ -160,7 +183,106 @@ paths as outputs.
    conflicting modes on all three entry points. Rendered both diagrams
    and checked local links.
 
-The shared runner now covers three of twelve studies. A useful next
-migration is the risk study because it produces the training data used
-by both warning studies. Preserve the current `risk.csv` as the comparison
-reference until a separate run reproduces it.
+## Post-merge visualization check
+
+![Domain controller Qtenv canvas showing the brake command and packet exchanges](domain-canvas.png)
+
+The [Qtenv guide](../visualization.md) explains how to inspect the panel
+shown above. The comparison below checks the simulation evidence independently
+of the screenshot.
+
+Ran [the comparison](check_visualization.py) on the merged debug build.
+Each pair used run 0, seed set 0, SUMO seed 42 and two simulated seconds
+in Cmdenv's fake GUI. Both sides used the same redraw settings as the
+event-chain tests. The visualized network adds the scene, exchange and
+brake-command panels. The checker strips the differing network root names,
+matches the selected scalar values and every vector timestamp and sample,
+then compares the benchmark's timing and motion measurements.
+
+| Pair | Matched series and scalars | Observed outcome |
+|---|---:|---|
+| Domain | 45 | Command applied and vehicle slowed |
+| DomainOutage | 45 | Gateway dropped the command |
+| DomainCutSingle | 38 | Isolated actuator received no command |
+
+All three pairs agreed. The check covers the selected model outcomes
+under these configurations. It does not evaluate rendering quality or
+establish equivalence for other workloads. To repeat it, run
+`python3 check_visualization.py --jobs 4` in a fresh output directory
+selected with `--results`, then use `--reuse` to recheck the recordings.
+
+## Second migration and verification
+
+The nine additional studies accounted for 5,752 historical simulations,
+including the phase controls, longer clearance trials and source traces.
+Reanalysis in separate output directories reproduced their 28 tables and
+12 figures byte for byte. Across all twelve studies, including the deadline
+audit, the total was **37 CSV files and 15 PNG figures**. The domain
+canvas screenshot is separate from the generated study plots.
+
+The fresh checks used the merged release build. For each of the eight
+studies with per-trial folders, measured the selected trials, compared
+each result with the original raw recordings, then moved one log aside
+in the verification copy. Each resume scheduled one trial and preserved
+the other results. The subsequent analysis-only pass scheduled none.
+
+| Study | Fresh selection | Trials | Reused after one missing log |
+|---|---|---:|---:|
+| Risk | Episode 2000, all policies | 5 | 4 |
+| Adaptive | Episode 1000, all policies | 5 | 4 |
+| Resilience | Episode 0, all arms | 7 | 6 |
+| Braking | Cases 0 and 7 | 2 | 1 |
+| Clearance | Case 0 and extended case 0 | 2 | 1 |
+| Capability | Episode 2000, all policies | 3 | 2 |
+| Queueing | Episode 4000, all arms | 4 | 3 |
+| Onset | Episode 5000, twelve comparisons and three traces | 15 | 14 |
+
+These are 43 distinct trials. The other results establish repeatability
+of the analysis on historical data. A complete resimulation of all studies
+on the merged build remains outside this check.
+
+### Phase sweep recovery
+
+```mermaid
+flowchart LR
+    A[1800 layout runs] --> B[90 batches of 20]
+    C[12 no-warning controls] --> D[12 single-run batches]
+    B --> E{Log, vectors and indexes complete?}
+    D --> E
+    E -->|Yes| F[Reuse 101 batches]
+    E -->|No| G[Rerun one control]
+    F --> H[Check all 1812 runs]
+    G --> H
+    H --> I[Match two tables and one plot]
+```
+
+In the first reanalysis, rebuilding missing indexes from vectors exported
+only four series for the two 1 ms controls. The empty brake-command series
+was missing. Restoring the original indexes yielded fourteen series and
+the full comparison passed. Keep the original indexes even when no events
+occur. The phase configuration disables scalar recording, so metadata-only
+scalar files are preserved on repair but are optional for analysis.
+
+For an older phase campaign containing `phase.ini`, use `--resume` only
+when the original setup is known to match. The runner checks completion
+counts, run IDs and file presence before importing each complete batch.
+The manifest lists the imported batches under `legacy_runs_unknown_build`.
+The recorded build describes the recovery environment. It cannot
+authenticate the earlier simulations. Future resumes verify file hashes.
+
+Moved the index for `NoWarning100-99` aside in a verification copy.
+The runner retained 101 batches and repeated the single control at 899 ms
+with a 100 ms traffic step. Both tables and the plot matched the references.
+A subsequent `--reuse` accepted all 102 receipts and scheduled no simulations.
+A damaged 20-run batch would repeat all 20 runs because they share a log.
+
+Run `python3 -m unittest test_experiments` here to check the catalogue,
+seed sets, directory names, matched traces and phase boundaries without
+starting the simulator. The repository-level automotive Python tests also
+cover legacy import and version 1 receipt verification.
+
+All four catalogue tests and 24 automotive Python tests passed. Each of
+the twelve launcher entries advertised recovery, rejected zero workers and
+rejected simultaneous `--resume` and `--reuse`. The original architecture
+campaign passed the version 1 analysis path. The current runner reproduced
+its reference table and timing plot.

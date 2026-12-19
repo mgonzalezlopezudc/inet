@@ -2,12 +2,13 @@
 """Compare fixed and congestion-aware emergency warning intervals."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from itertools import product
-from pathlib import Path
 import re
 from statistics import mean, median
 
+from inet.automotive import campaign
+
+import experiments
 import resilience as base
 from check import HERE
 
@@ -43,15 +44,13 @@ def simulate(folder, trial, policy, *, settings=""):
     base.simulate(folder, trial, ("Distributed", interval > 0, True), network=NETWORK, interval_ms=interval, extra=extra)
 
 
-def run(folder, jobs):
-    def execute(item):
-        i, policy = item
-        simulate(folder / f"{i}-{policy}", scenario(i), policy)
-        print(i, policy, flush=True)
+def trials():
+    return {f"{i}-{policy}": dict(scenario=scenario(i), policy=policy, seed_set=13000 + i)
+            for i, policy in product(EPISODES, POLICIES)}
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, POLICIES)))
+
+def execute(path, item):
+    simulate(path, item["scenario"], item["policy"])
 
 
 def observed(folder, onset, *, expected_warnings=None):
@@ -223,11 +222,8 @@ def analyze(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/adaptive")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true", help="analyze a complete campaign without simulating")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-    analyze(folder)
+    args = campaign.arguments(parser, HERE / "results/adaptive", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "adaptive", trials(), execute) as outputs:
+        analyze(folder)
+        outputs.extend(experiments.outputs("adaptive"))

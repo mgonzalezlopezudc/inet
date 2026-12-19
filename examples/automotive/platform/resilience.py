@@ -2,15 +2,16 @@
 """Matched ITS-G5 warning trials with a moving three-car SUMO scenario."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 import math
-from pathlib import Path
 import random
 import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from inet.automotive import campaign
+
+import experiments
 from check import HERE, LAYOUTS
 
 N = 48
@@ -115,15 +116,13 @@ def simulate(folder, trial, arm, **options):
                        stderr=subprocess.STDOUT, check=True)
 
 
-def run(folder, jobs):
-    def execute(item):
-        i, arm = item
-        simulate(folder / f"{i}-{arm}", scenario(i), ARMS[arm])
-        print(i, arm, flush=True)
+def trials():
+    return {f"{i}-{index}": dict(scenario=scenario(i), arm=list(arm), seed_set=13000 + i)
+            for i in range(N) for index, arm in enumerate(ARMS)}
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, ((i, j) for i in range(N) for j in range(len(ARMS)))))
+
+def execute(path, item):
+    simulate(path, item["scenario"], tuple(item["arm"]))
 
 
 def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
@@ -327,11 +326,8 @@ def analyze(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/resilience")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true", help="analyze a complete campaign without simulating")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-    analyze(folder)
+    args = campaign.arguments(parser, HERE / "results/resilience", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "resilience", trials(), execute) as outputs:
+        analyze(folder)
+        outputs.extend(experiments.outputs("resilience"))

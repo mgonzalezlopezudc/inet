@@ -2,13 +2,14 @@
 """Compare point estimates and conservative bounds for brake warning repetition."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import random
 from statistics import mean, quantiles
 
+from inet.automotive import campaign
+
+import experiments
 import adaptive
 import resilience as base
 import risk
@@ -37,15 +38,13 @@ def simulate(folder, trial, policy):
     adaptive.simulate(folder, trial, "adaptive", settings=settings)
 
 
-def run(folder, jobs):
-    def execute(item):
-        i, policy = item
-        simulate(folder / f"{i}-{policy}", risk.scenario(i), policy)
-        print(i, policy, flush=True)
+def trials():
+    return {f"{i}-{policy}": dict(scenario=risk.scenario(i), policy=policy, seed_set=13000 + i)
+            for i, policy in product(risk.EPISODES, POLICIES)}
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(risk.EPISODES, POLICIES)))
+
+def execute(path, item):
+    simulate(path, item["scenario"], item["policy"])
 
 
 def baseline():
@@ -183,12 +182,10 @@ def plot(summaries, sensitivity, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/capability")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-    summaries, sensitivity = analyze(folder)
-    plot(summaries, sensitivity, folder / "capability.png")
+    args = campaign.arguments(parser, HERE / "results/capability", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "capability", trials(), execute,
+                                    calibration={"risk.csv": campaign.digest(HERE / "risk.csv")}) as outputs:
+        summaries, sensitivity = analyze(folder)
+        plot(summaries, sensitivity, folder / "capability.png")
+        outputs.extend(experiments.outputs("capability"))

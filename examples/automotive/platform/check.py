@@ -88,6 +88,7 @@ def export(folder, cases):
 
 def measure(folder, case, run, data):
     text = (folder / (case + ".log")).read_text()
+    case = case.removesuffix("Visualized")
     assert f"Assigned runID={run}\n" in text and "Simulation time limit reached" in text, case
     domain = ("onboard.gateway.ecu", "ecuBusy:timeavg") in data
     zonal = ("uplink.rx.socket", "packetReceived:count") in data
@@ -219,12 +220,15 @@ def main():
     cases = CASES + [f"Step{step}ms{suffix}" for step in STEPS for suffix in ("", "Late")]
     trials = {case: dict(config=case, seed_set=0) for case in cases}
 
-    def files(case):
+    def original_files(case):
         return [f"{case}.log", f"results/{case}-#0.sca", f"results/{case}-#0.vec"]
+
+    def files(case):
+        return original_files(case) + [f"results/{case}-#0.vci"]
 
     with campaign.campaign(args, "architecture", trials, files, lambda key, item: simulate(folder, key),
                            lambda: experiments.inputs("architecture"), prepare=step_cases,
-                           archive=lambda key: files(key) + [f"results/{key}-#0.vci"]) as outputs:
+                           version_one_files=original_files) as outputs:
         analyze(folder, cases, args)
         outputs.extend(["summary.csv", "observations.csv"])
         outputs.extend(p.resolve() for p in (args.plot, args.replay) if p)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
-"""Run the migrated vehicle studies or inventory their storage."""
+"""Run vehicle studies, compare reference tables or inventory storage."""
 
 import argparse
 from pathlib import Path
@@ -12,13 +12,25 @@ from inet.automotive import campaign
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-STUDIES = {"architecture": "check.py", "deadline": "deadline.py", "localbusy": "localbusy.py"}
 TABLES = {
     "architecture": ["measurements.csv"],
+    "phase": ["phase.csv", "comparison.csv"],
+    "braking": ["braking.csv"],
+    "clearance": ["clearance.csv", "extended.csv"],
+    "resilience": ["resilience.csv", "risks.csv", "contrasts.csv"],
+    "adaptive": ["adaptive.csv", "adaptive-summary.csv", "adaptive-pairs.csv"],
+    "risk": ["risk.csv", "risk-summary.csv", "risk-pairs.csv"],
+    "capability": ["capability.csv", "capability-summary.csv", "capability-pairs.csv", "capability-sweep.csv"],
+    "queueing": ["queueing.csv", "queueing-summary.csv", "queueing-effects.csv"],
+    "onset": ["onset.csv", "onset-summary.csv", "onset-pairs.csv", "onset-effect.csv",
+              "onset-trace.csv", "onset-local.csv", "onset-local-summary.csv"],
     "deadline": ["deadline.csv", "deadline-summary.csv", "deadline-calibration.csv", "deadline-pairs.csv"],
     "deadline-audit": ["deadline-audit.csv"],
     "localbusy": ["localbusy.csv", "localbusy-summary.csv", "localbusy-pairs.csv"],
 }
+STUDIES = {name: name + ".py" for name in TABLES if name != "deadline-audit"}
+STUDIES.update(architecture="check.py", phase="phase_sweep.py")
+EXTRA_FIGURES = {"adaptive": "delivery.png", "queueing": "queueing-timeline.png", "onset": "onset-trace.png"}
 RAW = ("trial.ini", "trial.sumocfg", "trial.rou.xml", "trial.log", "motion.xml", "contacts.xml",
        "Study-#0.sca", "Study-#0.vec")
 
@@ -34,16 +46,22 @@ def inputs(study):
     files.extend((HERE.parent / "gateway").glob("*.xml"))
     files.extend(HERE.parent.glob("*/*.ned"))
     files.extend((ROOT / "src/inet").rglob("*.ned"))
-    if not debug:
-        files.extend(HERE / name for name in ("risk.csv", "risk.py", "deadline.py", "adaptive.py", "resilience.py"))
-    if study == "localbusy":
-        files.extend([HERE / "queueing.py", HERE / "onset.py", HERE / "localbusy.py"])
+    # Each warning study builds on the previous simulation layer. Capability
+    # branches from risk and reads the same fixed-policy reference data.
+    layers = ["resilience", "adaptive", "risk", "deadline", "queueing", "onset", "localbusy"]
+    script = study.removesuffix("-audit")
+    files.append(HERE / STUDIES[script])
+    parent = "risk" if script == "capability" else script
+    if parent in layers:
+        files.extend(HERE / STUDIES[name] for name in layers[:layers.index(parent) + 1])
+    if script in {"deadline", "capability", "queueing", "onset", "localbusy"}:
+        files.append(HERE / "risk.csv")
     library = ROOT / f"src/libINET{suffix}.so"
     launcher = shutil.which("inet")
     runtime = shutil.which("opp_run_dbg" if debug else "opp_run_release")
     if not launcher or not runtime or Path(launcher).resolve() != (ROOT / "bin/inet").resolve():
         raise ValueError("Source setenv from this checkout before starting simulations")
-    hashes = {str(path.relative_to(ROOT)): campaign.digest(path) for path in files}
+    hashes = {str(path.relative_to(ROOT)): campaign.digest(path) for path in set(files)}
     binaries = {path.name: campaign.digest(path) for path in (library, Path(runtime))}
     # SUMO runs embedded. Record the linked libraries rather than a standalone CLI version.
     for line in subprocess.check_output(["ldd", library], text=True).splitlines():
@@ -57,14 +75,35 @@ def inputs(study):
     return identity, dict(revision=revision.stdout.strip(), dirty=bool(status.stdout), command=sys.argv)
 
 
-def warnings(args, study, trials, simulate, calibration):
+def trial_campaign(args, study, trials, simulate, *, raw=RAW, calibration=None):
+    """Keep the original per-trial folders, including nested clearance follow-ups."""
+    def directory(key):
+        return Path(trials[key].get("directory", key))
+
     def execute(key, item):
-        simulate(args.results / key, item["scenario"], item["policy"], calibration)
+        path = args.results / directory(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        simulate(path, item)
         print(key, flush=True)
 
-    return campaign.campaign(args, study, trials, lambda key: [Path(key) / f for f in RAW],
-                             execute, lambda: inputs(study), archive=lambda key: [key],
-                             calibration=dict(overhead_ms=calibration[0], table=calibration[1]))
+    return campaign.campaign(args, study, trials, lambda key: [directory(key) / f for f in raw],
+                             execute, lambda: inputs(study), archive=lambda key: [directory(key)],
+                             calibration=calibration)
+
+
+def warnings(args, study, trials, simulate, calibration):
+    def execute(path, item):
+        simulate(path, item["scenario"], item["policy"], calibration)
+
+    return trial_campaign(args, study, trials, execute,
+                          calibration=dict(overhead_ms=calibration[0], table=calibration[1]))
+
+
+def outputs(study):
+    names = TABLES[study] + [study + ".png"]
+    if study in EXTRA_FIGURES:
+        names.append(EXTRA_FIGURES[study])
+    return names
 
 
 def inventory(folder):

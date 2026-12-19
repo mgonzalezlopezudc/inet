@@ -11,8 +11,9 @@ branch cut, the monitor can still verify the payload while the actuator
 row stays empty. The [Qtenv guide](../visualization.md) explains how the
 panel matches events. The original `Domain` experiment omits the panel.
 
-See the [consolidation report](consolidation.md) for the study inventory,
-storage requirements, campaign manifests and recovery commands.
+The [shared launcher](experiments.py) supports all twelve studies.
+See the [consolidation report](consolidation.md) for storage requirements,
+campaign manifests, recovery commands and the visualization comparison.
 
 The [local congestion study](localbusy.md) tests a live override
 using the sender's own radio measurement. It includes a synchronized

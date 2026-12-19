@@ -129,3 +129,57 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual((self.folder / "a").read_text(), "original")
         self.assertFalse((self.folder / "manifest.json").exists())
         self.assertFalse(self.calls)
+
+    def test_import_only_checked_batches(self):
+        (self.folder / "a").write_text("1")
+        (self.folder / "b").write_text("incomplete")
+        self.args.resume = True
+        with self.execute(legacy_complete=lambda name: name == "a"):
+            pass
+        self.assertEqual(self.calls, ["b"])
+        self.assertEqual(self.manifest()["provenance"]["legacy_runs_unknown_build"], ["a"])
+        self.assertEqual(next(self.folder.glob(".campaign/b-*/b")).read_text(), "incomplete")
+        (self.folder / "a").write_text("changed")
+        with self.execute(legacy_complete=lambda name: True):
+            pass
+        self.assertEqual(self.calls, ["b", "a"])
+
+    def test_version_one_analysis(self):
+        with self.execute():
+            pass
+        record = self.manifest()
+        record["plan"]["version"] = 1
+        (self.folder / "manifest.json").write_text(json.dumps(record))
+        self.args.reuse = True
+
+        def reanalyze():
+            return campaign(self.args, "example", self.trials, lambda name: [name, name + ".vci"],
+                            self.simulate, lambda: (self.inputs, {}), version_one_files=lambda name: [name])
+
+        with reanalyze():
+            pass
+        (self.folder / "a").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Invalid evidence for a"), reanalyze():
+            self.fail()
+        self.assertEqual(self.calls, ["a", "b"])
+
+    def test_interrupted_import_rechecks_pending_batch(self):
+        (self.folder / "a").write_text("1")
+        (self.folder / "b").write_text("2")
+        self.args.resume = True
+        visits = []
+
+        def verify(key):
+            visits.append(key)
+            if visits.count("b") == 2:
+                raise InterruptedError()
+            return True
+
+        with self.assertRaises(InterruptedError), self.execute(legacy_complete=verify):
+            self.fail()
+        self.assertEqual(self.manifest()["state"], "importing")
+        (self.folder / "b").write_text("damaged")
+        with self.execute(legacy_complete=lambda key: key != "b"):
+            pass
+        self.assertEqual(self.calls, ["b"])
+        self.assertEqual((self.folder / "b").read_text(), "2")

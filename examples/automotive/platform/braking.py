@@ -2,14 +2,15 @@
 """Matched stopping trials with CAN load, CPU contention and receiver outage."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from inet.automotive import campaign
+
+import experiments
 from check import HERE, LAYOUTS
 
 EVENTS = (*range(800, 810), 808.4, 808.5)
@@ -62,14 +63,15 @@ def simulate(folder, case):
                         f"--result-dir={folder}"], cwd=HERE, stdout=log, stderr=subprocess.STDOUT, check=True)
 
 
-def run(folder, jobs):
-    def trial(index):
-        simulate(folder / str(index), CASES[index])
-        print("Completed", index, CASES[index], flush=True)
+RAW = ("trial.ini", "cars.sumocfg", "collisions.xml", "trial.log", "Trial-#0.sca", "Trial-#0.vec")
 
-    folder.mkdir(parents=True, exist_ok=False)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(trial, range(len(CASES))))
+
+def trials():
+    return {str(i): dict(case=list(case), seed_set=0) for i, case in enumerate(CASES)}
+
+
+def execute(path, item):
+    simulate(path, tuple(item["case"]))
 
 
 def measure(folder, case):
@@ -224,11 +226,8 @@ def analyze(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/braking")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true", help="analyze an existing complete campaign")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-    analyze(folder)
+    args = campaign.arguments(parser, HERE / "results/braking", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "braking", trials(), execute, raw=RAW) as outputs:
+        analyze(folder)
+        outputs.extend(experiments.outputs("braking"))

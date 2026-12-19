@@ -3,13 +3,14 @@
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import re
 from statistics import mean, median
 
+from inet.automotive import campaign
+
+import experiments
 import adaptive
 import resilience as base
 from check import HERE
@@ -44,15 +45,13 @@ def simulate(folder, trial, policy):
         adaptive.simulate(folder, trial, policy)
 
 
-def run(folder, jobs):
-    def execute(item):
-        i, policy = item
-        simulate(folder / f"{i}-{policy}", scenario(i), policy)
-        print(i, policy, flush=True)
+def trials():
+    return {f"{i}-{policy}": dict(scenario=scenario(i), policy=policy, seed_set=13000 + i)
+            for i, policy in product(EPISODES, POLICIES)}
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, POLICIES)))
+
+def execute(path, item):
+    simulate(path, item["scenario"], item["policy"])
 
 
 def decision(folder, trial, limits=(8.5, 5.5)):
@@ -217,13 +216,10 @@ def plot(groups, summaries, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/risk")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true", help="analyze a complete campaign without simulating")
-    args = parser.parse_args()
-    folder = args.results.resolve()
-    if not args.reuse:
-        run(folder, args.jobs)
-    groups, summaries = analyze(folder)
-    diagnose(folder / "risk.csv")
-    plot(groups, summaries, folder / "risk.png")
+    args = campaign.arguments(parser, HERE / "results/risk", 4)
+    folder = args.results
+    with experiments.trial_campaign(args, "risk", trials(), execute) as outputs:
+        groups, summaries = analyze(folder)
+        diagnose(folder / "risk.csv")
+        plot(groups, summaries, folder / "risk.png")
+        outputs.extend(experiments.outputs("risk"))

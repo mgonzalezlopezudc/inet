@@ -2,13 +2,14 @@
 """Test a scheduled radio burst against the last measured busy ratio."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import random
 from statistics import mean
 
+from inet.automotive import campaign
+
+import experiments
 import deadline
 import queueing
 import resilience as base
@@ -35,16 +36,21 @@ def settings(calibration, offset, policy):
     return overhead, table
 
 
-def run(folder, jobs, calibration):
-    def execute(item):
-        i, offset, policy = item
-        trial = scenario(i, offset)
-        queueing.simulate(folder / f"{i}_{offset}_{policy}", trial, settings(calibration, offset, policy))
-        print(i, offset, policy, flush=True)
+def trials():
+    plan = {f"{i}_{offset}_{policy}": dict(scenario=scenario(i, offset), policy=policy, seed_set=13000 + i)
+            for i, offset, policy in product(EPISODES, OFFSETS, POLICIES)}
+    for i, offset in product(EPISODES, OFFSETS):
+        if offset < 0:
+            plan[trace_path(HERE, i, offset).name] = dict(scenario=scenario(i, offset), policy="trace", seed_set=13000 + i)
+    return plan
 
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, OFFSETS, POLICIES)))
+
+def execute(path, item, calibration):
+    trial, policy = item["scenario"], item["policy"]
+    if policy == "trace":
+        queueing.simulate(path, trial, calibration, extra=TRACE)
+    else:
+        queueing.simulate(path, trial, settings(calibration, trial["offset_ms"], policy))
 
 
 TRACE = """
@@ -76,18 +82,6 @@ def series(folder, targets):
 
 def trace_path(folder, i, offset):
     return folder / f"trace-{i}-{offset}"
-
-
-def record_local(folder, jobs, calibration):
-    """Observe the source signals in otherwise unchanged pre-onset runs."""
-    def execute(item):
-        i, offset = item
-        path = trace_path(folder, i, offset)
-        queueing.simulate(path, scenario(i, offset), calibration, extra=TRACE)
-        print(i, offset, "trace", flush=True)
-
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, [h for h in OFFSETS if h < 0])))
 
 
 def measure(folder, trial, policy, calibration):
@@ -266,15 +260,12 @@ def plot(folder, summaries, pairs):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/onset")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true")
-    args = parser.parse_args()
-    folder = args.results.resolve()
+    args = campaign.arguments(parser, HERE / "results/onset", 4)
+    folder = args.results
     calibration = deadline.calibrate()
-    if not args.reuse:
-        run(folder, args.jobs, calibration)
-        record_local(folder, args.jobs, calibration)
-    summaries, pairs = analyze(folder, calibration)
-    local_replay(folder, calibration)
-    plot(folder, summaries, pairs)
+    with experiments.trial_campaign(args, "onset", trials(), lambda path, item: execute(path, item, calibration),
+                                    calibration=dict(overhead_ms=calibration[0], table=calibration[1])) as outputs:
+        summaries, pairs = analyze(folder, calibration)
+        local_replay(folder, calibration)
+        plot(folder, summaries, pairs)
+        outputs.extend(experiments.outputs("onset"))
