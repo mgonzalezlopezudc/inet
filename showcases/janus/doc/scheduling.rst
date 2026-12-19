@@ -21,6 +21,13 @@ index 35 to schedule the follow-up exactly 10 s after that initial departure.
    represents the buoy's advance knowledge of the scheduled slot; the channel
    remains free of these two packets during the intervening gap.
 
+.. video:: scheduling-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``SingleRepeat``, run 0. The announcement leaves at 2.2 s and the follow-up
+   at 12.2 s. The interval runs from one departure to the next.
+
 A repeat has two clocks
 -----------------------
 

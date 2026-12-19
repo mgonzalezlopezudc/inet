@@ -10,7 +10,7 @@ reaches the buoy, and when the full 1.1 s frame finishes arriving so the
 receiver can verify the CRC. Carry that same timeline directly into
 :doc:`doc/scheduling` to interpret 10-second single-repeat reservations.
 
-All four showcases share the same :ned:`AcousticRadioMedium` and half-duplex
+These showcases share the same :ned:`AcousticRadioMedium` and half-duplex
 :ned:`JanusNode` stack operating on the original JANUS band with 64-bit
 (8-byte) baseline packets. Run the configurations from ``showcases/janus`` with
 the OMNeT++ and INET environments loaded:
@@ -29,11 +29,13 @@ the OMNeT++ and INET environments loaded:
    doc/contention
    doc/mobility
    doc/scheduling
+   doc/wake
 
 Reading the results and Qtenv captures
 --------------------------------------
 
-All reported measurements use run 0, seed set 0, over a 30 s simulation window.
+The propagation, contention, mobility and scheduling measurements use run 0,
+seed set 0, over a 30 s simulation window. The wake experiment uses 12 s.
 Qtenv projects the underwater scene onto the horizontal-distance and depth
 plane. To reproduce the canvas views shown in these pages, use **Run Until**
 with a stop time of ``2.31 s`` for ``PointToPoint`` or ``SimultaneousStart``,

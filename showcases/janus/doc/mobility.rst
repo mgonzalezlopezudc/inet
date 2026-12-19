@@ -17,6 +17,14 @@ cleanly before and after the move.
    Sensor trajectory (dashed line) and the two acoustic propagation paths
    (green lines) at the first two packet departures.
 
+.. video:: mobility-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``MobileNodes``, run 0. The second frame takes twice as long to cross the
+   water as the first. Compare the travel times while the sender keeps a 5 s
+   reporting interval.
+
 Recover motion from arrival spacing
 -----------------------------------
 

@@ -15,6 +15,13 @@ listener, but a full 200 ms to reach the competing sender.
    Symmetric three-node geometry: the central listener hears a transmission a
    full 100 ms before the opposite sender can sense it.
 
+.. video:: contention-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``SimultaneousStart``, run 0. Both transmitters start together. The paired
+   arrows show overlapping signals at the listener, not two decoded packets.
+
 Why listening first can still fail
 ----------------------------------
 

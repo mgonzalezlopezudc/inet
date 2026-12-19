@@ -17,6 +17,13 @@ period and frame duration.
    Following either the leading or trailing edge of the shaded region shows
    that both boundaries arrive 100 ms later at the buoy.
 
+.. video:: propagation-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``PointToPoint``, run 0. The leading edge takes 100 ms to reach the buoy.
+   Wait another 1.1 s for the complete JANUS frame.
+
 Which timestamps measure range?
 -------------------------------
 
