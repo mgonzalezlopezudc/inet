@@ -106,14 +106,22 @@ Multi-Hop Underwater Routing over Reservation MACs
 - ``MultiHopFama``: ``AcousticFamaInterface`` with ``allowBroadcast = true``.
 - ``MultiHopTLohi``: ``AcousticToneAccessInterface`` with a 4-channel
   orthogonal pilot bank (``pilotCount = 4``).
+- ``MultiHopVbfLocalized`` (``MaritimeCapstoneLocalizedVbf``): combines
+  over-the-air 4-anchor sequential acoustic ranging
+  (``SyntheticRangingEndpoint`` → ``RuntimeRangePositionEstimator`` →
+  ``RuntimePositionAdapter``) with ``UnderwaterForwarder``
+  (``algorithm = "hhVbf"``, ``useLivePosition = true``) over Slotted FAMA.
+  The relay's static ``vbfX/Y/Z`` is deliberately set to ``(0, 0, 0)``, proving
+  forwarding relies strictly on the live 3D acoustic fix (``estimateUnavailable = 0``).
 
 .. code-block:: shell
 
    inet --release -u Cmdenv -c MultiHopFama -r 0
    inet --release -u Cmdenv -c MultiHopTLohi -r 0
+   inet --release -u Cmdenv -c MultiHopVbfLocalized -r 0
    python3 analyze_capstone.py results
 
-Both configurations deliver all **3 / 3** deep-AUV observations via
+All three multi-hop configurations deliver **3 / 3** deep-AUV observations via
 ``relay.app[0]`` (``relaySubmitted = 3``) to ``buoy.app[0]``
 (``sinkUnique = 3``).
 

@@ -39,17 +39,21 @@ def main() -> int:
         buoy_used = 2000.0 - s.get(("MaritimeCapstoneNetwork.buoy.energyStorage", "residualEnergyCapacity:last"), 2000.0)
         print(f"| `{cfg}` | {admitted} | {unique} | {sensor_used:.2f} | {auv_used:.2f} | {buoy_used:.2f} |")
 
-    mh_configs = ["MultiHopFama", "MultiHopTLohi"]
+    mh_configs = [
+        ("MultiHopFama", "MaritimeCapstoneMultiHop"),
+        ("MultiHopTLohi", "MaritimeCapstoneMultiHop"),
+        ("MultiHopVbfLocalized", "MaritimeCapstoneLocalizedVbf"),
+    ]
     mh_rows = []
-    for cfg in mh_configs:
+    for cfg, net in mh_configs:
         sca = results_dir / f"{cfg}-#0.sca"
         if not sca.exists():
             continue
         found += 1
         s = parse_scalars(sca)
-        sent = int(s.get(("MaritimeCapstoneMultiHop.deepAuv.app[0]", "sourceSubmitted"), 0))
-        relayed = int(s.get(("MaritimeCapstoneMultiHop.relay.app[0]", "relaySubmitted"), 0))
-        sink = int(s.get(("MaritimeCapstoneMultiHop.buoy.app[0]", "sinkUnique"), 0))
+        sent = int(s.get((f"{net}.deepAuv.app[0]", "sourceSubmitted"), 0))
+        relayed = int(s.get((f"{net}.relay.app[0]", "relaySubmitted"), 0))
+        sink = int(s.get((f"{net}.buoy.app[0]", "sinkUnique"), 0))
         mh_rows.append(f"| `{cfg}` | {sent} | {relayed} | {sink} |")
     if mh_rows:
         print("\n| Multi-Hop Config | Deep AUV Sent | Relay Forwarded | Buoy Sink Unique |")
