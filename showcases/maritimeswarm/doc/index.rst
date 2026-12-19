@@ -4,6 +4,14 @@ AUV Data-Mule Swarm, Ocean Currents & Sound-Speed Profiles
 This showcase demonstrates three physically grounded underwater modeling
 capabilities working together inside a unified seabed-to-shore DTN mission:
 
+.. figure:: swarm-mission.svg
+   :width: 100%
+   :align: center
+
+   Seabed-to-shore data-mule mission combining depth-stratified ocean currents
+   (``OceanCurrentMobility``), sound-speed profiles (``AcousticSspPropagation``),
+   hybrid optical/acoustic offloading, and BPv7 custody transfer.
+
 1. **Depth-Dependent Sound-Speed Profiles (``AcousticSspPropagation``):**
    Replaces constant 1500 m/s propagation with 8-point Gauss-Legendre slowness
    integration along 3D slant paths for both a downward-refracting **linear

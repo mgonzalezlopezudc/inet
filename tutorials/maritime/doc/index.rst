@@ -26,6 +26,14 @@ step layers one core capability from the maritime stack (summarized in
    directional blue-green optical beam cones, and amber DTN custody transfer
    arcs in live 3D without altering simulation results.
 
+.. figure:: tutorial-progression.svg
+   :width: 100%
+   :align: center
+
+   Architecture progression across the five tutorial steps—from a single
+   acoustic link to hybrid optical/acoustic energy accounting, BPv7 custody,
+   and live 3D OpenSceneGraph visualization.
+
 All source files live in ``tutorials/maritime/``:
 ``MaritimeTutorial.ned``, ``omnetpp.ini``, and ``interfaces.xml``.
 
@@ -314,6 +322,13 @@ scalars byte for byte.
 
 How to Debug a Dropped Maritime Packet
 --------------------------------------
+
+.. figure:: debug-funnel.svg
+   :width: 100%
+   :align: center
+
+   Five-stage bottom-up diagnostic flow for locating dropped maritime packets
+   across PHY, MAC, IPv4/ARP, gateway freshness, and DTN custody layers.
 
 When an observation or datagram fails to reach its sink in a maritime scenario,
 walk the stack bottom-up in Cmdenv (add ``--cmdenv-express-mode=false`` for

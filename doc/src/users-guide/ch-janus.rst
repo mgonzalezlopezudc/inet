@@ -146,3 +146,11 @@ receivers, explore the :docs:`JANUS showcases <showcases/janus/index.html>` for
 worked experiments on sound speed, contention, mobility, and repeat scheduling,
 and continue with :doc:`ch-observations` to turn validated JANUS receipts into
 timestamped marine observations over UDP.
+
+.. tip:: Why JANUS Carries Only 64 Bits
+
+   JANUS trades raw throughput (~80 bps) for universal interoperability across
+   modems from different vendors and high robustness in noisy, multipath ocean
+   channels. Use JANUS for first-contact discovery, short distress/status
+   alerts, and band-negotiation handshakes, then switch to higher-rate acoustic
+   or optical bearers for bulk sensor payloads.

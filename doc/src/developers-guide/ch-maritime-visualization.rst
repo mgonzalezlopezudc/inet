@@ -178,3 +178,29 @@ the subject subscriptions and its animation speed request.
   application counts and arrival times with the original run.
   Ordinary Cmdenv runs skip the GUI initialization, so use them as a
   reference for network behavior. Check the actual geometry in Qtenv.
+
+Extending the 3D Scene with Opt-In Overlays
+-------------------------------------------
+
+``MaritimeOsgVisualizer`` supports four independent opt-in 3D overlays—acoustic
+wavefronts (``radioMediumModule``), directional blue-green optical beam cones
+(``opticalMediumModule``), BPv7 DTN custody beacons and transfer arcs
+(``displayDtnTransfers``), and live 3D ranging fix markers with estimated-to-true
+error vectors (``displayRanging``)—plus a color-coded lower-left HUD swatch bar
+(``displayLegend``) and three-line event ticker (``displayTicker``).
+
+.. figure:: maritime/osg-overlays-pipeline.svg
+   :width: 100%
+   :align: center
+
+   Observer-only signal-to-OSG-scene-graph pipeline in ``MaritimeOsgVisualizer``.
+   Every subscription and scene-graph allocation is gated on ``hasGUI()`` so
+   simulation timing, packet delivery, and energy scalars remain strictly
+   invariant.
+
+.. note:: Observer-Only Invariance Contract
+
+   Never schedule simulation events, draw from simulation RNG streams, or mutate
+   protocol state inside a visualizer callback. Subscribe strictly to read-only
+   signals, record display state in lightweight structs, and update OSG nodes
+   exclusively inside ``refreshDisplay()``.

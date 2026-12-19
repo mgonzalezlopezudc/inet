@@ -18,6 +18,14 @@ two vessels (``ship[0]`` and ``ship[1]``), a DTN ground relay
 Constellation Schedule
 ----------------------
 
+.. figure:: pass-handover.svg
+   :width: 100%
+   :align: center
+
+   Two-satellite LEO VDE-SAT schedule showing Pass 1 (``sat[0]``) and Pass 2
+   (``sat[1]``) bulletin windows, ``VdeSatMac`` handover transitions, and the
+   scheduled BPv7 DTN ground-relay contact.
+
 Both satellites follow prescribed 600 km ECEF trajectories
 (``VdesSatelliteTrajectory``) and advertise consecutive non-overlapping
 1-minute bulletin windows:

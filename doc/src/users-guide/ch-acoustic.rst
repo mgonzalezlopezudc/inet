@@ -312,9 +312,27 @@ environmental refinements for mobile underwater missions:
   (:math:`\Delta f = f_c |v_{\text{rad}}| / c`, with ``dopplerCoherenceBandwidth``
   defaulting to ``20Hz``).
 
+.. figure:: maritime/ssp-current-doppler.svg
+   :width: 100%
+   :align: center
+
+   Environmental refinements for mobile underwater missions: (A) constant,
+   linear thermocline, and canonical Munk SOFAR sound-speed profiles,
+   (B) depth-stratified Ekman ocean current decay, and (C) acoustic Doppler
+   SNR penalty versus radial closing speed at 12 kHz and 25 kHz.
+
 Explore these formulas interactively in Tab 6 of the
 :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`
 or run the :docs:`AUV Data-Mule Swarm showcase <showcases/maritimeswarm/doc/index.html>`.
+
+.. tip:: Rule of Thumb — Choosing Acoustic vs. Optical Bearers
+
+   Use **blue-green optics** (``OpticalInterface``) whenever an AUV or sensor
+   can close to within 5–30 m in clear water (:math:`c \le 0.15\text{ m}^{-1}`)
+   with aligned beams—it delivers megabit rates at less than half the sensor
+   energy per observation. Fall back to **acoustics** (``AcousticInterface``)
+   for omnidirectional coverage, turbid coastal water, or ranges beyond ~50 m,
+   and always bind optical and acoustic interfaces to *separate* radio media.
 
 Continue with :doc:`ch-underwater` for underwater mobility, multi-node channel
 access, and routing, or jump to :doc:`ch-janus` for the standardized NATO JANUS

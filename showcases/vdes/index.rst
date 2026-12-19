@@ -12,6 +12,14 @@ enable ``MaritimeOsgVdesShowcase`` and visit
 :doc:`North Light <../maritime-osg-vdes/doc/index>` in Qtenv to watch AIS, ASM,
 and terrestrial VDE operate concurrently across the same coastal fleet.
 
+.. figure:: vdes-overview.svg
+   :width: 100%
+   :align: center
+
+   Integrated VDES services: vessel-to-vessel AIS/ASM broadcast, coastal
+   VDE-TER, multi-satellite LEO VDE-SAT pass handovers, and coastal DTN feeder
+   links.
+
 Where to start
 --------------
 

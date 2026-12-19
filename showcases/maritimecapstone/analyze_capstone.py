@@ -66,29 +66,30 @@ def emit_charts(
         x = np.arange(len(labels))
         w = 0.35
 
-        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        fig, ax = plt.subplots(figsize=(6.8, 3.9))
         b1 = ax.bar(x - w / 2, hybrid, w, label="HybridDtnPass (Optical + Acoustic)", color=TEAL)
         b2 = ax.bar(x + w / 2, acoustic, w, label="AcousticOnlyDtnPass (Acoustic Only)", color=AMBER)
         ax.set_ylabel("Physical Radio Energy Consumed (J)")
-        ax.set_title("Maritime Capstone: Physical Radio Energy by Node (8/8 Delivered)", fontweight="bold")
+        ax.set_title("Maritime Capstone: Physical Radio Energy by Node (8/8 Delivered)", fontweight="bold", pad=26)
         ax.set_xticks(x, labels)
-        ax.set_ylim(0, max(acoustic) * 1.28)
-        ax.legend(frameon=False, loc="upper right")
+        ax.set_ylim(0, max(acoustic) * 1.24)
+        ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=2, fontsize=8.8)
         for bars in (b1, b2):
             for bar in bars:
                 h = bar.get_height()
                 ax.annotate(f"{h:.2f} J", xy=(bar.get_x() + bar.get_width() / 2, h),
-                            xytext=(0, 3), textcoords="offset points", ha="center", va="bottom",
+                            xytext=(0, 4), textcoords="offset points", ha="center", va="bottom",
                             fontsize=9, color=NAVY)
-        ax.annotate("−56.6% sensor energy", xy=(0 - w / 2, hybrid[0]), xytext=(0.15, hybrid[0] + 3.2),
+        ax.annotate("−56.6%\nsensor energy", xy=(0 - w / 2, hybrid[0] + 1.05), xytext=(-0.24, hybrid[0] + 3.1),
+                    ha="center", va="bottom",
                     arrowprops=dict(arrowstyle="->", color=TEAL, lw=1.3),
-                    fontsize=9, fontweight="bold", color=TEAL)
+                    fontsize=8.6, fontweight="bold", color=TEAL)
         fig.tight_layout()
         fig.savefig(plot_dir / "energy_comparison.svg")
         plt.close(fig)
 
     if mh_rows:
-        fig, ax = plt.subplots(figsize=(6.8, 3.5))
+        fig, ax = plt.subplots(figsize=(7.6, 3.7))
         names = [r[0] for r in mh_rows]
         sent = [r[1] for r in mh_rows]
         sink = [r[3] for r in mh_rows]
@@ -99,20 +100,20 @@ def emit_charts(
         ax.set_yticks(y, names)
         ax.invert_yaxis()
         ax.set_xlabel("Unique Deep-AUV Observations Delivered to Surface Buoy")
-        ax.set_title("Multi-Hop Underwater Routing & Live 3D Localization Delivery (3 Sent)", fontweight="bold")
-        ax.set_xlim(0, 3.85)
+        fig.suptitle("Multi-Hop Underwater Routing & Live 3D Localization Delivery (3 Sent)", fontweight="bold", fontsize=11.2, y=0.97)
+        ax.set_xlim(0, 4.35)
         ax.set_xticks([0, 1, 2, 3])
         for bar, s, d in zip(bars, sent, sink):
             label = f"{d} / {s}" + (" (rejected skewed ranges)" if d == 0 else " (100%)")
             ax.annotate(label, xy=(d, bar.get_y() + bar.get_height() / 2),
                         xytext=(6, 0), textcoords="offset points", va="center",
                         fontsize=9, fontweight="bold", color=NAVY)
-        fig.tight_layout()
+        fig.tight_layout(rect=(0, 0, 1, 0.92))
         fig.savefig(plot_dir / "multihop_comparison.svg")
         plt.close(fig)
 
     if cont_rows:
-        fig, ax = plt.subplots(figsize=(6.6, 3.3))
+        fig, ax = plt.subplots(figsize=(7.6, 3.5))
         names = [r[0] for r in cont_rows]
         sent = [r[1] for r in cont_rows]
         sink = [r[3] for r in cont_rows]
@@ -123,15 +124,15 @@ def emit_charts(
         ax.set_yticks(y, names)
         ax.invert_yaxis()
         ax.set_xlabel("Unique Observations Delivered to Buoy (out of 9 Simultaneous Sends)")
-        ax.set_title("3-Source Simultaneous Underwater Contention: MAC Comparison", fontweight="bold")
-        ax.set_xlim(0, 12.2)
+        fig.suptitle("3-Source Simultaneous Underwater Contention: MAC Comparison", fontweight="bold", fontsize=11.2, y=0.97)
+        ax.set_xlim(0, 14.5)
         ax.set_xticks([0, 3, 6, 9])
         for bar, s, d in zip(bars, sent, sink):
-            note = " (100% — pilot contention resolved)" if d == s else " (0% — simultaneous collision)"
+            note = " (100% resolved)" if d == s else " (0% — collision)"
             ax.annotate(f"{d} / {s}{note}", xy=(d, bar.get_y() + bar.get_height() / 2),
                         xytext=(6, 0), textcoords="offset points", va="center",
                         fontsize=9, fontweight="bold", color=NAVY)
-        fig.tight_layout()
+        fig.tight_layout(rect=(0, 0, 1, 0.92))
         fig.savefig(plot_dir / "contention_comparison.svg")
         plt.close(fig)
 

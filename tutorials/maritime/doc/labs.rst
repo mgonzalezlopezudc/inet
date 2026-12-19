@@ -7,6 +7,13 @@ robotics — or for self-paced mastery of ``inet-maritime``. Each lab pairs
 theoretical predictions from the :doc:`Interactive Maritime Physics Explorer <explorer>`
 with reproducible ``Cmdenv`` experiments and verifiable grading checkpoints.
 
+.. figure:: labs-roadmap.svg
+   :width: 100%
+   :align: center
+
+   Curriculum progression across the three 60-minute maritime labs and their
+   verifiable ``Cmdenv`` checkpoints.
+
 .. contents:: Labs on this page
    :local:
    :depth: 1

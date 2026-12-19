@@ -32,8 +32,28 @@ display looks to an operator ashore.
    lower path to study a seabed measurement that crosses acoustic relays,
    buffer storage at a surface gateway, and a separate backhaul link to shore.
 
+.. tip:: Key Mental Model — Decompose Every Maritime Delay into Three Clocks
+
+   Whenever an observation arrives late ashore, split its end-to-end age into
+   :math:`T_{\text{total}} = T_{\text{wait}} + T_{\text{tx}} + T_{\text{prop}}`:
+   **waiting** (MAC slot, gateway FIFO, or DTN contact gap), **airtime**
+   (frame duration at low acoustic/VHF bitrates), and **propagation**
+   (:math:`d / 1{,}500\text{ m/s}` underwater). New to the stack? Start with the
+   :docs:`Maritime Seabed-to-Shore Tutorial <tutorials/maritime/doc/index.html>`,
+   browse the :docs:`Learning Map & Model Decision Matrix <tutorials/maritime/doc/learning-map.html>`,
+   or test equations live in the
+   :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`.
+
 How this part of the guide is organized
 ---------------------------------------
+
+.. figure:: maritime/maritime-stack-layers.svg
+   :width: 100%
+   :align: center
+
+   Four-layer INET Maritime protocol stack spanning physical channels and
+   ocean-current mobility, acoustic/VDES/JANUS MACs, multi-hop routing and
+   BPv7 DTN gateways, and 3D OpenSceneGraph visualization.
 
 The maritime chapters follow the protocol stack and physical environment from
 surface radio down to the seabed and back to shore:

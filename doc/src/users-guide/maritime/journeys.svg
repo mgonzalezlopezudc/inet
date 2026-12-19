@@ -221,9 +221,9 @@
 <text x="96" y="310" fill="white" font-size="16" text-anchor="middle" font-weight="700">Sensor</text>
 <text x="263" y="269" fill="white" font-size="16" text-anchor="middle" font-weight="700">Relay</text>
 <text x="475" y="194" fill="white" font-size="16" text-anchor="middle" font-weight="700">Gateway</text>
-<text x="380" y="285" fill="#46d0c0" font-size="18" text-anchor="middle" font-weight="700">Acoustic hops</text>
+<text x="382" y="218" fill="#46d0c0" font-size="17" text-anchor="middle" font-weight="700" transform="rotate(-18.88 382 218)">Acoustic hops</text>
 <path d="M504 147 L739 190" stroke="#ecab36" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(739 190) rotate(10.36919961974298)" fill="#ecab36" />
-<text x="526" y="220" fill="white" font-size="17" text-anchor="middle" font-weight="700">Surface link</text>
+<text x="628" y="153" fill="#9a5400" font-size="16" text-anchor="middle" font-weight="700" transform="rotate(10.37 628 153)">Surface link</text>
 <text x="757" y="238" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Shore</text>
 </svg>

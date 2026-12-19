@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 320" font-family="DejaVu Sans, sans-serif">
+  <defs>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046"/>
+    <stop offset="45%" stop-color="#f5941d"/>
+    <stop offset="100%" stop-color="#b85706"/>
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9"/>
+    <stop offset="100%" stop-color="#0e7490"/>
+  </linearGradient>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+<linearGradient id="mi-shore-wall" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dce9"/>
+  </linearGradient>
+  <linearGradient id="mi-shore-roof" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3b6e94"/>
+    <stop offset="100%" stop-color="#1e4261"/>
+  </linearGradient>
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+<g id="icon-auv">
+  <!-- Rear fins & thruster shroud -->
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1"/>
+  <!-- Torpedo body -->
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3"/>
+  <!-- Specular highlight -->
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sonar nose & dark bands -->
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)"/>
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8"/>
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6"/>
+  <!-- Dorsal antenna -->
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
+</g>
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="icon-shore">
+  <!-- Modern operations building -->
+  <rect x="7" y="19" width="34" height="21" rx="2.5" fill="url(#mi-shore-wall)" stroke="#243b53" stroke-width="1.3"/>
+  <path d="M5.5 20 L24 12 L42.5 20 Z" fill="url(#mi-shore-roof)" stroke="#102a43" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Windows & entrance -->
+  <rect x="11" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20" y="23" width="8" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="31" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20.5" y="31" width="7" height="9" rx="1" fill="#1e40af" stroke="#102a43" stroke-width="0.9"/>
+  <!-- Rooftop comms mast & dish -->
+  <line x1="33" y1="7" x2="33" y2="15" stroke="#334e68" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="33" cy="6.5" r="1.8" fill="#f59e0b"/>
+  <path d="M13 13 A4.5 4.5 0 0 1 19 10" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+</defs>
+  <rect width="860" height="320" rx="8" fill="#ffffff"/>
+  <rect x="14" y="42" width="832" height="86" rx="6" fill="#eaf4fb"/>
+  <rect x="14" y="128" width="832" height="178" rx="6" fill="#bfe3f6"/>
+  <rect x="14" y="272" width="832" height="34" rx="4" fill="#84c0e3"/>
+  <line x1="14" y1="128" x2="846" y2="128" stroke="#2b7ab0" stroke-width="2.2"/>
+  <text x="24" y="28" font-size="14" font-weight="bold" fill="#103550">Maritime Swarm Showcase: Ocean Current Drift, SSP Acoustics, Optical Offload &amp; DTN</text>
+
+  <!-- Current shear arrows (upper left water) -->
+  <line x1="30" y1="148" x2="96" y2="148" stroke="#145b91" stroke-width="2.4"/>
+  <polygon points="96,148 88,143 88,153" fill="#145b91"/>
+  <text x="104" y="152" font-size="9.5" font-weight="bold" fill="#103550">u₀ = 0.40 m/s</text>
+  <line x1="30" y1="172" x2="72" y2="172" stroke="#145b91" stroke-width="1.8" stroke-opacity="0.75"/>
+  <polygon points="72,172 65,168 65,176" fill="#145b91"/>
+  <text x="80" y="176" font-size="9" fill="#4b6b82">Ekman (D = 40 m)</text>
+
+  <!-- Optical cone & links with labels tightly hugging their connectors -->
+  <polygon points="146,232 492,112 504,138" fill="#007669" fill-opacity="0.15" stroke="#007669" stroke-width="1.4" stroke-dasharray="5,3"/>
+  <text x="292" y="171" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#007669" transform="rotate(-19.1 292 171)">Blue-green Optical + Acoustic SSP</text>
+
+  <line x1="360" y1="214" x2="504" y2="136" stroke="#145b91" stroke-width="2.2"/>
+  <text x="438" y="187" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#145b91" transform="rotate(-28.4 438 187)">Linear / Munk SSP</text>
+
+  <path d="M 558 112 Q 642 52 726 88" fill="none" stroke="#d98218" stroke-width="2.5"/>
+  <polygon points="726,88 717,85 722,94" fill="#d98218"/>
+  <text x="642" y="68" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#d98218">BPv7 DTN Custody [16s, 26s)</text>
+
+  <!-- Icons with clean open-space labels -->
+  <use href="#icon-sensor" transform="translate(96.0,202.0) scale(1.100)"/>
+  <text x="122" y="274" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Seabed Sensor</text>
+  <text x="122" y="290" text-anchor="middle" font-size="9" fill="#007669">Optical + Acoustic</text>
+
+  <use href="#icon-auv" transform="translate(304.0,190.0) scale(1.150)"/>
+  <text x="332" y="268" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">AUV Data Mule</text>
+  <text x="332" y="284" text-anchor="middle" font-size="9" fill="#145b91">OceanCurrentMobility</text>
+
+  <use href="#icon-buoy" transform="translate(502.0,84.0) scale(1.150)"/>
+  <text x="538" y="160" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">DTN Surface Buoy</text>
+  <text x="538" y="176" text-anchor="middle" font-size="9" fill="#d98218">BPv7 Custody Store</text>
+
+  <use href="#icon-shore" transform="translate(726.0,62.0) scale(1.150)"/>
+  <text x="754" y="138" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Coastal Shore</text>
+  <text x="754" y="154" text-anchor="middle" font-size="9" fill="#4b6b82">6 / 6 Observations</text>
+</svg>

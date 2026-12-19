@@ -318,6 +318,35 @@ reciprocal path wiring). In ``DbrLive``, the relay's valid depth fix expires at
 crystal-clear physical data link cannot forward DBR packets while the relay
 lacks a fresh depth estimate.
 
+Mobile AUV Ranging & Live 3D HH-VBF Forwarding
+----------------------------------------------
+
+For 3D vector routing (VBF and HH-VBF) on a **moving** AUV, sequential
+multi-anchor acoustic ranging spans several seconds during which the vehicle
+drifts meters between anchor replies. Enable ``timestampAtMidpoint = true`` on
+``SyntheticRangingEndpoint`` together with ``motionCompensation = true`` and
+``deadReckoningFusion = true`` on :ned:`RuntimeRangePositionEstimator`, then
+wire the estimator to :ned:`UnderwaterForwarder` (``useLivePosition = true``)
+through :ned:`RuntimePositionAdapter`.
+
+.. figure:: maritime/mobile-ranging-hhvbf.svg
+   :width: 100%
+   :align: center
+
+   Four non-coplanar ranging anchors feeding a moving 1.5 m/s relay AUV via
+   midpoint timestamping, virtual-anchor motion compensation, and dead-reckoning
+   fusion to drive live 3D HH-VBF forwarding inside a 12 m virtual pipe.
+
+.. warning:: Common Pitfall — Static Trilateration on a Moving AUV
+
+   Without motion compensation and dead-reckoning fusion, a 1.5 m/s AUV moves
+   several meters during a 4-anchor sequential ranging round; static
+   trilateration rejects the skewed ranges (``estimateUnavailable = 3``),
+   dropping multi-hop HH-VBF delivery from **3 / 3** to **0 / 3**. Compare
+   ``MobileLocalizedVbf`` against ``MobileUncompensatedVbf`` (and the 3-source
+   ``ContentionTLohi`` vs. ``ContentionFama`` MAC study) in the
+   :docs:`Maritime End-to-End Capstone Showcase <showcases/maritimecapstone/doc/index.html>`.
+
 Explore the :docs:`underwater networking showcases
 <showcases/underwater/networking.html>` to isolate each source of packet loss,
 then continue to :doc:`ch-observations` to carry surviving readings across a

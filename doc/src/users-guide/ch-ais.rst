@@ -314,3 +314,11 @@ using fresh output directories:
 Explore the :docs:`AIS showcases <showcases/ais/index.html>` for interactive
 chart views, slot occupancy maps, physical-layer overlap traces, and a full
 record-and-replay walkthrough.
+
+.. tip:: Key Mental Model — Slot Ownership vs. Coastal Visibility
+
+   A vessel transmitting in an uncontested SOTDMA slot guarantees only that its
+   *local* frame left the antenna—not that a distant coast station decoded it
+   without hidden-terminal overlap or updated its extrapolated track display.
+   Always compare MAC slot logs against shore-side decoded report counts and
+   track-age scalars.

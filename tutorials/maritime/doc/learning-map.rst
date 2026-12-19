@@ -15,6 +15,13 @@ coastal VDES/LEO satellite constellations, and 3D OpenSceneGraph visualization.
 Learning Tracks by Role
 -----------------------
 
+.. figure:: learning-tracks.svg
+   :width: 100%
+   :align: center
+
+   Four curated learning tracks spanning physical channels, MAC/routing,
+   AUV localization, coastal VDES/LEO constellations, and BPv7 DTN.
+
 Pick the track that matches your goal. Every link opens a runnable showcase or
 tutorial with reproducible ``omnetpp.ini`` configurations.
 

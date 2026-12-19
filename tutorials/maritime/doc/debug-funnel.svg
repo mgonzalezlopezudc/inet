@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 155" font-family="DejaVu Sans, sans-serif">
+  <rect width="880" height="155" rx="8" fill="#ffffff"/>
+  <text x="24" y="26" font-size="13.5" font-weight="bold" fill="#103550">Bottom-Up Maritime Packet-Drop Debugging Checklist</text>
+  <rect x="20" y="44" width="152" height="92" rx="7" fill="#eaf4fb" stroke="#007669" stroke-width="2"/>
+  <rect x="20" y="44" width="152" height="26" rx="7" fill="#007669"/>
+  <rect x="20" y="60" width="152" height="10" fill="#007669"/>
+  <text x="96" y="62" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">1. PHY &amp; Geometry</text>
+  <text x="96" y="94" text-anchor="middle" font-size="9.5" fill="#103550">Sensitivity, SNIR,</text>
+  <text x="96" y="112" text-anchor="middle" font-size="9.5" fill="#4b6b82">Optical cone, SSP</text>
+  <line x1="174" y1="90" x2="188" y2="90" stroke="#103550" stroke-width="2"/>
+  <polygon points="188,90 182,85 182,95" fill="#103550"/>
+  <rect x="190" y="44" width="152" height="92" rx="7" fill="#eaf4fb" stroke="#145b91" stroke-width="2"/>
+  <rect x="190" y="44" width="152" height="26" rx="7" fill="#145b91"/>
+  <rect x="190" y="60" width="152" height="10" fill="#145b91"/>
+  <text x="266" y="62" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">2. MAC Contention</text>
+  <text x="266" y="94" text-anchor="middle" font-size="9.5" fill="#103550">ALOHA collisions,</text>
+  <text x="266" y="112" text-anchor="middle" font-size="9.5" fill="#4b6b82">FAMA/T-Lohi slots</text>
+  <line x1="344" y1="90" x2="358" y2="90" stroke="#103550" stroke-width="2"/>
+  <polygon points="358,90 352,85 352,95" fill="#103550"/>
+  <rect x="360" y="44" width="152" height="92" rx="7" fill="#eaf4fb" stroke="#4b6b82" stroke-width="2"/>
+  <rect x="360" y="44" width="152" height="26" rx="7" fill="#4b6b82"/>
+  <rect x="360" y="60" width="152" height="10" fill="#4b6b82"/>
+  <text x="436" y="62" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">3. IPv4 &amp; ARP</text>
+  <text x="436" y="94" text-anchor="middle" font-size="9.5" fill="#103550">MTU (100–256 B),</text>
+  <text x="436" y="112" text-anchor="middle" font-size="9.5" fill="#4b6b82">GlobalArp, routes</text>
+  <line x1="514" y1="90" x2="528" y2="90" stroke="#103550" stroke-width="2"/>
+  <polygon points="528,90 522,85 522,95" fill="#103550"/>
+  <rect x="530" y="44" width="152" height="92" rx="7" fill="#eaf4fb" stroke="#d98218" stroke-width="2"/>
+  <rect x="530" y="44" width="152" height="26" rx="7" fill="#d98218"/>
+  <rect x="530" y="60" width="152" height="10" fill="#d98218"/>
+  <text x="606" y="62" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">4. Gateway FIFO</text>
+  <text x="606" y="94" text-anchor="middle" font-size="9.5" fill="#103550">expiredInQueue,</text>
+  <text x="606" y="112" text-anchor="middle" font-size="9.5" fill="#4b6b82">overflow, age</text>
+  <line x1="684" y1="90" x2="698" y2="90" stroke="#103550" stroke-width="2"/>
+  <polygon points="698,90 692,85 692,95" fill="#103550"/>
+  <rect x="700" y="44" width="152" height="92" rx="7" fill="#eaf4fb" stroke="#c84b31" stroke-width="2"/>
+  <rect x="700" y="44" width="152" height="26" rx="7" fill="#c84b31"/>
+  <rect x="700" y="60" width="152" height="10" fill="#c84b31"/>
+  <text x="776" y="62" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">5. DTN Custody</text>
+  <text x="776" y="94" text-anchor="middle" font-size="9.5" fill="#103550">contacts window,</text>
+  <text x="776" y="112" text-anchor="middle" font-size="9.5" fill="#4b6b82">pacing, EIDs</text>
+</svg>

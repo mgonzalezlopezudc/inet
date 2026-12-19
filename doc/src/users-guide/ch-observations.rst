@@ -272,13 +272,20 @@ compare ``DbrLive``, ``NoRelay``, and ``NoFix`` across the same four source
 observations.
 
 Finally, when the surface link itself is intermittent, add
-``MaritimeDtnGateway`` (:ned:`MarineDtnMultiBearerGateway`, legacy policy) and
-``MaritimeDtnSink`` (:ned:`MarineDtnObservationSink`). Match ``dtnProducerId``
-and ``dtnDestination`` to your local bundle agent and shore EID, and remember
-that ``maxDtnAduBytes`` includes the 23-byte observation header. Enabling
-``preferDtn`` prioritizes eligible DTN submission over UDP and TER; track
-``dtnHandoff`` (request to the bundle agent) separately from ``dtnAdmitted``
-(actual bundle admission).
+``MaritimeDtnGateway`` (:ned:`MarineDtnMultiBearerGateway`, supporting legacy,
+``exactRecordSelection``, and ``adaptive`` bearer policies across UDP,
+VDE-TER, and BPv7 DTN) and ``MaritimeDtnSink`` (:ned:`MarineDtnObservationSink`).
+Match ``dtnProducerId`` and ``dtnDestination`` to your local bundle agent and
+shore EID, and remember that ``maxDtnAduBytes`` includes the 23-byte
+observation header.
+
+.. warning:: Common Pitfall — Local Handoff Does Not Equal Shore Delivery
+
+   Always track local admission counters (``dtnHandoff``, ``dtnAdmitted``,
+   ``vdeSubmitted``) separately from remote shore sink counters (``unique``,
+   ``expiredAtDestination``). A bundle can be cleanly admitted into local
+   custody on the buoy and still expire before the next contact opens or fail
+   destination freshness checks ashore.
 
 In ``showcases/scheduledobservation``, sequence ``1`` from source ``42`` is
 generated on the seabed at ``4.430 s``, arrives at the surface gateway around

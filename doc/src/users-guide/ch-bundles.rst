@@ -221,7 +221,20 @@ real-world edge case in CBOR-encoded bundles: the relay validly increments the
 mutable **Hop Count** block while leaving the BIB/BCB-protected primary and
 payload blocks untouched—yet incrementing a CBOR integer from ``23`` to ``24``
 adds **one extra encoded byte**, which can cause a tight outgoing size limit to
-reject a bundle that fit on ingress! Review the :docs:`waypoint protection
+reject a bundle that fit on ingress!
+
+.. tip:: Sizing DTN Custody Against Intermittent Contact Gaps
+
+   Before running a scheduled-contact simulation, check two quick bounds:
+   (1) **Pass capacity:** ``BundleUdpCla`` drains at most
+   :math:`\lfloor T_{\text{pass}} / \text{pacingSeconds} \rfloor` bundles per
+   window, and (2) **Freshness survival:** any observation generated right after
+   a contact closes must have ``maxRecordAge`` larger than the revisit gap or
+   it will expire in custody or at the shore sink. Use Tab 4 of the
+   :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`
+   to size both parameters interactively.
+
+Review the :docs:`waypoint protection
 cases <showcases/dtncollection/protection/doc/index.html>` before combining
 security and fragmentation features, and always remember that a successful
 transport session alone does not prove end-to-end application delivery.

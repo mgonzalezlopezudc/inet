@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 285" font-family="DejaVu Sans, sans-serif">
+  <defs>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046"/>
+    <stop offset="45%" stop-color="#f5941d"/>
+    <stop offset="100%" stop-color="#b85706"/>
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9"/>
+    <stop offset="100%" stop-color="#0e7490"/>
+  </linearGradient>
+<linearGradient id="mi-shore-wall" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dce9"/>
+  </linearGradient>
+  <linearGradient id="mi-shore-roof" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3b6e94"/>
+    <stop offset="100%" stop-color="#1e4261"/>
+  </linearGradient>
+<linearGradient id="mi-relay-box" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#c6d8e8"/>
+    <stop offset="55%" stop-color="#7c9ab5"/>
+    <stop offset="100%" stop-color="#43607a"/>
+  </linearGradient>
+  <linearGradient id="mi-relay-cap" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fbbf24"/>
+    <stop offset="100%" stop-color="#d97706"/>
+  </linearGradient>
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="icon-auv">
+  <!-- Rear fins &amp; thruster shroud -->
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1"/>
+  <!-- Torpedo body -->
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3"/>
+  <!-- Specular highlight -->
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sonar nose &amp; dark bands -->
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)"/>
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8"/>
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6"/>
+  <!-- Dorsal antenna -->
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
+</g>
+<g id="icon-shore">
+  <!-- Modern operations building -->
+  <rect x="7" y="19" width="34" height="21" rx="2.5" fill="url(#mi-shore-wall)" stroke="#243b53" stroke-width="1.3"/>
+  <path d="M5.5 20 L24 12 L42.5 20 Z" fill="url(#mi-shore-roof)" stroke="#102a43" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Windows &amp; entrance -->
+  <rect x="11" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20" y="23" width="8" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="31" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20.5" y="31" width="7" height="9" rx="1" fill="#1e40af" stroke="#102a43" stroke-width="0.9"/>
+  <!-- Rooftop comms mast &amp; dish -->
+  <line x1="33" y1="7" x2="33" y2="15" stroke="#334e68" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="33" cy="6.5" r="1.8" fill="#f59e0b"/>
+  <path d="M13 13 A4.5 4.5 0 0 1 19 10" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+<g id="icon-relay">
+  <!-- Top wet-mate connector -->
+  <rect x="20" y="6" width="8" height="5" rx="1.8" fill="#64748b" stroke="#1e293b" stroke-width="1.1"/>
+  <!-- Orange corner bumpers -->
+  <rect x="9" y="10" width="30" height="30" rx="6" fill="url(#mi-relay-cap)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Brushed titanium housing -->
+  <rect x="11.5" y="12.5" width="25" height="25" rx="4" fill="url(#mi-relay-box)" stroke="#1e3a56" stroke-width="1.1"/>
+  <!-- Bidirectional relay arrows -->
+  <path d="M16 21 H31 M27 17.5 L31.5 21 L27 24.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 29 H17 M21 25.5 L16.5 29 L21 32.5" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</defs>
+  <rect width="920" height="285" rx="8" fill="#ffffff"/>
+  <rect x="12" y="42" width="896" height="90" rx="6" fill="#eaf4fb"/>
+  <rect x="12" y="132" width="896" height="140" rx="6" fill="#bfe3f6"/>
+  <line x1="12" y1="132" x2="908" y2="132" stroke="#2b7ab0" stroke-width="2"/>
+  <text x="24" y="28" font-size="14" font-weight="bold" fill="#103550">Maritime Seabed-to-Shore Tutorial: 5-Step Architecture Progression</text>
+  <rect x="24" y="58" width="156" height="198" rx="8" fill="#ffffff" stroke="#007669" stroke-width="2"/>
+  <rect x="24" y="58" width="156" height="28" rx="8" fill="#007669"/>
+  <rect x="24" y="76" width="156" height="10" fill="#007669"/>
+  <text x="102" y="77" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">Step 1</text>
+  <use href="#icon-sensor" transform="translate(80.0,92.0) scale(0.920)"/>
+  <text x="102" y="156" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#103550">Acoustic Link</text>
+  <text x="102" y="175" text-anchor="middle" font-size="10" fill="#4b6b82">AcousticInterface</text>
+  <rect x="34" y="206" width="136" height="36" rx="5" fill="#eaf4fb" stroke="#cbdce6"/>
+  <text x="102" y="228" text-anchor="middle" font-size="9.8" font-weight="bold" fill="#007669">10 kbps UDP, 25 m</text>
+  <line x1="182" y1="158" x2="198" y2="158" stroke="#103550" stroke-width="2"/>
+  <polygon points="198,158 192,153 192,163" fill="#103550"/>
+  <rect x="200" y="58" width="156" height="198" rx="8" fill="#ffffff" stroke="#145b91" stroke-width="2"/>
+  <rect x="200" y="58" width="156" height="28" rx="8" fill="#145b91"/>
+  <rect x="200" y="76" width="156" height="10" fill="#145b91"/>
+  <text x="278" y="77" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">Step 2</text>
+  <use href="#icon-buoy" transform="translate(256.0,92.0) scale(0.920)"/>
+  <text x="278" y="156" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#103550">Shore Gateway</text>
+  <text x="278" y="175" text-anchor="middle" font-size="10" fill="#4b6b82">Observation Pipeline</text>
+  <rect x="210" y="206" width="136" height="36" rx="5" fill="#eaf4fb" stroke="#cbdce6"/>
+  <text x="278" y="228" text-anchor="middle" font-size="9.8" font-weight="bold" fill="#145b91">FIFO + maxRecordAge</text>
+  <line x1="358" y1="158" x2="374" y2="158" stroke="#103550" stroke-width="2"/>
+  <polygon points="374,158 368,153 368,163" fill="#103550"/>
+  <rect x="376" y="58" width="156" height="198" rx="8" fill="#ffffff" stroke="#007669" stroke-width="2"/>
+  <rect x="376" y="58" width="156" height="28" rx="8" fill="#007669"/>
+  <rect x="376" y="76" width="156" height="10" fill="#007669"/>
+  <text x="454" y="77" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">Step 3</text>
+  <use href="#icon-auv" transform="translate(432.0,92.0) scale(0.920)"/>
+  <text x="454" y="156" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#103550">Hybrid + Energy</text>
+  <text x="454" y="175" text-anchor="middle" font-size="10" fill="#4b6b82">Optical + Acoustic</text>
+  <rect x="386" y="206" width="136" height="36" rx="5" fill="#eaf4fb" stroke="#cbdce6"/>
+  <text x="454" y="228" text-anchor="middle" font-size="9.8" font-weight="bold" fill="#007669">−55% sensor battery</text>
+  <line x1="534" y1="158" x2="550" y2="158" stroke="#103550" stroke-width="2"/>
+  <polygon points="550,158 544,153 544,163" fill="#103550"/>
+  <rect x="552" y="58" width="156" height="198" rx="8" fill="#ffffff" stroke="#d98218" stroke-width="2"/>
+  <rect x="552" y="58" width="156" height="28" rx="8" fill="#d98218"/>
+  <rect x="552" y="76" width="156" height="10" fill="#d98218"/>
+  <text x="630" y="77" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">Step 4</text>
+  <use href="#icon-shore" transform="translate(608.0,92.0) scale(0.920)"/>
+  <text x="630" y="156" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#103550">BPv7 DTN Custody</text>
+  <text x="630" y="175" text-anchor="middle" font-size="10" fill="#4b6b82">Scheduled Contacts</text>
+  <rect x="562" y="206" width="136" height="36" rx="5" fill="#eaf4fb" stroke="#cbdce6"/>
+  <text x="630" y="228" text-anchor="middle" font-size="9.8" font-weight="bold" fill="#d98218">Survives 10s outage</text>
+  <line x1="710" y1="158" x2="726" y2="158" stroke="#103550" stroke-width="2"/>
+  <polygon points="726,158 720,153 720,163" fill="#103550"/>
+  <rect x="728" y="58" width="156" height="198" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+  <rect x="728" y="58" width="156" height="28" rx="8" fill="#7c3aed"/>
+  <rect x="728" y="76" width="156" height="10" fill="#7c3aed"/>
+  <text x="806" y="77" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">Step 5</text>
+  <use href="#icon-relay" transform="translate(784.0,92.0) scale(0.920)"/>
+  <text x="806" y="156" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#103550">3D OSG Scene</text>
+  <text x="806" y="175" text-anchor="middle" font-size="10" fill="#4b6b82">MaritimeOsgVisualizer</text>
+  <rect x="738" y="206" width="136" height="36" rx="5" fill="#eaf4fb" stroke="#cbdce6"/>
+  <text x="806" y="228" text-anchor="middle" font-size="9.8" font-weight="bold" fill="#7c3aed">Wavefronts + Cones</text>
+</svg>

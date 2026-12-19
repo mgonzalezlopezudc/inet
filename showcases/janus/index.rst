@@ -15,6 +15,13 @@ All four showcases share the same :ned:`AcousticRadioMedium` and half-duplex
 (8-byte) baseline packets. Run the configurations from ``showcases/janus`` with
 the OMNeT++ and INET environments loaded:
 
+.. figure:: janus-frame-flow.svg
+   :width: 100%
+   :align: center
+
+   NATO STANAG 4748 JANUS 64-bit baseline packet layout and end-to-end channel
+   access pipeline from adaptive sensing to shore gateway ingestion.
+
 .. toctree::
    :maxdepth: 1
 

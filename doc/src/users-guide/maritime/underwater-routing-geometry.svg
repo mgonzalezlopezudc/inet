@@ -92,11 +92,11 @@
 <circle cx="150" cy="114" r="7.5" fill="#d98218" stroke="#103550" stroke-width="1.5" />
 <text x="164" y="132" fill="#103550" font-size="13" font-weight="700">Sink</text>
 <circle cx="100" cy="180" r="7.5" fill="#229a6c" stroke="#fff" stroke-width="1.5" />
-<text x="100" y="164" fill="#229a6c" font-size="13" font-weight="700" text-anchor="middle">Relay 1</text>
-<text x="86" y="204" fill="#229a6c" font-size="12.5" text-anchor="middle">Wins hold</text>
+<text x="88" y="176" fill="#229a6c" font-size="13" font-weight="700" text-anchor="end">Relay 1</text>
+<text x="88" y="193" fill="#229a6c" font-size="12" text-anchor="end">Wins hold</text>
 <circle cx="208" cy="230" r="7.5" fill="#4b6b82" stroke="#fff" stroke-width="1.5" />
-<text x="208" y="216" fill="#4b6b82" font-size="13" font-weight="700" text-anchor="middle">Relay 2</text>
-<text x="208" y="254" fill="#c0392b" font-size="12.5" text-anchor="middle">Suppressed</text>
+<text x="212" y="215" fill="#4b6b82" font-size="13" font-weight="700" text-anchor="middle">Relay 2</text>
+<text x="198" y="253" fill="#c0392b" font-size="12" text-anchor="start">Suppressed</text>
 <circle cx="150" cy="292" r="7.5" fill="#2856a1" stroke="#fff" stroke-width="1.5" />
 <text x="150" y="314" fill="#2856a1" font-size="13" font-weight="700" text-anchor="middle">Source (−200 m)</text>
 <line x1="144" y1="285" x2="104" y2="189" stroke="#2856a1" stroke-width="2.2" marker-end="url(#arr-blue)" stroke-linecap="round" />
@@ -109,11 +109,11 @@
 <polygon points="324,262 470,118 512,160 366,304" fill="#d6f2ee" stroke="#00776f" stroke-width="1.6" stroke-dasharray="5 3" />
 <line x1="345" y1="283" x2="491" y2="139" stroke="#00776f" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" />
 <circle cx="345" cy="283" r="7.5" fill="#2856a1" />
-<text x="345" y="306" fill="#2856a1" font-size="13" font-weight="700" text-anchor="middle">Source</text>
+<text x="336" y="314" fill="#2856a1" font-size="13" font-weight="700" text-anchor="middle">Source</text>
 <circle cx="491" cy="139" r="7.5" fill="#d98218" />
-<text x="491" y="123" fill="#103550" font-size="13" font-weight="700" text-anchor="middle">Target</text>
+<text x="498" y="114" fill="#103550" font-size="13" font-weight="700" text-anchor="middle">Target</text>
 <circle cx="418" cy="206" r="7" fill="#229a6c" />
-<text x="404" y="192" fill="#229a6c" font-size="13" font-weight="700" text-anchor="end">Inside</text>
+<text x="411" y="191" fill="#00776f" font-size="12.5" font-weight="700" text-anchor="middle" transform="rotate(-44.6 411 191)">Inside</text>
 <circle cx="482" cy="252" r="7" fill="#c0392b" />
 <text x="482" y="276" fill="#c0392b" font-size="13" font-weight="700" text-anchor="middle">Outside</text>
 <text x="308" y="344" fill="#103550" font-size="13">VBF: fixed pipe radius W.</text>
@@ -121,25 +121,25 @@
 <rect x="564" y="56" width="252" height="324" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="578" y="82" fill="#6d4c9e" font-size="15.5" font-weight="700">3. 4-Anchor Ranging</text>
 <g clip-path="url(#card3-clip)">
-<circle cx="612" cy="148" r="99.6" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
-<circle cx="768" cy="150" r="98.4" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
-<circle cx="612" cy="272" r="99.6" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
-<circle cx="768" cy="270" r="98.4" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
+<circle cx="604" cy="144" r="108" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
+<circle cx="776" cy="146" r="107" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
+<circle cx="604" cy="276" r="108" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
+<circle cx="776" cy="274" r="107" fill="none" stroke="#c7b8df" stroke-width="1.2" stroke-dasharray="4 3" />
 </g>
-<line x1="612" y1="148" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
-<rect x="599" y="136" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
-<text x="612" y="153" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A1</text>
-<line x1="768" y1="150" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
-<rect x="755" y="138" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
-<text x="768" y="155" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A2</text>
-<line x1="612" y1="272" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
-<rect x="599" y="260" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
-<text x="612" y="277" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A3</text>
-<line x1="768" y1="270" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
-<rect x="755" y="258" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
-<text x="768" y="275" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A4</text>
+<line x1="604" y1="144" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
+<rect x="591" y="132" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
+<text x="604" y="149" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A1</text>
+<line x1="776" y1="146" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
+<rect x="763" y="134" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
+<text x="776" y="151" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A2</text>
+<line x1="604" y1="276" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
+<rect x="591" y="264" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
+<text x="604" y="281" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A3</text>
+<line x1="776" y1="274" x2="690" y2="210" stroke="#6d4c9e" stroke-width="1.5" opacity="0.7" stroke-linecap="round" />
+<rect x="763" y="262" width="26" height="24" rx="4" fill="url(#mm-accent-purple)" filter="url(#mm-shadow-sm)" />
+<text x="776" y="279" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">A4</text>
 <circle cx="690" cy="210" r="8.5" fill="#d98218" stroke="#103550" stroke-width="1.8" />
-<text x="690" y="238" fill="#103550" font-size="13" font-weight="700" text-anchor="middle">Fix (x, y, z)</text>
+<text x="690" y="250" fill="#103550" font-size="12" font-weight="700" text-anchor="middle">Fix (x, y, z)</text>
 <text x="578" y="344" fill="#103550" font-size="13">≥ 4 noncoplanar anchors</text>
 <text x="578" y="363" fill="#4b6b82" font-size="13">solve 3D position &amp; depth.</text>
 </svg>
