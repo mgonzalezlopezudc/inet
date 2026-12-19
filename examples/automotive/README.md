@@ -72,6 +72,11 @@ below document the original experiments and compatibility checks.
 | ![LIN master](../../images/automotive/realistic/controller.png) ![Door](../../images/automotive/realistic/door.png) ![Mirror](../../images/automotive/realistic/mirror.png) ![Lamp](../../images/automotive/realistic/lamp.png) | In [LIN body electronics](lin/), the master schedules the controllers shown by their vehicle parts. |
 | ![Client](../../images/automotive/realistic/client.png) ![Server](../../images/automotive/realistic/server.png) | In [SOME/IP](someip/), the laptop discovers the service offered by the server. |
 
+The examples use the realistic icons by default. To use the isometric
+[Prism set](prism.svg) for a node, replace `automotive/realistic/` with
+`automotive/prism/` in its NED display string. For example,
+`@display("i=automotive/prism/gateway;is=s")` selects the small gateway.
+
 ## Connected vehicle experiment
 
 The connected vehicle experiment follows an electronic brake warning from

@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="768" height="576" viewBox="0 0 256 192" fill="none"
+     stroke-linejoin="round" stroke-linecap="round">
+  <title>Automotive network icons — prism</title>
+  <defs>
+    <rect id="bounds" width="64" height="64" fill="transparent"/>
+    <linearGradient id="top" x2="1" y2=".6">
+      <stop stop-color="#f8ffff"/><stop offset=".45" stop-color="#8ffaff"/><stop offset="1" stop-color="#6382ff"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".8" y2="1">
+      <stop stop-color="#7164fc"/><stop offset=".6" stop-color="#4931cc"/><stop offset="1" stop-color="#1b155f"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".3" y2="1">
+      <stop stop-color="#464598"/><stop offset="1" stop-color="#0b1039"/>
+    </linearGradient>
+    <linearGradient id="hot" x2=".4" y2="1">
+      <stop stop-color="#ffdc72"/><stop offset=".55" stop-color="#ff667f"/><stop offset="1" stop-color="#d20b87"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".2" y2="1">
+      <stop stop-color="#7afffc"/><stop offset="1" stop-color="#0087f5"/>
+    </linearGradient>
+    <radialGradient id="orb" cx=".28" cy=".2" r=".8">
+      <stop stop-color="#fffbaf"/><stop offset=".54" stop-color="#ff8167"/><stop offset="1" stop-color="#ed216d"/>
+    </radialGradient>
+    <g id="slab">
+      <path d="M5 18v8l27 14 27-14v-8" fill="url(#face)"/>
+      <path d="M5 18v8l27 14v-8" fill="url(#side)"/>
+      <path d="M5 18 32 4l27 14-27 14z" fill="url(#top)" stroke="#7974ee" stroke-width=".7"/>
+      <path d="M6 18l26 13 25-13" stroke="#adffff" stroke-width="1.5"/>
+    </g>
+    <g id="tire" transform="skewY(24)">
+      <ellipse rx="5.7" ry="7.5" fill="#121039"/>
+      <ellipse rx="3.3" ry="4.8" fill="url(#top)"/>
+      <ellipse rx="1.7" ry="2.8" fill="url(#side)"/>
+    </g>
+    <g id="display">
+      <path d="M16 49l18-8 15 7v5l-18 9-15-8z" fill="url(#side)"/>
+      <path d="M16 49l18-8 15 7-18 9z" fill="url(#top)"/>
+      <path d="M25 35v14l8 4 6-3V35" fill="url(#side)"/>
+      <path d="M6 10l7-4 45 16v31l-6 4L6 40z" fill="url(#side)"/>
+      <path d="M6 10l7-4 45 16-6 4z" fill="url(#top)"/>
+      <path d="M6 10l46 16v31L6 40z" fill="url(#face)"/>
+      <path d="M10 15l38 14v22L10 37z" fill="#10143d"/>
+    </g>
+  </defs>
+  <g id="vehicle" transform="translate(0 0)">
+    <use xlink:href="#bounds"/>
+    <path d="M2 32l23-12 37 15v9L39 57 3 41z" fill="url(#face)"/>
+    <path d="M2 27l16-9 24 6 19 9 1 5-23 13L2 36z" fill="url(#top)"/>
+    <path d="M2 27l37 15v10L2 37z" fill="url(#side)"/>
+    <path d="M39 42l22-9 1 9-23 12z" fill="url(#face)"/>
+    <path d="M6 27l10-11 17-6 11 4 9 14-19 9z" fill="url(#face)"/>
+    <path d="M16 16l17-6 11 4-17 7z" fill="url(#top)"/>
+    <path d="M27 21l17-7 9 14-19 9z" fill="url(#side)"/>
+    <path d="M29 22l14-6 5 7z" fill="#878aff"/>
+    <path d="M16 16l-2 14m13-9 7 16" stroke="#82ddff" stroke-width="2"/>
+    <path d="M35 37l18-9 7 5-21 9z" fill="url(#ice)"/>
+    <path d="M41 44l6-3m9-4 4-2" stroke="#84ffff" stroke-width="3"/>
+    <path d="M3 30l4 2" stroke="#ff587e" stroke-width="3"/>
+    <use xlink:href="#tire" x="11" y="39"/>
+    <use xlink:href="#tire" x="30" y="47"/>
+    <path d="M6 13q3-8 12-10M11 14q2-4 7-6" stroke="#10bde9" stroke-width="2.5"/>
+  </g>
+  <g id="pedestrian" transform="translate(64 0)">
+    <use xlink:href="#bounds"/>
+    <ellipse cx="32" cy="55" rx="26" ry="6" fill="#6554fa" opacity=".18"/>
+    <path d="M33 35L23 47l-11 5m19-17 11 8 4 12" stroke="url(#face)" stroke-width="9"/>
+    <path d="M10 51l4 4m30 1 8 1" stroke="#7752ff" stroke-width="6"/>
+    <path d="M30 22l-10 3-5 10" stroke="#4431a6" stroke-width="7"/>
+    <path d="M22 34l4-13q2-6 11-2 7 3 3 11l-5 11z" fill="url(#ice)"/>
+    <path d="M23 33l4-11 7-3-5 18z" fill="url(#side)"/>
+    <path d="M37 24l5 8 10-1" stroke="url(#hot)" stroke-width="6"/>
+    <circle cx="37" cy="10" r="8" fill="url(#orb)"/>
+  </g>
+  <g id="roadside" transform="translate(128 0)">
+    <use xlink:href="#bounds"/>
+    <use xlink:href="#slab" transform="translate(6 31) scale(.8 .75)"/>
+    <path d="M29 20l-5 25 8 4 8-4-5-25z" fill="url(#side)"/>
+    <path d="M32 23v26l8-4-5-24z" fill="url(#face)"/>
+    <path d="M26 35l6 3 6-3" stroke="#5bfbff" stroke-width="3"/>
+    <path d="M15 5a23 23 0 0 0 0 30M49 5a23 23 0 0 1 0 30" stroke="#6851ff" stroke-width="4"/>
+    <path d="M22 11a14 14 0 0 0 0 18M42 11a14 14 0 0 1 0 18" stroke="#08cbe8" stroke-width="4"/>
+    <circle cx="32" cy="20" r="7" fill="url(#orb)"/>
+  </g>
+  <g id="gateway" transform="translate(192 0)">
+    <use xlink:href="#bounds"/>
+    <path d="M5 18v28l27 14 27-14V18z" fill="url(#face)"/>
+    <path d="M5 18v28l27 14V32z" fill="url(#side)"/>
+    <path d="M5 18L32 4l27 14-27 14z" fill="url(#top)"/>
+    <path d="M19 18h26l-8-5m8 5-8 5" stroke="#372897" stroke-width="3"/>
+    <path d="M25 43l-13-7 1 8m-1-8 7-1m20 8 13-7-1 8m1-8-7-1" stroke="#70ffff" stroke-width="3.5"/>
+    <path d="M5 44l27 14 27-14" stroke="#ff778c" stroke-width="2"/>
+  </g>
+  <g id="ecu" transform="translate(0 64)">
+    <use xlink:href="#bounds"/>
+    <path id="pins" d="M4 37l8-4M10 41l8-4M16 44l8-4M22 47l8-4" stroke="#634ad1" stroke-width="4"/>
+    <use xlink:href="#pins" transform="translate(64) scale(-1 1)"/>
+    <use xlink:href="#slab" y="9"/>
+    <path d="M11 27l21-11 21 11-21 11z" fill="url(#face)"/>
+    <path d="M17 20v7l15 8 15-8v-7" fill="url(#side)"/>
+    <path d="M17 20l15-8 15 8-15 8z" fill="url(#hot)"/>
+    <path d="M25 20l7-4 7 4-7 4z" fill="#ffefb0"/>
+  </g>
+  <g id="controller" transform="translate(64 64)">
+    <use xlink:href="#bounds"/>
+    <path d="M32 21v10L12 42m20-11 20 11M32 31v21" stroke="#6749ea" stroke-width="4"/>
+    <use xlink:href="#slab" transform="translate(13 1) scale(.6 .68)"/>
+    <path d="M22 14l10-5 10 5-10 5z" fill="url(#side)"/>
+    <use xlink:href="#slab" transform="translate(0 34) scale(.38 .42)"/>
+    <use xlink:href="#slab" transform="translate(40 34) scale(.38 .42)"/>
+    <use xlink:href="#slab" transform="translate(20 44) scale(.38 .42)"/>
+    <circle cx="32" cy="51" r="4" fill="url(#orb)"/>
+  </g>
+  <g id="monitor" transform="translate(128 64)">
+    <use xlink:href="#bounds"/>
+    <use xlink:href="#display"/>
+    <path d="M13 28l7 3 6-8 6 20 6-8 7 3" stroke="#58ffff" stroke-width="3"/>
+  </g>
+  <g id="client" transform="translate(192 64)">
+    <use xlink:href="#bounds"/>
+    <use xlink:href="#display"/>
+    <path d="M16 23l8 9-8 3m13 4 10 4" stroke="#60fbff" stroke-width="3"/>
+    <path d="M2 46l10-4 29 11-10 6z" fill="url(#top)"/>
+    <path d="M2 46v4l29 13 10-6v-4l-10 6z" fill="url(#side)"/>
+  </g>
+  <g id="door" transform="translate(0 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M8 16L32 5l7 2 17 18v22L15 61l-7-4z" fill="url(#side)"/>
+    <path d="M15 19L39 7l17 18v22L15 61z" fill="url(#ice)"/>
+    <path d="M15 36l41-11v22L15 61z" fill="url(#side)"/>
+    <path d="M19 21l18-9 12 12-30 9z" fill="url(#face)"/>
+    <path d="M19 21l18-9-9 18-9 3z" fill="#797afb"/>
+    <path d="M8 16L32 5l7 2-24 12z" fill="url(#top)"/>
+    <path d="M21 41l8-3" stroke="#8ffaff" stroke-width="3"/>
+    <path d="M18 56l35-17v6z" fill="#1e155e"/>
+  </g>
+  <g id="mirror" transform="translate(64 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M41 39l11 15 10-5-13-19z" fill="url(#side)"/>
+    <path d="M5 34Q0 14 23 10l19-1q18 1 11 23l-5 10-28 1z" fill="url(#ice)"/>
+    <path d="M7 36Q2 18 20 17l23-2q14 0 8 17l-3 10q-2 6-12 6H21Q11 47 7 36z" fill="url(#side)"/>
+    <path d="M12 35q-4-13 9-13l21-2q8 0 4 12l-3 9-20 1q-8 0-11-7z" fill="url(#top)"/>
+    <path d="M12 35l12-5 5 4 16-5-3 11-19 2z" fill="#6767d9"/>
+    <path d="M22 42l9-10-4 10z" fill="#fff"/>
+  </g>
+  <g id="lamp" transform="translate(128 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M30 18L2 9v46l28-10z" fill="url(#hot)" opacity=".22"/>
+    <path d="M4 13l18 6M4 26l18 2M4 39l18-2M4 52l18-6" stroke="#ff7751" stroke-width="4"/>
+    <path d="M32 11q29 1 29 21T32 53" fill="url(#side)"/>
+    <ellipse cx="33" cy="32" rx="10" ry="21" fill="url(#face)"/>
+    <ellipse cx="32" cy="32" rx="7" ry="17" fill="url(#orb)"/>
+    <ellipse cx="30" cy="32" rx="3" ry="12" fill="#fff7bf"/>
+    <path d="M45 18q10 3 11 12" stroke="#7cf9ff" stroke-width="3"/>
+  </g>
+  <g id="server" transform="translate(192 128)">
+    <use xlink:href="#bounds"/>
+    <g id="rack">
+      <use xlink:href="#slab"/>
+      <path d="M39 32l12-6" stroke="#46fcff" stroke-width="3"/>
+      <path d="M12 26l3 2" stroke="#ff9276" stroke-width="3"/>
+    </g>
+    <use xlink:href="#rack" y="21"/>
+    <use xlink:href="#rack" y="10"/>
+    <use xlink:href="#rack"/>
+    <path d="M19 18l13-7m-6 10 13-7m-6 10 13-7" stroke="#5257c5" stroke-width="2.5"/>
+  </g>
+</svg>
