@@ -1,0 +1,8 @@
+<additional>
+    <tlLogic id="crossing" type="static" programID="advice" offset="0">
+        <phase duration="9" state="Gr"/>
+        <phase duration="0.5" state="yr"/>
+        <phase duration="9" state="rG"/>
+        <phase duration="0.5" state="ry"/>
+    </tlLogic>
+</additional>

@@ -99,6 +99,7 @@ In Qtenv, inspect `BackgroundTraffic` at 1 s and after arrival, the
 | Test | What it exercises |
 | --- | --- |
 | [Vehicle equipping](SumoVehicleEquipment.test) | Selection by vehicle ID, vehicle type, and seeded equipment rate |
+| [Vehicle geometry](SumoVehicleGeometry.test) | Attenuation and recovery of a fixed 5.9 GHz path, configured truck dimensions and passenger-car fallback |
 | [Vehicle approach](SumoVehicleApproach.test) | Distinct controlled movements from one lane and the bound vehicle's approach view |
 | [Signal timing](SumoTrafficLightTiming.test) | Phase and switch-time snapshots around a signal change |
 | [Route control](SumoRouteControl.test) | A detour at an unsignalized fork and arrival and stale-request handling |

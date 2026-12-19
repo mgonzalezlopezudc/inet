@@ -28,7 +28,7 @@ simple DenmService extends SimpleModule
         @display("i=block/app");
         @signal[denmSubmitted](type=inet::Packet); // Emitted whenever an originated, updated, repeated, or cancelled DENM is submitted to BTP.
         @signal[denmReceived](type=inet::Packet); // Emitted when a non-duplicate, valid incoming DENM is accepted.
-        @signal[denmExpired](type=long); // Emitted with the action sequence number when a received DENM entry expires.
+        @signal[denmExpired](type=long); // Expired sequence number, with full action ID in DenmService::Expiration details.
         @statistic[denmSubmitted](record=count); // Total number of DENM packets submitted to BTP.
         @statistic[denmReceived](record=count); // Total number of valid, non-duplicate DENMs received.
         @statistic[denmExpired](record=count); // Total number of expired received DENM entries.

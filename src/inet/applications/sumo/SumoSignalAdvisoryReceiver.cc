@@ -55,7 +55,7 @@ void SumoSignalAdvisoryReceiver::processPacket(Packet *packet)
         state[signal.linkIndex] != 'G' || signal.distance / advisorySpeed >= (advisory->getNextSwitch() - simTime()).dbl())
         return;
 
-    mobility->requestSpeed(advisorySpeed);
+    mobility->requestSpeedLimit(this, advisorySpeed);
     scheduleAfter(holdTime, releaseTimer);
     EV_DETAIL << "SUMO advisory requested speed " << signal.id << " " << signal.linkIndex << " " << advisorySpeed << endl;
 }
@@ -63,7 +63,7 @@ void SumoSignalAdvisoryReceiver::processPacket(Packet *packet)
 void SumoSignalAdvisoryReceiver::releaseOverride()
 {
     if (mobility->hasLiveSample())
-        mobility->releaseSpeedControl();
+        mobility->releaseSpeedLimit(this);
 }
 
 void SumoSignalAdvisoryReceiver::cancelOverride()

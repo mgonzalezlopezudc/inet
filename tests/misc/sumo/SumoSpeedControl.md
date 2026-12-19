@@ -45,7 +45,12 @@ also inspects the actual command's timing in the trace.
 - Reject a request before the vehicle has a live sample, and reject negative
   and NaN speed targets. The session receives no commands.
 
-The suite enumerates six scenarios for each backend setting. Three scenarios
-use the selected live adapter. Three substitute a scripted session to record
+- Give two independent applications targets of 7 and 9 m/s alongside the
+  original target of 14 m/s. Releasing the first restores 9 m/s. A change
+  to 12 m/s takes effect when the other application releases. Duplicate
+  requests and withdrawals generate no redundant command.
+
+The suite enumerates seven scenarios for each backend setting. Three scenarios
+use the selected live adapter. Four substitute a scripted session to record
 the manager's calls. The release assertion checks that the manager passes a
 release request to that session. [Run commands](README.md#running-the-checks)

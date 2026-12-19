@@ -53,13 +53,65 @@ void SumoMobility::unbind()
 void SumoMobility::requestSpeed(double speed)
 {
     Enter_Method_Silent();
-    manager->requestSpeed(*this, speed);
+    setSpeedTarget(-1, speed);
 }
 
 void SumoMobility::releaseSpeedControl()
 {
     Enter_Method_Silent();
-    manager->requestSpeed(*this, std::nullopt);
+    setSpeedTarget(-1, std::nullopt);
+}
+
+std::optional<double> SumoMobility::effectiveSpeed() const
+{
+    std::optional<double> target;
+    for (const auto& entry : speedLimits)
+        if (!target || entry.second < *target)
+            target = entry.second;
+    return target;
+}
+
+void SumoMobility::setSpeedTarget(int ownerId, std::optional<double> speed)
+{
+    if (speed && (!std::isfinite(*speed) || *speed < 0))
+        throw cRuntimeError("SUMO target speed must be finite and nonnegative");
+    if (!hasLiveSample()) {
+        if (!speed && ownerId >= 0) {
+            speedLimits.erase(ownerId);
+            return;
+        }
+        throw cRuntimeError("SUMO speed control needs a live sample");
+    }
+
+    // Preserve every ordered command for clients of the original API alone.
+    const bool directOnly = ownerId == -1 && (speedLimits.empty() || speedLimits.rbegin()->first == -1);
+    const auto old = effectiveSpeed();
+    if (speed)
+        speedLimits[ownerId] = *speed;
+    else
+        speedLimits.erase(ownerId);
+    if (const auto target = effectiveSpeed(); directOnly || target != old) {
+        manager->requestSpeed(*this, target);
+        const auto owner = ownerId < 0 ? nullptr : getSimulation()->getModule(ownerId);
+        EV_DETAIL << "SUMO requested speed " << vehicleId << " " << target.value_or(-1)
+                  << " owner=" << (owner ? owner->getFullPath() : "direct") << endl;
+    }
+}
+
+void SumoMobility::requestSpeedLimit(cModule *owner, double speed)
+{
+    Enter_Method_Silent();
+    if (!owner)
+        throw cRuntimeError("Missing SUMO speed limit owner");
+    setSpeedTarget(owner->getId(), speed);
+}
+
+void SumoMobility::releaseSpeedLimit(cModule *owner)
+{
+    Enter_Method_Silent();
+    if (!owner)
+        throw cRuntimeError("Missing SUMO speed limit owner");
+    setSpeedTarget(owner->getId(), std::nullopt);
 }
 
 bool SumoMobility::hasLiveSample() const
@@ -81,6 +133,18 @@ void SumoMobility::requestRoute(const std::vector<std::string>& edges)
 
 bool SumoMobility::updateFromSnapshot(const SumoVehicleState *state)
 {
+    if (!state)
+        speedLimits.clear();
+    else {
+        const auto old = effectiveSpeed();
+        for (auto it = speedLimits.begin(); it != speedLimits.end(); )
+            if (it->first >= 0 && !getSimulation()->getModule(it->first))
+                it = speedLimits.erase(it);
+            else
+                ++it;
+        if (const auto target = effectiveSpeed(); target != old)
+            manager->requestSpeed(*this, target);
+    }
     Coord position = lastPosition;
     Quaternion orientation = lastOrientation;
     Coord newVelocity = Coord::ZERO;

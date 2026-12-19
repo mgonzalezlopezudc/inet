@@ -21,7 +21,7 @@ void SumoHazardWarningApp::processPacket(Packet *packet)
 {
     UdpSink::processPacket(packet);
     if (par("respondToWarning").boolValue())
-        mobility->requestSpeed(par("warningSpeed").doubleValue());
+        mobility->requestSpeedLimit(this, par("warningSpeed").doubleValue());
 }
 
 } // namespace inet

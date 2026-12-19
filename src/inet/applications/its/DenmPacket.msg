@@ -67,7 +67,8 @@ class DenmPacket extends FieldsChunk
     uint8_t stationType @custom @nopack; // Originating station's ETSI `TrafficParticipantType` (5 = passenger car, 15 = RSU).
     bool cancellation @custom @nopack; // True if this DENM cancels an active action, false for origination or update.
     uint8_t informationQuality @custom @nopack; // Information quality confidence level (0..7).
-    uint8_t subCause @custom @nopack; // Stationary-vehicle sub-cause code (default 2).
+    uint8_t cause @custom @nopack; // CauseCodeChoice index, present for active warnings.
+    uint8_t subCause @custom @nopack; // Sub-cause of the selected alternative.
     RelativePosition approachingPath[] @custom @nopack; // Trace of ~RelativePosition offsets approaching the hazard location.
 }
 
@@ -92,6 +93,7 @@ cplusplus(DenmPacket) {{
     uint8_t getStationType() const { return denm.stationType; }
     bool getCancellation() const { return denm.cancellation; }
     uint8_t getInformationQuality() const { return denm.informationQuality; }
+    uint8_t getCause() const { return denm.cause; }
     uint8_t getSubCause() const { return denm.subCause; }
     size_t getApproachingPathArraySize() const { return denm.approachingPath.size(); }
     const RelativePosition& getApproachingPath(size_t index) const { return denm.approachingPath.at(index); }

@@ -5,6 +5,8 @@
 #ifndef __INET_SUMOMOBILITY_H
 #define __INET_SUMOMOBILITY_H
 
+#include <map>
+
 #include "inet/common/ModuleRefByPar.h"
 #include "inet/mobility/base/MobilityBase.h"
 #include "inet/mobility/sumo/SumoSession.h"
@@ -30,6 +32,9 @@ class INET_API SumoMobility : public MobilityBase
     Coord velocity = Coord::ZERO; ///< Current 3D velocity vector in m/s.
     Coord acceleration = Coord::ZERO; ///< Current 3D acceleration vector in m/s².
     double maxSpeed = 0; ///< Configured upper speed bound in m/s.
+    std::map<int, double> speedLimits; ///< Concurrent targets keyed by module ID, or -1 for the original API.
+    void setSpeedTarget(int ownerId, std::optional<double> speed);
+    std::optional<double> effectiveSpeed() const;
 
     /**
      * Initializes mobility parameters and binds this module to SumoScenarioManager.
@@ -80,6 +85,12 @@ class INET_API SumoMobility : public MobilityBase
      * Returns speed control to SUMO at a traffic step boundary.
      */
     void releaseSpeedControl();
+
+    /// Submit or replace one application's target. The lowest active speed wins.
+    void requestSpeedLimit(cModule *owner, double speed);
+
+    /// Withdraw this application's target, restoring any remaining target.
+    void releaseSpeedLimit(cModule *owner);
 
     /**
      * Checks whether this bound vehicle has a live (non-arrived) sample in the current snapshot.

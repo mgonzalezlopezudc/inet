@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-12-19T19:03:02.887769+01:00 by Eclipse SUMO netconvert 1.25.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="priority.nod.xml"/>
+        <edge-files value="priority.edg.xml"/>
+        <connection-files value="priority.con.xml"/>
+        <tllogic-files value="priority.tll.xml"/>
+    </input>
+
+    <output>
+        <write-metadata value="false"/>
+        <output-file value="priority.net.xml"/>
+    </output>
+
+    <processing>
+        <offset.disable-normalization value="true"/>
+    </processing>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="0.00,0.00" convBoundary="0.00,20.00,260.00,180.00" origBoundary="0.00,20.00,260.00,180.00" projParameter="!"/>
+
+    <edge id=":first_0" function="internal">
+        <lane id=":first_0_0" index="0" speed="13.89" length="11.20" shape="100.00,105.60 100.00,94.40"/>
+    </edge>
+    <edge id=":first_1" function="internal">
+        <lane id=":first_1_0" index="0" speed="13.89" length="11.20" shape="94.40,100.00 105.60,100.00"/>
+    </edge>
+    <edge id=":second_0" function="internal">
+        <lane id=":second_0_0" index="0" speed="13.89" length="11.20" shape="160.00,105.60 160.00,94.40"/>
+    </edge>
+    <edge id=":second_1" function="internal">
+        <lane id=":second_1_0" index="0" speed="13.89" length="11.20" shape="154.40,100.00 165.60,100.00"/>
+    </edge>
+
+    <edge id="eastOut" from="second" to="east" priority="-1" spreadType="center">
+        <lane id="eastOut_0" index="0" speed="13.89" length="94.40" shape="165.60,100.00 260.00,100.00"/>
+    </edge>
+    <edge id="middle" from="first" to="second" priority="-1" spreadType="center">
+        <lane id="middle_0" index="0" speed="13.89" length="48.80" shape="105.60,100.00 154.40,100.00"/>
+    </edge>
+    <edge id="northOut1" from="first" to="north1" priority="-1" spreadType="center">
+        <lane id="northOut1_0" index="0" speed="13.89" length="74.40" shape="100.00,94.40 100.00,20.00"/>
+    </edge>
+    <edge id="northOut2" from="second" to="north2" priority="-1" spreadType="center">
+        <lane id="northOut2_0" index="0" speed="13.89" length="74.40" shape="160.00,94.40 160.00,20.00"/>
+    </edge>
+    <edge id="southIn1" from="south1" to="first" priority="-1" spreadType="center">
+        <lane id="southIn1_0" index="0" speed="13.89" length="74.40" shape="100.00,180.00 100.00,105.60"/>
+    </edge>
+    <edge id="southIn2" from="south2" to="second" priority="-1" spreadType="center">
+        <lane id="southIn2_0" index="0" speed="13.89" length="74.40" shape="160.00,180.00 160.00,105.60"/>
+    </edge>
+    <edge id="westIn" from="west" to="first" priority="-1" spreadType="center">
+        <lane id="westIn_0" index="0" speed="13.89" length="94.40" shape="0.00,100.00 94.40,100.00"/>
+    </edge>
+
+    <tlLogic id="first" type="static" programID="0" offset="0">
+        <phase duration="15" state="Gr"/>
+        <phase duration="2"  state="yr"/>
+        <phase duration="15" state="rG"/>
+        <phase duration="2"  state="ry"/>
+    </tlLogic>
+    <tlLogic id="second" type="static" programID="0" offset="0">
+        <phase duration="15" state="Gr"/>
+        <phase duration="2"  state="yr"/>
+        <phase duration="15" state="rG"/>
+        <phase duration="2"  state="ry"/>
+    </tlLogic>
+
+    <junction id="east" type="dead_end" x="260.00" y="100.00" incLanes="eastOut_0" intLanes="" shape="260.00,98.40 260.00,101.60"/>
+    <junction id="first" type="traffic_light" x="100.00" y="100.00" incLanes="southIn1_0 westIn_0" intLanes=":first_0_0 :first_1_0" shape="98.40,105.60 101.60,105.60 102.04,103.38 102.60,102.60 103.38,102.04 104.38,101.71 105.60,101.60 105.60,98.40 103.38,97.96 102.60,97.40 102.04,96.62 101.71,95.62 101.60,94.40 98.40,94.40 97.96,96.62 97.40,97.40 96.62,97.96 95.62,98.29 94.40,98.40 94.40,101.60 96.62,102.04 97.40,102.60 97.96,103.38 98.29,104.38">
+        <request index="0" response="10" foes="10" cont="0"/>
+        <request index="1" response="00" foes="01" cont="0"/>
+    </junction>
+    <junction id="north1" type="dead_end" x="100.00" y="20.00" incLanes="northOut1_0" intLanes="" shape="98.40,20.00 101.60,20.00"/>
+    <junction id="north2" type="dead_end" x="160.00" y="20.00" incLanes="northOut2_0" intLanes="" shape="158.40,20.00 161.60,20.00"/>
+    <junction id="second" type="traffic_light" x="160.00" y="100.00" incLanes="southIn2_0 middle_0" intLanes=":second_0_0 :second_1_0" shape="158.40,105.60 161.60,105.60 162.04,103.38 162.60,102.60 163.38,102.04 164.38,101.71 165.60,101.60 165.60,98.40 163.38,97.96 162.60,97.40 162.04,96.62 161.71,95.62 161.60,94.40 158.40,94.40 157.96,96.62 157.40,97.40 156.62,97.96 155.62,98.29 154.40,98.40 154.40,101.60 156.62,102.04 157.40,102.60 157.96,103.38 158.29,104.38">
+        <request index="0" response="10" foes="10" cont="0"/>
+        <request index="1" response="00" foes="01" cont="0"/>
+    </junction>
+    <junction id="south1" type="dead_end" x="100.00" y="180.00" incLanes="" intLanes="" shape="101.60,180.00 98.40,180.00"/>
+    <junction id="south2" type="dead_end" x="160.00" y="180.00" incLanes="" intLanes="" shape="161.60,180.00 158.40,180.00"/>
+    <junction id="west" type="dead_end" x="0.00" y="100.00" incLanes="" intLanes="" shape="0.00,101.60 0.00,98.40"/>
+
+    <connection from="middle" to="eastOut" fromLane="0" toLane="0" via=":second_1_0" tl="second" linkIndex="1" dir="s" state="O"/>
+    <connection from="southIn1" to="northOut1" fromLane="0" toLane="0" via=":first_0_0" tl="first" linkIndex="0" dir="s" state="o"/>
+    <connection from="southIn2" to="northOut2" fromLane="0" toLane="0" via=":second_0_0" tl="second" linkIndex="0" dir="s" state="o"/>
+    <connection from="westIn" to="middle" fromLane="0" toLane="0" via=":first_1_0" tl="first" linkIndex="1" dir="s" state="O"/>
+
+    <connection from=":first_0" to="northOut1" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":first_1" to="middle" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":second_0" to="northOut2" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":second_1" to="eastOut" fromLane="0" toLane="0" dir="s" state="M"/>
+
+</net>

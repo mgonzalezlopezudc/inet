@@ -4,11 +4,12 @@
 
 #include <cmath>
 
-#include "inet/applications/its/ItsFacilitiesCodec.h"
+#include "inet/applications/its/DenmService.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/mobility/contract/IMobility.h"
 #include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/networklayer/geonetworking/ItsPosition.h"
 
 namespace inet {
 
@@ -35,18 +36,40 @@ class DenmHazardResponseApp : public SimpleModule, public cListener
     double warningSpeed = 0;
     simtime_t releaseDelay;
     bool releaseOnCancelOrExpire = true;
-    bool reacting = false;
+    opp_component_ptr<ItsPosition> position;
+    struct Reaction {
+        simtime_t deadline;
+        simtime_t detection;
+        double initialSpeed;
+    };
+    std::map<its::DenmActionId, Reaction> reactions;
     cMessage *releaseTimer = nullptr;
 
-    void clearReaction()
+    bool isAhead(const its::ReferencePosition& event) const
     {
-        if (!reacting)
-            return;
-        reacting = false;
+        if (event.latitude > 900000000 || event.longitude > 1800000000)
+            return false;
+        const auto offset = position->toScene(GeoCoord(deg(event.latitude * 1e-7), deg(event.longitude * 1e-7), m(0))) -
+                mobility->getCurrentPosition();
+        const auto direction = mobility->getCurrentAngularPosition().rotate(Coord::X_AXIS);
+        return direction.x * offset.x + direction.y * offset.y >= 0 &&
+                std::abs(direction.x * offset.y - direction.y * offset.x) <= par("lateralTolerance").doubleValue();
+    }
+
+    void updateReactions()
+    {
         cancelEvent(releaseTimer);
-        if (mobility && mobility->hasLiveSample())
-            mobility->releaseSpeedControl();
-        emit(hazardReactionClearedSignal, static_cast<long>(1));
+        if (reactions.empty()) {
+            mobility->releaseSpeedLimit(this);
+            emit(hazardReactionClearedSignal, 1L);
+        }
+        else if (releaseDelay > SIMTIME_ZERO) {
+            auto next = SimTime::getMaxTime();
+            for (const auto& entry : reactions)
+                next = std::min(next, entry.second.deadline);
+            scheduleAt(next, releaseTimer);
+        }
+        emit(registerSignal("activeHazards"), static_cast<long>(reactions.size()));
     }
 
   protected:
@@ -55,6 +78,10 @@ class DenmHazardResponseApp : public SimpleModule, public cListener
         SimpleModule::initialize();
         denm = getModuleFromPar<cModule>(par("denmModule"), this);
         mobility = getModuleFromPar<SumoMobility>(par("mobilityModule"), this);
+        position = getModuleFromPar<ItsPosition>(par("positionModule"), this);
+        const double tolerance = par("lateralTolerance");
+        if (!std::isfinite(tolerance) || tolerance < 0)
+            throw cRuntimeError("Invalid lateral tolerance");
         respondToHazard = par("respondToHazard");
         warningSpeed = par("warningSpeed");
         releaseDelay = par("releaseDelay");
@@ -69,8 +96,14 @@ class DenmHazardResponseApp : public SimpleModule, public cListener
 
     void handleMessage(cMessage *message) override
     {
-        if (message == releaseTimer)
-            clearReaction();
+        if (message == releaseTimer) {
+            for (auto it = reactions.begin(); it != reactions.end(); )
+                if (it->second.deadline <= simTime())
+                    it = reactions.erase(it);
+                else
+                    ++it;
+            updateReactions();
+        }
         else
             throw cRuntimeError("Unexpected message '%s'", message->getName());
     }
@@ -79,8 +112,17 @@ class DenmHazardResponseApp : public SimpleModule, public cListener
     {
         Enter_Method_Silent();
         if (signal == IMobility::mobilityStateChangedSignal) {
-            if (mobility)
-                emit(vehicleSpeedSignal, mobility->getCurrentVelocity().length());
+            if (!mobility || !mobility->hasLiveSample())
+                return;
+            const auto speed = mobility->getCurrentVelocity().length();
+            emit(vehicleSpeedSignal, speed);
+            for (auto& entry : reactions) {
+                auto& reaction = entry.second;
+                if (reaction.initialSpeed > warningSpeed && speed < reaction.initialSpeed - 1e-6) {
+                    emit(registerSignal("hazardResponseDelay"), simTime() - reaction.detection);
+                    reaction.initialSpeed = -1;
+                }
+            }
             return;
         }
         if (signal != denmReceivedSignal)
@@ -88,25 +130,29 @@ class DenmHazardResponseApp : public SimpleModule, public cListener
         const auto *packet = check_and_cast<const Packet *>(object);
         const auto decoded = its::Denm::decode(packet->peekDataAsBytes()->getBytes());
         if (decoded.cancellation) {
-            if (releaseOnCancelOrExpire)
-                clearReaction();
+            if (releaseOnCancelOrExpire && reactions.erase(decoded.actionId))
+                updateReactions();
             return;
         }
-        if (respondToHazard && !reacting) {
-            reacting = true;
-            if (mobility && mobility->hasLiveSample())
-                mobility->requestSpeed(warningSpeed);
+        if (!respondToHazard || !mobility->hasLiveSample() || reactions.count(decoded.actionId) ||
+                (par("aheadOnly").boolValue() && !isAhead(decoded.eventPosition)))
+            return;
+        const auto detection = position->toSimulationTime(decoded.detectionTime);
+        reactions.emplace(decoded.actionId, Reaction{simTime() + releaseDelay, detection, mobility->getCurrentVelocity().length()});
+        emit(registerSignal("hazardReceptionDelay"), simTime() - detection);
+        if (reactions.size() == 1) {
+            mobility->requestSpeedLimit(this, warningSpeed);
             emit(hazardReactionTriggeredSignal, warningSpeed);
-            if (releaseDelay > SIMTIME_ZERO)
-                rescheduleAt(simTime() + releaseDelay, releaseTimer);
         }
+        updateReactions();
     }
 
-    void receiveSignal(cComponent *, simsignal_t signal, intval_t, cObject *) override
+    void receiveSignal(cComponent *, simsignal_t signal, intval_t, cObject *details) override
     {
         Enter_Method_Silent();
-        if (signal == denmExpiredSignal && releaseOnCancelOrExpire)
-            clearReaction();
+        if (signal == denmExpiredSignal && releaseOnCancelOrExpire &&
+                reactions.erase(check_and_cast<DenmService::Expiration *>(details)->actionId))
+            updateReactions();
     }
 
   public:

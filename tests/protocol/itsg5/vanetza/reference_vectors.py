@@ -112,6 +112,17 @@ messages["CAM-vehicle"] = {
         },
     },
 }
+messages["DENM-brake"] = {
+    "header": messages["DENM"]["header"],
+    "denm": {
+        **messages["DENM"]["denm"],
+        "management": {**messages["DENM"]["denm"]["management"], "stationType": 5},
+        "situation": {
+            "informationQuality": 7,
+            "eventType": {"ccAndScc": ("dangerousSituation99", 1)},
+        },
+    },
+}
 messages["DENM-cancellation"] = {
     "header": messages["DENM"]["header"],
     "denm": {"management": {

@@ -1,0 +1,6 @@
+<connections>
+    <connection from="westIn" to="middle" fromLane="0" toLane="0"/>
+    <connection from="middle" to="eastOut" fromLane="0" toLane="0"/>
+    <connection from="southIn1" to="northOut1" fromLane="0" toLane="0"/>
+    <connection from="southIn2" to="northOut2" fromLane="0" toLane="0"/>
+</connections>

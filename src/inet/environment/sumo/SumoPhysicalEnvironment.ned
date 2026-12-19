@@ -17,11 +17,20 @@ import inet.environment.common.PhysicalEnvironment;
 // position and heading. The vehicle list is refreshed whenever the snapshot time
 // advances, and `objectCache` must remain unset because these objects move.
 //
+// `vehicleGeometry` may provide `<vehicle>` elements keyed by SUMO `type`.
+// Each element specifies `bodyLength`, `bodyWidth`, `bodyHeight`, `bodyOffset`,
+// `cabinLength`, `cabinWidth`, `cabinHeight`, and `cabinOffset`, in metres.
+// Offsets are signed longitudinal distances from the front bumper; the cabin
+// sits on top of the body. The body uses aluminium and the cabin glass. Types
+// without an entry retain the default passenger-car geometry. These configured
+// shapes are approximations, not dimensions read from SUMO.
+//
 // @see ~PhysicalEnvironment, ~SumoScenarioManager
 //
 module SumoPhysicalEnvironment extends PhysicalEnvironment
 {
     parameters:
         string sumoManagerModule = default("^.sumoManager"); // Module path of the coordinating ~SumoScenarioManager supplying live vehicle poses
+        xml vehicleGeometry = default(xml("<vehicles/>")); // Optional per-type geometry in metres; unspecified types use the default car
         @class(SumoPhysicalEnvironment);
 }

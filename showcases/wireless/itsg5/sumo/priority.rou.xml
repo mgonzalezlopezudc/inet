@@ -1,0 +1,10 @@
+<routes>
+    <vType id="ambulance" maxSpeed="10" speedFactor="1" sigma="0"/>
+    <vType id="car" maxSpeed="6" speedFactor="1" sigma="0"/>
+    <route id="corridor" edges="westIn middle eastOut"/>
+    <route id="sideRoad1" edges="southIn1 northOut1"/>
+    <route id="sideRoad2" edges="southIn2 northOut2"/>
+    <vehicle id="emergency" type="ambulance" route="corridor" depart="0" departPos="60" departSpeed="10"/>
+    <vehicle id="ordinary1" type="car" route="sideRoad1" depart="0" departPos="38" departSpeed="6"/>
+    <vehicle id="ordinary2" type="car" route="sideRoad2" depart="0" departPos="38" departSpeed="6"/>
+</routes>

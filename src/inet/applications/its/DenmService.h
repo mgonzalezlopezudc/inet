@@ -30,6 +30,13 @@ namespace its { class DenmPacket; }
 class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
 {
   public:
+    /// Full identity supplied as details with the existing sequence-number signal.
+    struct Expiration : public cObject
+    {
+        its::DenmActionId actionId;
+        explicit Expiration(its::DenmActionId id) : actionId(id) {}
+    };
+
     /**
      * Application-supplied event parameters used to originate or update a DENM action.
      */
@@ -42,6 +49,8 @@ class INET_API DenmService : public SimpleModule, public BtpSocket::ICallback
         bool storeCarryForward = false;                    ///< Whether GeoNetworking store-carry-forward is requested.
         simtime_t repetitionInterval;                      ///< Interval between repeated transmissions (0 disables repetition).
         simtime_t repetitionDuration;                      ///< Total repetition window duration from submission.
+        uint8_t cause = 94;                                ///< Stationary vehicle by default.
+        uint8_t subCause = 2;                              ///< Vehicle breakdown by default.
     };
 
   protected:

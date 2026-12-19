@@ -117,6 +117,8 @@ void DenmService::setEvent(OriginatedAction& action, const Event& event)
     action.denm.eventPosition = event.position;
     action.denm.approachingPath = event.approachingPath;
     action.denm.validityDuration = event.validityDuration;
+    action.denm.cause = event.cause;
+    action.denm.subCause = event.subCause;
     action.area = event.area;
     action.storeCarryForward = event.storeCarryForward;
     action.pdu = makeShared<its::DenmPacket>(action.denm);
@@ -231,10 +233,11 @@ void DenmService::processExpiredActions()
     }
     for (auto it = received.begin(); it != received.end();) {
         if (it->second.expiration <= simTime()) {
-            const auto sequence = it->first.sequenceNumber;
+            Expiration details(it->first);
+            const auto sequence = details.actionId.sequenceNumber;
             EV_INFO << "Expired received DENM action=" << it->first.stationId << "/" << sequence << "\n";
             it = received.erase(it);
-            emit(denmExpiredSignal, static_cast<long>(sequence));
+            emit(denmExpiredSignal, static_cast<long>(sequence), &details);
         }
         else
             ++it;

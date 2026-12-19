@@ -20,3 +20,18 @@ sequenceDiagram
 `SumoItsG5Intersection.test` checks both vehicles over a full program period and compares the received phase and bound with the actual light state at publication. A second run delays the map, delivers a mismatched revision, then supplies a matching map. An older SPATEM before the original expiry leaves the deadline intact. A fresh message restores the observation. The parent provides the facilities services and native timing separately. This fixture verifies their composition in the unsigned, direct broadcast scenario.
 
 A third run gives the green phase 3,700 s. The fixture compares the reported phase with the committed SUMO state while checking that the receiver reports no finite timing bound for the switch beyond the wire horizon. The prior implementation reported a switch one hour early.
+
+The fourth run enables speed advice on a longer red. The test observes
+the west vehicle below 4 m/s in the actual 2 s SUMO snapshot, checks that
+the controller subsequently withdraws the cap, and verifies that the
+south vehicle receives no cap. A fifth run supplies a finite red bound
+in a scripted broadcast. It verifies withdrawal at the exact observation
+expiry of 600 ms even though the advertised red bound extends to 10 s.
+
+The [paired comparison](check-intersections.py) follows both cars through
+arrival. It also checks a two-junction corridor with an ambulance and two
+crossing vehicles. Both signals have to reach main-road green early while
+preserving all twenty 100 ms yellow samples. An unmatched station ID must
+leave the trip results identical to fixed-time operation. The
+[showcase](../../../showcases/wireless/itsg5/sumo/README.md#speed-advice)
+describes the controls and reproduction command.

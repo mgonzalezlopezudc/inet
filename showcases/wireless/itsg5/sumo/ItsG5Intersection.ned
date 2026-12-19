@@ -20,6 +20,9 @@ module SumoIntersectionVehicle extends SumoItsVehicle
             ingressLane = parent.vehicleId == "west" ? 1 : 2;
             egressLane = 3;
             utcOriginMilliseconds = parent.utcOriginMilliseconds;
+            managerModule = parent.sumoManagerModule;
+            lightId = "crossing";
+            linkIndex = parent.vehicleId == "west" ? 1 : 0;
         }
 }
 

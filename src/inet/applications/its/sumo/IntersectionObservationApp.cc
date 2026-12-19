@@ -7,6 +7,8 @@
 #include "inet/applications/its/MapemService.h"
 #include "inet/applications/its/SpatemService.h"
 #include "inet/common/ModuleAccess.h"
+#include "inet/mobility/sumo/SumoMobility.h"
+#include "inet/mobility/sumo/SumoScenarioManager.h"
 
 namespace inet {
 
@@ -23,6 +25,7 @@ class IntersectionObservationApp : public SimpleModule, public cListener
     static const simsignal_t movementPhaseSignal;          ///< Emitted with the observed MovementPhase code or -1 when unknown/stale.
     static const simsignal_t movementTimingBoundSignal;    ///< Emitted with the minimum phase end simulation time or -1 s.
     static const simsignal_t movementObservationAgeSignal; ///< Emitted with the age of the SPATEM observation or -1 s.
+    static const simsignal_t speedAdviceSignal;
 
     opp_component_ptr<MapemService> mapem;   ///< Local MapemService module providing decoded intersection topologies.
     opp_component_ptr<SpatemService> spatem; ///< Local SpatemService module providing decoded signal phase updates.
@@ -34,6 +37,14 @@ class IntersectionObservationApp : public SimpleModule, public cListener
     std::optional<its::Mapem> topology;      ///< Most recently received MAPEM topology from @c sourceStationId.
     std::optional<its::Spatem> phases;       ///< Most recently accepted SPATEM state from @c sourceStationId.
     cMessage *expiry = nullptr;              ///< Self-message scheduled at @c maxAge after the latest SPATEM publication.
+    opp_component_ptr<SumoMobility> mobility;
+    opp_component_ptr<SumoScenarioManager> manager;
+    opp_component_ptr<cModule> stepSource;
+    std::string lightId;
+    int linkIndex = -1;
+    bool perfectTiming = false;
+    double approachSpeed = 0;
+    bool advising = false;
 
     /**
      * Resolves service modules, validates observation parameters, and subscribes to MAPEM/SPATEM signals.
@@ -57,6 +68,22 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         expiry = new cMessage("expireIntersectionObservation");
         mapem->subscribe(MapemService::mapemReceivedSignal, this);
         spatem->subscribe(SpatemService::spatemReceivedSignal, this);
+        if (par("speedAdviceEnabled").boolValue()) {
+            mobility = getModuleFromPar<SumoMobility>(par("mobilityModule"), this);
+            manager = getModuleFromPar<SumoScenarioManager>(par("managerModule"), this);
+            lightId = par("lightId").stdstringValue();
+            const auto link = par("linkIndex").intValue();
+            perfectTiming = par("perfectTiming");
+            approachSpeed = par("approachSpeed");
+            if (lightId.empty() || link < 0 || link > INT_MAX || !std::isfinite(approachSpeed) || approachSpeed <= 0 ||
+                !manager->par("observeVehicleLanes").boolValue() || (perfectTiming && !manager->par("observeTrafficLightTiming").boolValue()))
+                throw cRuntimeError("Speed advice requires a SUMO light, link, positive approach speed and approach/timing observations");
+            linkIndex = link;
+            // Dynamic vehicles join and leave while the manager notifies its
+            // own listeners. Subscribe one level up to leave that list intact.
+            stepSource = manager->getParentModule();
+            stepSource->subscribe(SumoScenarioManager::stepCompletedSignal, this);
+        }
     }
 
     /**
@@ -106,6 +133,53 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         emit(movementPhaseSignal, known ? static_cast<intval_t>(movement->phase) : -1);
         emit(movementTimingBoundSignal, endTime ? SimTime(*endTime - utcOriginMilliseconds, SIMTIME_MS) : SimTime(-1));
         emit(movementObservationAgeSignal, known ? simTime() - creationTime(*phases) : SimTime(-1));
+        if (!perfectTiming)
+            updateSpeedAdvice();
+    }
+
+    std::optional<simtime_t> getRedEnd() const
+    {
+        if (perfectTiming) {
+            const auto& snapshot = manager->getSnapshot();
+            const auto state = snapshot.trafficLights.find(lightId);
+            const auto timing = snapshot.trafficLightTiming.find(lightId);
+            if (state == snapshot.trafficLights.end() || timing == snapshot.trafficLightTiming.end() ||
+                static_cast<size_t>(linkIndex) >= state->second.size())
+                throw cRuntimeError("Missing signal or timing for '%s' link %d", lightId.c_str(), linkIndex);
+            return state->second[linkIndex] == 'r' ? timing->second.nextSwitch : std::nullopt;
+        }
+        const auto movement = findMovement();
+        if (!movement || movement->phase != its::MovementPhase::StopAndRemain)
+            return std::nullopt;
+        const auto endTime = phases->getMinEndTime(*movement);
+        return endTime ? std::optional<simtime_t>(SimTime(*endTime - utcOriginMilliseconds, SIMTIME_MS)) : std::nullopt;
+    }
+
+    void updateSpeedAdvice()
+    {
+        if (!mobility || !mobility->hasLiveSample())
+            return;
+        const auto approach = mobility->getApproach();
+        const auto endTime = getRedEnd();
+        if (endTime && *endTime > simTime() &&
+            approach && approach->signal && approach->signal->id == lightId &&
+            approach->signal->linkIndex == linkIndex && std::isfinite(approach->signal->distance) &&
+            approach->signal->distance > 0) {
+            // Use distance and time from the same SUMO sample. A packet
+            // delivered between steps must not manufacture a speed change.
+            const double speed = approach->signal->distance / (*endTime - manager->getSnapshot().time).dbl();
+            if (speed < std::min(mobility->getMaxSpeed(), approachSpeed)) {
+                mobility->requestSpeedLimit(this, speed);
+                advising = true;
+                emit(speedAdviceSignal, speed);
+                return;
+            }
+        }
+        if (advising) {
+            mobility->releaseSpeedLimit(this);
+            advising = false;
+            emit(speedAdviceSignal, -1.0);
+        }
     }
 
     /**
@@ -146,6 +220,13 @@ class IntersectionObservationApp : public SimpleModule, public cListener
         publishObservation();
     }
 
+    void receiveSignal(cComponent *source, simsignal_t signal, const SimTime&, cObject *) override
+    {
+        Enter_Method_Silent();
+        if (signal == SumoScenarioManager::stepCompletedSignal && source == manager)
+            updateSpeedAdvice();
+    }
+
   public:
     ~IntersectionObservationApp() override
     {
@@ -153,6 +234,10 @@ class IntersectionObservationApp : public SimpleModule, public cListener
             mapem->unsubscribe(MapemService::mapemReceivedSignal, this);
         if (spatem)
             spatem->unsubscribe(SpatemService::spatemReceivedSignal, this);
+        if (stepSource)
+            stepSource->unsubscribe(SumoScenarioManager::stepCompletedSignal, this);
+        if (advising && mobility && mobility->hasLiveSample())
+            mobility->releaseSpeedLimit(this);
         cancelAndDelete(expiry);
     }
 };
@@ -162,5 +247,6 @@ Define_Module(IntersectionObservationApp);
 const simsignal_t IntersectionObservationApp::movementPhaseSignal = registerSignal("movementPhase");
 const simsignal_t IntersectionObservationApp::movementTimingBoundSignal = registerSignal("movementTimingBound");
 const simsignal_t IntersectionObservationApp::movementObservationAgeSignal = registerSignal("movementObservationAge");
+const simsignal_t IntersectionObservationApp::speedAdviceSignal = registerSignal("speedAdvice");
 
 } // namespace inet

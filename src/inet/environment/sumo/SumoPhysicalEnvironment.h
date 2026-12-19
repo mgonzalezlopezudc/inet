@@ -5,6 +5,7 @@
 #ifndef __INET_SUMOPHYSICALENVIRONMENT_H
 #define __INET_SUMOPHYSICALENVIRONMENT_H
 
+#include <map>
 #include <memory>
 
 #include "inet/common/ModuleRefByPar.h"
@@ -28,6 +29,17 @@ class INET_API SumoPhysicalEnvironment : public PhysicalEnvironment
     ModuleRefByPar<SumoScenarioManager> manager; ///< Reference to the coordinating SumoScenarioManager module.
     Cuboid body{Coord(4.5, 1.82, 0.90)}; ///< Shared cuboid shape representing each vehicle's lower body.
     Cuboid cabin{Coord(2.85, 1.55, 0.62)}; ///< Shared cuboid shape representing each vehicle's upper cabin.
+    /// Dimensions in vehicle coordinates and longitudinal offsets from its front bumper.
+    struct VehicleGeometry
+    {
+        Cuboid body;
+        Cuboid cabin;
+        double bodyOffset;
+        double cabinOffset;
+        VehicleGeometry(const Coord& bodySize, const Coord& cabinSize, double bodyOffset, double cabinOffset) :
+            body(bodySize), cabin(cabinSize), bodyOffset(bodyOffset), cabinOffset(cabinOffset) {}
+    };
+    std::map<std::string, std::unique_ptr<VehicleGeometry>> geometries; ///< Optional shapes by SUMO type ID.
     mutable simtime_t vehicleTime = -1; ///< Snapshot timestamp for which `vehicleObjects` was last rebuilt.
     mutable std::vector<std::unique_ptr<PhysicalObject>> vehicleObjects; ///< Cached dynamic obstacle objects for active vehicles.
 

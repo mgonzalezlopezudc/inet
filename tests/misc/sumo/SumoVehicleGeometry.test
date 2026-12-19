@@ -1,0 +1,86 @@
+%description:
+Check a fixed radio path before, during and after a moving SUMO vehicle
+crosses it. Verify the configured body and cabin and an unmapped vehicle.
+
+%file: Probe.cc
+#include <cmath>
+
+#include "inet/environment/sumo/SumoPhysicalEnvironment.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IObstacleLoss.h"
+
+using namespace inet;
+using namespace inet::physicalenvironment;
+
+namespace SumoVehicleGeometry {
+
+class GeometryProbe : public cSimpleModule
+{
+    void initialize() override {
+        for (int time : {50, 550, 2250})
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("check"));
+    }
+    void handleMessage(cMessage *message) override {
+        delete message;
+        auto loss = check_and_cast<physicallayer::IObstacleLoss *>(getParentModule()->getModuleByPath(".radioMedium.obstacleLoss"));
+        double factor = loss->computeObstacleLoss(Hz(5.9e9), Coord(-10, -5, 2), Coord(-10, 5, 2));
+        if (simTime() != SimTime(550, SIMTIME_MS)) {
+            if (factor != 1)
+                throw cRuntimeError("A clear path is obstructed");
+            if (simTime() > 2)
+                EV_INFO << "Vehicle geometry checked" << endl;
+            return;
+        }
+        if (!(factor >= 0 && factor < 1))
+            throw cRuntimeError("The configured truck does not attenuate the fixed link");
+        auto environment = check_and_cast<SumoPhysicalEnvironment *>(getParentModule()->getSubmodule("physicalEnvironment"));
+        bool configured = false, cabin = false, fallback = false;
+        for (int i = 0; i < environment->getNumObjects(); i++) {
+            auto object = environment->getObject(i);
+            std::string name = object->getName();
+            auto size = object->getShape()->computeBoundingBoxSize();
+            if (name == "inside-body") {
+                configured = size.distance(Coord(10, 2.5, 3)) < 1e-6;
+                if (object->getPosition().distance(Coord(-11.8, 0, 1.5)) > 1e-6)
+                    throw cRuntimeError("Configured body position is incorrect");
+            }
+            if (name == "inside-cabin")
+                cabin = size.distance(Coord(2, 2, 0.5)) < 1e-6 &&
+                    object->getPosition().distance(Coord(-8.8, 0, 3.25)) < 1e-6;
+            if (name == "outside-body")
+                fallback = size.distance(Coord(4.5, 1.82, 0.9)) < 1e-6;
+        }
+        if (!configured || !cabin || !fallback)
+            throw cRuntimeError("Configured or fallback geometry is incorrect");
+    }
+};
+Define_Module(GeometryProbe);
+
+} // namespace SumoVehicleGeometry
+
+%file: Probe.ned
+import inet.environment.sumo.SumoPhysicalEnvironment;
+import inet.mobility.sumo.SumoScenarioManager;
+import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
+simple GeometryProbe {}
+network GeometryNetwork
+{
+    submodules:
+        sumoManager: SumoScenarioManager;
+        physicalEnvironment: SumoPhysicalEnvironment;
+        radioMedium: Ieee80211ScalarRadioMedium;
+        probe: GeometryProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = GeometryNetwork
+sim-time-limit = 2.3s
+*.physicalEnvironment.config = xml("<config/>")
+*.radioMedium.physicalEnvironmentModule = "^.physicalEnvironment"
+*.radioMedium.obstacleLoss.typename = "DielectricObstacleLoss"
+*.radioMedium.obstacleLoss.physicalEnvironmentModule = "^.^.physicalEnvironment"
+*.physicalEnvironment.vehicleGeometry = xml("<vehicles><vehicle type='approaching' bodyLength='10' bodyWidth='2.5' bodyHeight='3' bodyOffset='-5' cabinLength='2' cabinWidth='2' cabinHeight='0.5' cabinOffset='-2'/></vehicles>")
+*.sumoManager.sumoConfiguration = absFilePath("../../../../../showcases/wireless/itsg5/sumo/road.sumocfg")
+
+%contains: stdout
+Vehicle geometry checked

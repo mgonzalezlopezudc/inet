@@ -14,7 +14,7 @@ using namespace inet;
 
 namespace SumoSpeedControl {
 
-enum TestCase { CONTROL, MID_STEP, BOUNDARY, ORDER, ARRIVAL, INVALID };
+enum TestCase { CONTROL, MID_STEP, BOUNDARY, ORDER, ARRIVAL, INVALID, ARBITRATION };
 
 class ScriptedSession : public SumoSession {
   public:
@@ -40,7 +40,7 @@ class ScriptedSession : public SumoSession {
 
     std::string getTrafficLightState(const std::string&) override { throw cRuntimeError("Unexpected traffic light query"); }
     void setSpeed(const std::string& id, std::optional<double> speed) override {
-        ASSERT(id == "lead" && simTime() == 0.2 && testCase == ORDER);
+        ASSERT(id == "lead" && simTime() == 0.2 && (testCase == ORDER || testCase == ARBITRATION));
         commands.push_back(speed);
     }
 };
@@ -94,7 +94,18 @@ class SpeedApplication : public cSimpleModule {
             expectError([&] { mobility->requestSpeed(14.7); }, "live sample");
         }
         else if (message->isName("request")) {
-            if (testCase == INVALID) {
+            if (testCase == ARBITRATION) {
+                mobility->requestSpeed(14);
+                mobility->requestSpeedLimit(this, 7);
+                mobility->requestSpeedLimit(manager, 9);
+                mobility->requestSpeedLimit(this, 7);
+                mobility->releaseSpeedLimit(this);
+                mobility->releaseSpeedLimit(this);
+                mobility->requestSpeed(12);
+                mobility->releaseSpeedLimit(manager);
+                mobility->releaseSpeedControl();
+            }
+            else if (testCase == INVALID) {
                 expectError([&] { mobility->requestSpeed(-1); }, "nonnegative");
                 expectError([&] { mobility->requestSpeed(std::numeric_limits<double>::quiet_NaN()); }, "finite");
             }
@@ -117,7 +128,11 @@ class SpeedApplication : public cSimpleModule {
     }
 
     void finish() override {
-        if (testCase == ORDER) {
+        if (testCase == ARBITRATION) {
+            const std::vector<std::optional<double>> expected{14, 7, 9, 12, std::nullopt};
+            ASSERT(manager->commands == expected);
+        }
+        else if (testCase == ORDER) {
             const std::vector<std::optional<double>> expected{14.7, std::nullopt};
             ASSERT(manager->commands == expected);
         }
@@ -163,7 +178,7 @@ network SpeedControlNetwork
 [General]
 network = SpeedControlNetwork
 sim-time-limit = 400ms
-**.testCase = ${case=0..5}
+**.testCase = ${case=0..6}
 *.manager.backend = ${backend="traci","embedded"}
 *.manager.sumoConfiguration = absFilePath("../../../../../showcases/mobility/sumo/basic/cars.sumocfg")
 *.host.mobility.sumoManagerModule = "^.^.manager"
@@ -172,7 +187,7 @@ sim-time-limit = 400ms
 *.host.mobility.initialY = 10m
 *.host.mobility.maxSpeed = 20mps
 
-%extraargs: -r 0..11
+%extraargs: -r 0..13
 
 %contains: stdout
 SUMO speed control checks passed

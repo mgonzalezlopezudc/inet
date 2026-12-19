@@ -1,0 +1,9 @@
+<edges>
+    <edge id="westIn" from="west" to="first" spreadType="center"/>
+    <edge id="middle" from="first" to="second" spreadType="center"/>
+    <edge id="eastOut" from="second" to="east" spreadType="center"/>
+    <edge id="southIn1" from="south1" to="first" spreadType="center"/>
+    <edge id="northOut1" from="first" to="north1" spreadType="center"/>
+    <edge id="southIn2" from="south2" to="second" spreadType="center"/>
+    <edge id="northOut2" from="second" to="north2" spreadType="center"/>
+</edges>

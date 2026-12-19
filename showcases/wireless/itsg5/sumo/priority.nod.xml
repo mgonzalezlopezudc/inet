@@ -1,0 +1,10 @@
+<nodes>
+    <node id="west" x="0" y="100" type="dead_end"/>
+    <node id="east" x="260" y="100" type="dead_end"/>
+    <node id="first" x="100" y="100" type="traffic_light" tl="first"/>
+    <node id="second" x="160" y="100" type="traffic_light" tl="second"/>
+    <node id="south1" x="100" y="180" type="dead_end"/>
+    <node id="north1" x="100" y="20" type="dead_end"/>
+    <node id="south2" x="160" y="180" type="dead_end"/>
+    <node id="north2" x="160" y="20" type="dead_end"/>
+</nodes>

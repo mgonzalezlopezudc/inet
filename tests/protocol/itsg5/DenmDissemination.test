@@ -102,6 +102,15 @@ Define_ProtocolTest(denm_dissemination)
         if (message.actionId.sequenceNumber != 17 || message.detectionTime != epoch || message.referenceTime != epoch + 100 ||
             message.eventPosition.latitude != 413900000 || message.approachingPath.at(0).latitude != -410 || message.encode() != bytes)
             throw cRuntimeError("INET DENM disagrees with the ETSI schema vector");
+        // Generated with the ETSI Release 2 schemas by vanetza/reference_vectors.py.
+        const auto brakeBytes = bytesFromHex("020101020304c100810182000894a9e9881a452a7a6209b4e5085e06c94efa0064032384190646000f028e63010009fe65800418ce00");
+        auto brake = message;
+        brake.stationType = 5;
+        brake.cause = 99;
+        brake.subCause = 1;
+        const auto decodedBrake = its::Denm::decode(brakeBytes);
+        if (brake.encode() != brakeBytes || decodedBrake.cause != 99 || decodedBrake.subCause != 1)
+            throw cRuntimeError("Electronic brake DENM disagrees with the ETSI schema vector");
         const auto *descriptor = pdu->getDescriptor();
         const auto actionIdField = descriptor->findField("actionId");
         const auto detectionTimeField = descriptor->findField("detectionTime");

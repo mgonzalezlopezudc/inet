@@ -107,3 +107,129 @@ netconvert --node-files ../../../mobility/sumo/trafficlights/roads.nod.xml \
   --connection-files intersection.con.xml --tllogic-files intersection.tll.xml \
   --offset.disable-normalization true --write-metadata false --output-file intersection.net.xml
 ```
+
+### Speed advice
+
+Compare `IntersectionNoAdvice`, `IntersectionPerfectAdvice` and
+`IntersectionSpeedAdvice` in `intersection.ini`. They use the same routes,
+a longer initial red for vehicles arriving from the west, and the same
+MAPEM/SPATEM traffic. The first leaves speed control to SUMO. The second
+uses the simulator's light state and next switch directly. The third uses
+the latest received phase for the mapped movement.
+
+```mermaid
+flowchart TD
+    map["MAPEM · lane pair and signal group"] --> match
+    state["SPATEM · phase and earliest end"] --> match
+    match["Match intersection, geometry revision and lane pair"] -->|Radio advice| red
+    ideal["Direct SUMO timing"] -->|Ideal advice| red
+    approach["SUMO approach · controller, link and distance"] --> red
+    red{"Matching approach and fresh red timing?"}
+    red -->|Yes| speed["Distance ÷ remaining time"]
+    speed --> limit{"Below 6 m/s?"}
+    limit -->|Yes| apply["Request speed cap"]
+    red -->|No| release["Withdraw any cap"]
+    limit -->|No| release
+    apply --> control["Shared speed control"]
+    release --> control
+    control -->|Next traffic step| approach
+```
+
+On red, the vehicle divides the remaining distance to the stop line by
+the time from the same SUMO sample to the earliest known phase end.
+For example, 30 m and 8 s give 3.75 m/s. A result below the configured
+6 m/s approach speed enters the vehicle's shared speed control. Green,
+missing or stale timing, a changed approach and an elapsed timing bound
+withdraw the advice. A `speedAdvice` vector value of −1 marks withdrawal.
+SUMO continues to enforce its own car-following and signal constraints.
+The advertised bound can precede green because another movement may
+still need clearance. This policy cannot guarantee a rolling arrival.
+
+### Emergency priority at two signals
+
+Run `CorridorPriority`, `CorridorFixed` and `CorridorUnmatched` in the same
+INI file. A roadside receiver listens for CAMs from the designated emergency
+station 501. One controller checks the reported position, heading and age,
+then asks each signal up to 90 m ahead to end its side-road green by
+starting the existing 2 s yellow. SUMO checks the expected program and
+phase before applying the queued request. The original controller
+program then serves the main road. Cross traffic follows the traffic lights.
+The fixed control disables the controller. The unmatched control listens
+for an absent station, 999, while retaining the same traffic and radios.
+
+```mermaid
+sequenceDiagram
+    participant E as Emergency vehicle 501
+    participant R as Roadside receiver
+    participant C as CorridorPriorityApp
+    participant S as SUMO manager
+    participant L as Signal controllers
+    E->>R: CAM over ITS-G5
+    R->>C: Received position, heading and time
+    C->>C: Check station, age ≤ 300 ms and approach
+    loop Each stop line up to 90 m ahead
+        opt Side road green in the expected program
+            C->>S: Queue switch from phase 0 to phase 1
+            S->>L: At next step, apply if phase still matches
+            L->>L: Side road yellow for 2 s
+            L->>L: Main road green
+        end
+    end
+```
+
+Both requests can come from the same CAM. The two signals run their
+clearance intervals independently and can be yellow at the same time.
+
+This example models one eastbound traversal on a straight road with
+60 m between stop lines. The station ID is an experiment setting. The
+CAM carries ordinary motion data without a priority request field.
+Use only a compatible program with `Gr`, `yr`, `rG`, `ry` in that order.
+The `priorityRequested` vector records controller indices 0 and 1.
+To regenerate the network with SUMO 1.25.0, run
+
+```sh
+netconvert --node-files priority.nod.xml --edge-files priority.edg.xml \
+  --connection-files priority.con.xml --tllogic-files priority.tll.xml \
+  --offset.disable-normalization true --write-metadata false --output-file priority.net.xml
+```
+
+### Measured trips and reproduction
+
+The six 15 s configurations show the approaches. For completed journeys,
+run the [comparison script](../../../../tests/misc/sumo/check-intersections.py)
+from the repository root with a debug build and the embedded SUMO backend.
+It extends each run to 60 s and writes `trips.csv` with SUMO trip duration,
+waiting count, waiting time and modeled fuel use for every road user.
+
+```sh
+python3 tests/misc/sumo/check-intersections.py /tmp/inet-intersections
+python3 showcases/wireless/itsg5/sumo/plot_intersections.py /tmp/inet-intersections \
+  --output showcases/wireless/itsg5/sumo/intersection-results.png
+```
+
+In the debug comparison with embedded SUMO 1.25.0, seed set 0 and SUMO
+seed 42, all 15 trips completed in one run per configuration.
+
+![Measured approach speeds, west vehicle waiting times and the trip times of the emergency vehicle and two crossing cars](intersection-results.png)
+
+**A** shows every 100 ms SUMO speed sample for the west approach through
+15 s. The ideal and radio traces coincide. **B** shows that slowing early
+shortened the wait at the light while the vehicle still stopped once.
+**C** shows how priority shifted delay to both crossing cars. The
+[Matplotlib script](plot_intersections.py) reads the three approach logs
+and all six sets of trip totals. The table gives each crossing car's
+individual result.
+
+| Vehicle | Control | With intervention | Travel time (s) | Waiting time (s) | Stops |
+|---|---|---|---:|---:|---:|
+| Vehicle from the west | No advice | Received advice | 31.6 → 31.6 | 3.1 → 0.4 | 1 → 1 |
+| Vehicle from the south | No advice | Received advice | 27.0 → 27.0 | 0 → 0 | 0 → 0 |
+| Emergency vehicle | Fixed time | Priority | 35.5 → 20.4 | 12.5 → 0 | 1 → 0 |
+| Cross traffic | Fixed time | Priority | 20.4 → 35.6 | 0 → 13.5 | 0 → 1 |
+
+With the clear radio path the ideal and received timing produced identical
+logged commands at all 90 affected SUMO steps. The west vehicle used
+19.09 g of modeled fuel without advice and 18.41 g with either timing
+source. These numbers depend on the supplied arrivals, light programs and
+SUMO's default vehicle emissions model. Under priority the emergency vehicle
+saved 15.1 s while the two crossing cars together lost 30.4 s.

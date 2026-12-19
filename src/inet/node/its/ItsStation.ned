@@ -73,8 +73,8 @@ module ItsStation
                 (parent.wlan.profile == 1 ? "^.wlan.localBusyRatio" : "^.wlan.radioEnvironmentMeasurement") : "";
         }
         btp: Btp {
-            localPorts = parent.mapemEnabled ? (parent.spatemEnabled ? [2001, 2002, 2003, 2004] : [2001, 2002, 2003]) :
-                (parent.spatemEnabled ? [2001, 2002, 2004] : [2001, 2002]);
+            localPorts = default(parent.mapemEnabled ? (parent.spatemEnabled ? [2001, 2002, 2003, 2004] : [2001, 2002, 2003]) :
+                (parent.spatemEnabled ? [2001, 2002, 2004] : [2001, 2002]));
         }
         cam: CamService {
             stationId = parent.stationId;

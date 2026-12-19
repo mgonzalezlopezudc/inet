@@ -13,6 +13,15 @@ namespace {
 
 constexpr int denmMessageId = 1;
 constexpr int stationaryVehicle = 94;
+constexpr int dangerousSituation = 99;
+// ETSI ITS CDD V2.4.1, CauseCodeChoice. Both alternatives use INTEGER (0..255).
+constexpr UperRange subCauseRange {0, 255};
+
+void checkCause(uint8_t cause)
+{
+    if (cause != stationaryVehicle && cause != dangerousSituation)
+        throw cRuntimeError("Unsupported DENM cause %d", cause);
+}
 constexpr UperRange pathLength {0, 40};
 
 void encodeSituationAndLocation(UperWriter& writer, const Denm& denm)
@@ -20,8 +29,9 @@ void encodeSituationAndLocation(UperWriter& writer, const Denm& denm)
     writer.bits(0, 3); // Situation extensions and optional fields.
     writer.integer(denm.informationQuality, InformationQuality);
     writer.flag(false); // CauseCodeV2 extension marker.
-    writer.bits(stationaryVehicle, 8);
-    writer.integer(denm.subCause, StationaryVehicleSubCauseCode);
+    checkCause(denm.cause);
+    writer.bits(denm.cause, 8);
+    writer.integer(denm.subCause, subCauseRange);
     writer.bits(0, 4); // Location extensions and optional fields.
     writer.bits(0, 3); // Traces (1..7), one approaching path.
     writer.integer(denm.approachingPath.size(), pathLength);
@@ -38,8 +48,9 @@ void decodeSituationAndLocation(UperReader& reader, Denm& denm)
     reader.expect(0, 3);
     denm.informationQuality = reader.integer(InformationQuality);
     reader.expect(0, 1);
-    reader.expect(stationaryVehicle, 8);
-    denm.subCause = reader.integer(StationaryVehicleSubCauseCode);
+    denm.cause = reader.bits(8);
+    checkCause(denm.cause);
+    denm.subCause = reader.integer(subCauseRange);
     reader.expect(0, 4);
     reader.expect(0, 3);
     const auto count = reader.integer(pathLength);

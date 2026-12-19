@@ -135,7 +135,8 @@ class INET_API Denm
     uint8_t stationType = 5;                      ///< Originating station's TrafficParticipantType.
     bool cancellation = false;                    ///< True if this DENM terminates an active action.
     uint8_t informationQuality = 7;               ///< Information quality level [0, 7].
-    uint8_t subCause = 2;                         ///< Stationary-vehicle sub-cause code.
+    uint8_t cause = 94;                           ///< CauseCodeChoice index, 94 (stationary) or 99 (dangerous situation).
+    uint8_t subCause = 2;                         ///< Sub-cause in the selected alternative.
     std::vector<RelativePosition> approachingPath; ///< Event path trace points relative to eventPosition.
 
     /**
