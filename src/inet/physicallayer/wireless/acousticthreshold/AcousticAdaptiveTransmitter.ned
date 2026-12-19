@@ -15,6 +15,7 @@ module AcousticAdaptiveTransmitter extends GenericTransmitter
         double fastPower @unit(W); // Positive and no greater than analogModel.power.
         double margin @unit(dB) = default(0dB); // Extra projected SNIR required to use fast mode.
         double feedbackLifetime @unit(s); // Exclusive age limit measured from reception completion.
+        int parityDataBlocks = default(0); // Zero disables coding. Otherwise split the payload into this many padded blocks and append one parity block.
         @class(AcousticAdaptiveTransmitter);
         @signal[fastMode](type=bool);
         @statistic[fastMode](source=fastMode; record=vector);

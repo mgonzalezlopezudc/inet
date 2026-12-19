@@ -6,6 +6,9 @@ six. The choice depends on whether the first observation during a noise
 increase can be lost. These are deterministic synthetic cases on one
 100 m link, with no retransmissions.
 
+The [parity experiment](CODING.md) tests how much extra airtime it
+takes to recover from short bursts on the same link.
+
 ![Six departures in each policy and cumulative radiated energy](doc/adaptive.png)
 
 *Figure 1. Each row uses the same departures and noise schedule.* In A,

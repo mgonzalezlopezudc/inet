@@ -10,6 +10,8 @@ The [spatial noise comparison](NOISE.md) measures signal quality at two
 equal-range receivers as a local source changes position and power.
 The [adaptive modem experiment](ADAPTIVE.md) compares two fixed power
 and rate settings with a policy driven by the previous reception.
+The [parity experiment](CODING.md) shows how the timing of a noise
+burst determines whether one extra block can save a packet.
 
 ## Stationary replay comparison
 

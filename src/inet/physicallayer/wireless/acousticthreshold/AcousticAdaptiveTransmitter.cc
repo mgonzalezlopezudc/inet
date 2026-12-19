@@ -17,9 +17,10 @@ class AcousticModeTransmission : public GenericTransmission
   public:
     const bps rate;
     const W power;
+    const int dataBlocks;
     template<typename... Args>
-    AcousticModeTransmission(bps rate, W power, Args&&... args) :
-        GenericTransmission(std::forward<Args>(args)...), rate(rate), power(power) {}
+    AcousticModeTransmission(bps rate, W power, int dataBlocks, Args&&... args) :
+        GenericTransmission(std::forward<Args>(args)...), rate(rate), power(power), dataBlocks(dataBlocks) {}
 };
 } // namespace
 
@@ -52,11 +53,30 @@ class AcousticRateReceiver : public GenericReceiver
                GenericReceiver::computeIsReceptionPossible(listening, reception, part);
     }
 
-    virtual bool computeIsReceptionSuccessful(const IListening *, const IReception *reception, IRadioSignal::SignalPart,
+    virtual bool computeIsReceptionSuccessful(const IListening *, const IReception *reception, IRadioSignal::SignalPart part,
                                               const IInterference *, const ISnir *snir) const override
     {
         auto transmission = check_and_cast<const AcousticModeTransmission *>(reception->getTransmission());
-        return snir->getMin() > requiredSnir(transmission->rate);
+        const double threshold = requiredSnir(transmission->rate);
+        // A later data burst must not cause an early preamble or header rejection.
+        if (transmission->dataBlocks == 0 || (part != IRadioSignal::SIGNAL_PART_WHOLE && part != IRadioSignal::SIGNAL_PART_DATA))
+            return snir->getMin(reception->getStartTime(part), reception->getEndTime(part)) > threshold;
+        auto start = reception->getDataStartTime();
+        if (part == IRadioSignal::SIGNAL_PART_WHOLE && start > reception->getStartTime() &&
+            !(snir->getMin(reception->getStartTime(), start) > threshold))
+            return false;
+        // Ideal erasure detection. Any k of the k+1 equal-duration blocks
+        // recover the payload, including the case where parity alone is lost.
+        const int count = transmission->dataBlocks + 1;
+        const auto duration = (reception->getDataEndTime() - start) / count;
+        int erasures = 0;
+        for (int i = 0; i < count; ++i) {
+            auto end = start + duration;
+            if (!(snir->getMin(start, end) > threshold) && ++erasures > 1)
+                return false;
+            start = end;
+        }
+        return true;
     }
 };
 
@@ -78,6 +98,7 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
     W fastPower = W(NaN);
     double target = NaN;
     simtime_t lifetime;
+    int dataBlocks = 0;
     simtime_t lastFeedback;
     int pendingId = -1;
     bool fastFeasible = false;
@@ -101,6 +122,10 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
             fastPower = W(par("fastPower"));
             robustPower = W(getSubmodule("analogModel")->par("power"));
             lifetime = par("feedbackLifetime");
+            auto blocks = par("parityDataBlocks").intValue();
+            if (blocks < 0 || blocks == 1 || blocks >= INT_MAX)
+                throw cRuntimeError("parityDataBlocks must be zero or at least two with room for one parity block");
+            dataBlocks = blocks;
             if (par("signalAnalogRepresentation").stdstringValue() != "dimensional" ||
                 !(bitrate > bps(0) && fastBitrate > bitrate && std::isfinite(fastBitrate.get())) ||
                 !(fastPower > W(0) && fastPower <= robustPower && std::isfinite(robustPower.get())) ||
@@ -164,13 +189,24 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
         auto power = fast ? fastPower : robustPower;
         auto header = packet->peekAtFront<GenericPhyHeader>();
         simtime_t headerTime = (headerLength / rate).get<s>();
-        simtime_t dataTime = ((packet->getDataLength() - header->getChunkLength()) / rate).get<s>();
+        auto payload = packet->getDataLength() - header->getChunkLength();
+        simtime_t dataTime = (payload / rate).get<s>();
+        if (dataBlocks) {
+            auto bits = payload.get<b>();
+            if (bits < dataBlocks)
+                throw cRuntimeError("Acoustic coding requires at least one payload bit per data block");
+            auto blockBits = b(bits / dataBlocks + (bits % dataBlocks != 0));
+            simtime_t blockTime = (blockBits / rate).get<s>();
+            if (blockTime <= SIMTIME_ZERO)
+                throw cRuntimeError("Acoustic coding block is shorter than one simulation tick");
+            dataTime = blockTime * (dataBlocks + 1);
+        }
         auto endTime = startTime + preambleDuration + headerTime + dataTime;
         auto mobility = radio->getAntenna()->getMobility();
         auto position = mobility->getCurrentPosition();
         auto orientation = mobility->getCurrentAngularPosition();
         auto analog = getAnalogModel()->createAnalogModel(preambleDuration, headerTime, dataTime, Hz(NaN), Hz(NaN), power);
-        return new AcousticModeTransmission(rate, power, radio, packet, startTime, endTime, preambleDuration, headerTime, dataTime,
+        return new AcousticModeTransmission(rate, power, dataBlocks, radio, packet, startTime, endTime, preambleDuration, headerTime, dataTime,
                 position, position, orientation, orientation, nullptr, nullptr, nullptr, nullptr, analog);
     }
 };

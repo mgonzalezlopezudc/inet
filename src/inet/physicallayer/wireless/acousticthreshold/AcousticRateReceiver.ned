@@ -4,6 +4,8 @@ package inet.physicallayer.wireless.acousticthreshold;
 
 // Fixed-bandwidth link abstraction. The required minimum SNIR scales
 // linearly with bitrate relative to the reference setting.
+// With parity enabled, one data or parity block may fall below threshold.
+// The preamble and header must remain decodable.
 module AcousticRateReceiver extends AcousticReceiver
 {
     parameters:
