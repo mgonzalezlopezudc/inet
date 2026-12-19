@@ -12,6 +12,8 @@ The [adaptive modem experiment](ADAPTIVE.md) compares two fixed power
 and rate settings with a policy driven by the previous reception.
 The [parity experiment](CODING.md) shows how the timing of a noise
 burst determines whether one extra block can save a packet.
+The [magnetic induction comparison](INDUCTION.md) reuses the stationary
+radio topology to test a separate short-range physical link.
 
 ## Stationary replay comparison
 

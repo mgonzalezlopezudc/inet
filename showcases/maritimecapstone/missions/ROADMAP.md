@@ -30,7 +30,7 @@ could support deployment claims. This guide separates those cases.
 | M11 | Doppler effects | **INET and study** · The cable experiment exercises the existing motion penalty. [Sampled shifts](../../acousticchannels/environment/link_study.py) are first-order estimates. |
 | M12 | Multipath reception | **Study** · Compare RMS delay spread with symbol duration. This is a feasibility rule without a waveform equalizer. |
 | M13 | Surface and seabed | **Tool** · [Prepare direct and reflected paths](../../acousticchannels/environment/prepare.py) by the image method with incoherent power addition. |
-| M14 | Magnetic induction | **Study** · [Coaxial loop estimate](../../acousticchannels/environment/hybrid.py) of voltage and ideal load power. Conductive-water loss and a packet modem are absent. |
+| M14 | Magnetic induction | **INET** · [Coaxial loop packet transfer](../../acousticchannels/INDUCTION.md) uses ideal load power and optional exponential loss. The loss coefficient is a sensitivity setting. |
 | M15 | Hybrid modem | **INET** · [Optical probes and acoustic fallback](../../underwateroptical/HYBRID.md) test both directions before each observation. The echo confirms reachability without reserving channel time. |
 | M16 | Empirical modem profiles | **Tool, external input needed** · [Screen, fit and evaluate](../../acousticmodems/calibration/README.md) by acquisition group. Synthetic tests pass. No field profile qualified. |
 

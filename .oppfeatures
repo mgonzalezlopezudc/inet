@@ -91,6 +91,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "InductionPathLoss"
+        name = "Coaxial magnetic induction"
+        description = "Small pickup loop with an ideal resistive load and optional power attenuation."
+        initiallyEnabled = "true"
+        requires = "PhysicalLayerWirelessCommon"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.physicallayer.wireless.induction"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "OpticalPathLoss"
         name = "Underwater optical direct-path model"
         description = "Directional line-of-sight optical power gain and propagation delay."
@@ -213,7 +226,7 @@
         description = "Synthetic delay and gain replay with fixed acoustic endpoints."
         initiallyEnabled = "true"
         requires = "AcousticChannelImport GenericRadio Queueing"
-        recommended = ""
+        recommended = "InductionPathLoss"
         labels = "wireless"
         nedPackages = "inet.examples.acousticchannels inet.showcases.acousticchannels"
         extraSourceFolders = ""

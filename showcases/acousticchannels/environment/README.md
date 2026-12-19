@@ -114,6 +114,9 @@ flowchart LR
 
 ## Negotiation and magnetic induction estimates
 
+For native packet experiments see [optical probes with acoustic fallback](../../underwateroptical/HYBRID.md)
+and [coaxial magnetic induction](../INDUCTION.md).
+
 ```sh
 python3 hybrid.py negotiate /tmp/link-study.json --setup-s 2
 python3 hybrid.py induction --tx-radius-m 1 --rx-radius-m 0.01 \
