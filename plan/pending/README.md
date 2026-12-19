@@ -152,6 +152,22 @@ U4 uses a 23 B AckingMac header and a 17 B CSMA header plus 4 B computed FCS. U4
 5. Every implementation ends with feature dependencies, documentation, release-note classification, evidence and examples as applicable; record unresolved limits. For standards work pin edition/hash/source locator in `evidence/standard`, derive features/checks from normative texts only in `evidence/protocol`, keep model observations in `evidence/model`. Do not redistribute normative texts or datasets without permission. For research models pin publication/dataset revision, units, licence, preprocessing, uncertainty, applicable domain and independent oracle. Distinguish verified, proposed, unsupported. No external network service at simulation runtime by default.
 6. Use NED typed parameters, explicit units and replaceable slots where there is an actual alternative. Use existing radio, queue, mobility, packet, energy and dispatcher contracts; avoid new general frameworks, parallel schedulers, global registries or core edits. Keep PHY truth, networking state, instrumentation and visualization separate; only use simulation RNGs, never wall time. Test ownership/destruction and same-time event ordering wherever changed. Do not claim lifecycle support until start/stop/crash/restart is verified. For each commit record actual implementation paths, code-to-test mapping, deviations and limitations. Review under `PLR-GROUNDED`, `PLR-SCOPE`, `PLR-DESIGN`, `PLR-VERIFICATION`, `PR-SERIES-PLAN`, `TR-PLAN-PROTOCOL`, `TR-VALIDATE-EXTERNAL` and `AR-EXT-REUSE`.
 
+## Completed follow-on integration milestones (2026-12-19)
+
+The following cross-package capabilities from `maritime-u7-u16.md` and `maritime-next-five.md` are now implemented, tested, and documented on `inet-maritime` (external-data/standards gates in U1–U6 above remain tracked separately):
+
+| Milestone | Key Implementation & Verification |
+|---|---|
+| Live 3D position estimates for VBF/HH-VBF (U8 + U14) | `UnderwaterForwarder`, `RuntimePositionAdapter`, `RuntimePositionAdapter_1.test`, `RuntimeVbfEstimate.test` |
+| Physically grounded radio energy across hybrid legs (U4 + U12 + U16) | `VdesVessel.ned`, `showcases/maritimegatewayvde/adaptive/energy.ini`, `MaritimeHybridEnergy_1.test` |
+| Unified DTN + adaptive/exact-record multi-bearer gateway (U9 + U16) | `MarineBearerSelection.h`, `MarineDtnMultiBearerGateway`, `MarineDtnGateway.test`, `MarineAdaptiveDtn.test` |
+| Mobile AUV ranging & dead-reckoning fusion (U13 + U14) | `SyntheticRangingEndpoint`, `RuntimeRangePositionEstimator`, `RuntimeMobileRangePosition_1.test`, `RuntimeMobileAuvRanging_1.test` |
+| T-Lohi orthogonal pilot contender detector & FAMA broadcast for U8 (U8 + U10) | `AcousticToneAccessMac`, `AcousticToneObserver`, `AcousticFamaMac`, `TLohiPilotContenderCount.test`, `DbrOverReservationMac.test` |
+| TCPCL residence-time expiry (U9) | `BundleProtocolAgent`, `BundleTcpCla`, `BundleTcpResidenceExpiry.test` |
+| Multi-satellite LEO VDE-SAT constellation pass handover | `VdeSatMac`, `VdesOsgVisualizer`, `VdeSatConstellationHandover.test`, `showcases/vdes/constellation/` |
+| 3D OSG optical cones, DTN custody arcs & HUD color legend | `MaritimeOsgVisualizer`, `VdesOsgVisualizer`, `showcases/maritime-osg-underwater/` |
+| Onboarding tutorial, learning map, interactive physics explorer & capstone showcase | `tutorials/maritime/`, `showcases/maritimecapstone/` |
+
 ## Sources and review boundaries
 
 Repository paths in plans are relative to the repository root; the pinned checkout is the source of truth. Current code/evidence consulted: `plan/done/janus.md`, `doc/src/users-guide/ch-janus.rst`, `doc/project/evidence/model/janus/{coverage,conformance,results}.md`, `doc/project/evidence/protocol/janus/{standards,checks}.md`, JANUS MAC/transmitter/receiver/application, acoustic medium/path loss, dimensional medium/noise, generic radio and wireless interface, GNSS mobility, geographic coordinate system, VDES vessel composition, energy consumer NED. The package entries distinguish executed checks from proposed acceptance scenarios. Newer normative JANUS text, actual cargo vectors, modem calibration and channel datasets remain evidence gates. Use civilian scientific monitoring examples and synthetic fixtures, not deployment-specific underwater communications predictions.

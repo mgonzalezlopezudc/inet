@@ -209,6 +209,10 @@ seabed-to-shore networks while keeping simulation outcomes strictly invariant:
   (with optional ``dtnTransferPersistence``) to display pulsing amber custody
   rings on hosts holding buffered BPv7 bundles and elevated amber-gold
   parabolic arcs when bundles transfer across contacts.
+- **Color-coded HUD legend:** ``displayLegend = true`` (enabled by default)
+  renders a compact lower-left swatch bar identifying active ``ACOUSTIC``
+  (turquoise), ``OPTICAL`` (blue-green), and ``DTN CUSTODY`` (amber-gold)
+  overlays alongside the live event ticker.
 
 See **Step 5** of the :doc:`Maritime Seabed-to-Shore Tutorial
 </tutorials/maritime/doc/index>` for a complete runnable configuration

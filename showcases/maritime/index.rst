@@ -36,6 +36,7 @@ networking, and end-to-end coastal observatories:
    JANUS signaling <../janus/index>
    Delay-tolerant networking <dtn>
    Maritime gateways and integration <gateways>
+   End-to-end maritime capstone <../maritimecapstone/doc/index>
 
 3D maritime visualization
 -------------------------

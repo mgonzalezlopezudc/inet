@@ -31,6 +31,7 @@ simple MaritimeOsgVisualizer extends MaritimeVisualizerBase
         double modelScale = default(1); // Scales contact artwork only
         bool displayLabels = default(true);
         bool displayReceptions = default(true); // Highlight active and completed receptions when radioMediumModule is set
+        bool displayLegend = default(true); // Show a color-coded overlay legend in the lower left when overlays are active
         bool displayTicker = default(true); // Show recent acoustic packet events in the lower left when radioMediumModule is set
         double receptionPersistence @unit(s) = default(1.5s); // How long a completed reception highlight remains visible
 }

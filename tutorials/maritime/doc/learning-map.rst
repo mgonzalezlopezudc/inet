@@ -33,6 +33,8 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
    :doc:`Gateway Freshness </showcases/maritimegateway/freshness/doc/index>`.
 5. Inspect store-and-forward custody delivery in
    :doc:`DTN Collection </showcases/dtncollection/doc/index>`.
+6. See all tiers working together in the
+   :doc:`Maritime End-to-End Capstone Showcase </showcases/maritimecapstone/doc/index>`.
 
 2. Underwater Acoustics & MAC/Routing Researcher
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

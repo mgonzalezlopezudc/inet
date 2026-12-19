@@ -694,7 +694,8 @@ void main() {
     return group;
 }
 
-std::vector<osgText::Text *> createAcousticTicker(Group *world, const char *title)
+std::vector<osgText::Text *> createMaritimeHud(Group *world, const char *title, bool showLegend, bool showTicker,
+        bool hasAcoustic, bool hasOptical, bool hasDtn)
 {
     auto camera = new Camera();
     camera->setReferenceFrame(Transform::ABSOLUTE_RF);
@@ -706,10 +707,11 @@ std::vector<osgText::Text *> createAcousticTicker(Group *world, const char *titl
     auto state = camera->getOrCreateStateSet();
     state->setMode(GL_DEPTH_TEST, StateAttribute::OFF);
     state->setMode(GL_BLEND, StateAttribute::ON);
+    float top = (showLegend && showTicker) ? 174.f : (showTicker ? 142.f : 78.f);
     auto panel = new Geometry();
     auto corners = new Vec3Array();
     for (float x : {28.f, 590.f})
-        for (float y : {24.f, 142.f})
+        for (float y : {24.f, top})
             corners->push_back(Vec3(x, y, 0));
     auto colors = new Vec4Array();
     colors->push_back(Vec4(.015, .068, .115, .86));
@@ -728,10 +730,46 @@ std::vector<osgText::Text *> createAcousticTicker(Group *world, const char *titl
         camera->addChild(label);
         return label;
     };
-    makeText(46, 112, 16, "DejaVuSans-Bold.ttf", ivory, title);
+    auto addSwatch = [&](float x, float y, Vec4 color) {
+        auto swatch = new Geometry();
+        auto verts = new Vec3Array();
+        for (float sx : {x, x + 12.f})
+            for (float sy : {y, y + 12.f})
+                verts->push_back(Vec3(sx, sy, 0));
+        auto sc = new Vec4Array();
+        sc->push_back(color);
+        swatch->setVertexArray(verts);
+        swatch->setColorArray(sc, Array::BIND_OVERALL);
+        swatch->addPrimitiveSet(new DrawArrays(GL_TRIANGLE_STRIP, 0, 4));
+        camera->addChild(swatch);
+    };
+    if (showLegend) {
+        float legendY = showTicker ? 142.f : 44.f;
+        float cursorX = 46.f;
+        if (hasAcoustic) {
+            Vec4 c(.22f, .88f, .92f, 1.f);
+            addSwatch(cursorX, legendY + 1.f, c);
+            makeText(cursorX + 18.f, legendY, 14, "DejaVuSans-Bold.ttf", c, "ACOUSTIC");
+            cursorX += 136.f;
+        }
+        if (hasOptical) {
+            Vec4 c(.18f, .92f, .72f, 1.f);
+            addSwatch(cursorX, legendY + 1.f, c);
+            makeText(cursorX + 18.f, legendY, 14, "DejaVuSans-Bold.ttf", c, "OPTICAL");
+            cursorX += 124.f;
+        }
+        if (hasDtn) {
+            Vec4 c(.98f, .76f, .24f, 1.f);
+            addSwatch(cursorX, legendY + 1.f, c);
+            makeText(cursorX + 18.f, legendY, 14, "DejaVuSans-Bold.ttf", c, "DTN CUSTODY");
+        }
+    }
     std::vector<osgText::Text *> rows;
-    for (int i = 0; i < kAcousticTickerRows; i++)
-        rows.push_back(makeText(46, 84 - i * 24, 15, "DejaVuSansMono.ttf", Vec4(.82, .95, .97, 1), i == 0 ? "waiting for traffic..." : ""));
+    if (showTicker) {
+        makeText(46, 112, 16, "DejaVuSans-Bold.ttf", ivory, title);
+        for (int i = 0; i < kAcousticTickerRows; i++)
+            rows.push_back(makeText(46, 84 - i * 24, 15, "DejaVuSansMono.ttf", Vec4(.82, .95, .97, 1), i == 0 ? "waiting for traffic..." : ""));
+    }
     world->addChild(camera);
     return rows;
 }
@@ -842,10 +880,12 @@ void MaritimeOsgVisualizer::initialize(int stage)
         visualizationSubjectModule->subscribe(bundleReceivedSig, this);
         needTicker = true;
     }
-    if (displayTicker && needTicker) {
+    bool showLegend = par("displayLegend");
+    if ((displayTicker || showLegend) && needTicker) {
         const char *title = (opticalMediumId != -1 || displayDtnTransfers) ?
             "MARITIME   /   RECENT EVENTS" : "ACOUSTIC   /   RECENT PACKETS";
-        tickerTexts = createAcousticTicker(world, title);
+        tickerTexts = createMaritimeHud(world, title, showLegend, displayTicker,
+                mediumId != -1, opticalMediumId != -1, displayDtnTransfers);
     }
 }
 
