@@ -120,18 +120,28 @@ def parse(path, vectors=None):
                 fields = dict(re.findall(r"(\w+)=([^\s,]+)", message))
                 tree = fields.get("treeId")
                 action = fields.get("action")
+                if tree is None or action is None:
+                    raise ValueError(f"{path}:{i} missing DENM tree or action")
                 if words[0] == "Submitted":
-                    trace = dict(action=action, sent=t, origin=vehicle, cancel="cancellation" in message,
+                    trace = dict(action=action, sent=t, origin=vehicle, tree=tree, deliveries=[],
+                                 cancel="cancellation" in message,
                                  events=[event(t, "ITS-G5", f"DENM sent · {action}", module)])
                     submissions[tree] = trace
                     warnings.append(trace)
-                elif vehicle == "rear" and tree in submissions:
+                elif tree in submissions:
                     trace = submissions[tree]
+                    if action != trace["action"]:
+                        raise ValueError(f"{path}:{i} inconsistent action for DENM tree {tree}")
+                    if words[0] == "Accepted":
+                        trace["deliveries"].append([t, vehicle])
+                        trace["events"].append(event(t, "ITS-G5", f"Accepted by {vehicle}", module))
+                    # Only the rear station feeds this run's onboard brake path.
+                    if vehicle != "rear":
+                        continue
                     if words[0] == "Ignoring":
                         label = "Unknown cancellation" if "unknown action" in message else "Ignored by rear"
                         trace["events"].append(event(t, "ITS-G5", label, module, fault=True))
                         continue
-                    trace["events"].append(event(t, "ITS-G5", "Accepted by rear", module))
                     trace["received"] = t
                     accepted[action] = trace
             elif message.startswith(("BrakeCommand ", "BrakeActuation ", "BrakeRelease ",
@@ -275,6 +285,7 @@ def main():
         parser.error("Output must be an .html file")
     data = json.dumps(runs, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
     template = Path(__file__).with_name("connected.html.in").read_text(encoding="utf-8")
+    template = template.replace("@EXCHANGES@", Path(__file__).with_name("exchanges.js").read_text())
     page = template.replace("@VEHICLE@", icon_url("vehicle_l")).replace("@RUN_DATA@", data)
     args.output.write_text(page, encoding="utf-8")
     for run in runs:

@@ -42,6 +42,14 @@ traffic response. Gold marks show the sender's position at the generation
 of each latest cooperative awareness message (CAM) received by the rear car.
 They use the recorded SUMO sample, before any radio encoding or rounding.
 
+The orange arrows follow the selected warning. Choose **front** to see
+submission, then **middle** and **rear** to see each acceptance. In the
+Domain run the two receivers are only 0.167 microseconds apart. The station
+buttons seek to the recorded times even when the clock rounds them to the
+same millisecond reading. Only the rear acceptance feeds the command
+timeline. Dashed teal arrows show CAMs received by the rear car during the
+last second. Gold ticks can remain after those arrows fade.
+
 ```mermaid
 flowchart LR
     D["Warning sent"] -->|"Packet tree ID"| R["Rear acceptance"]
@@ -131,16 +139,22 @@ for the six fewer observations with a 5 ms FlexRay cycle.
    to **0.01×** to separate the forwarding decisions. The table shows the
    GeoBroadcast sequence number for each attempt and the DENM action ID on
    acceptance. The gold rings persist for 150 ms for visibility.
-2. Toggle the reception overlays. A curve links an origin to the selected
-   receiver when that receiver has recorded a message in the last second.
+2. Choose a submission in **One warning · repeated submissions**. All eight
+   copies have action ID 102/0. Only the copy submitted at 4.250 s has
+   recorded acceptances. Select a station to inspect its arrival and speed.
+   The solid orange arrows join the original sender to those receivers.
+   Forwarders can lie between the endpoints. An empty list of acceptances
+   alone cannot distinguish duplicate suppression from packet loss.
+3. Toggle the reception overlays. Dashed curves link CAM and intersection
+   message origins to the selected receiver for one second after reception.
    The one-second display window is a visualization choice. It does not
    change the model's validity checks. The table shows CAM age from the
    freshest generation time, and MAPEM and SPATEM age since reception.
-3. Compare the selected vehicle's measured speed with the disabled control.
+4. Compare the selected vehicle's measured speed with the disabled control.
    Vehicle IDs match the runs even when their trajectories diverge. Choose
    **Expiry** to compare withdrawal of the application's request with the
    next SUMO command boundary.
-4. Move the separate gateway cursor across 75 and 105 ms. The two conditions
+5. Move the separate gateway cursor across 75 and 105 ms. The two conditions
    share ten CAN sends. The outage drops three arrivals while the other
    seven reach the Ethernet verifier. FlexRay can repeat its latest value
    across several cycles. A slot observation does not identify a CAN frame.

@@ -65,6 +65,21 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(missing["status"], "No actuator observation")
         self.assertEqual(self.read(example("NoWarning", ""))["warnings"], [])
 
+    def test_only_accepted_copies_join_their_submission(self):
+        events = WARNING.splitlines()[0] + "\n" + """\
+0.8101|VehiclePlatform.front.denm|Submitted DENM treeId=772 action=10/0
+0.8102|VehiclePlatform.middle.denm|Accepted DENM treeId=771 action=10/0
+0.8103|VehiclePlatform.rear.denm|Ignoring DENM treeId=771 action=10/0
+""" + WARNING.split("\n", 1)[1].replace("treeId=771", "treeId=772").replace("0.810248", "0.8104")
+        first, retry = self.read(example("Domain", events))["warnings"]
+        self.assertEqual(first["deliveries"], [[810.2, "middle"]])
+        self.assertEqual([e["label"] for e in first["events"][1:]], ["Accepted by middle", "Ignored by rear"])
+        self.assertNotIn("received", first)
+        self.assertEqual(retry["deliveries"], [[810.4, "rear"]])
+        self.assertEqual(retry["received"], 810.4)
+        with self.assertRaisesRegex(ValueError, "inconsistent action"):
+            self.read(example("Domain", events.replace("treeId=771 action=10/0", "treeId=771 action=11/0", 1)))
+
     def test_serial_wrap_does_not_match_old_copy(self):
         later = WARNING.replace("771", "772").replace("10/0", "11/0").replace("0.81", "0.82")
         later = later.replace("generationMs=810", "generationMs=820").replace("32a", "334")

@@ -102,6 +102,7 @@ def highway(directory, config):
     series = vectors(directory, config)
     names, tracks, equipped = {}, defaultdict(list), []
     events, generated, cams, meter = [], {}, defaultdict(list), []
+    warnings = {}
     with (directory / f"{config}.log").open() as stream:
         for line in stream:
             fields = line.rstrip().split("|", 2)
@@ -133,7 +134,17 @@ def highway(directory, config):
                 sequence = re.search(r"sequenceNumber=(\d+)", message).group(1)
                 events.append([t, who, words[0], f"GeoBroadcast #{sequence}"])
             elif message.startswith(("Accepted DENM ", "Submitted DENM ", "Expired received DENM ")):
-                events.append([t, who, words[0], re.search(r"action=(\d+/\d+)", message).group(1)])
+                action = re.search(r"action=(\d+/\d+)", message).group(1)
+                events.append([t, who, words[0], action])
+                if words[0] != "Expired":
+                    # A repeated warning keeps its action ID but has a new packet tree.
+                    tree = re.search(r"treeId=(\d+)", message).group(1)
+                    if words[0] == "Submitted":
+                        warnings[tree] = dict(tree=tree, sent=t, origin=who, action=action, deliveries=[])
+                    else:
+                        require(tree in warnings and warnings[tree]["action"] == action,
+                                f"Unmatched DENM reception for tree {tree}")
+                        warnings[tree]["deliveries"].append([t, who])
     require(tracks and equipped and events and generated and cams and meter[-1][0] == 16,
             f"Missing highway observations in {config}")
     infrastructure = {}
@@ -146,7 +157,7 @@ def highway(directory, config):
                 events.append([t, who, label, f"{value:g} m/s" if label == "Reaction" else ""])
     events.sort(key=lambda event: event[0])
     return dict(tracks=tracks, equipped=equipped, events=events, cams=cams, meter=meter,
-                infrastructure=infrastructure, generated=len(generated))
+                infrastructure=infrastructure, generated=len(generated), warnings=list(warnings.values()))
 
 
 def gateway(directory, config):
@@ -229,6 +240,7 @@ def main():
                 revision=metadata["revision"][:10], dirty=metadata["dirty"])
     encoded = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
     template = (HERE / "replay.html.in").read_text()
+    template = template.replace("@EXCHANGES@", (HERE / "exchanges.js").read_text())
     template = template.replace("@VEHICLE@", icon_url("vehicle_s")).replace("@ROADSIDE@", icon_url("roadside"))
     page = template.replace("@RUN_DATA@", encoded)
     (directory / "replay.html").write_text(page)
