@@ -17,6 +17,7 @@ simple MarineMultiBearerGateway extends MarineObservationGateway
         string bearerSelectionMode = default("legacy"); // legacy or adaptive
         string bearerUtilityMetric = default("delay"); // delay or energy
         string feedbackSinks = default(""); // Space-separated observation sink paths for ideal feedback. Mutually exclusive with feedbackPort.
+        bool diversifyCopies = default(false); // Prefer another feasible bearer for a second identical copy while awaiting confirmation.
         int feedbackPort = default(0); // Accept UDP receipts from this port at destAddress on the gateway output socket. Zero disables transmitted feedback.
         double feedbackTimeout @unit(s) = default(30s); // Only receipts strictly before this elapsed time count as timely.
         double feedbackWeight = default(0.5); // Weight of the newest observation in the exponential average.

@@ -2,6 +2,8 @@
 
 [Transmitted receipts](RECEIPTS.md) compare local delivery signals with
 UDP confirmations returned from shore for all four forward services.
+[Multipath delivery](MULTIPATH.md) tests whether sending a second copy
+over a different service recovers an observation when UDP fails.
 
 The surface gateway can send each observation over UDP, terrestrial VDE,
 allocated satellite VDE or a scheduled BPv7 link. It has one paced queue.

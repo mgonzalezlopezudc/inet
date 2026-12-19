@@ -7,6 +7,7 @@ measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
 
 [Multi-bearer receipts](../../maritimegatewayvde/unified/RECEIPTS.md)
+· [Multipath recovery](../../maritimegatewayvde/unified/MULTIPATH.md)
 measure how reverse Ethernet traffic changes the gateway's estimates
 for UDP, terrestrial VDE, satellite VDE and BPv7.
 
@@ -265,6 +266,7 @@ and 149 s for every mission. A full browser render remains unverified.
 OMNeT++ enumerated 756 runs in 296 configurations before the crossing
 case was added. The separate crossing query adds one configuration and
 one run. Ten feedback, fifteen restart, eleven coded collection and eleven
-UDP receipt cases bring the total to **804 runs in 344 configurations**. The two offloading
+UDP receipt cases plus eleven multipath cases bring the total to
+**815 runs in 355 configurations**. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

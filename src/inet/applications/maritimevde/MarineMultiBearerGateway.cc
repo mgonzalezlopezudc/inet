@@ -196,6 +196,8 @@ void MarineMultiBearerGateway::initialize(int stage)
         if (port < 0 || port > 65535 || (port && *par("feedbackSinks").stringValue()))
             throw cRuntimeError("Set feedbackPort to a valid UDP port or configure feedbackSinks, never both");
         feedbackPort = port;
+        if (par("diversifyCopies").boolValue() && (!selectionConfig.adaptive || (!feedbackPort && !*par("feedbackSinks").stringValue())))
+            throw cRuntimeError("Copy diversity requires adaptive selection and feedback");
         if (feedbackPort || *par("feedbackSinks").stringValue()) {
             double weight = par("feedbackWeight");
             double power = par("feedbackActivePower");
@@ -342,6 +344,21 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
         }
         selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
                 selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
+        if (selected && par("diversifyCopies").boolValue()) {
+            auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+            auto prior = attempts.find({header->getSourceId(), header->getSequence()});
+            if (prior != attempts.end() && prior->second.bearer == *selected && prior->second.wire &&
+                simTime() < prior->second.timeout && prior->second.wire->getBytes() == staticPtrCast<const BytesChunk>(record.data)->getBytes()) {
+                // Preserve service on the original path if every alternative would miss the deadline.
+                for (auto& estimate : estimates)
+                    if (estimate.id == *selected)
+                        estimate.ready = false;
+                auto alternate = marineobservation::selectBearer(estimates, simTime(), record.deadline,
+                        selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
+                if (alternate)
+                    selected = alternate;
+            }
+        }
     }
     else if (dtnReady && preferDtn)
         selected = marineobservation::BearerId::DTN;
