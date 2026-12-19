@@ -7,7 +7,8 @@ import inet.physicallayer.wireless.common.base.packetlevel.PropagationBase;
 // Depth-dependent underwater acoustic propagation model supporting constant,
 // linear thermocline, and canonical Munk deep-ocean sound-speed profiles (SSP).
 // Travel time along a 3D slant path is computed by integrating slowness 1/c(z)
-// using 8-point Gauss-Legendre quadrature.
+// using 8-point Gauss-Legendre quadrature. With refract enabled the linear
+// profile uses the exact direct circular ray inside one water column.
 //
 module AcousticSspPropagation extends PropagationBase
 {
@@ -15,6 +16,8 @@ module AcousticSspPropagation extends PropagationBase
         propagationSpeed = default(1500mps); // Nominal / surface sound speed c0
         string profile @enum("constant","linear","munk") = default("constant"); // Sound-speed profile type
         double surfaceZ @unit(m) = default(0m); // Vertical coordinate of sea surface (depth = max(0, surfaceZ - z))
+        bool refract = default(false); // Linear profile only. Reject rays crossing a boundary or entering the speed clamp.
+        double bottomDepth @unit(m) = default(0m); // Positive depth below surfaceZ required for refraction.
         double soundSpeedGradient = default(-0.05); // Linear profile dc/d(depth) in (m/s)/m (negative = downward-refracting thermocline)
         double minSoundSpeed @unit(mps) = default(1400mps); // Lower physical clamp for linear sound-speed profiles
         double munkAxisDepth @unit(m) = default(1300m); // SOFAR channel axis depth for Munk profile

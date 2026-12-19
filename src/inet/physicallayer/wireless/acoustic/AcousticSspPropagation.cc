@@ -42,6 +42,11 @@ void AcousticSspPropagation::initialize(int stage)
         surfaceZ = par("surfaceZ").doubleValueInUnit("m");
         soundSpeedGradient = par("soundSpeedGradient").doubleValue();
         minSoundSpeed = par("minSoundSpeed").doubleValueInUnit("mps");
+        refract = par("refract");
+        bottomDepth = par("bottomDepth").doubleValueInUnit("m");
+        if (refract && (profile != Profile::LINEAR || !std::isfinite(surfaceZ) || !std::isfinite(soundSpeedGradient) ||
+                        !std::isfinite(bottomDepth) || bottomDepth <= 0 || !std::isfinite(propagationSpeed.get()) || propagationSpeed.get() <= 0))
+            throw cRuntimeError("Refraction requires a finite linear profile, positive surface speed and positive bottomDepth");
         munkAxisDepth = par("munkAxisDepth").doubleValueInUnit("m");
         munkAxisSpeed = par("munkAxisSpeed").doubleValueInUnit("mps");
         munkScaleDepth = par("munkScaleDepth").doubleValueInUnit("m");
@@ -67,9 +72,45 @@ double AcousticSspPropagation::computeSoundSpeedAtDepth(double depthMeters) cons
     return std::max(minSoundSpeed, speed);
 }
 
+double AcousticSspPropagation::computeRefractedTime(const Coord& start, const Coord& end, double distance) const
+{
+    const double d1 = surfaceZ - start.z;
+    const double d2 = surfaceZ - end.z;
+    const double g = soundSpeedGradient;
+    const double c1 = propagationSpeed.get() + g * d1;
+    const double c2 = propagationSpeed.get() + g * d2;
+    if (!std::isfinite(distance) || !std::isfinite(c1) || !std::isfinite(c2) ||
+        std::min(d1, d2) < 0 || std::max(d1, d2) > bottomDepth || std::min(c1, c2) < minSoundSpeed)
+        throw cRuntimeError("Refracted ray endpoints must lie in the unclamped water column");
+    if (g == 0 || distance == 0)
+        return distance / c1;
+
+    // At horizontal fraction u, c(ray)^2 = c(chord)^2 + g^2 D^2 u(1-u).
+    // Only the interior maximum can cross the faster boundary. The slowest
+    // point is always an endpoint. Vertical paths have no interior extremum.
+    const double range = std::hypot(end.x - start.x, end.y - start.y);
+    if (range > 0) {
+        const double u = 0.5 + (d2 - d1) * (c1 + c2) / (2 * g * range * range);
+        if (u > 0 && u < 1) {
+            const double chordSpeed = c1 + u * (c2 - c1);
+            const double offset = distance * std::sqrt(u * (1 - u));
+            const double raySpeed = std::hypot(chordSpeed, g * offset);
+            // Rationalize the speed difference for nearly uniform profiles.
+            const double depth = d1 + u * (d2 - d1) + g * offset * offset / (raySpeed + chordSpeed);
+            if (depth < 0 || depth > bottomDepth)
+                throw cRuntimeError("Direct refracted ray crosses the surface or bottom");
+        }
+    }
+    // Integrated slowness along the arc, also valid for a vertical path.
+    const double x = std::abs(g) * distance / (2 * std::sqrt(c1 * c2));
+    return 2 * std::asinh(x) / std::abs(g);
+}
+
 double AcousticSspPropagation::computeTravelTimeSeconds(const Coord& startPosition, const Coord& endPosition) const
 {
     const double distance = startPosition.distance(endPosition);
+    if (refract)
+        return computeRefractedTime(startPosition, endPosition, distance);
     if (distance == 0.0)
         return 0.0;
     if (profile == Profile::CONSTANT)

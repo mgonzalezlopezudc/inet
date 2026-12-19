@@ -1,5 +1,10 @@
 # Imported and analytical acoustic channels
 
+The [refraction experiment](RAYS.md) compares straight and curved
+direct paths through a linear sound-speed profile over 1 km.
+
+## Stationary replay comparison
+
 Both configurations send three 204-bit observations from a stationary
 sensor to a buoy 150 m above it. The analytical medium applies spreading,
 Thorp attenuation and constant-speed delay. The imported medium reads a

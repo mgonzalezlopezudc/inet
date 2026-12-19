@@ -26,6 +26,9 @@ class INET_API AcousticSspPropagation : public PropagationBase
     double surfaceZ = 0.0;
     double soundSpeedGradient = -0.05;
     double minSoundSpeed = 1400.0;
+    bool refract = false;
+    double bottomDepth = 0;
+    double computeRefractedTime(const Coord& start, const Coord& end, double distance) const;
     double munkAxisDepth = 1300.0;
     double munkAxisSpeed = 1492.0;
     double munkScaleDepth = 1300.0;

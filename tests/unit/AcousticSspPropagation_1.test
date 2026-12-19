@@ -30,6 +30,19 @@ network AcousticSspTestNetwork
             munkScaleDepth = 1300m;
             munkEpsilon = 0.00737;
         }
+        upward: AcousticSspPropagation {
+            profile = "linear";
+            refract = true;
+            surfaceZ = 10m;
+            bottomDepth = 1200m;
+            soundSpeedGradient = -0.1;
+        }
+        downward: AcousticSspPropagation {
+            profile = "linear";
+            refract = true;
+            bottomDepth = 500m;
+            soundSpeedGradient = 0.1;
+        }
         driver: AcousticSspTestDriver;
 }
 
@@ -44,8 +57,19 @@ class AcousticSspTestDriver : public cSimpleModule
 {
     static void checkClose(double got, double expected, double tol, const char *label)
     {
-        if (std::abs(got - expected) > tol)
+        if (!std::isfinite(got) || std::abs(got - expected) > tol)
             throw cRuntimeError("%s: got %.9f, expected %.9f (tol %.9f)", label, got, expected, tol);
+    }
+
+    static void expectInvalid(AcousticSspPropagation *prop, Coord a, Coord b)
+    {
+        try {
+            prop->computeTravelTimeSeconds(a, b);
+        }
+        catch (const cRuntimeError&) {
+            return;
+        }
+        throw cRuntimeError("Expected an invalid direct ray");
     }
 
     void initialize() override
@@ -76,6 +100,18 @@ class AcousticSspTestDriver : public cSimpleModule
         checkClose(tAxis, 1500.0 / 1492.0, 1e-9, "munk axis travel time");
         if (!(tDeep < tAxis))
             throw cRuntimeError("Expected faster abyssal propagation than SOFAR axis");
+
+        auto up = check_and_cast<AcousticSspPropagation *>(getParentModule()->getSubmodule("upward"));
+        auto down = check_and_cast<AcousticSspPropagation *>(getParentModule()->getSubmodule("downward"));
+        Coord a(0, 0, -190);
+        checkClose(up->computeTravelTimeSeconds(a, a), 0, 0, "coincident");
+        checkClose(up->computeTravelTimeSeconds(a, Coord(0, 0, -390)), std::log(1480.0 / 1460.0) / 0.1, 1e-12, "vertical");
+        checkClose(up->computeTravelTimeSeconds(a, Coord(0, 0, -990)), std::log(1480.0 / 1400.0) / 0.1, 1e-12, "clamp boundary");
+        expectInvalid(up, a, Coord(0, 0, -991));
+        expectInvalid(up, a, Coord(0, 0, 11));
+        expectInvalid(up, Coord(0, 0, 9), Coord(1000, 0, 9));
+        expectInvalid(down, Coord(0, 0, -499), Coord(1000, 0, -499));
+        expectInvalid(down, Coord(0, 0, -501), Coord(0, 0, -501));
 
         EV << "AcousticSspPropagation test passed\n";
     }
