@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [braking-capability study](platform/capability.md) compares noisy
+estimates, conservative bounds and known braking limits. It tracks
+how urgency decisions change delivery and contact under interference.
+
 The [stopping-margin study](platform/risk.md) tests whether the sender
 can identify urgent warnings from vehicle reports. It recorded nine
 fewer contacts than load alone across 128 matched episodes.

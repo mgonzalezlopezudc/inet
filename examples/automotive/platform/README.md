@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [braking-capability study](capability.md) combines 384 live runs
+with a replay of five estimation error levels. It checks whether
+better estimates of stopping distance lead to fewer contacts.
+
 The [stopping-margin study](risk.md) adds an optional decision based on
 received vehicle reports. It compares five policies in 640 simulations
 and checks how often the sender correctly identifies a short margin.

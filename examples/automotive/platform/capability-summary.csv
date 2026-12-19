@@ -1,0 +1,4 @@
+load_ms,policy,n,accepted,contacts,risk,lower,upper,within50,median_ms,mean_tx_us,mean_busy_pct,fast,fallback,missed,extra
+both,known,128,120,34,0.265625,0.196755,0.348153,113,1.021773,1510.625,26.18607,63,2,6,0
+both,point,128,122,31,0.242188,0.176187,0.323211,114,1.028266,1520.312,26.17863,64,2,24,19
+both,bounded,128,126,29,0.226562,0.162632,0.306427,115,1.02828,1911.688,26.38566,121,2,0,52

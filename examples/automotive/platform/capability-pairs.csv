@@ -1,0 +1,9 @@
+reference,policy,avoided,added,reduction,exact_p
+risk,known,1,8,-0.054688,0.0390625
+fixed15,known,1,9,-0.0625,0.021484375
+point,known,1,4,-0.023438,0.375
+risk,point,2,6,-0.03125,0.2890625
+fixed15,point,1,6,-0.039062,0.125
+risk,bounded,2,4,-0.015625,0.6875
+fixed15,bounded,0,3,-0.023438,0.25
+point,bounded,3,1,0.015625,0.625

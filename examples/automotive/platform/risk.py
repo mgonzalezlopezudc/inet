@@ -22,8 +22,8 @@ SETTINGS = """
 *.front.brake.followerId = 12
 *.front.brake.maxCamAge = 500ms
 *.front.brake.leaderLength = 5m
-*.front.brake.assumedLeaderDeceleration = 8.5mps2
-*.front.brake.assumedFollowerDeceleration = 5.5mps2
+*.front.brake.assumedLeaderDeceleration = {lead}mps2
+*.front.brake.assumedFollowerDeceleration = {rear}mps2
 *.front.brake.urgentTime = 50ms
 *.front.brake.relaxedRepetitionInterval = 30ms
 """
@@ -39,7 +39,7 @@ def scenario(index):
 
 def simulate(folder, trial, policy):
     if policy == "risk":
-        adaptive.simulate(folder, trial, "adaptive", settings=SETTINGS)
+        adaptive.simulate(folder, trial, "adaptive", settings=SETTINGS.format(lead=8.5, rear=5.5))
     else:
         adaptive.simulate(folder, trial, policy)
 
@@ -55,7 +55,7 @@ def run(folder, jobs):
         list(pool.map(execute, product(EPISODES, POLICIES)))
 
 
-def decision(folder, trial):
+def decision(folder, trial, limits=(8.5, 5.5)):
     log = (folder / "trial.log").read_text()
     records = re.findall(r"\|Brake risk (.*)", log)
     if len(records) != 1:
@@ -83,7 +83,8 @@ def decision(folder, trial):
         speed = trial["speed"]
         gap = float(fields["gap"])
         budget = float(fields["budget"])
-        expected = (gap + speed**2 / 17 - speed**2 / 11) / speed
+        lead, rear = limits
+        expected = (gap + speed**2 / (2 * lead) - speed**2 / (2 * rear)) / speed
         if abs(budget - expected) > 1e-5 or int(fields["urgent"]) != int(budget <= .05):
             raise ValueError(f"{folder}: inconsistent delay budget")
         info.update(estimate_m=gap, estimate_ms=round(1000 * budget, 4),
@@ -91,10 +92,10 @@ def decision(folder, trial):
     return interval, info
 
 
-def measure(folder, trial, policy):
+def measure(folder, trial, policy, limits=(8.5, 5.5)):
     if policy != "risk":
         return adaptive.measure(folder, trial, policy)
-    interval, info = decision(folder, trial)
+    interval, info = decision(folder, trial, limits)
     row = adaptive.measure(folder, trial, "adaptive", selected_interval=interval)
     congested = row["effective_cbr"] >= .2
     expected = {"urgent": 15, "relaxed": 45 if congested else 30, "fallback": 45 if congested else 15}
