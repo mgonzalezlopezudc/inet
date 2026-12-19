@@ -28,9 +28,9 @@ def simulate(folder, trial, policy, *, settings=""):
     interval = 15 if adaptive else 0 if policy == "single" else int(policy[5:])
     period = trial["load_ms"]
     extra = f"""
-*.competitor.endpoint.startTime = {trial["onset"] // 100 * 100 - 500}ms
+*.competitor.endpoint.startTime = {trial.get("load_start_ms", trial["onset"] // 100 * 100 - 500)}ms
 *.competitor.endpoint.packetInterval = {period}ms
-*.competitor.endpoint.packetCount = {900 // period}
+*.competitor.endpoint.packetCount = {trial.get("load_duration_ms", 900) // period}
 *.front.brake.cmdenv-log-level = info
 *.front.brake.congestionSourceModule = "{'^.wlan.dcc' if adaptive else ''}"
 *.front.brake.congestionThreshold = 0.2
@@ -118,7 +118,7 @@ def measure(folder, trial, policy, *, selected_interval=None):
         if decisions:
             raise ValueError(f"{folder}: unexpected adaptive selection")
     sca = (folder / "Study-#0.sca").read_text()
-    if f"scalar {NETWORK}.competitor.endpoint transmitted {900 // trial['load_ms']}\n" not in sca:
+    if f"scalar {NETWORK}.competitor.endpoint transmitted {trial.get('load_duration_ms', 900) // trial['load_ms']}\n" not in sca:
         raise ValueError(f"{folder}: competing load mismatch")
     if selected_interval is not None:
         interval = selected_interval

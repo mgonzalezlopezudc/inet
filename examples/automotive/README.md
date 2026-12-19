@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [processor queueing study](platform/queueing.md) traces how a
+burst of radio traffic changes when a brake command encounters a
+busy processor. It compares preemption and waiting in matched runs.
+
 The [deadline study](platform/deadline.md) tests warning intervals
 under a common radio airtime budget. It uses earlier runs to estimate
 delivery probabilities and 128 fresh episodes to evaluate the policy.

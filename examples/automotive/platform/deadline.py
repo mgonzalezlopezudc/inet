@@ -45,7 +45,7 @@ def scenario(i):
     return dict(**risk.scenario(i), max_submissions=3, expected_warnings=3, congested_ms=30)
 
 
-def simulate(folder, trial, policy, calibration):
+def simulate(folder, trial, policy, calibration, *, extra=""):
     settings = "*.front.brake.maxSubmissions = 3\n"
     if policy in ("threshold", "deadline"):
         settings += risk.SETTINGS.format(lead=8.5, rear=5.5)
@@ -57,7 +57,7 @@ def simulate(folder, trial, policy, calibration):
             values = " ".join(f"{r['interval_ms']}ms" for r in table if r["busy"] == busy)
             settings += f'*.front.brake.{name} = "{values}"\n'
     mode = policy if policy.startswith("fixed") else "adaptive"
-    adaptive.simulate(folder, trial, mode, settings=settings)
+    adaptive.simulate(folder, trial, mode, settings=settings + extra)
 
 
 def run(folder, jobs, calibration, episodes=EPISODES, policies=POLICIES):

@@ -183,7 +183,8 @@ def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
         ids = [m.split()[2] for _, m in tx]
         attempt = ids.index(msg.split()[2]) + 1
         check(tx[attempt - 1][0] < accepted == commands[0] < applied[0], "warning to actuator timing")
-        check(abs(float(values[ecu, "ecuLatency:mean"]) * 1000 - trial["cpu"]) < 1e-6, "ECU execution")
+        expected_latency = trial["cpu"] + trial.get("queue_wait_ms", 0)
+        check(abs(float(values[ecu, "ecuLatency:mean"]) * 1000 - expected_latency) < 1e-6, "ECU latency")
     busy = round(float(values[bus, "canBusNominalTime:sum"]) * 1e6)
     brake_us = busy - 68400 * trial["burst"]
     check(230 <= brake_us <= 260 if received else brake_us == 0, "CAN burst or brake transmission")

@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [processor queueing study](queueing.md) crosses two competing
+radio loads with two ECU scheduling rules. Its timing diagram follows
+one command from warning submission to actuation and contact.
+
 The [deadline study](deadline.md) combines the estimated stopping
 margin with radio delivery probabilities and processor delay. It
 compares four live policies with three warning submissions each.
