@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [congestion timing study](platform/onset.md) varies when radio
+traffic starts relative to braking. It compares advance notice with
+measured congestion and traces the delay between the two signals.
+
 The [processor queueing study](platform/queueing.md) traces how a
 burst of radio traffic changes when a brake command encounters a
 busy processor. It compares preemption and waiting in matched runs.

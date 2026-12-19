@@ -1,0 +1,4 @@
+offset_ms,n,local_busy,newly_busy,changed,contacts,avoided,added,reduction,exact_p
+-200,64,64,47,29,38,4,1,0.046875,0.375
+-60,64,58,58,32,33,2,0,0.03125,0.5
+-20,64,0,0,0,37,0,0,0.0,

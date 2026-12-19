@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [congestion timing study](onset.md) tests six burst start times.
+It compares the deadline scheduler with an ideal schedule announcement
+and checks how much a local radio measurement can reveal.
+
 The [processor queueing study](queueing.md) crosses two competing
 radio loads with two ECU scheduling rules. Its timing diagram follows
 one command from warning submission to actuation and contact.

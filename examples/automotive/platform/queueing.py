@@ -29,14 +29,14 @@ def name(load, preemptive):
     return f"{load}-{'preempt' if preemptive else 'wait'}"
 
 
-def simulate(folder, trial, calibration):
+def simulate(folder, trial, calibration, *, extra=""):
     settings = f"""
 *.ecu.startTime = {trial["onset"] - trial["phase_ms"]}ms
 *.ecu.period = 40ms
 *.ecu.backgroundExecutionTime = 30ms
 *.ecu.preemptive = {str(trial["preemptive"]).lower()}
 """
-    deadline.simulate(folder, trial, "deadline", calibration, extra=settings)
+    deadline.simulate(folder, trial, "deadline", calibration, extra=settings + extra)
 
 
 def run(folder, jobs, calibration):
