@@ -25,6 +25,7 @@ def emit_charts(
     plot_dir: Path,
     energy_rows: dict[str, tuple[float, float, float]],
     mh_rows: list[tuple[str, int, int, int]],
+    cont_rows: list[tuple[str, int, int, int]],
 ) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -90,6 +91,29 @@ def emit_charts(
         fig.savefig(plot_dir / "multihop_comparison.svg")
         plt.close(fig)
 
+    if cont_rows:
+        fig, ax = plt.subplots(figsize=(6.4, 3.3))
+        names = [r[0] for r in cont_rows]
+        sent = [r[1] for r in cont_rows]
+        sink = [r[3] for r in cont_rows]
+        y = np.arange(len(names))
+        colors = ["#16a34a" if d == s and s > 0 else "#dc2626" for s, d in zip(sent, sink)]
+
+        bars = ax.barh(y, sink, color=colors, height=0.52)
+        ax.set_yticks(y, names)
+        ax.invert_yaxis()
+        ax.set_xlabel("Unique Observations Delivered to Buoy (out of 9 Simultaneous Sends)")
+        ax.set_title("3-Source Simultaneous Underwater Contention: MAC Comparison")
+        ax.set_xlim(0, 11.2)
+        ax.set_xticks([0, 3, 6, 9])
+        for bar, s, d in zip(bars, sent, sink):
+            note = " (100% — pilot contention resolved)" if d == s else " (0% — simultaneous collision)"
+            ax.annotate(f"{d} / {s}{note}", xy=(d, bar.get_y() + bar.get_height() / 2),
+                        xytext=(6, 0), textcoords="offset points", va="center", fontsize=9, fontweight="bold")
+        fig.tight_layout()
+        fig.savefig(plot_dir / "contention_comparison.svg")
+        plt.close(fig)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -142,12 +166,30 @@ def main() -> int:
         for cfg, sent, relayed, sink in mh_rows:
             print(f"| `{cfg}` | {sent} | {relayed} | {sink} |")
 
+    cont_configs = ["ContentionUnscheduled", "ContentionFama", "ContentionTLohi"]
+    cont_rows: list[tuple[str, int, int, int]] = []
+    for cfg in cont_configs:
+        sca = results_dir / f"{cfg}-#0.sca"
+        if not sca.exists():
+            continue
+        found += 1
+        s = parse_scalars(sca)
+        sent = sum(int(s.get((f"MaritimeCapstoneContention.{src}.app[0]", "sourceSubmitted"), 0)) for src in ("srcA", "srcB", "srcC"))
+        relayed = int(s.get(("MaritimeCapstoneContention.relay.app[0]", "relaySubmitted"), 0))
+        sink = int(s.get(("MaritimeCapstoneContention.buoy.app[0]", "sinkUnique"), 0))
+        cont_rows.append((cfg, sent, relayed, sink))
+    if cont_rows:
+        print("\n| 3-Source Contention Config | Total Sent | Relay Forwarded | Buoy Sink Unique |")
+        print("|---|---:|---:|---:|")
+        for cfg, sent, relayed, sink in cont_rows:
+            print(f"| `{cfg}` | {sent} | {relayed} | {sink} |")
+
     if found == 0:
         print("No capstone .sca files found. Run the capstone configurations first.", file=sys.stderr)
         return 1
 
     if args.plot_dir is not None:
-        emit_charts(args.plot_dir, energy_rows, mh_rows)
+        emit_charts(args.plot_dir, energy_rows, mh_rows, cont_rows)
     return 0
 
 

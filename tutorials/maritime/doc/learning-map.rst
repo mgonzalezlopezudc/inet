@@ -35,6 +35,8 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
    :doc:`DTN Collection </showcases/dtncollection/doc/index>`.
 6. See all tiers working together in the
    :doc:`Maritime End-to-End Capstone Showcase </showcases/maritimecapstone/doc/index>`.
+7. Work through structured 60-minute assignments in
+   :doc:`Classroom & Self-Study Maritime Labs </tutorials/maritime/doc/labs>`.
 
 2. Underwater Acoustics & MAC/Routing Researcher
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

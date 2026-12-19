@@ -146,6 +146,7 @@ module CapstoneLocalizedRelay extends StandardHost
 network MaritimeCapstoneLocalizedVbf
 {
     parameters:
+        bool enable3d = default(false);
         @display("bgb=700,420");
     submodules:
         configurator: Ipv4NetworkConfigurator {
@@ -156,6 +157,9 @@ network MaritimeCapstoneLocalizedVbf
         }
         rangingMedium: AcousticRadioMedium {
             @display("p=360,50");
+        }
+        visualizer: MaritimeOsgVisualizer if enable3d {
+            @display("p=520,50");
         }
         anchorA: CapstoneRangingAnchor {
             @display("p=80,130");
@@ -177,5 +181,33 @@ network MaritimeCapstoneLocalizedVbf
         }
         buoy: StandardHost {
             @display("p=580,120");
+        }
+}
+
+network MaritimeCapstoneContention
+{
+    parameters:
+        @display("bgb=700,420");
+    submodules:
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=80,50");
+        }
+        radioMedium: AcousticRadioMedium {
+            @display("p=240,50");
+        }
+        srcA: StandardHost {
+            @display("p=110,330");
+        }
+        srcB: StandardHost {
+            @display("p=180,350");
+        }
+        srcC: StandardHost {
+            @display("p=250,330");
+        }
+        relay: StandardHost {
+            @display("p=380,220");
+        }
+        buoy: StandardHost {
+            @display("p=560,110");
         }
 }

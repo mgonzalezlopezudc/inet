@@ -36,7 +36,10 @@ Companion guides in this tutorial:
   matrix, and a units/coordinates reference.
 - :doc:`Interactive Maritime Physics Explorer <explorer>` — live in-browser
   calculators for Thorp/Wenz acoustic link budgets, Beer-Lambert underwater
-  optical budgets, DBR holding times, and mobile AUV ranging compensation.
+  optical budgets, DBR holding times, LEO VDE-SAT passes, and MAC contention
+  with live ``omnetpp.ini`` snippet export.
+- :doc:`Classroom & Self-Study Maritime Labs <labs>` — three structured
+  60-minute lab assignments with verifiable ``Cmdenv`` grading checkpoints.
 
 .. toctree::
    :maxdepth: 1
@@ -44,6 +47,7 @@ Companion guides in this tutorial:
 
    learning-map
    explorer
+   labs
 
 Running the Tutorial
 --------------------

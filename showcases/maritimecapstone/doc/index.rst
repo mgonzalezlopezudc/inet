@@ -131,10 +131,14 @@ moving relay AUVs:
   compensation or DR fusion — static trilateration rejects the motion-skewed
   sequential ranges (``estimateUnavailable = 3``), dropping delivery to
   **0 / 3**.
+- ``MobileLocalized3d``: attaches ``MaritimeOsgVisualizer`` following the
+  moving relay AUV (``followMobility = "^.relay.mobility"``) through the
+  4-anchor ranging field in Qtenv 3D while preserving exact ``3 / 3`` delivery
+  invariance.
 
 .. code-block:: shell
 
-   for cfg in MultiHopFama MultiHopTLohi MultiHopVbfLocalized MobileLocalizedVbf MobileUncompensatedVbf; do
+   for cfg in MultiHopFama MultiHopTLohi MultiHopVbfLocalized MobileLocalizedVbf MobileUncompensatedVbf MobileLocalized3d; do
      inet --release -u Cmdenv -c "$cfg" -r 0
    done
    python3 analyze_capstone.py results --plot-dir doc
@@ -146,6 +150,39 @@ moving relay AUVs:
    Unique deep-AUV observations delivered to the surface buoy across all five
    multi-hop configurations, highlighting the 3/3 vs. 0/3 impact of mobile
    motion compensation and dead-reckoning fusion.
+
+3-Source Simultaneous Contention Study
+--------------------------------------
+
+``MaritimeCapstoneContention`` places three deep seabed sources (``srcA``,
+``srcB``, ``srcC`` at :math:`z = -90\text{ m}`) transmitting simultaneously at
+:math:`t = 1, 7, 13\text{ s}` (9 observations total) through ``relay`` to
+``buoy`` via ``UnderwaterDbr``:
+
+- ``ContentionUnscheduled`` (``AcousticInterface`` / ``AckingMac``): **0 / 9**
+  delivered — simultaneous acoustic bursts collide completely.
+- ``ContentionFama`` (``AcousticFamaInterface`` with ``allowBroadcast = true``):
+  **0 / 9** delivered — broadcast frames bypass RTS/CTS floor acquisition in
+  Slotted FAMA, so slot-aligned simultaneous broadcasts still collide.
+- ``ContentionTLohi`` (``AcousticToneAccessInterface`` with a 5-channel
+  orthogonal pilot bank): **9 / 9 (100%)** delivered — each contender detects
+  the orthogonal pilot count, backs off across contention rounds, and transmits
+  collision-free.
+
+.. code-block:: shell
+
+   for cfg in ContentionUnscheduled ContentionFama ContentionTLohi; do
+     inet --release -u Cmdenv -c "$cfg" -r 0
+   done
+   python3 analyze_capstone.py results --plot-dir doc
+
+.. figure:: contention_comparison.svg
+   :width: 90%
+   :align: center
+
+   3-source simultaneous underwater contention comparison: orthogonal-pilot
+   T-Lohi resolves all 9 bursts cleanly while unscheduled and broadcast-FAMA
+   transmissions collide.
 
 Related Guides
 --------------

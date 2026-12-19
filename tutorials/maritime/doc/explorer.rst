@@ -18,6 +18,9 @@ modules:
 - **LEO VDE-SAT Pass & DTN Custody:** Circular-orbit slant range, one-way RF
   delay, overhead pass duration, revisit gap, and ``BundleUdpCla`` bundle
   transfer capacity vs. ``maxRecordAge``.
+- **MAC Contention & Airtime:** Frame airtime, propagation-to-airtime ratio,
+  ALOHA collision probability, Slotted FAMA slot sizing, and T-Lohi orthogonal
+  pilot-bank sizing.
 
 .. raw:: html
 
@@ -160,6 +163,7 @@ modules:
        <button class="mpe-tab" data-tab="optical" type="button">2. Underwater Optical Budget</button>
        <button class="mpe-tab" data-tab="dbr" type="button">3. DBR Holding Time &amp; AUV Ranging</button>
        <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Custody</button>
+       <button class="mpe-tab" data-tab="mac" type="button">5. MAC Contention &amp; Airtime</button>
      </div>
 
      <!-- Panel 1: Acoustic Link Budget -->
@@ -393,6 +397,67 @@ modules:
        </div>
      </div>
 
+     <!-- Panel 5: MAC Contention & Airtime -->
+     <div class="mpe-panel" id="mpe-panel-mac">
+       <div class="mpe-grid">
+         <div class="mpe-control">
+           <label>Competing nodes (N) <span class="mpe-val" id="mac-n-val">5</span></label>
+           <input type="range" id="mac-n" min="2" max="16" step="1" value="5">
+         </div>
+         <div class="mpe-control">
+           <label>Frame size (L) <span class="mpe-val" id="mac-len-val">100 B</span></label>
+           <input type="range" id="mac-len" min="32" max="512" step="8" value="100">
+         </div>
+         <div class="mpe-control">
+           <label>Bitrate (R) <span class="mpe-val" id="mac-rate-val">10 kbps</span></label>
+           <input type="range" id="mac-rate" min="1" max="30" step="1" value="10">
+         </div>
+         <div class="mpe-control">
+           <label>Max link range (D) <span class="mpe-val" id="mac-dist-val">150 m</span></label>
+           <input type="range" id="mac-dist" min="50" max="3000" step="50" value="150">
+         </div>
+         <div class="mpe-control">
+           <label>Guard time (t_g) <span class="mpe-val" id="mac-guard-val">250 ms</span></label>
+           <input type="range" id="mac-guard" min="50" max="500" step="25" value="250">
+         </div>
+         <div class="mpe-control">
+           <label>Rate per node (λ) <span class="mpe-val" id="mac-lam-val">0.15 pkt/s</span></label>
+           <input type="range" id="mac-lam" min="0.02" max="0.50" step="0.02" value="0.15">
+         </div>
+       </div>
+       <div class="mpe-results">
+         <div class="mpe-card">
+           <div class="mpe-card-label">Frame airtime (T_tx)</div>
+           <div class="mpe-card-value" id="mac-out-tx">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Max propagation (τ_max)</div>
+           <div class="mpe-card-value" id="mac-out-prop">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Pure ALOHA collision prob.</div>
+           <div class="mpe-card-value" id="mac-out-aloha">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Slotted FAMA min slot</div>
+           <div class="mpe-card-value" id="mac-out-fama">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">T-Lohi pilot bank</div>
+           <div class="mpe-card-value" id="mac-out-pilots">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">T-Lohi contention round</div>
+           <div class="mpe-card-value" id="mac-out-cr">—</div>
+         </div>
+       </div>
+       <div class="mpe-note">
+         Compares unscheduled ALOHA (<code>1 - exp(-2 N λ T_tx)</code>), Slotted FAMA slot sizing
+         (<code>τ_max + T_tx + t_g</code>), and T-Lohi orthogonal pilot-bank contention rounds
+         (<code>AcousticToneAccessInterface</code>, see the 3-source contention study in the Maritime Capstone showcase).
+       </div>
+     </div>
+
      <!-- Live omnetpp.ini snippet generator -->
      <div class="mpe-ini-box">
        <div class="mpe-ini-head">
@@ -409,12 +474,13 @@ modules:
      if (!root) return;
 
      let activeTab = "acoustic";
-     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "" };
+     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "", mac: "" };
      const titles = {
        acoustic: "Generated omnetpp.ini snippet (Acoustic Link Budget)",
        optical: "Generated omnetpp.ini snippet (Underwater Optical Budget)",
        dbr: "Generated omnetpp.ini snippet (DBR Holding Time & Mobile AUV Ranging)",
-       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Custody)"
+       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Custody)",
+       mac: "Generated omnetpp.ini snippet (T-Lohi Orthogonal-Pilot Reservation MAC)"
      };
 
      function renderSnippet() {
@@ -681,6 +747,57 @@ modules:
        if (activeTab === "vdesat") renderSnippet();
      }
 
+     // 5. MAC Contention & Airtime
+     function updateMac() {
+       const n = parseInt($("mac-n").value, 10);
+       const lenB = parseFloat($("mac-len").value);
+       const rateKbps = parseFloat($("mac-rate").value);
+       const distM = parseFloat($("mac-dist").value);
+       const guardMs = parseFloat($("mac-guard").value);
+       const lam = parseFloat($("mac-lam").value);
+
+       $("mac-n-val").textContent = String(n);
+       $("mac-len-val").textContent = lenB.toFixed(0) + " B";
+       $("mac-rate-val").textContent = rateKbps.toFixed(0) + " kbps";
+       $("mac-dist-val").textContent = distM.toFixed(0) + " m";
+       $("mac-guard-val").textContent = guardMs.toFixed(0) + " ms";
+       $("mac-lam-val").textContent = lam.toFixed(2) + " pkt/s";
+
+       const txMs = (lenB * 8) / rateKbps;
+       const propMs = (distM / 1500.0) * 1000.0;
+       const G = n * lam * (txMs / 1000.0);
+       const pColl = 1.0 - Math.exp(-2.0 * G);
+       const famaSlotMs = propMs + txMs + guardMs;
+       const crMs = propMs + guardMs;
+       const spacingHz = 400;
+       const totalPilotBwHz = n * spacingHz;
+       const slotSec = Math.max(0.5, Math.ceil((famaSlotMs / 1000.0) * 4) / 4);
+
+       $("mac-out-tx").textContent = txMs.toFixed(1) + " ms";
+       $("mac-out-prop").textContent = propMs >= 1000 ? (propMs / 1000).toFixed(2) + " s" : propMs.toFixed(1) + " ms";
+       const alohaEl = $("mac-out-aloha");
+       alohaEl.textContent = (pColl * 100).toFixed(1) + "%";
+       alohaEl.className = "mpe-card-value " + (pColl < 0.15 ? "mpe-badge-ok" : (pColl < 0.4 ? "mpe-badge-warn" : "mpe-badge-bad"));
+       $("mac-out-fama").textContent = famaSlotMs >= 1000 ? (famaSlotMs / 1000).toFixed(2) + " s" : famaSlotMs.toFixed(0) + " ms";
+       $("mac-out-pilots").textContent = n + " pilots (" + (totalPilotBwHz / 1000).toFixed(1) + " kHz)";
+       $("mac-out-cr").textContent = crMs >= 1000 ? (crMs / 1000).toFixed(2) + " s" : crMs.toFixed(0) + " ms";
+
+       snippets.mac = [
+         "# T-Lohi orthogonal-pilot reservation MAC sized for N = " + n + " nodes",
+         "**.wlan[0].typename = \"AcousticToneAccessInterface\"",
+         "**.wlan[0].bitrate = " + Math.round(rateKbps * 1000) + "bps",
+         "**.wlan[0].mac.mtu = " + Math.round(lenB + 20) + "B",
+         "**.wlan[0].mac.slotDuration = " + slotSec.toFixed(2) + "s",
+         "**.wlan[0].mac.guard = " + Math.round(guardMs) + "ms",
+         "**.wlan[0].tone.pilotCount = " + n,
+         "**.wlan[0].tone.pilotBaseFrequency = 10000Hz",
+         "**.wlan[0].tone.pilotSpacing = " + spacingHz + "Hz",
+         "**.wlan[0].tone.pilotBandwidth = 200Hz",
+         "# Pure ALOHA P_coll = " + (pColl * 100).toFixed(1) + "%, FAMA min slot = " + famaSlotMs.toFixed(0) + " ms"
+       ].join("\n");
+       if (activeTab === "mac") renderSnippet();
+     }
+
      ["ac-freq", "ac-dist", "ac-k", "ac-ptx", "ac-bw", "ac-ship", "ac-wind"].forEach(id => {
        $(id).addEventListener("input", updateAcoustic);
      });
@@ -693,11 +810,15 @@ modules:
      ["sat-alt", "sat-el", "sat-n", "sat-pace", "sat-age"].forEach(id => {
        $(id).addEventListener("input", updateVdeSat);
      });
+     ["mac-n", "mac-len", "mac-rate", "mac-dist", "mac-guard", "mac-lam"].forEach(id => {
+       $(id).addEventListener("input", updateMac);
+     });
 
      updateAcoustic();
      updateOptical();
      updateDbr();
      updateVdeSat();
+     updateMac();
    })();
    </script>
 
