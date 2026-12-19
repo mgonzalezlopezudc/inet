@@ -11,6 +11,9 @@ three deliveries by shifting the wake and sleep commands together in
 a separate 300 m water column.
 [Spatial noise](../../acousticchannels/NOISE.md) raised the background
 by different amounts at two receivers equally far from the transmitter.
+[Adaptive power and bitrate](../../acousticchannels/ADAPTIVE.md) saved
+43.75% of radiated energy versus fixed robust mode, with one fewer
+successful decode in six attempts.
 
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
@@ -262,7 +265,7 @@ position, energy, arrival and acknowledgement consistency.
 | Proposals | Available here | Remaining work |
 |---|---|---|
 | M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), concurrent coded collection. | Transfer covers unsent whole bundles only. Coding uses one batch and two-of-three recovery. SQLite retains queued records only. |
-| M85–M94 | Native linear-gradient direct-ray timing, single reflections, spatial noise and scheduled receiver states with energy accounting. Offline studies include a ray fan, two-path spread, rate and power selection, lock thresholds and proximity contacts. | Simultaneous echoes, adaptive modem control, coding, negotiated access, optical tracking and induction PHY remain open. Empty ray cells depend on angular sampling. |
+| M85–M94 | Native linear-gradient direct-ray timing, single reflections, spatial noise, scheduled receiver states and adaptive modem power and bitrate. Offline studies include a ray fan, two-path spread, lock thresholds and proximity contacts. | Modem feedback is ideal. Simultaneous echoes, acoustic coding, negotiated access, optical tracking and induction PHY remain open. Empty ray cells depend on angular sampling. |
 | M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections and one dock. | Packet-based cooperation, distributed replanning, target tracking, formations and hardware controller integration. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
 | M115–M124 | Geometric routing atlas. Separate corridor model with overlapping beams, channel reuse, shared quota, handover and finite beam budgets. | Native beam PHY, orbital queues, routing, service coexistence and energy accounting. Corridor coordinates are independent of the atlas. |
@@ -286,6 +289,7 @@ UDP receipt cases plus eleven multipath cases bring the total to
 815 runs in 355 configurations. Twelve concurrent coding and eight
 forecast cases plus seven acoustic timing and six spatial noise cases
 give 848 runs in 388 configurations. Ten reflection and eleven
-listening cases bring the total to **869 runs in 409 configurations**. The two offloading
+listening cases plus twelve adaptive modem cases bring the total to
+**881 runs in 421 configurations**. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

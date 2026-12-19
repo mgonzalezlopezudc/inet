@@ -8,6 +8,8 @@ and power loss when a surface or bottom bounce replaces the direct path.
 receptions and receiver energy on direct and reflected links.
 The [spatial noise comparison](NOISE.md) measures signal quality at two
 equal-range receivers as a local source changes position and power.
+The [adaptive modem experiment](ADAPTIVE.md) compares two fixed power
+and rate settings with a policy driven by the previous reception.
 
 ## Stationary replay comparison
 
