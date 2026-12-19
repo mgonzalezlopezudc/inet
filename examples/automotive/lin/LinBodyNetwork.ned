@@ -6,10 +6,12 @@ package inet.examples.automotive.lin;
 
 import inet.linklayer.lin.LinBus;
 import inet.linklayer.lin.LinNode;
+import inet.visualizer.contract.IAutomotiveBusVisualizer;
 
 network LinBodyNetwork
 {
     submodules:
+        busVisualizer: <default("")> like IAutomotiveBusVisualizer if typename != "";
         master: LinBus {
             frameIds = [0x12, 0x23];
             dataLengths = [2, 4];

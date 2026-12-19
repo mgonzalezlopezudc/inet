@@ -9,6 +9,7 @@ package inet.visualizer.canvas.integrated;
 
 import inet.visualizer.contract.IChannelVisualizer;
 import inet.visualizer.contract.IPacketExchangeVisualizer;
+import inet.visualizer.contract.IAutomotiveBusVisualizer;
 import inet.visualizer.contract.IDataLinkVisualizer;
 import inet.visualizer.contract.IEnergyStorageVisualizer;
 import inet.visualizer.contract.IFailureProtectionConfigurationVisualizer;
@@ -78,6 +79,7 @@ module IntegratedMultiCanvasVisualizer like IIntegratedVisualizer
         int numStreamRedundancyConfigurationVisualizers = default(1);
         int numChannelVisualizers = default(1);
         int numPacketExchangeVisualizers = default(0);
+        int numAutomotiveBusVisualizers = default(0);
         // the geographic visualizers are opt-in (0 by default): a GeoMap would otherwise hijack the
         // shared canvas projection, and GeoSkyView/GeoHorizon require a coordinate system to be set
         int numGeoMapVisualizers = default(0);
@@ -194,6 +196,10 @@ module IntegratedMultiCanvasVisualizer like IIntegratedVisualizer
         packetExchangeVisualizer[numPacketExchangeVisualizers]: <default("PacketExchangeCanvasVisualizer")> like IPacketExchangeVisualizer {
             parameters:
                 @display("p=750,700,row,100");
+        }
+        automotiveBusVisualizer[numAutomotiveBusVisualizers]: <default("AutomotiveBusCanvasVisualizer")> like IAutomotiveBusVisualizer {
+            parameters:
+                @display("p=750,800,row,100");
         }
         geoMapVisualizer[numGeoMapVisualizers]: <default("GeoMapCanvasVisualizer")> like IGeoMapVisualizer {
             parameters:
