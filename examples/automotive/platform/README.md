@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [stopping-margin study](risk.md) adds an optional decision based on
+received vehicle reports. It compares five policies in 640 simulations
+and checks how often the sender correctly identifies a short margin.
+
 The [adaptive warning study](adaptive.md) compares five policies in
 640 runs. It measures first delivery, contact, sender airtime and the
 rear vehicle's channel busy ratio.

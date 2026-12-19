@@ -23,18 +23,19 @@ def scenario(index):
     return trial
 
 
-def simulate(folder, trial, policy):
+def simulate(folder, trial, policy, *, settings=""):
     adaptive = policy == "adaptive"
     interval = 15 if adaptive else 0 if policy == "single" else int(policy[5:])
     period = trial["load_ms"]
     extra = f"""
-*.competitor.endpoint.startTime = 300ms
+*.competitor.endpoint.startTime = {trial["onset"] // 100 * 100 - 500}ms
 *.competitor.endpoint.packetInterval = {period}ms
 *.competitor.endpoint.packetCount = {900 // period}
 *.front.brake.cmdenv-log-level = info
 *.front.brake.congestionSourceModule = "{'^.wlan.dcc' if adaptive else ''}"
 *.front.brake.congestionThreshold = 0.2
 *.front.brake.congestedRepetitionInterval = 45ms
+{settings}
 *.front.wlan.dcc.effectiveChannelBusyRatio.result-recording-modes = +vector
 *.front.wlan.dcc.effectiveChannelBusyRatio*.vector-recording = true
 *.front.wlan.radio.transmissionState*.vector-recording = true
@@ -82,19 +83,21 @@ def observed(folder, onset):
             elif fields[0] in ids:
                 series[ids[fields[0]]].append((float(fields[2]), float(fields[3])))
     cbr = [v for t, v in series["effectiveChannelBusyRatio"] if t < onset / 1000][-1]
-    busy = [(t, v) for t, v in series["localChannelBusyRatio"] if .8 < t <= 1.1]
-    if [t for t, _ in busy] != [.9, 1, 1.1] or not all(0 <= v <= 1 for _, v in busy):
+    window = onset // 100
+    begin, end = window / 10, (window + 3) / 10
+    busy = [(t, v) for t, v in series["localChannelBusyRatio"] if begin < t <= end]
+    if [t for t, _ in busy] != [(window + j) / 10 for j in (1, 2, 3)] or not all(0 <= v <= 1 for _, v in busy):
         raise ValueError(f"{folder}: incomplete rear busy windows")
     # IRadio::TRANSMISSION_STATE_TRANSMITTING is 2. Integrate time, not event counts.
     states = series["transmissionState"]
-    if not states or states[-1][0] <= 1.1 or not 0 <= cbr <= 1:
+    if not states or states[-1][0] <= end or not 0 <= cbr <= 1:
         raise ValueError(f"{folder}: incomplete sender observations")
-    airtime = sum(max(0, min(stop, 1.1) - max(start, .8))
+    airtime = sum(max(0, min(stop, end) - max(start, begin))
                   for (start, state), (stop, _) in zip(states, states[1:]) if state == 2)
     return cbr, round(airtime * 1e6, 6), round(mean(v for _, v in busy), 9)
 
 
-def measure(folder, trial, policy):
+def measure(folder, trial, policy, *, selected_interval=None):
     cbr, airtime, busy = observed(folder, trial["onset"])
     log = (folder / "trial.log").read_text()
     decisions = re.findall(r"Brake warning CBR=(\S+) interval=(\S+)", log)
@@ -110,6 +113,8 @@ def measure(folder, trial, policy):
     sca = (folder / "Study-#0.sca").read_text()
     if f"scalar {NETWORK}.competitor.endpoint transmitted {900 // trial['load_ms']}\n" not in sca:
         raise ValueError(f"{folder}: competing load mismatch")
+    if selected_interval is not None:
+        interval = selected_interval
     row = base.measure(folder, trial, ("Distributed", interval > 0, True), network=NETWORK, interval_ms=interval)
     latency = None if row["attempt"] is None else round(row["accepted_ms"] - trial["onset"], 6)
     return dict(**row, policy=policy, interval_ms=interval, effective_cbr=cbr, latency_ms=latency,

@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [stopping-margin study](platform/risk.md) tests whether the sender
+can identify urgent warnings from vehicle reports. It recorded nine
+fewer contacts than load alone across 128 matched episodes.
+
 The [adaptive warning study](platform/adaptive.md) compares fixed and
 load-dependent repetition across 128 new matched scenarios. It shows
 how channel access affects delivery timing and rear-end contact.

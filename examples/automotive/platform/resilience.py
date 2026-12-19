@@ -74,13 +74,13 @@ def configure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None
 {prefix}.background.numApps = 1
 {prefix}.background.app[0].canId = 0x500
 {prefix}.background.app[0].sendCount = 300
-{prefix}.background.app[0].startTime = 798ms
+{prefix}.background.app[0].startTime = {trial["onset"] // 10 * 10 - 2}ms
 {prefix}.background.app[0].sendInterval = 253.333us
 """ if trial["burst"] else ""
     (folder / "trial.ini").write_text(f"""[Config Study]
 extends = {layout}
 network = inet.examples.automotive.platform.{network}
-sim-time-limit = 5s
+sim-time-limit = {trial.get("seconds", 5)}s
 seed-set = {13000 + trial["episode"]}
 num-rngs = 3
 *.radioMedium.pathLoss.rng-0 = 1
@@ -136,8 +136,9 @@ def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
     log = (folder / "trial.log").read_text()
     sca = (folder / "Study-#0.sca").read_text()
     identity = sca.splitlines()[1].removeprefix("run ")
+    seconds = trial.get("seconds", 5)
     check(f"Assigned runID={identity}\n" in log and log.strip().endswith("End.")
-          and "Simulation time limit reached -- at t=5s," in log, "incomplete run")
+          and f"Simulation time limit reached -- at t={seconds}s," in log, "incomplete run")
     check(f"attr seedset {13000 + trial['episode']}\n" in sca and
           f"par {network}.sumoManager sumoSeed 42\n" in sca, "seed mismatch")
     values = {(module, name): value for module, name, value in
@@ -186,7 +187,7 @@ def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
     check(230 <= brake_us <= 260 if received else brake_us == 0, "CAN burst or brake transmission")
 
     frames = ET.parse(folder / "motion.xml").getroot()
-    check(len(frames) == 500, "trajectory length")
+    check(len(frames) == 100 * seconds, "trajectory length")
     gaps = []
     first_slower = None
     for i, frame in enumerate(frames):
@@ -196,11 +197,11 @@ def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
         x, speed = cars["rear"]
         gap = round(cars["middle"][0] - x - 5, 7)
         gaps.append(gap)
-        if i <= 80:
+        if i <= onset // 10:
             check(gap == trial["gap"] and abs(cars["front"][0] - x - trial["distance"]) < 1e-6 and
                   all(v == trial["speed"] for _, v in cars.values()), "pre-incident trajectory")
         else:
-            expected = max(0, trial["speed"] - (i - 80) * trial["lead"] / 100)
+            expected = max(0, trial["speed"] - (i - onset // 10) * trial["lead"] / 100)
             check(abs(cars["middle"][1] - expected) < 1e-6, "leader speed")
         if first_slower is None and speed < trial["speed"]:
             first_slower = (i + 1) * 10
