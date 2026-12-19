@@ -22,6 +22,7 @@ simple BundleProtocolAgent extends SimpleModule
         int maxRecords = default(128); // Maximum number of live bundles retained at once.
         int maxTombstones = default(128); // Maximum retained identities, including both live and retired records.
         int maxStoredBytes @unit(B) = default(1MiB); // Storage budget for serialized bundles.
+        bool persistentStore = default(false); // Model nonvolatile bundle and duplicate state across stop/crash of this module within one simulation. Services must register again.
         int maxReassemblyBytes @unit(B) = default(0B); // ADU-byte budget for CRC-32C fragments addressed to local services.
         int maxReassemblies = default(32); // Includes completed identities retained through expiry.
         int maxReassemblyReportSubjects = default(128); // Pending fragment expiry report subjects across local reassemblies.

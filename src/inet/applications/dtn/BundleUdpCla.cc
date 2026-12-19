@@ -404,6 +404,12 @@ std::optional<BundleUdpCla::ScheduledCandidate> BundleUdpCla::findScheduledCandi
 
 void BundleUdpCla::scheduleContact()
 {
+    // A temporary BPA outage must not erase the CLA's per-contact
+    // submission markers, or restart could replay an entire open contact.
+    if (agent->storeOffline) {
+        cancelEvent(contactTimer);
+        return;
+    }
     if (scheduledRouting) {
         const auto candidate = findScheduledCandidate();
         if (candidate) {

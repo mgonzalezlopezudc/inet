@@ -1,5 +1,8 @@
 # Delivery reports across two contacts
 
+[Recovering stored bundles after a restart](RESTART.md) covers shutdown,
+crash, delayed service registration, expiry and duplicate suppression.
+
 The source bundle agent can request delivery reports and retire a stored
 whole bundle when a matching report from its destination arrives. The
 option is `retireDeliveredBundles`. It defaults to false and requires

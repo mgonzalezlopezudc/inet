@@ -80,6 +80,12 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     std::vector<std::string> producerIds;
     std::map<std::string, Service> services;
     std::optional<BundleStore> store;
+    bool persistentStore = false;
+    bool storeOffline = false;
+    size_t storeRestarts = 0;
+    size_t recoveredRecords = 0;
+    size_t recoveredRetiredIdentities = 0;
+    size_t expiredOffline = 0;
     std::map<BundleIdentity, std::string> pendingLocalDelivery;
     std::map<BundleIdentity, ForwardingRecord> forwardingRecords;
     std::map<BundleIdentity, Reassembly> reassemblies;

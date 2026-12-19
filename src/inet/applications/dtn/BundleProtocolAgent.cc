@@ -80,6 +80,7 @@ void BundleProtocolAgent::initialize(int stage)
         if (epochOffsetMs > std::numeric_limits<uint64_t>::max() - SimTime::getMaxTime().raw() / ticksPerMs)
             throw cRuntimeError("DTN epoch exceeds the time domain");
         store.emplace(maxRecords, maxTombstones, maxStoredBytes);
+        persistentStore = par("persistentStore");
         const char *claPath = par("udpClaModule").stringValue();
         if (*claPath != 0)
             udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
@@ -91,6 +92,8 @@ void BundleProtocolAgent::initialize(int stage)
             if (initialCredits && (fragmentPayloadBytes || forwardFragments || statusReportsEnabled()))
                 throw cRuntimeError("Spray-and-Wait requires whole bundles without status reports");
         }
+        if (persistentStore && initialCredits)
+            throw cRuntimeError("Persistent bundle storage cannot restore volatile Spray-and-Wait credits");
         if (forwardHopCount && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue())))
             throw cRuntimeError("Hop Count forwarding requires unprotected bundles and static routes");
         if (attachPreviousNode && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue()) ||
@@ -285,14 +288,20 @@ void BundleProtocolAgent::scheduleExpiry()
 void BundleProtocolAgent::clearVolatileState()
 {
     purgeExpired(getCurrentDtnTime(), false);
-    stoppedDiscards += store->getRecordCount();
-    store->clear();
-    pendingLocalDelivery.clear();
-    forwardingRecords.clear();
-    reassemblies.clear();
-    hopLimitReportSubjects.clear();
-    reassemblyBytes = 0;
-    reassemblyReportSubjects = 0;
+    // Keep absolute deadlines, admission times and forwarding history together.
+    // The local service registrations and expiry event are always volatile.
+    if (persistentStore)
+        storeOffline = true;
+    else {
+        stoppedDiscards += store->getRecordCount();
+        store->clear();
+        pendingLocalDelivery.clear();
+        forwardingRecords.clear();
+        reassemblies.clear();
+        hopLimitReportSubjects.clear();
+        reassemblyBytes = 0;
+        reassemblyReportSubjects = 0;
+    }
     for (auto& service : services)
         service.second.active = false;
     cancelEvent(expiryTimer);
@@ -308,6 +317,10 @@ void BundleProtocolAgent::notifyForwardingChange()
 const std::map<BundleIdentity, BundleProtocolAgent::ForwardingRecord>& BundleProtocolAgent::getForwardingRecords()
 {
     Enter_Method_Silent();
+    if (storeOffline) {
+        static const std::map<BundleIdentity, ForwardingRecord> empty;
+        return empty;
+    }
     if (isUp()) {
         purgeExpired(getCurrentDtnTime());
         scheduleExpiry();
@@ -318,7 +331,7 @@ const std::map<BundleIdentity, BundleProtocolAgent::ForwardingRecord>& BundlePro
 std::optional<simtime_t> BundleProtocolAgent::getForwardingExpiry(const BundleIdentity& identity) const
 {
     Enter_Method_Silent();
-    if (!store)
+    if (!store || storeOffline)
         return std::nullopt;
     const auto entry = store->entries.find(identity);
     if (entry == store->entries.end() || !entry->second.wire)
@@ -352,6 +365,8 @@ void BundleProtocolAgent::deleteRoutingFailure(const BundleIdentity& identity, B
 Ptr<const BytesChunk> BundleProtocolAgent::prepareForwardingData(const BundleIdentity& identity) const
 {
     Enter_Method_Silent();
+    if (storeOffline)
+        return nullptr;
     const auto wire = store->findWire(identity);
     if (!wire)
         throw cRuntimeError("A forwarding bundle is missing from the store");
@@ -1157,6 +1172,19 @@ void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
     if (initialCredits && creditAgentStarted)
         throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
     creditAgentStarted = true;
+    if (storeOffline) {
+        // Charge downtime against the original lifetime before any contact
+        // can inspect a record. Offline expiry generates no network traffic.
+        auto before = expired;
+        purgeExpired(getCurrentDtnTime(), false);
+        expiredOffline += expired - before;
+        recoveredRecords += store->getRecordCount();
+        recoveredRetiredIdentities += store->getTombstoneCount() - store->getRecordCount();
+        storeRestarts++;
+        storeOffline = false;
+        scheduleExpiry();
+        notifyForwardingChange();
+    }
 }
 
 void BundleProtocolAgent::handleStopOperation(LifecycleOperation *)
@@ -1171,6 +1199,17 @@ void BundleProtocolAgent::handleCrashOperation(LifecycleOperation *)
 
 void BundleProtocolAgent::finish()
 {
+    if (persistentStore) {
+        if (storeOffline) {
+            auto before = expired;
+            purgeExpired(getCurrentDtnTime(), false);
+            expiredOffline += expired - before;
+        }
+        recordScalar("storeRestarts", storeRestarts);
+        recordScalar("recoveredRecords", recoveredRecords);
+        recordScalar("recoveredRetiredIdentities", recoveredRetiredIdentities);
+        recordScalar("expiredOffline", expiredOffline);
+    }
     recordScalar("accepted", accepted);
     recordScalar("refused", refused);
     recordScalar("duplicates", duplicates);
