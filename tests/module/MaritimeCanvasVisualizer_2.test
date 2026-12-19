@@ -1,0 +1,124 @@
+%description:
+Nereid sends a single acoustic report. Five radios receive the frame, but
+only the buoy's application receives the report. The pulse fades before
+delivery. Rotate after reception and verify the paths fade independently
+of the totals. The disabled view must have no overlay.
+
+%extraargs: -c Check -r 0..2
+
+%file: test.ned
+import inet.showcases.maritime.canvas.underwater.AcousticSurvey;
+
+simple ExchangeProbe
+{
+}
+
+network Test extends AcousticSurvey
+{
+    submodules:
+        probe: ExchangeProbe;
+}
+
+%file: test.cc
+#include <omnetpp.h>
+
+namespace MaritimeCanvasVisualizer_2 {
+
+using namespace omnetpp;
+
+class ExchangeProbe : public cSimpleModule
+{
+    void initialize() override
+    {
+        scheduleAt(1.25, new cMessage("pulse"));
+        scheduleAt(2, new cMessage("travel"));
+        scheduleAt(2.5, new cMessage("received"));
+        scheduleAt(3.5, new cMessage("expired"));
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        bool sending = message->isName("pulse");
+        bool received = message->isName("received");
+        bool expired = message->isName("expired");
+        delete message;
+        auto visualizer = getParentModule()->getSubmodule("visualizer");
+        auto scene = getParentModule()->getCanvas()->getFigure("maritime");
+        visualizer->callRefreshDisplay();
+        std::string mode = visualizer->par("exchangeMode").stdstringValue();
+        auto counts = dynamic_cast<cTextFigure *>(scene->getFigure("counts"));
+        int pulses = 0, arrows = 0;
+        cPolylineFigure *buoy = nullptr;
+        cPolylineFigure *vessel = nullptr;
+        cFigure *calypso = nullptr;
+        auto vesselMobility = getParentModule()->getSubmodule("vessel", 0)->getSubmodule("mobility");
+        for (int i = 0; i < scene->getNumFigures(); i++) {
+            auto figure = scene->getFigure(i);
+            if (figure->getAssociatedObject() == vesselMobility)
+                calypso = figure;
+            if (auto pulse = figure->getFigure("sender"))
+                pulses += pulse->isVisible();
+            if (figure->isName("exchange")) {
+                auto arrow = check_and_cast<cPolylineFigure *>(figure->getFigure("arrow"));
+                if (!figure->isVisible() || arrow->getEndArrowhead() != cFigure::ARROW_TRIANGLE)
+                    throw cRuntimeError("Expected visible directed path");
+                arrows++;
+                if (std::string(arrow->getTooltip()).find("Nereid → Relay") != std::string::npos)
+                    buoy = arrow;
+                if (std::string(arrow->getTooltip()).find("Nereid → Calypso") != std::string::npos)
+                    vessel = arrow;
+            }
+        }
+        if (mode == "none") {
+            if (counts || arrows || pulses)
+                throw cRuntimeError("Unexpected exchange overlay");
+            return;
+        }
+        int total = mode == "radio" ? 5 : 1;
+        auto expected = "1 sent   /   " + std::to_string(received || expired ? total : 0) + " received";
+        if (!counts || expected != counts->getText() || pulses != sending || arrows != (received ? total : 0))
+            throw cRuntimeError("At %s got %s, %d pulses, %d arrows", simTime().str().c_str(),
+                    counts ? counts->getText() : "no counts", pulses, arrows);
+        if (received) {
+            if (!buoy)
+                throw cRuntimeError("Missing path to the buoy");
+            if (mode == "radio") {
+                if (!vessel || !calypso)
+                    throw cRuntimeError("Missing path to Calypso");
+                auto tip = vessel->getPoint(vessel->getNumPoints() - 1);
+                auto previous = vessel->getPoint(vessel->getNumPoints() - 2);
+                // Calypso is above Nereid. The arrow must point up and
+                // stop before the bottom of the vessel's nameplate.
+                if (tip.y >= previous.y || tip.y <= calypso->getTransform().t2 + 45)
+                    throw cRuntimeError("Hidden or reversed arrow at Calypso");
+            }
+            auto before = buoy->getPoint(0);
+            visualizer->par("azimuth").setDoubleValue(90);
+            visualizer->callRefreshDisplay();
+            if (buoy->getPoint(0) == before)
+                throw cRuntimeError("Path did not rotate with the survey");
+        }
+    }
+
+    void finish() override { std::cout << "Checked acoustic exchanges" << std::endl; }
+};
+
+Define_Module(ExchangeProbe);
+
+} // namespace MaritimeCanvasVisualizer_2
+
+%inifile: omnetpp.ini
+include ../../../../showcases/maritime/telemetry.ini
+
+[Config Check]
+network = Test
+sim-time-limit = 4s
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+**.cmdenv-log-level = off
+**.mobility.traceFile = "../../../../showcases/visualizer/canvas/maritime/survey.trace"
+*.visualizer.exchangeMode = ${"application","radio","none"}
+*.visualizer.fadeOutTime = 750ms
+
+%contains: stdout
+Checked acoustic exchanges

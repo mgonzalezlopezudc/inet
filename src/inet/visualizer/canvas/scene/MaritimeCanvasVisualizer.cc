@@ -2,7 +2,16 @@
 
 #include "inet/visualizer/canvas/scene/MaritimeCanvasVisualizer.h"
 
+#include <algorithm>
+
 #include "inet/common/INETMath.h"
+#include "inet/common/ModuleAccess.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#endif
 
 namespace inet {
 namespace visualizer {
@@ -19,6 +28,7 @@ const Color aqua(91, 241, 224);
 const Color slate(135, 181, 202);
 const Color ink(4, 21, 39);
 const Color amber(255, 190, 69);
+const Color gold(255, 229, 118);
 
 cTextFigure *caption(cFigure *parent, Point position, const char *text, Color color, int size, cFigure::Anchor anchor = cFigure::ANCHOR_W)
 {
@@ -75,6 +85,7 @@ void MaritimeCanvasVisualizer::initialize(int stage)
     if (!hasGUI() || stage != INITSTAGE_LOCAL)
         return;
 
+    surfaceView = par("surfaceView");
     auto canvas = visualizationTargetModule->getCanvas();
     scene = new cGroupFigure("maritime");
     scene->setTags((std::string("maritime ") + tags).c_str());
@@ -83,10 +94,40 @@ void MaritimeCanvasVisualizer::initialize(int stage)
     water = new cGroupFigure("water");
     scene->addFigure(water);
     clockText = caption(scene, {1056, 48}, "", ice, 16, cFigure::ANCHOR_E);
+
+    std::string mode = par("exchangeMode").stdstringValue();
+    if (mode == "none")
+        return;
+#ifndef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
+    if (mode == "radio")
+        throw cRuntimeError("Radio exchanges require PhysicalLayerWirelessCommon");
+#endif
+    fadeOutTime = par("fadeOutTime");
+    if (fadeOutTime <= SIMTIME_ZERO || par("maxSubmissions").intValue() <= 0 || par("maxExchanges").intValue() <= 0)
+        throw cRuntimeError("fadeOutTime, maxSubmissions and maxExchanges must be positive");
+    maxSubmissions = par("maxSubmissions").intValue();
+    maxExchanges = par("maxExchanges").intValue();
+    moduleFilter.setPattern(par("moduleFilter"));
+    startSignal = mode == "radio" ? transmissionStartedSignal : packetSentSignal;
+    endSignal = mode == "radio" ? receptionEndedSignal : packetReceivedSignal;
+    visualizationSubjectModule->subscribe(startSignal, this);
+    visualizationSubjectModule->subscribe(endSignal, this);
+    caption(scene, {350, 33}, mode == "radio" ? "RADIO FRAMES" : "APPLICATION PACKETS", aqua, 10);
+    counts = caption(scene, {350, 59}, "", ice, 12);
+    counts->setName("counts");
+    caption(scene, {595, 33}, "LAST RECEPTION", gold, 10);
+    latest = caption(scene, {595, 59}, "Awaiting reception", ice, 11);
+    latest->setName("latest");
 }
 
 void MaritimeCanvasVisualizer::preDelete(cComponent *root)
 {
+    if (startSignal != SIMSIGNAL_NULL) {
+        if (auto subject = findModuleByPath(par("visualizationSubjectModule"))) {
+            subject->unsubscribe(startSignal, this);
+            subject->unsubscribe(endSignal, this);
+        }
+    }
     if (scene) {
         if (auto target = findModuleByPath(par("visualizationTargetModule")))
             delete target->getCanvas()->removeFigure(scene);
@@ -95,13 +136,161 @@ void MaritimeCanvasVisualizer::preDelete(cComponent *root)
     MaritimeVisualizerBase::preDelete(root);
 }
 
+void MaritimeCanvasVisualizer::receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *details)
+{
+    if (signal != startSignal && signal != endSignal) {
+        MaritimeVisualizerBase::receiveSignal(source, signal, object, details);
+        return;
+    }
+    Enter_Method_Silent();
+    auto module = dynamic_cast<cModule *>(source);
+    if (!module || !moduleFilter.matches(module))
+        return;
+    auto node = findContainingNode(module);
+    auto mobility = node ? node->getSubmodule("mobility") : nullptr;
+    if (!mobility || !tracks.count(mobility->getId()))
+        return;
+    int id = mobility->getId();
+    const Packet *packet = dynamic_cast<Packet *>(object);
+    msgid_t key;
+#ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
+    if (startSignal == transmissionStartedSignal) {
+        auto transmission = dynamic_cast<const physicallayer::ITransmission *>(object);
+        if (signal == endSignal) {
+            auto reception = dynamic_cast<physicallayer::IReception *>(object);
+            auto frame = dynamic_cast<Packet *>(details);
+            if (!reception || !frame || frame->hasBitError())
+                return;
+            transmission = reception->getTransmission();
+        }
+        if (!transmission)
+            return;
+        key = transmission->getId();
+        packet = transmission->getPacket();
+    }
+    else
+#endif
+    {
+        if (!packet)
+            return;
+        key = packet->getTreeId();
+    }
+    if (signal == startSignal) {
+        if (submissions.size() == maxSubmissions)
+            submissions.pop_front();
+        submissions.push_back({key, id, simTime(), packet->getName(), packet->getBitLength()});
+        contacts[id].sentAt = simTime();
+        numSent++;
+    }
+    else {
+        // Match the newest send of this tree and keep it for other listeners.
+        auto it = std::find_if(submissions.rbegin(), submissions.rend(), [key](const auto& item) { return item.id == key; });
+        if (it != submissions.rend() && it->senderId != id && tracks.count(it->senderId))
+            recordReception(*it, id);
+    }
+}
+
+void MaritimeCanvasVisualizer::recordReception(const Submission& submission, int receiverId)
+{
+    numReceived++;
+    auto sender = getSimulation()->getModule(submission.senderId);
+    auto receiver = getSimulation()->getModule(receiverId);
+    auto path = std::string(getContactName(sender)) + " → " + getContactName(receiver);
+    auto delay = opp_stringf("%.1f ms", (simTime() - submission.time).dbl() * 1000);
+    auto tooltip = submission.name + "  (" + std::to_string(submission.bits) + " b)\n" + path +
+            "\nSent " + submission.time.str() + " s    Received " + simTime().str() + " s";
+    latest->setText((path + "    " + delay).c_str());
+    latest->setTooltip(tooltip.c_str());
+
+    auto previous = std::find_if(exchanges.begin(), exchanges.end(), [&](const auto& item) {
+        return item.senderId == submission.senderId && item.receiverId == receiverId;
+    });
+    if (previous != exchanges.end() || exchanges.size() == maxExchanges) {
+        auto removed = previous != exchanges.end() ? previous : exchanges.begin();
+        delete scene->removeFigure(removed->arc);
+        exchanges.erase(removed);
+    }
+    auto arc = new cPolylineFigure("exchange");
+    arc->setLineColor(ink);
+    arc->setLineWidth(6);
+    arc->setSmooth(true);
+    arc->setTooltip(tooltip.c_str());
+    scene->addFigure(arc);
+    auto arrow = new cPolylineFigure("arrow");
+    arrow->setLineColor(gold);
+    arrow->setLineWidth(3);
+    arrow->setSmooth(true);
+    arrow->setEndArrowhead(cFigure::ARROW_TRIANGLE);
+    arrow->setTooltip(tooltip.c_str());
+    arc->addFigure(arrow);
+    exchanges.push_back({submission.senderId, receiverId, simTime(), arc, arrow});
+}
+
+void MaritimeCanvasVisualizer::refreshExchanges() const
+{
+    counts->setText((std::to_string(numSent) + " sent   /   " + std::to_string(numReceived) + " received").c_str());
+    for (const auto& entry : contacts) {
+        auto& contact = entry.second;
+        if (!contact.pulse || contact.sentAt < SIMTIME_ZERO)
+            continue;
+        double age = (simTime() - contact.sentAt) / fadeOutTime;
+        contact.pulse->setVisible(age < 1);
+        if (age < 1) {
+            double radius = 36 + 54 * age;
+            contact.pulse->setBounds({-radius, -radius, 2 * radius, 2 * radius});
+            contact.pulse->setLineOpacity(1 - age);
+        }
+    }
+    for (auto it = exchanges.begin(); it != exchanges.end(); ) {
+        auto& exchange = *it;
+        auto from = tracks.find(exchange.senderId);
+        auto to = tracks.find(exchange.receiverId);
+        double age = (simTime() - exchange.time) / fadeOutTime;
+        if (age >= 1 || from == tracks.end() || to == tracks.end()) {
+            delete scene->removeFigure(exchange.arc);
+            it = exchanges.erase(it);
+            continue;
+        }
+        ++it;
+        exchange.arc->setVisible(!from->second.samples.empty() && !to->second.samples.empty());
+        if (!exchange.arc->isVisible())
+            continue;
+        Point start = project(from->second.samples.back());
+        Point end = project(to->second.samples.back());
+        Point delta = end - start;
+        std::vector<Point> points;
+        if (delta.getLength() < 155) {
+            // Even contacts at different depths can project to the same point.
+            points = {start, start + Point(90, -110), end + Point(-90, -110), end + Point(0, -50)};
+        }
+        else {
+            Point tangent = delta - Point(delta.y, -delta.x) * 0.48;
+            Point direction = tangent / tangent.getLength();
+            // From below, stop outside the nameplate as well as the symbol.
+            double gap = 52;
+            if (direction.y < -0.15)
+                gap = 1 / std::max(std::abs(direction.x) / 82, -direction.y / 54);
+            Point tip = end - direction * gap;
+            // Fit the curve to the shortened span so the last segment always
+            // points at the receiver, even when the nameplate takes up half the link.
+            points = {start, tip - direction * ((tip - start).getLength() / 2), tip};
+        }
+        exchange.arc->setPoints(points);
+        exchange.arrow->setPoints(points);
+        exchange.arc->setLineOpacity(0.75 * (1 - age * age));
+        exchange.arrow->setLineOpacity(1 - age * age);
+    }
+}
+
 void MaritimeCanvasVisualizer::removeContact(int id)
 {
     auto it = contacts.find(id);
     if (it != contacts.end()) {
-        delete scene->removeFigure(it->second.marker);
-        delete scene->removeFigure(it->second.trail);
-        delete scene->removeFigure(it->second.plumb);
+        if (it->second.marker) {
+            delete scene->removeFigure(it->second.marker);
+            delete scene->removeFigure(it->second.trail);
+            delete scene->removeFigure(it->second.plumb);
+        }
         contacts.erase(it);
     }
 }
@@ -111,6 +300,8 @@ cFigure::Point MaritimeCanvasVisualizer::project(const Coord& p) const
     // Fit the rotated unit square to the same chart at every azimuth.
     double u = (p.x - 0.5) / (cosine + sine);
     double v = (p.y - 0.5) / (cosine + sine);
+    if (surfaceView)
+        return {550 + 868 * (u * cosine + v * sine), 375 + 520 * (u * sine - v * cosine)};
     return {550 + 868 * (u * cosine + v * sine), 256 + 264 * (u * sine - v * cosine) + 264 * p.z};
 }
 
@@ -132,13 +323,14 @@ void MaritimeCanvasVisualizer::drawWater() const
     };
     for (int x = 0; x < pixels.getWidth(); x++) {
         double u = x + 0.5;
-        double top = edge(u, back);
-        double rim = edge(u, front);
+        bool inside = u > left.x && u < right.x;
+        double top = inside ? edge(u, back) : 0;
+        double rim = inside ? edge(u, front) : 0;
         for (int y = 0; y < pixels.getHeight(); y++) {
             double v = y + 0.5;
             double glow = exp(-pow((u - 540) / 490, 2) - pow((v - 310) / 320, 2));
             Color color(4 + 3 * glow, 12 + 23 * glow, 26 + 32 * glow);
-            if (u > left.x && u < right.x && v >= top && v < rim + 264) {
+            if (inside && v >= top && v < rim + (surfaceView ? 0 : 264)) {
                 double d = (v - rim) / 264;
                 double ray = u + v * 0.34;
                 double light = 0.5 + 0.25 * sin(ray * 0.069 + sin(ray * 0.14)) + 0.25 * sin(ray * 0.027);
@@ -163,27 +355,29 @@ void MaritimeCanvasVisualizer::drawWater() const
     background->setAnchor(cFigure::ANCHOR_NW);
     water->addFigure(background);
 
-    // Draw the survey grid at the lower depth limit.
+    // The survey grid projects onto the water in the surface view.
     for (int i = 0; i <= 20; i++) {
         double t = i / 20.0;
         double opacity = i % 5 == 0 ? 0.35 : 0.11;
         line(water, project({0, t, 1}), project({1, t, 1}), aqua, opacity);
         line(water, project({t, 0, 1}), project({t, 1, 1}), aqua, opacity);
     }
-    for (auto corner : {left, right, back, front})
-        line(water, corner, {corner.x, corner.y + 264}, aqua, 0.42);
     for (auto corner : {left, right}) {
         line(water, corner, front, ice, 0.9, 1.5);
         line(water, corner, back, aqua, 0.85);
     }
-    for (int i = 0; i <= 4; i++) {
-        double y = left.y + 66 * i;
-        line(water, {left.x - 12, y}, {left.x, y}, aqua);
-        caption(water, {left.x - 20, y}, opp_stringf("%g m", extent.z * i / 4).c_str(), slate, 10, cFigure::ANCHOR_E);
+    if (!surfaceView) {
+        for (auto corner : {left, right, back, front})
+            line(water, corner, {corner.x, corner.y + 264}, aqua, 0.42);
+        for (int i = 0; i <= 4; i++) {
+            double y = left.y + 66 * i;
+            line(water, {left.x - 12, y}, {left.x, y}, aqua);
+            caption(water, {left.x - 20, y}, opp_stringf("%g m", extent.z * i / 4).c_str(), slate, 10, cFigure::ANCHOR_E);
+        }
     }
 
     // Orientation key for the two horizontal chart axes.
-    Point center(974, 604);
+    Point center(surfaceView ? 1042 : 974, 604);
     Point xAxis(cosine, sine);
     Point yAxis(sine, -cosine);
     ellipse(water, center.x, center.y, 37, 37, slate, 0.06);
@@ -193,8 +387,11 @@ void MaritimeCanvasVisualizer::drawWater() const
     caption(water, center + yAxis * 50, "Y", ice, 10, cFigure::ANCHOR_CENTER);
 
     line(water, {44, 32}, {44, 64}, aqua, 1, 5);
-    caption(water, {61, 48}, "Ocean survey", ice, 21);
-    caption(water, {44, 700}, opp_stringf("X   %g m      /      Y   %g m      /      DEPTH   %g m", extent.x, extent.y, extent.z).c_str(), slate, 10);
+    caption(water, {61, 48}, par("title").stringValue(), ice, 21);
+    auto dimensions = opp_stringf("X   %g m      /      Y   %g m", extent.x, extent.y);
+    if (!surfaceView)
+        dimensions += opp_stringf("      /      DEPTH   %g m", extent.z);
+    caption(water, {44, 700}, dimensions.c_str(), slate, 10);
     caption(water, {1056, 700}, opp_stringf("AZIMUTH   %g°", azimuth).c_str(), aqua, 10, cFigure::ANCHOR_E);
     line(water, {44, 86}, {1056, 86}, slate, 0.24);
     line(water, {44, 670}, {1056, 670}, slate, 0.24);
@@ -215,7 +412,14 @@ void MaritimeCanvasVisualizer::drawMarker(Contact& contact, Role role, cModule *
     scene->addFigure(contact.marker);
     contact.marker->setAssociatedObject(module);
     contact.marker->setZIndex(1);
-    if (role == VEHICLE) {
+    if (counts) {
+        contact.pulse = new cOvalFigure("sender");
+        contact.pulse->setLineWidth(3);
+        contact.pulse->setLineColor(gold);
+        contact.pulse->setVisible(false);
+        contact.marker->addFigure(contact.pulse);
+    }
+    if (role == VEHICLE && !surfaceView) {
         // A visual depth cue down to the grid, independent of any radio model.
         contact.beam = new cGroupFigure("downlight");
         contact.marker->addFigure(contact.beam);
@@ -305,7 +509,7 @@ void MaritimeCanvasVisualizer::refreshDisplay() const
             drawMarker(contact, track.role, module);
         contact.marker->setVisible(!track.samples.empty());
         contact.trail->setVisible(track.samples.size() > 1);
-        contact.plumb->setVisible(!track.samples.empty());
+        contact.plumb->setVisible(!surfaceView && !track.samples.empty());
         if (track.samples.empty())
             continue;
         const auto& p = track.samples.back();
@@ -320,7 +524,7 @@ void MaritimeCanvasVisualizer::refreshDisplay() const
         contact.plumb->setStart(project({p.x, p.y, 0}));
         contact.plumb->setEnd(point);
         const char *name = getContactName(module);
-        contact.label->setText(opp_stringf("%s   %.0f m", name, fabs(p.z * extent.z)).c_str());
+        contact.label->setText(surfaceView ? name : opp_stringf("%s   %.0f m", name, fabs(p.z * extent.z)).c_str());
         if (track.samples.size() > 1) {
             std::vector<Point> points;
             for (const auto& sample : track.samples)
@@ -330,6 +534,8 @@ void MaritimeCanvasVisualizer::refreshDisplay() const
             contact.symbol->setTransform(cFigure::Transform().scale(leftward ? -1 : 1, 1));
         }
     }
+    if (counts)
+        refreshExchanges();
 }
 
 } // namespace visualizer
