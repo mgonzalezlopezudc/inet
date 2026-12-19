@@ -47,6 +47,15 @@ lower-left color legend):
 
    inet --release -u Qtenv -c DataMule3d -r 0
 
+.. video:: swarm-3d.mp4
+   :width: 100%
+   :align: center
+
+   Live Qtenv 3D OpenSceneGraph recording of ``DataMule3d`` showing the
+   current-drifting AUV data mule, blue-green optical offload cone, expanding
+   turquoise acoustic SSP wavefront, amber BPv7 DTN custody ring, and live HUD
+   event ticker.
+
 Verified Results
 ----------------
 

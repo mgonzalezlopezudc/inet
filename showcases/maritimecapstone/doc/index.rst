@@ -151,6 +151,15 @@ moving relay AUVs:
    multi-hop configurations, highlighting the 3/3 vs. 0/3 impact of mobile
    motion compensation and dead-reckoning fusion.
 
+.. video:: capstone-3d.mp4
+   :width: 100%
+   :align: center
+
+   Live Qtenv 3D OpenSceneGraph recording of ``MobileLocalized3d`` showing all
+   four non-coplanar ranging anchors, the moving relay AUV with live violet
+   ranging fix overlays, expanding turquoise HH-VBF acoustic wavefronts, and
+   the surface buoy sink.
+
 3-Source Simultaneous Contention Study
 --------------------------------------
 
@@ -183,6 +192,14 @@ moving relay AUVs:
    3-source simultaneous underwater contention comparison: orthogonal-pilot
    T-Lohi resolves all 9 bursts cleanly while unscheduled and broadcast-FAMA
    transmissions collide.
+
+.. video:: mac-contention.mp4
+   :width: 100%
+   :align: center
+
+   Synchronized animation comparing ``ContentionUnscheduled`` (0/9),
+   ``ContentionFama`` (0/9), and ``ContentionTLohi`` (9/9 resolved via
+   distinct-frequency pilot tones).
 
 Related Guides
 --------------

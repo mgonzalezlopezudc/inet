@@ -69,6 +69,14 @@ To inspect the constellation passes in live 3D OpenSceneGraph, launch
 
    inet --release -u Qtenv -c Constellation3d -r 0
 
+.. video:: constellation-3d.mp4
+   :width: 100%
+   :align: center
+
+   Live Qtenv 3D ``VdesOsgVisualizer`` recording of ``Constellation3d`` showing
+   luminous sky-blue LEO ``VDE-SAT`` pass arcs sweeping over the vessels and
+   coastal skyline with live VDES transmission counters.
+
 ``VdesOsgVisualizer`` renders ``VDE-SAT`` transmissions and receptions in
 luminous sky-blue alongside AIS, ASM, and VDE-TER, projecting the 600 km ECEF
 satellite endpoints onto the local sky dome so each satellite pass sweeps
