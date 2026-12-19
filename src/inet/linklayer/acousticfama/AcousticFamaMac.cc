@@ -69,6 +69,7 @@ void AcousticFamaMac::initialize(int stage)
         maxExchangeAge = AcousticSlotTiming::readTime(par("maxExchangeAge"));
         protectedIdentity = par("protectedIdentity");
         negativeAcknowledgments = par("negativeAcknowledgments");
+        allowBroadcast = par("allowBroadcast");
         if (negativeAcknowledgments && !protectedIdentity)
             throw cRuntimeError("Acoustic FAMA negative acknowledgments require protected identity");
         if (!validUnicast(address) || configuredMtu < 68 || configuredMtu > UINT16_MAX ||
@@ -168,7 +169,8 @@ void AcousticFamaMac::handleUpperPacket(Packet *packet)
     const auto etherType = protocol ? ProtocolGroup::getEthertypeProtocolGroup()->findProtocolNumber(protocol->getProtocol()) : -1;
     const auto length = packet->getDataLength();
     const bool oversized = length > B(mtu);
-    if (currentTxFrame || !mac || !validUnicast(mac->getDestAddress()) || mac->getDestAddress() == address ||
+    const bool destAllowed = validUnicast(mac->getDestAddress()) || (allowBroadcast && mac->getDestAddress().isBroadcast());
+    if (currentTxFrame || !mac || !destAllowed || mac->getDestAddress() == address ||
         (!mac->getSrcAddress().isUnspecified() && mac->getSrcAddress() != address) ||
         etherType <= 0 || etherType > UINT16_MAX || oversized || length.get<b>() % 8 != 0 ||
         packet->hasBitError()) {
@@ -352,6 +354,17 @@ void AcousticFamaMac::serviceSender()
     else if (senderPhase == SenderPhase::IDLE && !grant && radioListeningIdle() && deferredUntil <= now &&
              accessNotBefore <= now && now == slotTime(ceilSlot(now))) {
         attemptSlot = ceilSlot(now);
+        if (pendingDestination.isBroadcast()) {
+            const auto slotsNeeded = dataWindowSlots;
+            if (slotsNeeded > (pendingExpiry - now).raw() / slotDuration.raw()) {
+                finishPending(false, true);
+                return;
+            }
+            senderPhase = SenderPhase::BROADCAST_PENDING;
+            attemptsMade++;
+            sendFrame(ACOUSTIC_FAMA_DATA, pendingDestination, pendingSequence);
+            return;
+        }
         const auto slotsNeeded = 3 + dataWindowSlots;
         if (slotsNeeded > (pendingExpiry - now).raw() / slotDuration.raw()) {
             finishPending(false, true);
@@ -478,7 +491,24 @@ void AcousticFamaMac::handleLowerPacket(Packet *incoming)
     if (carrierEpisode)
         decodedEpisode = true;
     const auto slot = arrivalSlot(time->getStartTime());
-    if (header->getDestinationAddress() != address)
+    if (header->getDestinationAddress().isBroadcast()) {
+        if (allowBroadcast && header->getFrameType() == ACOUSTIC_FAMA_DATA) {
+            packet->popAtFront<AcousticFamaHeader>(HEADER_LENGTH);
+            if (header->getVersion() == 2)
+                packet->popAtFront<AcousticFamaTrailer>(TRAILER_LENGTH);
+            packet->popAtBack<AcousticFamaTrailer>(TRAILER_LENGTH);
+            auto addresses = packet->addTagIfAbsent<MacAddressInd>();
+            addresses->setSrcAddress(header->getSourceAddress());
+            addresses->setDestAddress(header->getDestinationAddress());
+            packet->addTagIfAbsent<InterfaceInd>()->setInterfaceId(networkInterface->getInterfaceId());
+            auto proto = ProtocolGroup::getEthertypeProtocolGroup()->getProtocol(header->getEtherType());
+            packet->addTagIfAbsent<DispatchProtocolReq>()->setProtocol(proto);
+            packet->addTagIfAbsent<PacketProtocolTag>()->setProtocol(proto);
+            sendUp(packet.release());
+        }
+        deferForForeignFrame(*header, slot);
+    }
+    else if (header->getDestinationAddress() != address)
         deferForForeignFrame(*header, slot);
     else if (slot) {
         const auto type = header->getFrameType();
@@ -546,6 +576,8 @@ void AcousticFamaMac::receiveSignal(cComponent *, simsignal_t id, intval_t value
     else if (id == IRadio::transmissionStateChangedSignal && transmitting && value == IRadio::TRANSMISSION_STATE_IDLE) {
         transmitting = false;
         radio->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+        if (senderPhase == SenderPhase::BROADCAST_PENDING)
+            finishPending(true);
     }
     rescheduleService();
 }

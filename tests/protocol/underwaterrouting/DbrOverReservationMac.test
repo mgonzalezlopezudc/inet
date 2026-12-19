@@ -1,0 +1,159 @@
+%description:
+Verify U8 UnderwaterDbr broadcast routing operating over reservation MACs:
+case 0 over AcousticFamaInterface (allowBroadcast = true) and case 1 over
+AcousticToneAccessInterface (T-Lohi with pilot bank).
+
+%file: observer.cc
+#include "inet/common/Simsignals.h"
+
+using namespace inet;
+
+class DbrReservationMacObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    int relaySent = 0;
+    int sinkReceived = 0;
+
+    void initialize() override
+    {
+        auto *net = getParentModule();
+        net->getSubmodule("relay")->getSubmodule("app", 0)->subscribe(packetSentSignal, this);
+        net->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *, cObject *) override
+    {
+        if (signal == packetSentSignal)
+            relaySent++;
+        else if (signal == packetReceivedSignal)
+            sinkReceived++;
+    }
+
+    void finish() override
+    {
+        if (relaySent != 1 || sinkReceived != 1)
+            throw cRuntimeError("Expected 1 relay forward and 1 sink delivery, got relay=%d sink=%d", relaySent, sinkReceived);
+        EV << "DBR over reservation MAC case " << par("scenario").intValue() << " passed\n";
+    }
+};
+Define_Module(DbrReservationMacObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple DbrReservationMacObserver
+{
+    parameters:
+        int scenario;
+        @class(::DbrReservationMacObserver);
+}
+
+network DbrReservationMacFixture
+{
+    parameters:
+        int scenario;
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        radioMedium: AcousticRadioMedium;
+        source: StandardHost;
+        relay: StandardHost;
+        sink: StandardHost;
+        observer: DbrReservationMacObserver {
+            scenario = parent.scenario;
+        }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = DbrReservationMacFixture
+simtime-resolution = ns
+sim-time-limit = 15s
+seed-set = 0
+
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+*.radioMedium.backgroundNoise.powerSpectralDensity = -100dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+*.radioMedium.propagation.propagationSpeed = 1500mps
+
+*.source.numWlanInterfaces = 1
+*.relay.numWlanInterfaces = 1
+*.sink.numWlanInterfaces = 1
+
+*.source.mobility.typename = "StationaryMobility"
+*.relay.mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+*.source.mobility.initFromDisplayString = false
+*.relay.mobility.initFromDisplayString = false
+*.sink.mobility.initFromDisplayString = false
+*.source.mobility.initialX = 0m
+*.relay.mobility.initialX = 50m
+*.sink.mobility.initialX = 100m
+*.source.mobility.initialY = 0m
+*.relay.mobility.initialY = 0m
+*.sink.mobility.initialY = 0m
+*.source.mobility.initialZ = -90m
+*.relay.mobility.initialZ = -40m
+*.sink.mobility.initialZ = 0m
+
+*.source.numApps = 1
+*.relay.numApps = 1
+*.sink.numApps = 1
+**.app[0].typename = "UnderwaterDbr"
+**.app[0].port = 5555
+**.app[0].dbrRangeMm = 150000
+**.app[0].dbrDeltaMm = 30000
+**.app[0].dbrSoundSpeed = 1500mps
+**.app[0].maxAge = 30s
+
+*.source.app[0].originId = 42
+*.source.app[0].depth = 90m
+*.source.app[0].recordCount = 1
+*.source.app[0].startTime = 1s
+*.source.app[0].initialHopBudget = 1
+*.source.app[0].payload = "water"
+
+*.relay.app[0].originId = 43
+*.relay.app[0].depth = 40m
+*.relay.app[0].relay = true
+
+*.sink.app[0].originId = 44
+*.sink.app[0].depth = 0m
+*.sink.app[0].sink = true
+
+[Config FamaBroadcast]
+*.scenario = 0
+**.wlan[0].typename = "AcousticFamaInterface"
+**.wlan[0].mac.allowBroadcast = true
+**.wlan[0].radio.radioMediumModule = "radioMedium"
+**.wlan[0].radio.transmitter.analogModel.power = 1uW
+**.wlan[0].radio.receiver.analogModel.defaultSensitivity = -140dBm
+
+[Config TLohiBroadcast]
+*.scenario = 1
+**.wlan[0].typename = "AcousticToneAccessInterface"
+**.wlan[0].bitrate = 26000bps
+**.wlan[0].mac.mtu = 120B
+**.wlan[0].mac.slotDuration = 1s
+**.wlan[0].mac.guard = 250ms
+**.wlan[0].radio.radioMediumModule = "radioMedium"
+**.wlan[0].radio.transmitter.analogModel.power = 1uW
+**.wlan[0].radio.receiver.analogModel.defaultSensitivity = -140dBm
+**.wlan[0].tone.pilotCount = 4
+**.wlan[0].tone.pilotBaseFrequency = 10000Hz
+**.wlan[0].tone.pilotSpacing = 400Hz
+**.wlan[0].tone.pilotBandwidth = 200Hz
+**.wlan[0].tone.energyDetection = -115dBm
+*.source.wlan[0].tone.localPilotIndex = 0
+*.relay.wlan[0].tone.localPilotIndex = 1
+*.sink.wlan[0].tone.localPilotIndex = 2
+
+%extraargs: -c FamaBroadcast
+
+%contains: stdout
+DBR over reservation MAC case 0 passed

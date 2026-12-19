@@ -1,0 +1,131 @@
+%description:
+Verify multi-contender detection via orthogonal frequency pilot bins in
+AcousticToneObserver and contender-scaled backoff in AcousticToneAccessMac.
+
+%file: observer.cc
+#include <vector>
+#include "inet/common/Simsignals.h"
+
+using namespace inet;
+
+class PilotContenderObserver : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    int maxDetected[3] = {0, 0, 0};
+    int delivered = 0;
+
+    void initialize() override
+    {
+        auto *net = getParentModule();
+        for (int i = 0; i < 3; ++i)
+            net->getSubmodule("sender", i)->getSubmodule("wlan", 0)->getSubmodule("mac")->subscribe("detectedContenders", this);
+        net->getSubmodule("sink")->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, intval_t value, cObject *) override
+    {
+        if (signal == registerSignal("detectedContenders")) {
+            int idx = check_and_cast<cModule *>(source)->getParentModule()->getParentModule()->getIndex();
+            if (value > maxDetected[idx])
+                maxDetected[idx] = static_cast<int>(value);
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *, cObject *) override
+    {
+        if (signal == packetReceivedSignal)
+            delivered++;
+    }
+
+    void finish() override
+    {
+        for (int i = 0; i < 3; ++i) {
+            if (maxDetected[i] != 2)
+                throw cRuntimeError("Expected sender[%d] to detect 2 remote pilot contenders, got %d", i, maxDetected[i]);
+        }
+        if (delivered != 3)
+            throw cRuntimeError("Expected all 3 packets delivered to sink after contender backoff, got %d", delivered);
+        EV << "T-Lohi multi-contender pilot detection verified\n";
+    }
+};
+Define_Module(PilotContenderObserver);
+
+%file: test.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple PilotContenderObserver
+{
+    @class(::PilotContenderObserver);
+}
+
+network TLohiPilotFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        radioMedium: AcousticRadioMedium;
+        sender[3]: StandardHost;
+        sink: StandardHost;
+        observer: PilotContenderObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TLohiPilotFixture
+simtime-resolution = ns
+sim-time-limit = 20s
+seed-set = 0
+
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+*.radioMedium.backgroundNoise.powerSpectralDensity = -100dBmWpMHz
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 4s
+*.radioMedium.propagation.propagationSpeed = 1500mps
+
+**.numWlanInterfaces = 1
+**.wlan[0].typename = "AcousticToneAccessInterface"
+**.wlan[0].bitrate = 2000bps
+**.wlan[0].mac.slotDuration = 1s
+**.wlan[0].mac.guard = 250ms
+**.wlan[0].radio.radioMediumModule = "radioMedium"
+**.wlan[0].radio.transmitter.analogModel.power = 1uW
+**.wlan[0].radio.receiver.analogModel.defaultSensitivity = -140dBm
+**.wlan[0].tone.pilotCount = 4
+**.wlan[0].tone.pilotBaseFrequency = 10000Hz
+**.wlan[0].tone.pilotSpacing = 400Hz
+**.wlan[0].tone.pilotBandwidth = 200Hz
+**.wlan[0].tone.energyDetection = -115dBm
+*.sender[0].wlan[0].tone.localPilotIndex = 0
+*.sender[1].wlan[0].tone.localPilotIndex = 1
+*.sender[2].wlan[0].tone.localPilotIndex = 2
+*.sink.wlan[0].tone.localPilotIndex = 3
+
+*.sender[*].mobility.typename = "StationaryMobility"
+*.sink.mobility.typename = "StationaryMobility"
+*.sender[*].mobility.initFromDisplayString = false
+*.sink.mobility.initFromDisplayString = false
+*.sender[0].mobility.initialX = 0m
+*.sender[1].mobility.initialX = 30m
+*.sender[2].mobility.initialX = 60m
+*.sink.mobility.initialX = 30m
+*.sender[*].mobility.initialY = 0m
+*.sink.mobility.initialY = 40m
+*.sender[*].mobility.initialZ = 0m
+*.sink.mobility.initialZ = 0m
+
+*.sender[*].numApps = 1
+*.sender[*].app[0].typename = "UdpBasicApp"
+*.sender[*].app[0].destAddresses = "sink"
+*.sender[*].app[0].destPort = 5000
+*.sender[*].app[0].messageLength = 20B
+*.sender[*].app[0].startTime = 0.1s
+*.sender[*].app[0].stopTime = 0.2s
+*.sender[*].app[0].sendInterval = 10s
+
+*.sink.numApps = 1
+*.sink.app[0].typename = "UdpSink"
+*.sink.app[0].localPort = 5000
+
+%contains: stdout
+T-Lohi multi-contender pilot detection verified

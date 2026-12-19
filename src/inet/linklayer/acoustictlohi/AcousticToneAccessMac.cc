@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include <algorithm>
 #include "inet/linklayer/acoustic/AcousticSlottedAlohaMac.h"
 #include "inet/physicallayer/wireless/acoustictone/AcousticToneRound_m.h"
 
@@ -18,6 +19,7 @@ class AcousticToneAccessMac : public AcousticSlottedAlohaMac
     cGate *toneRequestGate = nullptr;
     simtime_t roundStart = -1;
     static const simsignal_t toneOutcomeSignal;
+    static const simsignal_t detectedContendersSignal;
     static const simsignal_t backoffSlotsSignal;
 
     virtual void initialize(int stage) override
@@ -67,14 +69,17 @@ class AcousticToneAccessMac : public AcousticSlottedAlohaMac
         if (stopping || !currentTxFrame)
             return;
         const auto outcome = result->getOutcome();
+        const int contenders = result->getContenderCount();
         emit(toneOutcomeSignal, static_cast<intval_t>(outcome));
+        emit(detectedContendersSignal, static_cast<intval_t>(contenders));
         if (outcome == ACOUSTIC_TONE_QUIET && radio->getRadioMode() == IRadio::RADIO_MODE_RECEIVER &&
             radio->getReceptionState() != IRadio::RECEPTION_STATE_RECEIVING) {
             transmitting = true;
             startTransmitting();
         }
         else {
-            const auto backoff = intuniform(1, 4);
+            const int window = contenders > 0 ? std::clamp(2 * (contenders + 1), 2, 32) : 4;
+            const auto backoff = intuniform(1, window);
             emit(backoffSlotsSignal, static_cast<intval_t>(backoff));
             lastSlot += backoff;
             scheduleAccess();
@@ -105,6 +110,7 @@ class AcousticToneAccessMac : public AcousticSlottedAlohaMac
 Define_Module(AcousticToneAccessMac);
 
 const simsignal_t AcousticToneAccessMac::toneOutcomeSignal = registerSignal("toneOutcome");
+const simsignal_t AcousticToneAccessMac::detectedContendersSignal = registerSignal("detectedContenders");
 const simsignal_t AcousticToneAccessMac::backoffSlotsSignal = registerSignal("backoffSlots");
 
 } // namespace inet

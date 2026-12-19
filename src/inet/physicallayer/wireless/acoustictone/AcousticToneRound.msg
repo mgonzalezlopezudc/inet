@@ -18,4 +18,5 @@ message AcousticToneRoundResult
 {
     AcousticToneRoundOutcome outcome;
     simtime_t startTime;
+    int contenderCount = 0;
 }

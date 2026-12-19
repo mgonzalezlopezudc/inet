@@ -85,9 +85,10 @@ bool validHeader(const AcousticFamaHeader& header, b payloadLength)
 {
     const auto& source = header.getSourceAddress();
     const auto& destination = header.getDestinationAddress();
+    const bool validDest = !destination.isUnspecified() &&
+        (!destination.isMulticast() || (header.getFrameType() == ACOUSTIC_FAMA_DATA && destination.isBroadcast()));
     if ((header.getVersion() != 1 && (header.getVersion() != 2 || header.getFrameType() != ACOUSTIC_FAMA_DATA)) ||
-        source.isUnspecified() || destination.isUnspecified() ||
-        source.isMulticast() || destination.isMulticast() || source == destination ||
+        source.isUnspecified() || !validDest || source.isMulticast() || source == destination ||
         payloadLength != B(header.getPayloadLength()))
         return false;
     switch (header.getFrameType()) {

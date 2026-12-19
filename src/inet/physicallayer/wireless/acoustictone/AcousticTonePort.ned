@@ -18,6 +18,11 @@ module AcousticTonePort
         double toneBandwidth @unit(Hz) = default(4160Hz); // Width of the contention band. Keep it separate from the data band.
         double tonePower @unit(W) = default(1uW); // Transmit power of the contention tone.
         double energyDetection @unit(dBm) = default(-110dBm); // Received power threshold for declaring the listening band busy.
+        int pilotCount = default(0); // Number of orthogonal frequency pilot bins (0 selects legacy binary detection).
+        int localPilotIndex = default(-1); // Local station pilot bin index in [0, pilotCount) when pilotCount > 0.
+        double pilotBaseFrequency @unit(Hz) = default(10000Hz); // Center frequency of pilot bin 0.
+        double pilotSpacing @unit(Hz) = default(400Hz); // Frequency spacing between adjacent pilot bins.
+        double pilotBandwidth @unit(Hz) = default(200Hz); // Bandwidth of each pilot bin.
     gates:
         input roundIn @directIn; // Start a tone contention round.
         output roundOut; // Report the outcome of tone contention.
@@ -26,6 +31,11 @@ module AcousticTonePort
             radioModule = "^.radio";
             dataRadioModule = parent.dataRadioModule;
             resultModule = parent.resultModule;
+            pilotCount = parent.pilotCount;
+            localPilotIndex = parent.localPilotIndex;
+            pilotBaseFrequency = parent.pilotBaseFrequency;
+            pilotSpacing = parent.pilotSpacing;
+            pilotBandwidth = parent.pilotBandwidth;
         }
         radio: GenericRadio {
             antenna.mobilityModule = parent.mobilityModule;
@@ -34,12 +44,12 @@ module AcousticTonePort
             signalAnalogRepresentation = "dimensional";
             initialRadioMode = "transceiver";
             receiver.typename = "AcousticReceiver";
-            receiver.analogModel.defaultCenterFrequency = parent.toneFrequency;
-            receiver.analogModel.defaultBandwidth = parent.toneBandwidth;
+            receiver.analogModel.defaultCenterFrequency = parent.pilotCount > 0 ? parent.pilotBaseFrequency + parent.localPilotIndex * parent.pilotSpacing : parent.toneFrequency;
+            receiver.analogModel.defaultBandwidth = parent.pilotCount > 0 ? parent.pilotBandwidth : parent.toneBandwidth;
             receiver.analogModel.defaultSensitivity = 30dBm;
             receiver.energyDetection = parent.energyDetection;
-            transmitter.analogModel.centerFrequency = parent.toneFrequency;
-            transmitter.analogModel.bandwidth = parent.toneBandwidth;
+            transmitter.analogModel.centerFrequency = parent.pilotCount > 0 ? parent.pilotBaseFrequency + parent.localPilotIndex * parent.pilotSpacing : parent.toneFrequency;
+            transmitter.analogModel.bandwidth = parent.pilotCount > 0 ? parent.pilotBandwidth : parent.toneBandwidth;
             transmitter.analogModel.power = parent.tonePower;
             transmitter.headerLength = 96b;
             transmitter.bitrate = 19200bps;

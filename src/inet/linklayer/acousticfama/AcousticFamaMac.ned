@@ -19,6 +19,7 @@ simple AcousticFamaMac extends MacProtocolBase like IMacProtocol
         double controlDuration @unit(s) = default(0.25s); // Airtime budget for a control frame.
         bool protectedIdentity = default(false); // Use the DATA format with a separately verifiable identity prefix.
         bool negativeAcknowledgments = default(false); // Requires protected DATA identity on both peers.
+        bool allowBroadcast = default(false); // Permit one-hop broadcast DATA transmission on contention slots while honoring reservation deferral.
         double maxDataDuration @unit(s) = default(protectedIdentity ? 0.81s : 0.8s); // Maximum permitted DATA airtime including framing.
         double maxExchangeAge @unit(s) = default(60s); // Maximum time allowed for a pending FAMA exchange.
         int historyCapacity = default(128); // Maximum identities retained for duplicate detection.

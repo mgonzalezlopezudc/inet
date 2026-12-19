@@ -13,8 +13,10 @@ module AcousticToneAccessMac extends AcousticSlottedAlohaMac
         probability = 1;
         @class(AcousticToneAccessMac);
         @signal[toneOutcome](type=int); // Result code for the completed tone contention round.
+        @signal[detectedContenders](type=int); // Number of distinct remote pilot contenders detected in the round (0 in legacy binary mode).
         @signal[backoffSlots](type=int); // Number of slots selected for the next contention delay.
         @statistic[toneOutcome](record=vector); // Result code for the completed tone contention round.
+        @statistic[detectedContenders](record=vector); // Number of distinct remote pilot contenders detected in the round.
         @statistic[backoffSlots](record=vector); // Number of slots selected for the next contention delay.
     gates:
         input toneIn @directIn; // Receive contention results from the dedicated tone observer.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include <algorithm>
+#include <vector>
+
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/mobility/contract/IMobility.h"
@@ -10,6 +13,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReceiver.h"
+#include "inet/physicallayer/wireless/common/radio/packetlevel/BandListening.h"
 
 namespace inet::physicallayer {
 
@@ -28,6 +32,12 @@ class AcousticToneObserver : public cSimpleModule
     int sample = 0;
     bool busy = false;
     bool incomplete = false;
+    int pilotCount = 0;
+    int localPilotIndex = -1;
+    double pilotBaseFrequencyHz = 0;
+    double pilotSpacingHz = 0;
+    double pilotBandwidthHz = 0;
+    std::vector<bool> detectedPilots;
 
     virtual void initialize() override
     {
@@ -38,6 +48,16 @@ class AcousticToneObserver : public cSimpleModule
             dataRadio = check_and_cast<IRadio *>(getModuleByPath(path));
         if (const char *path = par("resultModule").stringValue(); *path)
             resultGate = getModuleByPath(path)->gate("toneIn");
+        pilotCount = par("pilotCount");
+        localPilotIndex = par("localPilotIndex");
+        pilotBaseFrequencyHz = par("pilotBaseFrequency").doubleValueInUnit("Hz");
+        pilotSpacingHz = par("pilotSpacing").doubleValueInUnit("Hz");
+        pilotBandwidthHz = par("pilotBandwidth").doubleValueInUnit("Hz");
+        if (pilotCount < 0 || pilotCount > 64 ||
+            (pilotCount > 0 && (pilotCount < 2 || localPilotIndex < 0 || localPilotIndex >= pilotCount ||
+             pilotBaseFrequencyHz <= 0 || pilotSpacingHz <= 0 || pilotBandwidthHz <= 0 || pilotBandwidthHz >= pilotSpacingHz)))
+            throw cRuntimeError("Invalid acoustic tone pilot bank configuration");
+        detectedPilots.assign(pilotCount, false);
         sampleTimer = new cMessage("acoustic tone sample");
         sampleTimer->setSchedulingPriority(1);
     }
@@ -51,6 +71,7 @@ class AcousticToneObserver : public cSimpleModule
         startedAt = simTime();
         sample = 5;
         busy = incomplete = false;
+        std::fill(detectedPilots.begin(), detectedPilots.end(), false);
         if (request.getTransmitTone()) {
             if (radio->getRadioMode() != IRadio::RADIO_MODE_TRANSCEIVER ||
                 radio->getTransmissionState() == IRadio::TRANSMISSION_STATE_TRANSMITTING ||
@@ -75,6 +96,20 @@ class AcousticToneObserver : public cSimpleModule
             return;
         }
         const auto position = radio->getAntenna()->getMobility()->getCurrentPosition();
+        if (pilotCount > 0) {
+            for (int k = 0; k < pilotCount; ++k) {
+                if (k == localPilotIndex || detectedPilots[k])
+                    continue;
+                BandListening listening(radio, simTime(), simTime() + SimTime::fromRaw(1), position, position,
+                    Hz(pilotBaseFrequencyHz + k * pilotSpacingHz), Hz(pilotBandwidthHz));
+                const std::unique_ptr<const IListeningDecision> decision(radio->getMedium()->listenOnMedium(radio, &listening));
+                if (decision->isListeningPossible()) {
+                    detectedPilots[k] = true;
+                    busy = true;
+                }
+            }
+            return;
+        }
         const std::unique_ptr<const IListening> listening(radio->getReceiver()->createListening(
             radio, simTime(), simTime() + SimTime::fromRaw(1), position, position));
         const std::unique_ptr<const IListeningDecision> decision(radio->getMedium()->listenOnMedium(radio, listening.get()));
@@ -89,6 +124,9 @@ class AcousticToneObserver : public cSimpleModule
                     auto result = new AcousticToneRoundResult("acoustic tone result");
                     result->setStartTime(startedAt);
                     result->setOutcome(busy ? ACOUSTIC_TONE_BUSY : incomplete ? ACOUSTIC_TONE_INCOMPLETE : ACOUSTIC_TONE_QUIET);
+                    const int contenders = pilotCount > 0 ?
+                        static_cast<int>(std::count(detectedPilots.begin(), detectedPilots.end(), true)) : 0;
+                    result->setContenderCount(contenders);
                     if (resultGate)
                         sendDirect(result, resultGate);
                     else

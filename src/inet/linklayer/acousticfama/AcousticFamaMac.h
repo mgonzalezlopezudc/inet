@@ -22,7 +22,7 @@ namespace inet {
 class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActivePacketSink
 {
   protected:
-    enum class SenderPhase { IDLE, RTS_PENDING, WAIT_CTS, DATA_SCHEDULED, DATA_PENDING, WAIT_ACK, DATA_MISSED };
+    enum class SenderPhase { IDLE, RTS_PENDING, WAIT_CTS, DATA_SCHEDULED, DATA_PENDING, WAIT_ACK, DATA_MISSED, BROADCAST_PENDING };
 
     struct Grant {
         MacAddress peer;
@@ -62,6 +62,7 @@ class INET_API AcousticFamaMac : public MacProtocolBase, public queueing::IActiv
     bool transmitting = false;
     bool protectedIdentity = false;
     bool negativeAcknowledgments = false;
+    bool allowBroadcast = false;
     bool carrierEpisode = false;
     bool decodedEpisode = false;
     bool closeEpisode = false;
