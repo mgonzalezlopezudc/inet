@@ -6,7 +6,7 @@ package inet.applications.dtn;
 
 import inet.common.SimpleModule;
 
-// Generates or consumes one opaque synthetic record in the wired bundle example.
+// Generates or consumes opaque synthetic records in the wired bundle example.
 simple BundleExampleEndpoint extends SimpleModule
 {
     parameters:
@@ -17,6 +17,9 @@ simple BundleExampleEndpoint extends SimpleModule
         double startTime @unit(s) = default(1s); // Simulation time for the first submission.
         string codedPayload = default(""); // Nonempty selects the single-record erasure example. The receiver verifies the reconstructed bytes against this value.
         string symbolOrder = default("012"); // Producer order of two data symbols (0,1) and optional XOR parity (2).
+        string codedBatch = default(""); // Pipe-separated records in priority order, identical at producer and consumer.
+        int symbolBudget = default(-1); // Predicted bundle slots across the route. -1 permits the entire batch.
+        string batchSchedule @enum("complete","interleave") = default("complete"); // Complete each record first or send one symbol per record per round.
         @class(BundleExampleEndpoint);
     gates:
         output requestOut; // Submit a local record to the bundle agent.

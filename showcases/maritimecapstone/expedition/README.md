@@ -20,6 +20,10 @@ using two. Parity raised peak serialized storage from 142 to 213 bytes.
 The restart and coding comparisons passed 29 configurations in each
 build mode, including three legacy collection controls.
 
+[Concurrent coding](../../dtncollection/BATCH.md) recovered all three
+records in six slots. Planning for that window reduced peak relay
+storage from 633 to 422 bytes.
+
 **The new sampling rule recovered the 16.5 °C peak at shore with six
 reports instead of seven.** The previous threshold policy delivered
 four and missed the peak. All three native controls produced matching
@@ -246,7 +250,7 @@ position, energy, arrival and acknowledgement consistency.
 
 | Proposals | Available here | Remaining work |
 |---|---|---|
-| M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), single-record coded collection. | Transfer covers unsent whole bundles only. Concurrent coded records remain open. SQLite retains queued records only. |
+| M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), concurrent coded collection. | Transfer covers unsent whole bundles only. Coding uses one batch and two-of-three recovery. SQLite retains queued records only. |
 | M85–M94 | Linear sound-speed sensitivity, ray fan, two-path spread, spatial noise, rate and power selection, lock thresholds and proximity contacts. | Native propagation, modem states, coding, negotiated access, optical tracking and induction PHY. Empty ray cells depend on angular sampling. |
 | M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections and one dock. | Packet-based cooperation, distributed replanning, target tracking, formations and hardware controller integration. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
@@ -268,6 +272,7 @@ OMNeT++ enumerated 756 runs in 296 configurations before the crossing
 case was added. The separate crossing query adds one configuration and
 one run. Ten feedback, fifteen restart, eleven coded collection and eleven
 UDP receipt cases plus eleven multipath cases bring the total to
-**815 runs in 355 configurations**. The two offloading
+815 runs in 355 configurations. Twelve concurrent coding cases bring
+the total to **827 runs in 367 configurations**. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

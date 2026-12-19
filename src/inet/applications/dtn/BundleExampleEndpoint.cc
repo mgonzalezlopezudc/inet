@@ -34,6 +34,58 @@ class BundleExampleEndpoint : public SimpleModule
     unsigned int acceptedMask = 0;
     unsigned int receivedMask = 0;
     unsigned int recoveryMask = 0;
+    struct BatchRecord {
+        BundleErasureCode::Bytes bytes;
+        BundleErasureCode decoder;
+        unsigned int received = 0;
+        unsigned int recovered = 0;
+    };
+    std::vector<BatchRecord> batch;
+    std::vector<bool> replies;
+    size_t acceptedSymbols = 0;
+    size_t refusedSymbols = 0;
+
+    void submitBatch()
+    {
+        // Reserve a decodable pair for each selected record before spending
+        // remaining slots on a third symbol, in configured priority order.
+        size_t budget = par("symbolBudget").intValue() < 0 ? batch.size() * order.size() : par("symbolBudget").intValue();
+        size_t records = std::min(batch.size(), budget / 2);
+        size_t extra = order.size() == 3 ? std::min(records, budget - 2 * records) : 0;
+        replies.resize(2 * records + extra);
+        std::vector<BundleErasureCode::Symbols> symbols;
+        for (size_t i = 0; i < records; i++)
+            symbols.push_back(BundleErasureCode::encode(batch[i].bytes));
+        size_t request = 0;
+        bool interleave = par("batchSchedule").stdstringValue() == "interleave";
+        for (size_t position = 0; position < records * order.size(); position++) {
+            size_t i = interleave ? position % records : position / order.size();
+            size_t round = interleave ? position / records : position % order.size();
+            if (round == 2 && i >= extra)
+                continue;
+            auto& symbol = symbols[i][order[round] - '0'];
+            // Version 2 wraps a complete version 1 symbol with a batch-local record index.
+            symbol.insert(symbol.begin(), {2, static_cast<uint8_t>(i)});
+            submit(++request, symbol);
+        }
+    }
+
+    void receiveBatch(const BundleDelivery& delivery)
+    {
+        if (delivery.getAduArraySize() < 7 || delivery.getAdu(0) != 2 || delivery.getAdu(1) >= batch.size())
+            throw cRuntimeError("Invalid batch symbol header");
+        auto& record = batch[delivery.getAdu(1)];
+        BundleErasureCode::Bytes symbol(delivery.getAduArraySize() - 2);
+        for (size_t i = 0; i < symbol.size(); i++)
+            symbol[i] = delivery.getAdu(i + 2);
+        auto decoded = record.decoder.receive(symbol);
+        record.received |= 1U << symbol[1];
+        if (decoded) {
+            if (record.recovered || *decoded != record.bytes)
+                throw cRuntimeError("Reconstructed batch record does not match the example payload");
+            record.recovered = record.received;
+        }
+    }
 
     void submit(uint64_t requestId, const BundleErasureCode::Bytes& data)
     {
@@ -61,7 +113,25 @@ class BundleExampleEndpoint : public SimpleModule
                 throw cRuntimeError("Example coded payload exceeds the 16-bit record length");
             payload.assign(text.begin(), text.end());
             order = par("symbolOrder").stdstringValue();
-            if (!payload.empty() && role == "produce") {
+            const auto records = par("codedBatch").stdstringValue();
+            if (par("symbolBudget").intValue() < -1 || (records.empty() && par("symbolBudget").intValue() != -1))
+                throw cRuntimeError("A symbol budget requires a coded batch and must be at least -1");
+            if (!records.empty()) {
+                if (!payload.empty())
+                    throw cRuntimeError("Choose either codedBatch or codedPayload");
+                size_t start = 0;
+                while (true) {
+                    auto end = records.find('|', start);
+                    auto bytes = records.substr(start, end - start);
+                    if (bytes.empty() || bytes.size() > UINT16_MAX || batch.size() == 256)
+                        throw cRuntimeError("Expected up to 256 nonempty 16-bit batch records");
+                    batch.push_back({BundleErasureCode::Bytes(bytes.begin(), bytes.end())});
+                    if (end == std::string::npos)
+                        break;
+                    start = end + 1;
+                }
+            }
+            if ((!payload.empty() || !batch.empty()) && role == "produce") {
                 auto sorted = order;
                 std::sort(sorted.begin(), sorted.end());
                 if (sorted != "01" && sorted != "012")
@@ -86,7 +156,9 @@ class BundleExampleEndpoint : public SimpleModule
         if (msg == action) {
             if (role == "produce") {
                 requestedAt = simTime();
-                if (payload.empty())
+                if (!batch.empty())
+                    submitBatch();
+                else if (payload.empty())
                     submit(1, {0xaa});
                 else {
                     auto symbols = BundleErasureCode::encode(payload);
@@ -105,6 +177,18 @@ class BundleExampleEndpoint : public SimpleModule
             const std::unique_ptr<cMessage> owner(msg);
             if (auto result = dynamic_cast<BundleRequestResult *>(msg)) {
                 const auto id = result->getRequestId();
+                if (!batch.empty()) {
+                    if (role != "produce" || !id || id > replies.size() || replies[id - 1])
+                        throw cRuntimeError("Unexpected batch submission result");
+                    replies[id - 1] = true;
+                    if (result->getOutcome() == BUNDLE_FULL)
+                        refusedSymbols++;
+                    else if (result->getOutcome() == BUNDLE_ACCEPTED && std::string(result->getSource()) == par("expectedSource").stringValue())
+                        acceptedSymbols++;
+                    else
+                        throw cRuntimeError("Unexpected batch admission outcome");
+                    return;
+                }
                 if (role != "produce" || !requestedAt || id < 1 || id > (payload.empty() ? 1 : order.size()) ||
                     result->getOutcome() != BUNDLE_ACCEPTED || (acceptedMask & (1U << (id - 1))) ||
                     std::string(result->getSource()) != par("expectedSource").stringValue())
@@ -123,6 +207,10 @@ class BundleExampleEndpoint : public SimpleModule
                 auto delivery = check_and_cast<BundleDelivery *>(msg);
                 if (role != "consume" || std::string(delivery->getSource()) != par("expectedSource").stringValue())
                     throw cRuntimeError("Unexpected example ADU delivery");
+                if (!batch.empty()) {
+                    receiveBatch(*delivery);
+                    return;
+                }
                 if (payload.empty()) {
                     if (deliveredAt || delivery->getAduArraySize() != 1 || delivery->getAdu(0) != 0xaa)
                         throw cRuntimeError("Unexpected example ADU delivery");
@@ -148,6 +236,26 @@ class BundleExampleEndpoint : public SimpleModule
 
     void finish() override
     {
+        if (!batch.empty() && role == "produce") {
+            recordScalar("plannedSymbols", replies.size());
+            recordScalar("acceptedSymbols", acceptedSymbols);
+            recordScalar("refusedSymbols", refusedSymbols);
+        }
+        if (!batch.empty() && role == "consume") {
+            size_t recovered = 0;
+            size_t bytes = 0;
+            for (size_t i = 0; i < batch.size(); i++) {
+                const auto prefix = "record" + std::to_string(i);
+                recordScalar((prefix + "ReceivedMask").c_str(), batch[i].received);
+                recordScalar((prefix + "RecoveryMask").c_str(), batch[i].recovered);
+                if (batch[i].recovered) {
+                    recovered++;
+                    bytes += batch[i].bytes.size();
+                }
+            }
+            recordScalar("recoveredRecords", recovered);
+            recordScalar("reconstructedBytes", bytes);
+        }
         if (!payload.empty() && role == "produce")
             recordScalar("acceptedSymbolMask", acceptedMask);
         if (!payload.empty() && role == "consume") {

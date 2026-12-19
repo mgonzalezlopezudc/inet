@@ -1,5 +1,8 @@
 # Recovering an observation when one bundle misses the contact
 
+[Concurrent observations](BATCH.md) compares interleaving and priority
+ordering when several records compete for the same contact.
+
 **The receiver reconstructed the 17-byte observation from every pair of
 symbols.** The third symbol increased peak serialized storage at the
 relay from 142 to 213 bytes. The extra 71 bytes buy tolerance of one
