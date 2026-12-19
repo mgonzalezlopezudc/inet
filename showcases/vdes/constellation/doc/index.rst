@@ -1,19 +1,25 @@
 Multi-Satellite LEO Constellation and Pass Handover
 ===================================================
 
-What happens when a single low-Earth-orbit (LEO) VDE-SAT satellite sets below
-the horizon while vessels still have observations to report? In a multi-satellite
-constellation, each satellite advertises its own bulletin board (tagged with a
-unique ``satelliteId``) during its overhead visibility window. As one bulletin
-expires and the next satellite's bulletin is decoded on pair A, each vessel's
+This scenario demonstrates how vessels switch between two low-Earth-orbit
+(LEO) VDE-SAT satellite bulletin boards, each tagged with a unique
+``satelliteId``. As one bulletin expires and the next is decoded on pair A, each vessel's
 ``VdeSatMac`` transitions seamlessly to the new satellite's slot map—performing
-a **pass handover**—while an optional BPv7 DTN ground relay buffers traffic
-across pass gaps.
+a **pass handover**. A separate observation configuration uses a BPv7 DTN
+ground relay to buffer a received observation until a ground contact.
 
 This showcase pairs two orbiting LEO satellites (``sat[0]`` and ``sat[1]``),
 two vessels (``ship[0]`` and ``ship[1]``), a DTN ground relay
 (``groundRelay`` → ``shore``), and an interactive 3D OpenSceneGraph view
 (``VdesOsgVisualizer``) displaying sky-blue ``VDE-SAT`` pass arcs.
+
+.. video:: constellation-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``ConstellationHandover``, run 0. Compare the bulletin, access control,
+   vessel request and satellite response on the two passes. The second
+   exchange starts 120 s after the first.
 
 Constellation Schedule
 ----------------------
@@ -24,19 +30,20 @@ Constellation Schedule
 
    Two-satellite LEO VDE-SAT schedule showing Pass 1 (``sat[0]``) and Pass 2
    (``sat[1]``) bulletin windows, ``VdeSatMac`` handover transitions, and the
-   scheduled BPv7 DTN ground-relay contact.
+   configured ground-relay contact in the handover configuration. That
+   configuration does not submit observations to the relay.
 
 Both satellites follow prescribed 600 km ECEF trajectories
-(``VdesSatelliteTrajectory``) and advertise consecutive non-overlapping
+(``VdesSatelliteTrajectory``) and advertise non-overlapping
 1-minute bulletin windows:
 
-- **Pass 1 (``sat[0]``, ``satelliteId = 1``):** Bulletin advertised at
-  :math:`t = 60\text{ s}`, active during :math:`[60\text{ s}, 120\text{ s})`,
+- **Pass 1 (``sat[0]``, ``satelliteId = 1``):** Bulletin configured for advertisement at
+  :math:`t = 0\text{ s}`, active during :math:`[60\text{ s}, 120\text{ s})`,
   with RAC access control at :math:`t = 62\text{ s}`. ``ship[0]`` submits an
   acknowledged short data request at :math:`t = 64\text{ s}`.
 - **Pass 2 (``sat[1]``, ``satelliteId = 2``):** After ``sat[0]``'s bulletin
-  expires at :math:`t = 120\text{ s}`, ``sat[1]`` advertises its bulletin at
-  :math:`t = 180\text{ s}`, active during :math:`[180\text{ s}, 240\text{ s})`,
+  expires at :math:`t = 120\text{ s}`, ``sat[1]`` is configured to advertise at
+  :math:`t = 125\text{ s}`, active during :math:`[180\text{ s}, 240\text{ s})`,
   with RAC access control at :math:`t = 182\text{ s}`. ``ship[1]`` submits an
   acknowledged short data request at :math:`t = 184\text{ s}`.
 
@@ -58,6 +65,16 @@ active:
 Both ``ship[0].satMac`` and ``ship[1].satMac`` record
 ``satelliteHandovers:last = 2`` (acquiring ``sat[0]`` at Pass 1 and handing
 over to ``sat[1]`` at Pass 2).
+
+The ``ConstellationObservation`` configuration generates one observation at
+64 s and submits it through the ship's allocated VDE-SAT service. The satellite
+validates the record and sends it over a two-second modeled ground path. A UDP
+bridge hands it to the ground relay, which submits a BPv7 bundle for delivery
+during the contact from 110 to 160 s. The shore sink records a unique delivery.
+The missed-contact and expired configurations are negative controls: the first
+closes the contact before the record arrives, and the second gives the bundle
+too little lifetime to reach the contact. Both leave the shore count at zero.
+These are configured demonstration schedules, not orbital visibility predictions.
 
 3D Multi-Satellite Visualization
 --------------------------------
@@ -81,8 +98,9 @@ To inspect the constellation passes in live 3D OpenSceneGraph, launch
 luminous sky-blue alongside AIS, ASM, and VDE-TER, projecting the 600 km ECEF
 satellite endpoints onto the local sky dome so each satellite pass sweeps
 cleanly across the viewport. Running **Constellation3d** in Cmdenv produces
-identical ``satelliteHandovers`` scalars to **ConstellationHandover**,
-confirming strict simulation invariance.
+the same vessel ``satelliteHandovers`` scalars as **ConstellationHandover**.
+The observation test also checks that the 3D configuration delivers one record;
+these checks do not establish equality of every simulation result.
 
 Generating Custom Keplerian LEO Pass Schedules
 ----------------------------------------------
@@ -96,12 +114,11 @@ example, run ``generate_leo_pass.py`` from ``showcases/vdes/constellation/``:
      --altitude-km 600 --inclination-deg 97.8 --num-sats 4 \
      --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30
 
-The script computes circular-orbit Keplerian ECEF trajectories, detects
-elevation-gated overhead visibility passes for the target ground coordinates,
-and emits ready-to-paste ``VdeSatMac`` ``bulletins``/``accessControls``,
-``trajectory`` XML, and ``BundleUdpCla`` ``contacts`` snippets — bridging Tab 4
-of the :doc:`Interactive Maritime Physics Explorer </tutorials/maritime/doc/explorer>`
-directly into INET.
+The script computes sampled trajectories and visibility windows and emits
+configuration snippets. Merge them into a configuration with matching ship
+coordinates and traffic times; generating a schedule alone does not ensure
+that a record is sent during a usable pass. See ``ORBIT-GENERATOR.md`` in the
+showcase directory for model assumptions, selection policies and limitations.
 
 Related Showcases
 -----------------

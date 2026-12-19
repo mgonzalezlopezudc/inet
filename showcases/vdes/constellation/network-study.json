@@ -1,0 +1,32 @@
+{
+  "duration_s": 12,
+  "nodes": {
+    "vessel": {"type": "surface", "latitude_deg": 0, "longitude_deg": 0, "queue_packets": 8},
+    "sat0": {"type": "satellite", "altitude_km": 600, "inclination_deg": 0, "raan_deg": 0, "phase_deg": 0, "queue_packets": 4},
+    "sat1": {"type": "satellite", "altitude_km": 600, "inclination_deg": 0, "raan_deg": 0, "phase_deg": 5, "queue_packets": 4},
+    "ground": {"type": "ground", "latitude_deg": 0, "longitude_deg": 0, "queue_packets": 4},
+    "wifi": {"type": "ground", "latitude_deg": 0, "longitude_deg": 0, "queue_packets": 4},
+    "cellular": {"type": "ground", "latitude_deg": 0, "longitude_deg": 0, "queue_packets": 4},
+    "shore": {"type": "ground", "latitude_deg": 0, "longitude_deg": 0}
+  },
+  "resource_capacity": {"beam0": 1, "beam1": 1, "coastal": 1, "wifi": 1, "cellular": 1},
+  "priorities": {"AIS": 3, "ASM": 2, "observation": 1},
+  "links": [
+    {"from": "vessel", "to": "sat0", "technology": "VDE-SAT", "windows": [[0, 6]], "frequency_hz": 157000000, "power_dbm": 40, "antenna_gain_db": 10, "sensitivity_dbm": -130, "min_elevation_deg": 10, "bytes_per_slot": 256, "resources": ["beam0"]},
+    {"from": "sat0", "to": "sat1", "technology": "inter-satellite", "windows": [[2, 9]], "frequency_hz": 2200000000, "power_dbm": 40, "antenna_gain_db": 40, "sensitivity_dbm": -120, "max_distance_m": 2000000, "bytes_per_slot": 256, "resources": ["beam0", "beam1"]},
+    {"from": "sat1", "to": "ground", "technology": "satellite-ground", "windows": [[5, 10]], "frequency_hz": 2200000000, "power_dbm": 40, "antenna_gain_db": 40, "sensitivity_dbm": -120, "min_elevation_deg": 10, "bytes_per_slot": 256, "resources": ["beam1"]},
+    {"from": "ground", "to": "shore", "technology": "broadband", "windows": [[0, 12]], "frequency_hz": 2400000000, "power_dbm": 30, "sensitivity_dbm": -120, "bytes_per_slot": 512, "resources": ["coastal"]},
+    {"from": "vessel", "to": "shore", "technology": "VHF", "windows": [[0, 12]], "frequency_hz": 162000000, "power_dbm": 30, "sea_gain_db": 3, "terrain_loss_db": 0, "sensitivity_dbm": -120, "bytes_per_slot": 256, "resources": ["coastal"]},
+    {"from": "vessel", "to": "wifi", "technology": "Wi-Fi", "windows": [[3, 10]], "frequency_hz": 2400000000, "power_dbm": 20, "sensitivity_dbm": -100, "bytes_per_slot": 512, "resources": ["wifi"]},
+    {"from": "wifi", "to": "shore", "technology": "Wi-Fi backhaul", "windows": [[0, 12]], "frequency_hz": 2400000000, "power_dbm": 30, "sensitivity_dbm": -120, "bytes_per_slot": 512, "resources": ["wifi"]},
+    {"from": "vessel", "to": "cellular", "technology": "cellular", "windows": [[3, 10]], "frequency_hz": 1800000000, "power_dbm": 20, "sensitivity_dbm": -110, "bytes_per_slot": 512, "resources": ["cellular"]},
+    {"from": "cellular", "to": "shore", "technology": "cellular backhaul", "windows": [[0, 12]], "frequency_hz": 1800000000, "power_dbm": 30, "sensitivity_dbm": -120, "bytes_per_slot": 512, "resources": ["cellular"]}
+  ],
+  "packets": [
+    {"id": "sat-record", "class": "observation", "created_s": 0, "deadline_s": 12, "bytes": 128, "route": ["vessel", "sat0", "sat1", "ground", "shore"]},
+    {"id": "ais", "class": "AIS", "created_s": 0, "deadline_s": 8, "bytes": 64, "route": ["vessel", "shore"]},
+    {"id": "asm", "class": "ASM", "created_s": 0, "deadline_s": 8, "bytes": 64, "route": ["vessel", "shore"]},
+    {"id": "wifi-data", "class": "observation", "created_s": 3, "deadline_s": 12, "bytes": 128, "route": ["vessel", "wifi", "shore"]},
+    {"id": "cell-data", "class": "observation", "created_s": 3, "deadline_s": 12, "bytes": 128, "route": ["vessel", "cellular", "shore"]}
+  ]
+}

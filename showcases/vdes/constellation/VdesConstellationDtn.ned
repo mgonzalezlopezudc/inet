@@ -11,16 +11,55 @@ import inet.node.ethernet.EthernetLink;
 import inet.node.inet.StandardHost;
 import inet.node.vdes.VdesSatellite;
 import inet.node.vdes.VdesVessel;
+import inet.linklayer.vdes.ter.VdeTerMac;
 import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
 import inet.visualizer.osg.scene.VdesOsgVisualizer;
 
 // Satellite forwarding validated observations to a ground DTN relay.
 module ConstellationSatellite extends VdesSatellite
 {
+    parameters:
+        bool observationMode = default(false);
     gates:
         output groundOut; // Validated observations sent to the ground DTN ingress.
     connections allowunconnected:
-        satApp.groundOut --> groundOut;
+        satApp.groundOut --> groundOut if observationMode;
+}
+
+module ConstellationVessel extends VdesVessel
+{
+    parameters:
+        bool externalSat = default(false);
+    gates:
+        input satIn;
+        output satOut;
+    connections allowunconnected:
+        satIn --> satMac.appIn if externalSat;
+        satMac.appOut --> satOut if externalSat;
+}
+
+module ConstellationGateway extends StandardHost
+{
+    gates:
+        input satIn;
+        output satOut;
+    submodules:
+        terMac: VdeTerMac;
+    connections allowunconnected:
+        satIn --> app[0].satSocketIn;
+        app[0].satSocketOut --> satOut;
+        app[0].vdeSocketOut --> terMac.appIn;
+        terMac.appOut --> app[0].vdeSocketIn;
+}
+
+module ConstellationGroundIngress extends StandardHost
+{
+    gates:
+        input groundIn;
+        input secondGroundIn;
+    connections allowunconnected:
+        groundIn --> app[0].localIn;
+        secondGroundIn --> app[1].localIn if parent.twoPassDelivery;
 }
 
 // Ground station hosting a BPv7 BundleProtocolAgent and UDP CLA that buffers
@@ -29,8 +68,13 @@ module ConstellationGroundRelay extends StandardHost
 {
     submodules:
         agent: BundleProtocolAgent;
+        terMac: VdeTerMac if parent.observationMode;
     connections allowunconnected:
         app[0].bundleOut --> agent.bundleIn;
+        app[1].dtnRequestOut --> agent.producerIn++ if parent.observationMode;
+        agent.producerOut++ --> app[1].dtnResultIn if parent.observationMode;
+        app[1].vdeSocketOut --> terMac.appIn if parent.observationMode;
+        terMac.appOut --> app[1].vdeSocketIn if parent.observationMode;
 }
 
 // Coastal shore host hosting a BPv7 BundleProtocolAgent and MarineDtnObservationSink.
@@ -51,7 +95,10 @@ network VdesConstellationDtn
 {
     parameters:
         int utcEpochSeconds = default(946684800);
+        int numSatellites = default(2); // Number of satellite trajectories supplied by the configuration.
         bool enable3d = default(false);
+        bool observationMode = default(false);
+        bool twoPassDelivery = default(false); // Add a second satellite feed for the same vessel.
         @display("bgb=700,360");
         @figure[spaceBand](type=rectangle; pos=0,0; size=700,120; fillColor=#eaf4fb; lineOpacity=0; zIndex=-3);
         @figure[oceanBand](type=rectangle; pos=0,120; size=700,240; fillColor=#bfe3f6; lineOpacity=0; zIndex=-3);
@@ -69,17 +116,19 @@ network VdesConstellationDtn
         visualizer: VdesOsgVisualizer if enable3d {
             @display("p=320,50;is=s");
         }
-        sat[2]: VdesSatellite {
+        sat[numSatellites]: ConstellationSatellite {
+            observationMode = parent.observationMode && (index == 0 || (index == 1 && parent.twoPassDelivery));
             utcEpochSeconds = parent.utcEpochSeconds;
             hasSatApp = true;
             mobility.typename = "VdesSatelliteTrajectory";
             @display("p=380,60,r,140;i=maritime/satellite");
         }
-        ship[2]: VdesVessel {
+        ship[2]: ConstellationVessel {
             mmsi = 244001001 + index;
             utcEpochSeconds = parent.utcEpochSeconds;
             enableSat = true;
-            hasSatApp = true;
+            externalSat = parent.observationMode && index == 0;
+            hasSatApp = !externalSat;
             aisProfile = "scripted";
             mobility.initialX = 6378137m;
             mobility.initialY = index * 120m;
@@ -88,9 +137,18 @@ network VdesConstellationDtn
         groundRelay: ConstellationGroundRelay {
             @display("p=480,220;i=maritime/coaststation");
         }
+        source: StandardHost if observationMode;
+        gateway: ConstellationGateway if observationMode;
+        groundIngress: ConstellationGroundIngress if observationMode;
         shore: ConstellationShore {
             @display("p=620,220;i=maritime/shore");
         }
     connections allowunconnected:
         groundRelay.ethg++ <--> EthernetLink { datarate = 100Mbps; delay = 1ms; } <--> shore.ethg++;
+        source.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> gateway.ethg++ if observationMode;
+        groundIngress.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> groundRelay.ethg++ if observationMode;
+        gateway.satOut --> ship[0].satIn if observationMode;
+        ship[0].satOut --> gateway.satIn if observationMode;
+        sat[0].groundOut --> ned.DelayChannel { delay = 2s; } --> groundIngress.groundIn if observationMode;
+        sat[1].groundOut --> ned.DelayChannel { delay = 2s; } --> groundIngress.secondGroundIn if observationMode && twoPassDelivery;
 }

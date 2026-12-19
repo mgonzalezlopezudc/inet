@@ -81,10 +81,13 @@ void AisMeasurementObserver::initialize(int stage)
     const cPatternMatcher sourcePattern(par("sources").stringValue(), false, true, true);
     const cMatchExpression receiverPattern(par("receivers").stringValue(), false, true, true);
     const cPatternMatcher trackingPattern(par("trackingSources").stringValue(), false, true, true);
+    const bool includeVdes = par("includeVdes");
     std::set<cModule *> media;
     for (cModule::SubmoduleIterator iter(getParentModule()); !iter.end(); ++iter) {
         auto station = *iter;
         auto mac = dynamic_cast<AisMac *>(station->getSubmodule("mac"));
+        if (!mac && includeVdes)
+            mac = dynamic_cast<AisMac *>(station->getSubmodule("aisMac"));
         auto reporting = dynamic_cast<AisReporting *>(station->getSubmodule("reporting"));
         if (!mac || !reporting)
             continue;

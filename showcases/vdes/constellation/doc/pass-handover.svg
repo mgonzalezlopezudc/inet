@@ -125,14 +125,14 @@
   <text x="753" y="127" text-anchor="middle" font-size="9.6" font-weight="bold" fill="#007669">Pass 2 Bulletin [180s, 240s)</text>
 
   <!-- Ship MAC handovers -->
-  <rect x="341" y="154" width="165" height="28" rx="4" fill="#145b91"/>
-  <text x="423" y="172" text-anchor="middle" font-size="9.2" font-weight="bold" fill="#ffffff">Handover #1 -> sat[0] (64s)</text>
+  <rect x="348" y="154" width="158" height="28" rx="4" fill="#145b91"/>
+  <text x="427" y="172" text-anchor="middle" font-size="9.2" font-weight="bold" fill="#ffffff">Acquire sat[0] (~62.39s)</text>
   <rect x="506" y="158" width="165" height="20" rx="3" fill="#eaf4fb" stroke="#cbdce6"/>
   <text x="588" y="172" text-anchor="middle" font-size="9.3" fill="#4b6b82">Board expired / pass gap</text>
-  <rect x="671" y="154" width="165" height="28" rx="4" fill="#007669"/>
-  <text x="753" y="172" text-anchor="middle" font-size="9.2" font-weight="bold" fill="#ffffff">Handover #2 -> sat[1] (184s)</text>
+  <rect x="678" y="154" width="158" height="28" rx="4" fill="#007669"/>
+  <text x="757" y="172" text-anchor="middle" font-size="9.2" font-weight="bold" fill="#ffffff">Acquire sat[1] (~182.39s)</text>
 
   <!-- DTN ground contact: 70..110 -> x=368..478 -->
   <rect x="368" y="198" width="110" height="26" rx="5" fill="#d98218" fill-opacity="0.22" stroke="#d98218" stroke-width="2"/>
-  <text x="423" y="215" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#103550">Contact [70s, 110s)</text>
+  <text x="423" y="215" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#103550">Handover contact [70s, 110s)</text>
 </svg>

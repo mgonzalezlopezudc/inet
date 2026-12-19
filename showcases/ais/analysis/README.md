@@ -8,6 +8,11 @@ records enumerate the actual modules selected. Select an observation window
 inside the run's actual start and end and reserve time for the last burst
 to arrive and be decoded.
 
+Set `includeVdes = true` to include stations whose AIS MAC is named
+`aisMac`. The default observes stations with a `mac` submodule. The
+[satellite and co-site comparison](../space/doc/index.rst) explains how
+`fusion.py` combines these receiver feeds within one simulation run.
+
 Each line is a CSV record beginning with its type. String fields are
 quoted. Empty fields represent unavailable values.
 
@@ -79,3 +84,15 @@ a matching reception for every position delivery. A delivery can be
 present in the raw export even when the experiment excluded its source.
 In that case strict export fails and raw export still preserves the
 delivery.
+
+## Delayed receiver feeds
+
+`fusion.py` accepts `--feed-delays '{"coast": 5}'` and repeated
+`--drop-feed coast` arguments. Use `--drop-copies '[["coast",4]]'` to
+remove a particular transmission from one feed. Receiver names are the paths recorded in
+the capture. Delays apply after local reception and must lie on the capture
+tick grid. Deliveries beyond the recording horizon are excluded. Copies are
+deduplicated by transmission identity and the freshest generation time
+determines the final position. This experiment uses a fixed per-feed delay
+and explicitly selected losses. Measured backhaul behavior and a transport
+network remain future work.
