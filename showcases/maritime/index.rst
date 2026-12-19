@@ -39,6 +39,14 @@ networking, and end-to-end coastal observatories:
    End-to-end maritime capstone <../maritimecapstone/doc/index>
    AUV data-mule swarm, currents and SSP <../maritimeswarm/doc/index>
 
+Live packet exchanges in Qtenv
+------------------------------
+
+Compare :doc:`one UDP delivery with five radio receptions <../visualizer/canvas/maritime/doc/index>`
+on the underwater survey canvas. Switch to the surface chart to follow
+Vega's broadcast to the two other ships and North Light. Both views use
+the 2D canvas and can run without OpenSceneGraph.
+
 Reading the 2D packet animations
 --------------------------------
 

@@ -2659,6 +2659,32 @@
         linkerFlags = ""
         />
     <feature
+        id = "MaritimeCanvasShowcase"
+        name = "Maritime canvas survey"
+        description = "Application deliveries and radio receptions on the underwater survey canvas."
+        initiallyEnabled = "true"
+        requires = "AcousticNetworking VisualizationCanvas"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.showcases.maritime.canvas.underwater"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "MaritimeCanvasVdesShowcase"
+        name = "VDES canvas harbor"
+        description = "AIS, ASM and VDE-TER radio exchanges on the maritime canvas."
+        initiallyEnabled = "true"
+        requires = "VdesExamples VisualizationCanvas"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.showcases.maritime.canvas.vdes"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "MaritimeOsgShowcase"
         name = "Maritime OSG survey"
         description = "A tracked underwater survey and acoustic telemetry in a three-dimensional ocean scene."

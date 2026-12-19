@@ -14,7 +14,8 @@ NED parameters. Here we trace how they affect the scene.
 
    The canvas and OSG visualizers inherit the same tracking code.
    Each instance stores its own samples. Only the OSG visualizer
-   subscribes to the medium.
+   subscribes to the medium for wavefronts. The optional canvas
+   exchange overlay listens to applications or radios on the subject.
 
 Choose the extension point
 --------------------------
@@ -86,6 +87,24 @@ approach the renderer interpolates the center and eye offset using
 At the end of the approach it resumes depth writes and the world
 translates by the negative target position. If the track has no samples,
 the view retains its previous transform.
+
+Connect senders and receivers on the canvas
+-------------------------------------------
+
+In ``MaritimeCanvasVisualizer::receiveSignal()``, application mode pairs
+``packetSent`` and ``packetReceived`` by packet tree ID. Radio mode pairs
+``transmissionStarted`` and ``receptionEnded`` by transmission ID. The
+received frame in the signal details supplies the bit error flag. A
+successful radio reception can precede a destination check at the MAC.
+
+The sender's mobility component ID links each submission to a track.
+The history retains the latest sends for multiple receivers. Each
+reception replaces the previous arrow for that directed pair.
+``refreshExchanges()`` projects the same saved positions as the markers.
+It never polls mobility or schedules animation events. The delay in the
+header uses the two signal times, independent of the displayed distance.
+See ``tests/module/MaritimeCanvasVisualizer_2.test`` for the one-to-five
+comparison and a rotation after the sender pulse expires.
 
 Draw a transmission
 -------------------
