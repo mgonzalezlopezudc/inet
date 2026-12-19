@@ -8,6 +8,7 @@
 
 #include "inet/applications/dtn/BundleErasureCode.h"
 #include "inet/applications/dtn/BundleRequest_m.h"
+#include "inet/applications/dtn/BundleUdpCla.h"
 #include "inet/common/SimpleModule.h"
 
 namespace inet::dtn {
@@ -50,6 +51,23 @@ class BundleExampleEndpoint : public SimpleModule
         // Reserve a decodable pair for each selected record before spending
         // remaining slots on a third symbol, in configured priority order.
         size_t budget = par("symbolBudget").intValue() < 0 ? batch.size() * order.size() : par("symbolBudget").intValue();
+        auto modules = cStringTokenizer(par("forecastModules").stringValue()).asVector();
+        if (!modules.empty()) {
+            std::vector<simtime_t> ready(std::min(budget, batch.size() * order.size()), simTime());
+            // BPv7 creation times are truncated to milliseconds. The first
+            // expired instant is the millisecond after the lifetime ends.
+            auto created = simTime().inUnit(SIMTIME_MS);
+            auto lifetime = par("lifetimeMs").intValue();
+            if (lifetime >= SimTime::getMaxTime().inUnit(SIMTIME_MS) - created)
+                throw cRuntimeError("Batch expiry exceeds the simulation time domain");
+            auto expiry = SimTime(created + lifetime + 1, SIMTIME_MS);
+            for (const auto& module : modules) {
+                auto cla = check_and_cast<BundleUdpCla *>(getModuleByPath(module.c_str()));
+                ready = cla->forecastArrivals(par("destination").stringValue(), ready, par("forecastHopDelay"), expiry);
+            }
+            budget = ready.size();
+            recordScalar("forecastSlots", budget);
+        }
         size_t records = std::min(batch.size(), budget / 2);
         size_t extra = order.size() == 3 ? std::min(records, budget - 2 * records) : 0;
         replies.resize(2 * records + extra);
@@ -114,6 +132,8 @@ class BundleExampleEndpoint : public SimpleModule
             payload.assign(text.begin(), text.end());
             order = par("symbolOrder").stdstringValue();
             const auto records = par("codedBatch").stdstringValue();
+            if (*par("forecastModules").stringValue() && (records.empty() || role != "produce"))
+                throw cRuntimeError("A batch forecast requires a producer with coded records");
             if (par("symbolBudget").intValue() < -1 || (records.empty() && par("symbolBudget").intValue() != -1))
                 throw cRuntimeError("A symbol budget requires a coded batch and must be at least -1");
             if (!records.empty()) {

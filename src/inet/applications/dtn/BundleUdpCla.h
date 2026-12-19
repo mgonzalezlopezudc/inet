@@ -166,6 +166,9 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     void finish() override;
 
   public:
+    /** Predict a paced batch over a single static contact, assuming no competing traffic. */
+    std::vector<simtime_t> forecastArrivals(const std::string& destination, const std::vector<simtime_t>& ready,
+                                           simtime_t delay, simtime_t expiry) const;
     void forwardingRecordsChanged();
     ~BundleUdpCla() override;
 };

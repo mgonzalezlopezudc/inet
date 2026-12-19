@@ -22,7 +22,8 @@ build mode, including three legacy collection controls.
 
 [Concurrent coding](../../dtncollection/BATCH.md) recovered all three
 records in six slots. Planning for that window reduced peak relay
-storage from 633 to 422 bytes.
+storage from 633 to 422 bytes. The [two-hop forecast](../../dtncollection/BATCH.md#deriving-the-budget-from-both-contacts)
+uses contact times, pacing and expiry to estimate that budget.
 
 **The new sampling rule recovered the 16.5 °C peak at shore with six
 reports instead of seven.** The previous threshold policy delivered
@@ -272,7 +273,7 @@ OMNeT++ enumerated 756 runs in 296 configurations before the crossing
 case was added. The separate crossing query adds one configuration and
 one run. Ten feedback, fifteen restart, eleven coded collection and eleven
 UDP receipt cases plus eleven multipath cases bring the total to
-815 runs in 355 configurations. Twelve concurrent coding cases bring
-the total to **827 runs in 367 configurations**. The two offloading
+815 runs in 355 configurations. Twelve concurrent coding and eight
+forecast cases bring the total to **835 runs in 375 configurations**. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

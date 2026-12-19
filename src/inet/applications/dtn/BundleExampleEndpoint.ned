@@ -19,6 +19,8 @@ simple BundleExampleEndpoint extends SimpleModule
         string symbolOrder = default("012"); // Producer order of two data symbols (0,1) and optional XOR parity (2).
         string codedBatch = default(""); // Pipe-separated records in priority order, identical at producer and consumer.
         int symbolBudget = default(-1); // Predicted bundle slots across the route. -1 permits the entire batch.
+        string forecastModules = default(""); // Ordered UDP convergence layers supplying single-contact forecasts for the producer.
+        double forecastHopDelay @unit(s) = default(0s); // Assumed time from UDP submission to availability at the next hop.
         string batchSchedule @enum("complete","interleave") = default("complete"); // Complete each record first or send one symbol per record per round.
         @class(BundleExampleEndpoint);
     gates:

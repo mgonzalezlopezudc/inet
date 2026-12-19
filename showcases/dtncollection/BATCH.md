@@ -71,3 +71,56 @@ All twelve cases passed in both builds. The checker verifies each
 record's incoming symbols and first decodable pair, admission refusals,
 forwarding counts, useful bytes and peak relay occupancy. The eleven
 single-record cases and three uncoded controls also passed in both builds.
+
+## Deriving the budget from both contacts
+
+The [forecast comparison](forecast.ini) lets the producer read the
+configured UDP convergence layers in path order. Each layer predicts
+when each symbol could reach the next hop, respecting the opening,
+exclusive closing time, current pacing state and bundle expiry. The next
+layer uses those arrival times as its earliest possible service times.
+The producer allocates pairs and redundancy from the final count.
+
+```mermaid
+flowchart LR
+    S["📦 Producer<br/>up to 9 symbols"] --> A["First contact<br/>27 to 35 s"]
+    A -->|"First arrival 27.002 s"| R["Relay contact<br/>25 to 31 s"]
+    R -->|"Last send 30.002 s"| D["🏠 Shore<br/>4 symbols, 2 records"]
+    D -.->|"Predicted capacity"| S
+```
+
+*Figure 2. ForecastOverlap.* The relay opens two seconds before the
+producer can transmit. Although the contact durations are eight and six
+seconds, only four paced submissions fit along the route. The dashed
+edge is a calculation at the producer. No feedback packet is sent.
+
+| Case | Limiting condition | Feasible slots | Submitted | Recovered bytes |
+|---|---|---:|---:|---:|
+| ForecastSix | Six-second relay contact | 6 | 6 | 36 |
+| ForecastSource | Four-second source contact | 4 | 4 | 25 |
+| ForecastRelay | Two-second relay pacing | 3 | 3 | 17 |
+| ForecastOverlap | Delayed first hop | 4 | 4 | 25 |
+| ForecastMiss | First hop opens at relay close | 0 | 0 | 0 |
+| ForecastExpiry | Second predicted arrival equals expiry | 1 | 0 | 0 |
+| ForecastTick | Lifetime extended by 1 ms | 2 | 2 | 17 |
+| ForecastCapped | Explicit ceiling of two submissions | 2 | 2 | 17 |
+
+The 2 ms per-hop delay is a scenario assumption. In ForecastExpiry
+the second predicted arrival is 26.002 s. A lifetime of 25,001 ms
+from creation at 1 s makes 26.002 s the first expired millisecond.
+ForecastTick moves that cutoff to 26.003 s. The forecast assumes one
+static contact per hop, packets that fit the link and no competing
+traffic. It neither reserves capacity nor learns the path over the
+network. The configured module order supplies that knowledge.
+
+```sh
+for mode in release debug; do
+    python3 tests/maritime/campaign.py "/tmp/forecast-$mode" --mode "$mode" \
+        --pattern 'dtncollection/forecast.ini:Forecast' --jobs 3 &&
+    python3 showcases/dtncollection/check_batch.py "/tmp/forecast-$mode" --forecast
+done
+```
+
+All eight cases passed in both builds. Separate release checks rejected
+two contacts on a hop, a negative delay, an empty record and an invalid
+negative symbol budget.

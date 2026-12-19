@@ -290,6 +290,30 @@ void BundleUdpCla::forwardingRecordsChanged()
         scheduleContact();
 }
 
+std::vector<simtime_t> BundleUdpCla::forecastArrivals(const std::string& destination, const std::vector<simtime_t>& ready,
+                                                     simtime_t delay, simtime_t expiry) const
+{
+    auto route = routes.find(destination);
+    if (!isUp() || scheduledRouting || spray || blindReplication || delay < SIMTIME_ZERO ||
+        route == routes.end() || contacts.size() != 1 || contacts.front().peerIndex != route->second)
+        throw cRuntimeError("A batch forecast requires one active static route and one contact per hop");
+    const auto& contact = contacts.front();
+    std::vector<simtime_t> arrivals;
+    if (!nextAllowed || expiry <= delay)
+        return arrivals;
+    auto next = std::max({simTime(), *nextAllowed, contact.open});
+    for (auto release : ready) {
+        auto start = std::max(next, release);
+        if (start >= contact.close || start >= expiry - delay)
+            break;
+        arrivals.push_back(start + delay);
+        if (pacing > SimTime::getMaxTime() - start)
+            break;
+        next = start + pacing;
+    }
+    return arrivals;
+}
+
 bool BundleUdpCla::hasTimelyContact(size_t peerIndex, simtime_t expiry) const
 {
     if (!nextAllowed)

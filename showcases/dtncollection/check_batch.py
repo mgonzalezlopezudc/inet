@@ -23,9 +23,21 @@ CASES = {
 }
 
 
-def verify(root):
+FORECAST = {
+    "ForecastSix": (6, 6, 422, "333", "333"),
+    "ForecastSource": (4, 4, 282, "330", "330"),
+    "ForecastRelay": (3, 3, 219, "700", "300"),
+    "ForecastOverlap": (4, 4, 282, "330", "330"),
+    "ForecastMiss": (0, 0, 0, "000", "000"),
+    "ForecastExpiry": (0, 0, 0, "000", "000"),
+    "ForecastTick": (2, 2, 146, "300", "300"),
+    "ForecastCapped": (2, 2, 146, "300", "300"),
+}
+
+
+def verify(root, cases):
     results = json.loads((root / "results.json").read_text())
-    if sorted(r["config"] for r in results) != sorted(CASES):
+    if sorted(r["config"] for r in results) != sorted(cases):
         raise ValueError("Incomplete batch comparison")
     for result in results:
         if result["status"] or "error" in result:
@@ -34,7 +46,7 @@ def verify(root):
         scalar = next((root / result["directory"]).glob("*.sca")).read_text()
         values = {(node, metric): int(value) for node, metric, value in re.findall(
             r"^scalar DtnCollection\.(\w+)\.app\[0\]\.(?:endpoint|agent) (\w+) (\d+)$", scalar, re.M)}
-        planned, admitted, peak, seen, decoded = CASES[name]
+        planned, admitted, peak, seen, decoded = cases[name]
         forwarded = sum(int(mask).bit_count() for mask in seen)
         total = sum(size for size, mask in zip((17, 8, 11), decoded) if mask != "0")
         expected = {
@@ -43,6 +55,8 @@ def verify(root):
             "relay": dict(peakStoredBytes=peak, udpSubmitted=forwarded),
             "receiver": dict(delivered=forwarded, recoveredRecords=3 - decoded.count("0"), reconstructedBytes=total),
         }
+        if name in FORECAST:
+            expected["sensor"]["forecastSlots"] = 1 if name == "ForecastExpiry" else planned
         for i in range(3):
             expected["receiver"][f"record{i}ReceivedMask"] = int(seen[i])
             expected["receiver"][f"record{i}RecoveryMask"] = int(decoded[i])
@@ -54,4 +68,4 @@ def verify(root):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    verify(Path(sys.argv[1]), FORECAST if "--forecast" in sys.argv[2:] else CASES)
