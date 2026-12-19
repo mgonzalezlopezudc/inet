@@ -43,6 +43,7 @@ simple MarineObservationSource extends SimpleModule like IApp
         string sampleTrace = default(""); // Optional CSV with absolute timeNs and valueC.
         int maxSampleRows = default(100000); // Upper bound on input samples accepted from the trace.
         double changeThreshold = default(1); // Absolute Celsius change since the last generated record.
+        bool preserveExtrema = default(false); // Select every new running minimum and maximum, subject to the record cap.
         double maxSilence @unit(s) = default(-1s); // Evaluated only at sample ticks. Negative disables it.
         bool reportEverySample = default(false); // Bypass change-based suppression when replaying samples.
         int maxBatchItems = default(0); // Zero emits individual observations.

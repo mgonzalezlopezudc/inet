@@ -59,6 +59,8 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     bool reportEverySample = false;
     bool hasReference = false;
     double threshold = 0;
+    double minimumSample = 0;
+    double maximumSample = 0;
     double lastGeneratedValue = 0;
     simtime_t lastGeneratedTime;
     simtime_t maxSilence;

@@ -165,7 +165,11 @@ void MarineObservationSource::processSample()
     const auto& sample = samples.at(sampleCursor++);
     ASSERT(sample.time == simTime());
     uint64_t sampleSequence = sampled++;
+    bool newExtreme = sampleSequence == 0 || sample.value < minimumSample || sample.value > maximumSample;
+    minimumSample = sampleSequence == 0 ? sample.value : std::min(minimumSample, sample.value);
+    maximumSample = sampleSequence == 0 ? sample.value : std::max(maximumSample, sample.value);
     bool selected = reportEverySample || !hasReference ||
+                    (par("preserveExtrema").boolValue() && newExtreme) ||
                     std::abs(sample.value - lastGeneratedValue) >= threshold ||
                     (maxSilence > SIMTIME_ZERO && sample.time - lastGeneratedTime >= maxSilence);
     if (maxBatchItems > 0) {
