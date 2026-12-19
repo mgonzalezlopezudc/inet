@@ -1,0 +1,69 @@
+%description:
+Check a duplicated, mismatched and expired delivery notification at the
+source endpoint. The payload is a version 1 serialized observation.
+
+%file: emitter.cc
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+using namespace inet;
+
+class FeedbackEmitter : public cSimpleModule
+{
+    cMessage *timer = nullptr;
+    int step = 0;
+    virtual void initialize() override { timer = new cMessage("inject"); scheduleAt(SimTime(1), timer); }
+    virtual void handleMessage(cMessage *) override
+    {
+        std::vector<uint8_t> bytes(23, 0);
+        bytes[0] = 1;
+        bytes[4] = step == 2 ? 43 : 42;
+        auto packet = new Packet("observation");
+        packet->insertAtBack(makeShared<BytesChunk>(bytes));
+        send(packet, "out");
+        if (++step < 4)
+            scheduleAt(SimTime(step == 3 ? 3 : 1), timer);
+    }
+  public:
+    virtual ~FeedbackEmitter() override { cancelAndDelete(timer); }
+};
+Define_Module(FeedbackEmitter);
+
+%file: fixture.ned
+import inet.applications.maritimedtn.MarineDeliveryFeedback;
+
+simple FeedbackEmitter
+{
+    @class(::FeedbackEmitter);
+    gates:
+        output out;
+}
+
+network FeedbackFixture
+{
+    submodules:
+        emitter: FeedbackEmitter;
+        receiver: MarineDeliveryFeedback {
+            role = "endpoint";
+            sourceId = 42;
+            maxAge = 2s;
+        }
+    connections:
+        emitter.out --> receiver.in;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = FeedbackFixture
+sim-time-limit = 4s
+simtime-resolution = ns
+output-scalar-file = "feedback.sca"
+
+%contains: feedback.sca
+scalar FeedbackFixture.receiver accepted 1
+%contains: feedback.sca
+scalar FeedbackFixture.receiver duplicates 1
+%contains: feedback.sca
+scalar FeedbackFixture.receiver rejected 1
+%contains: feedback.sca
+scalar FeedbackFixture.receiver expired 1

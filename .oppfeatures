@@ -509,6 +509,19 @@
         linkerFlags = ""
         />
     <feature
+        id = "JanusBatteryShowcase"
+        name = "Battery-powered JANUS decoder"
+        description = "Measure wake receiver load and delivery during battery depletion."
+        initiallyEnabled = "true"
+        requires = "JanusExamples Power"
+        recommended = ""
+        labels = "wireless"
+        nedPackages = "inet.showcases.janus.battery"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
         id = "JanusPer"
         name = "Synthetic JANUS packet error rate"
         description = "Opt-in baseline JANUS radio binding for table-driven whole-frame reception."
@@ -686,6 +699,19 @@
         recommended = ""
         labels = "wireless applications"
         nedPackages = "inet.applications.maritimevderecording inet.showcases.maritimegatewayvde.adaptive"
+        extraSourceFolders = ""
+        compileFlags = ""
+        linkerFlags = ""
+        />
+    <feature
+        id = "UnifiedObservationShowcase"
+        name = "Unified maritime observation gateway"
+        description = "Compare UDP, terrestrial and satellite VDE and local BPv7 admission."
+        initiallyEnabled = "true"
+        requires = "AdaptiveObservationShowcase MaritimeDtnGateway"
+        recommended = ""
+        labels = "wireless applications"
+        nedPackages = "inet.showcases.maritimegatewayvde.unified"
         extraSourceFolders = ""
         compileFlags = ""
         linkerFlags = ""

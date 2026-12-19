@@ -38,6 +38,9 @@ void MarineObservationSource::initialize(int stage)
     ApplicationBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         selectionConfig = marineobservation::readBearerSelectionConfig(this);
+        if (par("replicateOnAcoustic").boolValue() &&
+            (selectionConfig.adaptive || par("opticalInterface").stdstringValue().empty()))
+            throw cRuntimeError("Acoustic replication requires legacy dual-interface selection");
         adaptiveRecordAge = selectionConfig.adaptive ? marineobservation::readDuration(par("adaptiveRecordAge")) : SIMTIME_ZERO;
         if (selectionConfig.adaptive && adaptiveRecordAge < SIMTIME_ZERO)
             throw cRuntimeError("Invalid adaptive record age");
@@ -284,19 +287,21 @@ void MarineObservationSource::configureBearers(const L3Address& acousticSource)
     opticalBearer = {optical->getInterfaceId(), opticalAddress};
 }
 
+bool MarineObservationSource::isEligible(const Bearer& bearer, int datagramBytes) const
+{
+    const auto interface = bearerInterfaces->findInterfaceById(bearer.interfaceId);
+    return interface && interface->isUp() && interface->hasCarrier() &&
+           !interface->getIpv4Address().isUnspecified() &&
+           (interface->getMtu() == 0 || datagramBytes <= interface->getMtu());
+}
+
 const MarineObservationSource::Bearer *MarineObservationSource::chooseBearer(int datagramBytes, simtime_t policyTime) const
 {
     if (selectionConfig.adaptive && (!socket.isOpen() || !gate("socketOut")->isPathOK()))
         return nullptr;
-    auto eligible = [&](const Bearer& bearer) {
-        const auto interface = bearerInterfaces->findInterfaceById(bearer.interfaceId);
-        if (!interface || !interface->isUp() || !interface->hasCarrier())
-            return false;
-        return !interface->getIpv4Address().isUnspecified() &&
-               (interface->getMtu() == 0 || datagramBytes <= interface->getMtu());
-    };
-    bool opticalReady = marineobservation::getNextServiceTime(simTime(), simTime(), opticalAvailability) == simTime() && eligible(opticalBearer);
-    bool acousticReady = eligible(acousticBearer);
+    bool opticalReady = marineobservation::getNextServiceTime(simTime(), simTime(), opticalAvailability) == simTime() &&
+            isEligible(opticalBearer, datagramBytes) && par("opticalLinkReady").boolValue();
+    bool acousticReady = isEligible(acousticBearer, datagramBytes);
     if (selectionConfig.adaptive) {
         std::optional<simtime_t> deadline;
         if (adaptiveRecordAge > SIMTIME_ZERO) {
@@ -366,6 +371,11 @@ void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& obser
         socket.sendTo(packet.release(), destination, destinationPort);
     }
     else if (const auto bearer = chooseBearer(20 + 8 + packet->getByteLength(), policyTime)) {
+        // Duplicate before adding per-interface tags. Both copies retain the same wire identity.
+        std::unique_ptr<Packet> copy;
+        if (bearer == &opticalBearer && par("replicateOnAcoustic").boolValue() &&
+            isEligible(acousticBearer, 28 + packet->getByteLength()))
+            copy.reset(packet->dup());
         const auto interface = bearerInterfaces->getInterfaceById(bearer->interfaceId);
         packet->addTag<InterfaceReq>()->setInterfaceId(bearer->interfaceId);
         packet->addTag<L3AddressReq>()->setSrcAddress(interface->getIpv4Address());
@@ -379,6 +389,13 @@ void MarineObservationSource::sendObservation(const Ptr<const BytesChunk>& obser
         else {
             emit(packetSentSignal, packet.get());
             socket.sendTo(packet.release(), bearer->destination, destinationPort);
+            if (copy) {
+                auto acoustic = bearerInterfaces->getInterfaceById(acousticBearer.interfaceId);
+                copy->addTag<InterfaceReq>()->setInterfaceId(acousticBearer.interfaceId);
+                copy->addTag<L3AddressReq>()->setSrcAddress(acoustic->getIpv4Address());
+                socket.sendTo(copy.release(), acousticBearer.destination, destinationPort);
+                acousticCopies++;
+            }
         }
     }
     else {
@@ -425,6 +442,8 @@ void MarineObservationSource::finish()
 {
     ApplicationBase::finish();
     recordScalar("generated", nextSequence);
+    if (par("replicateOnAcoustic").boolValue())
+        recordScalar("acousticCopies", acousticCopies);
     if (bearerInterfaces)
         recordScalar("refused", refused);
     if (traceWorkload) {

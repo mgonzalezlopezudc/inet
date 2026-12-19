@@ -22,9 +22,105 @@ static const simsignal_t vdeStaleIndicationSignal = cComponent::registerSignal("
 static const simsignal_t bearerHandoffSignal = cComponent::registerSignal("bearerHandoff");
 static const simsignal_t bearerCompletionSignal = cComponent::registerSignal("bearerCompletion");
 
+MarineMultiBearerGateway::~MarineMultiBearerGateway()
+{
+    unsubscribeAll();
+    cancelAndDelete(feedbackTimer);
+}
+
+void MarineMultiBearerGateway::resetFeedback()
+{
+    if (feedbackTimer) {
+        cancelEvent(feedbackTimer);
+        attempts.clear();
+        bearerEstimates = initialEstimates;
+    }
+}
+
+void MarineMultiBearerGateway::trackHandoff(const QueuedRecord& record, marineobservation::BearerId bearer)
+{
+    expireFeedback();
+    auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    auto identity = std::make_pair(header->getSourceId(), header->getSequence());
+    auto prior = attempts.find(identity);
+    if (prior != attempts.end()) {
+        // A receipt cannot attribute two identical in-flight copies to a path.
+        prior->second.wire = nullptr;
+        ambiguousHandoffs++;
+        return;
+    }
+    if (attempts.size() >= static_cast<size_t>(par("feedbackCapacity").intValue()))
+        throw cRuntimeError("Observation feedback history exhausted");
+    const auto deadline = record.deadline.value();
+    const auto timeout = simTime() + std::min(simtime_t(par("feedbackTimeout")), deadline - simTime());
+    attempts.emplace(identity, Attempt{bearer, simTime(), timeout, deadline, staticPtrCast<const BytesChunk>(record.data)});
+    if (!feedbackTimer->isScheduled() || feedbackTimer->getArrivalTime() > timeout)
+        rescheduleAt(timeout, feedbackTimer);
+}
+
+void MarineMultiBearerGateway::updateEstimate(Attempt& attempt, bool success)
+{
+    const double weight = par("feedbackWeight");
+    const simtime_t elapsed = (success ? simTime() : attempt.timeout) - attempt.start;
+    const double power = par("feedbackActivePower");
+    for (auto& estimate : bearerEstimates) {
+        if (estimate.id != attempt.bearer)
+            continue;
+        estimate.probability += weight * (static_cast<double>(success) - estimate.probability);
+        if (success)
+            estimate.delay += (elapsed - estimate.delay) * weight;
+        if (power > 0)
+            estimate.energy += weight * (power * elapsed.dbl() - estimate.energy);
+        break;
+    }
+    success ? ++timelyReceipts : ++confirmationTimeouts;
+    // Keep an identity guard until the original lifetime expires.
+    attempt.wire = nullptr;
+}
+
+void MarineMultiBearerGateway::expireFeedback()
+{
+    std::optional<simtime_t> next;
+    for (auto it = attempts.begin(); it != attempts.end(); ) {
+        auto& attempt = it->second;
+        if (attempt.wire && simTime() >= attempt.timeout)
+            updateEstimate(attempt, false);
+        if (simTime() >= attempt.deadline)
+            it = attempts.erase(it);
+        else {
+            const auto time = attempt.wire ? attempt.timeout : attempt.deadline;
+            if (!next || time < *next)
+                next = time;
+            ++it;
+        }
+    }
+    if (next)
+        rescheduleAt(*next, feedbackTimer);
+}
+
+void MarineMultiBearerGateway::receiveSignal(cComponent *source, simsignal_t, cObject *value, cObject *)
+{
+    Enter_Method_Silent();
+    if (!accepting || std::find(feedbackSinks.begin(), feedbackSinks.end(), source) == feedbackSinks.end())
+        return;
+    auto packet = check_and_cast<Packet *>(value);
+    simtime_t creation;
+    auto header = MarineObservationCodec::readHeader(*packet, maxPayloadBytes, simTime(), creation);
+    if (!header)
+        return;
+    auto it = attempts.find({header->getSourceId(), header->getSequence()});
+    if (it != attempts.end() && it->second.wire && simTime() < it->second.timeout &&
+        it->second.wire->getBytes() == packet->peekDataAsBytes()->getBytes()) {
+        updateEstimate(it->second, true);
+        rescheduleService();
+    }
+}
+
 void MarineMultiBearerGateway::emitBearerHandoff(const QueuedRecord& record, marineobservation::BearerId bearer,
         std::optional<uint64_t> requestId, uint8_t readyMask)
 {
+    if (feedbackTimer)
+        trackHandoff(record, bearer);
     if (hasListeners(bearerHandoffSignal)) {
         const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
         MarineBearerEvent event(bearer, header->getSourceId(), header->getSequence(), requestId, std::nullopt, readyMask, record.data);
@@ -60,12 +156,36 @@ void MarineMultiBearerGateway::initialize(int stage)
             marineobservation::readBearerEstimate(this, "udp", marineobservation::BearerId::UDP, selectionConfig.adaptive),
             marineobservation::readBearerEstimate(this, "ter", marineobservation::BearerId::TER, selectionConfig.adaptive)
         };
+        if (satellite)
+            satellite->initialize();
+        if (*par("feedbackSinks").stringValue()) {
+            double weight = par("feedbackWeight");
+            double power = par("feedbackActivePower");
+            if (!selectionConfig.adaptive || maxRecordAge <= SIMTIME_ZERO || !(weight > 0 && weight < 1) ||
+                !std::isfinite(power) || power < 0 || simtime_t(par("feedbackTimeout")) <= SIMTIME_ZERO ||
+                par("feedbackCapacity").intValue() <= 0)
+                throw cRuntimeError("Online feedback requires adaptive selection, a deadline, positive timeout and capacity, and weight in (0,1)");
+            cStringTokenizer paths(par("feedbackSinks").stringValue());
+            if (!paths.hasMoreTokens())
+                throw cRuntimeError("Missing observation sink paths");
+            while (paths.hasMoreTokens()) {
+                auto sink = getModuleByPath(paths.nextToken());
+                if (!sink->isSimple())
+                    throw cRuntimeError("Expected a simple observation sink module for feedback");
+                feedbackSinks.push_back(sink);
+                sink->subscribe(packetReceivedSignal, this);
+            }
+            feedbackTimer = new cMessage("Observation confirmation timeout");
+            feedbackTimer->setSchedulingPriority(-1);
+        }
     }
+    else if (stage == INITSTAGE_LAST && feedbackTimer)
+        initialEstimates = bearerEstimates;
 }
 
 bool MarineMultiBearerGateway::fitsAnyEgress(int bytes) const
 {
-    return fitsUdpEgress(bytes) || bytes <= maritimevde::MAX_TER_RECORD_BYTES;
+    return fitsUdpEgress(bytes) || bytes <= maritimevde::MAX_TER_RECORD_BYTES || (satellite && satellite->fits(bytes));
 }
 
 std::optional<simtime_t> MarineMultiBearerGateway::getNextUdpTime(int bytes) const
@@ -86,19 +206,25 @@ std::optional<simtime_t> MarineMultiBearerGateway::getNextTerTime(int bytes) con
 std::optional<simtime_t> MarineMultiBearerGateway::getNextServiceTime() const
 {
     if (exactRecordSelection)
-        return previewExactService().next;
+        return queue.empty() ? std::nullopt : previewExactService(selectQueuedRecord()).next;
     auto bytes = queue.front().data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
-    return !udp ? ter : !ter ? udp : std::min(*udp, *ter);
+    auto next = !udp ? ter : !ter ? udp : std::min(*udp, *ter);
+    if (satellite) {
+        if (satellite->isDuplicate(queue.front()))
+            return simTime();
+        auto sat = satellite->getNextTime(queue.front());
+        if (sat && (!next || *sat < *next))
+            next = sat;
+    }
+    return next;
 }
 
 void MarineMultiBearerGateway::submitHead()
 {
     if (exactRecordSelection) {
-        auto decision = previewExactService();
-        ASSERT(decision.disposition == ServiceDisposition::SUBMIT);
-        submitExactRecord(decision);
+        submitExactRecord(previewExactService(selectQueuedRecord()));
         return;
     }
     submitLegacyHead();
@@ -110,6 +236,19 @@ void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
     bool udpReady = getNextUdpTime(bytes) == simTime();
     bool vdeReady = getNextTerTime(bytes) == simTime();
     uint8_t readyMask = extraReadyMask | (udpReady ? 1 : 0) | (vdeReady ? 2 : 0);
+    if (satellite) {
+        if (satellite->isDuplicate(queue.front())) {
+            satellite->discardDuplicate(0);
+            return;
+        }
+        if (satellite->getNextTime(queue.front()) == simTime()) {
+            readyMask |= 4;
+            if (!udpReady && !vdeReady) {
+                satellite->submit(takeHeadForSubmission(), readyMask);
+                return;
+            }
+        }
+    }
     ASSERT(udpReady || vdeReady);
     if (udpReady && (!vdeReady || !preferVde)) {
         auto record = queue.front();
@@ -135,12 +274,13 @@ void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
 }
 
 MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService(
-        std::optional<simtime_t> sat, std::optional<simtime_t> dtn, bool preferDtn) const
+        size_t index, std::optional<simtime_t> dtn, bool preferDtn) const
 {
-    if (queue.empty())
-        return {};
-    const auto index = selectQueuedRecord();
+    ASSERT(index < queue.size());
     const auto& record = queue[index];
+    if (satellite && satellite->isDuplicate(record))
+        return {index, ServiceDisposition::DROP_DUPLICATE, std::nullopt, simTime()};
+    auto sat = satellite ? satellite->getNextTime(record) : std::nullopt;
     auto bytes = record.data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
@@ -184,6 +324,10 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
 
 void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision)
 {
+    if (decision.disposition == ServiceDisposition::DROP_DUPLICATE) {
+        satellite->discardDuplicate(*decision.index);
+        return;
+    }
     ASSERT(decision.index && decision.bearer && decision.disposition == ServiceDisposition::SUBMIT);
     auto record = takeQueuedRecord(*decision.index);
     auto traceRecord = record;
@@ -192,6 +336,11 @@ void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision
     if (*decision.bearer == marineobservation::BearerId::UDP) {
         submitUdpRecord(std::move(record));
         emitBearerHandoff(traceRecord, marineobservation::BearerId::UDP, std::nullopt, decision.readyMask);
+    }
+    else if (*decision.bearer == marineobservation::BearerId::SAT) {
+        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        satellite->submit(record, decision.readyMask);
     }
     else {
         auto data = staticPtrCast<const BytesChunk>(record.data);
@@ -215,11 +364,15 @@ void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision
 
 bool MarineMultiBearerGateway::canFinishStop() const
 {
-    return MarineObservationGateway::canFinishStop() && terState == TerState::CLOSED;
+    return MarineObservationGateway::canFinishStop() && terState == TerState::CLOSED && (!satellite || satellite->isClosed());
 }
 
 void MarineMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
 {
+    if (feedbackTimer && !initialEstimates.empty())
+        resetFeedback();
+    if (satellite)
+        satellite->checkStart();
     previousBearer.reset();
     if (restartBlocked)
         throw cRuntimeError("Cannot restart the gateway without confirmation that its previous TER binding was closed");
@@ -231,6 +384,8 @@ void MarineMultiBearerGateway::handleStartOperation(LifecycleOperation *operatio
     terSocket->setOutputGate(gate("vdeSocketOut"));
     terState = TerState::BINDING;
     terSocket->bind();
+    if (satellite)
+        satellite->bind();
 }
 
 void MarineMultiBearerGateway::closeTerWhenBound()
@@ -243,12 +398,16 @@ void MarineMultiBearerGateway::closeTerWhenBound()
 
 void MarineMultiBearerGateway::handleStopOperation(LifecycleOperation *operation)
 {
+    resetFeedback();
     MarineObservationGateway::handleStopOperation(operation);
     closeTerWhenBound();
+    if (satellite)
+        satellite->closeWhenBound();
 }
 
 void MarineMultiBearerGateway::handleCrashOperation(LifecycleOperation *operation)
 {
+    resetFeedback();
     MarineObservationGateway::handleCrashOperation(operation);
     if (outstanding) {
         auto requestId = *outstanding;
@@ -263,13 +422,14 @@ void MarineMultiBearerGateway::handleCrashOperation(LifecycleOperation *operatio
     restartBlocked = true;
     if (operationalState == State::CRASHING_OPERATION && operation->getRootModule() == this &&
         terState == TerState::BOUND && gate("vdeSocketOut")->isPathOK() && gate("vdeSocketIn")->isPathOK())
-    {
         closeTerWhenBound();
-        return;
+    else {
+        if (terSocket)
+            terSocket->destroy();
+        terState = TerState::CLOSED;
     }
-    if (terSocket)
-        terSocket->destroy();
-    terState = TerState::CLOSED;
+    if (satellite)
+        satellite->crash();
 }
 
 void MarineMultiBearerGateway::countStaleIndication()
@@ -280,7 +440,13 @@ void MarineMultiBearerGateway::countStaleIndication()
 
 void MarineMultiBearerGateway::handleMessageWhenUp(cMessage *message)
 {
-    if (!message->arrivedOn("vdeSocketIn"))
+    if (message == feedbackTimer) {
+        expireFeedback();
+        rescheduleService();
+    }
+    else if (satellite && message->arrivedOn("satSocketIn"))
+        satellite->processMessage(message, true);
+    else if (!message->arrivedOn("vdeSocketIn"))
         MarineObservationGateway::handleMessageWhenUp(message);
     else if (terState == TerState::CLOSED || !terSocket->belongsToSocket(message)) {
         countStaleIndication();
@@ -292,7 +458,9 @@ void MarineMultiBearerGateway::handleMessageWhenUp(cMessage *message)
 
 void MarineMultiBearerGateway::handleMessageWhenDown(cMessage *message)
 {
-    if (message->arrivedOn("vdeSocketIn")) {
+    if (satellite && message->arrivedOn("satSocketIn"))
+        satellite->processMessage(message, false);
+    else if (message->arrivedOn("vdeSocketIn")) {
         const auto indication = dynamic_cast<const VdeServiceIndication *>(message);
         // A crash accounts for the outstanding request immediately. Only the
         // original socket's successful close confirmation can allow restart.
@@ -361,7 +529,7 @@ int64_t MarineMultiBearerGateway::getTerAccountedRecords() const
 
 int64_t MarineMultiBearerGateway::getAdditionalAccountedRecords() const
 {
-    return getTerAccountedRecords();
+    return getTerAccountedRecords() + (satellite ? satellite->getAccountedRecords() : 0);
 }
 
 void MarineMultiBearerGateway::finish()
@@ -373,7 +541,20 @@ void MarineMultiBearerGateway::finish()
     recordScalar("vdeOutstanding", outstanding.has_value() ? 1 : 0);
     recordScalar("vdeAborted", vdeAborted);
     recordScalar("vdeStaleIndication", vdeStaleIndication);
+    if (feedbackTimer) {
+        recordScalar("timelyReceipts", timelyReceipts);
+        recordScalar("confirmationTimeouts", confirmationTimeouts);
+        recordScalar("ambiguousHandoffs", ambiguousHandoffs);
+        for (const auto& estimate : bearerEstimates) {
+            auto prefix = std::string("bearer") + std::to_string(static_cast<int>(estimate.id));
+            recordScalar((prefix + "Probability").c_str(), estimate.probability);
+            recordScalar((prefix + "Delay").c_str(), estimate.delay.dbl(), "s");
+            recordScalar((prefix + "Energy").c_str(), estimate.energy, "J");
+        }
+    }
     ASSERT(vdeSubmitted == getTerAccountedRecords() + vdeAborted);
+    if (satellite)
+        satellite->finish();
 }
 
 } // namespace inet

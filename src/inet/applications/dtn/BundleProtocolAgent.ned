@@ -32,6 +32,8 @@ simple BundleProtocolAgent extends SimpleModule
         bool attachPreviousNode = default(false); // Attach this relay's node ID when statically forwarding received whole data bundles.
         int refragmentPayloadBytes @unit(B) = default(0B); // Refragment larger nonlocal fragment payloads on admission.
         bool enableDeliveryReports = default(false); // Generate and receive whole-bundle delivery status reports.
+        bool retireDeliveredBundles = default(false); // Request delivery reports for local bundles and retire matching stored copies. Requests requiring source fragmentation are refused as unsupported.
+        @signal[deliveredBundle](type=inet::Packet); // Borrowed payload emitted after retirement and forwarding-state updates.
         bool enableReceptionReports = default(false); // Report committed whole-bundle ingress.
         bool enableForwardingReports = default(false); // Report the first confirmed TCPCL transfer.
         bool enableDeletionReports = default(false); // Enable deletion reports for supported reasons.

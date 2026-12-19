@@ -63,6 +63,9 @@ void BundleProtocolAgent::initialize(int stage)
         if (*securityPath)
             security = check_and_cast<IBundleSecurity *>(getModuleByPath(securityPath));
         enableDeliveryReports = par("enableDeliveryReports");
+        retireDeliveredBundles = par("retireDeliveredBundles");
+        if (retireDeliveredBundles && !enableDeliveryReports)
+            throw cRuntimeError("Retiring delivered bundles requires delivery reports");
         enableReceptionReports = par("enableReceptionReports");
         enableForwardingReports = par("enableForwardingReports");
         enableDeletionReports = par("enableDeletionReports");
@@ -413,7 +416,7 @@ void BundleProtocolAgent::handleRequest(const BundleRequest& request, uint64_t n
         return;
     }
     BundlePrimaryBlock primary{*destination, sourceEid, nowMs, sequence, request.getLifetimeMs()};
-    primary.requestDeliveryReport = request.getRequestDeliveryReport();
+    primary.requestDeliveryReport = request.getRequestDeliveryReport() || retireDeliveredBundles;
     primary.requestReceptionReport = request.getRequestReceptionReport();
     primary.requestForwardingReport = request.getRequestForwardingReport();
     primary.requestDeletionReport = request.getRequestDeletionReport();
@@ -1056,16 +1059,43 @@ void BundleProtocolAgent::receiveStatusReport(const BundleIdentity& identity, ui
         return;
     }
     ++deliveryReportsReceived;
-    if (gate("deliveryReportOut")->getPathEndGate() == gate("deliveryReportOut"))
-        return;
-    auto indication = new BundleDeliveryReportIndication("bundle delivery status report");
-    indication->setReporter(decoded.primary.source.c_str());
-    indication->setSubjectSource(report.subjectSource.c_str());
-    indication->setSubjectCreationMs(report.subjectCreationMs);
-    indication->setSubjectSequence(report.subjectSequence);
-    indication->setHasDeliveryTime(report.statusTimeMs.has_value());
-    indication->setDeliveryTimeMs(report.statusTimeMs.value_or(0));
-    send(indication, "deliveryReportOut");
+    std::unique_ptr<Packet> deliveredObservation;
+    if (retireDeliveredBundles && !report.fragmentExtent) {
+        const BundleIdentity subject{report.subjectSource, report.subjectCreationMs, report.subjectSequence};
+        const auto record = forwardingRecords.find(subject);
+        const auto subjectWire = store->findWire(subject);
+        if (record != forwardingRecords.end() && subjectWire &&
+            BundleEncoding::isSameNode(decoded.primary.source, record->second.destination)) {
+            const auto subjectDecoded = BundleEncoding::decode(*subjectWire, nowMs);
+            if (subjectDecoded.status == BundleDecodeStatus::ACCEPTED && !subjectDecoded.primary.administrative &&
+                subjectDecoded.primary.requestDeliveryReport && subjectDecoded.primary.reportTo == sourceEid) {
+                deliveredObservation = std::make_unique<Packet>("deliveredBundle");
+                const auto begin = subjectWire->begin() + subjectDecoded.payloadOffset;
+                deliveredObservation->insertAtBack(makeShared<BytesChunk>(
+                    std::vector<uint8_t>(begin, begin + subjectDecoded.payloadLength)));
+                if (!store->release(subject, nowMs))
+                    throw cRuntimeError("Delivered bundle disappeared from store");
+                forwardingRecords.erase(record);
+                ++retiredDeliveredBundles;
+                scheduleExpiry();
+                notifyForwardingChange();
+            }
+        }
+    }
+    if (gate("deliveryReportOut")->getPathEndGate() != gate("deliveryReportOut")) {
+        auto indication = new BundleDeliveryReportIndication("bundle delivery status report");
+        indication->setReporter(decoded.primary.source.c_str());
+        indication->setSubjectSource(report.subjectSource.c_str());
+        indication->setSubjectCreationMs(report.subjectCreationMs);
+        indication->setSubjectSequence(report.subjectSequence);
+        indication->setHasDeliveryTime(report.statusTimeMs.has_value());
+        indication->setDeliveryTimeMs(report.statusTimeMs.value_or(0));
+        send(indication, "deliveryReportOut");
+    }
+    // The notification borrows an independent payload after the store, queue,
+    // counters and timers are updated. Listeners may inspect or re-enter.
+    if (deliveredObservation)
+        emit(registerSignal("deliveredBundle"), deliveredObservation.get());
 }
 
 void BundleProtocolAgent::sendDelivery(const BundleIdentity& identity, const std::string& destination,
@@ -1159,6 +1189,8 @@ void BundleProtocolAgent::finish()
     recordScalar("peakStoredBytes", peakStoredBytes);
     recordScalar("stoppedDiscards", stoppedDiscards);
     recordScalar("storedRecords", store->getRecordCount());
+    if (retireDeliveredBundles)
+        recordScalar("retiredDeliveredBundles", retiredDeliveredBundles);
     recordScalar("storedBytes", store->getByteCount());
     recordScalar("tombstones", store->getTombstoneCount());
     recordScalar("udpSubmitted", udpSubmitted);
@@ -1189,7 +1221,7 @@ void BundleProtocolAgent::finish()
     }
     ASSERT(accepted + reassembledDelivered == delivered + deliveryReportsReceived + receptionReportsReceived +
            forwardingReportsReceived + deletionReportsReceived +
-           expired + deletedNoKnownRoute + deletedNoTimelyContact + stoppedDiscards + store->getRecordCount());
+           expired + deletedNoKnownRoute + deletedNoTimelyContact + retiredDeliveredBundles + stoppedDiscards + store->getRecordCount());
 }
 
 } // namespace inet::dtn

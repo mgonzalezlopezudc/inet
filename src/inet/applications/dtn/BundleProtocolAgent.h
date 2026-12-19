@@ -102,6 +102,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     std::string bpsecWaypointDestination;
     uint64_t bpsecWaypointMaxResidence = 0;
     bool enableDeliveryReports = false;
+    bool retireDeliveredBundles = false;
+    size_t retiredDeliveredBundles = 0;
     bool enableReceptionReports = false;
     bool enableForwardingReports = false;
     bool enableDeletionReports = false;

@@ -24,6 +24,8 @@ class MarineObservationRecorder : public cSimpleModule, public cListener
 {
   private:
     std::map<int, uint32_t> sources;
+    std::map<int, size_t> relays;
+    simsignal_t dtnHandoff = SIMSIGNAL_NULL;
     int sinkId = -1;
     std::ofstream output;
 
@@ -79,14 +81,26 @@ void MarineObservationRecorder::initialize(int stage)
     }
     sinkId = sink->getId();
     sink->subscribe(packetReceivedSignal, this);
+    cStringTokenizer intermediates(par("relayModules").stringValue());
+    while (intermediates.hasMoreTokens()) {
+        const char *path = intermediates.nextToken();
+        auto relay = getModuleByPath(path);
+        if (!relay || sources.count(relay->getId()) || relay == sink ||
+            !relays.emplace(relay->getId(), relays.size()).second)
+            throw cRuntimeError("Expected a distinct intermediate application at '%s'", path);
+        dtnHandoff = registerSignal("dtnHandoff");
+        relay->subscribe(packetReceivedSignal, this);
+        relay->subscribe(packetSentSignal, this);
+        relay->subscribe(dtnHandoff, this);
+    }
 }
 
 void MarineObservationRecorder::receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *)
 {
     auto id = component->getId();
     auto source = sources.find(id);
-    if (((signal != packetSentSignal && signal != observationRefusedSignal) || source == sources.end()) &&
-        (signal != packetReceivedSignal || id != sinkId))
+    auto relay = relays.find(id);
+    if (source == sources.end() && relay == relays.end() && id != sinkId)
         return;
     auto packet = check_and_cast<Packet *>(value);
     Ptr<const BytesChunk> wire;
@@ -99,6 +113,9 @@ void MarineObservationRecorder::receiveSignal(cComponent *component, simsignal_t
     }
     if (source != sources.end())
         output << (signal == observationRefusedSignal ? "refused," : "sent,") << source->second << ",";
+    else if (relay != relays.end())
+        output << (signal == packetReceivedSignal ? "ingress" : signal == dtnHandoff ? "bundle" : "egress")
+               << relay->second << ",,";
     else
         output << "received,,";
     output << simTime().str() << ",";

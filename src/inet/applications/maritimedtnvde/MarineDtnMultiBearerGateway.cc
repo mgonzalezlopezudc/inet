@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include <algorithm>
+#include <map>
+
 #include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleRequest_m.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
@@ -43,12 +46,14 @@ class MarineDtnMultiBearerGateway : public MarineMultiBearerGateway
     int64_t dtnStaleResult = 0;
 
     std::optional<simtime_t> getNextDtnTime(const QueuedRecord& record) const;
-    ServiceDecision previewDtnService() const;
     void submitDtnRecord(QueuedRecord record, uint64_t lifetimeMs, uint8_t readyMask, bool exact);
     void submitDtnHead(uint64_t lifetimeMs);
     void handleDtnResult(const BundleRequestResult& result);
 
   protected:
+    ServiceDecision previewDtnRecord(size_t index) const;
+    virtual ServiceDecision previewDtnService() const;
+    void submitDtnDecision(const ServiceDecision& decision);
     virtual void initialize(int stage) override;
     virtual bool fitsAnyEgress(int bytes) const override;
     virtual std::optional<simtime_t> getNextServiceTime() const override;
@@ -62,6 +67,33 @@ class MarineDtnMultiBearerGateway : public MarineMultiBearerGateway
 };
 
 Define_Module(MarineDtnMultiBearerGateway);
+
+/**
+ * @ingroup maritime_observations
+ *
+ * Adds the SAT service to the DTN gateway and optionally schedules the
+ * greatest generation-time advance across records ready for handoff.
+ */
+class MarineUnifiedMultiBearerGateway : public MarineDtnMultiBearerGateway
+{
+  private:
+    bool maximizeFreshnessGain = false;
+    size_t maxFreshnessSources = 0;
+    std::map<uint32_t, uint64_t> latestSubmittedNs;
+
+    Ptr<const MarineObservationHeader> getHeader(size_t index) const;
+
+  protected:
+    virtual void initialize(int stage) override;
+    virtual void handleStartOperation(LifecycleOperation *operation) override;
+    virtual ServiceDecision previewDtnService() const override;
+    virtual void submitHead() override;
+
+  public:
+    MarineUnifiedMultiBearerGateway() { enableSatelliteService(); }
+};
+
+Define_Module(MarineUnifiedMultiBearerGateway);
 
 static const simsignal_t dtnHandoffSignal = cComponent::registerSignal("dtnHandoff");
 static const simsignal_t dtnAdmittedSignal = cComponent::registerSignal("dtnAdmitted");
@@ -119,14 +151,16 @@ std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextDtnTime(const Queue
     return next;
 }
 
+MarineMultiBearerGateway::ServiceDecision MarineDtnMultiBearerGateway::previewDtnRecord(size_t index) const
+{
+    return previewExactService(index, getNextDtnTime(queue[index]), preferDtn);
+}
+
 MarineMultiBearerGateway::ServiceDecision MarineDtnMultiBearerGateway::previewDtnService() const
 {
     if (queue.empty())
         return {};
-    const auto index = selectQueuedRecord();
-    auto decision = previewExactService(std::nullopt, getNextDtnTime(queue[index]), preferDtn);
-    ASSERT(decision.index == index);
-    return decision;
+    return previewDtnRecord(selectQueuedRecord());
 }
 
 std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextServiceTime() const
@@ -138,19 +172,23 @@ std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextServiceTime() const
     return !other ? dtn : !dtn ? other : std::min(*other, *dtn);
 }
 
+void MarineDtnMultiBearerGateway::submitDtnDecision(const ServiceDecision& decision)
+{
+    if (decision.bearer == marineobservation::BearerId::DTN) {
+        ASSERT(decision.disposition == ServiceDisposition::SUBMIT && decision.index);
+        const auto& selected = queue[*decision.index];
+        const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *selected.deadline);
+        ASSERT(lifetime);
+        submitDtnRecord(takeQueuedRecord(*decision.index), *lifetime, decision.readyMask, true);
+    }
+    else
+        submitExactRecord(decision);
+}
+
 void MarineDtnMultiBearerGateway::submitHead()
 {
     if (exactRecordSelection) {
-        auto decision = previewDtnService();
-        ASSERT(decision.disposition == ServiceDisposition::SUBMIT && decision.index);
-        if (decision.bearer == marineobservation::BearerId::DTN) {
-            const auto& selected = queue[*decision.index];
-            const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *selected.deadline);
-            ASSERT(lifetime);
-            submitDtnRecord(takeQueuedRecord(*decision.index), *lifetime, decision.readyMask, true);
-        }
-        else
-            submitExactRecord(decision);
+        submitDtnDecision(previewDtnService());
         return;
     }
     const auto& head = queue.front();
@@ -291,6 +329,81 @@ void MarineDtnMultiBearerGateway::finish()
     recordScalar("dtnRejected", dtnRejected);
     recordScalar("dtnUnknown", dtnUnknown);
     recordScalar("dtnStaleResult", dtnStaleResult);
+}
+
+void MarineUnifiedMultiBearerGateway::initialize(int stage)
+{
+    MarineDtnMultiBearerGateway::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        if (!exactRecordSelection)
+            throw cRuntimeError("A unified observation gateway requires exactRecordSelection");
+        maximizeFreshnessGain = par("maximizeFreshnessGain");
+        const auto limit = par("maxFreshnessSources").intValue();
+        if (maximizeFreshnessGain && (udpOldestFirstInterval < 2 || limit <= 0 || limit > UINT32_MAX))
+            throw cRuntimeError("Freshness scheduling requires udpOldestFirstInterval >= 2 and a positive source limit");
+        maxFreshnessSources = limit;
+    }
+}
+
+void MarineUnifiedMultiBearerGateway::handleStartOperation(LifecycleOperation *operation)
+{
+    latestSubmittedNs.clear();
+    MarineDtnMultiBearerGateway::handleStartOperation(operation);
+}
+
+Ptr<const MarineObservationHeader> MarineUnifiedMultiBearerGateway::getHeader(size_t index) const
+{
+    return queue[index].data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+}
+
+MarineMultiBearerGateway::ServiceDecision MarineUnifiedMultiBearerGateway::previewDtnService() const
+{
+    if (!maximizeFreshnessGain)
+        return MarineDtnMultiBearerGateway::previewDtnService();
+    ServiceDecision best;
+    uint64_t bestGain = 0;
+    for (size_t index = 0; index < queue.size(); ++index) {
+        auto candidate = previewDtnRecord(index);
+        if (candidate.disposition == ServiceDisposition::DROP_DUPLICATE)
+            return candidate;
+        if (candidate.disposition != ServiceDisposition::SUBMIT) {
+            if (candidate.next && (!best.next || *candidate.next < *best.next))
+                best = candidate;
+            continue;
+        }
+        // Every Kth handoff reserves an opportunity for the oldest eligible
+        // observation. A tie in generation-time gain also preserves FIFO.
+        if (submissionsUntilOldestFirst == 1)
+            return candidate;
+        auto header = getHeader(index);
+        auto previous = latestSubmittedNs.find(header->getSourceId());
+        uint64_t last = previous == latestSubmittedNs.end() ? 0 : previous->second;
+        auto created = header->getCreationTimeNs();
+        uint64_t gain = created > last ? created - last : 0;
+        if (best.disposition != ServiceDisposition::SUBMIT || gain > bestGain) {
+            best = candidate;
+            bestGain = gain;
+        }
+    }
+    return best;
+}
+
+void MarineUnifiedMultiBearerGateway::submitHead()
+{
+    auto decision = previewDtnService();
+    if (!maximizeFreshnessGain || decision.disposition != ServiceDisposition::SUBMIT) {
+        submitDtnDecision(decision);
+        return;
+    }
+    auto header = getHeader(*decision.index);
+    uint32_t source = header->getSourceId();
+    if (latestSubmittedNs.size() == maxFreshnessSources && !latestSubmittedNs.count(source))
+        throw cRuntimeError("Unified gateway exceeded maxFreshnessSources");
+    submitDtnDecision(decision);
+    // Track local handoffs only. Admission results and VDE acknowledgements
+    // cannot tell the gateway when the shore application last received data.
+    auto& last = latestSubmittedNs[source];
+    last = std::max(last, header->getCreationTimeNs());
 }
 
 } // namespace inet

@@ -16,6 +16,11 @@ simple MarineMultiBearerGateway extends MarineObservationGateway
         bool exactRecordSelection = default(false); // Select one queue record before scoring its bearers.
         string bearerSelectionMode = default("legacy"); // legacy or adaptive
         string bearerUtilityMetric = default("delay"); // delay or energy
+        string feedbackSinks = default(""); // Space-separated observation sink paths for an ideal receipt feedback experiment. Empty keeps fixed estimates.
+        double feedbackTimeout @unit(s) = default(30s); // Only receipts strictly before this elapsed time count as timely.
+        double feedbackWeight = default(0.5); // Weight of the newest observation in the exponential average.
+        double feedbackActivePower @unit(W) = default(0W); // Optional cost per second waiting for confirmation. Zero preserves configured energy costs.
+        int feedbackCapacity = default(1024); // Maximum number of live observation identities, including duplicate guards.
         double bearerSwitchMargin = default(0); // Fractional utility improvement required to switch away from an eligible previous bearer.
         double bearerEnergyFloor @unit(J) = default(1e-9J); // Positive lower bound on the energy divisor in adaptive scoring.
         double udpDeliveryProbability = default(-1); // Estimated UDP delivery probability from 0 to 1 in adaptive mode. Leave at -1 otherwise.

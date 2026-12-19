@@ -21,6 +21,8 @@ simple MarineObservationSource extends SimpleModule like IApp
         string acousticInterface = default(""); // Uses localAddress and destAddress.
         string opticalDestAddress = default(""); // Next-hop address used on the optical interface.
         string opticalAvailability = default(""); // Sorted pairs of exact times, for example "2s 4s".
+        volatile bool opticalLinkReady = default(true); // Additional criterion sampled at each decision, e.g. opticalLinkAvailable() with host poses.
+        bool replicateOnAcoustic = default(false); // Also send an acoustic copy of each legacy optical submission when both interfaces are eligible.
         string bearerSelectionMode = default("legacy"); // legacy or adaptive
         string bearerUtilityMetric = default("delay"); // delay or energy
         double bearerSwitchMargin = default(0); // Fractional utility improvement required to switch away from an eligible previous bearer.

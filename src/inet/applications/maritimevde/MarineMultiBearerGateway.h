@@ -3,6 +3,8 @@
 #ifndef __INET_MARINEMULTIBEARERGATEWAY_H
 #define __INET_MARINEMULTIBEARERGATEWAY_H
 
+#include <map>
+
 #include "inet/applications/maritime/MarineObservationGateway.h"
 #include "inet/applications/maritime/MarineBearerSelection.h"
 #include "inet/applications/maritimevde/MarineBearerEvent.h"
@@ -16,9 +18,78 @@ namespace inet {
  * Shares one paced observation queue between UDP and acknowledged terrestrial VDE. A VDE request
  * can remain outstanding after handoff, so its completion is tracked separately.
  */
-class INET_API MarineMultiBearerGateway : public MarineObservationGateway, public vdes::ter::VdeSocket::Callback
+class INET_API MarineMultiBearerGateway : public MarineObservationGateway, public vdes::ter::VdeSocket::Callback, public cListener
 {
   private:
+    struct Attempt {
+        marineobservation::BearerId bearer;
+        simtime_t start;
+        simtime_t timeout;
+        simtime_t deadline;
+        Ptr<const BytesChunk> wire;
+    };
+    std::map<std::pair<uint32_t, uint64_t>, Attempt> attempts;
+    cMessage *feedbackTimer = nullptr;
+    std::vector<cModule *> feedbackSinks;
+    int64_t timelyReceipts = 0;
+    int64_t confirmationTimeouts = 0;
+    int64_t ambiguousHandoffs = 0;
+    void trackHandoff(const QueuedRecord& record, marineobservation::BearerId bearer);
+    void updateEstimate(Attempt& attempt, bool success);
+    void expireFeedback();
+    void resetFeedback();
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override;
+
+    // One socket and bounded duplicate history per gateway offering SAT.
+    // The gateway remains the sole owner of its paced observation queue.
+    class SatelliteService : public vdes::ter::VdeSocket::Callback
+    {
+        MarineMultiBearerGateway& owner;
+        enum class SatBinding { CLOSED, BINDING, BOUND, CLOSING };
+        using Identity = std::pair<uint32_t, uint64_t>;
+        std::unique_ptr<vdes::ter::VdeSocket> satSocket;
+        SatBinding satBinding = SatBinding::CLOSED;
+        bool satRestartBlocked = false;
+        std::optional<uint64_t> satOutstanding;
+        std::optional<Identity> satOutstandingTrace;
+        std::vector<marineobservation::AvailabilityInterval> satAvailability;
+        std::map<Identity, simtime_t> satHistory;
+        uint32_t destinationId = 0;
+        size_t satHistoryCapacity = 0;
+        int satRecordLimit = 0;
+        int64_t satSubmitted = 0;
+        int64_t satSuccess = 0;
+        int64_t satFailure = 0;
+        int64_t satAborted = 0;
+        int64_t satDuplicate = 0;
+        int64_t satStaleIndication = 0;
+        std::map<vdes::ter::VdeServiceResult, int64_t> satResults;
+
+        static Identity readIdentity(const QueuedRecord& record);
+        virtual void socketBound(vdes::ter::VdeServiceResult result) override;
+        virtual void socketClosed() override;
+        virtual void sendCompleted(uint64_t request, vdes::ter::VdeServiceResult result) override;
+        virtual void shortDataReceived(const vdes::ter::VdeTerShortData&) override {}
+
+      public:
+        explicit SatelliteService(MarineMultiBearerGateway& owner) : owner(owner) {}
+        void initialize();
+        void checkStart() const;
+        void bind();
+        void closeWhenBound();
+        void crash();
+        void processMessage(cMessage *message, bool up);
+        void finish();
+        bool isClosed() const { return satBinding == SatBinding::CLOSED; }
+        bool fits(int bytes) const { return bytes <= satRecordLimit; }
+        int64_t getAccountedRecords() const { return satSuccess + satFailure + satOutstanding.has_value(); }
+        bool isDuplicate(const QueuedRecord& record) const;
+        std::optional<simtime_t> getNextTime(const QueuedRecord& record) const;
+        void discardDuplicate(size_t index);
+        void submit(const QueuedRecord& record, uint8_t readyMask);
+    };
+
+    std::unique_ptr<SatelliteService> satellite;
     struct PendingTrace { uint32_t sourceId; uint64_t sequence; };
     enum class TerState { CLOSED, BINDING, BOUND, CLOSING };
     std::unique_ptr<vdes::ter::VdeSocket> terSocket;
@@ -40,6 +111,10 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     void closeTerWhenBound();
 
   protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    void enableSatelliteService() { satellite = std::make_unique<SatelliteService>(*this); }
     enum class ServiceDisposition { SUBMIT, DROP_DUPLICATE, WAIT, NO_WORK };
     struct ServiceDecision {
         std::optional<size_t> index;
@@ -51,9 +126,9 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     bool exactRecordSelection = false;
     marineobservation::BearerSelectionConfig selectionConfig;
     std::vector<marineobservation::BearerEstimate> bearerEstimates;
+    std::vector<marineobservation::BearerEstimate> initialEstimates;
     std::optional<marineobservation::BearerId> previousBearer;
-    ServiceDecision previewExactService(std::optional<simtime_t> sat = std::nullopt,
-            std::optional<simtime_t> dtn = std::nullopt, bool preferDtn = false) const;
+    ServiceDecision previewExactService(size_t index, std::optional<simtime_t> dtn = std::nullopt, bool preferDtn = false) const;
     void submitExactRecord(const ServiceDecision& decision);
     void submitLegacyHead(uint8_t extraReadyMask = 0);
     void emitBearerHandoff(const QueuedRecord& record, marineobservation::BearerId bearer,
@@ -78,6 +153,9 @@ class INET_API MarineMultiBearerGateway : public MarineObservationGateway, publi
     virtual void shortDataReceived(const vdes::ter::VdeTerShortData&) override {}
     virtual void sendCompleted(uint64_t requestId, vdes::ter::VdeServiceResult result) override;
     virtual void finish() override;
+
+  public:
+    ~MarineMultiBearerGateway() override;
 };
 
 } // namespace inet

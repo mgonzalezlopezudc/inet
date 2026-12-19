@@ -38,6 +38,7 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     std::optional<marineobservation::BearerId> previousBearer;
     simtime_t adaptiveRecordAge;
     uint64_t refused = 0;
+    uint64_t acousticCopies = 0;
     int destinationPort = -1;
     uint32_t sourceId = 0;
     uint64_t nextSequence = 0;
@@ -78,6 +79,7 @@ class INET_API MarineObservationSource : public ApplicationBase, public UdpSocke
     void sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt);
     void sendObservation(const Ptr<const BytesChunk>& observationPayload, simtime_t generatedAt, simtime_t policyTime);
     void configureBearers(const L3Address& acousticSource);
+    bool isEligible(const Bearer& bearer, int datagramBytes) const;
     const Bearer *chooseBearer(int datagramBytes, simtime_t policyTime) const;
 
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }

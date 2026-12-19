@@ -1,0 +1,138 @@
+%description:
+Check four-way readiness and dispatch, independent outstanding SAT and TER
+requests, and freshness gain with a reserved FIFO opportunity. The same
+source and shore payloads must be observed across all four production paths.
+
+%file: observer.cc
+#include <array>
+#include <iostream>
+#include <map>
+#include <set>
+
+#include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritimevde/MarineBearerEvent.h"
+#include "inet/common/Simsignals.h"
+
+using namespace inet;
+using marineobservation::BearerId;
+
+class UnifiedObserver : public cSimpleModule, public cListener
+{
+    using Id = std::pair<uint32_t, uint64_t>;
+    using Ticket = std::pair<BearerId, uint64_t>;
+    struct Offer {
+        Id id;
+        BearerId bearer;
+        uint8_t mask;
+    };
+    const std::array<Offer, 6> expected = {{
+        {{42, 3}, BearerId::DTN, 15}, {{42, 0}, BearerId::SAT, 7},
+        {{43, 0}, BearerId::UDP, 3}, {{42, 1}, BearerId::TER, 2},
+        {{42, 4}, BearerId::UDP, 3}, {{42, 2}, BearerId::UDP, 3},
+    }};
+    size_t count = 0;
+    std::map<Id, std::vector<uint8_t>> sent;
+    std::map<Id, BearerId> submitted;
+    std::map<Ticket, Id> pending;
+    std::set<Id> received;
+    cModule *bundleSink = nullptr;
+
+    using cListener::finish;
+    using cListener::receiveSignal;
+
+    void initialize() override
+    {
+        auto net = getParentModule();
+        for (int i = 0; i < 2; ++i)
+            net->getSubmodule("source")->getSubmodule("app", i)->subscribe(packetSentSignal, this);
+        auto gateway = net->getSubmodule("gateway")->getSubmodule("app", 0);
+        gateway->subscribe("bearerHandoff", this);
+        gateway->subscribe("bearerCompletion", this);
+        auto shore = net->getSubmodule("shore");
+        shore->getSubmodule("app", 0)->subscribe(packetReceivedSignal, this);
+        bundleSink = shore->getSubmodule("app", 2);
+        bundleSink->subscribe(packetReceivedSignal, this);
+    }
+
+    void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == packetSentSignal || signal == packetReceivedSignal) {
+            auto packet = check_and_cast<Packet *>(value);
+            auto header = packet->peekAtFront<MarineObservationHeader>();
+            Id id{header->getSourceId(), header->getSequence()};
+            auto bytes = packet->peekDataAsBytes();
+            if (signal == packetSentSignal) {
+                if (!sent.emplace(id, bytes->getBytes()).second)
+                    throw cRuntimeError("Duplicate observation from source");
+            }
+            else if (!submitted.count(id) || (component == bundleSink) != (submitted.at(id) == BearerId::DTN)
+                    || sent.at(id) != bytes->getBytes() || !received.insert(id).second)
+                throw cRuntimeError("Unexpected, corrupted or duplicate observation at shore");
+            return;
+        }
+        auto event = check_and_cast<MarineBearerEvent *>(value);
+        Id id{event->sourceId, event->sequence};
+        Ticket ticket{event->bearer, event->requestId.value_or(0)};
+        if (signal == registerSignal("bearerCompletion")) {
+            if (!pending.count(ticket) || pending.at(ticket) != id || event->result != 0)
+                throw cRuntimeError("Unexpected terminal result or request identity");
+            pending.erase(ticket);
+            return;
+        }
+        if (count >= expected.size() || simTime() != SimTime(74 + 2 * static_cast<int>(count))
+                || expected[count].id != id || expected[count].bearer != event->bearer
+                || expected[count].mask != event->readyMask || !submitted.emplace(id, event->bearer).second)
+            throw cRuntimeError("Incorrect handoff at opportunity %lu", static_cast<unsigned long>(count));
+        if (staticPtrCast<const BytesChunk>(event->wire)->getBytes() != sent.at(id))
+            throw cRuntimeError("Gateway changed observation bytes");
+        if ((event->bearer == BearerId::UDP) == event->requestId.has_value()
+                || (event->requestId && !pending.emplace(ticket, id).second))
+            throw cRuntimeError("Missing or repeated local ticket");
+        ++count;
+    }
+
+    void finish() override
+    {
+        if (count != expected.size() || !pending.empty() || sent.size() != count || received.size() != count)
+            throw cRuntimeError("Incomplete unified observation exchange");
+        std::cout << "Unified gateway delivered all six observations" << std::endl;
+    }
+
+  public:
+    ~UnifiedObserver() override { unsubscribeAll(); }
+};
+
+Define_Module(UnifiedObserver);
+
+%file: fixture.ned
+import inet.showcases.maritimegatewayvde.unified.UnifiedObservation;
+
+simple UnifiedObserver
+{
+    parameters:
+        @class(::UnifiedObserver);
+}
+
+network UnifiedFixture extends UnifiedObservation
+{
+    submodules:
+        observer: UnifiedObserver;
+}
+
+%inifile: omnetpp.ini
+include ../../../../../showcases/maritimegatewayvde/unified/omnetpp.ini
+
+[Config FourServices]
+extends = UnifiedTwoSources
+network = UnifiedFixture
+result-dir = .
+*.configurator.config = xmldoc("../../../../../showcases/maritimegatewayvde/adaptive/interfaces.xml")
+*.gateway.app[0].dtnEstimatedDelay = 0.1s
+*.gateway.app[0].satEstimatedDelay = 0.2s
+*.gateway.app[0].dtnAvailability = "74s 75s"
+*.gateway.app[0].availability = "74s 79s 82s 88s"
+
+%extraargs: -c FourServices -r 0
+
+%contains: stdout
+Unified gateway delivered all six observations
