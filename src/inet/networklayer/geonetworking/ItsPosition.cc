@@ -34,7 +34,17 @@ int64_t ItsPosition::getTimestamp() const
 simtime_t ItsPosition::toSimulationTime(int64_t timestamp) const
 {
     Enter_Method_Silent();
-    return SimTime(timestamp - epochMilliseconds, SIMTIME_MS);
+    if (timestamp < INT64_MIN + epochMilliseconds)
+        throw cRuntimeError("ITS timestamp offset is below the signed millisecond range");
+    const auto offset = timestamp - epochMilliseconds;
+    // Reject oversized offsets before SimTime scales milliseconds to finer ticks.
+    // A signed multiply can already have overflowed by the time it is checked.
+    if (SimTime::getScaleExp() < SIMTIME_MS) {
+        const auto limit = SimTime::getMaxTime().inUnit(SIMTIME_MS);
+        if (offset > limit || offset < -limit)
+            throw cRuntimeError("ITS timestamp outside the simulation time range");
+    }
+    return SimTime(offset, SIMTIME_MS);
 }
 
 ItsPositionSample ItsPosition::sample() const

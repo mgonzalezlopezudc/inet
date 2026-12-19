@@ -1,6 +1,7 @@
 %description:
 Check the ITS position adapter with a nonzero geographic origin and ITS
 epoch. A sample taken between millisecond boundaries keeps whole milliseconds.
+Check both limits of the representable millisecond offsets and reject overflow.
 
 %file: ItsPosition.cc
 #include "ProtocolTest.h"
@@ -18,6 +19,21 @@ Define_ProtocolTest(its_position)
                 sample.speed != 0 || sample.heading != 0 ||
                 position.toScene(sample.geographicPosition).distance(sample.scenePosition) > 1e-6)
                 throw cRuntimeError("Unexpected ITS position, timestamp or coordinate round-trip");
+            const int64_t epoch = 710000001234;
+            const int64_t limit = SimTime::getMaxTime().inUnit(SIMTIME_MS);
+            for (int sign : {-1, 1}) {
+                if (position.toSimulationTime(epoch + sign * limit).inUnit(SIMTIME_MS) != sign * limit)
+                    throw cRuntimeError("Incorrect conversion at ITS time limit");
+            }
+            for (int64_t timestamp : {epoch + limit + 1, epoch - limit - 1, INT64_MIN}) {
+                try {
+                    position.toSimulationTime(timestamp);
+                }
+                catch (const cRuntimeError&) {
+                    continue;
+                }
+                throw cRuntimeError("Unrepresentable ITS time was accepted");
+            }
         }));
 }
 
