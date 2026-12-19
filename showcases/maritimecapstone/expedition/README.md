@@ -45,6 +45,15 @@ with the echo tail. [Sampled optical tracking](../../underwateroptical/DYNAMIC-T
 at 45°/s kept all three survey offers optical, while a 10°/s actuator
 needed acoustic fallback at the turn.
 
+The [three-bearer survey](../../underwateroptical/THREE-BEARER.md)
+used optical at 10 m, induction at 2 m and acoustic at 14.14 m.
+At 2 m, induction reduced elapsed time from 189.53 to 22.68 ms
+relative to the case where both preferred probes failed.
+[Transmitted acoustic feedback](../../acousticchannels/FEEDBACK.md)
+also reproduced the ideal modem's five-of-six delivery result
+with actual return packets. A 25 nW return transmitter added
+39.6 nJ, bringing total radiated energy to 140.85 nJ.
+
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
@@ -295,7 +304,7 @@ position, energy, arrival and acknowledgement consistency.
 | Proposals | Available here | Remaining work |
 |---|---|---|
 | M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), concurrent coded collection. | Transfer covers unsent whole bundles only. Coding uses one batch and two-of-three recovery. SQLite retains queued records only. |
-| M85–M94 | Native direct-ray and simultaneous echo timing, spatial noise, scheduled listening, adaptive power and bitrate, parity recovery, optical probing, sampled tracking and coaxial induction. | Modem feedback and erasure detection are ideal. Multipath combines powers incoherently and tracking uses sampled perfect target positions. Phase-resolved equalization, actuator acceleration and field calibration remain open. |
+| M85–M94 | Native direct-ray and simultaneous echo timing, spatial noise, scheduled listening, adaptive power and bitrate, transmitted modem feedback, parity recovery, optical probing, sampled tracking and three-bearer selection including coaxial induction. | Transmitted feedback uses dedicated return radios and a simulation-local identity and timestamp. Multipath combines powers incoherently, erasure detection is ideal and tracking uses sampled perfect target positions. Phase-resolved equalization, actuator acceleration and field calibration remain open. |
 | M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections and one dock. | Packet-based cooperation, distributed replanning, target tracking, formations and hardware controller integration. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
 | M115–M124 | Geometric routing atlas. Separate corridor model with overlapping beams, channel reuse, shared quota, handover and finite beam budgets. | Native beam PHY, orbital queues, routing, service coexistence and energy accounting. Corridor coordinates are independent of the atlas. |
@@ -326,7 +335,9 @@ to 924 runs in 464 configurations. All 31 additions and both original survey con
 passed in release and debug builds. Two 12-run contention configurations
 and two deferred-retry cases give 950 runs in 468 configurations.
 Ten simultaneous multipath cases and eight dynamic tracking cases
-extend the catalogue to **968 runs in 486 configurations**. Build repetitions and deliberate
+give 968 runs in 486 configurations. Nine three-bearer cases and
+ten transmitted feedback cases extend the catalogue to **987 runs
+in 505 configurations**. Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.

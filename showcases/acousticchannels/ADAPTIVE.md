@@ -6,6 +6,10 @@ six. The choice depends on whether the first observation during a noise
 increase can be lost. These are deterministic synthetic cases on one
 100 m link, with no retransmissions.
 
+The [transmitted feedback comparison](FEEDBACK.md) adds an actual
+reverse acoustic channel, report loss and delay, and total radiated
+energy accounting.
+
 The [parity experiment](CODING.md) tests how much extra airtime it
 takes to recover from short bursts on the same link.
 

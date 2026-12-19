@@ -4,13 +4,15 @@ package inet.physicallayer.wireless.acousticthreshold;
 
 import inet.physicallayer.wireless.generic.GenericTransmitter;
 
-// Two fixed settings and an ideal feedback policy for a single dedicated link.
+// Two fixed settings and an ideal or packet-based feedback policy for a dedicated link.
 // The inherited bitrate and analogModel.power define the robust setting.
 module AcousticAdaptiveTransmitter extends GenericTransmitter
 {
     parameters:
         string policy @enum("robust","fast","adaptive") = default("adaptive");
         string feedbackRadio; // Radio containing the matching AcousticRateReceiver.
+        string feedbackReturnReceiver = default(""); // Local reverse-link radio, empty selects ideal notifications.
+        string feedbackReturnTransmitter = default(""); // Expected remote reverse-link transmitter.
         double fastBitrate @unit(bps); // Greater than bitrate.
         double fastPower @unit(W); // Positive and no greater than analogModel.power.
         double margin @unit(dB) = default(0dB); // Extra projected SNIR required to use fast mode.
@@ -21,4 +23,6 @@ module AcousticAdaptiveTransmitter extends GenericTransmitter
         @statistic[fastMode](source=fastMode; record=vector);
         @signal[decoded](type=bool);
         @statistic[decoded](source=decoded; record=vector);
+        @signal[feedbackAccepted](type=bool);
+        @statistic[feedbackAccepted](source=feedbackAccepted; record=vector);
 }

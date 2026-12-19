@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include <cstring>
+
 #include "inet/common/Simsignals.h"
+#include "inet/common/MemoryInputStream.h"
+#include "inet/common/MemoryOutputStream.h"
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/mobility/contract/IMobility.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
@@ -12,6 +18,48 @@
 namespace inet::physicallayer {
 
 namespace {
+// A simulation-local wire format. Transmission IDs correlate a dedicated link's
+// attempts, while the measurement time preserves feedback age across the return path.
+const B FEEDBACK_LENGTH(21);
+
+struct Feedback
+{
+    uint32_t attempt;
+    simtime_t measuredAt;
+    double snir;
+    bool decoded;
+};
+
+Ptr<const BytesChunk> encodeFeedback(const Feedback& feedback)
+{
+    static_assert(sizeof(double) == sizeof(uint64_t) && std::numeric_limits<double>::is_iec559);
+    uint64_t snirBits;
+    std::memcpy(&snirBits, &feedback.snir, sizeof(snirBits));
+    MemoryOutputStream stream;
+    stream.writeUint32Be(feedback.attempt);
+    stream.writeUint64Be(feedback.measuredAt.raw());
+    stream.writeUint64Be(snirBits);
+    stream.writeByte(feedback.decoded ? 1 : 0);
+    return makeShared<BytesChunk>(stream.getData());
+}
+
+bool decodeFeedback(const Packet *packet, Feedback& feedback)
+{
+    if (packet->hasBitError() || packet->getDataLength() != FEEDBACK_LENGTH)
+        return false;
+    MemoryInputStream stream(packet->peekDataAsBytes()->getBytes());
+    feedback.attempt = stream.readUint32Be();
+    auto ticks = stream.readUint64Be();
+    if (ticks > static_cast<uint64_t>(simTime().raw()))
+        return false;
+    feedback.measuredAt = SimTime::fromRaw(ticks);
+    uint64_t snirBits = stream.readUint64Be();
+    std::memcpy(&feedback.snir, &snirBits, sizeof(snirBits));
+    auto decoded = stream.readByte();
+    feedback.decoded = decoded == 1;
+    return decoded <= 1 && feedback.snir >= 0;
+}
+
 class AcousticModeTransmission : public GenericTransmission
 {
   public:
@@ -82,6 +130,70 @@ class AcousticRateReceiver : public GenericReceiver
 
 Define_Module(AcousticRateReceiver);
 
+class AcousticFeedbackSource : public cSimpleModule, public cListener
+{
+  protected:
+    opp_component_ptr<cModule> dataReceiver;
+    opp_component_ptr<cModule> dataTransmitter;
+    opp_component_ptr<cModule> returnTransmitter;
+    simsignal_t decodedSignal = SIMSIGNAL_NULL;
+    simsignal_t sentSignal = SIMSIGNAL_NULL;
+    simsignal_t droppedSignal = SIMSIGNAL_NULL;
+
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override
+    {
+        if (stage == INITSTAGE_LOCAL) {
+            dataReceiver = getModuleByPath(par("dataReceiver").stringValue());
+            dataTransmitter = getModuleByPath(par("dataTransmitter").stringValue());
+            returnTransmitter = getModuleByPath(par("returnTransmitter").stringValue());
+            if (!dynamic_cast<IRadio *>(dataReceiver.getNullable()) ||
+                !dynamic_cast<IRadio *>(dataTransmitter.getNullable()) ||
+                !dynamic_cast<IRadio *>(returnTransmitter.getNullable()) ||
+                dataReceiver.getNullable() == dataTransmitter.getNullable() ||
+                returnTransmitter.getNullable() == dataReceiver.getNullable() ||
+                returnTransmitter.getNullable() == dataTransmitter.getNullable() ||
+                gate("out")->getPathEndGate()->getOwnerModule() != returnTransmitter.getNullable())
+                throw cRuntimeError("Expected distinct data and connected return radios");
+            decodedSignal = registerSignal("dataDecoded");
+            sentSignal = registerSignal("reportSent");
+            droppedSignal = registerSignal("reportDropped");
+            dataReceiver->subscribe(receptionEndedSignal, this);
+        }
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *details) override
+    {
+        Enter_Method_Silent();
+        auto tx = check_and_cast<const IReception *>(value)->getTransmission();
+        if (tx->getTransmitterRadio() != check_and_cast<IRadio *>(dataTransmitter.getNullable()))
+            return;
+        auto packet = check_and_cast<Packet *>(details);
+        bool decoded = !packet->hasBitError();
+        emit(decodedSignal, decoded);
+        auto radio = check_and_cast<IRadio *>(returnTransmitter.getNullable());
+        if (radio->getRadioMode() != IRadio::RADIO_MODE_TRANSMITTER ||
+            radio->getTransmissionState() != IRadio::TRANSMISSION_STATE_IDLE) {
+            emit(droppedSignal, static_cast<intval_t>(tx->getId()));
+            return;
+        }
+        Feedback feedback{static_cast<uint32_t>(tx->getId()), simTime(), packet->getTag<SnirInd>()->getMinimumSnir(), decoded};
+        auto report = new Packet("acousticFeedback", encodeFeedback(feedback));
+        report->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+        emit(sentSignal, static_cast<intval_t>(tx->getId()));
+        send(report, "out");
+    }
+
+  public:
+    virtual ~AcousticFeedbackSource()
+    {
+        if (dataReceiver.getNullable())
+            dataReceiver->unsubscribe(receptionEndedSignal, this);
+    }
+};
+
+Define_Module(AcousticFeedbackSource);
+
 /**
  * @ingroup maritime_acoustic
  *
@@ -101,10 +213,14 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
     int dataBlocks = 0;
     simtime_t lastFeedback;
     int pendingId = -1;
+    W pendingPower = W(NaN);
+    opp_component_ptr<cModule> returnReceiver;
+    opp_component_ptr<cModule> returnTransmitter;
     bool fastFeasible = false;
     double radiatedJoules = 0;
     simsignal_t modeSignal = SIMSIGNAL_NULL;
     simsignal_t decodedSignal = SIMSIGNAL_NULL;
+    simsignal_t acceptedSignal = SIMSIGNAL_NULL;
 
   protected:
     virtual void initialize(int stage) override
@@ -133,6 +249,7 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
                 throw cRuntimeError("Invalid dimensional acoustic modem rates, powers, margin or feedback lifetime");
             modeSignal = registerSignal("fastMode");
             decodedSignal = registerSignal("decoded");
+            acceptedSignal = registerSignal("feedbackAccepted");
         }
         else if (stage == INITSTAGE_PHYSICAL_LAYER) {
             auto peer = getModuleByPath(par("feedbackRadio").stringValue());
@@ -142,33 +259,63 @@ class AcousticAdaptiveTransmitter : public GenericTransmitter, public cListener
             if (!std::isfinite(target) || peer == getParentModule())
                 throw cRuntimeError("Expected a finite fast mode threshold and a separate feedback radio");
             getParentModule()->subscribe(transmissionStartedSignal, this);
-            peer->subscribe(receptionEndedSignal, this);
+            const auto receiverPath = par("feedbackReturnReceiver").stdstringValue();
+            const auto transmitterPath = par("feedbackReturnTransmitter").stdstringValue();
+            if (receiverPath.empty() != transmitterPath.empty())
+                throw cRuntimeError("Configure both reverse-link radios or neither");
+            if (receiverPath.empty())
+                peer->subscribe(receptionEndedSignal, this);
+            else {
+                returnReceiver = getModuleByPath(receiverPath.c_str());
+                returnTransmitter = getModuleByPath(transmitterPath.c_str());
+                if (!dynamic_cast<IRadio *>(returnReceiver.getNullable()) ||
+                    !dynamic_cast<IRadio *>(returnTransmitter.getNullable()) ||
+                    returnReceiver.getNullable() == returnTransmitter.getNullable() ||
+                    returnReceiver.getNullable() == peer || returnReceiver.getNullable() == getParentModule() ||
+                    returnTransmitter.getNullable() == peer || returnTransmitter.getNullable() == getParentModule())
+                    throw cRuntimeError("Expected a separate reverse-link receiver and transmitter");
+                returnReceiver->subscribe(receptionEndedSignal, this);
+            }
         }
     }
 
-    virtual void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *details) override
+    void acceptFeedback(uint32_t attempt, simtime_t measuredAt, double snir, bool decoded)
+    {
+        emit(decodedSignal, decoded);
+        bool accepted = pendingId >= 0 && attempt == static_cast<uint32_t>(pendingId) && simTime() - measuredAt < lifetime;
+        emit(acceptedSignal, accepted);
+        if (!accepted)
+            return;
+        pendingId = -1;
+        lastFeedback = measuredAt;
+        fastFeasible = decoded && snir * (fastPower.get() / pendingPower.get()) > target;
+    }
+
+    virtual void receiveSignal(cComponent *component, simsignal_t signal, cObject *value, cObject *details) override
     {
         if (signal == transmissionStartedSignal) {
             auto tx = check_and_cast<const AcousticModeTransmission *>(value);
             pendingId = tx->getId();
+            pendingPower = tx->power;
             fastFeasible = false;
             radiatedJoules += tx->power.get() * tx->getDuration().dbl();
             emit(modeSignal, tx->rate == fastBitrate);
         }
         else if (signal == receptionEndedSignal) {
             auto tx = check_and_cast<const IReception *>(value)->getTransmission();
+            auto packet = check_and_cast<Packet *>(details);
+            if (returnReceiver.getNullable()) {
+                Feedback feedback;
+                if (component == returnReceiver.getNullable() &&
+                    tx->getTransmitterRadio() == check_and_cast<IRadio *>(returnTransmitter.getNullable()) &&
+                    decodeFeedback(packet, feedback))
+                    acceptFeedback(feedback.attempt, feedback.measuredAt, feedback.snir, feedback.decoded);
+                return;
+            }
             if (tx->getTransmitterRadio() != check_and_cast<IRadio *>(getParentModule()))
                 return;
-            auto packet = check_and_cast<Packet *>(details);
-            emit(decodedSignal, !packet->hasBitError());
-            if (tx->getId() != pendingId)
-                return;
-            pendingId = -1;
-            lastFeedback = simTime();
-            // Compare at the candidate power, not at the last packet's power.
-            auto previous = check_and_cast<const AcousticModeTransmission *>(tx);
             auto snir = packet->getTag<SnirInd>()->getMinimumSnir();
-            fastFeasible = !packet->hasBitError() && snir * (fastPower.get() / previous->power.get()) > target;
+            acceptFeedback(tx->getId(), simTime(), snir, !packet->hasBitError());
         }
     }
 
