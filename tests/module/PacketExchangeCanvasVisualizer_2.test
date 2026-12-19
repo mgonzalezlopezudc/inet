@@ -1,0 +1,100 @@
+%description:
+A non-ITS network selects two independent integrated overlays. Only selected
+senders, receivers and packets contribute. Retiring a submission must prevent
+a late copy from being attributed to a different packet with the same name.
+
+%file: Test.ned
+import inet.visualizer.canvas.integrated.IntegratedMultiCanvasVisualizer;
+
+simple ExchangeNode
+{
+    parameters:
+        @networkNode;
+        @signal[issued](type=inet::Packet);
+        @signal[delivered](type=inet::Packet);
+}
+
+network Test
+{
+    submodules:
+        tx: ExchangeNode;
+        rx: ExchangeNode;
+        other: ExchangeNode;
+        visualizer: IntegratedMultiCanvasVisualizer;
+}
+
+%file: ExchangeNode.cc
+#include "inet/common/packet/Packet.h"
+#include <cstring>
+
+using namespace omnetpp;
+
+namespace PacketExchangeCanvasVisualizer_2 {
+
+class ExchangeNode : public cSimpleModule
+{
+    void initialize() override
+    {
+        if (isName("tx"))
+            scheduleAt(SimTime(1, SIMTIME_MS), new cMessage("check"));
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        delete msg;
+        auto network = getParentModule();
+        auto rx = network->getSubmodule("rx");
+        auto other = network->getSubmodule("other");
+        auto sent = registerSignal("issued");
+        auto received = registerSignal("delivered");
+        auto check = [&](const char *name, int expected) {
+            auto layer = network->getCanvas()->getFigure(name);
+            if (!layer)
+                throw cRuntimeError("Missing layer %s", name);
+            int arrows = 0;
+            for (int i = 0; i < layer->getNumFigures(); ++i)
+                arrows += dynamic_cast<cPolylineFigure *>(layer->getFigure(i)) != nullptr;
+            if (arrows != expected)
+                throw cRuntimeError("%s has %d arrows, expected %d", name, arrows, expected);
+        };
+        inet::Packet ignored("background"), first("brake"), second("brake");
+        emit(sent, &ignored);
+        rx->emit(received, &ignored);
+        other->emit(sent, &first);
+        rx->emit(received, &first);
+        emit(sent, &first);
+        other->emit(received, &first);
+        emit(sent, &second);
+        rx->emit(received, &first);
+        check("packetExchangeVisualizer[0]", 0);
+        check("packetExchangeVisualizer[1]", 1);
+        auto copy = second.dup();
+        rx->emit(received, copy);
+        delete copy;
+        check("packetExchangeVisualizer[0]", 1);
+        check("packetExchangeVisualizer[1]", 1);
+        EV_INFO << "Checked filtered exchanges" << endl;
+    }
+};
+
+Define_Module(ExchangeNode);
+
+} // namespace PacketExchangeCanvasVisualizer_2
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+*.visualizer.numPacketExchangeVisualizers = 2
+*.visualizer.packetExchangeVisualizer[*].displayExchanges = true
+*.visualizer.packetExchangeVisualizer[*].startSignal = "issued"
+*.visualizer.packetExchangeVisualizer[*].endSignal = "delivered"
+*.visualizer.packetExchangeVisualizer[*].senderFilter = "tx"
+*.visualizer.packetExchangeVisualizer[0].receiverFilter = "rx"
+*.visualizer.packetExchangeVisualizer[1].receiverFilter = "other"
+*.visualizer.packetExchangeVisualizer[*].packetFilter = "brake"
+*.visualizer.packetExchangeVisualizer[*].maxSubmissions = 1
+
+%contains: stdout
+Checked filtered exchanges

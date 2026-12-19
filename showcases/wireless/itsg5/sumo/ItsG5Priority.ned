@@ -19,6 +19,8 @@ network ItsG5Priority extends ItsG5Sumo
 {
     parameters:
         bool priorityEnabled = default(true);
+        exchangeVisualizer.panelPosition = "220 610";
+        @display("bgb=830,710,#edf4f4");
         nodeManager.hostType = "inet.showcases.wireless.itsg5.sumo.SumoPriorityVehicle";
     submodules:
         priority: CorridorPriorityApp if priorityEnabled {
@@ -27,6 +29,7 @@ network ItsG5Priority extends ItsG5Sumo
             firstStopLineX = 94.4m;
             spacing = 60m;
             roadY = 100m;
+            @display("p=70,170;is=vs");
         }
-        lightVisualizer: SumoTrafficLightCanvasVisualizer;
+        lightVisualizer: SumoTrafficLightCanvasVisualizer { @display("p=751,170;is=vs"); }
 }

@@ -13,7 +13,7 @@ simple GatewayPayloadVerifier extends SimpleModule
     parameters:
         int expectedByte = default(170); // Set to -1 to allow changing data.
         @class(::inet::automotive::GatewayPayloadVerifier);
-        @signal[payloadVerified](type=long);
+        @signal[payloadVerified](type=long); // Details carry the verified Ethernet payload packet.
         @statistic[payloadVerified](record=count);
     gates:
         input in;

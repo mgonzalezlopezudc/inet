@@ -1,0 +1,3 @@
+ITS-G5 message delivery on the 2D canvas
+
+ItsPacketExchangeCanvasVisualizer displays CAM, DENM and optional MAPEM and SPATEM deliveries in separate colors. In the DenmLayers showcase, the geoBroadcastForwarded signal marks the latest forwarding dispatch alongside physical and MAC links.

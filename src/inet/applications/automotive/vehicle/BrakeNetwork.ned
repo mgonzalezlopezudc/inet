@@ -29,7 +29,7 @@ simple BrakeCanApp extends CanApp
         @class(::inet::automotive::BrakeCanApp);
         @lifecycleSupport;
         @signal[brakeCommand](type=long);
-        @signal[brakeCommandSerial](type=long); // Low eight bits of the command sequence in multi-event mode.
+        @signal[brakeCommandSerial](type=long); // Snapshot serial. Details carry the DENM that triggered this snapshot.
         @signal[brakeActionCount](type=long); // Number of active warning IDs in each outgoing snapshot.
         @statistic[brakeCommand](record=vector,count);
         @statistic[brakeCommandSerial](record=vector);
@@ -52,7 +52,7 @@ simple BrakeActuator extends FlexRayDemoApp
         @lifecycleSupport;
         @signal[brakeApplied](type=long);
         @signal[brakeReleased](type=long);
-        @signal[brakeSerial](type=long);
+        @signal[brakeSerial](type=long); // Details carry the accepted command packet.
         @statistic[brakeApplied](record=vector,count);
         @statistic[brakeReleased](record=vector,count);
         @statistic[brakeSerial](record=vector);
@@ -72,7 +72,7 @@ simple BrakeCommandSink extends SimpleModule
         @lifecycleSupport;
         @signal[brakeApplied](type=long);
         @signal[brakeReleased](type=long);
-        @signal[brakeSerial](type=long);
+        @signal[brakeSerial](type=long); // Details carry the accepted command packet.
         @statistic[brakeApplied](record=vector,count);
         @statistic[brakeReleased](record=vector,count);
         @statistic[brakeSerial](record=vector);

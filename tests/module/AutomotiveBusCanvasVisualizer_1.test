@@ -1,0 +1,69 @@
+%description:
+The opt-in LIN panel observes headers and responses without changing the model.
+Run once with the panel disabled and once enabled in the fake GUI.
+
+%extraargs: -r 0..1
+
+%file: Test.ned
+import inet.visualizer.canvas.automotive.AutomotiveBusCanvasVisualizer;
+
+simple BusProbe
+{
+    parameters:
+        @signal[linHeader](type=long);
+        @signal[linMissingResponse](type=long);
+}
+
+network Test
+{
+    submodules:
+        visualizer: AutomotiveBusCanvasVisualizer;
+        probe: BusProbe;
+}
+
+%file: BusProbe.cc
+#include <omnetpp.h>
+#include <cstring>
+using namespace omnetpp;
+
+namespace AutomotiveBusCanvasVisualizer_1 {
+class BusProbe : public cSimpleModule
+{
+    void initialize() override { scheduleAt(SimTime(1, SIMTIME_MS), new cMessage("check")); }
+    void handleMessage(cMessage *msg) override
+    {
+        delete msg;
+        emit(registerSignal("linHeader"), 42L);
+        auto layer = getParentModule()->getCanvas()->getFigure("automotiveBus");
+        bool enabled = getParentModule()->getSubmodule("visualizer")->par("displayBus");
+        if (enabled != (layer != nullptr))
+            throw cRuntimeError("Unexpected bus panel visibility");
+        if (enabled) {
+            auto card = layer->getFigure(0);
+            auto event = check_and_cast<cTextFigure *>(card->getFigure("HEADER"));
+            if (!strstr(event->getText(), "protected ID 42"))
+                throw cRuntimeError("Header observation missing from panel");
+            emit(registerSignal("linMissingResponse"), 9L);
+            auto response = check_and_cast<cTextFigure *>(card->getFigure("RESPONSE"));
+            if (!strstr(response->getText(), "Missing response on ID 9"))
+                throw cRuntimeError("Missing response not reported");
+        }
+        EV_INFO << "Checked LIN panel" << endl;
+    }
+};
+Define_Module(BusProbe);
+}
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+sim-time-limit = 2ms
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+*.visualizer.displayBus = ${false,true}
+*.visualizer.busType = "LIN"
+*.probe.cmdenv-log-level = info
+**.cmdenv-log-level = off
+
+%contains: stdout
+Checked LIN panel

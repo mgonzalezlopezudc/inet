@@ -30,7 +30,13 @@ section{min-width:0;background:#fff;border:1px solid var(--line);border-radius:1
 input[type=range]{accent-color:var(--teal);flex:1;min-width:35px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 canvas{display:block;width:100%;height:173px}
-#road{height:143px;background:#172e42;border-radius:8px;margin:12px 0}
+#road{height:244px;background:#10293a;border-radius:8px;margin:12px 0}
+.deliveries{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0}
+.deliveries button{text-align:left;padding:5px 12px;font-size:13px;border:1px solid #c9d6df}
+.deliveries small{display:block;color:inherit;font:12px/1.5 ui-monospace,monospace}
+.deliveries .arrived{color:#943b13;background:#fff2df;border-color:#efb992}
+.deliveries button:first-child.arrived{color:#fff;background:#973d16;border-color:#973d16}
+#packet{color:#943b13;font-weight:650}
 #network{height:185px}
 #speed,#network{cursor:crosshair}
 .key{margin:6px 0 2px;font-size:12px;color:var(--muted)}
@@ -81,7 +87,9 @@ footer{padding:0 3px 5px}
 <small id="sample"></small>
 </div>
 <div class="seek"><output id="clock"></output><input id="time" type="range" min="0" step="any" aria-label="Simulation time in milliseconds"><small id="end"></small></div>
-<canvas id="road" aria-label="SUMO vehicle positions and last positions reported to the rear vehicle"></canvas>
+<canvas id="road" aria-label="SUMO positions, accepted brake warnings and latest CAMs received by the rear vehicle"></canvas>
+<div class="row"><span id="packet"></span><div class="deliveries" id="deliveries"></div></div>
+<p>Choose a station to seek to its observation. Solid orange arrows show acceptances of the selected warning. Dashed teal arrows show recent CAMs to the rear car.</p>
 <p id="awareness"></p>
 </section>
 <section>
@@ -113,6 +121,7 @@ footer{padding:0 3px 5px}
 </main>
 <script>
 "use strict";
+@EXCHANGES@
 const runs = @RUN_DATA@;
 const vehicleIcon = new Image();
 vehicleIcon.onload = () => draw(cursor);
@@ -139,30 +148,47 @@ function surface(id){
 function scene(){
     const {c,w,h}=surface("road"), cars=["rear","middle","front"];
     const lo=run.tracks.rear[0][1]-9, hi=run.tracks.front.at(-1)[1]+9;
-    const x=v=>18+(w-36)*(v-lo)/(hi-lo);
-    c.fillStyle="#2e4659";c.fillRect(0,42,w,59);
-    c.setLineDash([12,10]);line(c,[[0,71],[w,71]],"#8aa1b3");c.setLineDash([]);
-    for(let d=Math.ceil(lo/25)*25;d<hi;d+=25){
-        line(c,[[x(d),97],[x(d),104]],"#98aec1");
-        text(c,x(d),127,d+" m","#b8cadb","center");
+    const x=v=>32+(w-64)*(v-lo)/(hi-lo);
+    c.fillStyle="#354e60";c.fillRect(0,101,w,56);
+    for (const y of [105,153])line(c,[[0,y],[w,y]],"#94afbc");
+    c.setLineDash([15,12]);line(c,[[0,129],[w,129]],"#8aa1b3");c.setLineDash([]);
+    const spacing=w<500?50:25;
+    for(let d=Math.ceil(lo/spacing)*spacing;d<hi;d+=spacing){
+        line(c,[[x(d),209],[x(d),216]],"#98aec1");
+        text(c,x(d),230,d+" m","#b8cadb","center");
     }
-    const age=[];
+    const age=[],positions={};
     for(const car of cars){
         const point=latest(run.tracks[car],cursor);
         if(!point)continue;
-        const px=x(point[1]), color=car==="rear"?"#57dfc2":car===trace.origin?"#ffc777":"#d4e4f1";
+        const px=positions[car]=x(point[1]), color=car==="rear"?"#57dfc2":car===trace.origin?"#ffab69":"#d4e4f1";
         const report=latest(run.observations[car],cursor);
         if(report){
             const known=x(report[2]);
-            line(c,[[known,90],[known,111]],"#ffc777",2);
-            line(c,[[known,107],[px,107]],"#ffc777",2);
+            line(c,[[known,194],[known,211]],"#ffc777",2);
+            line(c,[[known,201],[px,201]],"#ffc777",2);
+            if(cursor-report[0]<=1000 && positions.rear!==undefined)
+                receipt(c,[px,145],[positions.rear,145],car==="middle"?-24:-44,"#63dfce",1,true);
             age.push(car+" "+(cursor-report[1]).toFixed(0)+" ms");
         }
-        c.drawImage(vehicleIcon,px-21,59,42,24);
-        line(c,[[px-14,86],[px+14,86]],color,2);
+        c.drawImage(vehicleIcon,px-25,115,50,28);
+        line(c,[[px-14,143],[px+14,143]],color,2);
         text(c,px,14,car.toUpperCase(),color,"center");
         text(c,px,31,point[2].toFixed(2)+" m/s","#ffffff","center");
     }
+    const source=positions[trace.origin];
+    if(source!==undefined && cursor>=trace.sent){
+        c.strokeStyle="#ffab69";c.lineWidth=2;
+        c.beginPath();c.arc(source,129,29,0,Math.PI*2);c.stroke();
+        for(const [t,name] of trace.deliveries){
+            if(t>cursor || positions[name]===undefined)continue;
+            const lift=name==="rear"?55:26;
+            receipt(c,[source,108],[positions[name],111],lift,"#ffab69",1);
+            if(w>650)text(c,(source+positions[name])/2,119-lift,
+                "+"+(t-trace.sent).toFixed(4)+" ms","#ffbf85","center");
+        }
+    }
+    highlightStops($("deliveries"),cursor);
     $("awareness").textContent=age.length ? "Gold ticks show sender positions sampled at the last CAM received by the rear car. Report age · "+age.join("   /   ")+"." : "No CAM position available at the rear car yet.";
     const rear=latest(run.tracks.rear,cursor);
     $("sample").textContent=rear ? "Latest SUMO sample · "+ms(rear[0]) : "Waiting for the first SUMO sample";
@@ -225,11 +251,14 @@ function draw(t,selected){
 function seek(t,selected){stop();draw(t,selected)}
 function choose(){
     stop();trace=run.warnings[Number($("action").value)];
+    $("packet").textContent=trace.tree?"DENM "+trace.action+" · Tree "+trace.tree:"Local refresh";
+    deliveryStops($("deliveries"),trace,1,(t,name)=>seek(t,
+        trace.events.find(e=>e.t===t && e.stage==="ITS-G5" && e.module.startsWith(name+"."))));
     other=$("control").value===""?undefined:runs[Number($("control").value)];
     maxTime=Math.max(run.end,other?.end||0);
     $("legend").textContent=run.name;
     $("reference").textContent=other?.name||"";$("reference").hidden=!other;
-    $("state").textContent=trace.status;
+    $("state").textContent="Outcome · "+trace.status;
     $("state").classList.toggle("fault",!!trace.events.find(e=>e.fault)||trace.applied===undefined);
     $("payload").textContent=trace.bytes?"CAN 0x100   "+trace.bytes.match(/../g).join(" "):"";
     $("events").replaceChildren();$("path").replaceChildren();$("faults").replaceChildren();jumps=[];

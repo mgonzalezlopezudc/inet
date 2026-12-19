@@ -65,6 +65,10 @@ below document the original experiments and compatibility checks.
 
 ## Reading the network diagrams
 
+The [live Qtenv guide](visualization.md) lists configurations, useful pause
+times and the signals behind the arrows and bus panels. It also shows how
+to display exchanges between applications in another INET network.
+
 | Qtenv icons | What to follow |
 | --- | --- |
 | ![Vehicle](../../images/automotive/realistic/vehicle.png) ![Pedestrian](../../images/automotive/realistic/pedestrian.png) ![Roadside station](../../images/automotive/realistic/roadside.png) | In [traffic awareness](awareness/), the roadside station observes the car and pedestrian. |

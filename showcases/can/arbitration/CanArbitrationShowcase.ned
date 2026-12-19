@@ -8,6 +8,7 @@ package inet.showcases.can.arbitration;
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.visualizer.contract.IAutomotiveBusVisualizer;
 
 network CanArbitrationShowcase
 {
@@ -20,6 +21,7 @@ network CanArbitrationShowcase
     @figure[termRight](type=rectangle; pos=622,162; size=32,16; fillColor=#e2e8f0; lineColor=#475569; cornerRadius=3);
     @figure[termRightText](type=text; pos=638,170; anchor=c; text="120 Ω"; font=Sans,7,bold; color=#334155);
     submodules:
+        busVisualizer: <default("")> like IAutomotiveBusVisualizer if typename != "";
         bus: CanBus {
             @display("p=360,170;b=520,10,rect,#334155,#0f172a,2;i=-");
         }

@@ -1,0 +1,3 @@
+Follow a brake command across the vehicle network
+
+AutomotiveEventChainCanvasVisualizer follows the latest brake command from a received warning through the domain controller to the FlexRay actuator and Ethernet monitor. Selected automotive signals now supply the observed packet as event details so listeners can identify the command.

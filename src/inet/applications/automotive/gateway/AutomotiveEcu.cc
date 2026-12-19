@@ -104,7 +104,7 @@ class AutomotiveEcu : public ApplicationBase, public TransparentProtocolRegistra
                 par(foreground ? "executionTime" : "backgroundExecutionTime"),
                 deadline > SIMTIME_ZERO ? simTime() + deadline : SIMTIME_ZERO};
         trace("release", job);
-        emit(registerSignal("ecuReleased"), job.id);
+        emit(registerSignal("ecuReleased"), job.id, foreground ? job.packet.get() : nullptr);
         if (jobs.size() >= capacity) {
             trace("drop", job);
             emit(registerSignal("ecuDropped"), job.id);

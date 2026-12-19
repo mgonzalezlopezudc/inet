@@ -24,6 +24,7 @@ simple CanGateway extends FlexRayDemoApp
         double outageStart @unit(s) = default(-1s); // Inclusive start of an optional gateway outage.
         double outageEnd @unit(s) = default(-1s); // Exclusive end of the optional outage.
         @class(::inet::automotive::CanGateway);
+        // The four gateway outcome signals carry the original CAN input packet in details.
         @signal[gatewayForwarded](type=long);
         @signal[gatewayRejected](type=long);
         @signal[gatewayOutageDropped](type=long);

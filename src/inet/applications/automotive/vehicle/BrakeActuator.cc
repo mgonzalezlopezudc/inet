@@ -74,7 +74,7 @@ class BrakeControl
         return true;
     }
 
-    void receive(const Packet& packet, const char *path, int channel = -1, int slot = 0)
+    void receive(Packet& packet, const char *path, int channel = -1, int slot = 0)
     {
         const auto candidate = BrakeCommand::decode(packet.peekDataAsBytes()->getBytes());
         if (!candidate || !mobility || !mobility->hasLiveSample())
@@ -109,7 +109,7 @@ class BrakeControl
                 updateTarget();
             }
             if (command.decelerationTenths == 0 || command.expirationMs() > nowMs)
-                owner->emit(cComponent::registerSignal("brakeSerial"), static_cast<long>(command.serial));
+                owner->emit(cComponent::registerSignal("brakeSerial"), static_cast<long>(command.serial), &packet);
         }
         EV_INFO << "BrakeActuation time=" << simTime().str() << " serial=" << unsigned(command.serial)
                 << " generationMs=" << command.generationMs << " expiresMs=" << command.expirationMs()

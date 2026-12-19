@@ -39,6 +39,7 @@ Define_Module(GeoNetworking);
 
 const Protocol GeoNetworking::protocol("geonetworking", "ETSI GeoNetworking", Protocol::NetworkLayer);
 const simsignal_t GeoNetworking::globalChannelBusyRatioSignal = registerSignal("globalChannelBusyRatio");
+const simsignal_t GeoNetworking::geoBroadcastForwardedSignal = registerSignal("geoBroadcastForwarded");
 
 ProtocolGroup *GeoNetworking::getNextHeaderProtocolGroup()
 {

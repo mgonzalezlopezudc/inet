@@ -117,7 +117,7 @@ class BrakeCanApp : public can::CanApp, public cListener
                     << " generationMs=" << nowMs << " detectionMs=" << detectionMs << " expiresMs=" << expiresMs
                     << " cancel=" << int(command.cancellation) << " deceleration=" << command.decelerationTenths / 10.0
                     << " active=" << deadlinesMs.size() << endl;
-            emit(registerSignal("brakeCommandSerial"), static_cast<long>(command.serial));
+            emit(registerSignal("brakeCommandSerial"), static_cast<long>(command.serial), value);
             emit(registerSignal("brakeActionCount"), static_cast<long>(deadlinesMs.size()));
         }
         sendCanFrame(false, false);

@@ -34,8 +34,11 @@ network ItsG5Intersection extends ItsG5Sumo
         nodeManager.hostType = "inet.showcases.wireless.itsg5.sumo.SumoIntersectionVehicle";
         roadside.mapemEnabled = true;
         roadside.spatemEnabled = true;
+        exchangeVisualizer.displayIntersectionMessages = true;
+        exchangeVisualizer.panelPosition = "20 610";
+        @display("bgb=830,710,#edf4f4");
         provider.utcOriginMilliseconds = this.utcOriginMilliseconds;
     submodules:
-        provider: SumoIntersectionStateProvider if intersectionProviderEnabled;
-        lightVisualizer: SumoTrafficLightCanvasVisualizer;
+        provider: SumoIntersectionStateProvider if intersectionProviderEnabled { @display("p=70,170;is=vs"); }
+        lightVisualizer: SumoTrafficLightCanvasVisualizer { @display("p=751,170;is=vs"); }
 }

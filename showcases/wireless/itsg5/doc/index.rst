@@ -29,6 +29,59 @@ place of ``-u Cmdenv`` to inspect the stations and their modules in the
 graphical simulator. Results go to ``results/`` by default. TShark is
 used to inspect the packet captures.
 
+Following a packet in 2D
+------------------------
+
+Run the roadside warning and pause near 0.8 s. The ring marks the station
+that issued the most recent message. An arrow appears only when a receiving
+service accepts a copy. Hover over the arrow for the packet tree ID and
+the submission and reception times. Copies of one submission share a tree
+ID, even across forwarding hops.
+
+.. code-block:: sh
+
+   inet --debug -u Qtenv -c DenmGeoBroadcast -r 0
+
+.. figure:: figures/denm-exchange.png
+   :align: center
+   :alt: Two orange arrows from the roadside unit show delays of 0.663 and 1.079 ms.
+
+   One warning, two acceptances. The relay forwards the packet outside
+   the destination area, so it has no acceptance arrow. See :doc:`denm`
+   for the individual radio hops.
+
+Choose ``DenmLayers`` to see why the relay has no orange arrow. The olive
+links show physical reception and the cyan links show MAC delivery. A gold
+ring marks the latest GeoBroadcast forwarding dispatch. The link displays
+include other traffic between these stations. Use the packet captures in
+:doc:`denm` to identify a specific hop.
+
+The counters accumulate service submissions and matched receptions separately.
+A repeated warning can increment the first counter without a new acceptance.
+The displayed delay includes time spent waiting for transmission and any
+forwarding. Arrow curvature separates messages on screen. The endpoints
+follow the vehicles as they move.
+
+Try ``CamMoving`` for teal position reports. In ``sumo/``, run
+``inet --debug -u Qtenv -f intersection.ini -c IntersectionVisualized -r 0`` with
+the SUMO features enabled. Blue arrows show lane maps (MAPEM) and purple
+arrows show signal phase and timing (SPATEM). Try ``CorridorPriorityVisualized``
+in the same INI file or ``Profile1Visualized`` in ``omnetpp.ini``. In
+``highway/``, select ``HighwayEmbeddedVisualized`` and pause near 4.28 s in the
+2D module view. These opt-in configurations leave module numbering in
+the original SUMO experiments unchanged.
+
+For each service, the display matches against the last 512 submissions and
+shows up to eight recent origin–receiver pairs. Arrows fade over 450 ms
+of simulation time (200 ms on the motorway). A loop marks endpoints whose
+icons overlap. A reception requires a matching submission in the history
+and an origin still present in the simulation. Removing a faded arrow
+does not reduce the count. Use ``*.exchangeVisualizer.displayDelays``,
+``*.exchangeVisualizer.fadeOutTime`` and ``*.exchangeVisualizer.displayExchanges``
+to adjust labels, persistence and visibility. To limit one service, set
+for example ``*.exchangeVisualizer.cam.maxExchanges = 4``.
+The separate ``Load`` benchmark bypasses the facilities services.
+
 3D views in Qtenv
 -----------------
 

@@ -1,0 +1,3 @@
+Packet exchanges on the 2D canvas
+
+PacketExchangeCanvasVisualizer matches copies of a packet by message tree ID across two configurable signals. A ring marks the latest sender. Each arrow shows a matched reception, with optional delay labels and counters. IntegratedCanvasVisualizer and IntegratedMultiCanvasVisualizer provide optional slots for these observers.

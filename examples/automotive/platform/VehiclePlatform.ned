@@ -20,6 +20,9 @@ import inet.node.base.NodeBase;
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
 import inet.queueing.common.PacketMultiplexer;
+import inet.visualizer.contract.IAutomotiveEventChainVisualizer;
+import inet.visualizer.canvas.automotive.ItsPacketExchangeCanvasVisualizer;
+import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
 module BrakeCanReceiver extends NodeBase
 {
@@ -143,4 +146,32 @@ network VehiclePlatform extends ConnectedVehicle
             bodyLink[i].out --> bodyInputs.in++ if bodyTraffic && zonal;
         }
         bodyInputs.out --> ecu.backgroundIn if bodyTraffic && zonal;
+}
+
+network VisualizedVehiclePlatform extends VehiclePlatform
+{
+    parameters:
+        @display("bgb=830,712,#edf4f4");
+        @figure[header](type=rectangle; pos=0,0; size=830,59; fillColor=#17344a; lineOpacity=0);
+        @figure[title](type=text; pos=22,16; text="Emergency braking   /   From road to actuator"; font=Sans,15,bold; color=#ffffff);
+        @figure[key](type=text; pos=520,22; text="Arrows   Accepted warnings and delay"; font=Sans,10; color=#bce9e5);
+        @figure[road](type=rectangle; pos=0,106; size=830,94; fillColor=#a8bac3; lineOpacity=0);
+        @figure[edge1](type=line; points=0,112,830,112; lineColor=#ffffff; lineWidth=2);
+        @figure[edge2](type=line; points=0,194,830,194; lineColor=#ffffff; lineWidth=2);
+        @figure[submodules];
+    submodules:
+        eventChainVisualizer: <default("inet.visualizer.canvas.automotive.AutomotiveEventChainCanvasVisualizer")> like IAutomotiveEventChainVisualizer {
+            @display("p=719,524;is=vs");
+        }
+        sceneVisualizer: SceneCanvasVisualizer {
+            viewScale = "4.4 4.4";
+            viewTranslation = "74 108";
+            animationSpeed = default(0.1);
+            @display("p=719,452;is=vs");
+        }
+        exchangeVisualizer: ItsPacketExchangeCanvasVisualizer {
+            panelPosition = "20 612";
+            displayDelays = default(true);
+            @display("p=719,380;is=vs");
+        }
 }

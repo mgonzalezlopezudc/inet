@@ -1,0 +1,3 @@
+CAN, LIN and FlexRay activity on the 2D canvas
+
+AutomotiveBusCanvasVisualizer displays recent arbitration and frame events on CAN, headers and response outcomes on LIN, or cycles, slots and transmissions on FlexRay. Each row shows its own observation time.

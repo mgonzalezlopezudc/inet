@@ -41,7 +41,7 @@ class GatewayPayloadVerifier : public SimpleModule
                 if (bytes[i] != expectedByte)
                     throw cRuntimeError("Gateway payload byte %zu is %u, expected %d", i, static_cast<unsigned>(bytes[i]), expectedByte);
         EV_INFO << "Ethernet monitor time=" << simTime() << formatGatewayPayload(*packet) << endl;
-        emit(verifiedSignal, 1L);
+        emit(verifiedSignal, 1L, packet);
         delete packet;
     }
 };

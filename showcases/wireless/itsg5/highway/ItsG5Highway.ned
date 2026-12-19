@@ -14,6 +14,7 @@ import inet.node.its.ItsStation;
 import inet.node.sumo.SumoNodeManager;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
 import inet.showcases.wireless.itsg5.ItsG5LoadStation;
+import inet.visualizer.canvas.automotive.ItsPacketExchangeCanvasVisualizer;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 import inet.visualizer.canvas.sumo.SumoRoadNetworkCanvasVisualizer;
 import inet.visualizer.canvas.sumo.traffic.SumoTrafficCanvasVisualizer;
@@ -32,7 +33,7 @@ import inet.visualizer.osg.sumo.traffic.SumoTrafficOsgVisualizer;
 module SumoHighwayVehicle extends ItsStation
 {
     parameters:
-        @display("i=automotive/realistic/vehicle");
+        @display("i=automotive/realistic/vehicle;is=vs");
         string vehicleId;
         string sumoManagerModule;
         int utcOriginMilliseconds = default(3599500);
@@ -44,6 +45,7 @@ module SumoHighwayVehicle extends ItsStation
         mobility.initialX = default(0m);
         mobility.initialY = default(0m);
         mobility.maxSpeed = default(45mps);
+        mobility.updateDisplayStringIconRotation = default(true);
         mapemEnabled = true;
         spatemEnabled = true;
         osgModel = default(
@@ -72,6 +74,13 @@ module SumoHighwayVehicle extends ItsStation
 network ItsG5Highway
 {
     parameters:
+        bool includeExchangeVisualizer = default(false); // Preserve generated station IDs in existing runs
+        @display("bgb=1160,660,#edf4f4");
+        @figure[header](type=rectangle; pos=0,0; size=1160,59; fillColor=#17344a; lineOpacity=0);
+        @figure[title](type=text; pos=22,16; text="ITS-G5   /   Motorway interchange"; font=Sans,15,bold; color=#ffffff);
+        @figure[key](type=text; pos=577,22; text="Ring   Submission       Arrow   Accepted message       Lateral scale exaggerated"; font=Sans,10; color=#bce9e5);
+        @figure[supportPanel](type=rectangle; pos=15,508; size=1130,136; cornerRadius=8; fillColor=#e2ebef; lineOpacity=0);
+        @figure[submodules];
         bool backgroundLoadEnabled = default(false);
         int utcOriginMilliseconds = default(3599500);
     submodules:
@@ -80,41 +89,54 @@ network ItsG5Highway
             sceneLongitude = 11.5820deg;
             sceneHeading = 90deg;
             sceneBank = 180deg;
+            @display("p=86,535;is=vs");
         }
-        physicalEnvironment: SumoPhysicalEnvironment;
-        radioMedium: Ieee80211ScalarRadioMedium;
-        sumoManager: SumoScenarioManager;
+        physicalEnvironment: SumoPhysicalEnvironment { @display("p=245,535;is=vs"); }
+        radioMedium: Ieee80211ScalarRadioMedium { @display("p=395,535;is=vs"); }
+        sumoManager: SumoScenarioManager { @display("p=530,535;is=vs"); }
         nodeManager: SumoNodeManager {
+            @display("p=662,535;is=vs");
             hostType = default("inet.showcases.wireless.itsg5.highway.SumoHighwayVehicle");
         }
         rampRsu: ItsStation {
+            @display("i=automotive/realistic/roadside;is=s");
             stationId = 101;
             roadsideUnit = true;
-            @display("i=automotive/realistic/roadside");
             mapemEnabled = true;
             spatemEnabled = true;
         }
         hazardRsu: ItsStation {
+            @display("i=automotive/realistic/roadside;is=s");
             stationId = 102;
             roadsideUnit = true;
-            @display("i=automotive/realistic/roadside");
         }
         rampProvider: SumoIntersectionStateProvider {
+            @display("p=797,535;is=vs");
             mapemModule = "^.rampRsu.mapem";
             spatemModule = "^.rampRsu.spatem";
             utcOriginMilliseconds = parent.utcOriginMilliseconds;
         }
         backgroundLoad: ItsG5LoadStation if backgroundLoadEnabled;
-        sceneVisualizer: SceneCanvasVisualizer;
-        roadVisualizer: SumoRoadNetworkCanvasVisualizer;
+        sceneVisualizer: SceneCanvasVisualizer { @display("p=935,535;is=vs"); }
+        exchangeVisualizer: ItsPacketExchangeCanvasVisualizer if includeExchangeVisualizer {
+            displayIntersectionMessages = true;
+            panelPosition = "185 410";
+            fadeOutTime = default(200ms);
+            @display("p=1075,375;is=vs");
+        }
+        roadVisualizer: SumoRoadNetworkCanvasVisualizer {
+            displayRoadSurfaces = default(true);
+            @display("p=1075,535;is=vs");
+        }
         trafficVisualizer: SumoTrafficCanvasVisualizer {
             vehicleIcon = default("automotive/realistic/vehicle_s");
+            @display("p=80,601;is=vs");
         }
-        lightVisualizer: SumoTrafficLightCanvasVisualizer;
-        roadOsgVisualizer: SumoRoadNetworkOsgVisualizer;
-        trafficOsgVisualizer: SumoTrafficOsgVisualizer;
-        lightOsgVisualizer: SumoTrafficLightOsgVisualizer;
-        networkNodeVisualizer: NetworkNodeOsgVisualizer;
-        mediumOsgVisualizer: MediumOsgVisualizer;
-        obstacleLossVisualizer: TracingObstacleLossOsgVisualizer;
+        lightVisualizer: SumoTrafficLightCanvasVisualizer { @display("p=208,601;is=vs"); }
+        roadOsgVisualizer: SumoRoadNetworkOsgVisualizer { @display("p=339,601;is=vs"); }
+        trafficOsgVisualizer: SumoTrafficOsgVisualizer { @display("p=476,601;is=vs"); }
+        lightOsgVisualizer: SumoTrafficLightOsgVisualizer { @display("p=619,601;is=vs"); }
+        networkNodeVisualizer: NetworkNodeOsgVisualizer { @display("p=777,601;is=vs"); }
+        mediumOsgVisualizer: MediumOsgVisualizer { @display("p=924,601;is=vs"); }
+        obstacleLossVisualizer: TracingObstacleLossOsgVisualizer { @display("p=1071,601;is=vs"); }
 }

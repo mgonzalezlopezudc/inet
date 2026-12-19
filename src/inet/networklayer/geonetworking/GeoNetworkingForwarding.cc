@@ -254,6 +254,8 @@ void GeoNetworking::forwardGeoBroadcast(Packet *packet, const MacAddress& sender
         // packet advertises this router's position vector.
         if (sender == address)
             scheduleNextBeacon(false);
+        else
+            emit(geoBroadcastForwardedSignal, packet);
         transmit(packet, nextHop, common->getTrafficClass());
     }
 }
