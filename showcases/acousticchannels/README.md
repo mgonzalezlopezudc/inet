@@ -14,6 +14,8 @@ The [parity experiment](CODING.md) shows how the timing of a noise
 burst determines whether one extra block can save a packet.
 The [magnetic induction comparison](INDUCTION.md) reuses the stationary
 radio topology to test a separate short-range physical link.
+The [multipath comparison](MULTIPATH.md) combines direct, surface and
+bottom rays, including interference between an echo tail and the next frame.
 
 ## Stationary replay comparison
 

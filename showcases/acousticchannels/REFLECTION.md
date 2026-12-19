@@ -1,5 +1,8 @@
 # When only a reflected acoustic path is available
 
+The [simultaneous multipath experiment](MULTIPATH.md) uses overlapping
+direct and reflected ray powers to examine extended receive windows.
+
 A surface reflection added **20.848 ms** to the direct travel time.
 A bottom reflection added **104.559 ms**. Even with perfect reflection,
 the bottom route delivered only 50.7% of the direct route's signal power
