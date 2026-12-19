@@ -73,3 +73,29 @@ network MaritimeCapstoneNetwork
     connections allowunconnected:
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
 }
+
+network MaritimeCapstoneMultiHop
+{
+    parameters:
+        bool enable3d = default(false);
+        @display("bgb=700,400");
+    submodules:
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=80,50");
+        }
+        radioMedium: AcousticRadioMedium {
+            @display("p=240,50");
+        }
+        visualizer: MaritimeOsgVisualizer if enable3d {
+            @display("p=440,50");
+        }
+        deepAuv: StandardHost {
+            @display("p=120,320");
+        }
+        relay: StandardHost {
+            @display("p=340,210");
+        }
+        buoy: StandardHost {
+            @display("p=560,110");
+        }
+}

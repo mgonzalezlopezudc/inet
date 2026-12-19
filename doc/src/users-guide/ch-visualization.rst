@@ -201,6 +201,21 @@ parameters control reception feedback:
   reception ring fades out.
 * ``displayTicker`` (default ``true``) shows a compact lower-left HUD listing
   the last three timestamped acoustic TX, RX, and ERR events.
+* ``displayLegend`` (default ``true``) shows a color-coded swatch bar in the
+  lower-left HUD identifying active ``ACOUSTIC`` (turquoise), ``OPTICAL``
+  (blue-green), and ``DTN CUSTODY`` (amber-gold) overlays.
+
+Two opt-in overlays extend ``MaritimeOsgVisualizer`` for hybrid seabed-to-shore
+networks without perturbing simulation outcomes:
+
+* **Directional underwater optical beams:** Set ``opticalMediumModule`` to an
+  ``OpticalRadioMedium`` (with ``opticalBeamHalfAngle``, ``opticalBeamLength``,
+  and ``opticalBeamPersistence``) to render translucent blue-green cones along
+  each optical transmission.
+* **DTN custody beacons and transfer arcs:** Set ``displayDtnTransfers = true``
+  (with ``dtnTransferPersistence``) to display pulsing amber rings on hosts
+  holding buffered BPv7 bundles and elevated amber-gold parabolic arcs during
+  bundle transfers.
 
 If the shell passes too quickly, try ``*.visualizer.animationSpeed = 0.1``.
 This requests 0.1 simulated seconds per animation second. Zero leaves the
@@ -237,8 +252,12 @@ these settings in the showcase INI file.
    *.visualizer.displayErrors = true
    *.visualizer.followMobility = "^.ship[1].mobility"
 
-This follows Meridian. Use ``"AIS"``, ``"ASM"``, ``"VDE-TER"``
-or ``"all"`` to select the paths. The legend counts every transmission
+This follows Meridian. Use ``"AIS"``, ``"ASM"``, ``"VDE-TER"``, ``"VDE-SAT"``,
+or ``"all"`` to select the paths. When ``"VDE-SAT"`` or ``"all"`` is active in
+a LEO satellite scenario (such as
+:docs:`VDE-SAT LEO Constellation Pass Handover <showcases/vdes/constellation/doc/index.html>`),
+``VdesOsgVisualizer`` draws elevated satellite sky arcs and tracks pass
+handovers across multiple satellites. The legend counts every transmission
 even if its service is hidden, and ``displayTicker`` adds a live three-line
 message log above the counters. A ring marks a transmission start and tracks
 the moving vessel. A directed arc with a midpoint arrowhead marks a completed

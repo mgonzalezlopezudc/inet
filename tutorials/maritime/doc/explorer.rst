@@ -15,6 +15,9 @@ modules:
 - **DBR Holding Time & Mobile AUV Ranging:** ``UnderwaterForwarder.cc``
   (``computeDbrHold``) and ``RuntimeRangePositionEstimator`` sequential
   ranging drift.
+- **LEO VDE-SAT Pass & DTN Custody:** Circular-orbit slant range, one-way RF
+  delay, overhead pass duration, revisit gap, and ``BundleUdpCla`` bundle
+  transfer capacity vs. ``maxRecordAge``.
 
 .. raw:: html
 
@@ -110,6 +113,45 @@ modules:
        font-size: 0.84rem;
        opacity: 0.85;
      }
+     .mpe-ini-box {
+       margin-top: 1.1rem;
+       border: 1px solid rgba(128, 128, 128, 0.3);
+       border-radius: 8px;
+       overflow: hidden;
+       background: rgba(128, 128, 128, 0.05);
+     }
+     .mpe-ini-head {
+       display: flex;
+       justify-content: space-between;
+       align-items: center;
+       padding: 0.5rem 0.9rem;
+       border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+       font-size: 0.84rem;
+       font-weight: 600;
+     }
+     .mpe-copy-btn {
+       padding: 0.28rem 0.7rem;
+       border: 1px solid rgba(2, 132, 199, 0.5);
+       border-radius: 5px;
+       background: rgba(2, 132, 199, 0.12);
+       color: inherit;
+       cursor: pointer;
+       font-size: 0.8rem;
+       font-weight: 600;
+     }
+     .mpe-copy-btn:hover {
+       background: #0284c7;
+       color: #ffffff;
+     }
+     .mpe-ini-pre {
+       margin: 0;
+       padding: 0.85rem 1rem;
+       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+       font-size: 0.82rem;
+       line-height: 1.45;
+       overflow-x: auto;
+       white-space: pre;
+     }
    </style>
 
    <div class="mpe-wrap" id="maritime-physics-explorer">
@@ -117,6 +159,7 @@ modules:
        <button class="mpe-tab active" data-tab="acoustic" type="button">1. Acoustic Link Budget</button>
        <button class="mpe-tab" data-tab="optical" type="button">2. Underwater Optical Budget</button>
        <button class="mpe-tab" data-tab="dbr" type="button">3. DBR Holding Time &amp; AUV Ranging</button>
+       <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Custody</button>
      </div>
 
      <!-- Panel 1: Acoustic Link Budget -->
@@ -292,6 +335,72 @@ modules:
          shallower relays forward first and suppress deeper copies.
        </div>
      </div>
+
+     <!-- Panel 4: LEO VDE-SAT Pass & DTN Custody -->
+     <div class="mpe-panel" id="mpe-panel-vdesat">
+       <div class="mpe-grid">
+         <div class="mpe-control">
+           <label>Orbital altitude (h) <span class="mpe-val" id="sat-alt-val">600 km</span></label>
+           <input type="range" id="sat-alt" min="400" max="1200" step="25" value="600">
+         </div>
+         <div class="mpe-control">
+           <label>Min elevation angle <span class="mpe-val" id="sat-el-val">10 deg</span></label>
+           <input type="range" id="sat-el" min="5" max="45" step="1" value="10">
+         </div>
+         <div class="mpe-control">
+           <label>Satellites in plane <span class="mpe-val" id="sat-n-val">4</span></label>
+           <input type="range" id="sat-n" min="1" max="16" step="1" value="4">
+         </div>
+         <div class="mpe-control">
+           <label>DTN pacingSeconds <span class="mpe-val" id="sat-pace-val">0.5 s</span></label>
+           <input type="range" id="sat-pace" min="0.1" max="2.0" step="0.1" value="0.5">
+         </div>
+         <div class="mpe-control">
+           <label>Sink maxRecordAge <span class="mpe-val" id="sat-age-val">900 s</span></label>
+           <input type="range" id="sat-age" min="60" max="3600" step="60" value="900">
+         </div>
+       </div>
+       <div class="mpe-results">
+         <div class="mpe-card">
+           <div class="mpe-card-label">Horizon slant range</div>
+           <div class="mpe-card-value" id="sat-out-slant">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">One-way RF delay (zenith–horizon)</div>
+           <div class="mpe-card-value" id="sat-out-delay">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Overhead pass duration</div>
+           <div class="mpe-card-value" id="sat-out-pass">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">In-plane revisit gap</div>
+           <div class="mpe-card-value" id="sat-out-gap">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Max DTN bundles / pass</div>
+           <div class="mpe-card-value" id="sat-out-cap">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Freshness vs revisit gap</div>
+           <div class="mpe-card-value" id="sat-out-fresh">—</div>
+         </div>
+       </div>
+       <div class="mpe-note">
+         Circular-orbit Keplerian pass model (<code>R_E = 6371 km</code>) paired with
+         <code>BundleUdpCla.pacingSeconds</code> and <code>MarineDtnObservationSink.maxRecordAge</code>.
+         See the VDE-SAT constellation showcase for multi-satellite pass handovers.
+       </div>
+     </div>
+
+     <!-- Live omnetpp.ini snippet generator -->
+     <div class="mpe-ini-box">
+       <div class="mpe-ini-head">
+         <span id="mpe-ini-title">Generated omnetpp.ini snippet (Acoustic Link Budget)</span>
+         <button class="mpe-copy-btn" id="mpe-copy-btn" type="button">Copy snippet</button>
+       </div>
+       <pre class="mpe-ini-pre" id="mpe-ini-code"></pre>
+     </div>
    </div>
 
    <script>
@@ -299,13 +408,44 @@ modules:
      const root = document.getElementById("maritime-physics-explorer");
      if (!root) return;
 
+     let activeTab = "acoustic";
+     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "" };
+     const titles = {
+       acoustic: "Generated omnetpp.ini snippet (Acoustic Link Budget)",
+       optical: "Generated omnetpp.ini snippet (Underwater Optical Budget)",
+       dbr: "Generated omnetpp.ini snippet (DBR Holding Time & Mobile AUV Ranging)",
+       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Custody)"
+     };
+
+     function renderSnippet() {
+       const titleEl = document.getElementById("mpe-ini-title");
+       const codeEl = document.getElementById("mpe-ini-code");
+       if (titleEl) titleEl.textContent = titles[activeTab] || "Generated omnetpp.ini snippet";
+       if (codeEl) codeEl.textContent = snippets[activeTab] || "";
+     }
+
+     const copyBtn = document.getElementById("mpe-copy-btn");
+     if (copyBtn) {
+       copyBtn.addEventListener("click", () => {
+         const text = snippets[activeTab] || "";
+         if (navigator.clipboard && navigator.clipboard.writeText) {
+           navigator.clipboard.writeText(text).then(() => {
+             copyBtn.textContent = "Copied!";
+             setTimeout(() => { copyBtn.textContent = "Copy snippet"; }, 1400);
+           }).catch(() => {});
+         }
+       });
+     }
+
      root.querySelectorAll(".mpe-tab").forEach(btn => {
        btn.addEventListener("click", () => {
          root.querySelectorAll(".mpe-tab").forEach(b => b.classList.remove("active"));
          root.querySelectorAll(".mpe-panel").forEach(p => p.classList.remove("active"));
          btn.classList.add("active");
-         const panel = document.getElementById("mpe-panel-" + btn.dataset.tab);
+         activeTab = btn.dataset.tab;
+         const panel = document.getElementById("mpe-panel-" + activeTab);
          if (panel) panel.classList.add("active");
+         renderSnippet();
        });
      });
 
@@ -365,6 +505,20 @@ modules:
        snrEl.textContent = snrDb.toFixed(1) + " dB";
        snrEl.className = "mpe-card-value " + (snrDb >= 10 ? "mpe-badge-ok" : (snrDb >= 0 ? "mpe-badge-warn" : "mpe-badge-bad"));
        $("ac-out-delay").textContent = delayMs >= 1000 ? (delayMs / 1000).toFixed(2) + " s" : delayMs.toFixed(1) + " ms";
+
+       snippets.acoustic = [
+         "# Analytical underwater acoustic link (AcousticPathLoss + AcousticBackgroundNoise)",
+         "*.acousticMedium.pathLoss.typename = \"AcousticPathLoss\"",
+         "*.acousticMedium.pathLoss.spreadingFactor = " + k.toFixed(2),
+         "*.acousticMedium.backgroundNoise.typename = \"AcousticBackgroundNoise\"",
+         "*.acousticMedium.backgroundNoise.shippingActivity = " + ship.toFixed(2),
+         "*.acousticMedium.backgroundNoise.windSpeed = " + wind.toFixed(1) + "mps",
+         "**.wlan[0].radio.transmitter.analogModel.power = " + ptxW.toFixed(1) + "W",
+         "**.wlan[0].radio.transmitter.analogModel.centerFrequency = " + fKHz.toFixed(1) + "kHz",
+         "**.wlan[0].radio.transmitter.analogModel.bandwidth = " + bw.toFixed(0) + "Hz",
+         "# At d = " + dist.toFixed(0) + " m: TL = " + tlDb.toFixed(1) + " dB, Prx = " + prxDbm.toFixed(1) + " dBm, SNR = " + snrDb.toFixed(1) + " dB"
+       ].join("\n");
+       if (activeTab === "acoustic") renderSnippet();
      }
 
      // 2. Optical calculator (OpticalPathLoss.cc)
@@ -411,6 +565,20 @@ modules:
          stEl.textContent = "BELOW_SENS";
          stEl.className = "mpe-card-value mpe-badge-bad";
        }
+
+       snippets.optical = [
+         "# Underwater blue-green optical link (OpticalInterface + OpticalPathLoss)",
+         "*.opticalMedium.pathLoss.beamHalfAngle = " + beamDeg.toFixed(0) + "deg",
+         "*.opticalMedium.pathLoss.fieldOfViewHalfAngle = " + beamDeg.toFixed(0) + "deg",
+         "*.opticalMedium.pathLoss.apertureArea = " + apArea.toFixed(3) + "m2",
+         "*.opticalMedium.pathLoss.extinctionCoefficient = " + ext.toFixed(2) + "per_m",
+         "*.opticalMedium.pathLoss.minimumDistance = 5m",
+         "**.wlan[0].typename = \"OpticalInterface\"",
+         "**.wlan[0].emittedPower = " + ptxW.toFixed(1) + "W",
+         "**.wlan[0].sensitivity = " + sensUw.toFixed(0) + "uW",
+         "# At d = " + dist.toFixed(1) + " m: status = " + stEl.textContent + ", Prx = " + $("op-out-prx").textContent
+       ].join("\n");
+       if (activeTab === "optical") renderSnippet();
      }
 
      // 3. DBR & Mobile AUV ranging
@@ -443,6 +611,74 @@ modules:
        const driftEl = $("auv-out-drift");
        driftEl.textContent = "±" + midpointDrift.toFixed(2) + " m";
        driftEl.className = "mpe-card-value " + (midpointDrift <= 1.0 ? "mpe-badge-ok" : (midpointDrift <= 5.0 ? "mpe-badge-warn" : "mpe-badge-bad"));
+
+       snippets.dbr = [
+         "# U8 UnderwaterDbr forwarding & mobile AUV ranging parameters",
+         "**.app[0].typename = \"UnderwaterDbr\"",
+         "**.app[0].dbrRangeMm = " + Math.round(r * 1000),
+         "**.app[0].dbrDeltaMm = " + Math.round(delta * 1000),
+         "**.app[0].dbrSoundSpeed = " + c.toFixed(0) + "mps",
+         "*.auv.mobility.speed = " + v.toFixed(1) + "mps",
+         "# For Δd = " + prog.toFixed(0) + " m: hold = " + $("dbr-out-hold").textContent + ", uncompensated drift = " + driftEl.textContent
+       ].join("\n");
+       if (activeTab === "dbr") renderSnippet();
+     }
+
+     // 4. LEO VDE-SAT Pass & DTN Custody
+     function updateVdeSat() {
+       const h = parseFloat($("sat-alt").value);
+       const elDeg = parseFloat($("sat-el").value);
+       const nSat = parseFloat($("sat-n").value);
+       const pace = parseFloat($("sat-pace").value);
+       const maxAge = parseFloat($("sat-age").value);
+
+       $("sat-alt-val").textContent = h.toFixed(0) + " km";
+       $("sat-el-val").textContent = elDeg.toFixed(0) + " deg";
+       $("sat-n-val").textContent = nSat.toFixed(0);
+       $("sat-pace-val").textContent = pace.toFixed(1) + " s";
+       $("sat-age-val").textContent = maxAge.toFixed(0) + " s";
+
+       const RE = 6371.0;
+       const MU = 398600.4418;
+       const C = 299792.458;
+       const r = RE + h;
+       const el = elDeg * Math.PI / 180;
+       const periodSec = 2 * Math.PI * Math.sqrt(Math.pow(r, 3) / MU);
+       const lambda = Math.acos((RE / r) * Math.cos(el)) - el;
+       const slantMax = Math.sqrt(r * r - Math.pow(RE * Math.cos(el), 2)) - RE * Math.sin(el);
+       const passSec = periodSec * (lambda / Math.PI);
+       const gapSec = Math.max(0, (periodSec / nSat) - passSec);
+       const dMinMs = (h / C) * 1000;
+       const dMaxMs = (slantMax / C) * 1000;
+       const maxBundles = Math.floor(passSec / pace);
+
+       $("sat-out-slant").textContent = slantMax.toFixed(0) + " km";
+       $("sat-out-delay").textContent = dMinMs.toFixed(1) + "–" + dMaxMs.toFixed(1) + " ms";
+       $("sat-out-pass").textContent = (passSec / 60).toFixed(1) + " min (" + passSec.toFixed(0) + " s)";
+       $("sat-out-gap").textContent = (gapSec / 60).toFixed(1) + " min (" + gapSec.toFixed(0) + " s)";
+       $("sat-out-cap").textContent = maxBundles.toLocaleString() + " bundles";
+       const freshEl = $("sat-out-fresh");
+       if (gapSec === 0) {
+         freshEl.textContent = "CONTINUOUS";
+         freshEl.className = "mpe-card-value mpe-badge-ok";
+       } else if (maxAge >= gapSec) {
+         freshEl.textContent = "SURVIVES GAP";
+         freshEl.className = "mpe-card-value mpe-badge-ok";
+       } else {
+         freshEl.textContent = "EXPIRES IN GAP";
+         freshEl.className = "mpe-card-value mpe-badge-bad";
+       }
+
+       snippets.vdesat = [
+         "# BPv7 DTN contact pacing & freshness sized for LEO pass geometry",
+         "*.buoy.app[1].typename = \"BundleUdpCla\"",
+         "*.buoy.app[1].pacingSeconds = \"" + pace.toFixed(1) + "\"",
+         "*.buoy.app[1].contacts = \"0 10.0 " + (10 + Math.round(passSec)).toFixed(1) + "\"",
+         "*.shore.app[1].typename = \"MarineDtnObservationSink\"",
+         "*.shore.app[1].maxRecordAge = " + maxAge.toFixed(0) + "s",
+         "# h = " + h.toFixed(0) + " km, el >= " + elDeg.toFixed(0) + " deg: pass ~ " + passSec.toFixed(0) + " s (" + maxBundles + " bundles max), gap ~ " + gapSec.toFixed(0) + " s"
+       ].join("\n");
+       if (activeTab === "vdesat") renderSnippet();
      }
 
      ["ac-freq", "ac-dist", "ac-k", "ac-ptx", "ac-bw", "ac-ship", "ac-wind"].forEach(id => {
@@ -454,10 +690,14 @@ modules:
      ["dbr-r", "dbr-prog", "dbr-delta", "dbr-c", "auv-v", "auv-dt"].forEach(id => {
        $(id).addEventListener("input", updateDbr);
      });
+     ["sat-alt", "sat-el", "sat-n", "sat-pace", "sat-age"].forEach(id => {
+       $(id).addEventListener("input", updateVdeSat);
+     });
 
      updateAcoustic();
      updateOptical();
      updateDbr();
+     updateVdeSat();
    })();
    </script>
 

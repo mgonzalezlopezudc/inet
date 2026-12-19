@@ -95,6 +95,28 @@ Key takeaways:
 - **Observer-only 3D invariance:** ``Capstone3d`` matches ``HybridDtnPass``
   scalar-for-scalar.
 
+Multi-Hop Underwater Routing over Reservation MACs
+--------------------------------------------------
+
+``MaritimeCapstoneMultiHop`` adds a two-hop underwater collection tier
+(``deepAuv`` at :math:`z = -90\text{ m}` → ``relay`` at
+:math:`z = -40\text{ m}` → ``buoy`` at :math:`z = 0\text{ m}`) running U8
+``UnderwaterDbr`` broadcast forwarding over two reservation MACs:
+
+- ``MultiHopFama``: ``AcousticFamaInterface`` with ``allowBroadcast = true``.
+- ``MultiHopTLohi``: ``AcousticToneAccessInterface`` with a 4-channel
+  orthogonal pilot bank (``pilotCount = 4``).
+
+.. code-block:: shell
+
+   inet --release -u Cmdenv -c MultiHopFama -r 0
+   inet --release -u Cmdenv -c MultiHopTLohi -r 0
+   python3 analyze_capstone.py results
+
+Both configurations deliver all **3 / 3** deep-AUV observations via
+``relay.app[0]`` (``relaySubmitted = 3``) to ``buoy.app[0]``
+(``sinkUnique = 3``).
+
 Related Guides
 --------------
 
