@@ -20,6 +20,8 @@ simple EmergencyBrakeApp extends SimpleModule
         double cancelAfter @unit(s) = default(0s); // End braking and cancel the warning early, or 0 for expiry.
         int radius @unit(m) = default(250m);
         bool broadcast = default(true);
+        double repetitionInterval @unit(s) = default(0s); // Time between DENM submissions. Zero sends only the initial warning.
+        double repetitionDuration @unit(s) = default(0s); // Exclusive repetition window from brake onset, bounded by validity.
         @class(EmergencyBrakeApp);
         @signal[brakeEngaged](type=long);
         @statistic[brakeEngaged](record=vector);

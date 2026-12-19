@@ -25,6 +25,8 @@ class EmergencyBrakeApp : public SimpleModule
         const auto radius = par("radius").intValue();
         const auto duration = par("duration").intValue();
         cancelAfter = par("cancelAfter");
+        if (par("repetitionInterval").doubleValue() < 0 || par("repetitionDuration").doubleValue() < 0)
+            throw cRuntimeError("Brake warning repetition times must be nonnegative");
         if (cancelAfter < SIMTIME_ZERO || cancelAfter >= SimTime(duration) ||
                 (cancelAfter > SIMTIME_ZERO && cancelAfter < SimTime(1, SIMTIME_MS)))
             throw cRuntimeError("Cancellation must be disabled or at least 1 ms after braking and before expiry");
@@ -61,6 +63,8 @@ class EmergencyBrakeApp : public SimpleModule
         // ETSI ITS CDD V2.4.1, DangerousSituationSubCauseCode.
         event.cause = 99;
         event.subCause = 1;
+        event.repetitionInterval = par("repetitionInterval");
+        event.repetitionDuration = par("repetitionDuration");
         event.approachingPath = {{0, 0, 0}};
         action = getModuleFromPar<DenmService>(par("denmModule"), this)->trigger(event);
     }
