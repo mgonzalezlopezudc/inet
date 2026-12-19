@@ -1,0 +1,5 @@
+comparison,avoided,added,reduction,exact_p
+Distributed,3,0,0.0625,0.25
+Domain,3,0,0.0625,0.25
+Zonal,3,0,0.0625,0.25
+Remove interference,1,0,0.020833,1

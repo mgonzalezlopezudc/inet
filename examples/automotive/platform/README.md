@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [336-run warning study](resilience.md) compares one and three
+ITS-G5 warning submissions across 48 matched scenarios. It measures
+how often a recovered warning arrived in time to prevent contact.
+
 The [rear-end contact study](clearance.md) compares short gaps, unequal
 braking capability, command delay and warning loss in 144 main trials
 and 36 longer checks. It traces six cases where the layout changed

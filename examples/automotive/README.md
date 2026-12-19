@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [repeated-warning study](platform/resilience.md) measures delivery
+and rear-end contact under fading, interference and variable onboard
+load. It includes paired comparisons and 95% confidence intervals.
+
 The [rear-end contact study](platform/clearance.md) shows when a single
 traffic update changes whether two vehicles make contact. It includes
 matched layout comparisons and extended warning-loss trials.
