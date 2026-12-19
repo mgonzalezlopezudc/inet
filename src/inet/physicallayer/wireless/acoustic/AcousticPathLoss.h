@@ -19,13 +19,20 @@ class INET_API AcousticPathLoss : public PathLossBase
   protected:
     m referenceDistance = m(1);
     double spreadingFactor = 1.5;
+    bool enableDopplerPenalty = false;
+    double dopplerCoherenceBandwidthHz = 20.0;
 
     virtual void initialize(int stage) override;
     double computeAbsorptionPerMeter(Hz frequency) const;
     double computeTransmissionLoss(m distance, double absorptionPerMeter) const;
 
   public:
+    static double computeRadialSpeed(const Coord& txPos, const Coord& txVel, const Coord& rxPos, const Coord& rxVel);
+    static double computeDopplerShiftHz(double frequencyHz, double radialSpeedMps, double soundSpeedMps);
+    double computeDopplerGainFactor(double dopplerShiftHz) const;
+
     virtual double computeDistancePathLoss(mps propagationSpeed, Hz frequency, m distance) const override;
+    virtual Ptr<const IReceptionPathLoss> computeReceptionPathLoss(const IRadio *receiverRadio, const ITransmission *transmission, const IArrival *arrival) const override;
     virtual m computeRange(mps propagationSpeed, Hz frequency, double loss) const override;
 };
 

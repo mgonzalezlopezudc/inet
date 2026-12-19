@@ -1,0 +1,73 @@
+%description:
+Verify opt-in radial-velocity Doppler shift and Lorentzian SNR penalty in AcousticPathLoss.
+
+%file: test.ned
+import inet.physicallayer.wireless.acoustic.AcousticPathLoss;
+
+simple AcousticDopplerTestDriver
+{
+    @class(::AcousticDopplerTestDriver);
+}
+
+network AcousticDopplerTestNetwork
+{
+    submodules:
+        disabledLoss: AcousticPathLoss {
+            enableDopplerPenalty = false;
+        }
+        dopplerLoss: AcousticPathLoss {
+            enableDopplerPenalty = true;
+            dopplerCoherenceBandwidth = 20Hz;
+        }
+        driver: AcousticDopplerTestDriver;
+}
+
+%file: driver.cc
+#include <cmath>
+#include "inet/physicallayer/wireless/acoustic/AcousticPathLoss.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class AcousticDopplerTestDriver : public cSimpleModule
+{
+    static void checkClose(double got, double expected, double tol, const char *label)
+    {
+        if (std::abs(got - expected) > tol)
+            throw cRuntimeError("%s: got %.9f, expected %.9f", label, got, expected);
+    }
+
+    void initialize() override
+    {
+        auto *off = check_and_cast<AcousticPathLoss *>(getParentModule()->getSubmodule("disabledLoss"));
+        auto *on = check_and_cast<AcousticPathLoss *>(getParentModule()->getSubmodule("dopplerLoss"));
+
+        // 1. Radial closing speed: TX at (0,0,0) moving +2.5 m/s along +X toward RX at (100,0,0) stationary
+        double vr = AcousticPathLoss::computeRadialSpeed(Coord(0, 0, 0), Coord(2.5, 0, 0), Coord(100, 0, 0), Coord::ZERO);
+        checkClose(vr, 2.5, 1e-9, "closing radial speed");
+
+        // Purely transverse motion -> 0 radial speed
+        double vt = AcousticPathLoss::computeRadialSpeed(Coord(0, 0, 0), Coord(0, 3.0, 0), Coord(100, 0, 0), Coord::ZERO);
+        checkClose(vt, 0.0, 1e-9, "transverse radial speed");
+
+        // 2. Doppler shift at 12 kHz, v_rad = 2.5 m/s, c = 1500 m/s -> df = 12000 * 2.5 / 1500 = 20 Hz
+        double df = AcousticPathLoss::computeDopplerShiftHz(12000.0, vr, 1500.0);
+        checkClose(df, 20.0, 1e-9, "doppler shift 12kHz");
+
+        // 3. When |df| == B_coh (20 Hz), Lorentzian factor = 1 / (1 + 1^2) = 0.5 (-3.01 dB)
+        checkClose(on->computeDopplerGainFactor(df), 0.5, 1e-9, "doppler 3dB penalty");
+        checkClose(on->computeDopplerGainFactor(0.0), 1.0, 1e-9, "zero doppler unity");
+        checkClose(off->computeDopplerGainFactor(df), 1.0, 1e-9, "disabled doppler unity");
+
+        EV << "AcousticDoppler test passed\n";
+    }
+};
+Define_Module(AcousticDopplerTestDriver);
+
+%inifile: omnetpp.ini
+[General]
+network = AcousticDopplerTestNetwork
+sim-time-limit = 1s
+
+%contains: stdout
+AcousticDoppler test passed

@@ -13,6 +13,8 @@ module AcousticPathLoss extends Module like IPathLoss
     parameters:
         double referenceDistance @unit(m) = default(1m); // Reference range for the spreading and absorption calculation.
         double spreadingFactor = default(1.5); // Exponent governing geometric spreading with range.
+        bool enableDopplerPenalty = default(false); // Apply opt-in radial-velocity Doppler SNR penalty for mobile nodes.
+        double dopplerCoherenceBandwidth @unit(Hz) = default(20Hz); // Carrier-offset tolerance bandwidth (3 dB penalty when |df| == B_coh).
         @class(AcousticPathLoss);
         @display("i=block/control");
 }

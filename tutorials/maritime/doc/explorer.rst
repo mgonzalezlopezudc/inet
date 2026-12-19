@@ -21,6 +21,10 @@ modules:
 - **MAC Contention & Airtime:** Frame airtime, propagation-to-airtime ratio,
   ALOHA collision probability, Slotted FAMA slot sizing, and T-Lohi orthogonal
   pilot-bank sizing.
+- **Ocean SSP, Current Drift & Doppler:** Linear thermocline and Munk SOFAR
+  sound speeds (``AcousticSspPropagation``), depth-stratified Ekman current
+  (``OceanCurrentMobility``), and radial-velocity Doppler shift & SNR penalty
+  (``AcousticPathLoss``).
 
 .. raw:: html
 
@@ -164,6 +168,7 @@ modules:
        <button class="mpe-tab" data-tab="dbr" type="button">3. DBR Holding Time &amp; AUV Ranging</button>
        <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Custody</button>
        <button class="mpe-tab" data-tab="mac" type="button">5. MAC Contention &amp; Airtime</button>
+       <button class="mpe-tab" data-tab="ocean" type="button">6. Ocean SSP, Current &amp; Doppler</button>
      </div>
 
      <!-- Panel 1: Acoustic Link Budget -->
@@ -458,6 +463,67 @@ modules:
        </div>
      </div>
 
+     <!-- Panel 6: Ocean SSP, Current Drift & Doppler -->
+     <div class="mpe-panel" id="mpe-panel-ocean">
+       <div class="mpe-grid">
+         <div class="mpe-control">
+           <label>Operating depth (d) <span class="mpe-val" id="oc-depth-val">200 m</span></label>
+           <input type="range" id="oc-depth" min="0" max="3000" step="25" value="200">
+         </div>
+         <div class="mpe-control">
+           <label>Thermocline gradient <span class="mpe-val" id="oc-grad-val">-0.08 /s</span></label>
+           <input type="range" id="oc-grad" min="-0.20" max="0.05" step="0.01" value="-0.08">
+         </div>
+         <div class="mpe-control">
+           <label>Surface current (u₀) <span class="mpe-val" id="oc-curr-val">0.50 m/s</span></label>
+           <input type="range" id="oc-curr" min="0" max="2.0" step="0.05" value="0.50">
+         </div>
+         <div class="mpe-control">
+           <label>Current decay depth <span class="mpe-val" id="oc-decay-val">50 m</span></label>
+           <input type="range" id="oc-decay" min="10" max="200" step="10" value="50">
+         </div>
+         <div class="mpe-control">
+           <label>Radial AUV speed (v_r) <span class="mpe-val" id="oc-vrad-val">2.5 m/s</span></label>
+           <input type="range" id="oc-vrad" min="0" max="6.0" step="0.1" value="2.5">
+         </div>
+         <div class="mpe-control">
+           <label>Carrier frequency (f_c) <span class="mpe-val" id="oc-fc-val">12.0 kHz</span></label>
+           <input type="range" id="oc-fc" min="2" max="40" step="0.5" value="12">
+         </div>
+         <div class="mpe-control">
+           <label>Coherence BW (B_coh) <span class="mpe-val" id="oc-bcoh-val">20 Hz</span></label>
+           <input type="range" id="oc-bcoh" min="5" max="100" step="5" value="20">
+         </div>
+       </div>
+       <div class="mpe-results">
+         <div class="mpe-card">
+           <div class="mpe-card-label">Linear SSP c(d)</div>
+           <div class="mpe-card-value" id="oc-out-lin">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Munk SOFAR c(d)</div>
+           <div class="mpe-card-value" id="oc-out-munk">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Ekman current u(d)</div>
+           <div class="mpe-card-value" id="oc-out-curr">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Acoustic Doppler shift</div>
+           <div class="mpe-card-value" id="oc-out-df">—</div>
+         </div>
+         <div class="mpe-card">
+           <div class="mpe-card-label">Doppler SNR penalty</div>
+           <div class="mpe-card-value" id="oc-out-pen">—</div>
+         </div>
+       </div>
+       <div class="mpe-note">
+         Matches <code>AcousticSspPropagation</code> (linear/Munk), <code>OceanCurrentMobility</code>
+         (<code>u₀ exp(-d / D_decay)</code>), and <code>AcousticPathLoss</code> opt-in Lorentzian Doppler penalty
+         (<code>1 / (1 + (Δf / B_coh)²)</code>).
+       </div>
+     </div>
+
      <!-- Live omnetpp.ini snippet generator -->
      <div class="mpe-ini-box">
        <div class="mpe-ini-head">
@@ -474,13 +540,14 @@ modules:
      if (!root) return;
 
      let activeTab = "acoustic";
-     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "", mac: "" };
+     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "", mac: "", ocean: "" };
      const titles = {
        acoustic: "Generated omnetpp.ini snippet (Acoustic Link Budget)",
        optical: "Generated omnetpp.ini snippet (Underwater Optical Budget)",
        dbr: "Generated omnetpp.ini snippet (DBR Holding Time & Mobile AUV Ranging)",
        vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Custody)",
-       mac: "Generated omnetpp.ini snippet (T-Lohi Orthogonal-Pilot Reservation MAC)"
+       mac: "Generated omnetpp.ini snippet (T-Lohi Orthogonal-Pilot Reservation MAC)",
+       ocean: "Generated omnetpp.ini snippet (Ocean SSP, Current Drift & Doppler)"
      };
 
      function renderSnippet() {
@@ -798,6 +865,56 @@ modules:
        if (activeTab === "mac") renderSnippet();
      }
 
+     // 6. Ocean SSP, Current Drift & Doppler
+     function updateOcean() {
+       const d = parseFloat($("oc-depth").value);
+       const grad = parseFloat($("oc-grad").value);
+       const u0 = parseFloat($("oc-curr").value);
+       const decayD = parseFloat($("oc-decay").value);
+       const vrad = parseFloat($("oc-vrad").value);
+       const fcKHz = parseFloat($("oc-fc").value);
+       const bCoh = parseFloat($("oc-bcoh").value);
+
+       $("oc-depth-val").textContent = d.toFixed(0) + " m";
+       $("oc-grad-val").textContent = grad.toFixed(2) + " /s";
+       $("oc-curr-val").textContent = u0.toFixed(2) + " m/s";
+       $("oc-decay-val").textContent = decayD.toFixed(0) + " m";
+       $("oc-vrad-val").textContent = vrad.toFixed(1) + " m/s";
+       $("oc-fc-val").textContent = fcKHz.toFixed(1) + " kHz";
+       $("oc-bcoh-val").textContent = bCoh.toFixed(0) + " Hz";
+
+       const cLin = Math.max(1400.0, 1520.0 + grad * d);
+       const zTilde = 2.0 * (d - 1300.0) / 1300.0;
+       const cMunk = Math.max(1400.0, 1492.0 * (1.0 + 0.00737 * (zTilde + Math.exp(-zTilde) - 1.0)));
+       const uDepth = u0 * Math.exp(-d / decayD);
+       const dfHz = (fcKHz * 1000.0) * vrad / cLin;
+       const gain = 1.0 / (1.0 + Math.pow(dfHz / bCoh, 2));
+       const penDb = -10.0 * Math.log10(gain);
+
+       $("oc-out-lin").textContent = cLin.toFixed(1) + " m/s";
+       $("oc-out-munk").textContent = cMunk.toFixed(1) + " m/s";
+       $("oc-out-curr").textContent = uDepth.toFixed(3) + " m/s";
+       $("oc-out-df").textContent = dfHz.toFixed(1) + " Hz";
+       const penEl = $("oc-out-pen");
+       penEl.textContent = "-" + penDb.toFixed(2) + " dB";
+       penEl.className = "mpe-card-value " + (penDb < 1.0 ? "mpe-badge-ok" : (penDb <= 3.5 ? "mpe-badge-warn" : "mpe-badge-bad"));
+
+       snippets.ocean = [
+         "# Depth-dependent SSP, Ekman ocean current drift, and opt-in Doppler SNR penalty",
+         "*.acousticMedium.propagation.typename = \"AcousticSspPropagation\"",
+         "*.acousticMedium.propagation.profile = \"linear\"",
+         "*.acousticMedium.propagation.propagationSpeed = 1520mps",
+         "*.acousticMedium.propagation.soundSpeedGradient = " + grad.toFixed(2),
+         "*.acousticMedium.pathLoss.enableDopplerPenalty = true",
+         "*.acousticMedium.pathLoss.dopplerCoherenceBandwidth = " + bCoh.toFixed(0) + "Hz",
+         "*.auv.mobility.typename = \"OceanCurrentMobility\"",
+         "*.auv.mobility.surfaceCurrentX = " + u0.toFixed(2) + "mps",
+         "*.auv.mobility.currentDecayDepth = " + decayD.toFixed(0) + "m",
+         "# At d = " + d.toFixed(0) + " m: c_lin = " + cLin.toFixed(1) + " m/s, u(d) = " + uDepth.toFixed(3) + " m/s, Δf = " + dfHz.toFixed(1) + " Hz (-" + penDb.toFixed(2) + " dB)"
+       ].join("\n");
+       if (activeTab === "ocean") renderSnippet();
+     }
+
      ["ac-freq", "ac-dist", "ac-k", "ac-ptx", "ac-bw", "ac-ship", "ac-wind"].forEach(id => {
        $(id).addEventListener("input", updateAcoustic);
      });
@@ -813,12 +930,16 @@ modules:
      ["mac-n", "mac-len", "mac-rate", "mac-dist", "mac-guard", "mac-lam"].forEach(id => {
        $(id).addEventListener("input", updateMac);
      });
+     ["oc-depth", "oc-grad", "oc-curr", "oc-decay", "oc-vrad", "oc-fc", "oc-bcoh"].forEach(id => {
+       $(id).addEventListener("input", updateOcean);
+     });
 
      updateAcoustic();
      updateOptical();
      updateDbr();
      updateVdeSat();
      updateMac();
+     updateOcean();
    })();
    </script>
 

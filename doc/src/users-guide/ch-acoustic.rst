@@ -289,6 +289,33 @@ enable ``OpticalAcousticComparison`` to run the matched ``OpticalBearer`` and
    separate radio media and inspect the routing table—otherwise a successful
    UDP packet might have silently crossed the other bearer.
 
+Depth-dependent sound speed, ocean currents, and Doppler
+--------------------------------------------------------
+
+Beyond constant :math:`1500\text{ m/s}` propagation, INET provides three opt-in
+environmental refinements for mobile underwater missions:
+
+- **Sound-speed profiles (:ned:`AcousticSspPropagation`):** Set
+  ``*.acousticMedium.propagation.typename = "AcousticSspPropagation"`` and
+  select ``profile = "linear"`` (thermocline gradient ``soundSpeedGradient``)
+  or ``profile = "munk"`` (canonical deep-ocean SOFAR channel with minimum
+  sound speed at ``munkAxisDepth = 1300m``). Slant-path travel time is computed
+  via 8-point Gauss-Legendre slowness integration :math:`\int ds / c(z(s))`.
+- **Depth-stratified ocean currents (:ned:`OceanCurrentMobility`):** Combines
+  commanded AUV propulsion with an exponentially decaying surface current
+  (``surfaceCurrentX/Y``, ``currentDecayDepth``), deep background flow, and
+  optional semidiurnal tidal oscillation.
+- **Acoustic Doppler SNR penalty (:ned:`AcousticPathLoss`):** Enable
+  ``enableDopplerPenalty = true`` (default ``false``) to apply a Lorentzian
+  carrier-offset attenuation :math:`1 / (1 + (\Delta f / B_{\text{coh}})^2)`
+  driven by the relative radial velocity between transmitter and receiver
+  (:math:`\Delta f = f_c |v_{\text{rad}}| / c`, with ``dopplerCoherenceBandwidth``
+  defaulting to ``20Hz``).
+
+Explore these formulas interactively in Tab 6 of the
+:docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`
+or run the :docs:`AUV Data-Mule Swarm showcase <showcases/maritimeswarm/doc/index.html>`.
+
 Continue with :doc:`ch-underwater` for underwater mobility, multi-node channel
 access, and routing, or jump to :doc:`ch-janus` for the standardized NATO JANUS
 signaling service.
