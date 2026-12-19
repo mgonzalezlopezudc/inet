@@ -57,6 +57,12 @@ const auto close = [](double actual, double expected) {
 const Geometry aligned(beam, beam, 0.01, 0.1, 5);
 close(aligned.getBeamSolidAngle(), M_PI);
 const auto reference = aligned.computeGain(tx, rx, forward, backward);
+const Geometry tracked(beam, beam, 0.01, 0.1, 5, beam / 2, beam / 2);
+close(tracked.getBeamSolidAngle(), aligned.getBeamSolidAngle());
+close(tracked.computeGain(tx, rx, axis(beam / 2), -axis(beam / 2)).gain, reference.gain);
+close(tracked.computeGain(tx, rx, axis(M_PI_2), -axis(M_PI_2)).gain, reference.gain * std::cos(beam));
+ASSERT(tracked.computeGain(tx, rx, axis(M_PI_2 + 0.001), backward).status == Status::OUTSIDE_BEAM);
+ASSERT(tracked.computeGain(tx, rx, forward, -axis(M_PI_2 + 0.001)).status == Status::OUTSIDE_FIELD_OF_VIEW);
 ASSERT(reference.status == Status::IN_DOMAIN);
 close(reference.gain, 1.17099663e-5);
 close(aligned.computeGain(tx, rx, axis(beam), backward).gain, reference.gain);

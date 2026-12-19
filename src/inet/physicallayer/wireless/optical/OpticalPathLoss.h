@@ -40,7 +40,8 @@ class INET_API OpticalPathLoss : public PathLossBase
         };
 
         Geometry(double beamHalfAngle, double fieldOfViewHalfAngle, double apertureArea,
-                 double extinctionCoefficient, double minimumDistance);
+                 double extinctionCoefficient, double minimumDistance,
+                 double beamSteeringLimit = 0, double apertureSteeringLimit = 0);
 
         double getBeamSolidAngle() const;
         Result computeGain(const Coord& transmitterPosition, const Coord& receiverPosition,
@@ -52,6 +53,8 @@ class INET_API OpticalPathLoss : public PathLossBase
         double apertureRadius;
         double extinctionCoefficient;
         double minimumDistance;
+        double beamSteeringLimit;
+        double apertureSteeringLimit;
     };
 
     virtual Ptr<const IReceptionPathLoss> computeReceptionPathLoss(const IRadio *receiverRadio,

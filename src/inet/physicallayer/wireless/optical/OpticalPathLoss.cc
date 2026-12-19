@@ -75,20 +75,36 @@ static bool normalizeDirection(const Coord& direction, Coord& normalized)
     return true;
 }
 
-static bool inCone(const Coord& difference, double chordSquared)
+// Steering changes pointing error, leaving beam solid angle and emitted power intact.
+static double residualChordSquared(double chordSquared, double limit)
+{
+    if (limit == 0)
+        return chordSquared;
+    double halfError = std::asin(std::min(1.0, std::sqrt(chordSquared) / 2));
+    double residualChord = 2 * std::sin(std::max(0.0, halfError - limit / 2));
+    return residualChord * residualChord;
+}
+
+static bool inCone(double errorSquared, double chordSquared)
 {
     constexpr double relativeSlack = 8 * std::numeric_limits<double>::epsilon();
-    return difference.squareLength() <= chordSquared * (1 + relativeSlack);
+    return errorSquared <= chordSquared * (1 + relativeSlack);
 }
 
 OpticalPathLoss::Geometry::Geometry(double beamHalfAngle, double fieldOfViewHalfAngle, double apertureArea,
-                                   double extinctionCoefficient, double minimumDistance) :
+                                   double extinctionCoefficient, double minimumDistance,
+                                   double beamSteeringLimit, double apertureSteeringLimit) :
     beamChordSquared(angleToChordSquared(beamHalfAngle)),
     fieldOfViewChordSquared(angleToChordSquared(fieldOfViewHalfAngle)),
     apertureRadius(std::sqrt(apertureArea) / std::sqrt(M_PI)),
     extinctionCoefficient(extinctionCoefficient),
-    minimumDistance(minimumDistance)
+    minimumDistance(minimumDistance),
+    beamSteeringLimit(beamSteeringLimit),
+    apertureSteeringLimit(apertureSteeringLimit)
 {
+    if (!(beamSteeringLimit >= 0 && beamSteeringLimit <= M_PI_2 &&
+          apertureSteeringLimit >= 0 && apertureSteeringLimit <= M_PI_2))
+        throw cRuntimeError("Optical steering limits must be in [0, pi/2] radians");
     if (!std::isfinite(apertureArea) || apertureArea <= 0)
         throw cRuntimeError("Optical aperture area must be finite and positive");
     if (!std::isfinite(extinctionCoefficient) || extinctionCoefficient < 0)
@@ -118,12 +134,13 @@ OpticalPathLoss::Geometry::Result OpticalPathLoss::Geometry::computeGain(const C
     if (!normalizeDirection(beamAxis, emitter) || !normalizeDirection(receiverNormal, normal))
         return {0, LinkStatus::INVALID_GEOMETRY};
     const Coord ray(displacement.x / distance, displacement.y / distance, displacement.z / distance);
-    if (!inCone(emitter - ray, beamChordSquared))
+    if (!inCone(residualChordSquared((emitter - ray).squareLength(), beamSteeringLimit), beamChordSquared))
         return {0, LinkStatus::OUTSIDE_BEAM};
-    if (!inCone(normal + ray, fieldOfViewChordSquared))
+    const double incidenceSquared = residualChordSquared((normal + ray).squareLength(), apertureSteeringLimit);
+    if (!inCone(incidenceSquared, fieldOfViewChordSquared))
         return {0, LinkStatus::OUTSIDE_FIELD_OF_VIEW};
 
-    const double cosine = std::clamp(-(normal * ray), 0.0, 1.0);
+    const double cosine = std::clamp(apertureSteeringLimit == 0 ? -(normal * ray) : 1 - incidenceSquared / 2, 0.0, 1.0);
     // Divide the square roots before squaring to avoid overflow in r².
     const double projectedRatio = apertureRatio * std::sqrt(cosine) / std::sqrt(beamChordSquared);
     const double gain = std::min(projectedRatio * projectedRatio, 1.0) * std::exp(-extinctionCoefficient * distance);
@@ -138,7 +155,8 @@ void OpticalPathLoss::initialize(int stage)
         if (!std::isfinite(wavelength.get()) || wavelength.get() <= 0)
             throw cRuntimeError("Optical wavelength must be finite and positive");
         geometry.emplace(par("beamHalfAngle"), par("fieldOfViewHalfAngle"), par("apertureArea"),
-                         par("extinctionCoefficient"), par("minimumDistance"));
+                         par("extinctionCoefficient"), par("minimumDistance"),
+                         par("beamSteeringLimit"), par("apertureSteeringLimit"));
     }
 }
 

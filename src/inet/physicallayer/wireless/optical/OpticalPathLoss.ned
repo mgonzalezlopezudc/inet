@@ -16,6 +16,8 @@ module OpticalPathLoss extends Module like IPathLoss
         double apertureArea @unit(m2); // Physical area of the planar receiving aperture.
         double extinctionCoefficient @unit(per_m); // Inverse metres
         double minimumDistance @unit(m); // Lower bound on range used in the gain calculation.
+        double beamSteeringLimit @unit(rad) = default(0deg); // Ideal per-link correction from the transmitter's forward axis.
+        double apertureSteeringLimit @unit(rad) = default(0deg); // Independent correction of the receiver normal towards the source.
         @class(OpticalPathLoss);
         @display("i=block/control");
 }
