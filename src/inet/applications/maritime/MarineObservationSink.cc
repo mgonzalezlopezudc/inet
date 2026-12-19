@@ -3,10 +3,13 @@
 #include "inet/applications/maritime/MarineObservationSink.h"
 
 #include "inet/applications/maritime/MarineNumericReading.h"
+#include "inet/applications/maritime/MarineObservationAck.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
 
 namespace inet {
 
@@ -134,6 +137,14 @@ void MarineObservationSink::acceptObservation(Packet *packet)
         emit(duplicatesSignal, 1L);
         if (conflict)
             emit(conflictsSignal, 1L);
+    }
+    if (par("acknowledgeObservations").boolValue() && (inserted || bytes->getBytes() == first->second->getBytes())) {
+        auto address = packet->findTag<L3AddressInd>();
+        auto port = packet->findTag<L4PortInd>();
+        if (address && port && socket.isOpen() && port->getSrcPort() > 0) {
+            auto ack = new Packet("observationAck", makeShared<BytesChunk>(marineobservation::acknowledgment(*bytes)));
+            socket.sendTo(ack, address->getSrcAddress(), port->getSrcPort());
+        }
     }
     emit(packetReceivedSignal, packet);
     for (const auto& item : acceptedItems)

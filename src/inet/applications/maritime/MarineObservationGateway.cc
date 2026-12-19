@@ -3,13 +3,17 @@
 #include "inet/applications/maritime/MarineObservationGateway.h"
 
 #include <algorithm>
+#include <map>
 
 #include "inet/applications/maritime/MarineObservationCodec.h"
+#include "inet/applications/maritime/MarineObservationAck.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/networklayer/common/FragmentationTag_m.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
+#include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/transportlayer/common/L4PortTag_m.h"
 
 namespace inet {
 
@@ -353,5 +357,224 @@ void MarineObservationGateway::finish()
         counters[EXPIRED_IN_QUEUE] + counters[LOCAL_DROP] + counters[DISCARDED_ON_STOP] +
         getAdditionalAccountedRecords());
 }
+
+/**
+ * @ingroup maritime_observations
+ *
+ * Retains a single submitted record outside the admission queue until shore
+ * confirms it or the bounded retry policy releases it.
+ */
+class MarineFeedbackGateway : public MarineObservationGateway
+{
+  private:
+    cMessage *retryTimer = nullptr;
+    std::optional<QueuedRecord> pending;
+    std::map<uint32_t, uint64_t> confirmed;
+    simtime_t timeout;
+    simtime_t minimumDeliveryTime;
+    int64_t attemptsLeft = 0;
+    int64_t retries = 0;
+    int64_t acknowledged = 0;
+    int64_t unmatched = 0;
+    int64_t timedOut = 0;
+    int64_t lifetimeLimited = 0;
+    int64_t interrupted = 0;
+    int64_t reordered = 0;
+    std::array<int64_t, 3> classSources{};
+
+    static Ptr<const MarineObservationHeader> header(const QueuedRecord& record)
+    {
+        return record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    }
+
+    size_t chooseRecord() const
+    {
+        if (queue.size() < static_cast<size_t>(par("congestionThreshold").intValue()) ||
+            (counters[SUBMITTED] + 1) % par("fairnessInterval").intValue() == 0)
+            return 0;
+        size_t best = 0;
+        int bestClass = -1;
+        double bestGain = -1;
+        for (size_t i = 0; i < queue.size(); ++i) {
+            const auto& record = queue[i];
+            auto observation = header(record);
+            auto source = observation->getSourceId();
+            int priority = source == classSources[0] ? 3 : source == classSources[1] ? 2 : source == classSources[2] ? 0 : 1;
+            auto it = confirmed.find(source);
+            uint64_t previous = it == confirmed.end() ? 0 : it->second;
+            auto created = observation->getCreationTimeNs();
+            double gain = static_cast<double>(created > previous ? created - previous : 0) / record.data->getChunkLength().get<B>();
+            if (priority > bestClass || (priority == bestClass && gain > bestGain)) {
+                best = i;
+                bestClass = priority;
+                bestGain = gain;
+            }
+        }
+        return best;
+    }
+
+    void armTimeout()
+    {
+        auto remaining = *pending->deadline - simTime();
+        scheduleAfter(std::min(timeout, remaining), retryTimer);
+    }
+
+    void releasePending()
+    {
+        cancelEvent(retryTimer);
+        pending.reset();
+        rescheduleService();
+    }
+
+    void handleTimeout()
+    {
+        auto deadline = *pending->deadline;
+        auto next = MarineObservationGateway::getNextServiceTime();
+        if (deadline <= simTime() || !next || *next >= deadline || minimumDeliveryTime >= deadline - *next) {
+            lifetimeLimited++;
+            releasePending();
+        }
+        else if (!attemptsLeft) {
+            timedOut++;
+            releasePending();
+        }
+        else if (*next > simTime())
+            scheduleAt(*next, retryTimer);
+        else {
+            auto packet = new Packet("observationRetry", pending->data);
+            packet->addTag<FragmentationReq>()->setDontFragment(true);
+            std::unique_ptr<Packet> observation(hasListeners(packetSentSignal) ? packet->dup() : nullptr);
+            outputSocket.sendTo(packet, destination, destinationPort);
+            retries++;
+            attemptsLeft--;
+            chargeSubmission();
+            if (observation)
+                emit(packetSentSignal, observation.get());
+            armTimeout();
+        }
+    }
+
+    void clearState()
+    {
+        cancelEvent(retryTimer);
+        if (pending)
+            interrupted++;
+        pending.reset();
+        confirmed.clear();
+    }
+
+  protected:
+    virtual void initialize(int stage) override
+    {
+        MarineObservationGateway::initialize(stage);
+        if (stage == INITSTAGE_LOCAL) {
+            timeout = par("acknowledgmentTimeout");
+            minimumDeliveryTime = par("minimumDeliveryTime");
+            if (maxRecordAge <= SIMTIME_ZERO || udpOldestFirstInterval || timeout <= SIMTIME_ZERO ||
+                minimumDeliveryTime < SIMTIME_ZERO || par("maxRetries").intValue() < 0 ||
+                par("congestionThreshold").intValue() < 1 || par("fairnessInterval").intValue() < 2 ||
+                par("maxTrackedSources").intValue() < 1)
+                throw cRuntimeError("Feedback requires finite positive maxRecordAge, udpOldestFirstInterval=0 and valid timing and queue limits");
+            classSources = {par("alarmSource").intValue(), par("commandSource").intValue(), par("bulkSource").intValue()};
+            for (auto source : classSources)
+                if (source < -1 || source > UINT32_MAX || (source >= 0 && std::count(classSources.begin(), classSources.end(), source) > 1))
+                    throw cRuntimeError("Feedback class sources must be distinct unsigned 32-bit identifiers or -1");
+            retryTimer = new cMessage("observation acknowledgment timeout");
+            retryTimer->setSchedulingPriority(1);
+        }
+    }
+
+    virtual std::optional<simtime_t> getNextServiceTime() const override
+    {
+        return pending ? std::nullopt : MarineObservationGateway::getNextServiceTime();
+    }
+
+    virtual void submitHead() override
+    {
+        auto index = chooseRecord();
+        auto record = takeQueuedRecord(index);
+        if (minimumDeliveryTime >= *record.deadline - simTime()) {
+            recordEvent(LOCAL_DROP);
+            lifetimeLimited++;
+            emitQueueLength();
+            return;
+        }
+        if (index != 0)
+            reordered++;
+        EV_INFO << "Selected observation " << header(record)->getSourceId() << "/" << header(record)->getSequence()
+                << " at queue index " << index << endl;
+        chargeSubmission();
+        auto before = counters[SUBMITTED];
+        submitUdpRecord(record);
+        if (counters[SUBMITTED] != before) {
+            pending = std::move(record);
+            attemptsLeft = par("maxRetries").intValue();
+            armTimeout();
+        }
+    }
+
+    virtual void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message == retryTimer)
+            handleTimeout();
+        else
+            MarineObservationGateway::handleMessageWhenUp(message);
+    }
+
+    virtual void socketDataArrived(UdpSocket *socket, Packet *packet) override
+    {
+        if (socket != &outputSocket) {
+            MarineObservationGateway::socketDataArrived(socket, packet);
+            return;
+        }
+        std::unique_ptr<Packet> owned(packet);
+        auto address = packet->findTag<L3AddressInd>();
+        auto port = packet->findTag<L4PortInd>();
+        if (pending && simTime() < *pending->deadline && address && port && address->getSrcAddress() == destination &&
+            port->getSrcPort() == destinationPort && packet->getDataLength() == B(MarineObservationCodec::HEADER_BYTES - 2) &&
+            packet->peekDataAsBytes()->getBytes() == marineobservation::acknowledgment(*staticPtrCast<const BytesChunk>(pending->data))) {
+            auto observation = header(*pending);
+            auto source = observation->getSourceId();
+            if (!confirmed.count(source) && confirmed.size() >= static_cast<size_t>(par("maxTrackedSources").intValue()))
+                throw cRuntimeError("Feedback gateway exceeded maxTrackedSources");
+            auto& latest = confirmed[source];
+            latest = std::max(latest, observation->getCreationTimeNs());
+            acknowledged++;
+            releasePending();
+        }
+        else
+            unmatched++;
+    }
+
+    virtual void handleStopOperation(LifecycleOperation *operation) override
+    {
+        clearState();
+        MarineObservationGateway::handleStopOperation(operation);
+    }
+
+    virtual void handleCrashOperation(LifecycleOperation *operation) override
+    {
+        clearState();
+        MarineObservationGateway::handleCrashOperation(operation);
+    }
+
+    virtual void finish() override
+    {
+        MarineObservationGateway::finish();
+        recordScalar("acknowledged", acknowledged);
+        recordScalar("unmatchedFeedback", unmatched);
+        recordScalar("retries", retries);
+        recordScalar("timedOut", timedOut);
+        recordScalar("lifetimeLimited", lifetimeLimited);
+        recordScalar("interrupted", interrupted);
+        recordScalar("awaitingFeedback", pending.has_value());
+        recordScalar("reordered", reordered);
+    }
+
+  public:
+    virtual ~MarineFeedbackGateway() { cancelAndDelete(retryTimer); }
+};
+
+Define_Module(MarineFeedbackGateway);
 
 } // namespace inet

@@ -14,6 +14,7 @@ simple MarineObservationSink extends SimpleModule like IApp
     parameters:
         string localAddress = default(""); // Local address for the UDP socket.
         int localPort; // Local UDP port to bind.
+        bool acknowledgeObservations = default(false); // Return a 21-byte UDP acknowledgment to the sender of each valid, nonconflicting record.
         int maxPayloadBytes @unit(B) = default(1449B); // Maximum application payload excluding the observation header.
         bool numericPayload = default(false); // Validate numeric readings on this configured application port.
         int maxBatchItems = default(0); // A positive value selects the separate batch format on this port.

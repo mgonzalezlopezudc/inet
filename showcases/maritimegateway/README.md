@@ -1,5 +1,8 @@
 # Charted underwater monitoring
 
+[Shore feedback and scheduling](FEEDBACK.md) compares ten cases with
+confirmed freshness, source classes, retries and contact deadlines.
+
 Two underwater sensors send timestamped records to a surface buoy. The buoy forwards each accepted record over a separate Ethernet link to shore. The vessel provides surface context on the chart.
 
 The [coastal observatory comparison](SurfaceObservatory.md) runs the same acoustic workload over independent wired UDP and VDE-TER surface paths.
