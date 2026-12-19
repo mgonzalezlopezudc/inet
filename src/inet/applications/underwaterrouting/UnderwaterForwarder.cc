@@ -188,6 +188,15 @@ void UnderwaterForwarder::initialize(int stage)
     if ((useLiveDepth && adapterPath.empty()) || (!useLiveDepth && !adapterPath.empty()))
         throw cRuntimeError("Live DBR depth requires exactly one configured adapter");
     useLivePosition = par("useLivePosition");
+    estimateInitialError = par("estimateInitialError").doubleValue();
+    estimateErrorGrowth = par("estimateErrorGrowth").doubleValue();
+    estimateErrorLimit = par("estimateErrorLimit").doubleValue();
+    auto configuredNoFixCapacity = par("noFixCapacity").intValue();
+    if (!std::isfinite(estimateInitialError) || estimateInitialError < 0 ||
+        !std::isfinite(estimateErrorGrowth) || estimateErrorGrowth < 0 ||
+        !std::isfinite(estimateErrorLimit) || estimateErrorLimit < -1 || configuredNoFixCapacity < 0)
+        throw cRuntimeError("Invalid live estimate error model or no-fix capacity");
+    noFixCapacity = configuredNoFixCapacity;
     const auto positionAdapterPath = par("positionAdapterModule").stdstringValue();
     const auto vbfFrame = par("vbfEstimateFrame").stdstringValue();
     if ((useLivePosition && positionAdapterPath.empty()) || (!useLivePosition && !positionAdapterPath.empty()))
@@ -297,6 +306,8 @@ void UnderwaterForwarder::clearState()
         activePositionEstimate.reset();
     stoppedDiscards += pending.size();
     pending.clear();
+    stoppedDiscards += noFixPackets.size();
+    noFixPackets.clear();
     forwarded.clear();
     delivered.clear();
 }
@@ -313,8 +324,11 @@ void UnderwaterForwarder::updateLiveDepth(uint32_t newDepthMm, simtime_t exclusi
         throw cRuntimeError("Live DBR depth expiry must be in the future");
     expire();
     if (!activeDepthEstimate || activeDepthEstimate->depthMm != newDepthMm ||
-        activeDepthEstimate->expiry != exclusiveExpiry)
+        activeDepthEstimate->expiry != exclusiveExpiry) {
         activeDepthEstimate = DepthEstimate{newDepthMm, exclusiveExpiry};
+    }
+    estimateDelivered = simTime();
+    resumeNoFixPackets();
     scheduleNext();
 }
 
@@ -348,8 +362,11 @@ void UnderwaterForwarder::updateLivePosition(const std::array<int64_t, 3>& newPo
             throw cRuntimeError("Live VBF position must be within 100 km of the local origin");
     expire();
     if (!activePositionEstimate || activePositionEstimate->positionMm != newPositionMm ||
-        activePositionEstimate->expiry != exclusiveExpiry)
+        activePositionEstimate->expiry != exclusiveExpiry) {
         activePositionEstimate = PositionEstimate{newPositionMm, exclusiveExpiry};
+    }
+    estimateDelivered = simTime();
+    resumeNoFixPackets();
     scheduleNext();
 }
 
@@ -531,7 +548,10 @@ void UnderwaterForwarder::expire()
             it = pending.erase(it);
             expired++;
         }
-        else if (it->second.estimateExpiry && *it->second.estimateExpiry <= now) {
+        // A pending decision retains the fix from admission. Reclaim its slot
+        // before any new observation or fix can use the pending table.
+        else if ((it->second.estimateExpiry && *it->second.estimateExpiry <= now) ||
+                 (it->second.estimateDelivered && !withinErrorLimit(*it->second.estimateDelivered))) {
             it = pending.erase(it);
             estimateDiscards++;
         }
@@ -541,6 +561,14 @@ void UnderwaterForwarder::expire()
     for (auto it = delivered.begin(); it != delivered.end();) {
         if (it->second.expiry <= now)
             it = delivered.erase(it);
+        else
+            ++it;
+    }
+    for (auto it = noFixPackets.begin(); it != noFixPackets.end();) {
+        if (it->second.first <= now) {
+            it = noFixPackets.erase(it);
+            expired++;
+        }
         else
             ++it;
     }
@@ -564,6 +592,9 @@ void UnderwaterForwarder::scheduleNext()
         if (!due || candidate < *due)
             due = candidate;
     }
+    for (const auto& entry : noFixPackets)
+        if (!due || entry.second.first < *due)
+            due = entry.second.first;
     if (due) {
         if (!timer->isScheduled() || timer->getArrivalTime() != *due)
             rescheduleAt(*due, timer);
@@ -646,6 +677,36 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     if (record->id.first == originId) {
         ownOrigin++;
+        return;
+    }
+    if ((noFixCapacity > 0 || estimateErrorLimit >= 0) && (useLiveDepth || useLivePosition) &&
+        !liveEstimateUsable() && pending.find(record->id) == pending.end()) {
+        if (usesCoordinates() && (addresses->getSrcAddress().getType() != L3Address::IPv4 ||
+                                  addresses->getSrcAddress().isUnspecified())) {
+            wrongIngress++;
+            return;
+        }
+        if (std::any_of(forwarded.begin(), forwarded.end(), [&](const auto& entry) { return entry.first == record->id; })) {
+            duplicate++;
+            return;
+        }
+        estimateUnavailable++;
+        auto held = noFixPackets.find(record->id);
+        if (held != noFixPackets.end()) {
+            auto previous = decode(*held->second.second);
+            if (previous && !sameContent(*previous, *record))
+                conflict++;
+            else
+                duplicate++;
+        }
+        else if (relay && record->remainingHops > 0 && noFixCapacity > 0) {
+            if (noFixPackets.size() == noFixCapacity)
+                noFixFull++;
+            else {
+                noFixPackets.emplace(record->id, std::make_pair(record->expiry, std::move(owned)));
+                scheduleNext();
+            }
+        }
         return;
     }
     auto pendingEntry = pending.find(record->id);
@@ -801,7 +862,9 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         return;
     }
     auto id = record->id;
-    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, localPositionMm, std::nullopt};
+    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, localPositionMm, std::nullopt, std::nullopt};
+    if ((useLiveDepth || useLivePosition) && estimateErrorLimit >= 0)
+        candidate.estimateDelivered = estimateDelivered;
     if (activeDepthEstimate)
         candidate.estimateExpiry = activeDepthEstimate->expiry;
     else if (activePositionEstimate)
@@ -838,6 +901,33 @@ void UnderwaterForwarder::finish()
         recordScalar("estimateDiscards", estimateDiscards);
     }
     recordScalar("pending", pending.size());
+    if (noFixCapacity > 0) {
+        recordScalar("noFixFull", noFixFull);
+        recordScalar("noFixHeld", noFixPackets.size());
+    }
+}
+
+bool UnderwaterForwarder::withinErrorLimit(simtime_t deliveredAt) const
+{
+    return estimateErrorLimit < 0 || estimateInitialError + estimateErrorGrowth * (simTime() - deliveredAt).dbl() <= estimateErrorLimit;
+}
+
+bool UnderwaterForwarder::liveEstimateUsable() const
+{
+    if ((useLiveDepth && (!activeDepthEstimate || activeDepthEstimate->expiry <= simTime())) ||
+        (useLivePosition && (!activePositionEstimate || activePositionEstimate->expiry <= simTime())))
+        return false;
+    return withinErrorLimit(estimateDelivered);
+}
+
+void UnderwaterForwarder::resumeNoFixPackets()
+{
+    while (!noFixPackets.empty() && liveEstimateUsable()) {
+        auto it = noFixPackets.begin();
+        auto packet = std::move(it->second.second);
+        noFixPackets.erase(it);
+        socketDataArrived(&socket, packet.release());
+    }
 }
 
 } // namespace inet

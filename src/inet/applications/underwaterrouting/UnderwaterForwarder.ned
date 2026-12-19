@@ -25,6 +25,10 @@ simple UnderwaterForwarder extends SimpleModule like IApp
         bool useLivePosition = default(false); // Select typed live 3D position estimates instead of static VBF coordinates.
         string vbfEstimateFrame = default(""); // Frame of live 3D position estimates for a VBF or HH-VBF relay.
         string positionAdapterModule = default(""); // Same-node producer of live 3D position estimates.
+        double estimateInitialError @unit(m) = default(0m); // Modelled error at delivery of a live estimate; not a calibrated uncertainty.
+        double estimateErrorGrowth @unit(mps) = default(0mps); // Growth of the modelled error with time since delivery.
+        double estimateErrorLimit @unit(m) = default(-1m); // Values in [-1 m, 0 m) disable the modelled error limit.
+        int noFixCapacity = default(0); // Maximum received records held while a live estimate is unusable; zero disables holding.
         string algorithm @enum("flooding", "dbr", "vbf", "hhVbf") = default("flooding"); // Select flooding, depth-based routing, or one of the two vector-based forwarding policies.
         int dbrRangeMm = default(150000); // Assumed forwarding range in millimetres for depth-based holding time.
         int dbrDeltaMm = default(30000); // Depth difference scale in millimetres used to separate relay holding times.

@@ -18,6 +18,10 @@ simple SyntheticRangingEndpoint extends SimpleModule
         string referenceId = default("reference"); // Anchor label used to associate a range with a known position.
         double initiatorClockRate = default(1); // Initiator clock seconds per simulation second.
         double responderClockRate = default(1); // Responder clock seconds per simulation second.
+        bool calibrateResponderRate = default(false); // Estimate the remote rate from two round trips to the same stationary anchor.
+        bool allowRequestedTurnaround = default(false); // Allow the private calibration request to specify a responder-clock delay.
+        double calibrationTurnaroundShort @unit(s) = default(0.06s);
+        double calibrationTurnaroundLong @unit(s) = default(0.2s);
         double soundSpeed @unit(mps) = default(1500mps); // Propagation speed used to convert elapsed travel time to distance.
         double responseTimeout @unit(s) = default(0.7s); // Maximum wait for a response before the measurement fails.
         double turnaround @unit(s) = default(0.06s); // Responder processing interval between request reception and reply.
@@ -31,6 +35,8 @@ simple SyntheticRangingEndpoint extends SimpleModule
         @lifecycleSupport;
         @display("i=block/timer");
         @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
+        @signal[clockRateEstimate](type=double); // Remote clock rate inferred from two round trips.
+        @statistic[clockRateEstimate](source=clockRateEstimate;record=vector);
     gates:
         input requestIn @loose; // Trigger a range measurement in external acquisition mode.
         input radioIn; // Incoming packets from the radio.

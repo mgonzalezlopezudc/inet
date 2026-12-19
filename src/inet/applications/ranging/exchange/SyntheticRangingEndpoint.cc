@@ -84,9 +84,22 @@ void SyntheticRangingEndpoint::initialize(int stage)
     if (stage != INITSTAGE_LOCAL)
         return;
     initiator = par("initiator");
+    calibrateResponderRate = par("calibrateResponderRate");
+    allowRequestedTurnaround = par("allowRequestedTurnaround");
+    if (calibrateResponderRate) {
+        const simtime_t shortDelay = par("calibrationTurnaroundShort");
+        const simtime_t longDelay = par("calibrationTurnaroundLong");
+        if (!initiator || shortDelay <= SIMTIME_ZERO || longDelay <= shortDelay ||
+            longDelay >= simtime_t(par("responseTimeout")))
+            throw cRuntimeError("Invalid ranging clock calibration timing");
+        calibrationShortNs = shortDelay.raw();
+        calibrationLongNs = longDelay.raw();
+    }
     timestampAtMidpoint = par("timestampAtMidpoint");
     const auto mode = par("acquisitionMode").stdstringValue();
     sequential = mode == "sequential";
+    if (calibrateResponderRate && !sequential)
+        throw cRuntimeError("Clock calibration requires sequential acquisition");
     const auto list = par("anchorList").stdstringValue();
     if ((mode != "external" && !sequential) || (!sequential && !list.empty()) || (sequential && !initiator))
         throw cRuntimeError("Invalid synthetic ranging acquisition mode");
@@ -215,7 +228,6 @@ bool SyntheticRangingEndpoint::decodeFrame(const Packet& packet, Frame& frame)
     frame = {static_cast<Kind>(bytes[1]), static_cast<uint16_t>(read(2, 2)),
              static_cast<uint16_t>(read(4, 2)), read(6, 8), read(14, 8)};
     return frame.requester && frame.responder && frame.requester != frame.responder && frame.sequence &&
-           (frame.kind != Kind::REQUEST || frame.turnaroundNs == 0) &&
            frame.turnaroundNs <= static_cast<uint64_t>(INT64_MAX);
 }
 
@@ -266,6 +278,7 @@ void SyntheticRangingEndpoint::invalidateRequest()
 
 void SyntheticRangingEndpoint::advanceAcquisition()
 {
+    calibrationSecond = false;
     if (!sequential || !isUp())
         return;
     anchorIndex = (anchorIndex + 1) % anchors.size();
@@ -295,11 +308,13 @@ void SyntheticRangingEndpoint::startRequest()
     requestEnded = false;
     deadline = simTime() + responseTimeout;
     scheduleAt(deadline, deadlineTimer);
-    submitFrame({Kind::REQUEST, requesterId, responderId, pendingSequence, 0});
+    submitFrame({Kind::REQUEST, requesterId, responderId, pendingSequence,
+                 calibrateResponderRate ? (calibrationSecond ? calibrationLongNs : calibrationShortNs) : 0});
 }
 
 void SyntheticRangingEndpoint::clearExchange()
 {
+    calibrationSecond = false;
     cancelEvent(deadlineTimer);
     if (acquisitionTimer)
         cancelEvent(acquisitionTimer);
@@ -370,17 +385,43 @@ void SyntheticRangingEndpoint::receivePacket(Packet *packet)
         completedReceptionGeneration != clockGeneration)
         return;
     if (!initiator && frame.kind == Kind::REQUEST) {
+        if (frame.turnaroundNs && !allowRequestedTurnaround)
+            return;
         if (replyPending || awaitingTransmission || activeTransmission != -1)
             return;
         requestReceptionEndClock = completedReceptionEndClock;
         captureGeneration = completedReceptionGeneration;
         replySequence = frame.sequence;
         replyPending = true;
-        clock->scheduleClockEventAfter(turnaround, replyTimer);
+        const clocktime_t delay = frame.turnaroundNs ? SIMTIME_AS_CLOCKTIME(SimTime::fromRaw(frame.turnaroundNs)) : turnaround;
+        clock->scheduleClockEventAfter(delay, replyTimer);
     }
     else if (initiator && frame.kind == Kind::REPLY && pending && requestEnded &&
              frame.sequence == pendingSequence && simTime() < deadline && captureGeneration == clockGeneration) {
         const auto roundTrip = checkedClockDifference(completedReceptionStartClock, requestEndClock).dbl();
+        if (calibrateResponderRate && !calibrationSecond) {
+            calibrationFirstRoundTrip = roundTrip;
+            calibrationFirstTurnaround = frame.turnaroundNs * 1e-9;
+            cancelEvent(deadlineTimer);
+            pending = requestEnded = false;
+            calibrationSecond = true;
+            if (!sequential || interAnchorInterval > SimTime::getMaxTime() - simTime())
+                throw cRuntimeError("Clock calibration requires sequential acquisition");
+            scheduleAt(simTime() + interAnchorInterval, acquisitionTimer);
+            return;
+        }
+        if (calibrateResponderRate) {
+            const double deltaTurnaround = frame.turnaroundNs * 1e-9 - calibrationFirstTurnaround;
+            const double deltaRoundTrip = (roundTrip - calibrationFirstRoundTrip) / initiatorClockRate;
+            const double estimatedRate = deltaTurnaround / deltaRoundTrip;
+            if (!std::isfinite(estimatedRate) || estimatedRate <= 0 || deltaTurnaround <= 0 || deltaRoundTrip <= 0) {
+                invalidateRequest();
+                return;
+            }
+            responderClockRate = estimatedRate;
+            calibrationSuccesses++;
+            emit(registerSignal("clockRateEstimate"), estimatedRate);
+        }
         const double seconds = roundTrip / initiatorClockRate - (frame.turnaroundNs * 1e-9) / responderClockRate;
         const double distanceM = seconds * soundSpeed / 2;
         if (!std::isfinite(seconds) || seconds < 0 || !std::isfinite(distanceM)) {
@@ -485,6 +526,8 @@ void SyntheticRangingEndpoint::handleStartOperation(LifecycleOperation *)
 void SyntheticRangingEndpoint::finish()
 {
     recordScalar("acquisitionFailures", acquisitionFailures);
+    if (calibrateResponderRate)
+        recordScalar("calibrationSuccesses", calibrationSuccesses);
 }
 
 void SyntheticRangingEndpoint::handleStopOperation(LifecycleOperation *)

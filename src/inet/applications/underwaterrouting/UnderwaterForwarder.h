@@ -6,6 +6,7 @@
 #include <array>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -71,6 +72,7 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
         uint32_t localDepthMm = 0;
         std::array<int64_t, 3> localPositionMm = {};
         std::optional<simtime_t> estimateExpiry;
+        std::optional<simtime_t> estimateDelivered;
     };
 
     struct DepthEstimate {
@@ -123,6 +125,13 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     bool useLivePosition = false;
     int positionAdapterId = -1;
     std::optional<PositionEstimate> activePositionEstimate;
+    simtime_t estimateDelivered;
+    double estimateInitialError = 0;
+    double estimateErrorGrowth = 0;
+    double estimateErrorLimit = -1;
+    size_t noFixCapacity = 0;
+    std::map<Identity, std::pair<simtime_t, std::unique_ptr<Packet>>> noFixPackets;
+    int64_t noFixFull = 0;
     uint16_t initialHopBudget = 0;
     uint64_t nextSequence = 0;
     int64_t remaining = 0;
@@ -177,6 +186,9 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     void expire();
     void scheduleNext();
     void clearState();
+    bool withinErrorLimit(simtime_t deliveredAt) const;
+    bool liveEstimateUsable() const;
+    void resumeNoFixPackets();
 
   protected:
     virtual std::vector<uint8_t> buildSourcePayload(uint32_t origin, uint64_t sequence, simtime_t created,

@@ -62,6 +62,14 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     simtime_t interAnchorInterval;
     bool sequential = false;
     bool timestampAtMidpoint = false;
+    bool calibrateResponderRate = false;
+    bool allowRequestedTurnaround = false;
+    bool calibrationSecond = false;
+    uint64_t calibrationShortNs = 0;
+    uint64_t calibrationLongNs = 0;
+    double calibrationFirstTurnaround = 0;
+    double calibrationFirstRoundTrip = 0;
+    long calibrationSuccesses = 0;
     bool startedOnce = false;
     long acquisitionFailures = 0;
     int estimatorModuleId = -1;
@@ -107,6 +115,9 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     void advanceAcquisition();
 
   protected:
+    using cListener::finish;
+    using cListener::receiveSignal;
+
     virtual void initialize(int stage) override;
     virtual void finish() override;
     virtual void preDelete(cComponent *root) override;

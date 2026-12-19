@@ -1,0 +1,213 @@
+%description:
+Check no-fix holding and age-dependent rejection using live DBR and acoustic UDP offers.
+
+%file: observer.cc
+#include "../../DbrLiveTestSupport.h"
+#include "inet/applications/underwaterrouting/UnderwaterForwarder.h"
+
+using namespace dbrtest;
+
+class LiveDbrDepthWireProbe : public WireProbe
+{
+    void configure() override
+    {
+        offers.push_back({atMs(930), 7, 120000});
+        if (scenario == 16 || scenario == 17 || scenario == 26)
+            offers.push_back({atMs(1030), 7, 120000});
+        if (scenario == 18 || scenario == 22)
+            offers.push_back({atMs(1030), 8, 120000});
+        if (scenario == 25)
+            offers.push_back({atMs(2030), 7, 120000});
+        if (scenario == 16 || scenario == 18 || scenario == 26)
+            expected.emplace_back(atMs(2000), 7, 90000);
+        if (scenario == 22)
+            expected.emplace_back(atMs(1700), 8, 60000);
+        if (scenario == 23 || scenario == 25)
+            expected.emplace_back(atMs(1800), 7, 90000);
+    }
+};
+Define_Module(LiveDbrDepthWireProbe);
+
+class ScriptedDepthProducer : public cSimpleModule
+{
+    struct Step {
+        simtime_t at;
+        uint32_t depth;
+        simtime_t expiry;
+    };
+    cMessage *timer = new cMessage("script DBR depth");
+    std::vector<Step> steps;
+    size_t cursor = 0;
+
+    void initialize() override
+    {
+        const int run = par("scenario");
+        if (run == 17 || run == 22 || run == 26)
+            steps.push_back({atMs(1), 90000, atMs(2900)});
+        if (run == 16 || run == 17 || run == 18 || run == 26)
+            steps.push_back({atMs(1200), 90000, atMs(3000)});
+        if (run == 20 || run == 21)
+            steps.push_back({atMs(1500), 90000, atMs(3000)});
+        if (run == 22)
+            steps.push_back({atMs(1100), 60000, atMs(3000)});
+        if (run == 23 || run == 24)
+            steps.push_back({atMs(800) - atNs(run == 24 ? 1 : 0), 90000, atMs(3000)});
+        if (run == 25)
+            steps.push_back({atMs(1), 90000, atMs(1900)});
+        // An update scheduled at the same tick as a UDP arrival runs first.
+        timer->setSchedulingPriority(-1);
+        scheduleNext();
+    }
+
+    void scheduleNext()
+    {
+        if (cursor < steps.size()) {
+            scheduleAt(steps[cursor].at, timer);
+        }
+    }
+
+    void handleMessage(cMessage *) override
+    {
+        Enter_Method_Silent();
+        const auto step = steps.at(cursor++);
+        auto relay = check_and_cast<UnderwaterForwarder *>(getParentModule()->getSubmodule("app", 0));
+        relay->updateLiveDepth(step.depth, step.expiry);
+        scheduleNext();
+    }
+
+  public:
+    ~ScriptedDepthProducer() override { cancelAndDelete(timer); }
+};
+Define_Module(ScriptedDepthProducer);
+
+%file: test.ned
+import inet.applications.contract.IApp;
+import inet.common.SimpleModule;
+import inet.common.scenario.ScenarioManager;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple LiveDbrDepthWireProbe extends SimpleModule like IApp
+{
+    parameters:
+        int scenario;
+        string interfaceTableModule = default("^.interfaceTable");
+        @class(::LiveDbrDepthWireProbe);
+        @lifecycleSupport;
+    gates:
+        input socketIn @labels(UdpCommand/up);
+        output socketOut @labels(UdpCommand/down);
+}
+
+simple ScriptedDepthProducer
+{
+    parameters:
+        int scenario = default(-1);
+        @class(::ScriptedDepthProducer);
+}
+
+module ScriptedDbrRelay extends StandardHost
+{
+    submodules:
+        producer: ScriptedDepthProducer;
+}
+
+network LiveDbrDepthFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        injector: StandardHost;
+        relay: ScriptedDbrRelay;
+        sink: StandardHost;
+        scenarioManager: ScenarioManager;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = LiveDbrDepthFixture
+simtime-resolution = ns
+sim-time-limit = 3100ms
+seed-set = 0
+cmdenv-express-mode = true
+cmdenv-stop-batch-on-error = false
+output-scalar-file = "${resultdir}/case-${scenario}.sca"
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.*.numWlanInterfaces = 1
+*.*.numApps = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.injector.mobility.initialZ = -120m
+*.relay.mobility.initialZ = -90m
+*.sink.mobility.initialZ = -60m
+*.injector.app[0].typename = "LiveDbrDepthWireProbe"
+*.injector.app[0].scenario = ${scenario=16..26}
+*.relay.producer.scenario = ${scenario}
+*.relay.app[0].typename = "UnderwaterDbr"
+*.relay.app[0].originId = 43
+*.relay.app[0].relay = true
+*.relay.app[0].pendingCapacity = 1
+*.relay.app[0].noFixCapacity = ${scenario} == 25 ? 0 : 1
+*.relay.app[0].maxAge = ${scenario} == 19 ? 1s : 30s
+*.relay.app[0].estimateErrorGrowth = ${scenario} == 17 || (${scenario} >= 22 && ${scenario} != 25) ? 1mps : 0mps
+*.relay.app[0].estimateErrorLimit = ${scenario} == 17 ? 0m : (${scenario} >= 22 && ${scenario} != 25 ? 1m : -1m)
+*.relay.app[0].depth = 90m
+*.relay.app[0].useLiveDepth = true
+*.relay.app[0].depthAdapterModule = "^.producer"
+*.relay.app[0].dbrEstimateFrame = "fixture-depth"
+*.sink.app[0].typename = "UnderwaterDbr"
+*.sink.app[0].originId = 44
+*.sink.app[0].depth = 30m
+*.sink.app[0].sink = true
+*.scenarioManager.script = ${scenario} == 20 ? xml("<scenario><shutdown t='1.05s' module='relay.app[0]'/><startup t='1.2s' module='relay.app[0]'/></scenario>") : (${scenario} == 21 ? xml("<scenario><crash t='1.05s' module='relay.app[0]'/><startup t='1.2s' module='relay.app[0]'/></scenario>") : xml("<scenario/>"))
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.analogModel.defaultSensitivity = -55dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..10
+%exitcode: 0
+%contains-regex: stdout
+DBR wire checks passed for scenario 16.*DBR wire checks passed for scenario 26
+%contains: results/case-16.sca
+scalar LiveDbrDepthFixture.relay.app[0] duplicate 1
+%contains: results/case-16.sca
+scalar LiveDbrDepthFixture.relay.app[0] relaySubmitted 1
+%contains: results/case-17.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-17.sca
+scalar LiveDbrDepthFixture.relay.app[0] relaySubmitted 0
+%contains: results/case-18.sca
+scalar LiveDbrDepthFixture.relay.app[0] noFixFull 1
+%contains: results/case-19.sca
+scalar LiveDbrDepthFixture.relay.app[0] expired 1
+%contains: results/case-20.sca
+scalar LiveDbrDepthFixture.relay.app[0] stoppedDiscards 1
+%contains: results/case-21.sca
+scalar LiveDbrDepthFixture.relay.app[0] stoppedDiscards 1
+%contains: results/case-22.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-22.sca
+scalar LiveDbrDepthFixture.relay.app[0] pendingFull 0
+%contains: results/case-23.sca
+scalar LiveDbrDepthFixture.relay.app[0] relaySubmitted 1
+%contains: results/case-24.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-25.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateUnavailable 1
+%contains: results/case-25.sca
+scalar LiveDbrDepthFixture.relay.app[0] duplicate 0
+%contains: results/case-26.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateDiscards 1
+%contains: results/case-26.sca
+scalar LiveDbrDepthFixture.relay.app[0] estimateUnavailable 1
