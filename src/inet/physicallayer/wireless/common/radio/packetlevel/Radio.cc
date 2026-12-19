@@ -45,8 +45,11 @@ void Radio::initialize(int stage)
 {
     // register with the medium before the base class starts the lifecycle,
     // because starting the radio in a receiver mode already listens on the medium
-    if (stage == INITSTAGE_PHYSICAL_LAYER)
+    if (stage == INITSTAGE_PHYSICAL_LAYER) {
         medium->addRadio(this);
+        // An earlier initialization error must not unregister a radio that never joined.
+        mediumModuleId = check_and_cast<cModule *>(medium.get())->getId();
+    }
     PhysicalLayerBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         switchTimer = new cMessage("switchTimer");
@@ -55,7 +58,6 @@ void Radio::initialize(int stage)
         transmitter = check_and_cast<ITransmitter *>(getSubmodule("transmitter"));
         receiver = check_and_cast<IReceiver *>(getSubmodule("receiver"));
         medium.reference(this, "radioMediumModule", true);
-        mediumModuleId = check_and_cast<cModule *>(medium.get())->getId();
         upperLayerIn = gate("upperLayerIn");
         upperLayerOut = gate("upperLayerOut");
         radioIn = gate("radioIn");

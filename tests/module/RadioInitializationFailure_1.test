@@ -1,0 +1,59 @@
+%description:
+A configuration error after radio setup but before medium initialization
+must reach the user without a second failure during radio destruction.
+
+%file: Failure.cc
+#include <omnetpp.h>
+
+using namespace omnetpp;
+
+class RadioSetupFailure : public cSimpleModule
+{
+    virtual void initialize() override { throw cRuntimeError("Deliberate failure before radio registration"); }
+};
+
+Define_Module(RadioSetupFailure);
+
+%file: TestNetwork.ned
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.common.medium.RadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple RadioSetupFailure
+{
+    parameters:
+        @class(::RadioSetupFailure);
+}
+
+network RadioSetupFixture
+{
+    submodules:
+        position: StationaryMobility;
+        radio: GenericRadio {
+            antenna.mobilityModule = "^.^.position";
+        }
+        failure: RadioSetupFailure;
+        radioMedium: RadioMedium;
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = RadioSetupFixture
+*.position.subjectModule = ""
+*.position.initFromDisplayString = false
+*.position.initialX = 0m
+*.position.initialY = 0m
+*.position.initialZ = 0m
+*.radio.transmitter.bitrate = 1Mbps
+*.radio.transmitter.analogModel.power = 1mW
+*.radio.transmitter.analogModel.centerFrequency = 2GHz
+*.radio.transmitter.analogModel.bandwidth = 1MHz
+*.radio.receiver.analogModel.defaultCenterFrequency = 2GHz
+*.radio.receiver.analogModel.defaultBandwidth = 1MHz
+*.radio.receiver.analogModel.defaultSensitivity = -90dBm
+*.radioMedium.backgroundNoise.power = -100dBm
+
+%exitcode: 1
+%contains: stderr
+Deliberate failure before radio registration
