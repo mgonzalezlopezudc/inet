@@ -41,10 +41,10 @@
     <feature
         id = "OpticalAcousticComparison"
         name = "Optical and acoustic survey comparison"
-        description = "Matched survey workloads on fixed optical and acoustic routes."
+        description = "Compare fixed routes with optical probes, beam steering and optional acoustic reservations."
         initiallyEnabled = "true"
         requires = "OpticalNetworkingExamples AcousticNetworking"
-        recommended = ""
+        recommended = "AcousticReservationMac"
         labels = "wireless applications"
         nedPackages = "inet.showcases.underwateroptical inet.applications.underwater"
         extraSourceFolders = ""

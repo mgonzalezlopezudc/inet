@@ -71,15 +71,68 @@ The extra 79-byte optical MAC frame was an ICMP port-unreachable
 response. No observation left the surveyor.
 Use one outstanding probe and leave more than the timeout between offers.
 
+## Reserving the acoustic channel
+
+The [reservation study](reservation.ini) uses INET's existing Slotted
+FAMA protocol on the acoustic interface. At the turn, the logger received
+the observation **653.97 ms after the offer**, compared with **177.62 ms**
+for immediate acoustic fallback. Both delivered all three observations.
+This two-node run measures the added wait and control traffic. It cannot
+show whether a reservation prevents collisions between competing sensors.
+
+```mermaid
+sequenceDiagram
+    participant S as 🌊 Surveyor
+    participant L as 📥 Logger
+    Note over S: 4.005 s · Optical probe timed out
+    S->>L: 4.160 s · Request to send
+    alt Grant received
+        L->>S: 4.320 s · Clear to send
+        S->>L: 4.480 s · Observation
+        Note over L: 4.654 s · Delivered to application
+        L->>S: 4.800 s · Acknowledgment
+    else Grant too weak
+        L--xS: 4.320 s · Grant lost
+        S->>L: 4.640 s · Retry
+        Note over L: 4.778 s · Retry reception ends
+        Note over L: 4.960 s · Original reservation expires
+    end
+```
+
+*Figure 3. Times beside arrows mark transmission starts.* The 5 ms
+optical timeout misses the 4.000 s slot. The next request slot begins
+155 ms later. Each 160 ms control slot allows 130.4 ms of airtime,
+10 ms for propagation and 19.6 ms of guard time. The 10 kbps data frame
+occupies 165.6 ms. The logger delivers it before sending the acknowledgment.
+
+| Case | Acoustic requests | Successful reservations | Observations delivered |
+|---|---:|---:|---:|
+| ReserveSurvey, fixed axes | 1 | 1 | 3/3 |
+| ReserveClear, 25° steering | 0 | 0 | 3/3 |
+| ReserveDark, no optical contact | 3 | 3 | 3/3 |
+| ReserveLost, weak grant | 1 | 0 | 2/3 |
+| ReserveExpiry, 10 ms exchange lifetime | 0 | 0 | 2/3 |
+| ReserveRetry, weak grant and one retry | 2 | 0 | 2/3 |
+
+In ReserveRetry the logger received the second request while it still
+held the first grant. The [MAC](../../src/inet/linklayer/acousticfama/AcousticFamaMac.cc)
+accepts a request only when no grant is active. The logger therefore
+sent just one grant. Its transmit power stayed at the deliberately weak
+setting of 10⁻²⁰ W, so a later retry alone would not repair the return link.
+
 ## Reproduce the comparison
 
 From the activated repository root, use fresh result directories.
+Enable AcousticReservationMac for the reservation cases.
 
 ```sh
 for mode in release debug; do
     python3 tests/maritime/campaign.py "/tmp/hybrid-$mode" --mode "$mode" \
         --pattern 'underwateroptical/(hybrid|tracking).ini:' --jobs 3 &&
     python3 showcases/underwateroptical/check_hybrid.py "/tmp/hybrid-$mode"
+    python3 tests/maritime/campaign.py "/tmp/reservation-$mode" --mode "$mode" \
+        --pattern 'underwateroptical/reservation.ini:' --jobs 3 &&
+    python3 showcases/underwateroptical/check_reservation.py "/tmp/reservation-$mode"
 done
 python3 showcases/underwateroptical/plot_hybrid.py /tmp/hybrid-release
 ```
@@ -88,6 +141,9 @@ The [checker](check_hybrid.py) verifies departures on both MACs, echoed
 bytes, decision and delivery timing, and receipt of each observation
 exactly once. All eight [probe cases](hybrid.ini) and seven steering
 cases passed in release and debug builds.
+The [reservation checker](check_reservation.py) also passed all six
+cases in each build. It compares transmission and reception intervals,
+reservation outcomes and the sequence numbers and times at the logger.
 
 Two invalid probe settings exposed a cleanup failure. The simulator
 reported the bad timeout or port, then tried to remove a radio before

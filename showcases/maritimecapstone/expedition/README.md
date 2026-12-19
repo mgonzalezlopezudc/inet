@@ -26,6 +26,11 @@ policy delivered all three. On a separate [magnetic induction link](../../acoust
 doubling pickup turns raised ideal power at 3 m from 67.3 to 269.2 pW,
 crossing the 100 pW reception threshold.
 
+[Reserving acoustic airtime](../../underwateroptical/HYBRID.md#reserving-the-acoustic-channel)
+after optical timeout increased the middle observation's delay from
+177.62 to 653.97 ms. Both policies delivered all three observations
+with a working return path. The survey has no competing sender.
+
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
@@ -302,8 +307,8 @@ forecast cases plus seven acoustic timing and six spatial noise cases
 give 848 runs in 388 configurations. Ten reflection and eleven
 listening cases, twelve adaptive modem cases and twelve parity study
 cases give 893 runs in 433 configurations. Eight probe, seven optical
-steering and ten induction cases bring the catalogue to **918 runs in
-458 configurations**. All 25 additions and both original survey controls
+steering, ten induction and six reservation cases bring the catalogue
+to **924 runs in 464 configurations**. All 31 additions and both original survey controls
 passed in release and debug builds. Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
