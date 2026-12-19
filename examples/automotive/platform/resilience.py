@@ -31,8 +31,10 @@ def scenario(index):
                 sleep=rng.randint(4000, 9000), onset=rng.randint(800, 809))
 
 
-def configure(folder, trial, arm):
+def configure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None, extra=""):
     layout, repeat, interference = arm
+    if interval_ms is None:
+        interval_ms = 30 if repeat else 0
     folder.mkdir(parents=True)
     source = HERE.parent / "connected" / "cars.sumocfg"
     config = ET.parse(source)
@@ -77,7 +79,7 @@ def configure(folder, trial, arm):
 """ if trial["burst"] else ""
     (folder / "trial.ini").write_text(f"""[Config Study]
 extends = {layout}
-network = inet.examples.automotive.platform.WirelessBraking
+network = inet.examples.automotive.platform.{network}
 sim-time-limit = 5s
 seed-set = {13000 + trial["episode"]}
 num-rngs = 3
@@ -92,7 +94,7 @@ num-rngs = 3
 *.front.brake.brakeTime = {trial["onset"]}ms
 *.middle.brake.brakeTime = {trial["onset"]}ms
 **.brake.duration = 6s
-*.front.brake.repetitionInterval = {30 if repeat else 0}ms
+*.front.brake.repetitionInterval = {interval_ms}ms
 *.front.brake.repetitionDuration = 90ms
 *.front.wlan.radio.transmitter.power = 5mW
 *.interference.transmitter.power = {"0.05mW" if interference else "1e-15W"}
@@ -100,12 +102,13 @@ num-rngs = 3
 *.interference.sleepInterval = {trial["sleep"]}us
 **.source.app[0].deceleration = {trial["rear"]}mps2
 **.ecu.executionTime = {trial["cpu"]}ms
+{extra}
 **.vector-recording = false
 {traffic}""")
 
 
-def simulate(folder, trial, arm):
-    configure(folder, trial, arm)
+def simulate(folder, trial, arm, **options):
+    configure(folder, trial, arm, **options)
     with (folder / "trial.log").open("w") as log:
         subprocess.run(["inet", "--release", "-u", "Cmdenv", "-f", "omnetpp.ini", "-f", folder / "trial.ini",
                         "-c", "Study", "-r", "0", f"--result-dir={folder}"], cwd=HERE, stdout=log,
@@ -123,7 +126,7 @@ def run(folder, jobs):
         list(pool.map(execute, ((i, j) for i in range(N) for j in range(len(ARMS)))))
 
 
-def measure(folder, trial, arm):
+def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
     layout, repeat, interference = arm
 
     def check(condition, message):
@@ -136,12 +139,12 @@ def measure(folder, trial, arm):
     check(f"Assigned runID={identity}\n" in log and log.strip().endswith("End.")
           and "Simulation time limit reached -- at t=5s," in log, "incomplete run")
     check(f"attr seedset {13000 + trial['episode']}\n" in sca and
-          "par WirelessBraking.sumoManager sumoSeed 42\n" in sca, "seed mismatch")
+          f"par {network}.sumoManager sumoSeed 42\n" in sca, "seed mismatch")
     values = {(module, name): value for module, name, value in
-              re.findall(r"^(?:scalar|par) WirelessBraking\.(\S+) (\S+) (.+)$", sca, re.M)}
+              re.findall(rf"^(?:scalar|par) {re.escape(network)}\.(\S+) (\S+) (.+)$", sca, re.M)}
     domain = layout == "Domain"
-    check(f"par WirelessBraking detailed {str(domain).lower()}\n" in sca and
-          f"par WirelessBraking zonal {str(layout == 'Zonal').lower()}\n" in sca, "layout")
+    check(f"par {network} detailed {str(domain).lower()}\n" in sca and
+          f"par {network} zonal {str(layout == 'Zonal').lower()}\n" in sca, "layout")
     ecu = "onboard.gateway.ecu" if domain else "ecu"
     bus = "onboard.bus" if domain else "bus"
     rear = ET.parse(folder / "trial.rou.xml").find("vType[@id='rear']")
@@ -158,7 +161,10 @@ def measure(folder, trial, arm):
     lines = [line.split("|", 2) for line in log.splitlines() if line.count("|") == 2]
     tx = [(round(float(t) * 1000, 6), msg) for t, module, msg in lines
           if module.endswith(".front.denm") and msg.startswith("Submitted DENM")]
-    check([t for t, _ in tx] == ([onset, onset + 30, onset + 60] if repeat else [onset]), "submission times")
+    if interval_ms is None:
+        interval_ms = 30 if repeat else 0
+    expected_tx = list(range(onset, onset + 90, interval_ms)) if interval_ms else [onset]
+    check([t for t, _ in tx] == expected_tx, "submission times")
     check(all("action=10/0 " in msg and "active" in msg for _, msg in tx) and
           len({msg.split("action=")[1] for _, msg in tx}) == 1, "repeated event identity")
     received = [(float(t) * 1000, msg) for t, module, msg in lines
@@ -240,7 +246,7 @@ def paired(before, after):
     n = avoided + added
     tail = sum(math.comb(n, k) for k in range(min(avoided, added) + 1)) / 2**n
     return dict(avoided=avoided, added=added, reduction=round(sum(differences) / len(before), 6),
-                exact_p=round(min(1, 2 * tail), 6) if n else None)
+                exact_p=min(1, 2 * tail) if n else None)
 
 
 def save(path, rows):

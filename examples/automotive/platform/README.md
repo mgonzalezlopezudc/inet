@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [adaptive warning study](adaptive.md) compares five policies in
+640 runs. It measures first delivery, contact, sender airtime and the
+rear vehicle's channel busy ratio.
+
 The [336-run warning study](resilience.md) compares one and three
 ITS-G5 warning submissions across 48 matched scenarios. It measures
 how often a recovered warning arrived in time to prevent contact.

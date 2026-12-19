@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [adaptive warning study](platform/adaptive.md) compares fixed and
+load-dependent repetition across 128 new matched scenarios. It shows
+how channel access affects delivery timing and rear-end contact.
+
 The [repeated-warning study](platform/resilience.md) measures delivery
 and rear-end contact under fading, interference and variable onboard
 load. It includes paired comparisons and 95% confidence intervals.
