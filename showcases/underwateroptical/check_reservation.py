@@ -15,6 +15,8 @@ CASES = {
     "ReserveLost": ("OAO", [26], [27], [], 1),
     "ReserveExpiry": ("OAO", [], [], [], 1),
     "ReserveRetry": ("OAO", [26, 29], [27], [], 1),
+    "ReserveRetryDeferred": ("OAO", [26, 32], [27, 33], [], 1),
+    "ReserveRetryDeferredExpiry": ("OAO", [26], [27], [], 1),
 }
 SLOT = 160000000
 CONTROL = 130400000

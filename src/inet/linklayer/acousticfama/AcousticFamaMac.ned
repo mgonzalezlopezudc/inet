@@ -24,6 +24,7 @@ simple AcousticFamaMac extends MacProtocolBase like IMacProtocol
         double maxExchangeAge @unit(s) = default(60s); // Maximum time allowed for a pending FAMA exchange.
         int historyCapacity = default(128); // Maximum identities retained for duplicate detection.
         int maxRetries = default(3); // Retransmission limit for a failed exchange.
+        bool waitForGrantExpiry = default(false); // After missing CTS, defer retry until the possible receiver grant expires.
         int backoffWindow = default(4); // Size of the random backoff window in slots.
         int backoffRng = default(0); // Local random number stream used to draw backoff values.
         @class(AcousticFamaMac);

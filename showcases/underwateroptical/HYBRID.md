@@ -120,6 +120,39 @@ accepts a request only when no grant is active. The logger therefore
 sent just one grant. Its transmit power stayed at the deliberately weak
 setting of 10⁻²⁰ W, so a later retry alone would not repair the return link.
 
+### Waiting for a possible grant to expire
+
+The optional FAMA parameter `waitForGrantExpiry` uses the full
+reservation window as the origin of the next backoff when CTS is
+missing. The sender still treats the CTS as missing at its original
+deadline. It can drop an exhausted or expired exchange immediately.
+
+```mermaid
+flowchart LR
+    A["4.320 s<br/>Grant lost"] --> B["4.480 s<br/>CTS deadline"]
+    B --> C["4.640 s<br/>Original retry"]
+    C --> D["4.960 s<br/>Receiver grant expires"]
+    D --> E["5.120 s<br/>Deferred retry"]
+    E --> F["5.280 s<br/>Second grant"]
+```
+
+In the matched weak-return cases, both policies sent two requests.
+The original policy elicited one grant, while the deferred policy
+elicited two. Both delivered two of three observations because the
+return power stays too low for the sender to decode either grant.
+The benefit is an additional opportunity to negotiate after a
+transient failure. Permanent outage still prevents delivery.
+
+The deferred policy also respects the exchange lifetime. With a
+1.2 s lifetime starting at 4.005 s, the first exchange fits but
+there is insufficient time for a second complete exchange. The MAC
+reports failure without sending a second request.
+
+Waiting is conservative when the original request itself was lost.
+The extra slots then add delay without freeing any receiver grant.
+For this reason the parameter defaults to false and can be selected
+per scenario. The two added cases passed in release and debug builds.
+
 ## Reproduce the comparison
 
 From the activated repository root, use fresh result directories.
@@ -141,7 +174,7 @@ The [checker](check_hybrid.py) verifies departures on both MACs, echoed
 bytes, decision and delivery timing, and receipt of each observation
 exactly once. All eight [probe cases](hybrid.ini) and seven steering
 cases passed in release and debug builds.
-The [reservation checker](check_reservation.py) also passed all six
+The [reservation checker](check_reservation.py) also passed all eight
 cases in each build. It compares transmission and reception intervals,
 reservation outcomes and the sequence numbers and times at the logger.
 

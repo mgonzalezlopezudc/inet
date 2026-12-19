@@ -70,6 +70,7 @@ void AcousticFamaMac::initialize(int stage)
         protectedIdentity = par("protectedIdentity");
         negativeAcknowledgments = par("negativeAcknowledgments");
         allowBroadcast = par("allowBroadcast");
+        waitForGrantExpiry = par("waitForGrantExpiry");
         if (negativeAcknowledgments && !protectedIdentity)
             throw cRuntimeError("Acoustic FAMA negative acknowledgments require protected identity");
         if (!validUnicast(address) || configuredMtu < 68 || configuredMtu > UINT16_MAX ||
@@ -343,7 +344,10 @@ void AcousticFamaMac::serviceSender()
         return;
     }
     if (senderPhase != SenderPhase::IDLE && now == senderDeadline()) {
-        retryOrFail(now);
+        // A missing CTS may be a lost reply to a request the receiver accepted.
+        const auto retryBase = waitForGrantExpiry && senderPhase == SenderPhase::WAIT_CTS
+                ? slotTime(terminalSlot(attemptSlot)) : now;
+        retryOrFail(retryBase);
         return;
     }
     if (senderPhase == SenderPhase::DATA_SCHEDULED && now == slotTime(attemptSlot + 2)) {
