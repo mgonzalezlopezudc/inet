@@ -42,6 +42,7 @@ simple GeoNetworking extends SimpleModule
         @class(GeoNetworking);
         @display("i=block/network2");
         @signal[packetDropped](type=inet::Packet); // Emitted when an outgoing or incoming packet fails validation, rate, area, buffer, or lifetime checks.
+        @signal[geoBroadcastForwarded](type=inet::Packet); // Emitted when a received GeoBroadcast is dispatched for forwarding, including after buffering.
         @signal[globalChannelBusyRatio](type=double); // Emitted every 100 ms when congestion reporting is enabled with the estimated two-hop global CBR in [0, 1] (or NaN).
         @statistic[globalChannelBusyRatio](record=vector; interpolationmode=sample-hold); // Recorded time series of the estimated global channel busy ratio.
     gates:

@@ -1,0 +1,87 @@
+%description:
+In the roadside GeoBroadcast showcase the relay forwards a warning, but only
+the vehicle and receiver accept it. Check the canvas before submission, after
+both deliveries and after a repeat of the same action. The repeat must not
+revive old arrows. Also run with the exchange display disabled.
+
+%extraargs: -c CheckExchanges -r 0..1
+
+%file: CheckExchanges.ned
+import inet.showcases.wireless.itsg5.ItsG5Road;
+
+simple ExchangeProbe
+{
+}
+
+network CheckExchanges extends ItsG5Road
+{
+    submodules:
+        probe: ExchangeProbe;
+}
+
+%file: ExchangeProbe.cc
+#include <omnetpp.h>
+
+using namespace omnetpp;
+
+namespace PacketExchangeCanvasVisualizer_1 {
+
+class ExchangeProbe : public cSimpleModule
+{
+  protected:
+    void initialize() override
+    {
+        scheduleAt(SimTime(700, SIMTIME_MS), new cMessage("before"));
+        scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("accepted"));
+        scheduleAt(SimTime(1100, SIMTIME_MS), new cMessage("repeated"));
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        bool accepted = message->isName("accepted");
+        delete message;
+        auto network = getParentModule();
+        auto layer = network->getCanvas()->getFigure("denm");
+        bool enabled = network->getSubmodule("exchangeVisualizer")->par("displayExchanges");
+        if (enabled != (layer != nullptr))
+            throw cRuntimeError("Unexpected exchange layer visibility");
+        if (!enabled)
+            return;
+        int vehicle = 0, receiver = 0, arrows = 0;
+        for (int i = 0; i < layer->getNumFigures(); ++i) {
+            auto arrow = dynamic_cast<cPolylineFigure *>(layer->getFigure(i));
+            if (arrow && arrow->isVisible()) {
+                arrows++;
+                std::string tooltip = arrow->getTooltip();
+                vehicle += tooltip.find("→ vehicle") != std::string::npos;
+                receiver += tooltip.find("→ receiver") != std::string::npos;
+            }
+        }
+        if (arrows != (accepted ? 2 : 0) || vehicle != accepted || receiver != accepted)
+            throw cRuntimeError("Unexpected warning recipients at %s", simTime().str().c_str());
+    }
+
+    void finish() override { EV_INFO << "Checked roadside exchanges" << endl; }
+};
+
+Define_Module(ExchangeProbe);
+
+} // namespace PacketExchangeCanvasVisualizer_1
+
+%inifile: omnetpp.ini
+include ../../../../showcases/wireless/itsg5/omnetpp.ini
+
+[Config CheckExchanges]
+extends = DenmGeoBroadcast
+network = CheckExchanges
+sim-time-limit = 1.15s
+cmdenv-express-mode = false
+cmdenv-fake-gui = true
+*.exchangeVisualizer.displayExchanges = ${true,false}
+*.exchangeVisualizer.fadeOutTime = 200ms
+**.captureEnabled = false
+*.probe.cmdenv-log-level = info
+**.cmdenv-log-level = off
+
+%contains: stdout
+Checked roadside exchanges

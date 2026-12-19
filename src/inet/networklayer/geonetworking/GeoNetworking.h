@@ -59,6 +59,7 @@ class INET_API GeoNetworking : public SimpleModule, public cListener
      */
     static ProtocolGroup *getNextHeaderProtocolGroup();
     static const simsignal_t globalChannelBusyRatioSignal; ///< Emitted periodically with the estimated global channel busy ratio.
+    static const simsignal_t geoBroadcastForwardedSignal; ///< Emitted when a received GeoBroadcast is dispatched for forwarding.
     static constexpr int etherType = 0x8947; ///< IEEE EtherType assigned to GeoNetworking.
     static constexpr int maxSduBytes = 1398; ///< Maximum GeoNetworking SDU payload length in bytes.
 
