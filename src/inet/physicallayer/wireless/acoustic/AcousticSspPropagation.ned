@@ -17,7 +17,9 @@ module AcousticSspPropagation extends PropagationBase
         string profile @enum("constant","linear","munk") = default("constant"); // Sound-speed profile type
         double surfaceZ @unit(m) = default(0m); // Vertical coordinate of sea surface (depth = max(0, surfaceZ - z))
         bool refract = default(false); // Linear profile only. Reject rays crossing a boundary or entering the speed clamp.
-        double bottomDepth @unit(m) = default(0m); // Positive depth below surfaceZ required for refraction.
+        double bottomDepth @unit(m) = default(0m); // Positive depth below surfaceZ required for refraction or reflection.
+        string reflection @enum("none","surface","bottom") = default("none"); // Select one reflected path in place of the direct path. Requires constant speed and AcousticPathLoss.
+        double reflectionPower = default(1); // Fraction of incident power retained at the selected boundary.
         double soundSpeedGradient = default(-0.05); // Linear profile dc/d(depth) in (m/s)/m (negative = downward-refracting thermocline)
         double minSoundSpeed @unit(mps) = default(1400mps); // Lower physical clamp for linear sound-speed profiles
         double munkAxisDepth @unit(m) = default(1300m); // SOFAR channel axis depth for Munk profile

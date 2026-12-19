@@ -7,7 +7,8 @@ import inet.physicallayer.wireless.common.contract.packetlevel.IPathLoss;
 
 // Models spreading and Thorp absorption relative to a reference distance.
 // The frequency should be above a few hundred Hz, the domain of the empirical
-// absorption approximation. The model assumes a direct path.
+// absorption approximation. AcousticSspPropagation can select a single
+// reflected path. The direct range remains an upper bound for filtering.
 module AcousticPathLoss extends Module like IPathLoss
 {
     parameters:

@@ -2,6 +2,8 @@
 
 The [refraction experiment](RAYS.md) compares straight and curved
 direct paths through a linear sound-speed profile over 1 km.
+The [reflection comparison](REFLECTION.md) measures the additional delay
+and power loss when a surface or bottom bounce replaces the direct path.
 The [spatial noise comparison](NOISE.md) measures signal quality at two
 equal-range receivers as a local source changes position and power.
 

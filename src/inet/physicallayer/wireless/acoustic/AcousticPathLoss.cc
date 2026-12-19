@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "inet/physicallayer/wireless/acoustic/AcousticPathLoss.h"
+#include "inet/physicallayer/wireless/acoustic/AcousticSspPropagation.h"
 
 #include <cmath>
 #include <limits>
@@ -14,28 +15,29 @@ namespace physicallayer {
 Define_Module(AcousticPathLoss);
 
 namespace {
-class DopplerReceptionPathLoss : public IReceptionPathLoss
+class AcousticReceptionPathLoss : public IReceptionPathLoss
 {
   protected:
     const AcousticPathLoss *pathLoss;
     mps propagationSpeed;
     m distance;
     double radialSpeed;
+    double reflectionPower;
 
   public:
-    DopplerReceptionPathLoss(const AcousticPathLoss *pathLoss, mps propagationSpeed, m distance, double radialSpeed) :
-        pathLoss(pathLoss), propagationSpeed(propagationSpeed), distance(distance), radialSpeed(radialSpeed) {}
+    AcousticReceptionPathLoss(const AcousticPathLoss *pathLoss, mps propagationSpeed, m distance, double radialSpeed, double reflectionPower) :
+        pathLoss(pathLoss), propagationSpeed(propagationSpeed), distance(distance), radialSpeed(radialSpeed), reflectionPower(reflectionPower) {}
 
     virtual double computePathLoss(Hz frequency) const override
     {
         const double baseGain = pathLoss->computeDistancePathLoss(propagationSpeed, frequency, distance);
         const double df = AcousticPathLoss::computeDopplerShiftHz(frequency.get(), radialSpeed, propagationSpeed.get());
-        return baseGain * pathLoss->computeDopplerGainFactor(df);
+        return baseGain * pathLoss->computeDopplerGainFactor(df) * reflectionPower;
     }
 
     virtual std::ostream& printToStream(std::ostream& stream, int level, int evFlags) const override
     {
-        return stream << "DopplerReceptionPathLoss, distance = " << distance << ", radialSpeed = " << radialSpeed << " m/s";
+        return stream << "AcousticReceptionPathLoss, distance = " << distance << ", radialSpeed = " << radialSpeed << " m/s, reflectionPower = " << reflectionPower;
     }
 };
 } // namespace
@@ -113,19 +115,26 @@ double AcousticPathLoss::computeDistancePathLoss(mps propagationSpeed, Hz freque
 Ptr<const IReceptionPathLoss> AcousticPathLoss::computeReceptionPathLoss(const IRadio *receiverRadio,
         const ITransmission *transmission, const IArrival *arrival) const
 {
-    if (!enableDopplerPenalty)
+    const auto *propagation = dynamic_cast<const AcousticSspPropagation *>(transmission->getMedium()->getPropagation());
+    const bool reflected = propagation && propagation->hasReflection();
+    if (!enableDopplerPenalty && !reflected)
         return PathLossBase::computeReceptionPathLoss(receiverRadio, transmission, arrival);
-    const Coord& txPos = transmission->getStartPosition();
+    const Coord txPos = reflected ? propagation->computeImagePosition(transmission->getStartPosition()) : transmission->getStartPosition();
     const Coord& rxPos = arrival->getStartPosition();
     const m distance(rxPos.distance(txPos));
     const mps propagationSpeed = transmission->getMedium()->getPropagation()->getPropagationSpeed();
+    const double reflectionPower = reflected ? propagation->getReflectionPower() : 1;
+    if (!enableDopplerPenalty)
+        return makeShared<AcousticReceptionPathLoss>(this, propagationSpeed, distance, 0, reflectionPower);
     const auto *txRadio = transmission->getTransmitterRadio();
-    const Coord txVel = (txRadio && txRadio->getAntenna() && txRadio->getAntenna()->getMobility())
+    Coord txVel = (txRadio && txRadio->getAntenna() && txRadio->getAntenna()->getMobility())
         ? txRadio->getAntenna()->getMobility()->getCurrentVelocity() : Coord::ZERO;
+    if (reflected)
+        txVel.z = -txVel.z; // The image moves oppositely in the boundary normal.
     const Coord rxVel = (receiverRadio && receiverRadio->getAntenna() && receiverRadio->getAntenna()->getMobility())
         ? receiverRadio->getAntenna()->getMobility()->getCurrentVelocity() : Coord::ZERO;
     const double radialSpeed = computeRadialSpeed(txPos, txVel, rxPos, rxVel);
-    return makeShared<DopplerReceptionPathLoss>(this, propagationSpeed, distance, radialSpeed);
+    return makeShared<AcousticReceptionPathLoss>(this, propagationSpeed, distance, radialSpeed, reflectionPower);
 }
 
 m AcousticPathLoss::computeRange(mps propagationSpeed, Hz frequency, double loss) const

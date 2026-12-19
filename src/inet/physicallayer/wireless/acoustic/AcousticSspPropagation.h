@@ -28,6 +28,9 @@ class INET_API AcousticSspPropagation : public PropagationBase
     double minSoundSpeed = 1400.0;
     bool refract = false;
     double bottomDepth = 0;
+    enum class Reflection { NONE, SURFACE, BOTTOM };
+    Reflection reflection = Reflection::NONE;
+    double reflectionPower = 1;
     double computeRefractedTime(const Coord& start, const Coord& end, double distance) const;
     double munkAxisDepth = 1300.0;
     double munkAxisSpeed = 1492.0;
@@ -41,6 +44,9 @@ class INET_API AcousticSspPropagation : public PropagationBase
     AcousticSspPropagation() = default;
 
     double computeSoundSpeedAtDepth(double depthMeters) const;
+    bool hasReflection() const { return reflection != Reflection::NONE; }
+    double getReflectionPower() const { return reflectionPower; }
+    Coord computeImagePosition(const Coord& position) const;
     double computeTravelTimeSeconds(const Coord& startPosition, const Coord& endPosition) const;
 
     virtual std::ostream& printToStream(std::ostream& stream, int level, int evFlags = 0) const override;

@@ -7,6 +7,8 @@
 #include <cstring>
 
 #include "inet/physicallayer/wireless/common/signal/Arrival.h"
+#include "inet/physicallayer/wireless/acoustic/AcousticPathLoss.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 
 namespace inet {
 namespace physicallayer {
@@ -44,6 +46,19 @@ void AcousticSspPropagation::initialize(int stage)
         minSoundSpeed = par("minSoundSpeed").doubleValueInUnit("mps");
         refract = par("refract");
         bottomDepth = par("bottomDepth").doubleValueInUnit("m");
+        const auto boundary = par("reflection").stdstringValue();
+        if (boundary == "surface")
+            reflection = Reflection::SURFACE;
+        else if (boundary == "bottom")
+            reflection = Reflection::BOTTOM;
+        else if (boundary != "none")
+            throw cRuntimeError("Unknown acoustic reflection boundary '%s'", boundary.c_str());
+        reflectionPower = par("reflectionPower");
+        if (!std::isfinite(reflectionPower) || reflectionPower < 0 || reflectionPower > 1 || (!hasReflection() && reflectionPower != 1))
+            throw cRuntimeError("reflectionPower must be in [0,1] and requires a selected boundary when different from one");
+        if (hasReflection() && (profile != Profile::CONSTANT || !std::isfinite(surfaceZ) || !std::isfinite(bottomDepth) ||
+                                bottomDepth <= 0 || !std::isfinite(propagationSpeed.get()) || propagationSpeed.get() <= 0))
+            throw cRuntimeError("Reflection requires constant sound speed and a finite water column with positive bottomDepth");
         if (refract && (profile != Profile::LINEAR || !std::isfinite(surfaceZ) || !std::isfinite(soundSpeedGradient) ||
                         !std::isfinite(bottomDepth) || bottomDepth <= 0 || !std::isfinite(propagationSpeed.get()) || propagationSpeed.get() <= 0))
             throw cRuntimeError("Refraction requires a finite linear profile, positive surface speed and positive bottomDepth");
@@ -106,8 +121,24 @@ double AcousticSspPropagation::computeRefractedTime(const Coord& start, const Co
     return 2 * std::asinh(x) / std::abs(g);
 }
 
+Coord AcousticSspPropagation::computeImagePosition(const Coord& position) const
+{
+    if (!hasReflection())
+        return position;
+    const double depth = surfaceZ - position.z;
+    if (!std::isfinite(depth) || depth <= 0 || depth >= bottomDepth)
+        throw cRuntimeError("Reflected path endpoints must be strictly between the surface and bottom");
+    const double boundaryZ = reflection == Reflection::SURFACE ? surfaceZ : surfaceZ - bottomDepth;
+    return Coord(position.x, position.y, 2 * boundaryZ - position.z);
+}
+
 double AcousticSspPropagation::computeTravelTimeSeconds(const Coord& startPosition, const Coord& endPosition) const
 {
+    if (hasReflection()) {
+        // Validate both endpoints, but mirror just one across the boundary.
+        computeImagePosition(endPosition);
+        return computeImagePosition(startPosition).distance(endPosition) / propagationSpeed.get();
+    }
     const double distance = startPosition.distance(endPosition);
     if (refract)
         return computeRefractedTime(startPosition, endPosition, distance);
@@ -136,6 +167,8 @@ std::ostream& AcousticSspPropagation::printToStream(std::ostream& stream, int le
 
 const IArrival *AcousticSspPropagation::computeArrival(const ITransmission *transmission, IMobility *mobility) const
 {
+    if (hasReflection() && !dynamic_cast<const AcousticPathLoss *>(transmission->getMedium()->getPathLoss()))
+        throw cRuntimeError("Reflected acoustic propagation requires AcousticPathLoss");
     arrivalComputationCount++;
     const simtime_t startTime = transmission->getStartTime();
     const simtime_t endTime = transmission->getEndTime();

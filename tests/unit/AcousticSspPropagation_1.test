@@ -43,6 +43,16 @@ network AcousticSspTestNetwork
             bottomDepth = 500m;
             soundSpeedGradient = 0.1;
         }
+        surface: AcousticSspPropagation {
+            reflection = "surface";
+            bottomDepth = 250m;
+            surfaceZ = 10m;
+        }
+        bottom: AcousticSspPropagation {
+            reflection = "bottom";
+            bottomDepth = 250m;
+            surfaceZ = 10m;
+        }
         driver: AcousticSspTestDriver;
 }
 
@@ -69,7 +79,7 @@ class AcousticSspTestDriver : public cSimpleModule
         catch (const cRuntimeError&) {
             return;
         }
-        throw cRuntimeError("Expected an invalid direct ray");
+        throw cRuntimeError("Expected an invalid acoustic ray");
     }
 
     void initialize() override
@@ -112,6 +122,15 @@ class AcousticSspTestDriver : public cSimpleModule
         expectInvalid(up, Coord(0, 0, 9), Coord(1000, 0, 9));
         expectInvalid(down, Coord(0, 0, -499), Coord(1000, 0, -499));
         expectInvalid(down, Coord(0, 0, -501), Coord(0, 0, -501));
+
+        auto surface = check_and_cast<AcousticSspPropagation *>(getParentModule()->getSubmodule("surface"));
+        auto bottom = check_and_cast<AcousticSspPropagation *>(getParentModule()->getSubmodule("bottom"));
+        const Coord source(0, 0, -40), receiver(180, 240, -90);
+        checkClose(surface->computeTravelTimeSeconds(source, receiver), std::hypot(300, 150) / 1500, 1e-12, "surface");
+        checkClose(bottom->computeTravelTimeSeconds(source, receiver), std::hypot(300, 350) / 1500, 1e-12, "bottom");
+        checkClose(bottom->computeTravelTimeSeconds(source, source), 400.0 / 1500, 1e-12, "vertical return");
+        expectInvalid(surface, source, Coord(0, 0, 10));
+        expectInvalid(bottom, Coord(0, 0, -240), receiver);
 
         EV << "AcousticSspPropagation test passed\n";
     }
