@@ -7,9 +7,10 @@ measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
 
 [Multi-bearer receipts](../../maritimegatewayvde/unified/RECEIPTS.md)
-· [Multipath recovery](../../maritimegatewayvde/unified/MULTIPATH.md)
-measure how reverse Ethernet traffic changes the gateway's estimates
+show how reverse Ethernet traffic changes the gateway's estimates
 for UDP, terrestrial VDE, satellite VDE and BPv7.
+[Multipath recovery](../../maritimegatewayvde/unified/MULTIPATH.md)
+shows how terrestrial VDE rescued a copy after a UDP port error.
 
 [BPv7 restart recovery](../delivery/RESTART.md) and
 [two-of-three coding](../../dtncollection/ERASURE.md) cover storage
@@ -245,7 +246,7 @@ position, energy, arrival and acknowledgement consistency.
 
 | Proposals | Available here | Remaining work |
 |---|---|---|
-| M76–M84 | Native extrema selection, transmitted UDP feedback for four forward services, class and congestion scheduling, bounded retries, simulated nonvolatile BPv7 storage and single-record coded collection. Python relay with alternate paths and SQLite queue. | Cross-process persistence and concurrent coded records. SQLite retains queued records only. |
+| M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), single-record coded collection. | Transfer covers unsent whole bundles only. Concurrent coded records remain open. SQLite retains queued records only. |
 | M85–M94 | Linear sound-speed sensitivity, ray fan, two-path spread, spatial noise, rate and power selection, lock thresholds and proximity contacts. | Native propagation, modem states, coding, negotiated access, optical tracking and induction PHY. Empty ray cells depend on angular sampling. |
 | M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections and one dock. | Packet-based cooperation, distributed replanning, target tracking, formations and hardware controller integration. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |

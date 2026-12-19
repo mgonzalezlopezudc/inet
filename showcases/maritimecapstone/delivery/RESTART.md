@@ -12,7 +12,8 @@ Enable `persistentStore` on a [BundleProtocolAgent](../../../src/inet/applicatio
 to model nonvolatile storage during a simulation. The default is false.
 The module must survive the lifecycle operation. Its retained C++ objects
 model stored state within one run. This does not save a file for a new
-process or a recreated module. Storage read and write delay, wear and
+process or a recreated module by itself. A separate [queue transfer](#moving-a-queue-between-processes)
+supports unsent observations. Storage read and write delay, wear and
 power consumption are outside the model.
 
 ```mermaid
@@ -133,3 +134,59 @@ Five existing protocol tests also passed in both modes. They cover
 `BundleSprayWait` and `BundleTcpResidenceExpiry`. These regression checks
 exercise the default behavior. The [coded collection comparison](../../dtncollection/ERASURE.md)
 combines relay recovery with a contact that can carry only two bundles.
+
+## Moving a queue between processes
+
+The fresh process delivered the same six observations at the same times
+as the original run. With a 40 s residence limit, five had already expired
+when the second process resumed service. Only the sixth reached shore.
+
+```mermaid
+flowchart LR
+    A["📡 Process A<br/>6 observations"] --> B["⏸ Stop at 100 s<br/>before contact"]
+    B --> F["💾 Queue file<br/>BPv7 bytes and admission times"]
+    B --> C["Restart A at 120 s<br/>reference deliveries"]
+    F --> D["📦 Process B<br/>empty relay restarts at 120 s"]
+    D --> E["Apply original deadlines<br/>forward remaining records"]
+    E --> G["🔎 Compare bytes,<br/>order and arrival times"]
+    C --> G
+```
+
+*Figure 2. Two independent executions of the same simulation timeline.*
+Process B listens on an unused ingress port, blocking both the coastal
+and satellite feeds. The checker rejects any new bundle admission from
+the gateway capture. This matters because disabling the coastal path
+alone still allowed one satellite observation to reach the producer.
+
+| Residence cap | File size | Live at 120 s | Retired identities | Arrival times at shore |
+|---|---:|---:|---:|---|
+| Off | 733 bytes | 6 | 0 | 120.00101216 to 125.00101216 s, 1 s apart |
+| 40 s | 737 bytes | 1 | 5 | 120.00101216 s |
+
+Set `persistentStore = true` in both runs. Set `exportQueueFile` on
+the writer and `importQueueFile` on the reader. Use a distinct writable
+path per writer. The first stop or simulated crash writes a temporary
+file and renames it after closing. The first restart of the reader must
+be in a later DTN millisecond. Both processes must use the same source
+endpoint, epoch, clock resolution and residence cap. A staged store
+checks the complete file against capacity and bundle validity before
+the relay makes it available for forwarding.
+
+The format covers an origin queue of whole bundles before its first
+UDP submission. It excludes TCP sessions, protected traffic, local
+services, status reports, fragments and previously retired identities.
+It preserves simulation timestamps. Wall time between executions does
+not age the observations. The file is a simulation artifact and does
+not recover a host process killed before the simulated stop.
+
+Run the comparison from the repository root with fresh output directories.
+
+```sh
+for mode in release debug; do
+    python3 showcases/maritimecapstone/delivery/check_transfer.py "/tmp/transfer-$mode" --mode "$mode"
+done
+```
+
+All eight simulations passed their checks in each build. The four
+negative cases exercise an incompatible residence cap, a nonempty
+reader, a writer that has already submitted bundles and a truncated file.

@@ -8,6 +8,8 @@
 #include "inet/applications/dtn/IBundleSecurity.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <set>
@@ -81,6 +83,10 @@ void BundleProtocolAgent::initialize(int stage)
             throw cRuntimeError("DTN epoch exceeds the time domain");
         store.emplace(maxRecords, maxTombstones, maxStoredBytes);
         persistentStore = par("persistentStore");
+        bool exporting = *par("exportQueueFile").stringValue();
+        bool importing = *par("importQueueFile").stringValue();
+        if ((exporting || importing) && (!persistentStore || exporting == importing))
+            throw cRuntimeError("Queue transfer requires persistentStore and exactly one import or export file");
         const char *claPath = par("udpClaModule").stringValue();
         if (*claPath != 0)
             udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
@@ -285,9 +291,87 @@ void BundleProtocolAgent::scheduleExpiry()
         rescheduleAt(expiry, expiryTimer);
 }
 
+void BundleProtocolAgent::exportQueue(const char *path) const
+{
+    // The contact scheduler keeps submission markers outside the bundle store.
+    // Ordinary UDP forwarding need not set the per-record routing attempt flag.
+    if (udpSubmitted)
+        throw cRuntimeError("Queue export requires unsent locally originated whole bundles");
+    if (store->entries.size() != forwardingRecords.size() || !reassemblies.empty() || !hopLimitReportSubjects.empty())
+        throw cRuntimeError("Queue export cannot discard local delivery, reassembly or duplicate history");
+    for (const auto& [identity, record] : forwardingRecords)
+        if (identity.source != sourceEid || identity.fragmentExtent || record.udpAttempted || record.forwardingReported ||
+            record.ageBlock || record.hopCountBlock || record.previousNodeRewrite || record.routingDeletionExpiry ||
+            identity.creationMs != epochOffsetMs + record.admissionTime.raw() / ticksPerMs)
+            throw cRuntimeError("Queue export requires unsent locally originated whole bundles");
+
+    std::string temporary = std::string(path) + ".tmp";
+    std::ofstream output(temporary, std::ios::binary);
+    output << "INET-BP7-1 " << sourceEid << ' ' << epochOffsetMs << ' ' << ticksPerMs << ' '
+           << maxDataBundleResidenceMs << ' ' << simTime().raw() << ' ' << forwardingRecords.size() << '\n';
+    for (const auto& [identity, record] : forwardingRecords) {
+        const auto& wire = *store->entries.at(identity).wire;
+        output << record.admissionTime.raw() << ' ' << wire.size() << '\n';
+        output.write(reinterpret_cast<const char *>(wire.data()), wire.size());
+    }
+    output.close();
+    if (!output || std::rename(temporary.c_str(), path))
+        throw cRuntimeError("Cannot publish bundle queue '%s'", path);
+}
+
+void BundleProtocolAgent::importQueue(const char *path)
+{
+    if (accepted || lastCreationMs || !store->entries.empty() || !reassemblies.empty() || !hopLimitReportSubjects.empty())
+        throw cRuntimeError("Queue import requires an unused agent");
+    std::ifstream input(path, std::ios::binary);
+    std::string version, source;
+    uint64_t epoch, scale, residence;
+    int64_t saved;
+    size_t count;
+    if (!(input >> version >> source >> epoch >> scale >> residence >> saved >> count) || input.get() != '\n' ||
+        version != "INET-BP7-1" || source != sourceEid || epoch != epochOffsetMs || scale != ticksPerMs ||
+        residence != maxDataBundleResidenceMs || saved < 0 || saved / ticksPerMs >= simTime().raw() / ticksPerMs ||
+        count > store->maxRecords)
+        throw cRuntimeError("Missing or incompatible bundle queue '%s'", path);
+    // Validate the entire file before exposing records to a contact. Replaying admission
+    // at its original time preserves both the residence cap and the absolute lifetime.
+    BundleStore staged(store->maxRecords, store->maxTombstones, store->maxBytes);
+    std::map<BundleIdentity, ForwardingRecord> records;
+    for (size_t i = 0; i < count; ++i) {
+        int64_t admission;
+        size_t length;
+        if (!(input >> admission >> length) || input.get() != '\n' || admission < 0 || admission > saved ||
+            !length || length > BundleEncoding::MAX_BUNDLE_BYTES || !staged.hasCapacity(length))
+            throw cRuntimeError("Invalid bundle queue entry %zu", i);
+        std::vector<uint8_t> wire(length);
+        if (!input.read(reinterpret_cast<char *>(wire.data()), length))
+            throw cRuntimeError("Truncated bundle queue entry %zu", i);
+        auto nowMs = epochOffsetMs + admission / ticksPerMs;
+        auto decoded = BundleEncoding::decode(wire, nowMs);
+        if (decoded.status != BundleDecodeStatus::ACCEPTED || decoded.primary.source != sourceEid ||
+            decoded.primary.creationMs != nowMs || decoded.primary.administrative || decoded.primary.requestsStatusReport() ||
+            decoded.ageBlock || decoded.hopCountBlock || decoded.previousNodeBlock || !isRepresentableExpiry(decoded.expiryMs) ||
+            BundleEncoding::isSameNode(decoded.primary.destination, sourceEid))
+            throw cRuntimeError("Invalid queued bundle %zu", i);
+        auto expiry = maxDataBundleResidenceMs ? nowMs + std::min(maxDataBundleResidenceMs, decoded.expiryMs - nowMs) : decoded.expiryMs;
+        auto result = staged.admitDecoded(std::move(wire), decoded, nowMs, expiry, maxDataBundleResidenceMs != 0);
+        if (!result.acceptedIdentity || expiry <= epochOffsetMs + saved / ticksPerMs)
+            throw cRuntimeError("Duplicate or stale bundle queue entry %zu", i);
+        records.emplace(*result.acceptedIdentity, ForwardingRecord{decoded.primary.destination, SimTime::fromRaw(admission)});
+    }
+    if (input.peek() != std::char_traits<char>::eof() || input.bad())
+        throw cRuntimeError("Invalid bundle queue trailer");
+    store = std::move(staged);
+    forwardingRecords = std::move(records);
+    accepted += count;
+    peakStoredBytes = store->getByteCount();
+}
+
 void BundleProtocolAgent::clearVolatileState()
 {
     purgeExpired(getCurrentDtnTime(), false);
+    if (!storeRestarts && *par("exportQueueFile").stringValue())
+        exportQueue(par("exportQueueFile").stringValue());
     // Keep absolute deadlines, admission times and forwarding history together.
     // The local service registrations and expiry event are always volatile.
     if (persistentStore)
@@ -1172,7 +1256,12 @@ void BundleProtocolAgent::handleStartOperation(LifecycleOperation *)
     if (initialCredits && creditAgentStarted)
         throw cRuntimeError("Spray-and-Wait agent has volatile credits and cannot restart");
     creditAgentStarted = true;
+    if ((*par("exportQueueFile").stringValue() || *par("importQueueFile").stringValue()) &&
+        (security || statusReportsEnabled() || deleteOnNoKnownRoute || deleteOnNoTimelyContact || !services.empty()))
+        throw cRuntimeError("Queue transfer requires a plain origin agent without reports, local services or route deletion");
     if (storeOffline) {
+        if (!storeRestarts && *par("importQueueFile").stringValue())
+            importQueue(par("importQueueFile").stringValue());
         // Charge downtime against the original lifetime before any contact
         // can inspect a record. Offline expiry generates no network traffic.
         auto before = expired;

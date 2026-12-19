@@ -151,6 +151,8 @@ void BundleTcpCla::initialize(int stage)
     if (stage != INITSTAGE_LOCAL)
         return;
     agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
+    if (*agent->par("exportQueueFile").stringValue() || *agent->par("importQueueFile").stringValue())
+        throw cRuntimeError("TCP session state cannot be transferred with a bundle queue");
     const char *udpPath = agent->par("udpClaModule").stringValue();
     if (*udpPath) {
         auto udp = agent->getModuleByPath(udpPath);

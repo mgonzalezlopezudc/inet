@@ -163,6 +163,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool reportEnabled(BundleStatusAssertion assertion) const;
     void scheduleExpiry();
     void clearVolatileState();
+    void exportQueue(const char *path) const;
+    void importQueue(const char *path);
     void notifyForwardingChange();
     void sendResult(const BundleRequest& request, BundleRequestOutcome outcome, const BundleIdentity *identity = nullptr);
     void handleRequest(const BundleRequest& request, uint64_t nowMs);
