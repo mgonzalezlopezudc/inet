@@ -12,7 +12,7 @@ module SumoPedestrianHost extends AdhocHost
         string personId;
         string sumoManagerModule;
         mobility.typename = "SumoPedestrianMobility";
-        mobility.updateDisplayStringIconRotation = default(true);
+        mobility.updateDisplayStringIconRotation = default(false); // Keep the side-view pedestrian upright.
         mobility.personId = this.personId;
         mobility.sumoManagerModule = this.sumoManagerModule;
         mobility.maxSpeed = default(3mps);
@@ -21,5 +21,5 @@ module SumoPedestrianHost extends AdhocHost
         ipv4.configurator.netmask = "255.255.0.0";
         ipv4.ip.limitedBroadcast = true;
         wlan[0].address = "auto";
-        @display("i=misc/sumoconnectedpedestrian");
+        @display("i=automotive/realistic/pedestrian,#287ed1,45");
 }

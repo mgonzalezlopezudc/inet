@@ -7,7 +7,7 @@ is disabled for this run. The GeoBroadcast destination is a circle with a
 38 m radius centered near x = 150 m. Adjacent stations are in radio range
 and the intended receiver is three hops from the roadside station.
 
-.. figure:: media/road-topology.png
+.. figure:: figures/road-topology.png
    :align: center
    :alt: Qtenv canvas showing four stations spaced 60 meters apart along the road.
 

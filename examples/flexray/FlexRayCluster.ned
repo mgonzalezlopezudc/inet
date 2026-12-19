@@ -24,7 +24,7 @@ network FlexRayCluster
             configurationModule = "^.configuration";
             hasChannelB = parent.dualChannel;
             host.typename = "inet.applications.flexray.FlexRayDemoApp";
-            @display("p=135,130,row,170;i=device/pc");
+            @display("p=135,130,row,170;i=automotive/realistic/ecu");
         }
         tap[3]: WireJunction if !starOnA {
             @display("p=135,190,row,170");

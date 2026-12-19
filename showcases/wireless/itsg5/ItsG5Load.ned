@@ -16,7 +16,7 @@ module ItsG5LoadStation
         string osgModel = default("");
         string osgModelColor = default("");
         @networkNode;
-        @display("i=misc/car2;is=s");
+        @display("i=automotive/realistic/vehicle;is=s");
     submodules:
         mobility: StationaryMobility;
         interfaceTable: InterfaceTable;
@@ -43,8 +43,8 @@ network ItsG5Load
         radioMedium: Ieee80211ScalarRadioMedium {
             @display("p=44,46;is=s");
         }
-        sender: ItsG5LoadStation;
-        receiver: ItsG5LoadStation {
-            @display("i=misc/car3");
+        sender: ItsG5LoadStation {
+            @display("i=automotive/realistic/vehicle,#e53935,65");
         }
+        receiver: ItsG5LoadStation;
 }

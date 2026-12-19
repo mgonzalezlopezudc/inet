@@ -24,13 +24,13 @@ network CanIsoTpShowcase
             @display("p=330,195;b=460,10,rect,#334155,#0f172a,2;i=-");
         }
         diagTester: CanNode {
-            @display("p=150,100;i=device/laptop,#2563eb,35;t=OBD-II Tester (0x7E0),t,#2563eb");
+            @display("p=150,100;i=automotive/realistic/client,#2563eb,35;t=OBD-II Tester (0x7E0),t,#2563eb");
         }
         engineEcu: CanNode {
-            @display("p=330,100;i=device/card,#0f766e,35;t=Engine ECU (0x7E8),t,#0f766e");
+            @display("p=330,100;i=automotive/realistic/ecu,#0f766e,35;t=Engine ECU (0x7E8),t,#0f766e");
         }
         busSniffer: CanNode {
-            @display("p=510,100;i=device/pc,#475569,25;t=PCAP Sniffer,t,#475569");
+            @display("p=510,100;i=automotive/realistic/monitor,#475569,25;t=PCAP Sniffer,t,#475569");
         }
     connections:
         diagTester.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

@@ -9,7 +9,7 @@ stays at x = 180 m. The nearby ``relay`` can also hear the sender while
 within range. CAMs use GeoNetworking single-hop broadcast and BTP-B port
 2001, so a station that hears a CAM delivers it locally.
 
-.. figure:: media/road-topology.png
+.. figure:: figures/road-topology.png
    :align: center
    :alt: Qtenv canvas showing the roadside station, relay, sending vehicle, and receiver from left to right.
 

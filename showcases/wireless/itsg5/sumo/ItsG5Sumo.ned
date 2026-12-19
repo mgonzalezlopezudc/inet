@@ -15,6 +15,7 @@ import inet.visualizer.canvas.sumo.SumoRoadNetworkCanvasVisualizer;
 module SumoItsVehicle extends ItsStation
 {
     parameters:
+        @display("i=automotive/realistic/vehicle");
         string vehicleId;
         string sumoManagerModule;
         mobility.typename = "SumoMobility";
@@ -42,6 +43,7 @@ network ItsG5Sumo
         roadside: ItsStation {
             stationId = 100;
             roadsideUnit = true;
+            @display("i=automotive/realistic/roadside");
         }
         sceneVisualizer: SceneCanvasVisualizer;
         roadVisualizer: SumoRoadNetworkCanvasVisualizer;

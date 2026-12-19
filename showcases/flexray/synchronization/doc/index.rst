@@ -17,7 +17,7 @@ compare qualifying frame arrival times to their expected arrival times.
 The offset term adjusts the end of the odd cycle. Measurements paired
 across even and odd cycles also adjust the rate of subsequent cycles.
 
-.. figure:: ../../wakeup/doc/media/passive-bus.png
+.. figure:: ../../wakeup/doc/figures/passive-bus.png
    :align: center
    :alt: Qtenv canvas showing two coldstarters and a third ECU connected through three passive taps on A.
 

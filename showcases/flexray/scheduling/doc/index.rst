@@ -16,7 +16,7 @@ both channels. The schedule provides a slot 86 buffer on A for ECU 0 in
 every eighth cycle. ``EarlierSlotEmpty`` leaves that buffer empty.
 ``EarlierSlotOccupied`` enables the periodic writes to that buffer.
 
-.. figure:: ../../wakeup/doc/media/mixed-channels.png
+.. figure:: ../../wakeup/doc/figures/mixed-channels.png
    :align: center
    :alt: Qtenv canvas showing the blue A bus and the green B star carrying separate copies of the schedule.
 

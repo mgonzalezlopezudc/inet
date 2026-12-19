@@ -33,19 +33,19 @@ network ItsG5Road
         roadside: ItsStation {
             stationId = 100;
             roadsideUnit = true;
-            @display("i=device/antennatower;is=s");
+            @display("i=automotive/realistic/roadside;is=s");
         }
         relay: ItsStation {
             stationId = 200;
-            @display("i=misc/car;is=s");
+            @display("i=automotive/realistic/vehicle,#20807e,46;is=s");
         }
         vehicle: ItsStation {
             stationId = 300;
-            @display("i=misc/car2;is=s");
+            @display("i=automotive/realistic/vehicle,#e53935,65;is=s");
         }
         receiver: ItsStation {
             stationId = 400;
-            @display("i=misc/car3;is=s");
+            @display("i=automotive/realistic/vehicle;is=s");
         }
 }
 
@@ -53,6 +53,6 @@ network ItsG5CamLoad extends ItsG5Road
 {
     submodules:
         background: ItsG5LoadStation {
-            @display("i=misc/car2,#20807e,65;is=vs");
+            @display("i=automotive/realistic/vehicle,#20807e,65;is=vs");
         }
 }

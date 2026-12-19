@@ -24,19 +24,19 @@ network CanFilteringShowcase
             @display("p=360,160;b=520,10,rect,#334155,#0f172a,2;i=-");
         }
         gatewayEcu: CanNode {
-            @display("p=360,82;i=device/router,#1e40af,35;t=Central Gateway (4 Streams),t,#1e40af");
+            @display("p=360,82;i=automotive/realistic/gateway,#1e40af,35;t=Central Gateway (4 Streams),t,#1e40af");
         }
         adasEcu: CanNode {
-            @display("p=130,232;i=device/card,#7c3aed,35;t=VCID 1,r,#7c3aed");
+            @display("p=130,232;i=automotive/realistic/ecu,#7c3aed,35;t=VCID 1,r,#7c3aed");
         }
         powertrainEcu: CanNode {
-            @display("p=280,232;i=device/card,#0f766e,35;t=VCID 2,r,#0f766e");
+            @display("p=280,232;i=automotive/realistic/ecu,#0f766e,35;t=VCID 2,r,#0f766e");
         }
         infotainmentEcu: CanNode {
-            @display("p=435,232;i=device/card,#d97706,35;t=VCID 3,r,#b45309");
+            @display("p=435,232;i=automotive/realistic/ecu,#d97706,35;t=VCID 3,r,#b45309");
         }
         legacyEcu: CanNode {
-            @display("p=585,232;i=device/card,#475569,35;t=0x200,r,#475569");
+            @display("p=585,232;i=automotive/realistic/ecu,#475569,35;t=0x200,r,#475569");
         }
     connections:
         gatewayEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

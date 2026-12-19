@@ -24,19 +24,19 @@ network CanCoexistenceShowcase
             @display("p=360,170;b=520,10,rect,#334155,#0f172a,2;i=-");
         }
         safetyEcu: CanNode {
-            @display("p=140,88;i=device/card,#0f766e,35;t=Safety (0x080),t,#0f766e");
+            @display("p=140,88;i=automotive/realistic/ecu,#0f766e,35;t=Safety (0x080),t,#0f766e");
         }
         diagTester: CanNode {
-            @display("p=287,88;i=device/laptop,#2563eb,35;t=ISO-TP Tester,t,#2563eb");
+            @display("p=287,88;i=automotive/realistic/client,#2563eb,35;t=ISO-TP Tester,t,#2563eb");
         }
         targetEcu: CanNode {
-            @display("p=433,88;i=device/card,#d97706,35;t=ISO-TP Target,t,#b45309");
+            @display("p=433,88;i=automotive/realistic/ecu,#d97706,35;t=ISO-TP Target,t,#b45309");
         }
         bulkEcu: CanNode {
-            @display("p=580,88;i=device/card,#dc2626,35;t=CAN XL Bulk,t,#dc2626");
+            @display("p=580,88;i=automotive/realistic/ecu,#dc2626,35;t=CAN XL Bulk,t,#dc2626");
         }
         monitorEcu: CanNode {
-            @display("p=360,235;i=device/pc,#475569,25;t=Monitor / PCAP,r,#475569");
+            @display("p=360,235;i=automotive/realistic/monitor,#475569,25;t=Monitor / PCAP,r,#475569");
         }
     connections:
         safetyEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

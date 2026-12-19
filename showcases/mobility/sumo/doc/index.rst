@@ -107,13 +107,15 @@ The canvas uses SUMO lane widths and junction shapes to draw the road
 surface, with lighter sidewalks and striped crossings. Set
 ``*.roadVisualizer.displayRoadSurfaces = false`` to inspect lane centerlines.
 
-The SUMO car, pedestrian, and roadside unit icons come in the standard
-Qtenv sizes. Use an ``is`` display-string tag for a host, such as ``is=l``.
-For background traffic, select a suffixed image directly, for example
-``*.trafficVisualizer.pedestrianIcon = "misc/sumopedestrian_l"``.
+The crossing uses the overhead car image so the nose points along the
+SUMO heading. For a larger car, set
+``*.trafficVisualizer.vehicleIcon = "automotive/realistic/vehicle_l"``.
+For a network host, use the display string's size tag instead, for example
+``@display("i=automotive/realistic/roadside;is=l")``.
 
-In ``PedestrianBeacon``, a blue pedestrian icon represents the ad hoc Wi-Fi
-host that follows ``walker``. The host broadcasts one UDP beacon at 1.135 s
+In ``PedestrianBeacon``, a blue-tinted pedestrian represents the ad hoc Wi-Fi
+host that follows ``walker``. This side view stays upright as the walker turns.
+The host broadcasts one UDP beacon at 1.135 s
 from the 1.1 s pose. A fixed roadside unit on channel 1 receives it before
 the next SUMO tick at 1.2 s. In ``PedestrianBeaconNoDelivery``, the roadside unit listens
 on channel 6. The pedestrian still transmits, and the roadside unit
@@ -202,9 +204,10 @@ Related configurations
 ----------------------
 
 - ``roads`` opens a SUMO road map in Qtenv without starting SUMO.
-- ``basic`` binds two predefined Wi-Fi hosts to SUMO vehicles, shown in blue
-  with a roof badge. Its ``BackgroundTraffic`` configuration adds a gray
-  vehicle without Wi-Fi.
+- ``basic`` binds two predefined Wi-Fi hosts to SUMO vehicles.
+  ``BackgroundTraffic`` adds a smaller car without Wi-Fi. Icon size
+  distinguishes the hosts from background traffic and does not indicate
+  vehicle length.
 - ``dynamic`` has SUMO create a transmitting host and a receiving host as
   vehicles enter.
 - ``hazardwarning`` shows an INET UDP warning triggering a SUMO speed change.

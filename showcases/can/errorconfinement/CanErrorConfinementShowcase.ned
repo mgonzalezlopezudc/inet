@@ -24,13 +24,13 @@ network CanErrorConfinementShowcase
             @display("p=330,195;b=460,10,rect,#334155,#0f172a,2;i=-");
         }
         faultyEcu: CanNode {
-            @display("p=150,100;i=device/card,#dc2626,40;t=Faulty TX (0x100),t,#dc2626");
+            @display("p=150,100;i=automotive/realistic/ecu,#dc2626,40;t=Faulty TX (0x100),t,#dc2626");
         }
         healthyEcu: CanNode {
-            @display("p=330,100;i=device/card,#0f766e,35;t=Healthy TX (0x200),t,#0f766e");
+            @display("p=330,100;i=automotive/realistic/ecu,#0f766e,35;t=Healthy TX (0x200),t,#0f766e");
         }
         observerEcu: CanNode {
-            @display("p=510,100;i=device/pc,#475569,25;t=Observer (REC),t,#475569");
+            @display("p=510,100;i=automotive/realistic/monitor,#475569,25;t=Observer (REC),t,#475569");
         }
     connections:
         faultyEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

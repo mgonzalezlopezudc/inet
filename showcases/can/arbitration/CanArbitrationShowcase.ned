@@ -24,19 +24,19 @@ network CanArbitrationShowcase
             @display("p=360,170;b=520,10,rect,#334155,#0f172a,2;i=-");
         }
         brakeEcu: CanNode {
-            @display("p=140,88;i=device/card,#0f766e,35;t=ID 0x080 (Highest),t,#0f766e");
+            @display("p=140,88;i=automotive/realistic/ecu,#0f766e,35;t=ID 0x080 (Highest),t,#0f766e");
         }
         powertrainEcu: CanNode {
-            @display("p=287,88;i=device/card,#2563eb,35;t=ID 0x100,t,#2563eb");
+            @display("p=287,88;i=automotive/realistic/ecu,#2563eb,35;t=ID 0x100,t,#2563eb");
         }
         bodyEcu: CanNode {
-            @display("p=433,88;i=device/card,#d97706,35;t=ID 0x200,t,#b45309");
+            @display("p=433,88;i=automotive/realistic/ecu,#d97706,35;t=ID 0x200,t,#b45309");
         }
         telemetryEcu: CanNode {
-            @display("p=580,88;i=device/card,#dc2626,35;t=ID 0x300 (Lowest),t,#dc2626");
+            @display("p=580,88;i=automotive/realistic/ecu,#dc2626,35;t=ID 0x300 (Lowest),t,#dc2626");
         }
         monitorEcu: CanNode {
-            @display("p=360,235;i=device/pc,#475569,25;t=Bus Monitor,r,#475569");
+            @display("p=360,235;i=automotive/realistic/monitor,#475569,25;t=Bus Monitor,r,#475569");
         }
     connections:
         brakeEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

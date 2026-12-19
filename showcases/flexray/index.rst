@@ -34,7 +34,7 @@ Reproducing the figures
 -----------------------
 
 The topology figures show the Qtenv network canvas at time zero with
-OMNeT++ 6.4.0aipre2. Open ``ClusterStartup`` for the passive bus, ``StarWakeup``
+OMNeT++ 6.5.0. Open ``ClusterStartup`` for the passive bus, ``StarWakeup``
 for the A star, and ``SequentialWakeup`` for the mixed topology. Export the
 module rectangle of ``FlexRayShowcase`` from the canvas before advancing
 the simulation. The blue paths are channel A and the green paths are B.

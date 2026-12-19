@@ -16,19 +16,19 @@ The sleeping peers report remote wakeup after qualifying the pattern. Their
 hosts enable the corresponding drivers. In the mixed cluster, ECU 0 waits
 for completion on B, reconfigures its controller, then requests wakeup on A.
 
-.. figure:: media/passive-bus.png
+.. figure:: figures/passive-bus.png
    :align: center
    :alt: Qtenv canvas showing three ECUs connected to separate taps on a blue passive bus.
 
    In ``PassiveWakeup``, the three ECUs attach to the same passive bus on A.
 
-.. figure:: media/active-star.png
+.. figure:: figures/active-star.png
    :align: center
    :alt: Qtenv canvas showing three blue links converging on the channel A star.
 
    In ``StarWakeup``, each ECU has a separate branch to the sleeping star on A.
 
-.. figure:: media/mixed-channels.png
+.. figure:: figures/mixed-channels.png
    :align: center
    :alt: Qtenv canvas showing the green B star above the ECUs and the blue A bus below them.
 

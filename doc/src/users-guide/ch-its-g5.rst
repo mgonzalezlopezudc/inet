@@ -23,6 +23,14 @@ applications over :ned:`Btp` and :ned:`GeoNetworking` to an
 :ned:`ItsG5Interface` operating outside the context of a BSS (OCB) on a 10 MHz
 channel in ``band5_9GHz``.
 
+.. figure:: figures/itsg5_road.png
+   :align: center
+   :alt: A roadside mast followed by the relay, sending vehicle and receiver on a straight road.
+
+   In the ``CamMoving`` showcase, the red car sends position reports as
+   it approaches the blue receiver. The teal relay can also hear the
+   reports. The mast at the left is the roadside unit.
+
 The model is enabled by the ``ItsG5`` feature (enabled by default), with
 optional ``ItsG5Showcases``, ``ItsG5OsgShowcases``, ``ItsG5SumoShowcases``, and
 ``ItsG5SumoOsgShowcases`` features for 2D/3D and SUMO-coupled scenarios.

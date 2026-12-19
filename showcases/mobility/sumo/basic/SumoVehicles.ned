@@ -33,12 +33,13 @@ network SumoVehicles
             @display("p=635,35");
         }
         trafficVisualizer: SumoTrafficCanvasVisualizer {
+            vehicleIcon = default("automotive/realistic/vehicle_s");
             @display("p=770,35");
         }
         lead: AdhocHost {
-            @display("i=misc/sumoconnectedcar");
+            @display("i=automotive/realistic/vehicle");
         }
         follow: AdhocHost {
-            @display("i=misc/sumoconnectedcar");
+            @display("i=automotive/realistic/vehicle");
         }
 }

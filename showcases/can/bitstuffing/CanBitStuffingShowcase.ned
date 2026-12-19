@@ -24,10 +24,10 @@ network CanBitStuffingShowcase
             @display("p=300,195;b=360,10,rect,#334155,#0f172a,2;i=-");
         }
         txEcu: CanNode {
-            @display("p=185,100;i=device/card,#2563eb,35;t=Transmitter (0xAA / 0x00),t,#2563eb");
+            @display("p=185,100;i=automotive/realistic/ecu,#2563eb,35;t=Transmitter (0xAA / 0x00),t,#2563eb");
         }
         rxEcu: CanNode {
-            @display("p=415,100;i=device/pc,#0f766e,30;t=Receiver / PCAP,t,#0f766e");
+            @display("p=415,100;i=automotive/realistic/monitor,#0f766e,30;t=Receiver / PCAP,t,#0f766e");
         }
     connections:
         txEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

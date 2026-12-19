@@ -23,6 +23,6 @@ network SumoSignalAdvisoryCrossing extends SumoPedestrianCrossing
             @display("p=185,55;is=s");
         }
         roadsideUnit: AdhocHost {
-            @display("i=misc/sumorsu");
+            @display("i=automotive/realistic/roadside");
         }
 }

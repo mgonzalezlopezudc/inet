@@ -24,16 +24,16 @@ network CanRtrOneShotShowcase
             @display("p=340,170;b=480,10,rect,#334155,#0f172a,2;i=-");
         }
         masterEcu: CanNode {
-            @display("p=160,88;i=device/card,#2563eb,35;t=Master (RTR / Retry),t,#2563eb");
+            @display("p=160,88;i=automotive/realistic/ecu,#2563eb,35;t=Master (RTR / Retry),t,#2563eb");
         }
         sensorEcu: CanNode {
-            @display("p=340,88;i=device/card,#0f766e,35;t=Sensor (Auto-Reply),t,#0f766e");
+            @display("p=340,88;i=automotive/realistic/ecu,#0f766e,35;t=Sensor (Auto-Reply),t,#0f766e");
         }
         highPrioEcu: CanNode {
-            @display("p=520,88;i=device/card,#dc2626,35;t=High-Prio Contender,t,#dc2626");
+            @display("p=520,88;i=automotive/realistic/ecu,#dc2626,35;t=High-Prio Contender,t,#dc2626");
         }
         monitorEcu: CanNode {
-            @display("p=340,235;i=device/pc,#475569,25;t=Monitor / PCAP,r,#475569");
+            @display("p=340,235;i=automotive/realistic/monitor,#475569,25;t=Monitor / PCAP,r,#475569");
         }
     connections:
         masterEcu.cang[0] <--> { @display("ls=#475569,2"); } <--> bus.port++;

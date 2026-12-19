@@ -22,7 +22,7 @@ ECU 1's ``RUN`` beyond the 140 ms observation window. ECU 2 can hear ECU 0's
 startup frames in this case, and ECU 0 retries after failing the consistency
 check.
 
-.. figure:: ../../wakeup/doc/media/passive-bus.png
+.. figure:: ../../wakeup/doc/figures/passive-bus.png
    :align: center
    :alt: Qtenv canvas showing ECU nodes 0, 1, and 2 on one passive bus.
 

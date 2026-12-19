@@ -7,7 +7,7 @@ broadcast packets of 1,200 bytes at 4 ms intervals starting at 120 ms.
 The receiver sits 60 m away. This one-way access-level replay holds the
 traffic fixed so that the effect of admission is visible.
 
-.. figure:: media/load-topology.png
+.. figure:: figures/load-topology.png
    :align: center
    :alt: Qtenv canvas showing the shared radio medium above the sending and receiving vehicles.
 

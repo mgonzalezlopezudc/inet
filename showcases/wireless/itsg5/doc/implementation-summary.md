@@ -204,7 +204,7 @@ The profile figure uses `camReceived:count` and `denmReceived:count` at `receive
 
 ## Representative Qtenv captures
 
-![Qtenv 2D canvas showing the four synthetic road stations from the roadside unit to the receiver.](media/road-topology.png)
+![Qtenv 2D canvas showing the four synthetic road stations from the roadside unit to the receiver.](figures/road-topology.png)
 
 *The synthetic road canvas at startup. The four station positions let you relate the displayed nodes to the DENM forwarding sequence.*
 

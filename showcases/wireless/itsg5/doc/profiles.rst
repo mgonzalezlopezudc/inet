@@ -10,7 +10,7 @@ format when each GeoNetworking packet enters the LLC, including relay
 output. All stations use the same channel and operate outside the context
 of a basic service set (OCB).
 
-.. figure:: media/road-topology.png
+.. figure:: figures/road-topology.png
    :align: center
    :alt: The Qtenv road topology with the final receiver on the right.
 

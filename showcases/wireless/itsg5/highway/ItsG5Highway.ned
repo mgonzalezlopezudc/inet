@@ -32,6 +32,7 @@ import inet.visualizer.osg.sumo.traffic.SumoTrafficOsgVisualizer;
 module SumoHighwayVehicle extends ItsStation
 {
     parameters:
+        @display("i=automotive/realistic/vehicle");
         string vehicleId;
         string sumoManagerModule;
         int utcOriginMilliseconds = default(3599500);
@@ -89,12 +90,14 @@ network ItsG5Highway
         rampRsu: ItsStation {
             stationId = 101;
             roadsideUnit = true;
+            @display("i=automotive/realistic/roadside");
             mapemEnabled = true;
             spatemEnabled = true;
         }
         hazardRsu: ItsStation {
             stationId = 102;
             roadsideUnit = true;
+            @display("i=automotive/realistic/roadside");
         }
         rampProvider: SumoIntersectionStateProvider {
             mapemModule = "^.rampRsu.mapem";
@@ -104,7 +107,9 @@ network ItsG5Highway
         backgroundLoad: ItsG5LoadStation if backgroundLoadEnabled;
         sceneVisualizer: SceneCanvasVisualizer;
         roadVisualizer: SumoRoadNetworkCanvasVisualizer;
-        trafficVisualizer: SumoTrafficCanvasVisualizer;
+        trafficVisualizer: SumoTrafficCanvasVisualizer {
+            vehicleIcon = default("automotive/realistic/vehicle_s");
+        }
         lightVisualizer: SumoTrafficLightCanvasVisualizer;
         roadOsgVisualizer: SumoRoadNetworkOsgVisualizer;
         trafficOsgVisualizer: SumoTrafficOsgVisualizer;
