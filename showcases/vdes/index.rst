@@ -21,6 +21,9 @@ Where to start
 * Open :doc:`satellite/doc/index` to move a LEO satellite out of line of sight
   while holding the application requests fixed, seeing how paging and bulletin
   acquisition dominate transfer latency.
+* Open :doc:`constellation/doc/index` to follow a two-satellite LEO
+  constellation across consecutive pass handovers with 3D ``VDE-SAT`` sky arcs
+  and a BPv7 DTN ground relay.
 * Open :doc:`sharing/doc/index` and trace the downlink receipt at
   ``127.992 s`` alongside the unused acknowledgment opportunity at
   ``136.133 s``—demonstrating that a delayed acknowledgment can coexist with a
@@ -40,6 +43,7 @@ Enable ``VdesShowcases`` and run all configurations below from
    terrestrial/doc/index
    adaptation/doc/index
    satellite/doc/index
+   constellation/doc/index
    sharing/doc/index
    integrated/doc/index
 
