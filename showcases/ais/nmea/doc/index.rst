@@ -16,6 +16,14 @@ host wall-clock time so you can isolate each failure mode cleanly.
    A sentence that appears in the file but never reaches the socket narrows the
    fault immediately to the export bridge or the listening application.
 
+.. video:: nmea-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``LoopbackNmea``, run 0. Two VHF bursts produce two local UDP handoffs. The
+   arrows stop at the simulated UDP module, before any host chart application
+   reads the sentences.
+
 Follow the units of data
 ------------------------
 

@@ -8,6 +8,13 @@ and a fixed shore station. A WGS84 geographic coordinate system anchored at
 52° N, 4.5° E converts local scene positions in meters into the latitude and
 longitude encoded in each transmitted burst.
 
+.. video:: vesselmobility-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``HarborManeuver``, run 0. Compare the spacing of the reports before and
+   during the turn. The animation skips the intervening reports.
+
 Three directions on a chart
 ---------------------------
 

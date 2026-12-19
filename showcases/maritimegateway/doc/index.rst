@@ -16,6 +16,14 @@ mobility along a charted survey track.
    wired shore link, and the orange polyline traces the underwater survey
    route.
 
+.. video:: maritimegateway-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``DirectPathUdp``, run 0. Follow two rounds of reports from the survey
+   vehicle and the fixed sensor. The buoy sends each report on to shore over
+   Ethernet.
+
 Keeping a Ledger at the Buoy
 ----------------------------
 

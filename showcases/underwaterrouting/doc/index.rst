@@ -25,6 +25,13 @@ What happens when a relay must estimate its own depth from live acoustic
 measurements rather than a static configuration? Compare these configured
 positions with :doc:`live acoustic ranging <../../underwaterranging/doc/index>`.
 
+.. video:: underwaterrouting-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``DbrDense``, run 0. Follow two selected observations through relay A. The
+   gap between arrows includes the relay’s forwarding delay.
+
 Which relay should spend airtime?
 ---------------------------------
 

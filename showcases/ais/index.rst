@@ -25,6 +25,7 @@ autopilot co-simulation.
    vesselmobility/doc/index
    ../wireless/maritimepropagation/doc/index
    phy/doc/index
+   space/doc/index
    access/doc/index
    multislot/doc/index
    control/doc/index

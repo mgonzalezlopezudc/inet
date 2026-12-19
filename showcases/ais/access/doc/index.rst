@@ -21,6 +21,14 @@ transmission delay.
    (ITDMA) requires an earlier position report to announce the upcoming data
    transmission.
 
+.. video:: access-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``BinaryBroadcastRatdma``, run 0. The ship submits its binary broadcast at
+   132 s and starts transmitting 160 ms later. Compare its airtime with the
+   adjacent position reports.
+
 Read a minute as a schedule
 ---------------------------
 

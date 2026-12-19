@@ -15,6 +15,13 @@ analytical medium that evaluates direct-path propagation from the same motion.
    Each row shows both positions at departure. The dotted lines follow
    the moving endpoints. The arrows give the propagation delay in both runs.
 
+.. video:: acousticmobilereplay-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``Imported``, run 0. Each of the three acoustic reports takes 100 ms to
+   reach the logger even as the surveyor moves.
+
 Does Motion Always Imply a Changing Delay?
 ------------------------------------------
 

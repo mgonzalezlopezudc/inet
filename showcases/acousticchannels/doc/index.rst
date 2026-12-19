@@ -7,6 +7,13 @@ underwater channel: an analytical control that computes direct-path propagation
 and attenuation on the fly, and an imported replay that drives the link from
 synthetic, time-indexed delay and power-gain snapshots for the same geometry.
 
+.. video:: acousticchannels-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``ImportedReplay``, run 0. The third frame takes 120 ms to cross the link,
+   up from 100 ms for the first two. All three take 300 ms to transmit.
+
 What Does One Channel Snapshot Represent?
 -----------------------------------------
 

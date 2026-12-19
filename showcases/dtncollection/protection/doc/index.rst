@@ -16,6 +16,14 @@ key for the measurement?
    BPSec while leaving the mutable Hop Count block alongside them. The relay
    forwards the bundle without holding a verification key.
 
+.. video:: protection-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``BundleWaypoint``, case 0. The relay increments the hop count from 23 to
+   24. Watch the encoded bundle grow by one byte between the two
+   transmissions.
+
 Deciding What Travels Through Storage
 -------------------------------------
 

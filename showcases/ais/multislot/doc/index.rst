@@ -18,6 +18,13 @@ airtime.
    a fragmented schedule where half the channel is free yet no multi-slot burst
    can fit.
 
+.. video:: multislot-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``BinaryBroadcastFatdma``, run 0. One 100-byte payload occupies four
+   consecutive slots. The radio sends a single burst lasting about 96 ms.
+
 A bit budget with overhead
 --------------------------
 

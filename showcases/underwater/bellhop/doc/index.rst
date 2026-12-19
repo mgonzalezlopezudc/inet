@@ -16,6 +16,14 @@ inside INET.
    The surface path has the same length as a straight path from a mirror
    source 10 m above the water. Depth is exaggerated for clarity.
 
+.. video:: bellhop-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``GeneratedFixedReplay``, run 0. Each arrow follows a complete transmission
+   through the generated channel. The direct and reflected paths carry the
+   same frame.
+
 Predicting the First Two Arrivals
 ---------------------------------
 

@@ -22,6 +22,14 @@ arrivals including those below the radio's detection threshold. To inspect
 local channel congestion from a ship's own perspective, examine the Class B SO
 MAC's previous-frame observation vectors.
 
+.. video:: trafficdensity-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``LowLoadFingerprint``, run 0. Three ships transmit at the same instant on
+   161.975 MHz. Compare the arrival offsets at the shore receiver in this
+   excerpt from the fleet recorder.
+
 What makes a channel busy?
 --------------------------
 

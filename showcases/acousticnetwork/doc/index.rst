@@ -11,6 +11,13 @@ Every paired run holds the geometry, ambient noise, transmit power, offer
 interval, and initial source phases identical so that any difference in delivery,
 delay, or energy cost stems purely from how each protocol coordinates access.
 
+.. video:: acousticnetwork-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``Csma``, run 0. The sensors initially alternate, then start together at
+   7.190044 s and again at 8.654044 s. Compare the start times at the left.
+
 Draw the intervals at the receiver
 ----------------------------------
 

@@ -15,6 +15,14 @@ its configured error probabilities?
    Bars show the observed failure fractions with seed 42. Each vertical
    mark gives the configured probability. These profiles are synthetic.
 
+.. video:: reception-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``SyntheticPer05``, run 0. The radio decodes frames 3 and 6 but fails on
+   frames 4 and 5. This short sequence illustrates individual outcomes, not
+   the error rate of the full run.
+
 Starting at the Correct Denominator
 -----------------------------------
 

@@ -15,6 +15,14 @@ closed-loop link adaptation enabled.
    Elapsed time from submission to sender confirmation in run 0.
    The two directions have different payloads and schedules. Compare within each pair.
 
+.. video:: adaptation-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``VdeTerRateAdaptation``, run 0. Compare the last two selected Link ID 17
+   bursts with the first Link ID 19 burst. The radio sends more bits in the
+   same time.
+
 What the feedback controls
 --------------------------
 

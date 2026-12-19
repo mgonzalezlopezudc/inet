@@ -14,6 +14,13 @@ that replays a synthetic fixed-endpoint table.
    The imported table assigns identical propagation delay and gain to both
    uplinks. The shore Ethernet segment lies outside the acoustic channel model.
 
+.. video:: maritimegatewayimport-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``ImportedChannel``, run 0. Compare the two acoustic paths into the buoy.
+   Both have the same 95.219 ms travel time in this dataset.
+
 Can Two Channels Look Identical at Shore?
 -----------------------------------------
 

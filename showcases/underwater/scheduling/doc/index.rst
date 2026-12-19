@@ -16,6 +16,13 @@ Slotted ALOHA, and static Time Division Multiple Access (TDMA).
    mark 2 s slot boundaries; each 996 ms acoustic burst arrives at the buoy
    100 ms after departure.
 
+.. video:: scheduling-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``Assigned``, run 0. In the assigned schedule, the sensors take turns every
+   2 s. Each transmission lasts 996 ms.
+
 Draw the receive intervals
 --------------------------
 

@@ -22,6 +22,14 @@ delivery and failure behavior.
    Read each arrow in its own direction. Ship 2 also listens for the bulletin.
    The two data segments belong to independent applications.
 
+.. video:: satellite-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``SatelliteTransfer``, run 0. The first uplink data burst starts at 94.4 s.
+   Compare the wait for access with the spacing of the data bursts.
+   Intermediate fragments are omitted.
+
 Why a blocked path produces two different failures
 --------------------------------------------------
 

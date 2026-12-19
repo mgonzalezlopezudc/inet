@@ -14,6 +14,14 @@ see it until 14.002 s.
    requires a valid depth fix, and a DTN bundle relay that requires an open
    contact window. Depths are labeled in meters; the diagram is schematic.
 
+.. video:: scheduledobservation-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``DbrLive``, run 0. Samples 1 and 3 arrive at the surface four seconds
+   apart. The two scheduled bundle transfers reduce the gap to 100 ms at
+   shore.
+
 The First Relay Decides What Survives
 -------------------------------------
 

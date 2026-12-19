@@ -13,6 +13,14 @@ the signal fixed and observe how the receiver's signal-quality estimate responds
 Next, we hold the noise model fixed and compare two ways of evaluating
 attenuation across a 4.16 kHz band over a 10 km link.
 
+.. video:: acoustic-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``AmbientNoise``, run 0. Four frames leave 100 s apart. Compare the 1.1 s
+   transmission with the 667 ms travel time. The recording extends the run to
+   304 s.
+
 Why Bandwidth Matters
 ---------------------
 

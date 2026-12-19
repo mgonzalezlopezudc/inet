@@ -16,6 +16,13 @@ are indistinguishable.
    commands into single-intervention controls reveals an effect that is hidden
    in the combined run.
 
+.. video:: control-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``ShoreControl``, run 0. Compare ship 0’s reporting intervals after Message
+   16 and after Message 22. The animation selects bursts around each command.
+
 Two ways to influence a fleet
 -----------------------------
 

@@ -25,6 +25,14 @@ receiver against the calibrated packet-level GMSK receiver.
        interferer -> monitor [label="Same or separate channel"];
    }
 
+.. video:: phy-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``TrainingOverlap``, run 0. The interfering burst follows the source by
+   about 417 µs. The recording extends the run from 60 ms to 20.06 s to show
+   repeated overlaps.
+
 From a burst to a decoding decision
 -----------------------------------
 

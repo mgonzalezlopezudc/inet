@@ -28,6 +28,14 @@ To see how separating radio completion from final shore receipt can reorder
 arrivals across multiple bearers, compare
 :doc:`terrestrial, wired and satellite paths <../adaptive/doc/index>`.
 
+.. video:: maritimegatewayvde-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``VdeTer``, run 0. Follow address resolution, the acoustic report, the
+   VDE-TER transfer and the shore bridge. Notice when the radio acknowledgment
+   returns.
+
 Who Can Confirm Delivery?
 -------------------------
 

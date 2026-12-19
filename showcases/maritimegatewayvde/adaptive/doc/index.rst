@@ -15,6 +15,14 @@ observation sent still arrive at shore first?
    surface gateway later makes an independent backhaul decision for each queued
    observation using different local state and a shorter remaining deadline.
 
+.. video:: adaptive-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``WeightedEnergy``, run 0. Sample 0 takes the satellite path. Samples 1–3
+   reach shore first via terrestrial VDE. The animation selects transmissions
+   on both routes.
+
 Two Decisions on Different Clocks
 ---------------------------------
 

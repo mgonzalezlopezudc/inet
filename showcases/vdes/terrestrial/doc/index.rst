@@ -25,6 +25,14 @@ access modes.
    Ship 0 starts as a client of the coast station. After the bulletin expires it
    becomes the receiver of a new peer transfer.
 
+.. video:: terrestrial-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``TerrestrialCoverage``, run 0. First the shore station grants an upload.
+   After the bulletin expires, ship 0 grants a peer transfer and acknowledges
+   the data.
+
 A bulletin is a time-limited map
 --------------------------------
 

@@ -10,6 +10,14 @@ observations to a central sink. The experiment sweeps two offer intervals and
 two link ranges across three paired relative source phases, and concludes with a
 short-range comparison that adds synchronized binary tone access.
 
+.. video:: acousticfama-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``Fama``, run 0. Follow the request, clearance, data and acknowledgment for
+   each sensor. The animation selects two completed exchanges and skips
+   intervening attempts.
+
 How a reservation buys a quiet interval
 ---------------------------------------
 

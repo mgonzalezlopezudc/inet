@@ -13,6 +13,14 @@ determines whether that packet is decoded or lost.
    Delivery fractions with pointwise 95% Wilson intervals over
    64 seeds per configuration.
 
+.. video:: acousticmodems-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``Quiet``, run 0. The recording extends the run to 37 s to show four modem
+   transmissions. Each lasts 3.9 s and the final bit arrives 4.1 s after
+   departure.
+
 Predicting the Delivery Curve
 -----------------------------
 

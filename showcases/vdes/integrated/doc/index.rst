@@ -17,6 +17,13 @@ profiles—to observe how all four services coexist.
    is still pending when the terrestrial and ASM requests finish.
    The bars include waits between radio bursts.
 
+.. video:: integrated-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``IntegratedVdes``, run 0. Watch the satellite and terrestrial exchanges,
+   then pick out the AIS and ASM broadcasts from ship 2.
+
 Separate four jobs
 ------------------
 

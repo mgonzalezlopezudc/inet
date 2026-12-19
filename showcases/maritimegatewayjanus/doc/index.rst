@@ -24,6 +24,14 @@ loopback to its local gateway module, and forwards it to shore over Ethernet.
    and acoustic receiver in the blue ocean zone bridged by the surface buoy to
    the shore sink.
 
+.. video:: maritimegatewayjanus-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``JanusObservation``, run 0. The first observation waits 600 ms at the
+   buoy. The second can leave immediately. The local handoff separates the
+   JANUS and Ethernet transmissions.
+
 Where Does an Observation Begin?
 --------------------------------
 

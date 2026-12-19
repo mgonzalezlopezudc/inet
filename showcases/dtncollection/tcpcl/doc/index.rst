@@ -16,6 +16,14 @@ bundles.
    The top two rows count encoded bundle bytes inside TCPCLv4 segments; the
    bottom row counts raw application bytes prior to bundle encapsulation.
 
+.. video:: tcpcl-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``BundleTcpSession``, case 1. Four TCPCL segments carry 19, 19, 19 and 2
+   bundle bytes. Each returns a transfer acknowledgment. The durations include
+   framing on the link.
+
 Following Four Protocol Boundaries
 ----------------------------------
 

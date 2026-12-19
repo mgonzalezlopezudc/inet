@@ -39,6 +39,32 @@ networking, and end-to-end coastal observatories:
    End-to-end maritime capstone <../maritimecapstone/doc/index>
    AUV data-mule swarm, currents and SSP <../maritimeswarm/doc/index>
 
+Reading the 2D packet animations
+--------------------------------
+
+Start with :doc:`Slotted FAMA <../acousticfama/doc/index>` to follow a
+request, clearance, data frame and acknowledgment. Then compare
+:doc:`simultaneous JANUS transmissions <../janus/doc/contention>` or
+:doc:`two satellite passes <../vdes/constellation/doc/index>`.
+
+Read each sequence diagram from top to bottom. Each arrow follows a selected
+transmission or local handoff from the simulation trace. A radio arrow shows
+the signal path to one receiver. Decoding can still fail, as in the
+:doc:`optical survey <../underwateroptical/doc/index>`.
+
+* **Start** gives the departure time in simulation seconds. Compare these
+  timestamps to measure gaps. Playback slows down short bursts and skips
+  idle time.
+* **Duration** is the time to transmit the frame. **Travel** is the time
+  for its leading edge to reach the receiver. Add both to the start time
+  to find when the last bit arrives. A dash marks a local handoff with
+  no modeled link delay.
+
+The captions identify the configuration and run. To replay a longer
+recording, append the indicated time limit to the simulation command,
+for example ``--sim-time-limit=304s`` for ``AmbientNoise``. The measurements
+on each page use the original experiment settings.
+
 3D maritime visualization
 -------------------------
 

@@ -19,6 +19,13 @@ single shore application listens for each format.
    Two alternative ways to send the same six bytes. The counts include each
    sender once at shore.
 
+.. video:: asmoffloading-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``AsmOffloading``, run 1. Three of the twelve ships send the harbor message
+   on ASM. Each broadcast occupies one slot.
+
 Which resource does offloading free?
 ------------------------------------
 

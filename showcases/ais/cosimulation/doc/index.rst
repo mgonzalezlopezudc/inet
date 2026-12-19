@@ -24,6 +24,13 @@ can be accounted for cleanly.
    vessel lies outside the frame). The right panel traces the first matching
    report and its downstream effect in the recorded seed-0 run.
 
+.. video:: cosimulation-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``ClosedLoopOperational``, run 0. The independent source triggers a turn at
+   the next control boundary. Ship 0’s next report reaches shore at 61.678 s.
+
 What the controller can observe
 -------------------------------
 

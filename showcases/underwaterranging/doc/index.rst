@@ -18,6 +18,14 @@ survey bias, fix availability, and DBR forwarding decisions.
    reception; a missing sequence number indicates that the corresponding event
    never occurred.
 
+.. video:: underwaterranging-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``DbrLive``, run 0. Watch the first two anchor exchanges, then compare
+   samples 0 and 1. Only the second of these reaches the sink through the
+   relay.
+
 From an echo to a position
 --------------------------
 

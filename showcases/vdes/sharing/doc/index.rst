@@ -32,6 +32,14 @@ at 127.992 s.
    Two exchanges share an uplink resource. Ship 1 hears the terrestrial grant
    for ship 0 and defers its own reply to the satellite.
 
+.. video:: sharing-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``SharedChannelsWithAllocation``, run 1. The terrestrial allocation blocks
+   the reply at 136.133 s. Ship 1 waits for the next satellite grant and
+   replies at 155.333 s.
+
 Read a grant in three dimensions
 --------------------------------
 

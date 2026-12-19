@@ -23,6 +23,14 @@ permitted to submit data.
    its next hop; in ``Delivered``, the relay buffers the bundle for nearly 20 s
    before the second contact opens.
 
+.. video:: dtncollection-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``CollectionScheduled``, run 0. The two transmissions start 20 s apart. The
+   relay holds the bundle between contacts even though each link takes less
+   than 2 ms to carry it.
+
 Building a Path in Time
 -----------------------
 

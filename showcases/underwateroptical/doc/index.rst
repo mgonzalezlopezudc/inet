@@ -15,6 +15,13 @@ optics against low-rate omnidirectional acoustics on identical mission geometry.
    Top view of the 20° half-angle beam. The vehicle moves sideways
    without turning. At 4 s the dashed orange line points to the logger.
 
+.. video:: underwateroptical-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``OpticalBearer``, run 0. The logger decodes samples 0 and 2. The middle
+   signal reaches the logger outside the beam and the receiver ignores it.
+
 Why the Faster Link Can Carry Fewer Bytes
 -----------------------------------------
 
