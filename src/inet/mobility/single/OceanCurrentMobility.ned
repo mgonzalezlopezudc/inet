@@ -15,6 +15,9 @@ simple OceanCurrentMobility extends MovingMobilityBase
         double initialY @unit(m) = default(uniform(this.constraintAreaMinY, this.constraintAreaMaxY));
         double initialZ @unit(m) = default(nanToZero(uniform(this.constraintAreaMinZ, this.constraintAreaMaxZ)));
         bool initFromDisplayString = default(true);
+        double initialHeading @unit(deg) = default(0deg); // Resting heading when faceForward=false
+        double initialElevation @unit(deg) = default(0deg);
+        double initialBank @unit(deg) = default(0deg);
         double speed @unit(mps) = default(0mps); // Commanded propulsion speed relative to water
         double initialMovementHeading @unit(deg) = default(0deg); // Commanded heading angle
         double initialMovementElevation @unit(deg) = default(0deg); // Commanded elevation angle
@@ -27,5 +30,8 @@ simple OceanCurrentMobility extends MovingMobilityBase
         double tidalAmplitudeX @unit(mps) = default(0mps); // Sinusoidal tidal current X amplitude
         double tidalAmplitudeY @unit(mps) = default(0mps); // Sinusoidal tidal current Y amplitude
         double tidalPeriod @unit(s) = default(44714s); // Tidal oscillation period (default: M2 12.42h tide)
+        double heaveAmplitude @unit(m) = default(0m); // Sinusoidal vertical displacement about the drifting position
+        double pitchAmplitude @unit(deg) = default(0deg); // Sinusoidal rotation about local Y, requires faceForward=false
+        double wavePeriod @unit(s) = default(8s); // Period of the prescribed buoy motion
         @class(OceanCurrentMobility);
 }

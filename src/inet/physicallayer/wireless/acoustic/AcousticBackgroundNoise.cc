@@ -2,6 +2,8 @@
 
 #include "inet/physicallayer/wireless/acoustic/AcousticBackgroundNoise.h"
 
+#include <cstdlib>
+
 #include "inet/common/math/Functions.h"
 #include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalNoise.h"
 #include "inet/physicallayer/wireless/common/radio/packetlevel/BandListening.h"
@@ -48,7 +50,35 @@ void AcousticBackgroundNoise::initialize(int stage)
         bins.emplace(Hz(MAX_FREQUENCY_HZ), 0);
         bins.emplace(getUpperBound<Hz>(), 0);
         const auto frequencyDensity = makeShared<Interpolated1DFunction<double, Hz>>(bins, &LeftInterpolator<Hz, double>::singleton);
-        const auto densityUnit = makeShared<ConstantFunction<WpHz, Domain<simsec>>>(WpHz(1));
+        Ptr<const IFunction<WpHz, Domain<simsec>>> densityUnit;
+        const auto fields = cStringTokenizer(par("scaleSchedule").stringValue()).asVector();
+        if (fields.empty())
+            densityUnit = makeShared<ConstantFunction<WpHz, Domain<simsec>>>(WpHz(1));
+        else {
+            if (fields.size() % 2 || fields.size() > 2048)
+                throw cRuntimeError("Acoustic noise scale schedule requires at most 1024 time and multiplier pairs");
+            auto parse = [](const char *field) {
+                char *end = nullptr;
+                double value = std::strtod(field, &end);
+                if (end == field || *end != '\0' || !std::isfinite(value))
+                    throw cRuntimeError("Invalid acoustic noise schedule value '%s'", field);
+                return value;
+            };
+            std::map<simsec, WpHz> points;
+            double previous = -1;
+            for (size_t i = 0; i < fields.size(); i += 2) {
+                double time = parse(fields[i].c_str());
+                double scale = parse(fields[i + 1].c_str());
+                if (time < 0 || time <= previous || scale < 0 || (i == 0 && time != 0))
+                    throw cRuntimeError("Acoustic noise schedule must start at zero and use increasing nonnegative times and scales");
+                if (!points.emplace(simsec(time), WpHz(scale)).second)
+                    throw cRuntimeError("Acoustic noise schedule times must remain distinct at the configured simulation time resolution");
+                previous = time;
+            }
+            points.emplace(getLowerBound<simsec>(), points.begin()->second);
+            points.emplace(getUpperBound<simsec>(), points.rbegin()->second);
+            densityUnit = makeShared<Interpolated1DFunction<WpHz, simsec>>(points, &LeftInterpolator<simsec, WpHz>::singleton);
+        }
         powerDensity = makeShared<Combined2DFunction<WpHz, simsec, Hz>>(densityUnit, frequencyDensity);
     }
 }

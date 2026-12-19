@@ -30,6 +30,14 @@ void OceanCurrentMobility::initialize(int stage)
         tidalAmplitudeX = par("tidalAmplitudeX").doubleValueInUnit("mps");
         tidalAmplitudeY = par("tidalAmplitudeY").doubleValueInUnit("mps");
         tidalPeriod = par("tidalPeriod").doubleValueInUnit("s");
+        heaveAmplitude = par("heaveAmplitude").doubleValueInUnit("m");
+        pitchAmplitude = par("pitchAmplitude").doubleValueInUnit("rad");
+        double wavePeriod = par("wavePeriod").doubleValueInUnit("s");
+        if (!std::isfinite(wavePeriod) || wavePeriod <= 0 ||
+            !std::isfinite(heaveAmplitude) || heaveAmplitude < 0 ||
+            !std::isfinite(pitchAmplitude) || pitchAmplitude < 0 || (pitchAmplitude > 0 && faceForward))
+            throw cRuntimeError("Invalid buoy motion: use finite nonnegative amplitudes, positive period and faceForward=false for pitch");
+        waveRate = 2 * M_PI / wavePeriod;
 
         if (!std::isfinite(currentDecayDepth) || currentDecayDepth <= 0.0)
             throw cRuntimeError("currentDecayDepth must be finite and positive");
@@ -38,7 +46,7 @@ void OceanCurrentMobility::initialize(int stage)
 
         const double depth = std::max(0.0, surfaceZ - lastPosition.z);
         lastVelocity = commandedVelocity + computeCurrentVelocity(depth, simTime().dbl());
-        stationary = (getMaxSpeed() == 0.0);
+        stationary = getMaxSpeed() == 0 && pitchAmplitude == 0;
     }
 }
 
@@ -56,7 +64,29 @@ double OceanCurrentMobility::getMaxSpeed() const
 {
     const double maxCurrX = std::abs(surfaceCurrentX) + std::abs(deepCurrentX) + std::abs(tidalAmplitudeX);
     const double maxCurrY = std::abs(surfaceCurrentY) + std::abs(deepCurrentY) + std::abs(tidalAmplitudeY);
-    return std::abs(speed) + std::hypot(maxCurrX, maxCurrY);
+    return std::abs(speed) + std::hypot(maxCurrX, maxCurrY) + heaveAmplitude * waveRate;
+}
+
+void OceanCurrentMobility::initializePosition()
+{
+    restingOrientation = lastOrientation;
+    lastVelocity.z += heaveAmplitude * waveRate;
+    if (pitchAmplitude > 0)
+        orient();
+    MovingMobilityBase::initializePosition();
+}
+
+void OceanCurrentMobility::orient()
+{
+    if (pitchAmplitude == 0)
+        MovingMobilityBase::orient();
+    else {
+        double pitch = pitchAmplitude * std::sin(waveRate * simTime().dbl());
+        lastOrientation = restingOrientation * Quaternion(EulerAngles(rad(0), rad(pitch), rad(0)));
+        // An offset antenna needs the angular velocity in the world frame.
+        double rate = pitchAmplitude * waveRate * std::cos(waveRate * simTime().dbl());
+        lastAngularVelocity = Quaternion(restingOrientation.rotate(Coord::Y_AXIS), rate);
+    }
 }
 
 void OceanCurrentMobility::move()
@@ -65,6 +95,11 @@ void OceanCurrentMobility::move()
     const double depth = std::max(0.0, surfaceZ - lastPosition.z);
     lastVelocity = commandedVelocity + computeCurrentVelocity(depth, simTime().dbl());
     lastPosition += lastVelocity * elapsedTime;
+    if (heaveAmplitude > 0) {
+        // Use the exact displacement, independent of how often the radio samples position.
+        lastPosition.z += heaveAmplitude * (std::sin(waveRate * simTime().dbl()) - std::sin(waveRate * lastUpdate.dbl()));
+        lastVelocity.z += heaveAmplitude * waveRate * std::cos(waveRate * simTime().dbl());
+    }
 
     Coord dummyCoord;
     handleIfOutside(REFLECT, dummyCoord, lastVelocity);

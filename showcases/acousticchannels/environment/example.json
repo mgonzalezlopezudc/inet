@@ -1,0 +1,14 @@
+{
+  "frequenciesHz": [9440, 13600],
+  "optical": {"beamHalfAngleDeg": 20, "fieldOfViewHalfAngleDeg": 20, "apertureM2": 0.001, "minimumDistanceM": 1, "transmitPowerW": 1, "sensitivityW": 1e-8},
+  "ocean": {"bottomDepthM": 100, "reflectionPower": [0.5, 0.2], "absorptionPerM": 0.001,
+    "layers": [
+      {"bottomDepthM": 50, "soundSpeedMps": 1500, "temperatureC": 15, "salinityPsu": 35, "currentMps": [0, 0, 0]},
+      {"bottomDepthM": 100, "soundSpeedMps": 1490, "temperatureC": 10, "salinityPsu": 35, "currentMps": [0.1, 0, 0]}
+    ]},
+  "samples": [
+    {"timeS": 0, "a": {"position": [0, 0, -10], "headingDeg": 0, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "b": {"position": [20, 0, -10], "headingDeg": 180, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "extinctionPerM": 0.1, "occluded": false, "noiseSourcesW": [1e-12, 2e-12]},
+    {"timeS": 5, "a": {"position": [0, 0, -10], "headingDeg": 0, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "b": {"position": [20, 0, -10], "headingDeg": 180, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "extinctionPerM": 0.1, "occluded": true, "noiseSourcesW": [2e-12, 3e-12]},
+    {"timeS": 10, "a": {"position": [0, 0, -10], "headingDeg": 0, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "b": {"position": [20, 0, -10], "headingDeg": 180, "pitchDeg": 0, "headingJitterDeg": 0, "pitchJitterDeg": 0}, "extinctionPerM": 0.1, "occluded": false, "noiseSourcesW": []}
+  ]
+}

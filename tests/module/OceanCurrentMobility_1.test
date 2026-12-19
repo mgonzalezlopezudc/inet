@@ -1,0 +1,105 @@
+%description:
+Check a drifting buoy and an antenna one metre forward of its centre over a
+full heave and pitch cycle. Compare with the same drift in calm water and
+reject invalid wave parameters at startup.
+
+%includes:
+#include <cmath>
+#include "inet/mobility/contract/IMobility.h"
+
+%global:
+using namespace inet;
+
+%file: fixture.ned
+import inet.mobility.single.OceanCurrentMobility;
+import inet.mobility.single.AttachedMobility;
+
+module Buoy
+{
+    submodules:
+        mobility: OceanCurrentMobility;
+        antenna: AttachedMobility {
+            mobilityModule = "^.mobility";
+            offsetX = 1m;
+        }
+}
+
+network WaveFixture
+{
+    submodules:
+        calm: Buoy;
+        wave: Buoy;
+        test: Test;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = WaveFixture
+cmdenv-express-mode = false
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.*.mobility.initialZ = -5m
+*.*.mobility.faceForward = false
+*.*.mobility.initialHeading = 90deg
+*.*.mobility.updateInterval = 0s
+*.*.mobility.deepCurrentX = 0.25mps
+*.wave.mobility.wavePeriod = 8s
+*.wave.mobility.heaveAmplitude = 0.75m
+*.wave.mobility.pitchAmplitude = 30deg
+
+%activity:
+auto checkMotion = [&](const char *name, const char *part, const Coord& position, const Coord& velocity) {
+    auto module = getParentModule()->getSubmodule(name)->getSubmodule(part);
+    auto mobility = check_and_cast<IMobility *>(module);
+    Coord actualPosition = mobility->getCurrentPosition();
+    Coord actualVelocity = mobility->getCurrentVelocity();
+    if (!(actualPosition.distance(position) < 1e-8 && actualVelocity.distance(velocity) < 1e-8))
+        throw cRuntimeError("%s.%s at t=%s expected position %s and velocity %s, got %s and %s",
+                name, part, simTime().str().c_str(), position.str().c_str(), velocity.str().c_str(),
+                actualPosition.str().c_str(), actualVelocity.str().c_str());
+};
+const double omega = M_PI / 4;
+for (int t : {0, 1, 2, 4, 6, 8}) {
+    if (t > 0)
+        wait(SimTime(t) - simTime());
+    Coord centre(0.25 * t, 0, -5);
+    Coord drift(0.25, 0, 0);
+    checkMotion("calm", "mobility", centre, drift);
+    checkMotion("calm", "antenna", centre + Coord::Y_AXIS, drift);
+
+    double phase = omega * t;
+    centre.z += 0.75 * std::sin(phase);
+    drift.z += 0.75 * omega * std::cos(phase);
+    checkMotion("wave", "mobility", centre, drift);
+
+    // At 90 degrees heading, local X points along world Y and local Y along -X.
+    double pitch = M_PI / 6 * std::sin(phase);
+    double pitchRate = M_PI / 6 * omega * std::cos(phase);
+    Coord offset(0, std::cos(pitch), -std::sin(pitch));
+    Coord relativeVelocity = Coord(0, -std::sin(pitch), -std::cos(pitch)) * pitchRate;
+    checkMotion("wave", "antenna", centre + offset, drift + relativeVelocity);
+}
+EV << "Buoy and antenna motion passed" << endl;
+
+%contains: stdout
+Buoy and antenna motion passed
+
+%postrun-command: python3 check-invalid.py
+
+%file: check-invalid.py
+import subprocess
+from pathlib import Path
+
+name = "OceanCurrentMobility_1"
+simulator = next(path.resolve() for path in (Path(name + "_dbg"), Path(name), Path("work"), Path("../work"))
+                 if path.is_file())
+root = Path.cwd().parents[3]
+excluded = ";".join((root / ".nedexclusions").read_text().splitlines())
+for override in ("wavePeriod=0s", "heaveAmplitude=-1m", "pitchAmplitude=-1deg", "faceForward=true"):
+    result = subprocess.run(
+        [str(simulator), "-u", "Cmdenv", "-n", f"{root / 'src'};.", "-x", excluded,
+         "-f", "omnetpp.ini", "-r", "0", f"--*.wave.mobility.{override}"],
+        text=True, capture_output=True, timeout=30)
+    if result.returncode == 0 or "Invalid buoy motion" not in result.stderr:
+        raise RuntimeError(f"{override}: expected invalid buoy motion\n{result.stdout}\n{result.stderr}")

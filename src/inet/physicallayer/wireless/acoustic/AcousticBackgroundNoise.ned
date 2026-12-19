@@ -13,6 +13,7 @@ module AcousticBackgroundNoise extends Module like IBackgroundNoise
     parameters:
         double shippingActivity = default(0.5); // Activity factor from zero to one.
         double windSpeed @unit(mps) = default(0mps); // The evaluated range is 0 to 15 m/s.
+        string scaleSchedule = default(""); // Time in seconds and nonnegative power multiplier pairs. Empty means constant.
         @class(AcousticBackgroundNoise);
         @display("i=block/wrxtx");
 }

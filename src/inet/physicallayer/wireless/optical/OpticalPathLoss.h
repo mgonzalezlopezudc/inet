@@ -60,6 +60,7 @@ class INET_API OpticalPathLoss : public PathLossBase
     virtual m computeRange(mps propagationSpeed, Hz frequency, double loss) const override { return m(NaN); }
 
     Geometry::Result computeLinkGain(const ITransmission *transmission, const IArrival *arrival) const;
+    const Geometry& getGeometry() const { return geometry.value(); }
     m getWavelength() const { return wavelength; }
 
   protected:

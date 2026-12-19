@@ -6,9 +6,35 @@
 #include <cmath>
 #include <limits>
 
+#include "inet/common/ModuleAccess.h"
+#include "inet/mobility/contract/IMobility.h"
+
 namespace inet::physicallayer {
 
 Define_Module(OpticalPathLoss);
+
+// Evaluate the same far-field gain as the PHY at the current host poses.
+// This is an ideal geometry estimate. The PHY still decides the later arrival.
+static cNEDValue nedf_opticalLinkAvailable(cComponent *context, cNEDValue argv[], int argc)
+{
+    auto network = context->getSimulation()->getSystemModule();
+    auto pathLoss = check_and_cast<OpticalPathLoss *>(network->getModuleByPath(argv[0].stringValue()));
+    auto transmitter = network->getModuleByPath(argv[1].stringValue());
+    auto receiver = network->getModuleByPath(argv[2].stringValue());
+    if (!transmitter || !receiver)
+        throw cRuntimeError("opticalLinkAvailable needs a transmitter and receiver interface");
+    auto tx = check_and_cast<IMobility *>(getContainingNode(transmitter)->getSubmodule("mobility"));
+    auto rx = check_and_cast<IMobility *>(getContainingNode(receiver)->getSubmodule("mobility"));
+    auto link = pathLoss->getGeometry().computeGain(tx->getCurrentPosition(), rx->getCurrentPosition(),
+            tx->getCurrentAngularPosition().rotate(Coord::X_AXIS), rx->getCurrentAngularPosition().rotate(Coord::X_AXIS));
+    return link.status == OpticalPathLoss::LinkStatus::IN_DOMAIN &&
+           transmitter->par("emittedPower").doubleValueInUnit("W") * link.gain >= receiver->par("sensitivity").doubleValueInUnit("W");
+}
+
+Define_NED_Function2(nedf_opticalLinkAvailable,
+        "bool opticalLinkAvailable(string pathLoss, string transmitter, string receiver)",
+        "wireless",
+        "Checks instantaneous far-field power using an OpticalPathLoss and two OpticalInterface paths relative to the network.");
 
 /** Holds the geometric power gain for a single optical reception. */
 class OpticalPathLoss::ReceptionPathLoss : public IReceptionPathLoss

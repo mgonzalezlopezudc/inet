@@ -1,0 +1,71 @@
+%description:
+Check a dimensional listening interval that crosses two noise changes.
+
+%file: probe.cc
+#include "inet/common/InitStages.h"
+#include "inet/physicallayer/wireless/common/analogmodel/dimensional/DimensionalNoise.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IBackgroundNoise.h"
+#include "inet/physicallayer/wireless/common/radio/packetlevel/BandListening.h"
+
+using namespace inet;
+using namespace inet::math;
+using namespace inet::physicallayer;
+
+class TimedNoiseProbe : public cSimpleModule
+{
+  protected:
+    virtual int numInitStages() const override { return NUM_INIT_STAGES; }
+    virtual void initialize(int stage) override {
+        if (stage != NUM_INIT_STAGES - 1)
+            return;
+        const auto timed = check_and_cast<IBackgroundNoise *>(getParentModule()->getSubmodule("timed"));
+        const auto fixed = check_and_cast<IBackgroundNoise *>(getParentModule()->getSubmodule("fixed"));
+        BandListening band(nullptr, 0, 10, Coord::ZERO, Coord::ZERO, Hz(12000), Hz(2000));
+        std::unique_ptr<const INoise> dynamicNoise(timed->computeNoise(&band));
+        std::unique_ptr<const INoise> referenceNoise(fixed->computeNoise(&band));
+        auto power = check_and_cast<const DimensionalNoise *>(dynamicNoise.get())->getPower();
+        auto reference = check_and_cast<const DimensionalNoise *>(referenceNoise.get())->getPower();
+        auto value = [&](double t) { return power->getValue(Point<simsec, Hz>(simsec(t), Hz(12000))).get(); };
+        auto base = reference->getValue(Point<simsec, Hz>(simsec(1), Hz(12000))).get();
+        ASSERT(base > 0);
+        ASSERT(std::abs(value(1) / base - 1) < 1e-10);
+        ASSERT(std::abs(value(3) / base - 4) < 1e-10);
+        ASSERT(std::abs(value(7) / base - 0.5) < 1e-10);
+        ASSERT(std::abs(dynamicNoise->computeMaxPower(1, 4).get() /
+                        referenceNoise->computeMaxPower(1, 4).get() - 4) < 1e-10);
+        ASSERT(std::abs(dynamicNoise->computeMinPower(3, 7).get() /
+                        referenceNoise->computeMinPower(3, 7).get() - 0.5) < 1e-10);
+        EV << "Timed acoustic noise verified\n";
+    }
+    virtual void handleMessage(cMessage *) override { throw cRuntimeError("Unexpected message"); }
+};
+
+Define_Module(TimedNoiseProbe);
+
+%file: test.ned
+import inet.physicallayer.wireless.acoustic.AcousticBackgroundNoise;
+
+simple TimedNoiseProbe { parameters: @class(::TimedNoiseProbe); }
+network TimedNoiseFixture
+{
+    submodules:
+        timed: AcousticBackgroundNoise;
+        fixed: AcousticBackgroundNoise;
+        probe: TimedNoiseProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = TimedNoiseFixture
+simtime-resolution = ps
+cmdenv-stop-batch-on-error = false
+*.timed.scaleSchedule = ${schedule="0 1 2 4 5 0.5","1 1","0 1 0 2","0 -1","0 1 2","0 nan","0 1 1e-13 2","0 1 1e-12 1 2 4 5 0.5"}
+
+%extraargs: -r 0..7
+%exitcode: 1
+%contains: stdout
+Timed acoustic noise verified
+%contains: stderr
+Acoustic noise schedule times must remain distinct at the configured simulation time resolution
+%contains: stdout
+Run statistics: total 8, successful 2, errors 6

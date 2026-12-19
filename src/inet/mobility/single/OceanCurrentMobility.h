@@ -25,10 +25,16 @@ class INET_API OceanCurrentMobility : public MovingMobilityBase
     double tidalAmplitudeX = 0.0;
     double tidalAmplitudeY = 0.0;
     double tidalPeriod = 44714.0;
+    double heaveAmplitude = 0;
+    double pitchAmplitude = 0;
+    double waveRate = 0;
+    Quaternion restingOrientation;
 
   protected:
     virtual int numInitStages() const override { return NUM_INIT_STAGES; }
     virtual void initialize(int stage) override;
+    virtual void initializePosition() override;
+    virtual void orient() override;
     virtual void move() override;
 
   public:
