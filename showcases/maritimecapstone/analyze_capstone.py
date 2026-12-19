@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Compare HybridDtnPass vs AcousticOnlyDtnPass scalars for the Maritime Capstone showcase."""
+"""Compare scalars and optionally emit publication-ready SVG charts for the Maritime Capstone showcase."""
 
+import argparse
 from pathlib import Path
 import sys
 
@@ -20,9 +21,86 @@ def parse_scalars(sca_path: Path) -> dict[tuple[str, str], float]:
     return values
 
 
+def emit_charts(
+    plot_dir: Path,
+    energy_rows: dict[str, tuple[float, float, float]],
+    mh_rows: list[tuple[str, int, int, int]],
+) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    plot_dir.mkdir(parents=True, exist_ok=True)
+    plt.rcParams.update({
+        "font.size": 10,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.grid": True,
+        "grid.alpha": 0.25,
+    })
+
+    if "HybridDtnPass" in energy_rows and "AcousticOnlyDtnPass" in energy_rows:
+        labels = ["Seabed Sensor", "Moving AUV", "Surface Buoy"]
+        hybrid = list(energy_rows["HybridDtnPass"])
+        acoustic = list(energy_rows["AcousticOnlyDtnPass"])
+        x = np.arange(len(labels))
+        w = 0.35
+
+        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        b1 = ax.bar(x - w / 2, hybrid, w, label="HybridDtnPass (Optical + Acoustic)", color="#0284c7")
+        b2 = ax.bar(x + w / 2, acoustic, w, label="AcousticOnlyDtnPass (Acoustic Only)", color="#f59e0b")
+        ax.set_ylabel("Physical Radio Energy Consumed (J)")
+        ax.set_title("Maritime Capstone: Physical Radio Energy by Node (8/8 Delivered)")
+        ax.set_xticks(x, labels)
+        ax.set_ylim(0, max(acoustic) * 1.25)
+        ax.legend(frameon=False, loc="upper right")
+        for bars in (b1, b2):
+            for bar in bars:
+                h = bar.get_height()
+                ax.annotate(f"{h:.2f} J", xy=(bar.get_x() + bar.get_width() / 2, h),
+                            xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=9)
+        ax.annotate("−56.6% sensor energy", xy=(0 - w / 2, hybrid[0]), xytext=(0.15, hybrid[0] + 3.2),
+                    arrowprops=dict(arrowstyle="->", color="#0369a1", lw=1.2),
+                    fontsize=9, fontweight="bold", color="#0369a1")
+        fig.tight_layout()
+        fig.savefig(plot_dir / "energy_comparison.svg")
+        plt.close(fig)
+
+    if mh_rows:
+        fig, ax = plt.subplots(figsize=(6.8, 3.5))
+        names = [r[0] for r in mh_rows]
+        sent = [r[1] for r in mh_rows]
+        sink = [r[3] for r in mh_rows]
+        y = np.arange(len(names))
+        colors = ["#0284c7" if d == s and s > 0 else "#dc2626" for s, d in zip(sent, sink)]
+
+        bars = ax.barh(y, sink, color=colors, height=0.58)
+        ax.set_yticks(y, names)
+        ax.invert_yaxis()
+        ax.set_xlabel("Unique Deep-AUV Observations Delivered to Surface Buoy")
+        ax.set_title("Multi-Hop Underwater Routing & Live 3D Localization Delivery (3 Sent)")
+        ax.set_xlim(0, 3.7)
+        ax.set_xticks([0, 1, 2, 3])
+        for bar, s, d in zip(bars, sent, sink):
+            label = f"{d} / {s}" + (" (rejected skewed ranges)" if d == 0 else " (100%)")
+            ax.annotate(label, xy=(d, bar.get_y() + bar.get_height() / 2),
+                        xytext=(6, 0), textcoords="offset points", va="center", fontsize=9, fontweight="bold")
+        fig.tight_layout()
+        fig.savefig(plot_dir / "multihop_comparison.svg")
+        plt.close(fig)
+
+
 def main() -> int:
-    results_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("results")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results_dir", nargs="?", default="results", help="Directory containing .sca files")
+    parser.add_argument("--plot-dir", type=Path, default=None, help="Optional output directory for SVG charts")
+    args = parser.parse_args()
+
+    results_dir = Path(args.results_dir)
     configs = ["HybridDtnPass", "AcousticOnlyDtnPass", "Capstone3d"]
+    energy_rows: dict[str, tuple[float, float, float]] = {}
+
     print("| Configuration | DTN Admitted | Shore Unique | Sensor Energy Used (J) | AUV Energy Used (J) | Buoy Energy Used (J) |")
     print("|---|---:|---:|---:|---:|---:|")
     found = 0
@@ -37,14 +115,17 @@ def main() -> int:
         sensor_used = 1000.0 - s.get(("MaritimeCapstoneNetwork.sensor.energyStorage", "residualEnergyCapacity:last"), 1000.0)
         auv_used = 1000.0 - s.get(("MaritimeCapstoneNetwork.auv.energyStorage", "residualEnergyCapacity:last"), 1000.0)
         buoy_used = 2000.0 - s.get(("MaritimeCapstoneNetwork.buoy.energyStorage", "residualEnergyCapacity:last"), 2000.0)
+        energy_rows[cfg] = (sensor_used, auv_used, buoy_used)
         print(f"| `{cfg}` | {admitted} | {unique} | {sensor_used:.2f} | {auv_used:.2f} | {buoy_used:.2f} |")
 
     mh_configs = [
         ("MultiHopFama", "MaritimeCapstoneMultiHop"),
         ("MultiHopTLohi", "MaritimeCapstoneMultiHop"),
         ("MultiHopVbfLocalized", "MaritimeCapstoneLocalizedVbf"),
+        ("MobileLocalizedVbf", "MaritimeCapstoneLocalizedVbf"),
+        ("MobileUncompensatedVbf", "MaritimeCapstoneLocalizedVbf"),
     ]
-    mh_rows = []
+    mh_rows: list[tuple[str, int, int, int]] = []
     for cfg, net in mh_configs:
         sca = results_dir / f"{cfg}-#0.sca"
         if not sca.exists():
@@ -54,16 +135,19 @@ def main() -> int:
         sent = int(s.get((f"{net}.deepAuv.app[0]", "sourceSubmitted"), 0))
         relayed = int(s.get((f"{net}.relay.app[0]", "relaySubmitted"), 0))
         sink = int(s.get((f"{net}.buoy.app[0]", "sinkUnique"), 0))
-        mh_rows.append(f"| `{cfg}` | {sent} | {relayed} | {sink} |")
+        mh_rows.append((cfg, sent, relayed, sink))
     if mh_rows:
         print("\n| Multi-Hop Config | Deep AUV Sent | Relay Forwarded | Buoy Sink Unique |")
         print("|---|---:|---:|---:|")
-        for row in mh_rows:
-            print(row)
+        for cfg, sent, relayed, sink in mh_rows:
+            print(f"| `{cfg}` | {sent} | {relayed} | {sink} |")
 
     if found == 0:
-        print("No capstone .sca files found. Run HybridDtnPass and AcousticOnlyDtnPass first.", file=sys.stderr)
+        print("No capstone .sca files found. Run the capstone configurations first.", file=sys.stderr)
         return 1
+
+    if args.plot_dir is not None:
+        emit_charts(args.plot_dir, energy_rows, mh_rows)
     return 0
 
 

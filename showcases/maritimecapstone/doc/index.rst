@@ -38,7 +38,7 @@ loaded:
    inet --release -u Cmdenv -c HybridDtnPass -r 0
    inet --release -u Cmdenv -c AcousticOnlyDtnPass -r 0
    inet --release -u Cmdenv -c Capstone3d -r 0
-   python3 analyze_capstone.py results
+   python3 analyze_capstone.py results --plot-dir doc
 
 To watch the full 3D seabed-to-shore mission interactively (acoustic
 wavefronts, optical cones, DTN custody arcs, and the lower-left color legend),
@@ -95,35 +95,57 @@ Key takeaways:
 - **Observer-only 3D invariance:** ``Capstone3d`` matches ``HybridDtnPass``
   scalar-for-scalar.
 
+.. figure:: energy_comparison.svg
+   :width: 90%
+   :align: center
+
+   Physical radio energy consumed by the seabed sensor, moving AUV, and surface
+   buoy in ``HybridDtnPass`` vs. ``AcousticOnlyDtnPass`` (all 8 observations
+   delivered to shore).
+
 Multi-Hop Underwater Routing over Reservation MACs
 --------------------------------------------------
 
 ``MaritimeCapstoneMultiHop`` adds a two-hop underwater collection tier
 (``deepAuv`` at :math:`z = -90\text{ m}` → ``relay`` at
 :math:`z = -40\text{ m}` → ``buoy`` at :math:`z = 0\text{ m}`) running U8
-``UnderwaterDbr`` broadcast forwarding over two reservation MACs:
+``UnderwaterDbr`` broadcast forwarding over two reservation MACs, while
+``MaritimeCapstoneLocalizedVbf`` adds over-the-air 4-anchor acoustic ranging
+driving live 3D ``UnderwaterForwarder`` (``hhVbf``) for both stationary and
+moving relay AUVs:
 
 - ``MultiHopFama``: ``AcousticFamaInterface`` with ``allowBroadcast = true``.
 - ``MultiHopTLohi``: ``AcousticToneAccessInterface`` with a 4-channel
   orthogonal pilot bank (``pilotCount = 4``).
-- ``MultiHopVbfLocalized`` (``MaritimeCapstoneLocalizedVbf``): combines
-  over-the-air 4-anchor sequential acoustic ranging
-  (``SyntheticRangingEndpoint`` → ``RuntimeRangePositionEstimator`` →
-  ``RuntimePositionAdapter``) with ``UnderwaterForwarder``
-  (``algorithm = "hhVbf"``, ``useLivePosition = true``) over Slotted FAMA.
-  The relay's static ``vbfX/Y/Z`` is deliberately set to ``(0, 0, 0)``, proving
-  forwarding relies strictly on the live 3D acoustic fix (``estimateUnavailable = 0``).
+- ``MultiHopVbfLocalized``: stationary relay with over-the-air 4-anchor
+  sequential acoustic ranging (``SyntheticRangingEndpoint`` →
+  ``RuntimeRangePositionEstimator`` → ``RuntimePositionAdapter``) driving
+  ``UnderwaterForwarder`` (``algorithm = "hhVbf"``, ``useLivePosition = true``)
+  over Slotted FAMA. Static ``vbfX/Y/Z`` is deliberately ``(0, 0, 0)``, proving
+  forwarding relies strictly on the live 3D fix (``estimateUnavailable = 0``).
+- ``MobileLocalizedVbf``: moving relay AUV cruising at ``1.5 m/s`` with
+  ``timestampAtMidpoint = true``, ``motionCompensation = true``, and
+  ``deadReckoningFusion = true`` — maintains valid live 3D fixes and delivers
+  **3 / 3** deep-AUV packets.
+- ``MobileUncompensatedVbf``: identical moving relay AUV without motion
+  compensation or DR fusion — static trilateration rejects the motion-skewed
+  sequential ranges (``estimateUnavailable = 3``), dropping delivery to
+  **0 / 3**.
 
 .. code-block:: shell
 
-   inet --release -u Cmdenv -c MultiHopFama -r 0
-   inet --release -u Cmdenv -c MultiHopTLohi -r 0
-   inet --release -u Cmdenv -c MultiHopVbfLocalized -r 0
-   python3 analyze_capstone.py results
+   for cfg in MultiHopFama MultiHopTLohi MultiHopVbfLocalized MobileLocalizedVbf MobileUncompensatedVbf; do
+     inet --release -u Cmdenv -c "$cfg" -r 0
+   done
+   python3 analyze_capstone.py results --plot-dir doc
 
-All three multi-hop configurations deliver **3 / 3** deep-AUV observations via
-``relay.app[0]`` (``relaySubmitted = 3``) to ``buoy.app[0]``
-(``sinkUnique = 3``).
+.. figure:: multihop_comparison.svg
+   :width: 92%
+   :align: center
+
+   Unique deep-AUV observations delivered to the surface buoy across all five
+   multi-hop configurations, highlighting the 3/3 vs. 0/3 impact of mobile
+   motion compensation and dead-reckoning fusion.
 
 Related Guides
 --------------

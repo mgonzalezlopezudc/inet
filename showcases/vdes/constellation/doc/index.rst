@@ -68,6 +68,25 @@ cleanly across the viewport. Running **Constellation3d** in Cmdenv produces
 identical ``satelliteHandovers`` scalars to **ConstellationHandover**,
 confirming strict simulation invariance.
 
+Generating Custom Keplerian LEO Pass Schedules
+----------------------------------------------
+
+To build custom multi-satellite constellations beyond the two-pass showcase
+example, run ``generate_leo_pass.py`` from ``showcases/vdes/constellation/``:
+
+.. code-block:: sh
+
+   python3 generate_leo_pass.py \
+     --altitude-km 600 --inclination-deg 97.8 --num-sats 4 \
+     --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30
+
+The script computes circular-orbit Keplerian ECEF trajectories, detects
+elevation-gated overhead visibility passes for the target ground coordinates,
+and emits ready-to-paste ``VdeSatMac`` ``bulletins``/``accessControls``,
+``trajectory`` XML, and ``BundleUdpCla`` ``contacts`` snippets — bridging Tab 4
+of the :doc:`Interactive Maritime Physics Explorer </tutorials/maritime/doc/explorer>`
+directly into INET.
+
 Related Showcases
 -----------------
 
