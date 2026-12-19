@@ -101,6 +101,9 @@ class INET_API ItsG5Dcc : public SimpleModule, public IDataTransmissionAdmission
      */
     double getEffectiveChannelBusyRatio() const { return std::isfinite(globalRatio) ? globalRatio : localRatio; }
 
+    /** Returns the latest local measurement, or NaN before the first sample. */
+    double getLocalChannelBusyRatio() const { return localRatio; }
+
     /**
      * Returns whether a finite channel busy ratio measurement is available for admission.
      *

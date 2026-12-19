@@ -121,6 +121,29 @@ class EmergencyRepetition(unittest.TestCase):
             with self.subTest(options=options):
                 self.assertIn("Brake risk unavailable interval=0.045", self.check_risk(45, **options))
 
+    def test_local_deadline_selection(self):
+        config = dict(useLocalBusyRatioForDeadline="true", deadlineIntervals='"30ms"',
+                      congestedDeadlineIntervals='"15ms"')
+        self.assertRegex(self.check_risk(15, **config), r"Brake deadline localCBR=\S+ busy=1")
+        self.assertRegex(self.check_risk(30, congestionThreshold=1, **config), r"Brake deadline localCBR=\S+ busy=0")
+        self.assertIn("risk unavailable", self.check_risk(45, maxCamAge="1ms", **config))
+        self.check_risk(15, invalid="requires interval tables", useLocalBusyRatioForDeadline="true")
+        self.check_risk(15, invalid="requires interval tables", congestionSourceModule='""', **config)
+
+    def test_local_busy_before_global_update(self):
+        import localbusy
+
+        trial = localbusy.scenario(5900, "early")
+        calibration = localbusy.deadline.calibrate()
+        with tempfile.TemporaryDirectory() as tmp:
+            for policy, expected in (("measured", 30), ("local", 15)):
+                folder = Path(tmp) / policy
+                localbusy.simulate(folder, trial, policy, calibration)
+                row = localbusy.measure(folder, trial, policy, calibration)
+                self.assertLess(row["effective_cbr"], .2)
+                self.assertGreaterEqual(row["local_cbr"], .2)
+                self.assertEqual(row["interval_ms"], expected)
+
     def test_invalid_pair_settings(self):
         for message, options in (("distinct station IDs", dict(followerId=11)),
                                  ("Invalid brake warning timing", dict(maxCamAge="2s")),

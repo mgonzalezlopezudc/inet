@@ -42,6 +42,7 @@ simple EmergencyBrakeApp extends SimpleModule
         // Entry i starts at i * deadlineStep. Clamp to the first and last entries.
         string deadlineIntervals = default(""); // Space-separated times, e.g. "15ms 15ms 30ms".
         string congestedDeadlineIntervals = default(""); // Same number of entries under congestion.
+        bool useLocalBusyRatioForDeadline = default(false); // Select the busy table if either the effective or local ratio reaches the threshold.
         double deadlineStep @unit(s) = default(10ms);
         double processingAllowance @unit(s) = default(0s);
         @class(EmergencyBrakeApp);

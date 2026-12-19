@@ -59,6 +59,9 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
         };
         readIntervals("deadlineIntervals", deadlineIntervals);
         readIntervals("congestedDeadlineIntervals", congestedDeadlineIntervals);
+        if (par("useLocalBusyRatioForDeadline").boolValue() &&
+                (deadlineIntervals.empty() || par("congestionSourceModule").stdstringValue().empty()))
+            throw cRuntimeError("Local brake deadline selection requires interval tables and a congestion source");
         if (deadlineIntervals.size() != congestedDeadlineIntervals.size() ||
                 (!deadlineIntervals.empty() && (par("riskCamModule").stdstringValue().empty() ||
                 !(par("deadlineStep").doubleValue() > 0) || !(par("processingAllowance").doubleValue() >= 0))))
@@ -195,6 +198,13 @@ class EmergencyBrakeApp : public SimpleModule, public cListener
             if (congested)
                 event.repetitionInterval = par("congestedRepetitionInterval");
             EV_INFO << "Brake warning CBR=" << ratio << " interval=" << event.repetitionInterval << "\n";
+            // Only the deadline table changes. Keep the effective-ratio fallback
+            // selected above for a missing or stale vehicle report.
+            if (par("useLocalBusyRatioForDeadline").boolValue()) {
+                const double local = source->getLocalChannelBusyRatio();
+                congested = congested || (std::isfinite(local) && local >= par("congestionThreshold").doubleValue());
+                EV_INFO << "Brake deadline localCBR=" << local << " busy=" << congested << "\n";
+            }
         }
         if (cam)
             event.repetitionInterval = selectInterval(event.repetitionInterval, congested, sender);
