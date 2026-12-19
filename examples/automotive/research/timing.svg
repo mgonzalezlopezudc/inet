@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="468" viewBox="0 0 1000 468" role="img" aria-labelledby="title description">
+  <title id="title">When does a 1.898 ms difference change the SUMO submission?</title>
+  <desc id="description">Observed requests at 810.248 and 812.146 ms both reach the 900 ms boundary. In a hypothetical replay shifted by 89 ms, requests at 899.248 and 901.146 ms reach different boundaries.</desc>
+  <style>
+    text {font: 17px 'DejaVu Sans',sans-serif; fill:#20334d}
+    .h {font-weight:bold;font-size:21px}
+    .small {font-size:15px;fill:#536682}
+    .badge {font-size:16px;font-weight:bold;fill:#fff}
+    .time {font-variant-numeric:tabular-nums;font-size:16px}
+    .grid {stroke:#b4c3d4;stroke-dasharray:4 4;stroke-width:1.5}
+    .direct {stroke:#087d76;fill:#087d76}
+    .bus {stroke:#b65019;fill:#b65019}
+    .track {stroke:#dbe3eb;stroke-width:2}
+  </style>
+  <rect width="1000" height="468" fill="white"/>
+  <rect x="12" y="12" width="976" height="195" rx="14" fill="#f3f7fb"/>
+  <rect x="12" y="221" width="976" height="193" rx="14" fill="#f3f7fb"/>
+  <g class="grid">
+    <path d="M330 80V190 M630 80V190 M930 80V190 M330 289V399 M630 289V399 M930 289V399"/>
+  </g>
+  <path class="track" d="M330 113H930 M330 166H930 M330 322H930 M330 375H930"/>
+  <g text-anchor="middle" class="small">
+    <text x="330" y="76">800 ms</text><text x="630" y="76">900 ms</text><text x="930" y="76">1,000 ms</text>
+    <text x="330" y="285">800 ms</text><text x="630" y="285">900 ms</text><text x="930" y="285">1,000 ms</text>
+  </g>
+  <text x="32" y="45" class="h">A   Observed requests</text>
+  <text x="32" y="254" class="h">B   Hypothetical replay, both requests shifted by 89 ms</text>
+  <rect x="733" y="23" width="234" height="30" rx="6" fill="#24537c"/>
+  <text class="badge" x="850" y="44" text-anchor="middle">Same submission</text>
+  <rect x="733" y="232" width="234" height="30" rx="6" fill="#24537c"/>
+  <text class="badge" x="850" y="253" text-anchor="middle">100 ms apart</text>
+  <g>
+    <text x="33" y="119">Direct</text><text x="33" y="172">CAN + FlexRay</text>
+    <text x="33" y="328">Direct</text><text x="33" y="381">CAN + FlexRay</text>
+  </g>
+  <g text-anchor="end">
+    <text class="time" x="294" y="119">810.248 ms</text><text class="time" x="294" y="172">812.146 ms</text>
+    <text class="time" x="294" y="328">899.248 ms</text><text class="time" x="294" y="381">901.146 ms</text>
+  </g>
+  <g class="direct">
+    <path stroke-width="4" d="M360.744 113H630 M627.744 322H630"/>
+    <circle cx="360.744" cy="113" r="6"/><circle cx="627.744" cy="322" r="6"/>
+  </g>
+  <g class="bus">
+    <path stroke-width="4" d="M366.438 166H630 M633.438 375H930"/>
+    <circle cx="366.438" cy="166" r="6"/><circle cx="633.438" cy="375" r="6"/>
+  </g>
+  <path stroke="#20334d" stroke-width="3" d="M630 101v24 M630 154v24 M630 310v24 M930 363v24"/>
+  <circle cx="43" cy="441" r="6" fill="#20334d"/><text x="59" y="447">Request queued</text>
+  <path stroke="#20334d" stroke-width="3" d="M335 429v24"/><text x="350" y="447">Submitted to SUMO</text>
+  <path stroke="#20334d" stroke-width="4" d="M633 441h42"/><text x="687" y="447">Wait until submission</text>
+</svg>

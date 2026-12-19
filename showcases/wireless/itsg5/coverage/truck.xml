@@ -1,0 +1,4 @@
+<vehicles>
+    <vehicle type="central" bodyLength="10" bodyWidth="2.5" bodyHeight="3" bodyOffset="-5"
+             cabinLength="2" cabinWidth="2" cabinHeight="0.5" cabinOffset="-2"/>
+</vehicles>

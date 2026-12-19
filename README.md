@@ -15,6 +15,15 @@ INET is an open-source communication network simulation framework for OMNEST/OMN
 
 [Contributing](doc/project/guide/contribute-a-change.md) · [Recent changes](WHATSNEW) · [Development release notes](doc/whatsnew/README.md) · [Build and test workflows](https://github.com/inet-framework/inet/actions)
 
+## Connected vehicles
+
+The [vehicle platform](examples/automotive/platform/) follows an ITS-G5
+brake warning through distributed, domain and zonal vehicle networks to
+the first speed change in SUMO. Compare 50 timing and fault conditions or
+use the [interactive replay](showcases/wireless/itsg5/replay/) to inspect
+one command. The [automotive experiment report](examples/automotive/README.md)
+also covers the gateway, traffic control, perception and diagnostic examples.
+
 ## INET and SUMO implementation
 
 Eclipse SUMO determines where vehicles and pedestrians move, when they enter and leave, and how traffic signals change. OMNeT++ schedules the co-simulation, and INET models the packets, antennas, and wireless links of the road users equipped with network hosts. A car can pass a roadside receiver and lose radio contact as it moves away. A packet it receives can also cause its application to request a speed change from SUMO. [SUMO mobility in the INET user guide](doc/src/users-guide/ch-mobility.rst)

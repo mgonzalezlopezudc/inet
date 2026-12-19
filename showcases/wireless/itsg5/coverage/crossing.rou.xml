@@ -1,0 +1,5 @@
+<routes>
+    <vType id="central" maxSpeed="8" speedFactor="1" sigma="0"/>
+    <route id="crossing" edges="eastbound"/>
+    <vehicle id="blocker" type="central" route="crossing" depart="0" departPos="86" departSpeed="8"/>
+</routes>

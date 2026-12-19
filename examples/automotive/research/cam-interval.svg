@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="438" viewBox="0 0 960 438" role="img" aria-labelledby="title description">
+  <title id="title">When does the minimum report interval exceed the cruise timeout?</title>
+  <desc id="description">With the optional INET feedback enabled, the minimum interval rises linearly from 100 milliseconds at a busy ratio of 0.62 to 1000 milliseconds at 1. It crosses the default 600 millisecond expiry at 0.8311. This is a calculation with constant input.</desc>
+  <style>
+    text {font: 16px 'DejaVu Sans',sans-serif; fill:#263954}
+    .label {font-weight:bold;font-size:17px}
+    .note {font-size:15px;fill:#536682}
+    .teal {fill:#076b68;font-weight:bold}
+    .caution {fill:#953d12;font-weight:bold}
+    .grid {stroke:#dbe4ec;stroke-width:1}
+  </style>
+  <rect width="960" height="438" fill="#ffffff"/>
+  <text class="label" x="30" y="31">Minimum interval between reports (ms)</text>
+  <text class="note" text-anchor="end" x="923" y="31">Calculated from INET defaults with feedback enabled</text>
+  <!-- x = 96 + 1600 (busy ratio - 0.5), y = 357 - 0.3 interval_ms -->
+  <path fill="#fff1df" d="M625.778 177L896 57V177Z"/>
+  <path class="grid" d="M96 57H896 M96 117H896 M96 237H896 M96 297H896 M96 357H896 M256 57V357 M416 57V357 M576 57V357 M736 57V357 M896 57V357"/>
+  <g text-anchor="end">
+    <text x="81" y="63">1,000</text><text x="81" y="123">800</text>
+    <text x="81" y="183">600</text><text x="81" y="243">400</text>
+    <text x="81" y="303">200</text><text x="81" y="363">0</text>
+  </g>
+  <path stroke="#8193a6" d="M96 57V357H896" fill="none"/>
+  <g text-anchor="middle">
+    <text x="96" y="383">0.50</text><text x="256" y="383">0.60</text>
+    <text x="416" y="383">0.70</text><text x="576" y="383">0.80</text>
+    <text x="736" y="383">0.90</text><text x="896" y="383">1.00</text>
+    <text class="label" x="496" y="420">Effective channel busy ratio</text>
+  </g>
+  <path stroke="#ad4819" stroke-width="2.5" stroke-dasharray="8 5" d="M96 177H896"/>
+  <text class="caution" x="111" y="163">Cruise target expires after 600 ms</text>
+  <path stroke="#087d76" stroke-width="4" fill="none" d="M96 327H288L896 57"/>
+  <circle cx="288" cy="327" r="5" fill="#087d76"/>
+  <text class="teal" x="111" y="308">100 ms up to 0.62</text>
+  <path stroke="#333f59" stroke-dasharray="4 4" stroke-width="1.5" d="M625.778 177V357"/>
+  <circle cx="625.778" cy="177" r="6" fill="#263954"/>
+  <text class="label" x="639" y="237">Threshold at 0.831</text>
+  <text x="639" y="262">Above it, even prompt</text>
+  <text x="639" y="284">reports leave a gap.</text>
+  <path d="M656 163.579V87H617" fill="none" stroke="#087d76" stroke-width="1.6"/>
+  <circle cx="656" cy="163.579" r="6" fill="#087d76"/>
+  <text class="teal" x="604" y="81" text-anchor="end">645 ms at 0.85</text>
+  <text x="604" y="105" text-anchor="end">Minimum lapse of about 45 ms</text>
+</svg>

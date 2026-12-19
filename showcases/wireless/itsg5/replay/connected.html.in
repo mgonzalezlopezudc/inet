@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brake warning replay · INET</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#172e42;--muted:#526a80;--teal:#026f69;--fault:#a63a16;--line:#d5e0e6;--focus:#3d6fd0}
+body{margin:0;color:var(--ink);font:14px/1.45 system-ui,sans-serif;background:#eff3f6;font-variant-numeric:tabular-nums}
+main{max-width:1320px;margin:auto;padding:20px}
+header,.row,.bar,.seek,.key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+header{margin-bottom:18px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.26;letter-spacing:-.7px}
+h2{font-size:17px}
+p,small,footer,th,caption{font-size:13px;color:var(--muted)}
+small,footer{line-height:1.5}
+.eyebrow,label span{display:block;color:var(--teal);font-size:11px;font-weight:750;letter-spacing:1.3px;text-transform:uppercase;margin-bottom:4px}
+button,select{font:inherit;font-weight:550;background:white;color:var(--ink);border:1px solid #bacbd3;border-radius:6px;padding:7px 10px;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--teal);background:#f1faf9}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+#play{background:var(--teal);color:white;border-color:transparent;min-width:80px}
+section{min-width:0;background:#fff;border:1px solid var(--line);border-radius:11px;padding:16px;margin-bottom:14px;box-shadow:0 2px 6px #102e4210}
+.seek{flex-wrap:nowrap;margin-top:12px}
+.seek output{font-size:17px;font-weight:750;min-width:112px}
+input[type=range]{accent-color:var(--teal);flex:1;min-width:35px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+canvas{display:block;width:100%;height:173px}
+#road{height:143px;background:#172e42;border-radius:8px;margin:12px 0}
+#network{height:185px}
+#speed,#network{cursor:crosshair}
+.key{margin:6px 0 2px;font-size:12px;color:var(--muted)}
+.key span:before{content:"";display:inline-block;height:3px;width:18px;margin:0 5px 3px 0;background:var(--teal)}
+.key .control:before{background:#9859ae}
+.key .monitor:before{background:#3062bd}
+.key .fault:before{background:var(--fault)}
+#state{background:#e5f4ed;color:#136446;border-radius:5px;font-weight:650;font-size:13px;padding:5px 9px}
+#state.fault{background:#fcece5;color:var(--fault)}
+#path{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:15px 0 11px}
+#path button{padding:7px 12px;border-color:#cddae3;color:#526a80;min-width:103px;text-align:left;background:#f7f9fb}
+#path small{display:block;font-weight:450;color:inherit;font-size:12px}
+#path button.reached{background:#e7f7f4;color:#04605c;border-color:#99d2c2}
+#path button.fault{background:#fff1e9;color:var(--fault);border-color:#e4a185}
+#path button:hover{border-color:#103d4e}
+#monitor{color:#254d9a}
+#faults button{background:#fff1e9;color:var(--fault);border-color:#e4a185;margin:0 6px 12px 0}
+#payload{font-size:13px;letter-spacing:.5px}
+#detail{padding-top:10px;border-top:1px solid var(--line)}
+#metric{color:var(--teal);font-weight:700}
+.scroll{height:280px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+th{position:sticky;top:0;background:white;z-index:1;font-weight:600}
+td,th{padding:6px 7px;border-bottom:1px solid #e6edf2}
+tr.future{opacity:.65}
+tr.fault{color:var(--fault)}
+tr.monitor{color:#254d9a}
+td button{font:inherit;border:none;border-bottom:1px dotted currentColor;border-radius:0;background:transparent;color:inherit;white-space:nowrap;padding:1px}
+tr:hover td,tr.here{background:#e7f5f3}
+#selection{margin-top:7px;font:12px/1.35 ui-monospace,monospace;overflow-wrap:anywhere}
+footer{padding:0 3px 5px}
+@media(max-width:850px){.grid{grid-template-columns:1fr;gap:0}main{padding:10px}section{padding:12px}.row{gap:7px}header{gap:8px}.seek output{min-width:90px;font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="eyebrow">INET &nbsp; / &nbsp; Connected vehicle</div><h1>Brake warning replay</h1></div>
+<div class="row"><label><span>Follow run</span><select id="run"></select></label>
+<label><span>Compare speed with</span><select id="control"></select></label>
+<label><span>Warning · station / sequence</span><select id="action"></select></label></div>
+</header>
+<section>
+<div class="bar">
+<div class="row"><button id="play">Play</button>
+<select id="rate" aria-label="Playback speed"><option value=".001">0.001×</option><option value=".01">0.01×</option><option value=".25" selected>0.25×</option><option value="1">1×</option></select>
+<button id="start">Warning</button><button id="actuator">Actuator</button><button id="target">SUMO submission</button></div>
+<small id="sample"></small>
+</div>
+<div class="seek"><output id="clock"></output><input id="time" type="range" min="0" step="any" aria-label="Simulation time in milliseconds"><small id="end"></small></div>
+<canvas id="road" aria-label="SUMO vehicle positions and last positions reported to the rear vehicle"></canvas>
+<p id="awareness"></p>
+</section>
+<section>
+<div class="bar"><h2>Observed path · selected command</h2><span id="state"></span></div>
+<div id="path"></div>
+<div id="faults"></div>
+<div class="bar" id="detail"><p id="monitor"></p><code id="payload"></code></div>
+</section>
+<div class="grid">
+<section>
+<div class="bar"><h2>Inside the vehicle</h2><small>ms from warning</small></div>
+<canvas id="network" aria-label="Network and computation events on a millisecond timeline"></canvas>
+<div class="key"><span>Control path</span><span class="monitor">Monitor</span><span class="fault">Fault or rejection</span></div>
+<p>Select a mark to seek. The scale expands to the last observed network event.</p>
+</section>
+<section>
+<div class="bar"><h2>Rear speed · m/s</h2><span id="metric"></span></div>
+<canvas id="speed" aria-label="Measured rear speed in each configuration over simulation time"></canvas>
+<div class="key"><span id="legend"></span><span id="reference" class="control"></span></div>
+<p id="speedNote"></p>
+</section>
+</div>
+<section>
+<div class="bar"><h2>Event record</h2><small>Choose a time to inspect the module and observation</small></div>
+<div class="scroll"><table><thead><tr><th>Time (ms)</th><th>Elapsed (ms)</th><th>Stage</th><th>Observation</th><th>Module</th></tr></thead><tbody id="events"></tbody></table></div>
+<p id="selection"></p>
+</section>
+<footer id="source"></footer>
+</main>
+<script>
+"use strict";
+const runs = @RUN_DATA@;
+const vehicleIcon = new Image();
+vehicleIcon.onload = () => draw(cursor);
+vehicleIcon.src = "@VEHICLE@";
+const $ = id => document.getElementById(id);
+const latest = (series,t) => series?.findLast(s=>s[0]<=t);
+const ms = n => n.toFixed(3) + " ms";
+const teal="#06766b", blue="#3062bd", muted="#577085", danger="#ae3e18", purple="#9859ae";
+let run, trace, other, playing=false, previous, cursor, jumps=[], marks=[], maxTime=0;
+function line(c,points,color,width=1) {
+    c.beginPath();c.strokeStyle=color;c.lineWidth=width;
+    for (const [x,y] of points)c.lineTo(x,y);
+    c.stroke();
+}
+function text(c,x,y,value,color=muted,align="left") {
+    c.fillStyle=color;c.textAlign=align;c.fillText(value,x,y);
+}
+function surface(id){
+    const canvas=$(id), w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio || 1;
+    canvas.width=w*scale;canvas.height=h*scale;
+    const c=canvas.getContext("2d");c.scale(scale,scale);c.font="12px system-ui";c.textBaseline="middle";
+    return {c,w,h};
+}
+function scene(){
+    const {c,w,h}=surface("road"), cars=["rear","middle","front"];
+    const lo=run.tracks.rear[0][1]-9, hi=run.tracks.front.at(-1)[1]+9;
+    const x=v=>18+(w-36)*(v-lo)/(hi-lo);
+    c.fillStyle="#2e4659";c.fillRect(0,42,w,59);
+    c.setLineDash([12,10]);line(c,[[0,71],[w,71]],"#8aa1b3");c.setLineDash([]);
+    for(let d=Math.ceil(lo/25)*25;d<hi;d+=25){
+        line(c,[[x(d),97],[x(d),104]],"#98aec1");
+        text(c,x(d),127,d+" m","#b8cadb","center");
+    }
+    const age=[];
+    for(const car of cars){
+        const point=latest(run.tracks[car],cursor);
+        if(!point)continue;
+        const px=x(point[1]), color=car==="rear"?"#57dfc2":car===trace.origin?"#ffc777":"#d4e4f1";
+        const report=latest(run.observations[car],cursor);
+        if(report){
+            const known=x(report[2]);
+            line(c,[[known,90],[known,111]],"#ffc777",2);
+            line(c,[[known,107],[px,107]],"#ffc777",2);
+            age.push(car+" "+(cursor-report[1]).toFixed(0)+" ms");
+        }
+        c.drawImage(vehicleIcon,px-21,59,42,24);
+        line(c,[[px-14,86],[px+14,86]],color,2);
+        text(c,px,14,car.toUpperCase(),color,"center");
+        text(c,px,31,point[2].toFixed(2)+" m/s","#ffffff","center");
+    }
+    $("awareness").textContent=age.length ? "Gold ticks show sender positions sampled at the last CAM received by the rear car. Report age · "+age.join("   /   ")+"." : "No CAM position available at the rear car yet.";
+    const rear=latest(run.tracks.rear,cursor);
+    $("sample").textContent=rear ? "Latest SUMO sample · "+ms(rear[0]) : "Waiting for the first SUMO sample";
+}
+function speed(){
+    const {c,w,h}=surface("speed"), series=run.tracks.rear, paired=other?.tracks.rear;
+    const a=latest(series,cursor),b=latest(paired,cursor);
+    const v=[...series,...(paired||[])].map(p=>p[2]);
+    const low=Math.max(0,Math.floor(Math.min(...v)-.2)), high=Math.ceil(Math.max(...v)+.2);
+    const x=t=>42+(w-70)*t/maxTime,y=s=>15+(h-43)*(high-s)/(high-low);
+    for(let i=0;i<=4;i++){
+        const s=low+(high-low)*i/4;
+        text(c,35,y(s),s.toFixed(1),muted,"right");line(c,[[42,y(s)],[w-24,y(s)]],"#d8e3e8");
+        text(c,x(maxTime*i/4),h-12,(maxTime*i/4000).toFixed(2)+" s",muted,"center");
+    }
+    for (const [track,color] of [[paired,purple],[series,teal]]) {
+        if(!track)continue;
+        if(color===purple)c.setLineDash([6,3]);
+        line(c,track.flatMap((p,i)=>[[x(p[0]),y(track[Math.max(0,i-1)][2])],[x(p[0]),y(p[2])]]),color,2.4);
+        c.setLineDash([]);
+    }
+    line(c,[[x(cursor),7],[x(cursor),h-24]],"#102e43",1.5);
+    $("metric").textContent=a?(a[2].toFixed(3)+(b&&b[0]===a[0]?"  (Δ "+(a[2]-b[2]).toFixed(3)+")":"")):"—";
+    const target=latest(run.targets,cursor);
+    $("speedNote").textContent=target?"Last submitted rear target · "+target[1]+" at "+ms(target[0]):"No rear target submitted by the cursor.";
+}
+function network(){
+    const {c,w,h}=surface("network"), events=trace.events.filter(e=>!["Motion","SUMO"].includes(e.stage)&&!e.label.startsWith("Released"));
+    const stages=[...new Set(events.map(e=>e.stage))];
+    const end=Math.max(1,(events.at(-1).t-trace.sent)*1.12);
+    const x=t=>86+(w-115)*(t-trace.sent)/end, y=i=>18+(h-59)*i/Math.max(1,stages.length-1);
+    stages.forEach((stage,i)=>{
+        text(c,1,y(i),stage);line(c,[[84,y(i)],[w-18,y(i)]],"#d5e1e9");
+    });
+    for(let i=0;i<=4;i++){
+        const t=trace.sent+end*i/4;
+        text(c,x(t),h-15,(end*i/4).toFixed(2),muted,"center");
+    }
+    marks=events.map(e=>[x(e.t),y(stages.indexOf(e.stage)),e]);
+    if(cursor>=trace.sent&&cursor<=trace.sent+end)line(c,[[x(cursor),0],[x(cursor),h-30]],"#172e42");
+    for(const [px,py,e] of marks){
+        const color=e.fault?danger:e.monitor?blue:teal;
+        c.fillStyle=cursor>=e.t?color:"#ffffff";c.strokeStyle=color;c.lineWidth=2;
+        c.beginPath();c.arc(px,py,4.6,0,Math.PI*2);c.fill();c.stroke();
+        if(e.fault)text(c,px-9,py-7,"×",danger,"right");
+    }
+}
+function stop(){playing=false;$("play").textContent="Play"}
+function draw(t,selected){
+    cursor=Math.max(0,Math.min(t,run.end));$("time").value=cursor;
+    $("clock").textContent=ms(cursor);
+    scene();speed();network();
+    for(const [button,e] of jumps)button.classList.toggle("reached",cursor>=e.t);
+    const current=selected||trace.events.findLast(e=>e.t<=cursor);
+    trace.events.forEach((e,i)=>{
+        const row=$("events").rows[i];row.classList.toggle("here",e===current);row.classList.toggle("future",cursor<e.t);
+    });
+    $("selection").textContent=current?current.module+"  /  "+current.label+"  /  "+current.t.toFixed(6)+" ms":"Before the selected warning";
+}
+function seek(t,selected){stop();draw(t,selected)}
+function choose(){
+    stop();trace=run.warnings[Number($("action").value)];
+    other=$("control").value===""?undefined:runs[Number($("control").value)];
+    maxTime=Math.max(run.end,other?.end||0);
+    $("legend").textContent=run.name;
+    $("reference").textContent=other?.name||"";$("reference").hidden=!other;
+    $("state").textContent=trace.status;
+    $("state").classList.toggle("fault",!!trace.events.find(e=>e.fault)||trace.applied===undefined);
+    $("payload").textContent=trace.bytes?"CAN 0x100   "+trace.bytes.match(/../g).join(" "):"";
+    $("events").replaceChildren();$("path").replaceChildren();$("faults").replaceChildren();jumps=[];
+    for (const [t,label] of run.faults){
+        const button=document.createElement("button");
+        button.textContent=label+" · "+ms(t);
+        button.onclick=()=>seek(t);
+        $("faults").append(button);
+    }
+    let last="",monitor=null;
+    for(const e of trace.events){
+        if(e.monitor)monitor=e;
+        else if((e.stage!==last||e.fault)&&!e.label.startsWith("Released")){
+            const button=document.createElement("button");
+            if(last)$("path").append("→");
+            button.textContent=e.fault?e.label:e.stage==="FlexRay"?"FlexRay "+e.label[0]:e.stage;
+            button.classList.toggle("fault",e.fault);
+            const time=document.createElement("small");time.textContent="+"+ms(e.t-trace.sent);button.append(time);
+            button.onclick=()=>seek(e.t,e);button.title=e.module+" · "+e.label;$("path").append(button);
+            jumps.push([button,e]);last=e.stage;
+        }
+        const row=$("events").insertRow(), jump=document.createElement("button");
+        row.className=e.fault?"fault":e.monitor?"monitor":"";
+        jump.textContent=e.t.toFixed(6);jump.onclick=()=>seek(e.t,e);row.insertCell().append(jump);
+        for (const item of [(e.t-trace.sent).toFixed(6),e.stage,e.label,e.module])row.insertCell().textContent=item;
+    }
+    $("monitor").textContent=monitor?"Parallel Ethernet monitor · verified at +"+ms(monitor.t-trace.sent):"";
+    $("detail").hidden=!monitor&&!trace.bytes;
+    $("start").onclick=()=>seek(trace.sent);
+    for(const [id,t] of [["actuator",trace.applied],["target",trace.submitted]]){
+        $(id).disabled=t===undefined;
+        $(id).onclick=()=>seek(t,trace.events.find(e=>e.t===t&&e.stage===(id==="target"?"SUMO":"Actuator")));
+    }
+    $("source").textContent=run.source+" · Elapsed time starts at the selected warning or local refresh. Positions hold the last sample. The next observed speed can also reflect car following.";
+    $("end").textContent=(run.end/1000).toFixed(2)+" s";$("time").max=run.end;
+    seek(trace.events.find(e=>e.stage==="Motion")?.t??trace.applied??trace.events.at(-1).t);
+}
+function selectRun(){
+    run=runs[Number($("run").value)];
+    $("control").replaceChildren(new Option("None",""));
+    runs.forEach((r,i)=>{if(r!==run)$("control").add(new Option(r.name,i))});
+    if(runs.length>1){
+        const baseline=runs.findIndex(r=>r.name==="NoWarning"&&r!==run);
+        if(baseline>=0)$("control").value=baseline;
+        else $("control").selectedIndex=1;
+    }
+    $("action").replaceChildren();
+    run.warnings.forEach((e,i)=>$("action").add(new Option(e.action+" · "+(e.cancel?"Cancel":"Active")+" · "+ms(e.sent),i)));
+    choose();
+}
+function animate(now){
+    if(!playing)return;
+    const t=cursor+(now-previous)*Number($("rate").value);previous=now;draw(t);
+    if(cursor>=run.end)stop();else requestAnimationFrame(animate);
+}
+$("play").onclick=()=>{
+    if(playing){stop();return}
+    if(cursor>=run.end)draw(0);
+    $("play").textContent="Pause";previous=performance.now();playing=true;requestAnimationFrame(animate);
+};
+$("time").oninput=()=>seek(Number($("time").value));
+$("run").onchange=selectRun;
+$("action").onchange=$("control").onchange=choose;
+$("network").onclick=e=>{
+    const distance=mark=>Math.hypot(e.offsetX-mark[0],e.offsetY-mark[1]);
+    const selected=marks.reduce((a,b)=>distance(a)<distance(b)?a:b)[2];
+    seek(selected.t,selected);
+};
+$("speed").onclick=e=>seek(maxTime*(e.offsetX-42)/($("speed").clientWidth-70));
+window.addEventListener("resize",()=>draw(cursor));
+runs.forEach((r,i)=>{if(r.warnings.length)$("run").add(new Option(r.name,i))});
+selectRun();
+</script>
+</body>
+</html>
