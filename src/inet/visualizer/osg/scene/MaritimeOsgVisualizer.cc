@@ -13,7 +13,7 @@
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
-#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
+#if defined(INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE) || __has_include("inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h")
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #endif
 #include "inet/mobility/contract/IMobility.h"
@@ -1095,7 +1095,7 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
         }
         return;
     }
-#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
+#if defined(INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE) || __has_include("inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h")
     if (displayRanging && signal == positionEstimateChangedSig) {
         Enter_Method_Silent();
         auto estimator = dynamic_cast<const RuntimeRangePositionEstimator *>(source);
