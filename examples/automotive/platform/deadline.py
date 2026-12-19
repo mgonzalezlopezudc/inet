@@ -2,17 +2,17 @@
 """Compare warning timing under a three-submission budget."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import csv
 from itertools import product
-from pathlib import Path
 import re
 from statistics import median
 
 import adaptive
+import experiments
 import resilience as base
 import risk
 from check import HERE
+from inet.automotive import campaign
 
 EPISODES = range(3000, 3128)
 POLICIES = ("fixed15", "fixed30", "threshold", "deadline")
@@ -60,15 +60,9 @@ def simulate(folder, trial, policy, calibration, *, extra=""):
     adaptive.simulate(folder, trial, mode, settings=settings + extra)
 
 
-def run(folder, jobs, calibration, episodes=EPISODES, policies=POLICIES):
-    def execute(item):
-        i, policy = item
-        simulate(folder / f"{i}-{policy}", scenario(i), policy, calibration)
-        print(i, policy, flush=True)
-
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(episodes, policies)))
+def trials(episodes, policies):
+    return {f"{i}-{policy}": dict(scenario=scenario(i), policy=policy, seed_set=13000 + i)
+            for i, policy in product(episodes, policies)}
 
 
 def check_calibration(folder, calibration):
@@ -208,19 +202,19 @@ def plot(table, summaries, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/deadline")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true")
     parser.add_argument("--audit", action="store_true", help="check the calibration approximation in a separate folder")
-    args = parser.parse_args()
-    folder = args.results.resolve()
+    args = campaign.arguments(parser, HERE / "results/deadline", 4)
+    folder = args.results
     calibration = calibrate()
     if args.audit:
-        if not args.reuse:
-            run(folder, args.jobs, calibration, risk.EPISODES, ("fixed15",))
-        check_calibration(folder, calibration)
+        plan = trials(risk.EPISODES, ("fixed15",))
+        with experiments.warnings(args, "deadline-audit", plan, simulate, calibration) as outputs:
+            check_calibration(folder, calibration)
+            outputs.append("deadline-audit.csv")
     else:
-        if not args.reuse:
-            run(folder, args.jobs, calibration)
-        groups, summaries = analyze(folder, calibration)
-        plot(calibration[1], summaries, folder / "deadline.png")
+        plan = trials(EPISODES, POLICIES)
+        with experiments.warnings(args, "deadline", plan, simulate, calibration) as outputs:
+            groups, summaries = analyze(folder, calibration)
+            plot(calibration[1], summaries, folder / "deadline.png")
+            outputs.extend(["deadline.csv", "deadline-calibration.csv", "deadline-pairs.csv",
+                            "deadline-summary.csv", "deadline.png"])

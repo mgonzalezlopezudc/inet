@@ -1,5 +1,8 @@
 # Integrated vehicle platform and implementation report
 
+See the [consolidation report](consolidation.md) for the study inventory,
+storage requirements, campaign manifests and recovery commands.
+
 The [local congestion study](localbusy.md) tests a live override
 using the sender's own radio measurement. It includes a synchronized
 control, randomized packet phases and false announcements.
@@ -326,8 +329,10 @@ python3 check_sink.py
 Open `results/connected.html` locally. The replay includes the 37 cases
 that share a 2 s duration and a 100 ms traffic step. Select `DomainLate`
 and compare its speed with `ZonalLate` at 1 s to inspect the missed
-traffic step. Add `--reuse` to the benchmark
-command to repeat analysis without simulation. The output folder contains
+traffic step. Add `--reuse` to the benchmark command to repeat analysis
+without simulation. After interruption, use `--resume` with the same
+results directory. A fresh run refuses to overwrite existing evidence.
+The output folder contains
 a log per case, SUMO configurations for the step sweep,
 `results/*.sca`, `results/*.vec`, the filtered `observations.csv` and
 the compact `summary.csv` reproduced here as [measurements.csv](measurements.csv).

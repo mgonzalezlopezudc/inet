@@ -1,5 +1,8 @@
 # Automotive experiments and implementation report
 
+The [platform consolidation report](platform/consolidation.md) inventories
+the studies and shows how to run, recover and compare three of them.
+
 The [local congestion study](platform/localbusy.md) tests live
 warning scheduling with randomized competing traffic and false
 burst announcements.

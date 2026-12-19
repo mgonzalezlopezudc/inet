@@ -2,19 +2,19 @@
 """Test a live local congestion override with random phase and false notice."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
-from pathlib import Path
 import random
 import re
 from statistics import mean
 
 import deadline
+import experiments
 import onset
 import queueing
 import resilience as base
 from check import HERE
+from inet.automotive import campaign
 
 EPISODES = range(6000, 6064)
 CASES = ("early", "onset", "false")
@@ -37,15 +37,9 @@ def simulate(folder, trial, policy, calibration):
     queueing.simulate(folder, trial, tables, extra=extra)
 
 
-def run(folder, jobs, calibration):
-    def execute(item):
-        i, (case, policy) = item
-        simulate(folder / f"{i}-{case}-{policy}", scenario(i, case), policy, calibration)
-        print(i, case, policy, flush=True)
-
-    folder.mkdir(parents=True)
-    with ThreadPoolExecutor(jobs) as pool:
-        list(pool.map(execute, product(EPISODES, ARMS)))
+def trials():
+    return {f"{i}-{case}-{policy}": dict(scenario=scenario(i, case), policy=policy, seed_set=13000 + i)
+            for i, (case, policy) in product(EPISODES, ARMS)}
 
 
 def measure(folder, trial, policy, calibration):
@@ -169,13 +163,10 @@ def plot(summaries, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=HERE / "results/localbusy")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--reuse", action="store_true")
-    args = parser.parse_args()
-    folder = args.results.resolve()
+    args = campaign.arguments(parser, HERE / "results/localbusy", 4)
+    folder = args.results
     calibration = deadline.calibrate()
-    if not args.reuse:
-        run(folder, args.jobs, calibration)
-    summaries = analyze(folder, calibration)
-    plot(summaries, folder / "localbusy.png")
+    with experiments.warnings(args, "localbusy", trials(), simulate, calibration) as outputs:
+        summaries = analyze(folder, calibration)
+        plot(summaries, folder / "localbusy.png")
+        outputs.extend(["localbusy.csv", "localbusy-pairs.csv", "localbusy-summary.csv", "localbusy.png"])

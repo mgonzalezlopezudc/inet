@@ -3,12 +3,14 @@
 
 import argparse
 import csv
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+
+import experiments
+from inet.automotive import campaign
 
 HERE = Path(__file__).resolve().parent
 STEPS = (1, 5, 10, 20, 50)
@@ -210,21 +212,25 @@ def check(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--results", type=Path, default=Path("results"))
-    parser.add_argument("--jobs", type=int, default=2)
-    parser.add_argument("--reuse", action="store_true", help="Only check and export previously recorded files")
     parser.add_argument("--plot", type=Path, help="Write the timing comparison figure using Matplotlib")
     parser.add_argument("--replay", type=Path, help="Write an interactive HTML replay of the 2 s, 100 ms step cases")
-    args = parser.parse_args()
-    if not __debug__ or args.jobs < 1:
-        parser.error("Use Python without -O and a positive job count")
-    folder = args.results.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
+    args = campaign.arguments(parser, Path("results"), 2)
+    folder = args.results
     cases = CASES + [f"Step{step}ms{suffix}" for step in STEPS for suffix in ("", "Late")]
-    if not args.reuse:
-        step_cases(folder)
-        with ThreadPoolExecutor(args.jobs) as pool:
-            list(pool.map(lambda c: simulate(folder, c), cases))
+    trials = {case: dict(config=case, seed_set=0) for case in cases}
+
+    def files(case):
+        return [f"{case}.log", f"results/{case}-#0.sca", f"results/{case}-#0.vec"]
+
+    with campaign.campaign(args, "architecture", trials, files, lambda key, item: simulate(folder, key),
+                           lambda: experiments.inputs("architecture"), prepare=step_cases,
+                           archive=lambda key: files(key) + [f"results/{key}-#0.vci"]) as outputs:
+        analyze(folder, cases, args)
+        outputs.extend(["summary.csv", "observations.csv"])
+        outputs.extend(p.resolve() for p in (args.plot, args.replay) if p)
+
+
+def analyze(folder, cases, args):
     runs, data = export(folder, cases)
     rows = {case: measure(folder, case, runs[case], data[case]) for case in cases}
     check(rows)
