@@ -312,6 +312,17 @@ const std::map<BundleIdentity, BundleProtocolAgent::ForwardingRecord>& BundlePro
     return forwardingRecords;
 }
 
+std::optional<simtime_t> BundleProtocolAgent::getForwardingExpiry(const BundleIdentity& identity) const
+{
+    Enter_Method_Silent();
+    if (!store)
+        return std::nullopt;
+    const auto entry = store->entries.find(identity);
+    if (entry == store->entries.end() || !entry->second.wire)
+        return std::nullopt;
+    return BundleContactRouting::deadline(entry->second.expiryMs, epochOffsetMs, ticksPerMs);
+}
+
 void BundleProtocolAgent::deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason)
 {
     Enter_Method_Silent();
@@ -732,6 +743,17 @@ void BundleProtocolAgent::recordTcpForwarding(const BundleIdentity& identity)
     notifyForwardingChange();
 }
 
+void BundleProtocolAgent::recordTcpInterrupted(const BundleIdentity&)
+{
+    Enter_Method_Silent();
+    if (!isUp())
+        return;
+    ++tcpInterrupted;
+    purgeExpired(getCurrentDtnTime());
+    scheduleExpiry();
+    notifyForwardingChange();
+}
+
 BundleStore::Admission BundleProtocolAgent::acceptFragment(const std::vector<uint8_t>& wire, const BundleDecodeResult& decoded)
 {
     const auto& primary = decoded.primary;
@@ -1141,6 +1163,8 @@ void BundleProtocolAgent::finish()
     recordScalar("tombstones", store->getTombstoneCount());
     recordScalar("udpSubmitted", udpSubmitted);
     recordScalar("udpRefused", udpRefused);
+    if (tcpInterrupted)
+        recordScalar("tcpInterrupted", tcpInterrupted);
     if (maxReassemblyBytes)
         recordScalar("reassembledDelivered", reassembledDelivered);
     if (enableDeliveryReports) {

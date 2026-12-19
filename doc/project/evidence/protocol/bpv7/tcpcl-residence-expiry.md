@@ -84,7 +84,18 @@ subsequent transfer to verify session recovery. Tests should distinguish
 TCPCL's local submission boundary from receiver delivery and cover the
 selected close behavior before the combined configuration is enabled.
 
-## Reproduction
+## Production resolution
+
+The production implementation removes the initialization guard in
+`BundleTcpCla` and implements the pinned-expiry handoff, sender deadline
+timer, complete-message `SESS_TERM` interruption, post-`END` final-ACK
+accounting, and session/socket isolation on restart. See the production
+acceptance fixture and report in
+[BundleTcpResidenceExpiry.test](../../../../../tests/protocol/dtn/BundleTcpResidenceExpiry.test)
+and
+[bundle-tcp-residence-expiry.md](../../../../../tests/protocol/dtn/bundle-tcp-residence-expiry.md).
+
+## Reproduction (historical research probe)
 
 Run from the checkout root with the INET and OMNeT++ environments active
 and the matching INET libraries already built. The second argument is

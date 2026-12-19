@@ -140,6 +140,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t stoppedDiscards = 0;
     size_t udpSubmitted = 0;
     size_t udpRefused = 0;
+    size_t tcpInterrupted = 0;
 
     uint64_t getCurrentDtnTime() const;
     bool isRepresentableExpiry(uint64_t expiryMs) const;
@@ -195,6 +196,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
 
   public:
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
+    std::optional<simtime_t> getForwardingExpiry(const BundleIdentity& identity) const;
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
     void deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason);
     bool usesCreditTransfers() const { return initialCredits != 0; }
@@ -203,6 +205,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     void debitCredits(const BundleIdentity& identity, uint16_t credits);
     void recordUdpDisposition(bool submitted);
     void recordTcpForwarding(const BundleIdentity& identity);
+    void recordTcpInterrupted(const BundleIdentity& identity);
     ~BundleProtocolAgent() override;
 };
 
