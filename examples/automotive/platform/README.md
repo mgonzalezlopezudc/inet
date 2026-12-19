@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [288-run braking study](braking.md) measures stopping distance,
+clearance and collisions under CAN traffic, ECU contention and loss of
+the rear warning. It traces two delays across the SUMO update boundary.
+
 The [1,800-run timing study](phase-study.md) extends this benchmark to
 100 incident times across six SUMO steps. It explains how the same
 3 ms mean delay can arise from many small differences or three large ones.

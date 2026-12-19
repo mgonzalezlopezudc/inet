@@ -1,5 +1,10 @@
 # Automotive experiments and implementation report
 
+The [braking study](platform/braking.md) compares 288 trials with CAN
+traffic, ECU contention and receiver outage. It shows when a scheduling
+delay adds 15 cm to stopping distance and how far the rear car travels
+when it misses the warning.
+
 The [incident timing study](platform/phase-study.md) compares 600 matched
 triplets of distributed, domain and zonal control. At 100 ms resolution,
 three of 100 incident times exposed the extra domain delay. At 1 ms
