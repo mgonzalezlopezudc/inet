@@ -13,7 +13,11 @@ import inet.common.SimpleModule;
 simple VdeTrafficApp extends SimpleModule like IApp
 {
     parameters:
-        double sendTime @unit(s) = default(-1s); // Absolute simulation time of the request. A negative value selects reception only.
+        double sendTime @unit(s) = default(-1s); // Absolute time of the first request. Negative selects reception only.
+        int requestCount = default(1); // Total for the scheduled train, including a possible partial last burst.
+        int burstSize = default(1);
+        double requestInterval @unit(s) = default(0s); // Gap within a burst.
+        double burstGap @unit(s) = default(0s); // Gap from the last request to the next burst.
         double expiry @unit(s) = default(0s); // Absolute request deadline in simulation time. Zero disables expiry.
         int destinationId = default(0); // Destination station identifier on the VDE service request.
         bool acknowledgment = default(false); // Request an acknowledged short data exchange.

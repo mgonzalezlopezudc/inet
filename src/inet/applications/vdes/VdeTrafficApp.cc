@@ -18,12 +18,22 @@ class VdeTrafficApp : public ApplicationBase, public VdeSocket::Callback
   private:
     VdeSocket socket;
     cMessage *sendTimer = nullptr;
+    int64_t submitted = 0;
+    int64_t completed = 0;
+    int64_t succeeded = 0;
 
   protected:
     virtual void initialize(int stage) override
     {
         ApplicationBase::initialize(stage);
         if (stage == INITSTAGE_LOCAL) {
+            const auto count = par("requestCount").intValue();
+            const auto size = par("burstSize").intValue();
+            const simtime_t interval = par("requestInterval");
+            const simtime_t gap = par("burstGap");
+            if (count < 1 || size < 1 || interval < SIMTIME_ZERO || gap < SIMTIME_ZERO ||
+                (count > 1 && size > 1 && interval == SIMTIME_ZERO) || (count > size && gap == SIMTIME_ZERO))
+                throw cRuntimeError("VDE requestCount and burstSize must be positive and each used gap must be positive");
             socket.setOutputGate(gate("socketOut"));
             socket.setCallback(this);
             if (par("satellite").boolValue())
@@ -62,6 +72,16 @@ class VdeTrafficApp : public ApplicationBase, public VdeSocket::Callback
             par("allocated").boolValue() ? socket.sendSegment(destination, payload, par("expiry"), source) :
             socket.sendShortData(destination, payload, mode, par("expiry"), source);
         EV_INFO << "Submitted VDE request " << request << " to " << destination << ", " << payload.size() << " bytes" << endl;
+        if (++submitted < par("requestCount").intValue())
+            scheduleAfter(par(submitted % par("burstSize").intValue() == 0 ? "burstGap" : "requestInterval"), sendTimer);
+    }
+
+    virtual void finish() override
+    {
+        recordScalar("requestsSubmitted", submitted);
+        recordScalar("requestsCompleted", completed);
+        recordScalar("requestsSucceeded", succeeded);
+        ApplicationBase::finish();
     }
 
     virtual void handleStartOperation(LifecycleOperation *) override { socket.bind(); }
@@ -79,7 +99,7 @@ class VdeTrafficApp : public ApplicationBase, public VdeSocket::Callback
         if (result != VDE_SUCCESS)
             throw cRuntimeError("Could not bind VDE application");
         const simtime_t sendTime = par("sendTime");
-        if (sendTime >= simTime())
+        if (sendTime >= simTime() && submitted == 0)
             scheduleAt(sendTime, sendTimer);
     }
 
@@ -87,6 +107,9 @@ class VdeTrafficApp : public ApplicationBase, public VdeSocket::Callback
     virtual void sendCompleted(uint64_t id, VdeServiceResult result) override
     {
         EV_INFO << "VDE request " << id << " completed with result " << result << endl;
+        completed++;
+        if (result == VDE_SUCCESS)
+            succeeded++;
     }
 
     virtual void shortDataReceived(const VdeTerShortData& data) override
