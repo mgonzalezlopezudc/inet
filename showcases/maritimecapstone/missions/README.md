@@ -1,5 +1,7 @@
 # Maritime missions
 
+[Follow-up experiments, the reef peak and the global coverage atlas](../expedition/README.md)
+
 [Illustrated report](index.html) · [Print edition](report.pdf) · [Interactive comparison](compare.html) · [Model evidence](maturity.html) · [All 75 proposals](ROADMAP.md)
 
 **Six of eight interventions increased the number of unique observations at

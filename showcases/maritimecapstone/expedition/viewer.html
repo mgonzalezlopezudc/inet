@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maritime expeditions</title>
+<style>
+body{margin:auto;max-width:1160px;padding:2vw;background:#061d2d;color:#eef8fc;font:16px/1.5 system-ui}
+h1,h2{font-weight:550;margin:.35em 0} h2{font-size:1.15rem}small,caption{color:#9bc6d8}
+section{background:#0d3045;border-radius:12px;padding:15px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:15px}
+canvas{width:100%;display:block}button,select{padding:.5em;border:0;border-radius:6px;color:#052636;background:#76e3ca;font:inherit;max-width:100%}
+input{width:50%;vertical-align:middle}pre{height:13em;overflow:auto}td,th{padding:.25em .7em;text-align:left}table{width:100%;font-size:90%}
+</style>
+<small>INET MARITIME &nbsp; / &nbsp; SYNTHETIC EXPERIMENTS</small>
+<h1>Maritime expeditions</h1>
+<label>Mission <select id="mission"></select></label>
+<section><button id="play">Play</button> <input aria-label="Simulation time" type="range" min="0" max="149" value="70" id="clock"> <output id="time"></output></section>
+<div class="grid" id="panels"></div>
+<div class="grid"><section><h2>Sound paths and ray density</h2>
+<canvas id="rays" width="600" height="240"></canvas>
+<small>Reference water column · 1 km across, 200 m deep. Scrub to extend rays. Dark cells received fewer ray samples.</small></section>
+<section><h2>Record journey · adaptive</h2><label>Record <select id="record"></select></label><pre id="events"></pre></section></div>
+<section><h2>Share delivered by 150 seconds</h2>
+<p id="note"></p><table><thead><tr><th>Mission</th><th>Acoustic</th><th>Adaptive</th></tr></thead><tbody id="summary"></tbody></table>
+<small>Each column combines several policy choices. The two profiles can generate different numbers of observations. Spread describes the selected synthetic seeds.</small></section>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const colors=['#73e6ce','#f7bc64','#e993a2'];
+for(let i=0;i<data.runs.length;i+=2) el('mission').add(new Option(data.runs[i].name,i));
+for(let i=0;i<2;i++) el('panels').insertAdjacentHTML('beforeend',
+ '<section><h2>'+(i?'Adaptive · multiple paths':'Control · acoustic')+'</h2><canvas width="600" height="305" id="plot'+i+'"></canvas><div id="state'+i+'"></div></section>');
+function line(ctx,points,color){
+ ctx.strokeStyle=color;ctx.beginPath();for(const [x,y] of points)ctx.lineTo(x,y);ctx.stroke()
+}
+function draw(){
+ const t=+el('clock').value, base=+el('mission').value;
+ el('time').textContent=t+' s';
+ for(let i=0;i<2;i++){
+  const run=data.runs[base+i], row=run.history[t], c=el('plot'+i).getContext('2d');
+  c.clearRect(0,0,600,305);c.fillStyle='#135372';c.fillRect(0,62,600,111);
+  c.fillStyle='#ffffff';c.font='16px system-ui';c.fillText('Beam coverage · ±1.8 km',8,18);
+  for(const b of row.beams){
+   c.fillStyle=['#7bbaff66','#f8ca7866'][b.constellation];c.fillRect(150+b.x/6,28,300,23);
+   c.fillStyle='#fff';c.fillText(b.id,295+b.x/6,46)
+  }
+  line(c,[[300,23],[300,57]],'#fff');
+  row.vehicles.forEach((v,j)=>{
+   c.fillStyle=colors[j];c.fillRect(10+v.x,78+j*31,19,9);
+   c.fillText('AUV '+(j+1)+'   '+v.mode+'   '+Math.round(v.energy)+' J',Math.min(344,36+v.x),88+j*31);
+   line(c,run.history.slice(0,t+1).map(r=>[10+3.85*r.time,293-r.vehicles[j].energy/7]),colors[j])
+  });
+  c.fillStyle='#fff';c.fillText('Battery · 0–600 J',8,199);
+  el('state'+i).textContent=row.delivered+' unique received · '+row.queue+' eligible before service · '+row.inspected+' inspected · '+(row.paths.join(', ')||'no path')+' · modem '+row.acoustic.state;
+ }
+ const r=el('rays').getContext('2d');
+ data.rays.cells.forEach((cells,j)=>cells.forEach((v,k)=>{
+  r.fillStyle='hsl(197,65%,'+(10+Math.min(42,v*2))+'%)';r.fillRect(k*15,j*12,15,12)
+ }));
+ for(const path of data.rays.paths)line(r,path.slice(0,1+Math.ceil(t*path.length/149)).map(([x,z])=>[.6*x,1.2*z]),'#92ffe1aa');
+ el('events').textContent=data.runs[base+1].events.filter(e=>e[1]==el('record').value&&e[0]<=t)
+  .map(([s,id,event,bearer])=>s+' s   '+event+'   '+bearer).join('\n')||'Waiting for creation';
+}
+function reset(){
+ el('record').replaceChildren();
+ for(const [t,id,event,kind] of data.runs[+el('mission').value+1].events)
+  if(event==='queued')el('record').add(new Option('#'+id+' · '+kind+' · '+t+' s',id));
+ draw()
+}
+let timer;
+el('play').onclick=()=>{
+ if(timer){clearInterval(timer);timer=null;el('play').textContent='Play'}
+ else{timer=setInterval(()=>{el('clock').value=(+el('clock').value+1)%150;draw()},150);el('play').textContent='Pause'}
+};
+el('mission').onchange=reset;el('clock').oninput=draw;el('record').onchange=draw;
+el('note').textContent='Mean ± population standard deviation across '+data.summary[0].seeds+' seeds. Playback uses seed zero.';
+for(let i=0;i<data.summary.length;i+=2){
+ const row=el('summary').insertRow();row.insertCell().textContent=data.summary[i].name;
+ for(const item of data.summary.slice(i,i+2))row.insertCell().textContent=(100*item.mean).toFixed(1)+' ± '+(100*item.sd).toFixed(1)+'%';
+}
+reset()
+</script></html>
