@@ -69,6 +69,8 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
    :doc:`Ocean Survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.
 4. Bridge underwater JANUS frames into IP/DTN shore pipelines in
    :doc:`JANUS Gateway </showcases/maritimegatewayjanus/doc/index>`.
+5. Combine ocean-current drift, sound-speed profiles, and optical offload in
+   :doc:`AUV Data-Mule Swarm, Ocean Currents & SSP </showcases/maritimeswarm/doc/index>`.
 
 4. Maritime RF, VDES & LEO Satellite Engineer
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

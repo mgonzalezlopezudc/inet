@@ -13,6 +13,9 @@
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
+#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
+#include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
+#endif
 #include "inet/mobility/contract/IMobility.h"
 #include "inet/visualizer/osg/util/OsgScene.h"
 
@@ -695,7 +698,7 @@ void main() {
 }
 
 std::vector<osgText::Text *> createMaritimeHud(Group *world, const char *title, bool showLegend, bool showTicker,
-        bool hasAcoustic, bool hasOptical, bool hasDtn)
+        bool hasAcoustic, bool hasOptical, bool hasDtn, bool hasRanging)
 {
     auto camera = new Camera();
     camera->setReferenceFrame(Transform::ABSOLUTE_RF);
@@ -762,6 +765,12 @@ std::vector<osgText::Text *> createMaritimeHud(Group *world, const char *title, 
             Vec4 c(.98f, .76f, .24f, 1.f);
             addSwatch(cursorX, legendY + 1.f, c);
             makeText(cursorX + 18.f, legendY, 14, "DejaVuSans-Bold.ttf", c, "DTN CUSTODY");
+            cursorX += 156.f;
+        }
+        if (hasRanging) {
+            Vec4 c(.88f, .38f, .92f, 1.f);
+            addSwatch(cursorX, legendY + 1.f, c);
+            makeText(cursorX + 18.f, legendY, 14, "DejaVuSans-Bold.ttf", c, "RANGING FIX");
         }
     }
     std::vector<osgText::Text *> rows;
@@ -839,9 +848,12 @@ void MaritimeOsgVisualizer::initialize(int stage)
     opticalBeamPersistence = par("opticalBeamPersistence");
     displayDtnTransfers = par("displayDtnTransfers");
     dtnTransferPersistence = par("dtnTransferPersistence");
+    displayRanging = par("displayRanging");
+    rangingPersistence = par("rangingPersistence");
     if (opticalBeamHalfAngleRad <= 0 || opticalBeamHalfAngleRad >= M_PI_2 ||
-        opticalBeamLength <= 0 || opticalBeamPersistence <= SIMTIME_ZERO || dtnTransferPersistence <= SIMTIME_ZERO)
-        throw cRuntimeError("Invalid optical beam or DTN overlay visualization parameters");
+        opticalBeamLength <= 0 || opticalBeamPersistence <= SIMTIME_ZERO ||
+        dtnTransferPersistence <= SIMTIME_ZERO || rangingPersistence <= SIMTIME_ZERO)
+        throw cRuntimeError("Invalid optical beam, DTN, or ranging overlay visualization parameters");
     bool needTicker = false;
     if (*par("radioMediumModule").stringValue()) {
 #ifdef INET_WITH_PHYSICALLAYERWIRELESSCOMMON
@@ -880,12 +892,17 @@ void MaritimeOsgVisualizer::initialize(int stage)
         visualizationSubjectModule->subscribe(bundleReceivedSig, this);
         needTicker = true;
     }
+    if (displayRanging) {
+        positionEstimateChangedSig = registerSignal("positionEstimateChanged");
+        visualizationSubjectModule->subscribe(positionEstimateChangedSig, this);
+        needTicker = true;
+    }
     bool showLegend = par("displayLegend");
     if ((displayTicker || showLegend) && needTicker) {
-        const char *title = (opticalMediumId != -1 || displayDtnTransfers) ?
+        const char *title = (opticalMediumId != -1 || displayDtnTransfers || displayRanging) ?
             "MARITIME   /   RECENT EVENTS" : "ACOUSTIC   /   RECENT PACKETS";
         tickerTexts = createMaritimeHud(world, title, showLegend, displayTicker,
-                mediumId != -1, opticalMediumId != -1, displayDtnTransfers);
+                mediumId != -1, opticalMediumId != -1, displayDtnTransfers, displayRanging);
     }
 }
 
@@ -912,6 +929,11 @@ void MaritimeOsgVisualizer::preDelete(cComponent *root)
                 subject->unsubscribe(bundleReceivedSig, this);
             }
         }
+        if (displayRanging) {
+            if (auto subject = findModuleByPath(par("visualizationSubjectModule")))
+                subject->unsubscribe(positionEstimateChangedSig, this);
+        }
+        rangingFixes.clear();
         waves.clear();
         receptions.clear();
         opticalBeams.clear();
@@ -1073,6 +1095,32 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
         }
         return;
     }
+#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
+    if (displayRanging && signal == positionEstimateChangedSig) {
+        Enter_Method_Silent();
+        auto estimator = dynamic_cast<const RuntimeRangePositionEstimator *>(source);
+        auto host = estimator ? findContainingNode(estimator) : nullptr;
+        if (estimator && host) {
+            const auto res = estimator->getResult();
+            if (res.status == RuntimeRangePositionEstimator::Status::VALID && res.position) {
+                const Coord estCoord((*res.position)[0], (*res.position)[1], (*res.position)[2]);
+                const Vec3 estLocal = position(estCoord);
+                const Vec3 trueLocal = hostLocalPosition(host);
+                auto& fix = rangingFixes[host->getId()];
+                fix.updated = simTime();
+                fix.hostId = host->getId();
+                fix.estPos = estLocal;
+                fix.truePos = trueLocal;
+                if (displayTicker) {
+                    const double errM = (estLocal - trueLocal).length();
+                    pushTicker(opp_stringf("%5.1fs FIX %-10s err=%.2fm",
+                        simTime().dbl(), truncateLabel(shortNodeName(host), 10).c_str(), errM));
+                }
+            }
+        }
+        return;
+    }
+#endif
     cListener::receiveSignal(source, signal, value, details);
 }
 
@@ -1320,6 +1368,57 @@ void MaritimeOsgVisualizer::updateDtnOverlays() const
     }
 }
 
+void MaritimeOsgVisualizer::updateRangingOverlays() const
+{
+    if (!displayRanging)
+        return;
+    for (auto it = rangingFixes.begin(); it != rangingFixes.end(); ) {
+        auto& fix = it->second;
+        double age = (simTime() - fix.updated).dbl();
+        if (age >= rangingPersistence.dbl()) {
+            if (fix.marker)
+                world->removeChild(fix.marker);
+            if (fix.errorLine)
+                world->removeChild(fix.errorLine);
+            it = rangingFixes.erase(it);
+            continue;
+        }
+        Vec3 trueNow = contactPosition(fix.hostId, fix.truePos);
+        if (!fix.marker) {
+            Uniform *tint = nullptr;
+            fix.marker = receptionRing(3.5 * modelScale, tint, fix.alpha);
+            tint->set(Vec4(0.88f, 0.38f, 0.92f, 1.0f));
+            world->addChild(fix.marker);
+
+            auto line = new Geometry();
+            auto verts = new Vec3Array();
+            verts->push_back(fix.estPos);
+            verts->push_back(trueNow);
+            auto colors = new Vec4Array();
+            colors->push_back(Vec4(0.88f, 0.38f, 0.92f, 0.9f));
+            line->setVertexArray(verts);
+            line->setColorArray(colors, Array::BIND_OVERALL);
+            line->addPrimitiveSet(new DrawArrays(GL_LINES, 0, 2));
+            line->getOrCreateStateSet()->setAttributeAndModes(new LineWidth(2.5f));
+            line->getOrCreateStateSet()->setMode(GL_BLEND, StateAttribute::ON);
+            fix.errorLine = line;
+            world->addChild(line);
+        }
+        else if (fix.errorLine) {
+            auto verts = static_cast<Vec3Array *>(fix.errorLine->getVertexArray());
+            (*verts)[0] = fix.estPos;
+            (*verts)[1] = trueNow;
+            verts->dirty();
+            fix.errorLine->dirtyBound();
+        }
+        double norm = std::max(0.0, std::min(1.0, age / rangingPersistence.dbl()));
+        double scale = 0.8 + 0.35 * norm;
+        fix.alpha->set(float(1.0 - norm * norm));
+        fix.marker->setMatrix(Matrix::scale(scale, scale, 1.0) * Matrix::translate(fix.estPos));
+        ++it;
+    }
+}
+
 void MaritimeOsgVisualizer::updateView() const
 {
     auto it = tracks.find(followId);
@@ -1353,6 +1452,7 @@ void MaritimeOsgVisualizer::refreshDisplay() const
     updateReceptions();
     updateOpticalBeams();
     updateDtnOverlays();
+    updateRangingOverlays();
     if (tickerChanged && !tickerTexts.empty()) {
         for (size_t i = 0; i < tickerTexts.size(); i++)
             tickerTexts[i]->setText(i < tickerLines.size() ? tickerLines[i] : "");

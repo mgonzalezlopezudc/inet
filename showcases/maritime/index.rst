@@ -37,6 +37,7 @@ networking, and end-to-end coastal observatories:
    Delay-tolerant networking <dtn>
    Maritime gateways and integration <gateways>
    End-to-end maritime capstone <../maritimecapstone/doc/index>
+   AUV data-mule swarm, currents and SSP <../maritimeswarm/doc/index>
 
 3D maritime visualization
 -------------------------

@@ -1,0 +1,101 @@
+%description:
+Verify OceanCurrentMobility depth-stratified exponential current shear, deep background flow,
+and tidal oscillation combined with commanded AUV propulsion.
+
+%file: test.ned
+import inet.mobility.single.OceanCurrentMobility;
+
+simple OceanCurrentTestDriver
+{
+    @class(::OceanCurrentTestDriver);
+}
+
+module OceanCurrentHost
+{
+    parameters:
+        @networkNode;
+    submodules:
+        mobility: OceanCurrentMobility;
+}
+
+network OceanCurrentTestNetwork
+{
+    submodules:
+        shallowAuv: OceanCurrentHost {
+            mobility.initFromDisplayString = false;
+            mobility.initialX = 0m;
+            mobility.initialY = 0m;
+            mobility.initialZ = 0m;
+            mobility.speed = 1.0mps;
+            mobility.initialMovementHeading = 0deg;
+            mobility.surfaceCurrentX = 0.5mps;
+            mobility.surfaceCurrentY = 0.2mps;
+            mobility.currentDecayDepth = 50m;
+            mobility.deepCurrentX = 0.1mps;
+            mobility.updateInterval = 0.1s;
+        }
+        deepAuv: OceanCurrentHost {
+            mobility.initFromDisplayString = false;
+            mobility.initialX = 0m;
+            mobility.initialY = 0m;
+            mobility.initialZ = -100m;
+            mobility.speed = 1.0mps;
+            mobility.initialMovementHeading = 0deg;
+            mobility.surfaceCurrentX = 0.5mps;
+            mobility.surfaceCurrentY = 0.2mps;
+            mobility.currentDecayDepth = 50m;
+            mobility.deepCurrentX = 0.1mps;
+            mobility.updateInterval = 0.1s;
+        }
+        driver: OceanCurrentTestDriver;
+}
+
+%file: driver.cc
+#include <cmath>
+#include "inet/mobility/single/OceanCurrentMobility.h"
+
+using namespace inet;
+
+class OceanCurrentTestDriver : public cSimpleModule
+{
+    cMessage *timer = new cMessage("check");
+
+    void initialize() override
+    {
+        scheduleAt(SimTime(10, SIMTIME_S), timer);
+    }
+
+    void handleMessage(cMessage *) override
+    {
+        auto *shallow = check_and_cast<OceanCurrentMobility *>(getParentModule()->getSubmodule("shallowAuv")->getSubmodule("mobility"));
+        auto *deep = check_and_cast<OceanCurrentMobility *>(getParentModule()->getSubmodule("deepAuv")->getSubmodule("mobility"));
+
+        const Coord pShallow = shallow->getCurrentPosition();
+        const Coord pDeep = deep->getCurrentPosition();
+
+        // At depth 0: vx = 1.0 + 0.5 + 0.1 = 1.6 m/s -> x(10s) = 16.0 m, vy = 0.2 -> y(10s) = 2.0 m
+        if (std::abs(pShallow.x - 16.0) > 1e-3 || std::abs(pShallow.y - 2.0) > 1e-3)
+            throw cRuntimeError("Unexpected shallow AUV position (%.4f, %.4f)", pShallow.x, pShallow.y);
+
+        // At depth 100 m (2 e-folding depths): decay = exp(-2) = 0.135335...
+        double decay = std::exp(-2.0);
+        double expDeepX = (1.0 + 0.5 * decay + 0.1) * 10.0;
+        double expDeepY = (0.2 * decay) * 10.0;
+        if (std::abs(pDeep.x - expDeepX) > 1e-3 || std::abs(pDeep.y - expDeepY) > 1e-3)
+            throw cRuntimeError("Unexpected deep AUV position (%.4f, %.4f) vs (%.4f, %.4f)",
+                    pDeep.x, pDeep.y, expDeepX, expDeepY);
+
+        EV << "OceanCurrentMobility test passed\n";
+    }
+
+    ~OceanCurrentTestDriver() override { cancelAndDelete(timer); }
+};
+Define_Module(OceanCurrentTestDriver);
+
+%inifile: omnetpp.ini
+[General]
+network = OceanCurrentTestNetwork
+sim-time-limit = 11s
+
+%contains: stdout
+OceanCurrentMobility test passed

@@ -78,6 +78,16 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
         ::osg::Uniform *alpha = nullptr;
     };
 
+    struct RangingFix {
+        simtime_t updated;
+        int hostId = -1;
+        ::osg::Vec3 estPos;
+        ::osg::Vec3 truePos;
+        ::osg::MatrixTransform *marker = nullptr;
+        ::osg::Geometry *errorLine = nullptr;
+        ::osg::Uniform *alpha = nullptr;
+    };
+
     ::osg::ref_ptr<::osg::MatrixTransform> world;
     ::osg::Uniform *timeUniform = nullptr;
     ::osg::Uniform *wakeUniform = nullptr;
@@ -91,6 +101,7 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     mutable std::vector<OpticalBeam> opticalBeams;
     mutable std::map<int, DtnCustodyBeacon> dtnCustodians;
     mutable std::vector<DtnTransfer> dtnTransfers;
+    mutable std::map<int, RangingFix> rangingFixes;
     mutable int lastDtnSenderHostId = -1;
     mutable ::osg::Vec3 lastDtnSenderPos;
     mutable simtime_t lastDtnSubmitTime;
@@ -105,10 +116,13 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     simtime_t opticalBeamPersistence;
     bool displayDtnTransfers = false;
     simtime_t dtnTransferPersistence;
+    bool displayRanging = false;
+    simtime_t rangingPersistence;
     simsignal_t dtnHandoffSig = -1;
     simsignal_t dtnAdmittedSig = -1;
     simsignal_t bundleSubmittedSig = -1;
     simsignal_t bundleReceivedSig = -1;
+    simsignal_t positionEstimateChangedSig = -1;
     double modelScale = 1;
     bool displayReceptions = true;
     bool displayTicker = true;
@@ -132,6 +146,7 @@ class INET_API MaritimeOsgVisualizer : public MaritimeVisualizerBase
     void updateReceptions() const;
     void updateOpticalBeams() const;
     void updateDtnOverlays() const;
+    void updateRangingOverlays() const;
     void updateView() const;
 };
 

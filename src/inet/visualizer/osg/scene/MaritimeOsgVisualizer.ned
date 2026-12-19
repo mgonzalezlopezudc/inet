@@ -28,6 +28,8 @@ simple MaritimeOsgVisualizer extends MaritimeVisualizerBase
         double opticalBeamPersistence @unit(s) = default(1.2s); // How long an optical beam cone remains visible after transmission
         bool displayDtnTransfers = default(false); // Render 3D custody beacons and transfer arcs for DTN bundles
         double dtnTransferPersistence @unit(s) = default(3.0s); // How long a DTN custody transfer arc remains visible
+        bool displayRanging = default(false); // Render 3D live estimated-position markers and error vectors for ranging fixes
+        double rangingPersistence @unit(s) = default(3.0s); // How long a live ranging fix marker remains visible after update
         double modelScale = default(1); // Scales contact artwork only
         bool displayLabels = default(true);
         bool displayReceptions = default(true); // Highlight active and completed receptions when radioMediumModule is set

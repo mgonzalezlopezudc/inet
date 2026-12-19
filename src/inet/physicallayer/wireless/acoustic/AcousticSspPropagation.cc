@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include "inet/physicallayer/wireless/acoustic/AcousticSspPropagation.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "inet/physicallayer/wireless/common/signal/Arrival.h"
+
+namespace inet {
+namespace physicallayer {
+
+Define_Module(AcousticSspPropagation);
+
+namespace {
+// 8-point Gauss-Legendre nodes and weights on [0, 1]
+constexpr double kGlNodes[8] = {
+    0.019855071751231884, 0.101666761293186630, 0.237233795041835507, 0.408282678752175098,
+    0.591717321247824902, 0.762766204958164493, 0.898333238706813370, 0.980144928248768116
+};
+constexpr double kGlWeights[8] = {
+    0.050614268145188130, 0.111190517226687235, 0.156853322938943644, 0.181341891689180991,
+    0.181341891689180991, 0.156853322938943644, 0.111190517226687235, 0.050614268145188130
+};
+} // namespace
+
+void AcousticSspPropagation::initialize(int stage)
+{
+    PropagationBase::initialize(stage);
+    if (stage == INITSTAGE_LOCAL) {
+        const char *profileName = par("profile").stringValue();
+        if (std::strcmp(profileName, "constant") == 0)
+            profile = Profile::CONSTANT;
+        else if (std::strcmp(profileName, "linear") == 0)
+            profile = Profile::LINEAR;
+        else if (std::strcmp(profileName, "munk") == 0)
+            profile = Profile::MUNK;
+        else
+            throw cRuntimeError("Unknown acoustic SSP profile '%s'", profileName);
+
+        surfaceZ = par("surfaceZ").doubleValueInUnit("m");
+        soundSpeedGradient = par("soundSpeedGradient").doubleValue();
+        minSoundSpeed = par("minSoundSpeed").doubleValueInUnit("mps");
+        munkAxisDepth = par("munkAxisDepth").doubleValueInUnit("m");
+        munkAxisSpeed = par("munkAxisSpeed").doubleValueInUnit("mps");
+        munkScaleDepth = par("munkScaleDepth").doubleValueInUnit("m");
+        munkEpsilon = par("munkEpsilon").doubleValue();
+
+        if (!std::isfinite(minSoundSpeed) || minSoundSpeed <= 0)
+            throw cRuntimeError("minSoundSpeed must be finite and positive");
+        if (!std::isfinite(munkAxisSpeed) || munkAxisSpeed <= 0 || !std::isfinite(munkScaleDepth) || munkScaleDepth <= 0)
+            throw cRuntimeError("Munk profile parameters must be finite and positive");
+    }
+}
+
+double AcousticSspPropagation::computeSoundSpeedAtDepth(double depthMeters) const
+{
+    const double d = std::max(0.0, depthMeters);
+    if (profile == Profile::CONSTANT)
+        return propagationSpeed.get();
+    if (profile == Profile::LINEAR)
+        return std::max(minSoundSpeed, propagationSpeed.get() + soundSpeedGradient * d);
+    // Canonical Munk deep-ocean profile: c(d) = c_axis * (1 + eps * (z_tilde + exp(-z_tilde) - 1))
+    const double zTilde = 2.0 * (d - munkAxisDepth) / munkScaleDepth;
+    const double speed = munkAxisSpeed * (1.0 + munkEpsilon * (zTilde + std::exp(-zTilde) - 1.0));
+    return std::max(minSoundSpeed, speed);
+}
+
+double AcousticSspPropagation::computeTravelTimeSeconds(const Coord& startPosition, const Coord& endPosition) const
+{
+    const double distance = startPosition.distance(endPosition);
+    if (distance == 0.0)
+        return 0.0;
+    if (profile == Profile::CONSTANT)
+        return distance / propagationSpeed.get();
+
+    double slownessAvg = 0.0;
+    for (int i = 0; i < 8; i++) {
+        const double u = kGlNodes[i];
+        const double z = startPosition.z + u * (endPosition.z - startPosition.z);
+        const double depth = std::max(0.0, surfaceZ - z);
+        slownessAvg += kGlWeights[i] / computeSoundSpeedAtDepth(depth);
+    }
+    return distance * slownessAvg;
+}
+
+std::ostream& AcousticSspPropagation::printToStream(std::ostream& stream, int level, int evFlags) const
+{
+    stream << "AcousticSspPropagation";
+    if (level <= PRINT_LEVEL_TRACE)
+        stream << EV_FIELD(surfaceZ) << EV_FIELD(soundSpeedGradient);
+    return PropagationBase::printToStream(stream, level);
+}
+
+const IArrival *AcousticSspPropagation::computeArrival(const ITransmission *transmission, IMobility *mobility) const
+{
+    arrivalComputationCount++;
+    const simtime_t startTime = transmission->getStartTime();
+    const simtime_t endTime = transmission->getEndTime();
+    const Coord& startPosition = transmission->getStartPosition();
+    const Coord& startArrivalPosition = mobility->getCurrentPosition();
+    const simtime_t startPropagationTime = computeTravelTimeSeconds(startPosition, startArrivalPosition);
+    const simtime_t startArrivalTime = startTime + startPropagationTime;
+    const Quaternion& startArrivalOrientation = mobility->getCurrentAngularPosition();
+    const simtime_t preambleDuration = transmission->getPreambleDuration();
+    const simtime_t headerDuration = transmission->getHeaderDuration();
+    const simtime_t dataDuration = transmission->getDataDuration();
+    return new Arrival(startPropagationTime, startPropagationTime, startArrivalTime, endTime + startPropagationTime,
+            preambleDuration, headerDuration, dataDuration,
+            startArrivalPosition, startArrivalPosition, startArrivalOrientation, startArrivalOrientation);
+}
+
+} // namespace physicallayer
+} // namespace inet
