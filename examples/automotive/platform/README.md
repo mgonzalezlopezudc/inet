@@ -1,5 +1,10 @@
 # Integrated vehicle platform and implementation report
 
+The [rear-end contact study](clearance.md) compares short gaps, unequal
+braking capability, command delay and warning loss in 144 main trials
+and 36 longer checks. It traces six cases where the layout changed
+whether the rear car stopped short.
+
 The [288-run braking study](braking.md) measures stopping distance,
 clearance and collisions under CAN traffic, ECU contention and loss of
 the rear warning. It traces two delays across the SUMO update boundary.

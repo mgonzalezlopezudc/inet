@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [rear-end contact study](platform/clearance.md) shows when a single
+traffic update changes whether two vehicles make contact. It includes
+matched layout comparisons and extended warning-loss trials.
+
 The [braking study](platform/braking.md) compares 288 trials with CAN
 traffic, ECU contention and receiver outage. It shows when a scheduling
 delay adds 15 cm to stopping distance and how far the rear car travels
