@@ -18,6 +18,10 @@ user supplies for the chosen surface and bottom conditions.
 
 ## Time-varying receiver noise in INET
 
+[Spatial noise sources](../NOISE.md) can be combined with this schedule.
+Their positions and half-power radii are configured separately from the
+prepared noise file.
+
 `AcousticBackgroundNoise.scaleSchedule` accepts time and multiplier pairs,
 starting at zero. The analytical spectrum is multiplied by the most recent
 factor. The noise function preserves transitions that occur during a

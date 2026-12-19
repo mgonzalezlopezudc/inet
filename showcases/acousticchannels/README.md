@@ -2,6 +2,8 @@
 
 The [refraction experiment](RAYS.md) compares straight and curved
 direct paths through a linear sound-speed profile over 1 km.
+The [spatial noise comparison](NOISE.md) measures signal quality at two
+equal-range receivers as a local source changes position and power.
 
 ## Stationary replay comparison
 
