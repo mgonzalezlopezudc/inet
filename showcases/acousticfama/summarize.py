@@ -22,10 +22,12 @@ TICK = Decimal("0.000000001")
 PAYLOAD_BYTES = 192
 FRAME_TYPES = {
     Decimal("0.25"): (38, True),
+    Decimal("0.7875"): (253, False),
     Decimal("0.7925"): (255, False),
     Decimal("0.8"): (258, False),
 }
 SHORT_RANGE_PROFILES = ("AlohaShortRange", "FamaShortRange", "ToneShortRange")
+CONTENTION_PROFILES = (*SHORT_RANGE_PROFILES, "CsmaShortRange", "TdmaShortRange")
 TONE_AIRTIME = Decimal("0.005")
 TONE_BYTES = 12
 SIGNALS = {
@@ -123,7 +125,12 @@ def read_run(path):
     for name in NODES:
         radio = ROOT + name + ".wlan[0].radio"
         for duration in complete_transmissions(vectors[radio, "transmissionState:vector"]):
-            if duration not in FRAME_TYPES or (duration == Decimal("0.7925")) == is_fama:
+            expected_durations = (
+                (Decimal("0.25"), Decimal("0.8")) if is_fama
+                else (Decimal("0.7875"),) if profile == "CsmaShortRange"
+                else (Decimal("0.7925"),)
+            )
+            if duration not in expected_durations:
                 raise ValueError(f"{path} has unexpected on-air duration {duration}")
             num_bytes, control = FRAME_TYPES[duration]
             airtime += duration
@@ -161,16 +168,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--short-range", action="store_true", help="compare all three short-range MACs")
+    parser.add_argument("--contention", action="store_true", help="compare all five short-range MACs in campaign output")
     args = parser.parse_args()
     runs = {}
-    for path in sorted(args.results.glob("*.sca")):
+    for path in sorted(args.results.glob("*/*.sca" if args.contention else "*.sca")):
         key, offers, metrics = read_run(path)
         if key in runs:
             raise ValueError(f"duplicate run {key}")
         runs[key] = offers, metrics
     starts = ("1.35s", "2s", "2.5s")
-    profiles = SHORT_RANGE_PROFILES if args.short_range else ("Aloha", "Fama")
-    ranges = ("38m", "75m") if args.short_range else ("150m", "300m")
+    profiles = CONTENTION_PROFILES if args.contention else SHORT_RANGE_PROFILES if args.short_range else ("Aloha", "Fama")
+    ranges = ("38m", "75m") if args.short_range or args.contention else ("150m", "300m")
     expected = {(profile, interval, distance, seed, starts[seed])
                 for profile in profiles for interval in ("2s", "8s")
                 for distance in ranges for seed in range(3)}

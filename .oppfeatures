@@ -278,7 +278,7 @@
         description = "Matched synthetic Slotted FAMA and ALOHA observation workloads."
         initiallyEnabled = "true"
         requires = "AcousticReservationMac Power"
-        recommended = ""
+        recommended = "AcousticToneMac"
         labels = "wireless"
         nedPackages = "inet.showcases.acousticfama"
         extraSourceFolders = ""

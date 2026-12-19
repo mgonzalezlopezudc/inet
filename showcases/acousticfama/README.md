@@ -1,5 +1,8 @@
 # Acoustic ALOHA and Slotted FAMA
 
+The [five-MAC contention comparison](CONTENTION.md) adds CSMA and TDMA
+to the short-range ALOHA, FAMA and tone experiments.
+
 Two stationary underwater sensors send 192 B UDP observations to the same sink on separate destination ports. The sensors are on opposite sides of the sink at the same distance. The two MAC configurations share the geometry, app workload, acoustic propagation, transmit power, queue capacity, bitrate and preamble. Each pair uses the same seed set and second-sender start time.
 
 Run both configurations from this directory after activating the matching INET and OMNeT++ environments:

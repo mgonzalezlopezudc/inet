@@ -31,6 +31,13 @@ after optical timeout increased the middle observation's delay from
 177.62 to 653.97 ms. Both policies delivered all three observations
 with a working return path. The survey has no competing sender.
 
+The [five-MAC contention comparison](../../acousticfama/CONTENTION.md)
+adds CSMA and TDMA to the short-range ALOHA, FAMA and tone experiments.
+At a two-second offer interval, TDMA delivered 100% and CSMA delivered
+93.3% of observations. The ideal synchronized TDMA schedule uses known
+sensor membership. An optional FAMA retry policy also waits for a
+potential grant to expire, so a receiver can issue a fresh grant.
+
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
 deadline-limited retries over UDP.
@@ -308,8 +315,10 @@ give 848 runs in 388 configurations. Ten reflection and eleven
 listening cases, twelve adaptive modem cases and twelve parity study
 cases give 893 runs in 433 configurations. Eight probe, seven optical
 steering, ten induction and six reservation cases bring the catalogue
-to **924 runs in 464 configurations**. All 31 additions and both original survey controls
-passed in release and debug builds. Build repetitions and deliberate
+to 924 runs in 464 configurations. All 31 additions and both original survey controls
+passed in release and debug builds. Two 12-run contention configurations
+and two deferred-retry cases extend the catalogue to **950 runs in
+468 configurations**. Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
 check. Enumeration alone does not demonstrate that every run succeeds.
