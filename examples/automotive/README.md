@@ -1,5 +1,9 @@
 # Automotive experiments and implementation report
 
+The [deadline study](platform/deadline.md) tests warning intervals
+under a common radio airtime budget. It uses earlier runs to estimate
+delivery probabilities and 128 fresh episodes to evaluate the policy.
+
 The [braking-capability study](platform/capability.md) compares noisy
 estimates, conservative bounds and known braking limits. It tracks
 how urgency decisions change delivery and contact under interference.

@@ -1,5 +1,9 @@
 # Integrated vehicle platform and implementation report
 
+The [deadline study](deadline.md) combines the estimated stopping
+margin with radio delivery probabilities and processor delay. It
+compares four live policies with three warning submissions each.
+
 The [braking-capability study](capability.md) combines 384 live runs
 with a replay of five estimation error levels. It checks whether
 better estimates of stopping distance lead to fewer contacts.

@@ -1,0 +1,16 @@
+load_ms,reference,avoided,added,reduction,exact_p
+both,fixed15,0,2,-0.015625,0.5
+both,fixed30,6,0,0.046875,0.03125
+both,threshold,3,0,0.023438,0.25
+both,load,3,0,0.023438,0.25
+both,noProcessing,0,0,0.0,
+20,fixed15,0,2,-0.03125,0.5
+20,fixed30,3,0,0.046875,0.25
+20,threshold,0,0,0.0,
+20,load,3,0,0.046875,0.25
+20,noProcessing,0,0,0.0,
+4,fixed15,0,0,0.0,
+4,fixed30,3,0,0.046875,0.25
+4,threshold,3,0,0.046875,0.25
+4,load,0,0,0.0,
+4,noProcessing,0,0,0.0,

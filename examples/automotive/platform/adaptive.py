@@ -34,7 +34,7 @@ def simulate(folder, trial, policy, *, settings=""):
 *.front.brake.cmdenv-log-level = info
 *.front.brake.congestionSourceModule = "{'^.wlan.dcc' if adaptive else ''}"
 *.front.brake.congestionThreshold = 0.2
-*.front.brake.congestedRepetitionInterval = 45ms
+*.front.brake.congestedRepetitionInterval = {trial.get("congested_ms", 45)}ms
 {settings}
 *.front.wlan.dcc.effectiveChannelBusyRatio.result-recording-modes = +vector
 *.front.wlan.dcc.effectiveChannelBusyRatio*.vector-recording = true
@@ -54,7 +54,7 @@ def run(folder, jobs):
         list(pool.map(execute, product(EPISODES, POLICIES)))
 
 
-def observed(folder, onset):
+def observed(folder, onset, *, expected_warnings=None):
     """Read the three native event-time-value series used in the decision and costs."""
     series = {}
     targets = {"front.wlan.dcc": "effectiveChannelBusyRatio", "front.wlan.radio": "transmissionState",
@@ -92,17 +92,24 @@ def observed(folder, onset):
     states = series["transmissionState"]
     if not states or states[-1][0] <= end or not 0 <= cbr <= 1:
         raise ValueError(f"{folder}: incomplete sender observations")
+    if expected_warnings is not None:
+        # In this radio configuration a warning occupies 248 us. Check the
+        # transmission footprint separately from application submission logs.
+        count = sum(begin <= t < end and state == 2 and abs(stop - t - .000248) < 1e-12
+                    for (t, state), (stop, _) in zip(states, states[1:]))
+        if count != expected_warnings:
+            raise ValueError(f"{folder}: {count} warning-length transmissions")
     airtime = sum(max(0, min(stop, end) - max(start, begin))
                   for (start, state), (stop, _) in zip(states, states[1:]) if state == 2)
     return cbr, round(airtime * 1e6, 6), round(mean(v for _, v in busy), 9)
 
 
 def measure(folder, trial, policy, *, selected_interval=None):
-    cbr, airtime, busy = observed(folder, trial["onset"])
+    cbr, airtime, busy = observed(folder, trial["onset"], expected_warnings=trial.get("expected_warnings"))
     log = (folder / "trial.log").read_text()
     decisions = re.findall(r"Brake warning CBR=(\S+) interval=(\S+)", log)
     if policy == "adaptive":
-        interval = 45 if cbr >= .2 else 15
+        interval = trial.get("congested_ms", 45) if cbr >= .2 else 15
         if (len(decisions) != 1 or abs(float(decisions[0][0]) - cbr) > 1e-6
                 or float(decisions[0][1]) * 1000 != interval):
             raise ValueError(f"{folder}: decision {decisions} inconsistent with {cbr}")

@@ -165,6 +165,8 @@ def measure(folder, trial, arm, *, network="WirelessBraking", interval_ms=None):
     if interval_ms is None:
         interval_ms = 30 if repeat else 0
     expected_tx = list(range(onset, onset + 90, interval_ms)) if interval_ms else [onset]
+    if trial.get("max_submissions"):
+        expected_tx = expected_tx[:trial["max_submissions"]]
     check([t for t, _ in tx] == expected_tx, "submission times")
     check(all("action=10/0 " in msg and "active" in msg for _, msg in tx) and
           len({msg.split("action=")[1] for _, msg in tx}) == 1, "repeated event identity")
