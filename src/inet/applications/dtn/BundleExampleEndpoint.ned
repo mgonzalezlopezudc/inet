@@ -15,6 +15,8 @@ simple BundleExampleEndpoint extends SimpleModule
         string expectedSource = "dtn://sensor/"; // Source ID the producer checks on acceptance and the consumer checks on delivery.
         int lifetimeMs = default(40000); // Bundle lifetime in milliseconds from creation.
         double startTime @unit(s) = default(1s); // Simulation time for the first submission.
+        string codedPayload = default(""); // Nonempty selects the single-record erasure example. The receiver verifies the reconstructed bytes against this value.
+        string symbolOrder = default("012"); // Producer order of two data symbols (0,1) and optional XOR parity (2).
         @class(BundleExampleEndpoint);
     gates:
         output requestOut; // Submit a local record to the bundle agent.

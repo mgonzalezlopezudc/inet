@@ -1,0 +1,59 @@
+%description:
+Verify that any two distinct symbols recover a single record exactly once.
+Reject inconsistent symbols without consuming a decoder slot.
+
+%includes:
+#include "inet/applications/dtn/BundleErasureCode.h"
+
+%activity:
+using Code = inet::dtn::BundleErasureCode;
+auto require = [](bool condition) {
+    if (!condition)
+        throw cRuntimeError("Unexpected erasure recovery result");
+};
+auto reject = [&](auto operation) {
+    try {
+        operation();
+    }
+    catch (const std::invalid_argument&) {
+        return;
+    }
+    throw cRuntimeError("Invalid erasure input accepted");
+};
+for (size_t length : {1, 2, 3, 16, 17, 255, 256, 65535}) {
+    Code::Bytes data(length);
+    for (size_t i = 0; i < length; i++)
+        data[i] = static_cast<uint8_t>(i * 13 + 171);
+    auto symbols = Code::encode(data);
+    for (size_t first = 0; first < 3; first++) {
+        for (size_t second = 0; second < 3; second++) {
+            if (first == second)
+                continue;
+            Code decoder;
+            require(!decoder.receive(symbols[first]));
+            require(!decoder.receive(symbols[first]));
+            require(decoder.receive(symbols[second]) == data);
+            require(!decoder.receive(symbols[3 - first - second]));
+        }
+    }
+}
+reject([] { Code::encode({}); });
+reject([] { Code::encode(Code::Bytes(65536)); });
+Code decoder;
+auto parts = Code::encode({0xaa, 0x55, 0x44});
+reject([&] { decoder.receive({}); });
+reject([&] { decoder.receive({1, 3, 0, 1, 0}); });
+reject([&] { decoder.receive({2, 0, 0, 1, 0}); });
+reject([&] { decoder.receive({1, 0, 0, 3, 0}); });
+require(!decoder.receive(parts[0]));
+reject([&] { decoder.receive({1, 0, 0, 3, 0, 0}); });
+reject([&] { decoder.receive({1, 1, 0, 4, 0, 0}); });
+reject([&] { decoder.receive({1, 1, 0, 3, 0, 1}); });
+reject([&] { decoder.receive({1, 2, 0, 3, 0, 0}); });
+require(decoder.receive(parts[1]) == Code::Bytes({0xaa, 0x55, 0x44}));
+reject([&] { decoder.receive({1, 2, 0, 3, 0, 0}); });
+require(!decoder.receive(parts[2]));
+EV << "Two-of-three recovery verified\n";
+
+%contains: stdout
+Two-of-three recovery verified
