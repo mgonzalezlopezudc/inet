@@ -33,12 +33,30 @@ def emit_charts(
     import numpy as np
 
     plot_dir.mkdir(parents=True, exist_ok=True)
+    # Match the INET Maritime house style (DejaVu Sans, navy ink, teal/blue/amber/coral palette)
+    NAVY = "#103550"
+    SLATE = "#4b6b82"
+    GRID = "#cbdce6"
+    TEAL = "#007669"
+    BLUE = "#145b91"
+    AMBER = "#d98218"
+    CORAL = "#c84b31"
+
     plt.rcParams.update({
+        "svg.fonttype": "none",
+        "font.family": "DejaVu Sans",
         "font.size": 10,
+        "text.color": NAVY,
+        "axes.labelcolor": NAVY,
+        "axes.edgecolor": SLATE,
+        "xtick.color": NAVY,
+        "ytick.color": NAVY,
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
-        "grid.alpha": 0.25,
+        "grid.color": GRID,
+        "grid.alpha": 0.85,
+        "axes.axisbelow": True,
     })
 
     if "HybridDtnPass" in energy_rows and "AcousticOnlyDtnPass" in energy_rows:
@@ -49,21 +67,22 @@ def emit_charts(
         w = 0.35
 
         fig, ax = plt.subplots(figsize=(6.4, 3.6))
-        b1 = ax.bar(x - w / 2, hybrid, w, label="HybridDtnPass (Optical + Acoustic)", color="#0284c7")
-        b2 = ax.bar(x + w / 2, acoustic, w, label="AcousticOnlyDtnPass (Acoustic Only)", color="#f59e0b")
+        b1 = ax.bar(x - w / 2, hybrid, w, label="HybridDtnPass (Optical + Acoustic)", color=TEAL)
+        b2 = ax.bar(x + w / 2, acoustic, w, label="AcousticOnlyDtnPass (Acoustic Only)", color=AMBER)
         ax.set_ylabel("Physical Radio Energy Consumed (J)")
-        ax.set_title("Maritime Capstone: Physical Radio Energy by Node (8/8 Delivered)")
+        ax.set_title("Maritime Capstone: Physical Radio Energy by Node (8/8 Delivered)", fontweight="bold")
         ax.set_xticks(x, labels)
-        ax.set_ylim(0, max(acoustic) * 1.25)
+        ax.set_ylim(0, max(acoustic) * 1.28)
         ax.legend(frameon=False, loc="upper right")
         for bars in (b1, b2):
             for bar in bars:
                 h = bar.get_height()
                 ax.annotate(f"{h:.2f} J", xy=(bar.get_x() + bar.get_width() / 2, h),
-                            xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=9)
+                            xytext=(0, 3), textcoords="offset points", ha="center", va="bottom",
+                            fontsize=9, color=NAVY)
         ax.annotate("−56.6% sensor energy", xy=(0 - w / 2, hybrid[0]), xytext=(0.15, hybrid[0] + 3.2),
-                    arrowprops=dict(arrowstyle="->", color="#0369a1", lw=1.2),
-                    fontsize=9, fontweight="bold", color="#0369a1")
+                    arrowprops=dict(arrowstyle="->", color=TEAL, lw=1.3),
+                    fontsize=9, fontweight="bold", color=TEAL)
         fig.tight_layout()
         fig.savefig(plot_dir / "energy_comparison.svg")
         plt.close(fig)
@@ -74,42 +93,44 @@ def emit_charts(
         sent = [r[1] for r in mh_rows]
         sink = [r[3] for r in mh_rows]
         y = np.arange(len(names))
-        colors = ["#0284c7" if d == s and s > 0 else "#dc2626" for s, d in zip(sent, sink)]
+        colors = [BLUE if d == s and s > 0 else CORAL for s, d in zip(sent, sink)]
 
-        bars = ax.barh(y, sink, color=colors, height=0.58)
+        bars = ax.barh(y, sink, color=colors, height=0.56)
         ax.set_yticks(y, names)
         ax.invert_yaxis()
         ax.set_xlabel("Unique Deep-AUV Observations Delivered to Surface Buoy")
-        ax.set_title("Multi-Hop Underwater Routing & Live 3D Localization Delivery (3 Sent)")
-        ax.set_xlim(0, 3.7)
+        ax.set_title("Multi-Hop Underwater Routing & Live 3D Localization Delivery (3 Sent)", fontweight="bold")
+        ax.set_xlim(0, 3.85)
         ax.set_xticks([0, 1, 2, 3])
         for bar, s, d in zip(bars, sent, sink):
             label = f"{d} / {s}" + (" (rejected skewed ranges)" if d == 0 else " (100%)")
             ax.annotate(label, xy=(d, bar.get_y() + bar.get_height() / 2),
-                        xytext=(6, 0), textcoords="offset points", va="center", fontsize=9, fontweight="bold")
+                        xytext=(6, 0), textcoords="offset points", va="center",
+                        fontsize=9, fontweight="bold", color=NAVY)
         fig.tight_layout()
         fig.savefig(plot_dir / "multihop_comparison.svg")
         plt.close(fig)
 
     if cont_rows:
-        fig, ax = plt.subplots(figsize=(6.4, 3.3))
+        fig, ax = plt.subplots(figsize=(6.6, 3.3))
         names = [r[0] for r in cont_rows]
         sent = [r[1] for r in cont_rows]
         sink = [r[3] for r in cont_rows]
         y = np.arange(len(names))
-        colors = ["#16a34a" if d == s and s > 0 else "#dc2626" for s, d in zip(sent, sink)]
+        colors = [TEAL if d == s and s > 0 else CORAL for s, d in zip(sent, sink)]
 
         bars = ax.barh(y, sink, color=colors, height=0.52)
         ax.set_yticks(y, names)
         ax.invert_yaxis()
         ax.set_xlabel("Unique Observations Delivered to Buoy (out of 9 Simultaneous Sends)")
-        ax.set_title("3-Source Simultaneous Underwater Contention: MAC Comparison")
-        ax.set_xlim(0, 11.2)
+        ax.set_title("3-Source Simultaneous Underwater Contention: MAC Comparison", fontweight="bold")
+        ax.set_xlim(0, 12.2)
         ax.set_xticks([0, 3, 6, 9])
         for bar, s, d in zip(bars, sent, sink):
             note = " (100% — pilot contention resolved)" if d == s else " (0% — simultaneous collision)"
             ax.annotate(f"{d} / {s}{note}", xy=(d, bar.get_y() + bar.get_height() / 2),
-                        xytext=(6, 0), textcoords="offset points", va="center", fontsize=9, fontweight="bold")
+                        xytext=(6, 0), textcoords="offset points", va="center",
+                        fontsize=9, fontweight="bold", color=NAVY)
         fig.tight_layout()
         fig.savefig(plot_dir / "contention_comparison.svg")
         plt.close(fig)

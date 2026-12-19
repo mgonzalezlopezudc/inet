@@ -47,12 +47,12 @@ modules:
        transition: background 0.15s, border-color 0.15s;
      }
      .mpe-tab:hover {
-       background: rgba(14, 165, 233, 0.14);
+       background: rgba(20, 91, 145, 0.14);
      }
      .mpe-tab.active {
-       background: #0284c7;
+       background: #145b91;
        color: #ffffff;
-       border-color: #0284c7;
+       border-color: #145b91;
      }
      .mpe-panel {
        display: none;
@@ -79,11 +79,11 @@ modules:
      }
      .mpe-control input[type="range"] {
        width: 100%;
-       accent-color: #0284c7;
+       accent-color: #145b91;
      }
      .mpe-val {
        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-       color: #0284c7;
+       color: #145b91;
      }
      .mpe-results {
        display: grid;
@@ -108,9 +108,9 @@ modules:
        font-size: 1.1rem;
        font-weight: 700;
      }
-     .mpe-badge-ok { color: #16a34a; }
-     .mpe-badge-warn { color: #d97706; }
-     .mpe-badge-bad { color: #dc2626; }
+     .mpe-badge-ok { color: #007669; }
+     .mpe-badge-warn { color: #d98218; }
+     .mpe-badge-bad { color: #c84b31; }
      .mpe-note {
        margin-top: 0.85rem;
        font-size: 0.84rem;
@@ -134,16 +134,16 @@ modules:
      }
      .mpe-copy-btn {
        padding: 0.28rem 0.7rem;
-       border: 1px solid rgba(2, 132, 199, 0.5);
+       border: 1px solid rgba(20, 91, 145, 0.5);
        border-radius: 5px;
-       background: rgba(2, 132, 199, 0.12);
+       background: rgba(20, 91, 145, 0.12);
        color: inherit;
        cursor: pointer;
        font-size: 0.8rem;
        font-weight: 600;
      }
      .mpe-copy-btn:hover {
-       background: #0284c7;
+       background: #145b91;
        color: #ffffff;
      }
      .mpe-ini-pre {
