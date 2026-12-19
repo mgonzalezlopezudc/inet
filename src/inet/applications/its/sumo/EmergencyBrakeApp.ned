@@ -22,6 +22,9 @@ simple EmergencyBrakeApp extends SimpleModule
         bool broadcast = default(true);
         double repetitionInterval @unit(s) = default(0s); // Time between DENM submissions. Zero sends only the initial warning.
         double repetitionDuration @unit(s) = default(0s); // Exclusive repetition window from brake onset, bounded by validity.
+        string congestionSourceModule = default(""); // Optional ItsG5Dcc module sampled once at brake onset.
+        double congestionThreshold = default(0.2); // Effective busy fraction at or above which to use congestedRepetitionInterval.
+        double congestedRepetitionInterval @unit(s) = default(repetitionInterval); // Zero suppresses repeats under congestion.
         @class(EmergencyBrakeApp);
         @signal[brakeEngaged](type=long);
         @statistic[brakeEngaged](record=vector);

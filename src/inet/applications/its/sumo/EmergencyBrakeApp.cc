@@ -4,6 +4,7 @@
 
 #include "inet/applications/its/DenmService.h"
 #include "inet/common/ModuleAccess.h"
+#include "inet/linklayer/ieee80211/itsg5/ItsG5Dcc.h"
 #include "inet/mobility/sumo/SumoMobility.h"
 #include "inet/networklayer/geonetworking/ItsPosition.h"
 
@@ -25,8 +26,12 @@ class EmergencyBrakeApp : public SimpleModule
         const auto radius = par("radius").intValue();
         const auto duration = par("duration").intValue();
         cancelAfter = par("cancelAfter");
-        if (par("repetitionInterval").doubleValue() < 0 || par("repetitionDuration").doubleValue() < 0)
+        if (par("repetitionInterval").doubleValue() < 0 || par("repetitionDuration").doubleValue() < 0 ||
+                par("congestedRepetitionInterval").doubleValue() < 0)
             throw cRuntimeError("Brake warning repetition times must be nonnegative");
+        const auto threshold = par("congestionThreshold").doubleValue();
+        if (!(threshold >= 0 && threshold <= 1))
+            throw cRuntimeError("Brake warning congestion threshold must be in [0, 1]");
         if (cancelAfter < SIMTIME_ZERO || cancelAfter >= SimTime(duration) ||
                 (cancelAfter > SIMTIME_ZERO && cancelAfter < SimTime(1, SIMTIME_MS)))
             throw cRuntimeError("Cancellation must be disabled or at least 1 ms after braking and before expiry");
@@ -64,6 +69,14 @@ class EmergencyBrakeApp : public SimpleModule
         event.cause = 99;
         event.subCause = 1;
         event.repetitionInterval = par("repetitionInterval");
+        if (!par("congestionSourceModule").stdstringValue().empty()) {
+            const auto source = getModuleFromPar<ieee80211::ItsG5Dcc>(par("congestionSourceModule"), this);
+            const auto ratio = source->getEffectiveChannelBusyRatio();
+            // Until the first measurement is available, retain the configured base interval.
+            if (source->isAvailable() && ratio >= par("congestionThreshold").doubleValue())
+                event.repetitionInterval = par("congestedRepetitionInterval");
+            EV_INFO << "Brake warning CBR=" << ratio << " interval=" << event.repetitionInterval << "\n";
+        }
         event.repetitionDuration = par("repetitionDuration");
         event.approachingPath = {{0, 0, 0}};
         action = getModuleFromPar<DenmService>(par("denmModule"), this)->trigger(event);
