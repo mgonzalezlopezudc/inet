@@ -8,6 +8,7 @@
 package inet.visualizer.canvas.integrated;
 
 import inet.visualizer.contract.IChannelVisualizer;
+import inet.visualizer.contract.IPacketExchangeVisualizer;
 import inet.visualizer.contract.IDataLinkVisualizer;
 import inet.visualizer.contract.IEnergyStorageVisualizer;
 import inet.visualizer.contract.IFailureProtectionConfigurationVisualizer;
@@ -160,6 +161,10 @@ module IntegratedCanvasVisualizer like IIntegratedVisualizer
         channelVisualizer: <default("ChannelCanvasVisualizer")> like IChannelVisualizer if typename != "" {
             parameters:
                 @display("p=750,300");
+        }
+        packetExchangeVisualizer: <default("")> like IPacketExchangeVisualizer if typename != "" {
+            parameters:
+                @display("p=750,700");
         }
         geoMapVisualizer: <default("")> like IGeoMapVisualizer if typename != "" {
             parameters:
