@@ -72,10 +72,15 @@ below document the original experiments and compatibility checks.
 | ![LIN master](../../images/automotive/realistic/controller.png) ![Door](../../images/automotive/realistic/door.png) ![Mirror](../../images/automotive/realistic/mirror.png) ![Lamp](../../images/automotive/realistic/lamp.png) | In [LIN body electronics](lin/), the master schedules the controllers shown by their vehicle parts. |
 | ![Client](../../images/automotive/realistic/client.png) ![Server](../../images/automotive/realistic/server.png) | In [SOME/IP](someip/), the laptop discovers the service offered by the server. |
 
-The examples use the realistic icons by default. To use the isometric
-[Prism set](prism.svg) for a node, replace `automotive/realistic/` with
-`automotive/prism/` in its NED display string. For example,
-`@display("i=automotive/prism/gateway;is=s")` selects the small gateway.
+The examples use the realistic icons by default. To change one node's
+appearance, choose a set in its NED display string. All three sets share
+the same icon names and size tags.
+
+| Icon set | Small gateway | NED display string |
+| --- | --- | --- |
+| [Realistic](realistic.png) (default) | ![Realistic gateway](../../images/automotive/realistic/gateway_s.png) | `@display("i=automotive/realistic/gateway;is=s")` |
+| [Prism](prism.svg) | ![Prism gateway](../../images/automotive/prism/gateway_s.png) | `@display("i=automotive/prism/gateway;is=s")` |
+| [Original](icons.svg) | ![Original gateway](../../images/automotive/gateway_s.png) | `@display("i=automotive/gateway;is=s")` |
 
 ## Connected vehicle experiment
 

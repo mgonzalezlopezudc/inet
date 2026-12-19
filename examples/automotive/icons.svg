@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="768" height="576" viewBox="0 0 256 192" fill="none"
+     stroke="#122d49" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+  <title>Automotive network icons</title>
+  <!-- Export each top-level group by ID from the repository root.
+       rsvg-convert -i vehicle -w 44 examples/automotive/icons.svg -o images/automotive/vehicle.png
+       Use widths 18, 28, 44, 66 and 110 for _vs, _s, no suffix, _l and _vl. -->
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#57d8ff"/><stop offset="1" stop-color="#2673ed"/>
+    </linearGradient>
+    <linearGradient id="mint" x2="0" y2="1">
+      <stop stop-color="#66f3d4"/><stop offset="1" stop-color="#00b6a9"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0.8" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#a8d7f4"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="0" y2="1">
+      <stop stop-color="#36587c"/><stop offset="1" stop-color="#122d49"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffdc65"/><stop offset="1" stop-color="#ff8734"/>
+    </linearGradient>
+    <rect id="bounds" width="64" height="64" stroke="none" fill="transparent"/>
+    <g id="wheel">
+      <circle r="7" fill="url(#ink)"/>
+      <circle r="3" fill="#dcf6ff" stroke="none"/>
+    </g>
+    <g id="screen">
+      <path d="M27 44l-2 10h14l-2-10" fill="url(#glass)"/>
+      <path d="M19 55h26" stroke-width="4"/>
+      <rect x="5" y="9" width="54" height="37" rx="6" fill="url(#ink)"/>
+    </g>
+  </defs>
+  <g id="vehicle">
+    <use xlink:href="#bounds"/>
+    <path d="M19 12q11-10 22 0M24 17q6-5 12 0" stroke="#009f9b" stroke-width="4"/>
+    <path d="M5 33l8-10q2-2 6-2h14q4 0 7 3l8 9 8 2q5 1 5 7v5q0 3-4 3H7q-4 0-4-4v-8z" fill="url(#blue)"/>
+    <path d="M11 33l8-9h14q3 0 5 2l6 7z" fill="url(#glass)" stroke-width="2.5"/>
+    <path d="M28 24v9"/>
+    <path d="M6 39h3" stroke="#ff784f" stroke-width="4"/>
+    <path d="M53 40h4" stroke="#fff4b1" stroke-width="4"/>
+    <use xlink:href="#wheel" x="16" y="49"/>
+    <use xlink:href="#wheel" x="48" y="49"/>
+  </g>
+  <g id="pedestrian" transform="translate(64)">
+    <use xlink:href="#bounds"/>
+    <path d="M31 33l-7 16-11 7M31 34l11 9 5 14" stroke-width="8"/>
+    <path d="M16 35l5-10 10-5 9 12 10 2" stroke-width="7"/>
+    <path d="M25 25q2-7 10-5 5 1 3 8l-3 11-13-3z" fill="url(#mint)"/>
+    <circle cx="36" cy="10" r="7" fill="url(#gold)"/>
+  </g>
+  <g id="roadside" transform="translate(128)">
+    <use xlink:href="#bounds"/>
+    <path d="M16 6a22 22 0 0 0 0 30M48 6a22 22 0 0 1 0 30" stroke="#138df0" stroke-width="4"/>
+    <path d="M22 12a13 13 0 0 0 0 18M42 12a13 13 0 0 1 0 18" stroke="#00b6a9" stroke-width="4"/>
+    <path d="M29 22l-5 35h16l-5-35" fill="url(#glass)"/>
+    <circle cx="32" cy="21" r="6" fill="url(#gold)"/>
+    <rect x="21" y="36" width="22" height="14" rx="3" fill="url(#blue)"/>
+    <path d="M28 43h8" stroke="white"/>
+    <path d="M17 58h30" stroke-width="5"/>
+  </g>
+  <g id="gateway" transform="translate(192)">
+    <use xlink:href="#bounds"/>
+    <path d="M5 20l27-15 27 15v24L32 59 5 44z" fill="url(#blue)"/>
+    <path d="M5 20l27 15 27-15L32 5z" fill="url(#glass)"/>
+    <path d="M32 35v24l27-15V20z" fill="url(#mint)"/>
+    <path d="M20 20h24m-7-5 7 5-7 5M24 41l-12-7m1 8-1-8 7-1m21 8 12-7m-1 8 1-8-7-1"/>
+  </g>
+  <g id="ecu" transform="translate(0 64)">
+    <use xlink:href="#bounds"/>
+    <path id="pins" d="M18 5v54M27 5v54M37 5v54M46 5v54" stroke-width="4"/>
+    <use xlink:href="#pins" transform="rotate(90 32 32)"/>
+    <rect x="11" y="11" width="42" height="42" rx="7" fill="url(#ink)"/>
+    <rect x="19" y="19" width="26" height="26" rx="4" fill="url(#mint)"/>
+    <path d="M35 23L24 34h7l-2 7 11-11h-7z" fill="#122d49" stroke-width="1"/>
+  </g>
+  <g id="controller" transform="translate(64 64)">
+    <use xlink:href="#bounds"/>
+    <path d="M32 21v27M11 48V37h42v11" stroke-width="4"/>
+    <rect x="17" y="5" width="30" height="22" rx="5" fill="url(#blue)"/>
+    <path d="M25 16h14" stroke="white" stroke-width="4"/>
+    <rect x="4" y="45" width="14" height="13" rx="3" fill="url(#mint)"/>
+    <rect x="25" y="45" width="14" height="13" rx="3" fill="url(#mint)"/>
+    <rect x="46" y="45" width="14" height="13" rx="3" fill="url(#mint)"/>
+  </g>
+  <g id="monitor" transform="translate(128 64)">
+    <use xlink:href="#bounds"/>
+    <use xlink:href="#screen"/>
+    <path d="M12 29h10l6-11 7 19 6-11 3 3h8" stroke="#67f6db" stroke-width="4"/>
+  </g>
+  <g id="client" transform="translate(192 64)">
+    <use xlink:href="#bounds"/>
+    <use xlink:href="#screen"/>
+    <rect x="10" y="14" width="44" height="27" rx="3" fill="url(#blue)" stroke="none"/>
+    <path d="M22 28h20l-7-7m7 7-7 7" stroke="white" stroke-width="4"/>
+  </g>
+  <g id="door" transform="translate(0 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M8 55V13q0-5 5-5h18q5 0 9 5l15 18v19q0 5-5 5z" fill="url(#blue)"/>
+    <path d="M15 30V15h16q2 0 4 2l11 13z" fill="url(#glass)"/>
+    <path d="M16 38h9" stroke-width="4"/>
+    <path d="M16 48h31" stroke="#8bdcff"/>
+  </g>
+  <g id="mirror" transform="translate(64 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M39 39l12 13h9v-8l-9-9" fill="url(#ink)"/>
+    <path d="M5 29Q3 13 19 13h21q15 0 13 14l-2 10q-1 8-10 8H23Q7 45 5 29z" fill="url(#blue)"/>
+    <path d="M11 28q-1-9 9-9h20q9 0 7 8l-2 8q-1 4-6 4H24q-11 0-13-11z" fill="url(#glass)" stroke-width="2"/>
+    <path d="M24 25l-6 6m16-6-9 9" stroke="white"/>
+  </g>
+  <g id="lamp" transform="translate(128 128)">
+    <use xlink:href="#bounds"/>
+    <path d="M5 17h15M5 27h15M5 37h15M5 47h15" stroke="#f59a18" stroke-width="5"/>
+    <path d="M28 15q0-5 6-4 25 4 25 21T34 53q-6 1-6-4z" fill="url(#gold)"/>
+    <path d="M36 21q13 3 14 12" stroke="#fff5c3" stroke-width="5"/>
+  </g>
+  <g id="server" transform="translate(192 128)">
+    <use xlink:href="#bounds"/>
+    <g id="unit">
+      <rect x="8" y="6" width="48" height="17" rx="5" fill="url(#ink)"/>
+      <path d="M17 14.5h15" stroke="#bfe7ff" stroke-width="4"/>
+      <circle cx="46" cy="14.5" r="3.5" fill="#63ffda" stroke="none"/>
+    </g>
+    <use xlink:href="#unit" y="18"/>
+    <use xlink:href="#unit" y="36"/>
+  </g>
+</svg>
