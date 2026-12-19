@@ -55,6 +55,9 @@ The [dynamic tracking study](DYNAMIC-TRACKING.md) uses separate
 antenna mobility with a sampled pointing controller and finite slew
 rate in place of the instantaneous steering correction.
 
+The [three-bearer comparison](THREE-BEARER.md) adds a close-range
+magnetic induction probe before acoustic fallback.
+
 ## What the exchange costs
 
 The [sender](../../src/inet/applications/underwater/UnderwaterProbeApp.cc)

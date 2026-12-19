@@ -4,15 +4,18 @@ package inet.applications.underwater;
 
 import inet.applications.udpapp.UdpBasicApp;
 
-// Send one probe per offer to a UdpEchoApp on the optical subnet.
-// destAddresses lists the optical and acoustic addresses in that order.
-// Use a send interval longer than probeTimeout. Stopping cancels a pending offer.
+// Probe optical, then optionally induction, then fall back to acoustic.
+// destAddresses lists optical, acoustic and optionally induction in that order.
+// Use an offer interval longer than the sum of the probe timeouts.
 simple UnderwaterProbeApp extends UdpBasicApp
 {
     parameters:
         int probePort; // Optical echo service port
         double probeTimeout @unit(s); // Exclusive deadline in simulation time
+        double inductionProbeTimeout @unit(s) = default(0s); // Positive if the third destination is configured.
         @class(UnderwaterProbeApp);
         @signal[opticalSelected](type=bool);
         @statistic[opticalSelected](source=opticalSelected; record=vector);
+        @signal[bearerSelected](type=long);
+        @statistic[bearerSelected](source=bearerSelected; record=vector);
 }

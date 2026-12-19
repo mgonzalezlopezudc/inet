@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include <algorithm>
+
 #include "inet/applications/udpapp/UdpBasicApp.h"
 
 #include "inet/applications/base/ApplicationPacket_m.h"
@@ -18,22 +20,27 @@ class UnderwaterProbeApp : public UdpBasicApp
   protected:
     cMessage *deadline = nullptr;
     simtime_t timeout;
+    simtime_t inductionTimeout;
     int probePort = -1;
     uint32_t sequence = 0;
-    bool optical = false;
+    int probing = 0;
+    int selected = 0;
     simsignal_t selectionSignal = SIMSIGNAL_NULL;
+    simsignal_t bearerSignal = SIMSIGNAL_NULL;
 
     virtual void initialize(int stage) override
     {
         UdpBasicApp::initialize(stage);
         if (stage == INITSTAGE_LOCAL) {
             timeout = par("probeTimeout");
+            inductionTimeout = par("inductionProbeTimeout");
             auto port = par("probePort").intValue();
-            if (timeout <= SIMTIME_ZERO || port < 1 || port > 65535 || port == destPort)
+            if (timeout <= SIMTIME_ZERO || inductionTimeout < SIMTIME_ZERO || port < 1 || port > 65535 || port == destPort)
                 throw cRuntimeError("Expected positive probeTimeout and a separate valid probePort");
             probePort = port;
             deadline = new cMessage("probeDeadline");
             selectionSignal = registerSignal("opticalSelected");
+            bearerSignal = registerSignal("bearerSelected");
         }
     }
 
@@ -41,46 +48,56 @@ class UnderwaterProbeApp : public UdpBasicApp
     {
         destAddresses.clear();
         destAddressStr.clear();
-        if (cStringTokenizer(par("destAddresses").stringValue()).asVector().size() != 2)
-            throw cRuntimeError("Expected optical and acoustic destinations in that order");
+        auto count = cStringTokenizer(par("destAddresses").stringValue()).asVector().size();
+        if (count != (inductionTimeout > SIMTIME_ZERO ? 3 : 2))
+            throw cRuntimeError("Expected optical, acoustic and optionally induction destinations in that order");
         UdpBasicApp::processStart();
     }
 
     virtual void sendPacket() override
     {
-        if (destAddresses[0].isUnspecified() || destAddresses[1].isUnspecified() || destAddresses[0] == destAddresses[1])
-            throw cRuntimeError("Expected two distinct resolved destinations");
+        for (size_t i = 0; i < destAddresses.size(); ++i)
+            if (destAddresses[i].isUnspecified() ||
+                std::find(destAddresses.begin(), destAddresses.begin() + i, destAddresses[i]) != destAddresses.begin() + i)
+                throw cRuntimeError("Expected distinct resolved destinations");
         if (deadline->isScheduled())
-            throw cRuntimeError("Observation intervals must exceed probeTimeout");
+            throw cRuntimeError("Observation intervals must exceed the combined probe timeouts");
         if (++sequence == 0)
             throw cRuntimeError("Optical probe sequence exhausted");
-        auto probe = new Packet("opticalProbe");
+        sendProbe(0, timeout);
+    }
+
+    void sendProbe(int bearer, simtime_t probeTimeout)
+    {
+        probing = bearer;
+        auto probe = new Packet(bearer == 0 ? "opticalProbe" : "inductionProbe");
         auto token = makeShared<ApplicationPacket>();
         token->setChunkLength(B(8));
         token->setSequenceNumber(sequence);
         probe->insertAtBack(token);
-        scheduleAfter(timeout, deadline);
-        socket.sendTo(probe, destAddresses[0], probePort);
+        scheduleAfter(probeTimeout, deadline);
+        socket.sendTo(probe, destAddresses[bearer], probePort);
     }
 
-    virtual L3Address chooseDestAddr() override { return destAddresses[optical ? 0 : 1]; }
+    virtual L3Address chooseDestAddr() override { return destAddresses[selected]; }
 
-    void sendObservation(bool useOptical)
+    void sendObservation(int bearer)
     {
-        optical = useOptical;
-        emit(selectionSignal, optical);
+        selected = bearer;
+        emit(selectionSignal, selected == 0);
+        emit(bearerSignal, static_cast<intval_t>(selected));
         UdpBasicApp::sendPacket();
     }
 
     virtual void processPacket(Packet *packet) override
     {
         if (deadline->isScheduled() && simTime() < deadline->getArrivalTime() &&
-            packet->getTag<L3AddressInd>()->getSrcAddress() == destAddresses[0] &&
+            packet->getTag<L3AddressInd>()->getSrcAddress() == destAddresses[probing] &&
             packet->getTag<L4PortInd>()->getSrcPort() == probePort && packet->getDataLength() == B(8)) {
             auto token = packet->peekAtFront<ApplicationPacket>(B(8), Chunk::PF_ALLOW_NULLPTR);
             if (token && token->getSequenceNumber() == sequence) {
                 cancelEvent(deadline);
-                sendObservation(true);
+                sendObservation(probing);
             }
         }
         delete packet;
@@ -88,8 +105,12 @@ class UnderwaterProbeApp : public UdpBasicApp
 
     virtual void handleMessageWhenUp(cMessage *msg) override
     {
-        if (msg == deadline)
-            sendObservation(false);
+        if (msg == deadline) {
+            if (probing == 0 && inductionTimeout > SIMTIME_ZERO)
+                sendProbe(2, inductionTimeout);
+            else
+                sendObservation(1);
+        }
         else
             UdpBasicApp::handleMessageWhenUp(msg);
     }

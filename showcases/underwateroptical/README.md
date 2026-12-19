@@ -6,6 +6,8 @@ The [reservation comparison](HYBRID.md#reserving-the-acoustic-channel)
 shows the timing cost of requesting acoustic airtime after an optical timeout.
 The [dynamic tracking comparison](DYNAMIC-TRACKING.md) adds sampled
 antenna pointing, finite steering speed, heading bias and actuator energy.
+The [three-bearer survey](THREE-BEARER.md) probes magnetic induction
+after an optical timeout, then uses acoustic when both replies are missing.
 
 The survey vehicle and logger each have an optical and an acoustic interface. The two configurations use the same positions, mobile track and three 16-byte offers at 1, 4 and 7 s. Static routes select a different subnet in each run. Each source sends every record over its selected bearer.
 
