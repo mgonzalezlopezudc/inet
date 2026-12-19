@@ -66,6 +66,7 @@ CLAUDE.md
 *.idx
 *.toc
 *.pdf
+!/showcases/maritimecapstone/missions/report.pdf
 *.ilg
 *.ind
 *.mk

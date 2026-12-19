@@ -1,0 +1,11 @@
+{
+    "power_w": 1, "load_w": 1, "charge_w": 3, "drag_w_per_mps3": 0.125,
+    "mules": [
+        {"id": "dataMule", "depot": [10, 0, -5], "speed": 2, "energy": 1000, "capacity": 1000},
+        {"id": "eastMule", "depot": [10, 0, -5], "speed": 2, "energy": 1000, "capacity": 1000}
+    ],
+    "jobs": [
+        {"id": "sensor", "position": [0, 0, -5], "release": 0, "deadline": 6},
+        {"id": "eastSensor", "position": [24, 0, -5], "release": 0, "deadline": 8}
+    ]
+}

@@ -151,6 +151,14 @@ moving relay AUVs:
    multi-hop configurations, highlighting the 3/3 vs. 0/3 impact of mobile
    motion compensation and dead-reckoning fusion.
 
+.. video:: maritimecapstone-packets.mp4
+   :width: 100%
+   :align: center
+
+   ``MobileLocalizedVbf``, run 0. Follow the three observations through the
+   moving relay. The first hop gets longer and the second gets shorter.
+   Ranging exchanges are omitted.
+
 .. video:: capstone-3d.mp4
    :width: 100%
    :align: center
@@ -200,6 +208,56 @@ moving relay AUVs:
    Synchronized animation comparing ``ContentionUnscheduled`` (0/9),
    ``ContentionFama`` (0/9), and ``ContentionTLohi`` (9/9 resolved via
    distinct-frequency pilot tones).
+
+Smart Ocean Observatory
+-----------------------
+
+The seabed sensor and a mobile AUV send six observations through a buoy.
+Five take a coastal link. The oldest waits for an allocated satellite
+transfer and arrives last. A ground relay stores both streams until
+the scheduled contact with shore.
+
+.. figure:: ../report/path.svg
+   :width: 100%
+   :align: center
+
+   The gateway chooses a service for each record. The shore sink checks
+   its original source, sequence number and age.
+
+From ``showcases/maritimecapstone``, run the paired controls with the
+release library and the OMNeT++ and INET environments loaded.
+
+.. code-block:: shell
+
+   out=$(mktemp -d)
+   python3 observatory.py --run "$out/runs"
+
+Open the :download:`illustrated report <../report/index.html>` for the
+recorded example, or load ``Observatory.json`` from the run directory in
+the :download:`interactive replay <../replay.html>`. Compare ``Waves`` with
+``WaveFallback`` to see when acoustic transmission recovers a missed optical
+observation and how much additional energy the radios draw.
+
+Eight paired maritime missions
+------------------------------
+
+Open the :download:`illustrated mission report <../missions/index.html>`
+or its :download:`print edition <../missions/report.pdf>`. The
+:download:`interactive comparison <../missions/compare.html>`
+includes all eight pairs. In the storm pair, follow the first seabed record at 64 s, then compare
+the vehicle's transmission at 71 s during the acoustic noise pulse.
+
+To reproduce the eight pairs from ``showcases/maritimecapstone/missions``,
+run the following commands with the INET and OMNeT++ environments loaded.
+
+.. code-block:: shell
+
+   out=$(mktemp -d)
+   python3 run.py --run "$out/runs" --report "$out/report"
+
+Open ``runs/compare.html`` and load ``runs/missions.json`` to select
+any pair. The source and buoy trajectories are reconstructed from the
+configuration. Packet arrivals and battery levels come from INET results.
 
 Related Guides
 --------------

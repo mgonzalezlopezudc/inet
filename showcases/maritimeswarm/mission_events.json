@@ -1,0 +1,9 @@
+[
+  {"time": 0, "type": "replan"},
+  {"time": 2, "type": "failure", "mule": "dataMule"},
+  {"time": 2, "type": "command", "id": "extend", "expires": 4, "job": "sensor", "deadline": 40},
+  {"time": 3, "type": "command", "id": "extend", "expires": 4, "job": "sensor", "deadline": 40},
+  {"time": 3, "type": "command", "id": "late", "expires": 3, "job": "sensor", "deadline": 40},
+  {"time": 25, "type": "repair", "mule": "dataMule"},
+  {"time": 40, "type": "replan"}
+]
