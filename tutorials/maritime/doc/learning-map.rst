@@ -38,7 +38,7 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
 4. Explore coastal marine gateways and freshness policies in
    :doc:`Maritime Gateway </showcases/maritimegateway/doc/index>` and
    :doc:`Gateway Freshness </showcases/maritimegateway/freshness/doc/index>`.
-5. Inspect store-and-forward custody delivery in
+5. Inspect store-and-forward delivery in
    :doc:`DTN Collection </showcases/dtncollection/doc/index>`.
 6. See all tiers working together in the
    :doc:`Maritime End-to-End Capstone Showcase </showcases/maritimecapstone/doc/index>`.
@@ -72,7 +72,7 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
 2. Run acoustic ranging, live 3D localization, and dead-reckoning fusion in
    :doc:`Underwater Ranging </showcases/underwaterranging/doc/index>`.
 3. Visualize live 3D AUV missions, acoustic wavefronts, optical cones, and DTN
-   custody transfers in
+   bundle transfers in
    :doc:`Ocean Survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.
 4. Bridge underwater JANUS frames into IP/DTN shore pipelines in
    :doc:`JANUS Gateway </showcases/maritimegatewayjanus/doc/index>`.
@@ -209,7 +209,7 @@ Surface & Shore Backhaul Bearers
      - ``VdeSatMac``, ``VdesOsgVisualizer``
    * - BPv7 DTN Store-and-Forward
      - Arbitrary disruption windows (seconds to hours).
-     - Surviving intermittent contacts with custody and optional BPSec.
+     - Surviving intermittent contacts with local storage and optional BPSec.
      - ``BundleProtocolAgent``, ``BundleUdpCla``, ``BundleTcpCla``, ``MarineDtnMultiBearerGateway``
 
 ---
@@ -240,8 +240,8 @@ Acronyms & Protocols
 
    BPv7 / BPSec
       Bundle Protocol version 7 (RFC 9171) and Bundle Protocol Security
-      (RFC 9172) for delay-tolerant store-and-forward networking with custody
-      and integrity/confidentiality blocks.
+      (RFC 9172) for delay-tolerant store-and-forward networking and
+      integrity/confidentiality blocks.
 
    DBR
       Depth-Based Routing — greedy underwater forwarding where shallower nodes

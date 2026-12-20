@@ -14,6 +14,12 @@ with reproducible ``Cmdenv`` experiments and verifiable grading checkpoints.
    Curriculum progression across the three 60-minute maritime labs and their
    verifiable ``Cmdenv`` checkpoints.
 
+Start each lab in a fresh Bash shell at the INET root with OMNeT++ and
+INET environments loaded. Build INET in release mode with the listed
+features and their dependencies. Each lab prints a new results directory.
+Keep it for the grading checks. Counts must match exactly. Round delays to
+four decimal places in seconds and energy to two decimal places in joules.
+
 .. contents:: Labs on this page
    :local:
    :depth: 1
@@ -43,32 +49,45 @@ Open Tabs 1 & 2 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
 
 **Experiments (35 min)**
 
-From ``tutorials/maritime/``:
+Enable ``AcousticNetworking``, ``OpticalNetworking``, ``Power`` and
+``MaritimeObservationGateway``. Compare each change with its saved baseline.
 
-.. code-block:: shell
+.. code-block:: bash
 
-   # Part A: Acoustic propagation delay and sensitivity cutoff
-   inet --release -u Cmdenv -c Step1 -r 0
-   inet --release -u Cmdenv -c Step1 -r 0 --*.buoy.mobility.initialX=3000m
-   inet --release -u Cmdenv -c Step1 -r 0 \
-     --*.buoy.mobility.initialX=3000m \
-     --**.wlan[0].radio.receiver.analogModel.defaultSensitivity=-80dBm
+   cd tutorials/maritime
+   results=$(mktemp -d)
+   echo "$results"
+   inet --release -u Cmdenv -c Step1 -r 0 --result-dir="$results/near"
+   inet --release -u Cmdenv -c Step1 -r 0 --result-dir="$results/far" \
+       '--*.buoy.mobility.initialX=3000m'
+   inet --release -u Cmdenv -c Step1 -r 0 --result-dir="$results/cutoff" \
+       '--*.buoy.mobility.initialX=3000m' \
+       '--**.wlan[0].radio.receiver.analogModel.defaultSensitivity=-80dBm'
+   awk '/buoy.app\[0\] packetReceived:count / {print FILENAME, $NF, "received"}
+        /buoy.app\[0\] endToEndDelay:histogram/ {delay=1}
+        delay && /^field mean / {print FILENAME, $3, "s"; delay=0}' "$results"/*/Step1-*.sca
 
-   # Part B: Hybrid optical+acoustic vs. acoustic-only battery drain
-   inet --release -u Cmdenv -c Step3 -r 0
-   inet --release -u Cmdenv -c Step3 -r 0 \
-     --'*.sensor.app[0].opticalAvailability="40s 41s"'
+   inet --release -u Cmdenv -c Step3 -r 0 --result-dir="$results/hybrid"
+   inet --release -u Cmdenv -c Step3 -r 0 --result-dir="$results/acoustic" \
+       '--*.sensor.app[0].opticalAvailability="40s 41s"'
+   for rate in 0.32 0.34; do
+       inet --release -u Cmdenv -c Step3 -r 0 --result-dir="$results/ext-$rate" \
+           "--*.opticalMedium.pathLoss.extinctionCoefficient=${rate}per_m"
+   done
+   grep -E 'sensor.energyStorage residualEnergyCapacity:last |shore.app\[0\] unique ' \
+       "$results"/*/Step3-*.sca
 
 **Deliverables & Grading Rubric (15 min)**
 
-- **Check 1 (30%):** Report exact ``endToEndDelay`` at 25 m (``0.2055 s``) vs.
+- **Check 1 (30%):** Report mean ``endToEndDelay`` at 25 m (``0.2055 s``) vs.
   3000 m (``2.1888 s``) and explain why ``-80 dBm`` drops all 3 frames.
 - **Check 2 (40%):** Compare ``sensor.energyStorage residualEnergyCapacity:last``
   between hybrid (``997.17 J``, 2.83 J used) and acoustic-only (``993.67 J``,
   6.33 J used), explaining why optical offload cuts sensor drain by >55%.
 - **Check 3 (30%):** Increase ``opticalMedium.pathLoss.extinctionCoefficient``
-  until optical reception fails and verify your threshold against Tab 2 of the
-  Physics Explorer.
+  from 0.32 to 0.34 per metre. Explain why three deliveries become one.
+  Check the 10 µW detection threshold in Tab 2 at 10 m. A cutoff run
+  with zero receptions has no mean delivery delay.
 
 ---
 
@@ -94,22 +113,26 @@ Open Tabs 3 & 5 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
 
 **Experiments (35 min)**
 
-From ``showcases/maritimecapstone/``:
+Enable the tutorial features plus ``AcousticReservationMac``, ``AcousticToneMac``,
+``SyntheticAcousticRangingExchange`` and ``UnderwaterForwarding``. Install NumPy and Matplotlib for the plots.
 
-.. code-block:: shell
+.. code-block:: bash
 
-   # Part A: 3-source simultaneous contention (9 bursts total)
-   for cfg in ContentionUnscheduled ContentionFama ContentionTLohi; do
-     inet --release -u Cmdenv -c "$cfg" -r 0
+   cd showcases/maritimecapstone
+   results=$(mktemp -d)
+   echo "$results"
+   for cfg in ContentionUnscheduled ContentionFama ContentionTLohi \
+              MobileLocalizedVbf MobileUncompensatedVbf MobileLocalized3d; do
+       inet --release -u Cmdenv -c "$cfg" -r 0 --result-dir="$results" || break
    done
+   python3 analyze_capstone.py "$results" --plot-dir "$results/plots"
+   grep -E 'relay.app\[0\] estimateUnavailable |buoy.app\[0\] sinkUnique ' "$results"/Mobile*.sca
 
-   # Part B: Moving 1.5 m/s relay AUV driving live HH-VBF routing
-   inet --release -u Cmdenv -c MobileLocalizedVbf -r 0
-   inet --release -u Cmdenv -c MobileUncompensatedVbf -r 0
-   python3 analyze_capstone.py results --plot-dir doc
+To inspect the 3D scene interactively, optionally run the following command.
 
-   # Optional 3D inspection in Qtenv
-   inet --release -u Qtenv -c MobileLocalized3d -r 0
+.. code-block:: bash
+
+   inet --release -u Qtenv -c MobileLocalized3d -r 0 --result-dir="$results/view"
 
 **Deliverables & Grading Rubric (15 min)**
 
@@ -120,17 +143,20 @@ From ``showcases/maritimecapstone/``:
   ``sinkUnique = 3``) against ``MobileUncompensatedVbf`` (``estimateUnavailable = 3``,
   ``sinkUnique = 0``), referencing the static ``vbfX/Y/Z = (0, 0, 0)`` control.
 - **Check 3 (20%):** Attach the generated ``contention_comparison.svg`` and
-  ``multihop_comparison.svg`` plots and verify ``MobileLocalized3d`` is
-  scalar-invariant with ``MobileLocalizedVbf``.
+  ``multihop_comparison.svg`` plots. Check that the relay's unavailable
+  estimate count and the buoy's unique delivery count match for
+  ``MobileLocalized3d`` and ``MobileLocalizedVbf`` in Cmdenv.
 
 ---
 
-Lab 3: DTN Custody & Multi-Satellite LEO Handover (60 min)
+.. _lab-3-dtn-custody-multi-satellite-leo-handover-60-min:
+
+Lab 3: DTN Storage & Multi-Satellite LEO Handover (60 min)
 ----------------------------------------------------------
 
 **Learning Objectives**
 
-- Size BPv7 store-and-forward custody schedules (``pacingSeconds`` and
+- Size BPv7 contact schedules (``pacingSeconds`` and
   ``maxRecordAge``) against intermittent satellite revisit gaps.
 - Verify multi-satellite LEO VDE-SAT pass handovers and generate custom
   Keplerian ECEF pass schedules.
@@ -142,36 +168,41 @@ Open Tab 4 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
 1. For a 600 km LEO orbit at 10° minimum elevation, compare the overhead pass
    duration and in-plane revisit gap for :math:`N = 2` vs. :math:`N = 4`
    satellites.
-2. Identify the minimum ``maxRecordAge`` needed to survive the revisit gap.
+2. Estimate the remaining age budget after each gap. Allow extra time for delivery.
 
 **Experiments (35 min)**
 
-.. code-block:: shell
+Enable the full :doc:`tutorial <index>` feature set plus ``VdesShowcases``
+and dependencies. The orbit calculator assumes overhead passes. The
+generator below samples trajectories and selects visibility windows.
 
-   # Part A: DTN delay vs. destination freshness in tutorials/maritime/
+.. code-block:: bash
+
    cd tutorials/maritime
-   inet --release -u Cmdenv -c Step4 -r 0
-   inet --release -u Cmdenv -c Step4 -r 0 --*.shore.app[1].maxRecordAge=8s
+   results=$(mktemp -d)
+   echo "$results"
+   inet --release -u Cmdenv -c Step4 -r 0 --result-dir="$results/default"
+   inet --release -u Cmdenv -c Step4 -r 0 --result-dir="$results/expiry" \
+       '--*.shore.app[1].maxRecordAge=8s'
+   grep -E 'dtnAdmitted |shore.app\[1\] (unique|expiredAtDestination) ' "$results"/*/Step4-*.sca
 
-   # Part B: Two-satellite LEO pass handover in showcases/vdes/constellation/
    cd ../../showcases/vdes/constellation
-   inet --release -u Cmdenv -c ConstellationHandover -r 0
-   grep -F 'satelliteHandovers' results/ConstellationHandover-#0.sca
-
-   # Follow two observations into separate ground contacts.
-   for cfg in ConstellationTwoPassDelivery ConstellationTwoPassMissedContact; do
-     inet --release -u Cmdenv -c "$cfg" -r 0
-     grep -F 'shore.app[1] unique ' "results/$cfg-#0.sca"
+   for cfg in ConstellationHandover ConstellationTwoPassDelivery ConstellationTwoPassMissedContact; do
+       inet --release -u Cmdenv -c "$cfg" -r 0 --result-dir="$results" || break
    done
+   grep -F 'satelliteHandovers:last' "$results/ConstellationHandover-#0.sca"
+   awk '$1=="vector" && $3 ~ /ship\[0\]\.satMac$/ && $4=="activeSatelliteId:vector" {id=$2}
+        id && $1==id {print $3, "s, active satellite", $4}' "$results/ConstellationHandover-#0.vec"
+   grep -F 'shore.app[1] unique ' "$results"/ConstellationTwoPass*.sca
 
-   # Part C: Run a custom four-satellite circular orbit schedule
-   config=$(mktemp --suffix=.ini)
+   config="$results/passes.ini"
    printf 'include %s/omnetpp.ini\n\n[Config GeneratedPasses]\nextends = ConstellationObservation\n' "$PWD" > "$config"
    python3 generate_leo_pass.py \
-     --altitude-km 600 --inclination-deg 97.8 --num-sats 4 \
-     --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30 >> "$config"
-   inet --release -u Cmdenv -f "$config" -c GeneratedPasses -r 0
-   grep -F 'shore.app[1] unique ' results/GeneratedPasses-#0.sca
+       --altitude-km 600 --inclination-deg 97.8 --num-sats 4 \
+       --min-elevation-deg 10 --duration-s 3600 --sample-step-s 30 >> "$config"
+   grep -E '^# Satellite|groundRelay.app\[0\].contacts' "$config"
+   inet --release -u Cmdenv -f "$config" -c GeneratedPasses -r 0 --result-dir="$results"
+   grep -F 'shore.app[1] unique ' "$results/GeneratedPasses-#0.sca"
 
 **Deliverables & Grading Rubric (15 min)**
 
@@ -180,11 +211,15 @@ Open Tab 4 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
   at the buoy.
 - **Check 2 (35%):** Confirm ``satelliteHandovers:last = 2`` on both vessels in
   ``ConstellationHandover`` and describe the Pass 1 → Pass 2 bulletin expiry
-  transition. Explain why the two delivery runs both acquire the second
-  satellite but only one delivers the second record to shore.
+  transition for ship 0 (1 → 0 → 2 → 0, where 0 means no active board).
+  Explain why the two delivery runs both acquire the second
+  satellite but only one delivers the second record to shore. Expect two
+  unique records for the delivery run and one for the missed contact.
 - **Check 3 (35%):** Inspect the generated 4-satellite Keplerian pass windows
-  and explain how ``BundleUdpCla.pacingSeconds`` bounds the maximum observations
-  drainable per pass.
+  and explain how ``BundleUdpCla.pacingSeconds`` limits submissions per ground
+  contact. Count the opening instant and exclude the closing instant.
+  The generated example delivers one unique record. Visibility alone does
+  not determine how many observations are ready to send.
 
 Related Guides
 --------------
