@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Minimum sampled separation (m)</title>
+<text x="20" y="33" text-anchor="start" font-size="23" fill="#103550" font-weight="700">Minimum sampled separation (m)</text>
+<text x="20" y="76" text-anchor="start" font-size="19" fill="#103550">AvoidanceDisabled</text>
+<rect x="310" y="58" width="26.27" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="350.27" y="76" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">0.283</text>
+<text x="20" y="119" text-anchor="start" font-size="19" fill="#103550">AvoidanceYield</text>
+<rect x="310" y="101" width="390.0" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="714.0" y="119" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">4.201</text>
+<text x="20" y="162" text-anchor="start" font-size="19" fill="#103550">AvoidanceStale</text>
+<rect x="310" y="144" width="26.27" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="350.27" y="162" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">0.283</text>
+<text x="20" y="205" text-anchor="start" font-size="19" fill="#103550">AvoidanceResumeAfterLoss</text>
+<rect x="310" y="187" width="390.0" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="714.0" y="205" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">4.201</text>
+</svg>

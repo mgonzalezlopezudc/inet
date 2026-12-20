@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="283" viewBox="0 0 840 283" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Mean position RMSE (m)</title>
+<text x="20" y="33" text-anchor="start" font-size="23" fill="#103550" font-weight="700">Mean position RMSE (m)</text>
+<text x="20" y="76" text-anchor="start" font-size="19" fill="#103550">DeadReckoning</text>
+<rect x="310" y="58" width="390.0" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="714.0" y="76" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">5.995</text>
+<text x="20" y="119" text-anchor="start" font-size="19" fill="#103550">MotionDepth</text>
+<rect x="310" y="101" width="350.38" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="674.38" y="119" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">5.386</text>
+<text x="20" y="162" text-anchor="start" font-size="19" fill="#103550">RangeDepth</text>
+<rect x="310" y="144" width="82.1" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="406.1" y="162" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">1.262</text>
+<text x="20" y="205" text-anchor="start" font-size="19" fill="#103550">Fused</text>
+<rect x="310" y="187" width="30.9" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="354.9" y="205" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">0.475</text>
+<text x="20" y="248" text-anchor="start" font-size="19" fill="#103550">Outage</text>
+<rect x="310" y="230" width="45.54" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="369.54" y="248" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">0.700</text>
+</svg>

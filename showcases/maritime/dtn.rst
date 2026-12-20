@@ -9,7 +9,7 @@ to forward along. A **Bundle Protocol (BPv7)** agent bridges temporal
 partitions by storing each application record between contacts and forwarding
 it over a fresh transport hop whenever the next link opens.
 
-.. figure:: ../dtncollection/doc/media/contact-windows.svg
+.. figure:: ../dtncollection/doc/figures/contact-windows.svg
    :width: 100%
    :alt: Two disjoint contacts connected by storage at a relay.
 

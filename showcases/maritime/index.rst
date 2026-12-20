@@ -1,14 +1,10 @@
 Maritime Networks
 =================
 
-A cargo ship turns sharply inside a busy harbor: how many seconds elapse before
-its new heading appears on a coastal Vessel Traffic Services (VTS) display?
-Farther offshore, a seabed temperature sensor detects a sudden thermal anomaly:
-how long before an oceanographer ashore can actually read it? Both questions
-depend on wireless links, yet in maritime networks the largest delay frequently
-occurs *before the very first bit even leaves the antenna or transducer*—spent
-waiting for a TDMA slot, a channel grant, a depth fix, or a future contact
-window.
+Follow a position report from ship to shore, a range request from an autonomous
+underwater vehicle (AUV) to an anchor, or a temperature observation from the seabed to a buoy.
+Each demonstration shows how a packet exchange changes what happens next.
+For a first simulation, start with the :doc:`seabed-to-shore tutorial </tutorials/maritime/doc/index>`.
 
 .. figure:: sea.svg
    :width: 100%
@@ -19,12 +15,61 @@ window.
    the seabed sensor and follow the green acoustic hops upward to a surface
    gateway with wired, terrestrial, and satellite paths to shore.
 
+Watch a packet exchange
+-----------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   radio
+   navigation
+   fleet
+   energy
+   observatory
+
+Choose an experiment
+--------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 34 34
+
+   * - Question
+     - Change
+     - Measure
+   * - :doc:`Who gets airtime? <../vdes/integrated/doc/index>`
+     - Satellite and coastal traffic
+     - Access and completion times
+   * - :doc:`When is a fix useful? <../underwaterranging/doc/fusion>`
+     - Motion, depth and ranges
+     - 3D position error
+   * - :doc:`Can we range less often? <../underwaterranging/doc/adaptive-ranging>`
+     - Acquisition interval
+     - Requests and accuracy
+   * - :doc:`Which anchor next? <../underwaterranging/doc/anchor-selection>`
+     - Geometry and outages
+     - Failed requests and error
+   * - :doc:`Has the AUV arrived? <../underwaterranging/doc/waypoint-navigation>`
+     - Uncertainty margin
+     - Misses and mission time
+   * - :doc:`Can the fleet agree? <../maritimecooperation/doc/fleet-autonomy>`
+     - Bid loss or leader failure
+     - Assignments and recovery
+   * - :doc:`Is a charging stop needed? <../maritimecooperation/doc/energy-shared-dock>`
+     - Battery and berth priority
+     - Return time and queue waits
+   * - :doc:`Where does a report wait? <../maritimegateway/doc/index>`
+     - Shore connectivity
+     - End-to-end delay and delivery
+
+For the underlying models, see :doc:`Maritime networks </users-guide/ch-maritime>`
+in the User’s Guide. Follow the surface path through :doc:`AIS </users-guide/ch-ais>`
+and :doc:`VDES </users-guide/ch-vdes>`, or the underwater path through
+:doc:`acoustic and optical links </users-guide/ch-acoustic>` and
+:doc:`motion, access and routing </users-guide/ch-underwater>`.
+
 Browse by topic
 ---------------
-
-The showcases are organized into seven thematic tracks spanning surface radio,
-underwater acoustics and optics, standardized signaling, delay-tolerant
-networking, and end-to-end coastal observatories:
 
 .. toctree::
    :maxdepth: 1
@@ -33,6 +78,7 @@ networking, and end-to-end coastal observatories:
    VHF data exchange <../vdes/index>
    Underwater physical layers <../underwater/index>
    Underwater networking <../underwater/networking>
+   Cooperative underwater vehicles <../maritimecooperation/doc/index>
    JANUS signaling <../janus/index>
    Delay-tolerant networking <dtn>
    Maritime gateways and integration <gateways>
@@ -51,19 +97,17 @@ commands from the INET root. Keep the output directories from each study.
    Step1 uses ``AcousticNetworking`` and sends three UDP datagrams across the
    acoustic channel. The complete tutorial regression also exercises the
    optical, energy, gateway, bundle and OSG configurations.
-2. Proceed to the position fusion and navigation studies in
-   ``showcases/underwaterranging/``. Enable ``SyntheticAcousticRangingExchange``
-   and ``RuntimeRoutingShowcase`` with their dependencies. The four studies
-   compare noisy position estimation, adaptive range acquisition, waypoint
-   guidance and anchor selection. The files ``FUSION.md``,
-   ``ADAPTIVE-RANGING.md``, ``WAYPOINT-NAVIGATION.md`` and
-   ``ANCHOR-SELECTION.md`` explain their assumptions and independent checkers.
-3. Use ``showcases/maritimecooperation/`` with
-   ``CooperativeUnderwaterNetworking`` enabled to study task allocation,
-   collision avoidance, formation and docking. Begin with ``FLEET-AUTONOMY.md``
-   and ``ADAPTIVE-RELIABLE-DOCK.md``, which explain the leader recovery and
-   charging experiments. Several cooperative controllers use ideal local
-   positions, while remote reports cross the modeled acoustic channel.
+2. Follow :doc:`position fusion <../underwaterranging/doc/fusion>` through
+   :doc:`waypoint navigation <../underwaterranging/doc/waypoint-navigation>`.
+   Enable ``SyntheticAcousticRangingExchange`` and ``RuntimeRoutingShowcase``
+   with their dependencies.
+3. Enable ``CooperativeUnderwaterNetworking`` with its dependencies for
+   :doc:`cooperative missions <../maritimecooperation/doc/index>`. Start with
+   :doc:`two bidders <../maritimecooperation/doc/task-allocation>` and progress to
+   :doc:`fleet recovery <../maritimecooperation/doc/fleet-autonomy>` or
+   :doc:`adaptive charging <../maritimecooperation/doc/adaptive-reliable-dock>`.
+   Several controllers use ideal local positions while remote reports cross
+   the modeled acoustic channel.
 
 .. code-block:: shell
 

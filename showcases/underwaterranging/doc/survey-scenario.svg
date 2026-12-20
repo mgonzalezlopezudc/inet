@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="254" viewBox="0 0 840 254" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Two-way ranging with surveyed anchors</title>
+<defs>
+<linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+</defs>
+<rect x="1" y="1" width="838" height="252" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7"/>
+<text x="24" y="38" text-anchor="start" font-size="24" fill="#103550" font-weight="700">Two-way ranging with surveyed anchors</text>
+<path d="M86,97 L412,183" stroke="#2856a1" stroke-width="3" stroke-dasharray="8 5" fill="none"/><use href="#icon-anchor" transform="translate(53.5 64.5) scale(1.354)"/>
+<text x="128" y="102" text-anchor="start" font-size="19" fill="#103550" font-weight="700">5 m deep</text>
+<path d="M303,97 L412,183" stroke="#2856a1" stroke-width="3" stroke-dasharray="8 5" fill="none"/><use href="#icon-anchor" transform="translate(270.5 64.5) scale(1.354)"/>
+<text x="345" y="102" text-anchor="start" font-size="19" fill="#103550" font-weight="700">5 m deep</text>
+<path d="M540,97 L412,183" stroke="#2856a1" stroke-width="3" stroke-dasharray="8 5" fill="none"/><use href="#icon-anchor" transform="translate(507.5 64.5) scale(1.354)"/>
+<text x="582" y="102" text-anchor="start" font-size="19" fill="#103550" font-weight="700">5 m deep</text>
+<path d="M746,176 L412,183" stroke="#2856a1" stroke-width="3" stroke-dasharray="8 5" fill="none"/><use href="#icon-anchor" transform="translate(713.5 143.5) scale(1.354)"/>
+<text x="746" y="229" text-anchor="middle" font-size="19" fill="#103550" font-weight="700">35 m deep</text>
+<use href="#icon-auv" transform="translate(379 150) scale(1.375)"/>
+<text x="412" y="234" text-anchor="middle" font-size="20" fill="#103550" font-weight="700">Moving AUV</text>
+<defs>
+<linearGradient id="mi-anch-metal" gradientUnits="userSpaceOnUse" x1="8" y1="10" x2="40" y2="42">
+    <stop offset="0%" stop-color="#dbe7f0"/>
+    <stop offset="50%" stop-color="#7c96ad"/>
+    <stop offset="100%" stop-color="#334e68"/>
+  </linearGradient>
+
+<g id="icon-anchor">
+  <circle cx="24" cy="11.5" r="4.2" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
+  <line x1="15" y1="18.5" x2="33" y2="18.5" stroke="url(#mi-anch-metal)" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="24" y1="15.5" x2="24" y2="39" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M10.5 29 Q11.5 40 24 40 Q36.5 40 37.5 29" fill="none" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M8 31.5 L10.5 27 L14.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 31.5 L37.5 27 L33.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046"/>
+    <stop offset="45%" stop-color="#f5941d"/>
+    <stop offset="100%" stop-color="#b85706"/>
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9"/>
+    <stop offset="100%" stop-color="#0e7490"/>
+  </linearGradient>
+
+<g id="icon-auv">
+  <!-- Rear fins & thruster shroud -->
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1"/>
+  <!-- Torpedo body -->
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3"/>
+  <!-- Specular highlight -->
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sonar nose & dark bands -->
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)"/>
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8"/>
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6"/>
+  <!-- Dorsal antenna -->
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
+</g>
+</defs>
+</svg>

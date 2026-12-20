@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Root mean square slot error (m)</title>
+<text x="20" y="33" text-anchor="start" font-size="23" fill="#103550" font-weight="700">Root mean square slot error (m)</text>
+<text x="20" y="76" text-anchor="start" font-size="19" fill="#103550">FormationTriangle</text>
+<rect x="310" y="58" width="38.23" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="362.23" y="76" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">1.368</text>
+<text x="20" y="119" text-anchor="start" font-size="19" fill="#103550">FormationHoldLast</text>
+<rect x="310" y="101" width="55.36" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="379.36" y="119" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">1.981</text>
+<text x="20" y="162" text-anchor="start" font-size="19" fill="#103550">FormationBlackout</text>
+<rect x="310" y="144" width="100.82" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="424.82" y="162" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">3.608</text>
+<text x="20" y="205" text-anchor="start" font-size="19" fill="#103550">FormationStale</text>
+<rect x="310" y="187" width="390.0" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="714.0" y="205" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">13.957</text>
+</svg>

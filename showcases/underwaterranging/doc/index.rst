@@ -22,9 +22,23 @@ survey bias, fix availability, and DBR forwarding decisions.
    :width: 100%
    :align: center
 
-   ``DbrLive``, run 0. Watch the first two anchor exchanges, then compare
-   samples 0 and 1. Only the second of these reaches the sink through the
-   relay.
+``DbrLive``, run 0. Watch the first two anchor exchanges, then compare
+samples 0 and 1. Only the second of these reaches the sink through the
+relay.
+
+Navigation studies
+------------------
+
+Explore how a moving vehicle uses individual ranges, schedules the next
+exchange and decides when it has reached a waypoint.
+
+.. toctree::
+   :maxdepth: 1
+
+   fusion
+   adaptive-ranging
+   waypoint-navigation
+   anchor-selection
 
 From an echo to a position
 --------------------------

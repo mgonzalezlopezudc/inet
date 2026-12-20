@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="197" viewBox="0 0 840 197" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Battery energy at simulation end (J)</title>
+<text x="20" y="33" text-anchor="start" font-size="23" fill="#103550" font-weight="700">Battery energy at simulation end (J)</text>
+<text x="20" y="76" text-anchor="start" font-size="19" fill="#103550">EnergyMissionUnaware</text>
+<rect x="310" y="58" width="0.0" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="324.0" y="76" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">0.000</text>
+<text x="20" y="119" text-anchor="start" font-size="19" fill="#103550">EnergyMission</text>
+<rect x="310" y="101" width="324.17" height="24" rx="3" fill="#00776f" stroke="none"/>
+<text x="648.17" y="119" text-anchor="start" font-size="20" fill="#00776f" font-weight="700">16.624</text>
+<text x="20" y="162" text-anchor="start" font-size="19" fill="#103550">EnergyMissionSufficient</text>
+<rect x="310" y="144" width="390.0" height="24" rx="3" fill="#2856a1" stroke="none"/>
+<text x="714.0" y="162" text-anchor="start" font-size="20" fill="#2856a1" font-weight="700">20.000</text>
+</svg>
