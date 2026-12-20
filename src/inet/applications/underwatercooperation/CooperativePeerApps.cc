@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <optional>
 
 #include "inet/applications/udpapp/UdpBasicApp.h"
@@ -17,7 +18,8 @@
 #include "inet/networklayer/common/L3AddressTag_m.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/power/contract/IEpEnergyGenerator.h"
-#include "inet/power/contract/IEpEnergySink.h"
+#include "inet/power/contract/IEpEnergyConsumer.h"
+#include "inet/power/contract/IEpEnergyStorage.h"
 #include "inet/transportlayer/common/L4PortTag_m.h"
 
 namespace inet {
@@ -83,14 +85,19 @@ class CooperativePeerApp : public UdpBasicApp
                packet->getTag<L4PortInd>()->getSrcPort() == destPort;
     }
 
-    void sendBytes(const char *name, const MemoryOutputStream& stream)
+    void sendBytes(const char *name, const MemoryOutputStream& stream, const L3Address& destination)
     {
-        if (destAddresses.at(0).isUnspecified())
+        if (destination.isUnspecified())
             throw cRuntimeError("Peer address could not be resolved");
         auto packet = new Packet(name, makeShared<BytesChunk>(stream.getData()));
         emit(packetSentSignal, packet);
-        socket.sendTo(packet, destAddresses.at(0), destPort);
+        socket.sendTo(packet, destination, destPort);
         numSent++;
+    }
+
+    void sendBytes(const char *name, const MemoryOutputStream& stream)
+    {
+        sendBytes(name, stream, destAddresses.at(0));
     }
 
     virtual void stopControl() { mobility->hold(); }
@@ -622,8 +629,9 @@ namespace {
 class DockingPeerApp : public CooperativePeerApp
 {
   protected:
-    enum MessageType { REQUEST = 1, GRANT, ARRIVAL, CONFIRMATION, RELEASE };
+    enum MessageType { REQUEST = 1, GRANT, ARRIVAL, CONFIRMATION, RELEASE, CANCEL };
     struct DockMessage {
+        L3Address source;
         int type;
         simtime_t token;
         simtime_t deadline;
@@ -644,7 +652,8 @@ class DockingPeerApp : public CooperativePeerApp
     }
 
     void sendDockMessage(MessageType type, simtime_t token, simtime_t deadline,
-                         const Coord& berth = Coord::ZERO, const Coord& approach = Coord::ZERO)
+                         const Coord& berth = Coord::ZERO, const Coord& approach = Coord::ZERO,
+                         const L3Address& destination = L3Address())
     {
         MemoryOutputStream stream;
         stream.writeByte(type);
@@ -652,7 +661,7 @@ class DockingPeerApp : public CooperativePeerApp
         stream.writeUint64Be(deadline.raw());
         for (double value : {berth.x, berth.y, berth.z, approach.x, approach.y, approach.z})
             writeDouble(stream, value);
-        sendBytes("dockMessage", stream);
+        sendBytes("dockMessage", stream, destination.isUnspecified() ? destAddresses.at(0) : destination);
     }
 
     virtual void receiveDockMessage(const DockMessage& message) = 0;
@@ -660,7 +669,10 @@ class DockingPeerApp : public CooperativePeerApp
 
     virtual void processPacket(Packet *packet) override
     {
-        if (fromPeer(packet) && packet->getDataLength() == B(65)) {
+        auto source = packet->getTag<L3AddressInd>()->getSrcAddress();
+        if (!packet->hasBitError() && packet->getTag<L4PortInd>()->getSrcPort() == destPort &&
+            std::find(destAddresses.begin(), destAddresses.end(), source) != destAddresses.end() &&
+            packet->getDataLength() == B(65)) {
             MemoryInputStream stream(packet->peekDataAsBytes()->getBytes());
             auto type = stream.readByte();
             auto token = stream.readUint64Be();
@@ -668,12 +680,12 @@ class DockingPeerApp : public CooperativePeerApp
             std::array<double, 6> coordinates;
             for (auto& value : coordinates)
                 value = readDouble(stream);
-            if (type >= REQUEST && type <= RELEASE &&
+            if (type >= REQUEST && type <= CANCEL &&
                 token <= static_cast<uint64_t>(simTime().raw()) &&
                 deadline <= static_cast<uint64_t>(SimTime::getMaxTime().raw()) &&
                 deadline > static_cast<uint64_t>(simTime().raw()) &&
                 std::all_of(coordinates.begin(), coordinates.end(), [](double v) { return std::isfinite(v); }))
-                receiveDockMessage({type, SimTime::fromRaw(token), SimTime::fromRaw(deadline),
+                receiveDockMessage({source, type, SimTime::fromRaw(token), SimTime::fromRaw(deadline),
                     Coord(coordinates[0], coordinates[1], coordinates[2]),
                     Coord(coordinates[3], coordinates[4], coordinates[5])});
         }
@@ -704,11 +716,22 @@ class CooperativeDockApp : public DockingPeerApp
 {
   protected:
     enum State { AVAILABLE, RESERVED, OCCUPIED };
+    struct PendingRequest {
+        DockMessage message;
+        simtime_t received;
+    };
     State state = AVAILABLE;
     Coord approachOffset;
     Coord berth;
-    simtime_t maxLease, deadline;
-    std::optional<simtime_t> lastToken;
+    simtime_t maxLease, grantGuard;
+    size_t maxPendingRequests;
+    std::optional<DockMessage> active;
+    std::map<L3Address, simtime_t> lastTokens;
+    std::vector<PendingRequest> pending;
+    std::vector<L3Address> priorityPeers;
+    cMessage *queueTimer = nullptr;
+    cMessage *grantTimer = nullptr;
+    simsignal_t queueSignal, waitSignal;
     double tolerance;
 
     virtual void initialize(int stage) override
@@ -717,10 +740,40 @@ class CooperativeDockApp : public DockingPeerApp
         if (stage == INITSTAGE_LOCAL) {
             approachOffset = readPosition(par("approachOffset"));
             maxLease = par("maxLease");
+            grantGuard = par("grantGuard");
+            auto limit = par("maxPendingRequests").intValue();
             tolerance = par("arrivalTolerance");
             if (maxLease <= SIMTIME_ZERO || !std::isfinite(tolerance) || tolerance <= 0 ||
-                approachOffset.length() <= tolerance)
+                approachOffset.length() <= tolerance || grantGuard < SIMTIME_ZERO || limit < 0)
                 throw cRuntimeError("Invalid dock geometry or lease");
+            maxPendingRequests = limit;
+            queueTimer = new cMessage("expire waiting reservations");
+            queueTimer->setSchedulingPriority(-1);
+            grantTimer = new cMessage("grant queued reservation");
+            queueSignal = registerSignal("queueLength");
+            waitSignal = registerSignal("reservationWait");
+        }
+    }
+
+    virtual void processStart() override
+    {
+        destAddresses.clear();
+        destAddressStr.clear();
+        priorityPeers.clear();
+        UdpBasicApp::processStart();
+        if (destAddresses.empty())
+            throw cRuntimeError("Expected at least one configured vehicle");
+        std::vector<L3Address> distinct;
+        for (const auto& address : destAddresses) {
+            if (address.isUnspecified() || std::find(distinct.begin(), distinct.end(), address) != distinct.end())
+                throw cRuntimeError("Expected distinct resolved docking vehicles");
+            distinct.push_back(address);
+        }
+        for (const auto& name : cStringTokenizer(par("priorityPeers").stringValue()).asVector()) {
+            auto address = L3AddressResolver().resolve(name.c_str());
+            if (std::find(destAddresses.begin(), destAddresses.end(), address) == destAddresses.end())
+                throw cRuntimeError("Priority peer is not a configured docking vehicle");
+            priorityPeers.push_back(address);
         }
     }
 
@@ -732,53 +785,172 @@ class CooperativeDockApp : public DockingPeerApp
 
     virtual void sendPacket() override {} // Respond to requests only.
 
+    void updateQueue()
+    {
+        auto count = pending.size();
+        pending.erase(std::remove_if(pending.begin(), pending.end(), [](const PendingRequest& entry) {
+            return entry.message.deadline <= simTime();
+        }), pending.end());
+        if (pending.size() != count)
+            emit(queueSignal, static_cast<intval_t>(pending.size()));
+        cancelEvent(queueTimer);
+        if (pending.empty())
+            cancelEvent(grantTimer);
+        else {
+            auto next = std::min_element(pending.begin(), pending.end(), [](const PendingRequest& a, const PendingRequest& b) {
+                return a.message.deadline < b.message.deadline;
+            });
+            scheduleAt(next->message.deadline, queueTimer);
+        }
+    }
+
+    void grant(const PendingRequest& request)
+    {
+        active = request.message;
+        berth = mobility->getCurrentPosition();
+        setState(RESERVED);
+        emit(waitSignal, (simTime() - request.received).dbl());
+        scheduleAt(active->deadline, leaseTimer);
+        sendDockMessage(GRANT, active->token, active->deadline, berth, berth + approachOffset, active->source);
+    }
+
+    void scheduleGrant()
+    {
+        updateQueue();
+        if (state == AVAILABLE && !pending.empty() && !grantTimer->isScheduled())
+            scheduleAfter(grantGuard, grantTimer);
+    }
+
+    void grantWaiting()
+    {
+        updateQueue();
+        if (state == AVAILABLE && !pending.empty()) {
+            auto preferred = std::find_if(pending.begin(), pending.end(), [this](const PendingRequest& entry) {
+                return std::find(priorityPeers.begin(), priorityPeers.end(), entry.message.source) != priorityPeers.end();
+            });
+            if (preferred == pending.end())
+                preferred = pending.begin();
+            auto request = *preferred;
+            pending.erase(preferred);
+            emit(queueSignal, static_cast<intval_t>(pending.size()));
+            updateQueue();
+            grant(request);
+        }
+    }
+
     virtual void receiveDockMessage(const DockMessage& message) override
     {
-        if (message.type == REQUEST && state == AVAILABLE &&
-            (!lastToken || message.token > *lastToken) && message.deadline - message.token <= maxLease) {
-            lastToken = message.token;
-            deadline = message.deadline;
-            berth = mobility->getCurrentPosition();
-            setState(RESERVED);
-            scheduleAt(deadline, leaseTimer);
-            sendDockMessage(GRANT, *lastToken, deadline, berth, berth + approachOffset);
+        updateQueue();
+        if (message.type == REQUEST && message.deadline - message.token <= maxLease) {
+            auto last = lastTokens.find(message.source);
+            if ((last != lastTokens.end() && message.token <= last->second) ||
+                (active && active->source == message.source) ||
+                std::any_of(pending.begin(), pending.end(), [&](const PendingRequest& entry) {
+                    return entry.message.source == message.source;
+                }))
+                return;
+            if (state == AVAILABLE && pending.empty()) {
+                lastTokens.insert_or_assign(message.source, message.token);
+                grant({message, simTime()});
+            }
+            else if (pending.size() < maxPendingRequests) {
+                lastTokens.insert_or_assign(message.source, message.token);
+                pending.push_back({message, simTime()});
+                emit(queueSignal, static_cast<intval_t>(pending.size()));
+                scheduleGrant();
+            }
         }
-        else if (lastToken && message.token == *lastToken && message.deadline == deadline) {
+        else if (active && message.source == active->source && message.token == active->token &&
+                 message.deadline == active->deadline) {
             if (state == RESERVED && message.type == ARRIVAL && message.berth.distance(berth) <= tolerance) {
                 setState(OCCUPIED);
-                sendDockMessage(CONFIRMATION, *lastToken, deadline);
+                sendDockMessage(CONFIRMATION, active->token, active->deadline, Coord::ZERO, Coord::ZERO, active->source);
             }
-            else if (state == OCCUPIED && message.type == RELEASE) {
+            else if ((state == OCCUPIED && message.type == RELEASE) ||
+                     (state == RESERVED && message.type == CANCEL)) {
                 cancelEvent(leaseTimer);
-                setState(AVAILABLE);
+                leaseExpired();
+            }
+        }
+        else if (message.type == CANCEL) {
+            auto waiting = std::find_if(pending.begin(), pending.end(), [&](const PendingRequest& entry) {
+                return entry.message.source == message.source && entry.message.token == message.token &&
+                    entry.message.deadline == message.deadline;
+            });
+            if (waiting != pending.end()) {
+                pending.erase(waiting);
+                emit(queueSignal, static_cast<intval_t>(pending.size()));
+                scheduleGrant();
             }
         }
     }
 
-    virtual void leaseExpired() override { setState(AVAILABLE); }
+    virtual void leaseExpired() override
+    {
+        active.reset();
+        setState(AVAILABLE);
+        scheduleGrant();
+    }
+
+    virtual void handleMessageWhenUp(cMessage *message) override
+    {
+        if (message == grantTimer)
+            grantWaiting();
+        else if (message == queueTimer)
+            scheduleGrant();
+        else
+            DockingPeerApp::handleMessageWhenUp(message);
+    }
 
     virtual void stopControl() override
     {
         if (state != AVAILABLE)
             setState(AVAILABLE);
+        active.reset();
+        if (!pending.empty()) {
+            pending.clear();
+            emit(queueSignal, 0L);
+        }
+        cancelEvent(queueTimer);
+        cancelEvent(grantTimer);
         DockingPeerApp::stopControl();
+    }
+
+  public:
+    virtual ~CooperativeDockApp()
+    {
+        cancelAndDelete(queueTimer);
+        cancelAndDelete(grantTimer);
     }
 };
 
 Define_Module(CooperativeDockApp);
 
-class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEnergyGenerator
+class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEnergyGenerator, public power::IEpEnergyConsumer
 {
   protected:
-    enum State { IDLE, REQUESTED, APPROACHING, ALIGNING, AWAITING_CONFIRMATION, CHARGING, DEPARTING, COMPLETE, TIMED_OUT };
+    enum State { IDLE, REQUESTED, APPROACHING, ALIGNING, AWAITING_CONFIRMATION, CHARGING, DEPARTING, COMPLETE,
+                 TIMED_OUT, CLEARING, MISSION_OUTBOUND, MISSION_RETURN, MISSION_COMPLETE, MISSION_REFUSED };
     State state = IDLE;
     simtime_t leaseDuration, chargeDuration, token, deadline;
     Coord berth, approach;
-    bool retryAfterTimeout;
+    std::optional<Coord> departureWaypoint, missionWaypoint, missionReturnWaypoint, surveyedApproach, surveyedBerth;
+    bool retryAfterTimeout, energyAware;
     cMessage *stepTimer = nullptr;
     power::IEpEnergySink *energySink = nullptr;
+    power::IEpEnergySource *energySource = nullptr;
+    power::IEpEnergyStorage *storage = nullptr;
     power::W chargingPower = power::W(0);
     power::W generatedPower = power::W(0);
+    power::W propulsionPower = power::W(0), hotelPower = power::W(0), consumedPower = power::W(0);
+    double radioPowerBudget, energyReserve, waitingEnergyBudget;
+    simsignal_t requiredSignal, availableSignal;
+
+    std::optional<Coord> optionalPosition(const char *name)
+    {
+        return check_and_cast<cValueArray *>(par(name).objectValue())->size() == 0 ?
+            std::nullopt : std::optional<Coord>(readPosition(par(name)));
+    }
 
     virtual void initialize(int stage) override
     {
@@ -789,13 +961,46 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
             retryAfterTimeout = par("retryAfterTimeout");
             chargingPower = power::W(par("chargingPower"));
             energySink = getModuleFromPar<power::IEpEnergySink>(par("energySinkModule"), this);
+            energySource = dynamic_cast<power::IEpEnergySource *>(energySink);
+            storage = dynamic_cast<power::IEpEnergyStorage *>(energySink);
+            departureWaypoint = optionalPosition("departureWaypoint");
+            missionWaypoint = optionalPosition("missionWaypoint");
+            missionReturnWaypoint = optionalPosition("missionReturnWaypoint");
+            surveyedApproach = optionalPosition("surveyedApproach");
+            surveyedBerth = optionalPosition("surveyedBerth");
+            energyAware = par("energyAware");
+            propulsionPower = power::W(par("propulsionPower"));
+            hotelPower = power::W(par("hotelPower"));
+            radioPowerBudget = par("radioPowerBudget");
+            energyReserve = par("energyReserve");
+            waitingEnergyBudget = par("waitingEnergyBudget");
             if (leaseDuration <= SIMTIME_ZERO || chargeDuration <= SIMTIME_ZERO || chargeDuration >= leaseDuration ||
-                !std::isfinite(chargingPower.get()) || chargingPower <= power::W(0))
+                !std::isfinite(chargingPower.get()) || chargingPower <= power::W(0) ||
+                !std::isfinite(propulsionPower.get()) || propulsionPower < power::W(0) ||
+                !std::isfinite(hotelPower.get()) || hotelPower < power::W(0) ||
+                !std::isfinite(radioPowerBudget) || radioPowerBudget < 0 ||
+                !std::isfinite(energyReserve) || energyReserve < 0 ||
+                !std::isfinite(waitingEnergyBudget) || waitingEnergyBudget < 0 ||
+                ((propulsionPower > power::W(0) || hotelPower > power::W(0)) && !energySource) ||
+                (missionWaypoint.has_value() != missionReturnWaypoint.has_value()) ||
+                (missionWaypoint && (!storage || (energyAware && (!surveyedApproach || !surveyedBerth)))))
                 throw cRuntimeError("Invalid docking charge or lease configuration");
+            consumedPower = hotelPower;
+            requiredSignal = registerSignal("missionEnergyRequired");
+            availableSignal = registerSignal("missionEnergyAvailable");
             stepTimer = new cMessage("dock maneuver completion");
         }
-        else if (stage == INITSTAGE_POWER)
+        else if (stage == INITSTAGE_POWER) {
             energySink->addEnergyGenerator(this);
+            if (energySource)
+                energySource->addEnergyConsumer(this);
+        }
+    }
+
+    virtual void processStart() override
+    {
+        setVehiclePower(false);
+        DockingPeerApp::processStart();
     }
 
     void setState(State value)
@@ -813,20 +1018,71 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
         }
     }
 
-    virtual void sendPacket() override
+    void setVehiclePower(bool moving, bool operating = true)
     {
-        if (state == IDLE || (state == TIMED_OUT && retryAfterTimeout && simTime() >= deadline)) {
-            token = simTime();
-            deadline = token + leaseDuration;
-            setState(REQUESTED);
-            scheduleAt(deadline, leaseTimer);
-            sendDockMessage(REQUEST, token, deadline);
+        auto newPower = operating ? hotelPower + (moving ? propulsionPower : power::W(0)) : power::W(0);
+        if (newPower != consumedPower) {
+            consumedPower = newPower;
+            emit(power::IEpEnergyConsumer::powerConsumptionChangedSignal, newPower.get());
         }
     }
 
-    simtime_t travelDuration(const Coord& destination) const
+    void requestDock()
     {
-        auto distance = mobility->getCurrentPosition().distance(destination);
+        token = simTime();
+        deadline = token + leaseDuration;
+        setState(REQUESTED);
+        scheduleAt(deadline, leaseTimer);
+        sendDockMessage(REQUEST, token, deadline);
+    }
+
+    double travelEnergy(double distance) const
+    {
+        return distance / mobility->getMaxSpeed() * (propulsionPower.get() + hotelPower.get() + radioPowerBudget);
+    }
+
+    double dockApproachEnergy(const Coord& entry, const Coord& destination) const
+    {
+        return travelEnergy(mobility->getCurrentPosition().distance(entry) + entry.distance(destination)) + energyReserve;
+    }
+
+    void cancelDockForEnergy()
+    {
+        sendDockMessage(CANCEL, token, deadline);
+        haltManeuver();
+        setState(MISSION_REFUSED);
+    }
+
+    void decideMission(bool allowDock)
+    {
+        auto current = mobility->getCurrentPosition();
+        double required = travelEnergy(current.distance(*missionWaypoint) + missionWaypoint->distance(*missionReturnWaypoint)) + energyReserve;
+        double available = storage->getResidualEnergyCapacity().get();
+        emit(requiredSignal, required);
+        emit(availableSignal, available);
+        if (!energyAware || available >= required)
+            moveTo(MISSION_OUTBOUND, *missionWaypoint);
+        else if (allowDock && available >= dockApproachEnergy(*surveyedApproach, *surveyedBerth) + waitingEnergyBudget)
+            requestDock();
+        else
+            setState(MISSION_REFUSED);
+    }
+
+    virtual void sendPacket() override
+    {
+        if (state == IDLE || (state == TIMED_OUT && retryAfterTimeout && simTime() >= deadline)) {
+            if (missionWaypoint)
+                decideMission(true);
+            else
+                requestDock();
+        }
+        else if (state == REQUESTED && missionWaypoint && energyAware &&
+                 storage->getResidualEnergyCapacity().get() < dockApproachEnergy(*surveyedApproach, *surveyedBerth))
+            cancelDockForEnergy();
+    }
+
+    simtime_t travelDuration(double distance) const
+    {
         double travel = distance / mobility->getMaxSpeed();
         simtime_t duration = travel;
         if (duration.dbl() < travel)
@@ -838,13 +1094,14 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
 
     void moveTo(State next, const Coord& destination)
     {
-        auto duration = travelDuration(destination);
-        if (simTime() + duration >= deadline) {
+        auto duration = travelDuration(mobility->getCurrentPosition().distance(destination));
+        if (next != MISSION_OUTBOUND && next != MISSION_RETURN && simTime() + duration >= deadline) {
             leaseExpired();
             return;
         }
         setState(next);
         mobility->moveTo(destination);
+        setVehiclePower(duration > SIMTIME_ZERO);
         scheduleAfter(duration, stepTimer);
     }
 
@@ -855,10 +1112,17 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
         if (message.type == GRANT && state == REQUESTED && message.berth != message.approach) {
             berth = message.berth;
             approach = message.approach;
-            moveTo(APPROACHING, approach);
+            if (missionWaypoint && energyAware &&
+                storage->getResidualEnergyCapacity().get() < dockApproachEnergy(approach, berth))
+                cancelDockForEnergy();
+            else
+                moveTo(APPROACHING, approach);
         }
         else if (message.type == CONFIRMATION && state == AWAITING_CONFIRMATION) {
-            if (simTime() + chargeDuration + travelDuration(approach) >= deadline) {
+            auto departureDuration = travelDuration(mobility->getCurrentPosition().distance(approach));
+            if (departureWaypoint)
+                departureDuration += travelDuration(approach.distance(*departureWaypoint));
+            if (simTime() + chargeDuration + departureDuration >= deadline) {
                 leaseExpired();
                 return;
             }
@@ -868,8 +1132,18 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
         }
     }
 
+    void completeDocking()
+    {
+        sendDockMessage(RELEASE, token, deadline);
+        cancelEvent(leaseTimer);
+        setState(COMPLETE);
+        if (missionWaypoint)
+            decideMission(false);
+    }
+
     void advance()
     {
+        setVehiclePower(false);
         switch (state) {
             case APPROACHING:
                 moveTo(ALIGNING, berth);
@@ -883,9 +1157,19 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
                 moveTo(DEPARTING, approach);
                 break;
             case DEPARTING:
-                sendDockMessage(RELEASE, token, deadline);
-                cancelEvent(leaseTimer);
-                setState(COMPLETE);
+                if (departureWaypoint && *departureWaypoint != approach)
+                    moveTo(CLEARING, *departureWaypoint);
+                else
+                    completeDocking();
+                break;
+            case CLEARING:
+                completeDocking();
+                break;
+            case MISSION_OUTBOUND:
+                moveTo(MISSION_RETURN, *missionReturnWaypoint);
+                break;
+            case MISSION_RETURN:
+                setState(MISSION_COMPLETE);
                 break;
             default:
                 throw cRuntimeError("Unexpected dock maneuver completion");
@@ -910,12 +1194,14 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
     {
         cancelEvent(stepTimer);
         setCharging(false);
+        setVehiclePower(false);
         DockingPeerApp::stopControl();
     }
 
     virtual void stopControl() override
     {
         haltManeuver();
+        setVehiclePower(false, false);
         if (state != IDLE)
             setState(IDLE);
     }
@@ -924,6 +1210,8 @@ class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEne
     virtual ~CooperativeDockingVehicleApp() { cancelAndDelete(stepTimer); }
     virtual power::IEnergySink *getEnergySink() const override { return energySink; }
     virtual power::W getPowerGeneration() const override { return generatedPower; }
+    virtual power::IEnergySource *getEnergySource() const override { return energySource; }
+    virtual power::W getPowerConsumption() const override { return consumedPower; }
 };
 
 Define_Module(CooperativeDockingVehicleApp);
