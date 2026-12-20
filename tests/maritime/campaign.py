@@ -5,11 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
-import shutil
-import subprocess
-import tempfile
-import time
-
+from execution import execute, execute_isolated
 from research import ROOT, select_entries
 
 
@@ -20,38 +16,6 @@ def run_numbers(output):
     if not count or not numbers or len(set(numbers)) != len(numbers) or len(numbers) != int(count[1]):
         raise ValueError("Incomplete run enumeration\n" + output[-500:])
     return numbers
-
-
-def execute(command, cwd, directory, timeout):
-    directory.mkdir()
-    start = time.monotonic()
-    with (directory / "simulation.log").open("w") as stream:
-        try:
-            status = subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT,
-                                    timeout=timeout).returncode
-        except subprocess.TimeoutExpired:
-            status = "timeout"
-    return dict(command=command, status=status, elapsed_s=time.monotonic() - start, directory=directory.name)
-
-
-def stage(ini, work):
-    """Keep relative includes and adjacent input files in a private tree."""
-    pending = [ini]
-    seen = set()
-    while pending:
-        path = pending.pop().resolve()
-        if path in seen:
-            continue
-        seen.add(path)
-        destination = work / path.parent.relative_to(ROOT.resolve())
-        destination.mkdir(parents=True, exist_ok=True)
-        for item in path.parent.iterdir():
-            if item.is_file() and not (destination / item.name).exists():
-                shutil.copy2(item, destination / item.name)
-        for name in re.findall(r'(?m)^\s*include\s+([^\s#]+)', path.read_text()):
-            dependency = path.parent / name.strip('"')
-            if dependency.is_file():
-                pending.append(dependency)
 
 
 def main():
@@ -99,20 +63,8 @@ def main():
         command = base + ["-r", str(entry["run"]), "--result-dir=" + str(directory)]
         if args.horizon:
             command.append(f"--sim-time-limit={args.horizon}s")
-        # Recorders may use fixed relative filenames outside result-dir.
-        folder = Path(entry["ini"]).parent
-        with tempfile.TemporaryDirectory() as work:
-            scratch = Path(work) / folder
-            shutil.copytree(ROOT / folder, scratch, ignore=shutil.ignore_patterns("results", "__pycache__"))
-            stage(ROOT / entry["ini"], Path(work))
-            before = {p: p.stat().st_mtime_ns for p in scratch.rglob("*") if p.is_file()}
-            outcome = execute(command, scratch, directory, args.timeout)
-            for path in scratch.rglob("*"):
-                if path.is_file() and before.get(path) != path.stat().st_mtime_ns:
-                    target = directory / "exports" / path.relative_to(scratch)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(path, target)
-            return {**entry, **outcome}
+        outcome = execute_isolated(command, ROOT / entry["ini"], ROOT, directory, args.timeout)
+        return {**entry, **outcome}
 
     if not args.list:
         with ThreadPoolExecutor(args.jobs) as pool:

@@ -17,6 +17,7 @@ import subprocess
 import time
 
 from maritime import HERE, ROOT, TUTORIAL, Suite, Results, require
+from execution import execute_isolated
 
 FAMILY = ("ais", "acoustic", "dtncollection", "janus", "maritime", "underwater", "vdes", "scheduledobservation")
 
@@ -200,19 +201,14 @@ def smoke(output, pattern, mode, horizon, timeout, first_per_ini=False):
     require(selected, "empty catalogue selection")
     for i, entry in enumerate(selected):
         directory = output / str(i)
-        directory.mkdir()
         ini = ROOT / entry["ini"]
         command = [str(ROOT / "bin/inet"), "--"+mode, "-u", "Cmdenv",
-                   "-f", ini.name, "-c", entry["config"], "-r", "0", "--seed-set=0",
+                   "-f", str(ini), "-c", entry["config"], "-r", "0", "--seed-set=0",
                    f"--result-dir={directory}"]
         if horizon is not None:
             command.append(f"--sim-time-limit={horizon}s")
-        with (directory / "simulation.log").open("w") as stream:
-            try:
-                status = subprocess.run(command, cwd=ini.parent, stdout=stream, stderr=subprocess.STDOUT,
-                                        timeout=timeout).returncode
-            except subprocess.TimeoutExpired:
-                status = None
+        outcome = execute_isolated(command, ini, ROOT, directory, timeout)
+        status = None if outcome["status"] == "timeout" else outcome["status"]
         entry.update(returncode=status, log=str(directory / "simulation.log"), horizon_override_s=horizon)
         print(entry["ini"], entry["config"], "PASS" if status == 0 else "TIMEOUT" if status is None else "FAIL", flush=True)
     (output / "smoke.json").write_text(json.dumps(selected, indent=2))

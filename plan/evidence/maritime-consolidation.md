@@ -33,3 +33,11 @@ During the additional recorder controls, the unchanged campaign runner raised `s
 All ten original checker invocations passed. The two fleet checks ran in one invocation. Tutorial, integration, contacts, benchmark and scale completed 46 direct simulations with their checks passing. The two recorder controls completed separately, for 313 successful simulations in total. The failed recorder campaign is excluded from that count.
 
 The fusion and fleet checker outputs matched byte for byte when rerun against copied campaign directories. The release library was qualified by incremental build, and the reference covers release only. The reference bundle contains 1,616 checksummed artifacts (240,252,085 bytes before the checksum index). Preserve the bundle until parent/candidate comparisons have completed. The path is temporary host storage.
+
+## S2.1 — Campaign and smoke isolation
+
+The shared executor stages simulation inputs while excluding documentation and the known generated observatory CSVs. Included INIs retain their directory layout. Auxiliary files written in the scenario directory are retained under `exports`, and those written elsewhere in the staged tree under `sibling-exports`. Staging errors have an explicit failed-run record and log. The existing query, result and smoke status formats remain compatible.
+
+The two recorder configurations ran concurrently through the campaign and smoke entry points. All four executions succeeded. Their observation CSVs matched the pinned release references byte for byte, and the recorded scalar and vector rows matched after removing run and configuration metadata. The two existing local observation CSVs retained their original hashes. The results are in `candidate-recorders` and `candidate-smoke` beside the release bundle.
+
+Two added Python tests cover a dangling documentation link, nested includes, stale recorder exclusion, sibling export collection, a nonzero exit, a missing include and partial output on timeout. Eleven infrastructure tests passed and the optional SimPy check was skipped. Broad study equivalence remains part of S2.6.
