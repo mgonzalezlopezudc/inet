@@ -59,35 +59,73 @@
 </defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
 <text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">The transmitter restarts before the track returns</text>
 <path d="M180.0 80 L180.0 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="180.0" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">60 s</text>
+<text x="180.0" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">60 s</text>
 <path d="M295.2 80 L295.2 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="295.2" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">120 s</text>
+<text x="295.2" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">120 s</text>
 <path d="M410.4 80 L410.4 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="410.4" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">180 s</text>
+<text x="410.4" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">180 s</text>
 <path d="M525.6 80 L525.6 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="525.6" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">240 s</text>
+<text x="525.6" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">240 s</text>
 <path d="M640.8 80 L640.8 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="640.8" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">300 s</text>
+<text x="640.8" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">300 s</text>
 <path d="M756.0 80 L756.0 238" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="756.0" y="262" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">360 s</text>
-<text x="26" y="110" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Transmitter</text>
+<text x="756.0" y="262" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">360 s</text>
+<text x="62" y="110" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Transmitter</text>
 <rect x="180.0" y="87" width="172.8" height="34" rx="0" fill="#cfede8" />
-<text x="266.4" y="110" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">On</text>
+<text x="266.4" y="110" text-anchor="middle" fill="#00756f" font-size="17" font-weight="700">On</text>
 <rect x="352.8" y="87" width="172.8" height="34" rx="0" fill="#f9e3ce" />
-<text x="439.2" y="110" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">Offline</text>
+<text x="439.2" y="110" text-anchor="middle" fill="#b34619" font-size="17" font-weight="700">Offline</text>
 <rect x="525.6" y="87" width="230.39999999999998" height="34" rx="0" fill="#cfede8" />
-<text x="640.8" y="110" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">On</text>
-<text x="352.8" y="75" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">150 s</text>
+<text x="640.8" y="110" text-anchor="middle" fill="#00756f" font-size="17" font-weight="700">On</text>
+<text x="352.8" y="75" text-anchor="middle" fill="#b34619" font-size="17" font-weight="700">150 s</text>
 <text x="26" y="168" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Last position</text>
 <path d="M180.0 162 L756.0 162" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="181.92" y="153" width="203.52" height="18" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <rect x="642.72" y="153" width="113.27999999999997" height="18" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="394.44" y="168" text-anchor="start" fill="#2856a1" font-size="16" font-weight="700">167 s</text>
-<text x="633.72" y="168" text-anchor="end" fill="#2856a1" font-size="16" font-weight="700">301 s</text>
+<text x="394.44" y="168" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">167 s</text>
+<text x="633.72" y="168" text-anchor="end" fill="#2856a1" font-size="17" font-weight="700">301 s</text>
 <text x="26" y="218" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Prediction</text>
 <path d="M180.0 212 L756.0 212" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="181.92" y="203" width="193.92" height="18" rx="3" fill="#00756f" />
 <rect x="642.72" y="203" width="113.27999999999997" height="18" rx="3" fill="#00756f" />
-<text x="384.84" y="218" text-anchor="start" fill="#00756f" font-size="16" font-weight="700">162 s</text>
-<text x="633.72" y="218" text-anchor="end" fill="#00756f" font-size="16" font-weight="700">301 s</text>
+<text x="384.84" y="218" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">162 s</text>
+<text x="633.72" y="218" text-anchor="end" fill="#00756f" font-size="17" font-weight="700">301 s</text>
+<use href="#icon-cargo" transform="translate(19.5 84.5) scale(0.8125)"/>
+<defs>
+<linearGradient id="mi-cargo-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f"/>
+    <stop offset="50%" stop-color="#18324d"/>
+    <stop offset="100%" stop-color="#0d1e31"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#486885"/>
+    <stop offset="100%" stop-color="#2c4863"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dae8"/>
+  </linearGradient>
+
+<g id="icon-cargo">
+  <path d="M3 16 Q3 14 5 14 H33 Q40 14 45 24 Q40 34 33 34 H5 Q3 34 3 32 Z" fill="url(#mi-cargo-hull)" stroke="#0a1929" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M5.5 16.5 H32.5 Q38.5 16.5 42.2 24 Q38.5 31.5 32.5 31.5 H5.5 Z" fill="url(#mi-cargo-deck)"/>
+  <!-- Aft bridge -->
+  <rect x="6.5" y="17.5" width="7" height="13" rx="1.6" fill="url(#mi-cargo-bridge)" stroke="#24425c" stroke-width="0.9"/>
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#18324d"/>
+  <rect x="8.2" y="21.5" width="2" height="5" rx="0.6" fill="#d97706"/>
+  <!-- Container stacks -->
+  <rect x="15.5" y="18" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="15.5" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="15.5" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="21.6" y="18" width="5.2" height="3.5" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="21.6" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="21.6" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="27.7" y="18.3" width="5.2" height="3.4" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="27.7" y="22.3" width="5.2" height="3.4" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="27.7" y="26.3" width="5.2" height="3.4" rx="0.7" fill="#2aa376" stroke="#12543b" stroke-width="0.6"/>
+  <!-- Bow highlight -->
+  <path d="M35 24 H40.5" stroke="#a6cde8" stroke-width="1.3" stroke-linecap="round"/>
+  <circle cx="36.2" cy="24" r="1.4" fill="#d7eaf8"/>
+</g>
+</defs>
 </svg>

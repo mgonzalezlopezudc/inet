@@ -124,12 +124,12 @@
 <path d="M0 0L-13 -7V7Z" transform="translate(500 105) rotate(0)" fill="#00776f" />
 <rect x="505" y="63" width="302" height="86" rx="6" fill="white" stroke="#d2e2ee" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="655" y="99" fill="#00776f" font-size="20" text-anchor="middle" font-weight="700">Recorder</text>
-<text x="655" y="129" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">nmea.txt</text>
+<text x="655" y="129" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">nmea.txt</text>
 <path d="M411 240 L500 240" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(500 240) rotate(0)" fill="#00776f" />
 <rect x="505" y="198" width="302" height="86" rx="6" fill="white" stroke="#d2e2ee" stroke-width="1.2" filter="url(#mm-shadow)" />
 <text x="655" y="234" fill="#00776f" font-size="20" text-anchor="middle" font-weight="700">Chart application</text>
-<text x="655" y="264" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">UDP • 127.0.0.1:40001</text>
+<text x="655" y="264" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">UDP • 127.0.0.1:40001</text>
 <text x="29" y="306" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Simulation clock</text>
 <text x="506" y="307" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Host clock for live UDP</text>
 </svg>

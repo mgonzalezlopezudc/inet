@@ -136,18 +136,19 @@ def plot(runs, output):
 
     labels = ["Direct path", "Contention", "Buffered surface", "Charted mobility"]
     configurations = [[row for row in runs if row["config"] == name] for name in EXPECTED_RECORDS]
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     fig, (delivery, latency) = plt.subplots(2, 1, figsize=(7.6, 5.2), layout="constrained")
     positions = range(len(labels))
     delivery.bar(positions, [statistics.mean(row["unique_delivered"] for row in group)
-                             for group in configurations], color="#127080", width=0.56)
+                             for group in configurations], color="#00776f", width=0.56)
     delivery.set(ylabel="Records delivered", ylim=(0, 9), yticks=range(0, 9, 2))
     delivery.axhline(8, color="#687882", linewidth=1, linestyle="--", label="Generated")
-    delivery.legend(loc="upper center", frameon=False)
+    delivery.legend(loc="lower center", bbox_to_anchor=(0.5, 1), frameon=False)
     bottom = [0.0] * len(labels)
     for metric, label, color in [
-        ("mean_acoustic_s", "Acoustic hop", "#127080"),
-        ("mean_queue_s", "Buoy queue", "#df9a36"),
-        ("mean_surface_s", "Surface hop", "#473782"),
+        ("mean_acoustic_s", "Acoustic hop", "#00776f"),
+        ("mean_queue_s", "Buoy queue", "#d98218"),
+        ("mean_surface_s", "Surface hop", "#6d4c9e"),
     ]:
         values = [statistics.mean(row[metric] or 0 for row in group) for group in configurations]
         latency.bar(positions, values, bottom=bottom, label=label, width=0.56, color=color)

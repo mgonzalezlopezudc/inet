@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="335" viewBox="0 0 800 335" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>CSMA delivery and 95% confidence intervals</title>
+<text x="24" y="40" text-anchor="start" fill="#103550" font-size="17" font-weight="700">Interval</text>
+<text x="335" y="40" text-anchor="middle" fill="#103550" font-size="17" font-weight="700">Delivery ratio</text>
+<text x="685" y="40" text-anchor="middle" fill="#103550" font-size="17" font-weight="700">Mean ± CI</text>
+<path d="M200.0 64 L200.0 255" stroke="#c6dce4" stroke-width="2"/>
+<text x="200.0" y="289" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">0%</text>
+<path d="M290.0 64 L290.0 255" stroke="#c6dce4" stroke-width="2"/>
+<text x="290.0" y="289" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">25%</text>
+<path d="M380.0 64 L380.0 255" stroke="#c6dce4" stroke-width="2"/>
+<text x="380.0" y="289" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">50%</text>
+<path d="M470.0 64 L470.0 255" stroke="#c6dce4" stroke-width="2"/>
+<text x="470.0" y="289" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">75%</text>
+<path d="M560.0 64 L560.0 255" stroke="#c6dce4" stroke-width="2"/>
+<text x="560.0" y="289" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">100%</text>
+<text x="24" y="101" text-anchor="start" fill="#103550" font-size="17" font-weight="400">10 s</text>
+<path d="M183.60192281108823 82.0 L432.39807718891177 82.0" stroke="#2856a1" stroke-width="3"/>
+<path d="M183.60192281108823 76.0 L183.60192281108823 88.0" stroke="#2856a1" stroke-width="2"/>
+<path d="M432.39807718891177 76.0 L432.39807718891177 88.0" stroke="#2856a1" stroke-width="2"/>
+<text x="685" y="88.0" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="400">30.0% ± 34.6%</text>
+<circle cx="308.0" cy="82.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M560.0 108.0 L560.0 108.0" stroke="#00776f" stroke-width="3"/>
+<path d="M560.0 102.0 L560.0 114.0" stroke="#00776f" stroke-width="2"/>
+<path d="M560.0 102.0 L560.0 114.0" stroke="#00776f" stroke-width="2"/>
+<text x="685" y="114.0" text-anchor="middle" fill="#00776f" font-size="17" font-weight="400">100.0% ± 0.0%</text>
+<rect x="553.0" y="101.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="24" y="169" text-anchor="start" fill="#103550" font-size="17" font-weight="400">5 s</text>
+<path d="M183.60192281108823 150.0 L432.39807718891177 150.0" stroke="#2856a1" stroke-width="3"/>
+<path d="M183.60192281108823 144.0 L183.60192281108823 156.0" stroke="#2856a1" stroke-width="2"/>
+<path d="M432.39807718891177 144.0 L432.39807718891177 156.0" stroke="#2856a1" stroke-width="2"/>
+<text x="685" y="156.0" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="400">30.0% ± 34.6%</text>
+<circle cx="308.0" cy="150.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M560.0 176.0 L560.0 176.0" stroke="#00776f" stroke-width="3"/>
+<path d="M560.0 170.0 L560.0 182.0" stroke="#00776f" stroke-width="2"/>
+<path d="M560.0 170.0 L560.0 182.0" stroke="#00776f" stroke-width="2"/>
+<text x="685" y="182.0" text-anchor="middle" fill="#00776f" font-size="17" font-weight="400">100.0% ± 0.0%</text>
+<rect x="553.0" y="169.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="24" y="237" text-anchor="start" fill="#103550" font-size="17" font-weight="400">2 s</text>
+<path d="M200.1237400179314 218.0 L203.11221503824837 218.0" stroke="#2856a1" stroke-width="3"/>
+<path d="M200.1237400179314 212.0 L200.1237400179314 224.0" stroke="#2856a1" stroke-width="2"/>
+<path d="M203.11221503824837 212.0 L203.11221503824837 224.0" stroke="#2856a1" stroke-width="2"/>
+<text x="685" y="224.0" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="400">0.4% ± 0.4%</text>
+<circle cx="201.61797752808988" cy="218.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M430.4672062016642 244.0 L460.63187449292207 244.0" stroke="#00776f" stroke-width="3"/>
+<path d="M430.4672062016642 238.0 L430.4672062016642 250.0" stroke="#00776f" stroke-width="2"/>
+<path d="M460.63187449292207 238.0 L460.63187449292207 250.0" stroke="#00776f" stroke-width="2"/>
+<text x="685" y="250.0" text-anchor="middle" fill="#00776f" font-size="17" font-weight="400">68.2% ± 4.2%</text>
+<rect x="438.54954034729315" y="237.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<circle cx="288" cy="311" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<text x="305" y="316" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">ALOHA</text>
+<rect x="434" y="304" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="458" y="316" text-anchor="start" fill="#00776f" font-size="17" font-weight="700">CSMA</text>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="324" viewBox="0 0 800 324" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Mean SNIR in the two analytical experiments</title>
+<text x="32" y="39" text-anchor="start" fill="#103550" font-size="20" font-weight="700">Mean SNIR (dB)</text>
+<path d="M240 62 L240 266" stroke="#c6dce4" stroke-width="2"/>
+<text x="240" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">-10</text>
+<path d="M340 62 L340 266" stroke="#4b6b82" stroke-width="2"/>
+<text x="340" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">0</text>
+<path d="M440 62 L440 266" stroke="#c6dce4" stroke-width="2"/>
+<text x="440" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">10</text>
+<path d="M540 62 L540 266" stroke="#c6dce4" stroke-width="2"/>
+<text x="540" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">20</text>
+<path d="M640 62 L640 266" stroke="#c6dce4" stroke-width="2"/>
+<text x="640" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">30</text>
+<path d="M740 62 L740 266" stroke="#c6dce4" stroke-width="2"/>
+<text x="740" y="297" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">40</text>
+<text x="32" y="93" text-anchor="start" fill="#103550" font-size="17" font-weight="400">Fixed noise</text>
+<path d="M340 87 L673.6 87" stroke="#00776f" stroke-width="28"/>
+<text x="658.6" y="93" text-anchor="end" fill="white" font-size="17" font-weight="700">33.36</text>
+<text x="32" y="138" text-anchor="start" fill="#103550" font-size="17" font-weight="400">Ambient noise</text>
+<path d="M340 132 L727.4000000000001 132" stroke="#00776f" stroke-width="28"/>
+<text x="712.4000000000001" y="138" text-anchor="end" fill="white" font-size="17" font-weight="700">38.74</text>
+<text x="32" y="203" text-anchor="start" fill="#103550" font-size="17" font-weight="400">Center frequency</text>
+<path d="M340 197 L256.6 197" stroke="#2856a1" stroke-width="28"/>
+<text x="355" y="203" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">−8.34</text>
+<text x="32" y="248" text-anchor="start" fill="#103550" font-size="17" font-weight="400">Across the band</text>
+<path d="M340 242 L288.0 242" stroke="#2856a1" stroke-width="28"/>
+<text x="355" y="248" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">−5.20</text>
+<path d="M32 165 L765 165" stroke="#c6dce4" stroke-width="2"/>
+</svg>

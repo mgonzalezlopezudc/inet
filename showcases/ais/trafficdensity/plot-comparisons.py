@@ -8,11 +8,12 @@ from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 
 
 def paired_plot(data, cases, labels, fields, heading, output):
     rows = (len(fields) + 1) // 2
-    figure, axes = plt.subplots(rows, 2, figsize=(7.8, 2.8 * rows + 0.6), layout='constrained')
+    figure, axes = plt.subplots(rows, 2, figsize=(8.6, 3.2 * rows + 0.9), layout='constrained')
     for axis, (metric, title, unit) in zip(axes.flat, fields):
         for seed in range(5):
             axis.plot(range(len(cases)), [data[case, seed, metric] for case in cases],
@@ -21,14 +22,14 @@ def paired_plot(data, cases, labels, fields, heading, output):
         axis.set_ylim(bottom=0)
         axis.grid(axis='y', alpha=.3)
     handles, legend = axes.flat[0].get_legend_handles_labels()
-    figure.legend(handles, legend, loc='outside lower center', ncols=5, frameon=False)
+    figure.legend(handles, legend, loc='outside lower center', ncols=3, frameon=False)
     figure.suptitle(heading)
     figure.savefig(output, dpi=180)
     plt.close(figure)
 
 
 def plot_topologies(output):
-    figure, axes = plt.subplots(1, 3, figsize=(9.5, 3.65), layout='constrained')
+    figure, axes = plt.subplots(1, 3, figsize=(9.5, 4.2), layout='constrained')
     for axis, total, offset, title in zip(axes, (101, 501, 501), (0, 0, 30),
                                           ('101 compact', '501 compact', '501 separated')):
         original = range(100)
@@ -44,22 +45,26 @@ def plot_topologies(output):
                  xlim=(-.05, 1.25), ylim=(-.05 if not offset else -1, 1.08 if not offset else 32))
         axis.grid(alpha=.22)
     handles, labels = axes[-1].get_legend_handles_labels()
-    figure.legend(handles, labels, loc='outside lower center', ncols=4, frameon=False)
+    figure.legend(handles, labels, loc='outside lower center', ncols=2, frameon=False)
     figure.suptitle('Initial vessel and shore positions')
     figure.savefig(output, dpi=180)
     plt.close(figure)
 
 
 def plot_packet_flow(data, output):
-    figure, axis = plt.subplots(figsize=(9.5, 3.15), layout='constrained')
+    figure, axis = plt.subplots(figsize=(9.5, 4.1), layout='constrained')
     axis.set(xlim=(0, 1), ylim=(0, 1))
     axis.axis('off')
     positions = (.27, .49, .71, .91)
     axis.set_title('Position reports from the common 100 Class A vessels at seed 0')
-    for y, case, label in [(.70, 'compact', '501 compact'), (.30, 'spread', '501 separated')]:
+    icons = Path(__file__).resolve().parents[3] / 'images' / 'maritime'
+    for x, name in zip(positions[:2], ('cargo', 'coaststation')):
+        image = plt.imread(icons / f'{name}_l.png')
+        axis.add_artist(AnnotationBbox(OffsetImage(image, zoom=40 / image.shape[1]), (x, .88), frameon=False))
+    for y, case, label in [(.61, 'compact', 'Compact'), (.23, 'spread', 'Separated')]:
         axis.text(.015, y, label, ha='left', va='center', weight='bold')
-        labels = (('RF starts', 'starts'), ('Cached shore arrivals', 'cached_arrivals'),
-                  ('Failed PHY records', 'phy_failure'), ('Decoded reports', 'delivered'))
+        labels = (('RF starts', 'starts'), ('Cached at shore', 'cached_arrivals'),
+                  ('PHY failures', 'phy_failure'), ('Decoded', 'delivered'))
         for x, (text, metric) in zip(positions, labels):
             axis.text(x, y, f'{text}\n{data[case, 0, metric]:,.0f}', ha='center', va='center',
                       bbox=dict(boxstyle='round,pad=.5', facecolor='#eef5f9', edgecolor='#63829a'))
@@ -73,7 +78,7 @@ def plot_packet_flow(data, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('output', type=Path, help='Showcase media directory')
+    parser.add_argument('output', type=Path, help='Showcase figure directory')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     data = {'load': {}, 'geometry': {}, 'trace': {}}
@@ -81,11 +86,12 @@ def main():
         for row in csv.DictReader(stream):
             key = row['configuration'], int(row['seed']), row['metric']
             data[row['comparison']][key] = float(row['value'])
+    plt.style.use(Path(__file__).resolve().parents[2] / "maritime/figures.mplstyle")
     paired_plot(data['load'], ('low', 'compact'), ('101 vessels', '501 vessels'),
                 [('delivery_pct', 'Shore delivery', '%'), ('mean_aoi_s', 'Mean age of information', 's'),
                  ('true_freshness_pct', 'True-information freshness', '%'), ('awareness_pct', 'Tracker awareness', '%')],
                 'Fleet load and shore tracking', args.output / 'load-and-freshness.png')
-    paired_plot(data['geometry'], ('low', 'compact', 'spread'), ('101 compact', '501 compact', '501 separated'),
+    paired_plot(data['geometry'], ('low', 'compact', 'spread'), ('101\ncompact', '501\ncompact', '501\nseparated'),
                 [('delivery_pct', 'All position reports', '%'),
                  ('delivery_given_overlap_pct', 'Reports with a same-channel overlap', '%')],
                 'Delivery from the common 100 Class A vessels', args.output / 'geometry-delivery.png')

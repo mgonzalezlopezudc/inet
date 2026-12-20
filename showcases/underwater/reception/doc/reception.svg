@@ -56,7 +56,7 @@
   <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
     <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
   </filter>
-</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+</defs>
 <text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">Packet failures in 10,000 attempts</text>
 <text x="25" y="103" fill="#103550" font-size="18" text-anchor="start" font-weight="700">PER 0.1</text>
 <rect x="168" y="76" width="580" height="40" rx="6" fill="white" />

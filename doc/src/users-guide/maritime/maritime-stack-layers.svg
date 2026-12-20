@@ -1,15 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" font-family="DejaVu Sans, sans-serif">
-  <defs>
-<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0%" stop-color="#e2edf5"/>
-    <stop offset="50%" stop-color="#9fb8cc"/>
-    <stop offset="100%" stop-color="#53728c"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="402" viewBox="0 0 840 402" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>From underwater links to the 3D view</title>
+<defs>
+<linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
   </linearGradient>
-  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
-    <stop offset="0%" stop-color="#a5f3fc"/>
-    <stop offset="55%" stop-color="#14b8a6"/>
-    <stop offset="100%" stop-color="#0f5c5c"/>
-  </radialGradient>
+</defs>
+<rect x="1" y="1" width="838" height="400" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7"/>
+<text x="24" y="38" text-anchor="start" font-size="24" fill="#103550" font-weight="700">From underwater links to the 3D view</text>
+<rect x="22" y="56" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="56" width="8" height="74" rx="4" fill="#2856a1" stroke="#2856a1"/>
+<use href="#icon-asv" transform="translate(38 64) scale(1.208)"/>
+<text x="106" y="100" text-anchor="start" font-size="19" fill="#2856a1" font-weight="700">4   Visualization</text>
+<text x="316" y="86" text-anchor="start" font-size="18" fill="#103550" font-weight="700">MaritimeOsgVisualizer and VdesOsgVisualizer</text>
+<text x="316" y="111" text-anchor="start" font-size="18" fill="#4b6b82">Wavefronts, fixes, optical cones and satellite links</text>
+<rect x="22" y="140" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="140" width="8" height="74" rx="4" fill="#00776f" stroke="#00776f"/>
+<use href="#icon-satellite" transform="translate(38 148) scale(1.208)"/>
+<text x="106" y="184" text-anchor="start" font-size="19" fill="#00776f" font-weight="700">3   Routing and DTN</text>
+<text x="316" y="170" text-anchor="start" font-size="18" fill="#103550" font-weight="700">Flooding, DBR, VBF and HH-VBF with live fixes</text>
+<text x="316" y="195" text-anchor="start" font-size="18" fill="#4b6b82">Multi-bearer gateways, BPv7, TCPCLv4 and BPSec</text>
+<rect x="22" y="224" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="224" width="8" height="74" rx="4" fill="#ad501d" stroke="#ad501d"/>
+<use href="#icon-buoy" transform="translate(38 232) scale(1.208)"/>
+<text x="106" y="268" text-anchor="start" font-size="19" fill="#ad501d" font-weight="700">2   Medium access</text>
+<text x="316" y="254" text-anchor="start" font-size="18" fill="#103550" font-weight="700">Acoustic ALOHA, FAMA, T-Lohi and AckingMac</text>
+<text x="316" y="279" text-anchor="start" font-size="18" fill="#4b6b82">AIS, ASM, VDE-TER, VDE-SAT and JANUS</text>
+<rect x="22" y="308" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="308" width="8" height="74" rx="4" fill="#6d4c9e" stroke="#6d4c9e"/>
+<use href="#icon-sensor" transform="translate(38 316) scale(1.208)"/>
+<text x="106" y="352" text-anchor="start" font-size="19" fill="#6d4c9e" font-weight="700">1   PHY and mobility</text>
+<text x="316" y="338" text-anchor="start" font-size="18" fill="#103550" font-weight="700">Thorp absorption, Doppler, sound speed and BELLHOP</text>
+<text x="316" y="363" text-anchor="start" font-size="18" fill="#4b6b82">Optical loss, ocean currents and four-anchor ranging</text>
+<defs>
+<linearGradient id="mi-asv-hull" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#fbbf24"/>
+  </linearGradient>
+
+<g id="icon-asv">
+  <!-- Twin catamaran pontoons -->
+  <rect x="6" y="13" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
+  <rect x="6" y="29" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Cross deck & sensor pod -->
+  <rect x="13" y="17.5" width="18" height="13" rx="2.5" fill="#1e3a56" stroke="#0c1e30" stroke-width="1.1"/>
+  <circle cx="22" cy="24" r="4.2" fill="#22d3ee" stroke="#0e7490" stroke-width="1.1"/>
+  <circle cx="20.8" cy="22.8" r="1.3" fill="#ecfeff"/>
+</g>
 <linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0%" stop-color="#ffe066"/>
     <stop offset="50%" stop-color="#f59e0b"/>
@@ -19,33 +56,7 @@
     <stop offset="0%" stop-color="#cbd5e1"/>
     <stop offset="100%" stop-color="#64748b"/>
   </linearGradient>
-<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0%" stop-color="#3b82f6"/>
-    <stop offset="100%" stop-color="#1e3a8a"/>
-  </linearGradient>
-  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0%" stop-color="#fde68a"/>
-    <stop offset="50%" stop-color="#f59e0b"/>
-    <stop offset="100%" stop-color="#b45309"/>
-  </linearGradient>
-<linearGradient id="mi-asv-hull" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0%" stop-color="#f59e0b"/>
-    <stop offset="100%" stop-color="#fbbf24"/>
-  </linearGradient>
-<g id="icon-sensor">
-  <!-- Acoustic wave arcs -->
-  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
-  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
-  <!-- Tripod legs -->
-  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
-  <!-- Pressure cylinder -->
-  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
-  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
-  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
-  <!-- Glowing transducer dome -->
-  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
-</g>
+
 <g id="icon-buoy">
   <!-- Floating hull -->
   <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
@@ -61,6 +72,16 @@
   <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
   <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
 </g>
+<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#3b82f6"/>
+    <stop offset="100%" stop-color="#1e3a8a"/>
+  </linearGradient>
+  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#fde68a"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+
 <g id="icon-satellite">
   <g transform="rotate(-18 24 24)">
     <!-- Twin solar wings -->
@@ -80,44 +101,30 @@
     <line x1="24" y1="29.5" x2="24" y2="35" stroke="#334155" stroke-width="1.3"/>
   </g>
 </g>
-<g id="icon-asv">
-  <!-- Twin catamaran pontoons -->
-  <rect x="6" y="13" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
-  <rect x="6" y="29" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
-  <!-- Cross deck &amp; sensor pod -->
-  <rect x="13" y="17.5" width="18" height="13" rx="2.5" fill="#1e3a56" stroke="#0c1e30" stroke-width="1.1"/>
-  <circle cx="22" cy="24" r="4.2" fill="#22d3ee" stroke="#0e7490" stroke-width="1.1"/>
-  <circle cx="20.8" cy="22.8" r="1.3" fill="#ecfeff"/>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
 </g>
 </defs>
-  <rect width="880" height="280" rx="8" fill="#ffffff"/>
-  <text x="24" y="28" font-size="14" font-weight="bold" fill="#103550">INET Maritime Architecture: Four-Layer End-to-End Stack</text>
-  <rect x="20" y="44" width="248" height="46" rx="6" fill="#7c3aed"/>
-  <circle cx="44" cy="67" r="18" fill="#ffffff" fill-opacity="0.92"/>
-  <use href="#icon-asv" transform="translate(28.0,51.0) scale(0.660)"/>
-  <text x="70" y="71" font-size="10.5" font-weight="bold" fill="#ffffff">Layer 4 — 3D Visualization</text>
-  <rect x="274" y="44" width="586" height="46" rx="6" fill="#eaf4fb" stroke="#7c3aed" stroke-width="1.6"/>
-  <text x="286" y="63" font-size="9.5" fill="#103550">• MaritimeOsgVisualizer (Wavefronts, Optical Cones, DTN Arcs, Ranging Fixes, HUD)</text>
-  <text x="286" y="80" font-size="9.5" fill="#4b6b82">• VdesOsgVisualizer (AIS/ASM/VDE-TER/VDE-SAT Sky Arcs)  ·  Interactive Physics Explorer</text>
-  <rect x="20" y="100" width="248" height="46" rx="6" fill="#d98218"/>
-  <circle cx="44" cy="123" r="18" fill="#ffffff" fill-opacity="0.92"/>
-  <use href="#icon-satellite" transform="translate(28.0,107.0) scale(0.660)"/>
-  <text x="70" y="127" font-size="10.5" font-weight="bold" fill="#ffffff">Layer 3 — Routing &amp; DTN</text>
-  <rect x="274" y="100" width="586" height="46" rx="6" fill="#eaf4fb" stroke="#d98218" stroke-width="1.6"/>
-  <text x="286" y="119" font-size="9.5" fill="#103550">• U8 Underwater Routing (Flooding, DBR, VBF, HH-VBF + Live 3D Estimates)</text>
-  <text x="286" y="136" font-size="9.5" fill="#4b6b82">• MarineDtnMultiBearerGateway, BPv7 BundleProtocolAgent, UDP/TCPCLv4 &amp; BPSec</text>
-  <rect x="20" y="156" width="248" height="46" rx="6" fill="#145b91"/>
-  <circle cx="44" cy="179" r="18" fill="#ffffff" fill-opacity="0.92"/>
-  <use href="#icon-buoy" transform="translate(28.0,163.0) scale(0.660)"/>
-  <text x="70" y="183" font-size="10.5" font-weight="bold" fill="#ffffff">Layer 2 — Maritime MACs</text>
-  <rect x="274" y="156" width="586" height="46" rx="6" fill="#eaf4fb" stroke="#145b91" stroke-width="1.6"/>
-  <text x="286" y="175" font-size="9.5" fill="#103550">• Acoustic MACs: AckingMac, Slotted ALOHA, Slotted FAMA, T-Lohi Pilot Bank</text>
-  <text x="286" y="192" font-size="9.5" fill="#4b6b82">• VDES (AIS/ASM/VDE-TER/Multi-Sat VdeSatMac)  ·  NATO STANAG 4748 JANUS</text>
-  <rect x="20" y="212" width="248" height="46" rx="6" fill="#007669"/>
-  <circle cx="44" cy="235" r="18" fill="#ffffff" fill-opacity="0.92"/>
-  <use href="#icon-sensor" transform="translate(28.0,219.0) scale(0.660)"/>
-  <text x="70" y="239" font-size="10.5" font-weight="bold" fill="#ffffff">Layer 1 — PHY &amp; Mobility</text>
-  <rect x="274" y="212" width="586" height="46" rx="6" fill="#eaf4fb" stroke="#007669" stroke-width="1.6"/>
-  <text x="286" y="231" font-size="9.5" fill="#103550">• AcousticPathLoss (Thorp + Doppler), AcousticSspPropagation (Linear/Munk), BELLHOP</text>
-  <text x="286" y="248" font-size="9.5" fill="#4b6b82">• OpticalPathLoss (Beer-Lambert), OceanCurrentMobility &amp; 4-Anchor Ranging</text>
 </svg>

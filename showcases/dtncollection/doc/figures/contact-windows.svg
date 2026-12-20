@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="286" viewBox="0 0 800 286" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Bundle lifetime and contacts</title>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#def6f6"/><stop offset="1" stop-color="#95c6d9"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="286" rx="12" fill="#f5f9fb"/>
+<rect x="248" y="56" width="100" height="170" rx="0" fill="#d4eeeb"/>
+<text x="298" y="40" fill="#00776f" text-anchor="middle" font-weight="700" font-size="18">First hop</text>
+<rect x="648" y="56" width="100" height="170" rx="0" fill="#d4eeeb"/>
+<text x="698" y="40" fill="#00776f" text-anchor="middle" font-weight="700" font-size="18">Last hop</text>
+<path d="M148 56 L148 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="148" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">0 s</text>
+<path d="M248 56 L248 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="248" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">5 s</text>
+<path d="M348 56 L348 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="348" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">10 s</text>
+<path d="M448 56 L448 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="448" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">15 s</text>
+<path d="M548 56 L548 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="548" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">20 s</text>
+<path d="M648 56 L648 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="648" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">25 s</text>
+<path d="M748 56 L748 226" stroke="#c6dce4" stroke-width="2" stroke-dasharray="none"/>
+<text x="748" y="256" fill="#4b6b82" text-anchor="middle" font-weight="400" font-size="17">30 s</text>
+<text x="122" y="113" fill="#103550" text-anchor="end" font-weight="700" font-size="18">Delivered</text>
+<path d="M168 107 L248 107" stroke="#2856a1" stroke-width="6" stroke-dasharray="none"/>
+<path d="M248 107 L648 107" stroke="#00776f" stroke-width="6" stroke-dasharray="none"/>
+<circle cx="168" cy="107" r="9" fill="#2856a1" stroke="white" stroke-width="2.5"/>
+<circle cx="248" cy="107" r="9" fill="#103550" stroke="white" stroke-width="2.5"/>
+<circle cx="648" cy="107" r="9" fill="#00776f" stroke="white" stroke-width="2.5"/>
+<text x="208" y="90" fill="#2856a1" text-anchor="middle" font-weight="700" font-size="17">Source</text>
+<text x="448.0" y="90" fill="#00776f" text-anchor="middle" font-weight="700" font-size="17">Relay</text>
+<text x="122" y="200" fill="#103550" text-anchor="end" font-weight="700" font-size="18">Expired</text>
+<path d="M168 194 L248 194" stroke="#2856a1" stroke-width="6" stroke-dasharray="none"/>
+<path d="M248 194 L468 194" stroke="#ad501d" stroke-width="6" stroke-dasharray="none"/>
+<circle cx="168" cy="194" r="9" fill="#2856a1" stroke="white" stroke-width="2.5"/>
+<circle cx="248" cy="194" r="9" fill="#103550" stroke="white" stroke-width="2.5"/>
+<circle cx="468" cy="194" r="9" fill="#ad501d" stroke="white" stroke-width="2.5"/>
+<text x="208" y="177" fill="#2856a1" text-anchor="middle" font-weight="700" font-size="17">Source</text>
+<text x="358.0" y="177" fill="#ad501d" text-anchor="middle" font-weight="700" font-size="17">Relay</text>
+<text x="664" y="113" fill="#00776f" text-anchor="start" font-weight="700" font-size="17">Sink</text>
+<text x="486" y="200" fill="#ad501d" text-anchor="start" font-weight="700" font-size="17">16 s</text>
+<use href="#icon-sensor" transform="translate(137 65) scale(0.75)"/>
+<use href="#icon-sensor" transform="translate(137 152) scale(0.75)"/>
+<use href="#icon-relay" transform="translate(383 67) scale(0.6667)"/>
+<use href="#icon-relay" transform="translate(295 154) scale(0.6667)"/>
+<use href="#icon-shore" transform="translate(703 83) scale(0.9583)"/>
+<defs>
+<linearGradient id="mi-relay-box" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#c6d8e8"/>
+    <stop offset="55%" stop-color="#7c9ab5"/>
+    <stop offset="100%" stop-color="#43607a"/>
+  </linearGradient>
+  <linearGradient id="mi-relay-cap" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fbbf24"/>
+    <stop offset="100%" stop-color="#d97706"/>
+  </linearGradient>
+
+<g id="icon-relay">
+  <!-- Top wet-mate connector -->
+  <rect x="20" y="6" width="8" height="5" rx="1.8" fill="#64748b" stroke="#1e293b" stroke-width="1.1"/>
+  <!-- Orange corner bumpers -->
+  <rect x="9" y="10" width="30" height="30" rx="6" fill="url(#mi-relay-cap)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Brushed titanium housing -->
+  <rect x="11.5" y="12.5" width="25" height="25" rx="4" fill="url(#mi-relay-box)" stroke="#1e3a56" stroke-width="1.1"/>
+  <!-- Bidirectional relay arrows -->
+  <path d="M16 21 H31 M27 17.5 L31.5 21 L27 24.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 29 H17 M21 25.5 L16.5 29 L21 32.5" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+<linearGradient id="mi-shore-wall" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dce9"/>
+  </linearGradient>
+  <linearGradient id="mi-shore-roof" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3b6e94"/>
+    <stop offset="100%" stop-color="#1e4261"/>
+  </linearGradient>
+
+<g id="icon-shore">
+  <!-- Modern operations building -->
+  <rect x="7" y="19" width="34" height="21" rx="2.5" fill="url(#mi-shore-wall)" stroke="#243b53" stroke-width="1.3"/>
+  <path d="M5.5 20 L24 12 L42.5 20 Z" fill="url(#mi-shore-roof)" stroke="#102a43" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Windows & entrance -->
+  <rect x="11" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20" y="23" width="8" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="31" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20.5" y="31" width="7" height="9" rx="1" fill="#1e40af" stroke="#102a43" stroke-width="0.9"/>
+  <!-- Rooftop comms mast & dish -->
+  <line x1="33" y1="7" x2="33" y2="15" stroke="#334e68" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="33" cy="6.5" r="1.8" fill="#f59e0b"/>
+  <path d="M13 13 A4.5 4.5 0 0 1 19 10" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+</defs>
+</svg>

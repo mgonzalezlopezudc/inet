@@ -59,34 +59,104 @@
 </defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
 <text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">One harbor clock, four requests</text>
 <path d="M199 72 L199 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="199" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">80 s</text>
+<text x="199" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">80 s</text>
 <path d="M299 72 L299 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="299" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">100 s</text>
+<text x="299" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">100 s</text>
 <path d="M399 72 L399 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="399" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">120 s</text>
+<text x="399" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">120 s</text>
 <path d="M499 72 L499 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="499" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">140 s</text>
+<text x="499" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">140 s</text>
 <path d="M599 72 L599 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="599" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">160 s</text>
+<text x="599" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">160 s</text>
 <path d="M699 72 L699 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="699" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">180 s</text>
+<text x="699" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">180 s</text>
 <path d="M799 72 L799 279" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="799" y="307" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">200 s</text>
-<text x="27" y="98" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 0 • SAT</text>
+<text x="799" y="307" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">200 s</text>
+<text x="65" y="98" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 0 • SAT</text>
 <rect x="224" y="81" width="55.959999999999965" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
 <circle cx="279.96" cy="92" r="6" stroke="white" stroke-width="2" fill="#2856a1" />
 <text x="291.96" y="98" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">96.192 s</text>
-<text x="27" y="149" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Satellite • SAT</text>
+<text x="65" y="149" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Satellite • SAT</text>
 <rect x="299" y="132" width="456.30499999999995" height="22" rx="3" fill="#2856a1" />
 <circle cx="755.305" cy="143" r="6" stroke="white" stroke-width="2" fill="#2856a1" />
-<text x="488" y="149" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">1,800 bytes to ship 1</text>
-<text x="27" y="200" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 0 • TER</text>
+<text x="488" y="149" fill="#fff" font-size="17" text-anchor="middle" font-weight="700">1,800 bytes to ship 1</text>
+<text x="65" y="200" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 0 • TER</text>
 <rect x="549" y="183" width="3.6650000000000205" height="22" rx="3" fill="#00776f" />
 <circle cx="552.665" cy="194" r="6" stroke="white" stroke-width="2" fill="#00776f" />
 <text x="564.665" y="200" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">150.733 s</text>
-<text x="27" y="251" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 2 • ASM</text>
+<text x="65" y="251" fill="#103550" font-size="17" text-anchor="start" font-weight="700">Ship 2 • ASM</text>
 <rect x="564" y="234" width="2.395000000000067" height="22" rx="3" fill="#a24b09" />
 <circle cx="566.3950000000001" cy="245" r="6" stroke="white" stroke-width="2" fill="#a24b09" />
 <text x="578.3950000000001" y="251" fill="#a24b09" font-size="17" text-anchor="start" font-weight="500">153.479 s</text>
-<text x="28" y="307" fill="#103550" font-size="15" text-anchor="start" font-weight="500">Simulation time</text>
+<text x="28" y="307" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Simulation time</text>
+<use href="#icon-cargo" transform="translate(23 73) scale(0.7917)"/>
+<use href="#icon-satellite" transform="translate(23 124) scale(0.7917)"/>
+<use href="#icon-cargo" transform="translate(23 175) scale(0.7917)"/>
+<use href="#icon-cargo" transform="translate(23 226) scale(0.7917)"/>
+<defs>
+<linearGradient id="mi-cargo-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f"/>
+    <stop offset="50%" stop-color="#18324d"/>
+    <stop offset="100%" stop-color="#0d1e31"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#486885"/>
+    <stop offset="100%" stop-color="#2c4863"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dae8"/>
+  </linearGradient>
+
+<g id="icon-cargo">
+  <path d="M3 16 Q3 14 5 14 H33 Q40 14 45 24 Q40 34 33 34 H5 Q3 34 3 32 Z" fill="url(#mi-cargo-hull)" stroke="#0a1929" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M5.5 16.5 H32.5 Q38.5 16.5 42.2 24 Q38.5 31.5 32.5 31.5 H5.5 Z" fill="url(#mi-cargo-deck)"/>
+  <!-- Aft bridge -->
+  <rect x="6.5" y="17.5" width="7" height="13" rx="1.6" fill="url(#mi-cargo-bridge)" stroke="#24425c" stroke-width="0.9"/>
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#18324d"/>
+  <rect x="8.2" y="21.5" width="2" height="5" rx="0.6" fill="#d97706"/>
+  <!-- Container stacks -->
+  <rect x="15.5" y="18" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="15.5" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="15.5" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="21.6" y="18" width="5.2" height="3.5" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="21.6" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="21.6" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="27.7" y="18.3" width="5.2" height="3.4" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="27.7" y="22.3" width="5.2" height="3.4" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="27.7" y="26.3" width="5.2" height="3.4" rx="0.7" fill="#2aa376" stroke="#12543b" stroke-width="0.6"/>
+  <!-- Bow highlight -->
+  <path d="M35 24 H40.5" stroke="#a6cde8" stroke-width="1.3" stroke-linecap="round"/>
+  <circle cx="36.2" cy="24" r="1.4" fill="#d7eaf8"/>
+</g>
+<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#3b82f6"/>
+    <stop offset="100%" stop-color="#1e3a8a"/>
+  </linearGradient>
+  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#fde68a"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+
+<g id="icon-satellite">
+  <g transform="rotate(-18 24 24)">
+    <!-- Twin solar wings -->
+    <rect x="3" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
+    <line x1="7.5" y1="16" x2="7.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="12" y1="16" x2="12" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="3" y1="22" x2="16.5" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
+    <rect x="31.5" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
+    <line x1="36" y1="16" x2="36" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="40.5" y1="16" x2="40.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="31.5" y1="22" x2="45" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
+    <!-- Gold-foil bus -->
+    <rect x="18" y="14.5" width="12" height="15" rx="2.2" fill="url(#mi-sat-bus)" stroke="#78350f" stroke-width="1.2"/>
+    <rect x="20.5" y="17" width="7" height="4.5" rx="0.8" fill="#fef3c7" opacity="0.65"/>
+    <!-- Nadir dish -->
+    <path d="M19 32.5 Q24 37.5 29 32.5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+    <line x1="24" y1="29.5" x2="24" y2="35" stroke="#334155" stroke-width="1.3"/>
+  </g>
+</g>
+</defs>
 </svg>

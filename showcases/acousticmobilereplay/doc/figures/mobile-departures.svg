@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="256" viewBox="0 0 800 256" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Two moving endpoints at constant separation</title>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#def6f6"/><stop offset="1" stop-color="#95c6d9"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="256" rx="12" fill="#f5f9fb"/>
+<text x="132" y="39" fill="#103550" text-anchor="middle" font-weight="700" font-size="20">Surveyor</text>
+<text x="672" y="39" fill="#103550" text-anchor="middle" font-weight="700" font-size="20">Logger</text>
+<text x="66" y="82" fill="#4b6b82" text-anchor="end" font-weight="700" font-size="17">1 s</text>
+<path d="M130.6 76 L633.6 76.0" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M643.6 76 l-14.0 7.0 l0.0 -14.0Z" fill="#00776f"/>
+
+
+<rect x="293.6" y="59" width="188" height="34" rx="0" fill="#f5f9fb"/>
+<text x="387.6" y="82" fill="#00776f" text-anchor="middle" font-weight="700" font-size="18">150 m  ·  100 ms</text>
+<text x="66" y="147" fill="#4b6b82" text-anchor="end" font-weight="700" font-size="17">6 s</text>
+<path d="M148.6 141 L651.6 141.0" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M661.6 141 l-14.0 7.0 l0.0 -14.0Z" fill="#00776f"/>
+
+
+<rect x="311.6" y="124" width="188" height="34" rx="0" fill="#f5f9fb"/>
+<text x="405.6" y="147" fill="#00776f" text-anchor="middle" font-weight="700" font-size="18">150 m  ·  100 ms</text>
+<text x="66" y="212" fill="#4b6b82" text-anchor="end" font-weight="700" font-size="17">11 s</text>
+<path d="M166.6 206 L669.6 206.0" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M679.6 206 l-14.0 7.0 l0.0 -14.0Z" fill="#00776f"/>
+
+
+<rect x="329.6" y="189" width="188" height="34" rx="0" fill="#f5f9fb"/>
+<text x="423.6" y="212" fill="#00776f" text-anchor="middle" font-weight="700" font-size="18">150 m  ·  100 ms</text>
+<path d="M117.6 76 L153.6 206" stroke="#4b6b82" stroke-width="1.5" stroke-dasharray="3 6"/>
+
+
+
+
+
+
+<path d="M657.6 76 L693.6 206" stroke="#4b6b82" stroke-width="1.5" stroke-dasharray="3 6"/>
+
+
+
+
+
+
+<use href="#icon-auv" transform="translate(92.6 51) scale(1.042)"/>
+<use href="#icon-auv" transform="translate(110.6 116) scale(1.042)"/>
+<use href="#icon-auv" transform="translate(128.6 181) scale(1.042)"/>
+<use href="#icon-auv" transform="translate(632.6 51) scale(1.042)"/>
+<use href="#icon-auv" transform="translate(650.6 116) scale(1.042)"/>
+<use href="#icon-auv" transform="translate(668.6 181) scale(1.042)"/>
+<defs>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046"/>
+    <stop offset="45%" stop-color="#f5941d"/>
+    <stop offset="100%" stop-color="#b85706"/>
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9"/>
+    <stop offset="100%" stop-color="#0e7490"/>
+  </linearGradient>
+
+<g id="icon-auv">
+  <!-- Rear fins & thruster shroud -->
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1"/>
+  <!-- Torpedo body -->
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3"/>
+  <!-- Specular highlight -->
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sonar nose & dark bands -->
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)"/>
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8"/>
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6"/>
+  <!-- Dorsal antenna -->
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
+</g>
+</defs>
+</svg>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 315" font-family="DejaVu Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 315" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
   <defs>
 <linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0%" stop-color="#3b82f6"/>
@@ -108,39 +108,39 @@
   <rect x="14" y="42" width="852" height="148" rx="6" fill="#eaf4fb"/>
   <rect x="14" y="190" width="852" height="110" rx="6" fill="#bfe3f6"/>
   <line x1="14" y1="190" x2="866" y2="190" stroke="#2b7ab0" stroke-width="2.2"/>
-  <text x="24" y="28" font-size="14" font-weight="bold" fill="#103550">VHF Data Exchange System (VDES): Integrated Coastal &amp; LEO Satellite Services</text>
+  <text x="24" y="32" font-size="24" font-weight="bold" fill="#103550">VDES coastal and satellite services</text>
 
   <!-- Non-crossing service arcs: Open Ocean (left) -> Coastal (middle) -> Shore (right) -->
-  <path d="M 164 226 Q 286 258 408 226" fill="none" stroke="#007669" stroke-width="2.3"/>
-  <text x="286" y="256" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#007669">AIS / ASM Broadcast</text>
+  <path d="M 164 226 Q 286 258 408 226" fill="none" stroke="#00776f" stroke-width="2.3"/>
+  <text x="286" y="256" text-anchor="middle" font-size="17" font-weight="bold" fill="#00776f">AIS / ASM</text>
 
   <path d="M 472 200 Q 590 166 702 174" fill="none" stroke="#d98218" stroke-width="2.2" stroke-dasharray="6,3"/>
-  <text x="592" y="164" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#d98218">VDE-TER (Coastal VHF)</text>
+  <text x="592" y="164" text-anchor="middle" font-size="17" font-weight="bold" fill="#ad501d">Coastal VDE-TER</text>
 
-  <path d="M 122 192 Q 112 152 134 118" fill="none" stroke="#145b91" stroke-width="2.2"/>
-  <path d="M 152 192 Q 254 156 352 118" fill="none" stroke="#007669" stroke-width="2.2" stroke-dasharray="5,3"/>
-  <text x="218" y="142" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#145b91">VDE-SAT Handover</text>
+  <path d="M 122 192 Q 112 152 134 118" fill="none" stroke="#2856a1" stroke-width="2.2"/>
+  <path d="M 152 192 Q 254 156 352 118" fill="none" stroke="#00776f" stroke-width="2.2" stroke-dasharray="5,3"/>
+  <text x="218" y="142" text-anchor="middle" font-size="17" font-weight="bold" fill="#2856a1">VDE-SAT Handover</text>
 
-  <path d="M 412 80 Q 576 60 714 140" fill="none" stroke="#7c3aed" stroke-width="2.1" stroke-dasharray="4,3"/>
-  <text x="580" y="70" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#7c3aed">Feeder / DTN Relay</text>
+  <path d="M 412 80 Q 576 60 714 140" fill="none" stroke="#6d4c9e" stroke-width="2.1" stroke-dasharray="4,3"/>
+  <text x="580" y="66" text-anchor="middle" font-size="17" font-weight="bold" fill="#6d4c9e">Feeder / DTN Relay</text>
 
   <!-- Official icons (Open Ocean -> Coastal -> Shore) -->
   <use href="#icon-satellite" transform="translate(116.0,44.0) scale(1.100)"/>
-  <text x="142" y="114" text-anchor="middle" font-size="10" font-weight="bold" fill="#145b91">LEO sat[0] (Pass 1)</text>
+  <text x="142" y="114" text-anchor="middle" font-size="17" font-weight="bold" fill="#2856a1">LEO pass 1</text>
 
   <use href="#icon-satellite" transform="translate(352.0,44.0) scale(1.100)"/>
-  <text x="378" y="114" text-anchor="middle" font-size="10" font-weight="bold" fill="#007669">LEO sat[1] (Pass 2)</text>
+  <text x="378" y="114" text-anchor="middle" font-size="17" font-weight="bold" fill="#00776f">LEO pass 2</text>
 
   <use href="#icon-cargo" transform="translate(104.0,184.0) scale(1.150)"/>
-  <text x="132" y="260" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Vessel B (Offshore)</text>
-  <text x="132" y="276" text-anchor="middle" font-size="9" fill="#4b6b82">VDE-SAT Handover</text>
+  <text x="132" y="260" text-anchor="middle" font-size="17" font-weight="bold" fill="#103550">Offshore vessel B</text>
+  <text x="132" y="284" text-anchor="middle" font-size="17" fill="#4b6b82">VDE-SAT Handover</text>
 
   <use href="#icon-cargo" transform="translate(412.0,184.0) scale(1.150)"/>
-  <text x="440" y="260" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Vessel A (Coastal)</text>
-  <text x="440" y="276" text-anchor="middle" font-size="9" fill="#4b6b82">AIS / ASM / VDE-TER</text>
+  <text x="440" y="260" text-anchor="middle" font-size="17" font-weight="bold" fill="#103550">Coastal vessel A</text>
+  <text x="440" y="284" text-anchor="middle" font-size="17" fill="#4b6b82">AIS / ASM / VDE-TER</text>
 
   <use href="#icon-coaststation" transform="translate(704.0,134.0) scale(1.100)"/>
   <use href="#icon-shore" transform="translate(780.0,134.0) scale(1.100)"/>
-  <text x="768" y="212" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Coast Station &amp; Shore</text>
-  <text x="768" y="228" text-anchor="middle" font-size="9" fill="#d98218">VDE-TER + BPv7 DTN</text>
+  <text x="768" y="212" text-anchor="middle" font-size="17" font-weight="bold" fill="#103550">Coast station</text>
+  <text x="768" y="236" text-anchor="middle" font-size="17" fill="#ad501d">VDE-TER + BPv7 DTN</text>
 </svg>

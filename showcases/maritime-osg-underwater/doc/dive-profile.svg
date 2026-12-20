@@ -57,20 +57,20 @@
     <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
   </filter>
 </defs><desc>At 0, 25, 50, 75, 95 and 120 seconds the vehicle is 43, 70, 83, 68, 52 and 26 metres deep.</desc>
-  <rect width="900" height="340" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+
   <text x="24" y="33" font-size="22" font-weight="bold" letter-spacing="-0.015em">Depth (m)</text>
   <text x="860" y="33" text-anchor="end">Calypso and Relay at the surface</text>
-  <rect x="80" y="54" width="780" height="216" fill="#cfe8ef" />
-  <path d="M80 108H860M80 162H860M80 216H860" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="80" y="54" width="780" height="216" fill="none" />
+  <path d="M80 108H860M80 162H860M80 216H860" stroke="#c9dbe7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M80 54H860M80 270H860" stroke="#006962" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
   <g text-anchor="end"><text x="65" y="60">0</text><text x="65" y="114">30</text><text x="65" y="168">60</text><text x="65" y="222">90</text><text x="65" y="276">120</text></g>
   <path d="M80 131.4V270M242.5 180V270M405 203.4V270M567.5 176.4V270M697.5 147.6V270M860 100.8V270" stroke="#537787" stroke-dasharray="4 5" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M80 131.4L242.5 180 405 203.4 567.5 176.4 697.5 147.6 860 100.8" fill="none" stroke="#a44400" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-  <g fill="#a44400" stroke="white" stroke-width="2">
+  <g fill="#a44400" stroke="#c9dbe7" stroke-width="2">
     <circle cx="80" cy="131.4" r="7" /><circle cx="242.5" cy="180" r="7" /><circle cx="405" cy="203.4" r="7" />
     <circle cx="567.5" cy="176.4" r="7" /><circle cx="697.5" cy="147.6" r="7" /><circle cx="860" cy="100.8" r="7" />
   </g>
   <g font-weight="bold"><text x="91" y="119">43 m</text><text x="405" y="185" text-anchor="middle">83 m</text><text x="848" y="89" text-anchor="end">26 m</text></g>
-  <text x="486" y="250" text-anchor="middle" font-size="16">Instrument depth</text>
+  <text x="486" y="250" text-anchor="middle" font-size="17">Instrument depth</text>
   <g text-anchor="middle"><text x="80" y="296">0</text><text x="242.5" y="296">25</text><text x="405" y="296">50</text><text x="567.5" y="296">75</text><text x="697.5" y="296">95</text><text x="860" y="296">120</text><text x="470" y="327">Simulation time (s)</text></g>
 </svg>

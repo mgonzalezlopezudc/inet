@@ -28,11 +28,12 @@ def main(directory, output):
     runs = [read_run(directory, "Listening", 0, 0),
             read_run(directory, "OneReport", 1, 1.18),
             read_run(directory, "TwoReports", 2, 1.784)]
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     plt.rcParams.update({"svg.hashsalt": "acousticenergy", "font.size": 13,
                          "text.color": "#103550", "axes.labelcolor": "#103550",
                          "xtick.color": "#103550", "ytick.color": "#103550"})
     figure, axes = plt.subplots(2, 1, figsize=(9, 5.3), sharex=True, layout="constrained")
-    for i, (ax, label, color) in enumerate(zip(axes, ["Sensor", "Buoy"], ["#145b91", "#007669"])):
+    for i, (ax, label, color) in enumerate(zip(axes, ["Sensor", "Buoy"], ["#2856a1", "#00776f"])):
         ax.set_title(label, loc="left", weight="bold", color=color)
         ax.set_axisbelow(True)
         ax.grid(axis="x", color="#e2ebef")

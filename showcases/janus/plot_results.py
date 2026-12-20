@@ -18,8 +18,8 @@ from omnetpp.scave import results
 CONFIGS = ("PointToPoint", "LowerSoundSpeed", "Contention", "SimultaneousStart", "MobileNodes")
 RUN_SECONDS = 30
 OBSERVATION_SECONDS = 0.1
-BLUE = "#176387"
-ORANGE = "#a84917"
+BLUE = "#2856a1"
+ORANGE = "#ad501d"
 
 RADIO_EVENT = re.compile(
     r"(?P<event>Transmission started|Reception started: attempting).*?"
@@ -149,6 +149,7 @@ def main():
     events = {config: read_radio_events(args.results / f"{config}.log") for config in CONFIGS}
 
     args.output.mkdir(parents=True, exist_ok=True)
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     plt.rcParams.update({"svg.hashsalt": "janus-showcases", "svg.fonttype": "none",
                          "axes.spines.top": False, "axes.spines.right": False,
                          "axes.axisbelow": True})

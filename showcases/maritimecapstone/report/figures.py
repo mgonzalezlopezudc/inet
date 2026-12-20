@@ -29,7 +29,7 @@ class Diagram:
     def __init__(self, title, height):
         self.root = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", width="1080",
                                height=str(height), viewBox=f"0 0 1080 {height}",
-                               attrib={"font-family": "DejaVu Sans, sans-serif"})
+                               attrib={"font-family": "Inter, Lato, 'Noto Sans', sans-serif"})
         ET.SubElement(self.root, "title").text = title
         ET.SubElement(self.root, "rect", width="100%", height="100%", fill="white")
 
@@ -40,7 +40,7 @@ class Diagram:
 
     def text(self, x, y, text, size=16, color=MUTED, bold=False, anchor="middle"):
         ET.SubElement(self.root, "text", x=str(x), y=str(y), fill=color,
-                      attrib={"text-anchor": anchor, "font-size": str(size),
+                      attrib={"text-anchor": anchor, "font-size": str(max(size, 20)),
                               "font-weight": "bold" if bold else "normal"}).text = text
 
     def icon(self, name, x, y, size=60):
@@ -64,7 +64,7 @@ def topology():
                      (775, "04   GROUND"), (985, "05   SHORE")]:
         diagram.text(x, 35, label, 15, bold=True)
     for x, y, symbol, label, note, color in [
-            (110, 135, "sensor", "Sensor 42", "Optical or acoustic", BLUE),
+            (110, 135, "sensor", "Sensor 42", "Optical / acoustic", BLUE),
             (110, 317, "auv", "AUV 202", "Acoustic", BLUE),
             (335, 226, "buoy", "Gateway", "One queue", SEA),
             (550, 135, "satellite", "VDE-SAT", "Allocated uplink", BLUE),

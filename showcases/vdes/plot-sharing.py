@@ -22,7 +22,7 @@ TERRESTRIAL_GRANT = re.compile(
     r"WirelessSignal\)VDE-TER Message 4 \("
 )
 SERIES = ("Satellite grant", "Pair-C data", "Pair-C ACK", "Terrestrial grant")
-COLORS = ("#165b96", "#11776e", "#8d3a8b", "#9d3e1a")
+COLORS = ("#2856a1", "#00776f", "#6d4c9e", "#ad501d")
 MARKERS = ("o", "s", "D", "^")
 
 
@@ -56,6 +56,7 @@ def main():
     if min(protected["Pair-C ACK"]) <= first_ack:
         raise ValueError("Expected the protected trace to skip the first ACK opportunity")
 
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     fig, axes = plt.subplots(2, 1, sharex=True, figsize=(8.6, 4.7), layout="constrained")
     for ax, events, title in zip(axes, (control, protected), ("Shared band clear", "Overlapping terrestrial grant")):
         ax.set_title(title, loc="left", fontweight="bold")

@@ -1,0 +1,17 @@
+# Maritime manual and showcase palette. Keep plot backgrounds transparent.
+font.family: sans-serif
+font.sans-serif: Inter, Lato, Noto Sans, DejaVu Sans
+font.size: 13
+axes.titleweight: bold
+axes.titlesize: 14
+axes.prop_cycle: cycler('color', ['2856a1', '00776f', 'ad501d', '6d4c9e', 'b93056'])
+text.color: 103550
+axes.labelcolor: 103550
+axes.edgecolor: 4b6b82
+xtick.color: 103550
+ytick.color: 103550
+axes.spines.top: False
+axes.spines.right: False
+grid.color: c9dbe7
+savefig.transparent: True
+svg.fonttype: none

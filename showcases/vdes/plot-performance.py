@@ -20,9 +20,9 @@ APPLICATION_EVENT = re.compile(
     r"(Received |Submitted VDE request |VDE request )(.*)"
 )
 RESULT_NAMES = {0: "Confirmed", 4: "Interrupted", 7: "No access", 8: "Timed out"}
-BLUE = "#165b96"
-GREEN = "#11776e"
-RUST = "#9d3e1a"
+BLUE = "#2856a1"
+GREEN = "#00776f"
+RUST = "#ad501d"
 
 
 def read_application_events(path):
@@ -88,7 +88,7 @@ def plot_requests(rows, output):
     ax.set(xlabel="Elapsed time since application submission (s)",
            yticks=range(len(rows)), yticklabels=[label for label, _ in rows])
     ax.invert_yaxis()
-    ax.set_xlim(0, max(elapsed for _, (elapsed, _, _) in rows) * 1.35)
+    ax.set_xlim(0, max(elapsed for _, (elapsed, _, _) in rows) * 1.8)
     ax.legend(handles=[Line2D([], [], marker="D", linestyle="none", color=GREEN,
                               label="Complete segment at receiver")],
               loc="lower right", bbox_to_anchor=(1, 1), frameon=False, borderpad=0)
@@ -113,6 +113,7 @@ def main():
     for showcase in ("asmoffloading", "terrestrial", "satellite", "sharing"):
         (root / showcase / "doc").mkdir(parents=True, exist_ok=True)
 
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     plot_offloading(logs, root / "asmoffloading/doc/delivery-over-time.png")
 
     terrestrial = read_application_events(logs / "TerrestrialCoverage-0.log")

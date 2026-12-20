@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="380" viewBox="0 0 800 380" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Dense relay comparison</title>
+<defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#def6f6"/><stop offset="1" stop-color="#95c6d9"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="380" rx="12" fill="#f5f9fb"/>
+<rect x="0" y="61" width="800" height="319" rx="0" fill="url(#sea)"/>
+<path d="M0 61 L800 61" stroke="#309ca8" stroke-width="3" stroke-dasharray="none"/>
+<path d="M0 342 q110 -20 280 10 t300 -8 t220 -4 V380 H0Z" fill="#71a8bf"/>
+<path d="M0 360 Q150 345 350 368 T800 358 V380 H0Z" fill="#427995"/>
+<text x="200" y="39" fill="#103550" text-anchor="middle" font-weight="700" font-size="21">Flooding</text>
+<path d="M188 283 L104.14919393734937 200.99206879586916" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M97 194 l14.903319669397513 4.784460558072265 l-9.788896314216817 10.008871512289105Z" fill="#00776f"/>
+<path d="M99 165 L177.94478973926684 106.92567191594163" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M186 101 l-7.129324023867273 13.934587864831489 l-8.295940682318282 -11.277294365026414Z" fill="#00776f"/>
+<path d="M215 286 L293.54742041936754 236.34358479235385" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M302 231 l-8.09310205823774 13.397824415738107 l-7.481018709295389 -11.833611412885434Z" fill="#00776f"/>
+<path d="M311 202 L220.96257929457929 109.17791679853534" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M214 102 l14.772152771385734 5.1752780117439805 l-10.049083517949478 9.747611012410996Z" fill="#00776f"/>
+<use href="#icon-sensor" transform="translate(182 70) scale(0.75)"/>
+
+<text x="219" y="89" fill="#103550" text-anchor="start" font-weight="700" font-size="17">Sink · 20 m</text>
+<use href="#icon-relay" transform="translate(66 163) scale(0.75)"/>
+
+<text x="56" y="222" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">A · 100 m</text>
+<use href="#icon-relay" transform="translate(298 200) scale(0.75)"/>
+
+<text x="344" y="259" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">B · 130 m</text>
+<use href="#icon-sensor" transform="translate(182 277) scale(0.75)"/>
+
+<text x="200" y="325" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">Source · 200 m</text>
+<rect x="33" y="336" width="334" height="36" rx="18" fill="#103550"/>
+<text x="200" y="360" fill="#ffffff" text-anchor="middle" font-weight="700" font-size="17">9 frames  ·  3 extra receipts</text>
+<text x="600" y="39" fill="#103550" text-anchor="middle" font-weight="700" font-size="21">Depth-based routing</text>
+<path d="M588 283 L504.14919393734937 200.99206879586916" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M497 194 l14.903319669397513 4.784460558072265 l-9.788896314216817 10.008871512289105Z" fill="#00776f"/>
+<path d="M499 165 L577.9447897392669 106.92567191594163" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M586 101 l-7.129324023867273 13.934587864831489 l-8.295940682318282 -11.277294365026414Z" fill="#00776f"/>
+<path d="M615 286 L693.5474204193675 236.34358479235385" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<path d="M702 231 l-8.09310205823774 13.397824415738107 l-7.481018709295389 -11.833611412885434Z" fill="#00776f"/>
+<use href="#icon-sensor" transform="translate(582 70) scale(0.75)"/>
+
+<text x="619" y="89" fill="#103550" text-anchor="start" font-weight="700" font-size="17">Sink · 20 m</text>
+<use href="#icon-relay" transform="translate(466 163) scale(0.75)"/>
+
+<text x="456" y="222" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">A · 100 m</text>
+<use href="#icon-relay" transform="translate(698 200) scale(0.75)"/>
+
+<text x="744" y="259" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">B · 130 m</text>
+<use href="#icon-sensor" transform="translate(582 277) scale(0.75)"/>
+
+<text x="600" y="325" fill="#103550" text-anchor="middle" font-weight="700" font-size="17">Source · 200 m</text>
+<text x="716" y="191" fill="#ad501d" text-anchor="middle" font-weight="700" font-size="17">Silent</text>
+<rect x="433" y="336" width="334" height="36" rx="18" fill="#103550"/>
+<text x="600" y="360" fill="#ffffff" text-anchor="middle" font-weight="700" font-size="17">6 frames  ·  0 extra receipts</text>
+<path d="M400 18 L400 320" stroke="#ffffff" stroke-width="3" stroke-dasharray="none"/>
+<defs>
+<linearGradient id="mi-relay-box" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#c6d8e8"/>
+    <stop offset="55%" stop-color="#7c9ab5"/>
+    <stop offset="100%" stop-color="#43607a"/>
+  </linearGradient>
+  <linearGradient id="mi-relay-cap" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fbbf24"/>
+    <stop offset="100%" stop-color="#d97706"/>
+  </linearGradient>
+
+<g id="icon-relay">
+  <!-- Top wet-mate connector -->
+  <rect x="20" y="6" width="8" height="5" rx="1.8" fill="#64748b" stroke="#1e293b" stroke-width="1.1"/>
+  <!-- Orange corner bumpers -->
+  <rect x="9" y="10" width="30" height="30" rx="6" fill="url(#mi-relay-cap)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Brushed titanium housing -->
+  <rect x="11.5" y="12.5" width="25" height="25" rx="4" fill="url(#mi-relay-box)" stroke="#1e3a56" stroke-width="1.1"/>
+  <!-- Bidirectional relay arrows -->
+  <path d="M16 21 H31 M27 17.5 L31.5 21 L27 24.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 29 H17 M21 25.5 L16.5 29 L21 32.5" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+</defs>
+</svg>

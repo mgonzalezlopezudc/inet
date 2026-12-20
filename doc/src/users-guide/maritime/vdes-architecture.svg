@@ -81,48 +81,116 @@
 
 <rect x="24" y="58" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <rect x="24" y="58" width="10" height="84" rx="3" fill="url(#mm-accent-blue)" />
-<text x="44" y="84" fill="#2856a1" font-size="15.5" font-weight="700">1. AIS (Priority 1)</text>
+<text x="44" y="84" fill="#2856a1" font-size="19" font-weight="700">1. AIS (Priority 1)</text>
 <rect x="336" y="68" width="168" height="22" rx="11" fill="#eef5f9" stroke="#2856a1" stroke-width="1" />
-<text x="420" y="83" fill="#2856a1" font-size="12.5" font-weight="700" text-anchor="middle">25 kHz • AIS 1/2</text>
-<text x="44" y="109" fill="#103550" font-size="13.5">Safety position reports (SOTDMA/RATDMA).</text>
-<text x="44" y="129" fill="#4b6b82" font-size="13.5">Protected from local ASM/VDE preemption.</text>
+<text x="420" y="83" fill="#2856a1" font-size="17" font-weight="700" text-anchor="middle">25 kHz • AIS 1/2</text>
+<text x="44" y="109" fill="#103550" font-size="17">Safety position reports (SOTDMA/RATDMA).</text>
+<text x="44" y="129" fill="#4b6b82" font-size="17">Protected from local ASM/VDE preemption.</text>
 <rect x="24" y="154" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <rect x="24" y="154" width="10" height="84" rx="3" fill="url(#mm-accent-teal)" />
-<text x="44" y="180" fill="#00776f" font-size="15.5" font-weight="700">2. ASM (Priority 2)</text>
+<text x="44" y="180" fill="#00776f" font-size="19" font-weight="700">2. ASM (Priority 2)</text>
 <rect x="336" y="164" width="168" height="22" rx="11" fill="#eef5f9" stroke="#00776f" stroke-width="1" />
-<text x="420" y="179" fill="#00776f" font-size="12.5" font-weight="700" text-anchor="middle">16 kHz • ASM 1/2</text>
-<text x="44" y="205" fill="#103550" font-size="13.5">Binary broadcasts and geographic multicasts.</text>
-<text x="44" y="225" fill="#4b6b82" font-size="13.5">Offloads application traffic from AIS.</text>
+<text x="420" y="179" fill="#00776f" font-size="17" font-weight="700" text-anchor="middle">16 kHz • ASM 1/2</text>
+<text x="44" y="205" fill="#103550" font-size="17">Binary broadcasts and geographic multicasts.</text>
+<text x="44" y="225" fill="#4b6b82" font-size="17">Offloads application traffic from AIS.</text>
 <rect x="24" y="250" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <rect x="24" y="250" width="10" height="84" rx="3" fill="url(#mm-accent-emerald)" />
-<text x="44" y="276" fill="#229a6c" font-size="15.5" font-weight="700">3. VDE-TER (Priority 3)</text>
+<text x="44" y="276" fill="#00776f" font-size="19" font-weight="700">3. VDE-TER (Priority 3)</text>
 <rect x="336" y="260" width="168" height="22" rx="11" fill="#eef5f9" stroke="#229a6c" stroke-width="1" />
-<text x="420" y="275" fill="#229a6c" font-size="12.5" font-weight="700" text-anchor="middle">25–100 kHz • Coastal</text>
-<text x="44" y="301" fill="#103550" font-size="13.5">Shore bulletin board + grants (or peer leg).</text>
-<text x="44" y="321" fill="#4b6b82" font-size="13.5">Adaptive Link IDs 17 and 19 rate feedback.</text>
+<text x="420" y="275" fill="#00776f" font-size="17" font-weight="700" text-anchor="middle">25–100 kHz</text>
+<text x="44" y="301" fill="#103550" font-size="17">Shore bulletin board + grants (or peer leg).</text>
+<text x="44" y="321" fill="#4b6b82" font-size="17">Adaptive Link IDs 17 and 19 rate feedback.</text>
 <rect x="24" y="346" width="492" height="84" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
 <rect x="24" y="346" width="10" height="84" rx="3" fill="url(#mm-accent-purple)" />
-<text x="44" y="372" fill="#6d4c9e" font-size="15.5" font-weight="700">4. VDE-SAT (Priority 4)</text>
+<text x="44" y="372" fill="#6d4c9e" font-size="19" font-weight="700">4. VDE-SAT (Priority 4)</text>
 <rect x="336" y="356" width="168" height="22" rx="11" fill="#eef5f9" stroke="#6d4c9e" stroke-width="1" />
-<text x="420" y="371" fill="#6d4c9e" font-size="12.5" font-weight="700" text-anchor="middle">Pair A &amp; C • LEO</text>
-<text x="44" y="397" fill="#103550" font-size="13.5">Open-ocean WGS84 links (≤ 3,000 km range).</text>
-<text x="44" y="417" fill="#4b6b82" font-size="13.5">Pair C yields to coastal terrestrial grants.</text>
+<text x="420" y="371" fill="#6d4c9e" font-size="17" font-weight="700" text-anchor="middle">Pair A &amp; C • LEO</text>
+<text x="44" y="397" fill="#103550" font-size="17">Open-ocean WGS84 links (≤ 3,000 km range).</text>
+<text x="44" y="417" fill="#4b6b82" font-size="17">Pair C yields to coastal terrestrial grants.</text>
 <rect x="534" y="58" width="282" height="202" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
-<text x="550" y="84" fill="#103550" font-size="15.5" font-weight="700">VDE-SAT Line of Sight</text>
+<text x="550" y="84" fill="#103550" font-size="19" font-weight="700">VDE-SAT link</text>
 <path d="M 552 236 Q 675 176 798 236" fill="#d7eaf3" stroke="#0e455f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-<text x="675" y="248" fill="#0e455f" font-size="13" font-weight="700" text-anchor="middle">WGS84 Ellipsoid</text>
-<rect x="729" y="113" width="22" height="14" rx="2" fill="#6d4c9e" />
+<text x="675" y="248" fill="#0e455f" font-size="17" font-weight="700" text-anchor="middle">WGS84 Ellipsoid</text>
+
 <line x1="714" y1="120" x2="766" y2="120" stroke="#6d4c9e" stroke-width="3.2" stroke-linecap="round" />
-<text x="740" y="106" fill="#6d4c9e" font-size="13" font-weight="700" text-anchor="middle">LEO Satellite</text>
-<circle cx="606" cy="206" r="6" fill="#2856a1" />
-<text x="602" y="194" fill="#2856a1" font-size="13" font-weight="700" text-anchor="middle">Ship</text>
+<text x="740" y="105" fill="#6d4c9e" font-size="17" font-weight="700" text-anchor="middle">LEO Satellite</text>
+
+<text x="602" y="186" fill="#2856a1" font-size="17" font-weight="700" text-anchor="middle">Ship</text>
 <line x1="611" y1="202" x2="731" y2="127" stroke="#d98218" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" />
-<text x="669" y="156" fill="#d98218" font-size="13" font-weight="700" text-anchor="middle" transform="rotate(-33 669 156)">d ≤ 3,000 km</text>
+<text x="669" y="150" fill="#ad501d" font-size="17" font-weight="700" text-anchor="middle" transform="rotate(-33 669 156)">≤ 3,000 km</text>
 <rect x="534" y="274" width="282" height="156" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
-<text x="550" y="300" fill="#103550" font-size="15.5" font-weight="700">Ship Coordinator</text>
-<text x="550" y="324" fill="#4b6b82" font-size="13">One local TX at a time:</text>
-<text x="675" y="350" fill="#2856a1" font-size="13.5" font-weight="700" text-anchor="middle">AIS &gt; ASM &gt; TER &gt; SAT</text>
-<text x="550" y="376" fill="#103550" font-size="13">• Active frame finishes</text>
-<text x="550" y="396" fill="#103550" font-size="13">• Overlap TX rejected</text>
-<text x="550" y="416" fill="#103550" font-size="13">• Co-site RX loss policy</text>
+<text x="550" y="300" fill="#103550" font-size="19" font-weight="700">Ship Coordinator</text>
+<text x="550" y="324" fill="#4b6b82" font-size="17">One local TX at a time:</text>
+<text x="675" y="350" fill="#2856a1" font-size="17" font-weight="700" text-anchor="middle">AIS &gt; ASM &gt; TER &gt; SAT</text>
+<text x="550" y="376" fill="#103550" font-size="17">• Active frame finishes</text>
+<text x="550" y="396" fill="#103550" font-size="17">• Overlap TX rejected</text>
+<text x="550" y="416" fill="#103550" font-size="17">• Co-site RX loss policy</text>
+<use href="#icon-satellite" transform="translate(716 96) scale(1)"/>
+<use href="#icon-cargo" transform="translate(583 183) scale(0.9583)"/>
+<defs>
+<linearGradient id="mi-cargo-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f"/>
+    <stop offset="50%" stop-color="#18324d"/>
+    <stop offset="100%" stop-color="#0d1e31"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#486885"/>
+    <stop offset="100%" stop-color="#2c4863"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dae8"/>
+  </linearGradient>
+
+<g id="icon-cargo">
+  <path d="M3 16 Q3 14 5 14 H33 Q40 14 45 24 Q40 34 33 34 H5 Q3 34 3 32 Z" fill="url(#mi-cargo-hull)" stroke="#0a1929" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M5.5 16.5 H32.5 Q38.5 16.5 42.2 24 Q38.5 31.5 32.5 31.5 H5.5 Z" fill="url(#mi-cargo-deck)"/>
+  <!-- Aft bridge -->
+  <rect x="6.5" y="17.5" width="7" height="13" rx="1.6" fill="url(#mi-cargo-bridge)" stroke="#24425c" stroke-width="0.9"/>
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#18324d"/>
+  <rect x="8.2" y="21.5" width="2" height="5" rx="0.6" fill="#d97706"/>
+  <!-- Container stacks -->
+  <rect x="15.5" y="18" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="15.5" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="15.5" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="21.6" y="18" width="5.2" height="3.5" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="21.6" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="21.6" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="27.7" y="18.3" width="5.2" height="3.4" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="27.7" y="22.3" width="5.2" height="3.4" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="27.7" y="26.3" width="5.2" height="3.4" rx="0.7" fill="#2aa376" stroke="#12543b" stroke-width="0.6"/>
+  <!-- Bow highlight -->
+  <path d="M35 24 H40.5" stroke="#a6cde8" stroke-width="1.3" stroke-linecap="round"/>
+  <circle cx="36.2" cy="24" r="1.4" fill="#d7eaf8"/>
+</g>
+<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#3b82f6"/>
+    <stop offset="100%" stop-color="#1e3a8a"/>
+  </linearGradient>
+  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#fde68a"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+
+<g id="icon-satellite">
+  <g transform="rotate(-18 24 24)">
+    <!-- Twin solar wings -->
+    <rect x="3" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
+    <line x1="7.5" y1="16" x2="7.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="12" y1="16" x2="12" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="3" y1="22" x2="16.5" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
+    <rect x="31.5" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
+    <line x1="36" y1="16" x2="36" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="40.5" y1="16" x2="40.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
+    <line x1="31.5" y1="22" x2="45" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
+    <!-- Gold-foil bus -->
+    <rect x="18" y="14.5" width="12" height="15" rx="2.2" fill="url(#mi-sat-bus)" stroke="#78350f" stroke-width="1.2"/>
+    <rect x="20.5" y="17" width="7" height="4.5" rx="0.8" fill="#fef3c7" opacity="0.65"/>
+    <!-- Nadir dish -->
+    <path d="M19 32.5 Q24 37.5 29 32.5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+    <line x1="24" y1="29.5" x2="24" y2="35" stroke="#334155" stroke-width="1.3"/>
+  </g>
+</g>
+</defs>
 </svg>

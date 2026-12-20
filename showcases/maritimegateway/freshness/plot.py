@@ -23,13 +23,14 @@ def samples(path):
 
 
 def main(directory, output):
+    plt.style.use(Path(__file__).resolve().parents[2] / "maritime/figures.mplstyle")
     plt.rcParams.update({"svg.hashsalt": "salinity", "font.size": 13,
                          "text.color": "#103550", "axes.labelcolor": "#103550",
                          "xtick.color": "#103550", "ytick.color": "#103550"})
     figure, axes = plt.subplots(2, 1, figsize=(9, 5.8), sharex=True, sharey=True,
                                 layout="constrained")
     for ax, name, label, color in zip(axes, ["Udp", "VdeTer"], ["Wired UDP", "VDE-TER"],
-                                       ["#007569", "#175895"]):
+                                       ["#00776f", "#2856a1"]):
         events = samples(directory / f"RecordedObservatory{name}.csv")
         ax.axvspan(0, events[0][0], color="#e7eef3")
         ax.text(events[0][0] / 2, 11, "No data", ha="center", color="#43596b")

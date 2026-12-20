@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="295" viewBox="0 0 800 295" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Depth along the prepared tracks</title>
+<text x="32" y="36" text-anchor="start" fill="#103550" font-size="17" font-weight="700">Depth (m)</text>
+<text x="56" y="81" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">20</text>
+<path d="M88 75 L714 75" stroke="#c6dce4" stroke-width="2"/>
+<text x="56" y="121" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">25</text>
+<path d="M88 115 L714 115" stroke="#c6dce4" stroke-width="2"/>
+<text x="56" y="161" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">30</text>
+<path d="M88 155 L714 155" stroke="#c6dce4" stroke-width="2"/>
+<text x="56" y="201" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">35</text>
+<path d="M88 195 L714 195" stroke="#c6dce4" stroke-width="2"/>
+<text x="56" y="241" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">40</text>
+<path d="M88 235 L714 235" stroke="#c6dce4" stroke-width="2"/>
+<text x="100" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">0 s</text>
+<text x="220" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">10 s</text>
+<text x="340" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">20 s</text>
+<text x="460" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">30 s</text>
+<text x="580" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">40 s</text>
+<text x="700" y="270" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">50 s</text>
+<circle cx="352" cy="30" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<text x="368" y="36" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">Drift</text>
+<path d="M100.0 75.0 L700.0 75.0" stroke="#2856a1" stroke-width="4"/>
+<circle cx="100.0" cy="75.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<circle cx="700.0" cy="75.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<circle cx="497" cy="30" r="8" fill="#ad501d" stroke="white" stroke-width="2"/>
+<text x="513" y="36" text-anchor="start" fill="#ad501d" font-size="17" font-weight="700">Vertical</text>
+<path d="M100.0 75.0 L220.0 235.0" stroke="#ad501d" stroke-width="4"/>
+<path d="M220.0 235.0 L340.0 75.0" stroke="#ad501d" stroke-width="4"/>
+<circle cx="100.0" cy="75.0" r="8" fill="#ad501d" stroke="white" stroke-width="2"/>
+<circle cx="220.0" cy="235.0" r="8" fill="#ad501d" stroke="white" stroke-width="2"/>
+<circle cx="340.0" cy="75.0" r="8" fill="#ad501d" stroke="white" stroke-width="2"/>
+<circle cx="642" cy="30" r="8" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="658" y="36" text-anchor="start" fill="#00776f" font-size="17" font-weight="700">Survey</text>
+<path d="M100.0 75.0 L220.0 155.0" stroke="#00776f" stroke-width="4"/>
+<path d="M220.0 155.0 L340.0 155.0" stroke="#00776f" stroke-width="4"/>
+<circle cx="100.0" cy="75.0" r="8" fill="#00776f" stroke="white" stroke-width="2"/>
+<circle cx="220.0" cy="155.0" r="8" fill="#00776f" stroke="white" stroke-width="2"/>
+<circle cx="340.0" cy="155.0" r="8" fill="#00776f" stroke="white" stroke-width="2"/>
+</svg>

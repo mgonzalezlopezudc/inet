@@ -213,17 +213,17 @@
 <path d="M0 0L-13 -7V7Z" transform="translate(664 101) rotate(-2.9552847339341985)" fill="#2856a1" />
 <text x="388" y="91" fill="#2856a1" font-size="19" text-anchor="middle" font-weight="700">AIS position report</text>
 <text x="102" y="93" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Ship</text>
-<text x="738" y="72" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">Coast station</text>
+<text x="738" y="72" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Coast station</text>
 <path d="M128 257 L235 230" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(235 230) rotate(-14.162168055312756)" fill="#46d0c0" />
 <path d="M290 214 L445 161" stroke="#46d0c0" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(445 161) rotate(-18.877378480961482)" fill="#46d0c0" />
-<text x="96" y="310" fill="white" font-size="16" text-anchor="middle" font-weight="700">Sensor</text>
-<text x="263" y="269" fill="white" font-size="16" text-anchor="middle" font-weight="700">Relay</text>
-<text x="475" y="194" fill="white" font-size="16" text-anchor="middle" font-weight="700">Gateway</text>
+<text x="96" y="310" fill="white" font-size="17" text-anchor="middle" font-weight="700">Sensor</text>
+<text x="263" y="269" fill="white" font-size="17" text-anchor="middle" font-weight="700">Relay</text>
+<text x="475" y="194" fill="white" font-size="17" text-anchor="middle" font-weight="700">Gateway</text>
 <text x="382" y="218" fill="#46d0c0" font-size="17" text-anchor="middle" font-weight="700" transform="rotate(-18.88 382 218)">Acoustic hops</text>
 <path d="M504 147 L739 190" stroke="#ecab36" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(739 190) rotate(10.36919961974298)" fill="#ecab36" />
-<text x="628" y="153" fill="#9a5400" font-size="16" text-anchor="middle" font-weight="700" transform="rotate(10.37 628 153)">Surface link</text>
+<text x="628" y="153" fill="#9a5400" font-size="17" text-anchor="middle" font-weight="700" transform="rotate(10.37 628 153)">Surface link</text>
 <text x="757" y="238" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Shore</text>
 </svg>

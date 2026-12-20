@@ -55,14 +55,15 @@ def main():
         parser.error("both legacy result and output directories are required")
     args.output_directory.mkdir(parents=True, exist_ok=True)
 
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     fig, (delay_axis, loss_axis) = plt.subplots(2, 1, sharex=True, figsize=(7.1, 5.2), layout="constrained")
     fig.suptitle("Stationary acoustic channel replay")
     with (args.output_directory / "comparison.csv").open("w", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")
         writer.writerow(["configuration", "departure_s", "delay_s", "loss_db"])
         for config, label, style in [
-            ("AnalyticReplay", "Analytical direct path", dict(marker="o", facecolors="none", edgecolors="#48607e", s=95)),
-            ("ImportedReplay", "Imported snapshots", dict(marker="D", color="#ad491d", s=35)),
+            ("AnalyticReplay", "Analytical direct path", dict(marker="o", facecolors="none", edgecolors="#2856a1", s=95)),
+            ("ImportedReplay", "Imported snapshots", dict(marker="D", color="#ad501d", s=35)),
         ]:
             path = args.result_directory / f"{config}-#0.vec"
             departures, delays, losses = packet_results(path, source_power=1e-6, noise_power=1e-12)

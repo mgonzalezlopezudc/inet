@@ -1,15 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 295" font-family="DejaVu Sans, sans-serif">
-  <defs>
-<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0%" stop-color="#e2edf5"/>
-    <stop offset="50%" stop-color="#9fb8cc"/>
-    <stop offset="100%" stop-color="#53728c"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="486" viewBox="0 0 840 486" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>How simulation events reach the 3D view</title>
+<defs>
+<linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
   </linearGradient>
-  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
-    <stop offset="0%" stop-color="#a5f3fc"/>
-    <stop offset="55%" stop-color="#14b8a6"/>
-    <stop offset="100%" stop-color="#0f5c5c"/>
-  </radialGradient>
+</defs>
+<rect x="1" y="1" width="838" height="484" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7"/>
+<text x="24" y="38" text-anchor="start" font-size="24" fill="#103550" font-weight="700">How simulation events reach the 3D view</text>
+<rect x="22" y="56" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="56" width="8" height="74" rx="4" fill="#2856a1" stroke="#2856a1"/>
+<use href="#icon-sensor" transform="translate(38 64) scale(1.208)"/>
+<text x="106" y="100" text-anchor="start" font-size="19" fill="#2856a1" font-weight="700">Acoustic medium</text>
+<text x="316" y="86" text-anchor="start" font-size="18" fill="#103550" font-weight="700">signalAdded and reception events</text>
+<text x="316" y="111" text-anchor="start" font-size="18" fill="#4b6b82">Turquoise wavefronts and reception halos</text>
+<rect x="22" y="140" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="140" width="8" height="74" rx="4" fill="#00776f" stroke="#00776f"/>
+<use href="#icon-auv" transform="translate(38 148) scale(1.208)"/>
+<text x="106" y="184" text-anchor="start" font-size="19" fill="#00776f" font-weight="700">Optical medium</text>
+<text x="316" y="170" text-anchor="start" font-size="18" fill="#103550" font-weight="700">signalAdded on the optical medium</text>
+<text x="316" y="195" text-anchor="start" font-size="18" fill="#4b6b82">Blue-green cones show the beam direction.</text>
+<rect x="22" y="224" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="224" width="8" height="74" rx="4" fill="#ad501d" stroke="#ad501d"/>
+<use href="#icon-buoy" transform="translate(38 232) scale(1.208)"/>
+<text x="106" y="268" text-anchor="start" font-size="19" fill="#ad501d" font-weight="700">BPv7 agent</text>
+<text x="316" y="254" text-anchor="start" font-size="18" fill="#103550" font-weight="700">dtnHandoff and bundle events</text>
+<text x="316" y="279" text-anchor="start" font-size="18" fill="#4b6b82">Amber rings and arcs show local and link events.</text>
+<rect x="22" y="308" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="308" width="8" height="74" rx="4" fill="#6d4c9e" stroke="#6d4c9e"/>
+<use href="#icon-anchor" transform="translate(38 316) scale(1.208)"/>
+<text x="106" y="352" text-anchor="start" font-size="19" fill="#6d4c9e" font-weight="700">Position estimator</text>
+<text x="316" y="338" text-anchor="start" font-size="18" fill="#103550" font-weight="700">positionEstimateChanged</text>
+<text x="316" y="363" text-anchor="start" font-size="18" fill="#4b6b82">Violet markers show the fix and its error.</text>
+<rect x="22" y="392" width="796" height="74" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<rect x="22" y="392" width="8" height="74" rx="4" fill="#2856a1" stroke="#2856a1"/>
+<use href="#icon-asv" transform="translate(38 400) scale(1.208)"/>
+<text x="106" y="436" text-anchor="start" font-size="19" fill="#2856a1" font-weight="700">Scene refresh</text>
+<text x="316" y="422" text-anchor="start" font-size="18" fill="#103550" font-weight="700">refreshDisplay() updates the scene in GUI mode.</text>
+<text x="316" y="447" text-anchor="start" font-size="18" fill="#4b6b82">The HUD draws the legend and three-line event log.</text>
+<defs>
+<linearGradient id="mi-anch-metal" gradientUnits="userSpaceOnUse" x1="8" y1="10" x2="40" y2="42">
+    <stop offset="0%" stop-color="#dbe7f0"/>
+    <stop offset="50%" stop-color="#7c96ad"/>
+    <stop offset="100%" stop-color="#334e68"/>
+  </linearGradient>
+
+<g id="icon-anchor">
+  <circle cx="24" cy="11.5" r="4.2" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
+  <line x1="15" y1="18.5" x2="33" y2="18.5" stroke="url(#mi-anch-metal)" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="24" y1="15.5" x2="24" y2="39" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M10.5 29 Q11.5 40 24 40 Q36.5 40 37.5 29" fill="none" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M8 31.5 L10.5 27 L14.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 31.5 L37.5 27 L33.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<linearGradient id="mi-asv-hull" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#fbbf24"/>
+  </linearGradient>
+
+<g id="icon-asv">
+  <!-- Twin catamaran pontoons -->
+  <rect x="6" y="13" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
+  <rect x="6" y="29" width="35" height="6" rx="3" fill="url(#mi-asv-hull)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Cross deck & sensor pod -->
+  <rect x="13" y="17.5" width="18" height="13" rx="2.5" fill="#1e3a56" stroke="#0c1e30" stroke-width="1.1"/>
+  <circle cx="22" cy="24" r="4.2" fill="#22d3ee" stroke="#0e7490" stroke-width="1.1"/>
+  <circle cx="20.8" cy="22.8" r="1.3" fill="#ecfeff"/>
+</g>
 <linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0%" stop-color="#ffd046"/>
     <stop offset="45%" stop-color="#f5941d"/>
@@ -19,38 +76,7 @@
     <stop offset="0%" stop-color="#67e8f9"/>
     <stop offset="100%" stop-color="#0e7490"/>
   </linearGradient>
-<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0%" stop-color="#ffe066"/>
-    <stop offset="50%" stop-color="#f59e0b"/>
-    <stop offset="100%" stop-color="#b45309"/>
-  </linearGradient>
-  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0%" stop-color="#cbd5e1"/>
-    <stop offset="100%" stop-color="#64748b"/>
-  </linearGradient>
-<linearGradient id="mi-sat-wing" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0%" stop-color="#3b82f6"/>
-    <stop offset="100%" stop-color="#1e3a8a"/>
-  </linearGradient>
-  <linearGradient id="mi-sat-bus" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0%" stop-color="#fde68a"/>
-    <stop offset="50%" stop-color="#f59e0b"/>
-    <stop offset="100%" stop-color="#b45309"/>
-  </linearGradient>
-<g id="icon-sensor">
-  <!-- Acoustic wave arcs -->
-  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
-  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
-  <!-- Tripod legs -->
-  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
-  <!-- Pressure cylinder -->
-  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
-  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
-  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
-  <!-- Glowing transducer dome -->
-  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
-</g>
+
 <g id="icon-auv">
   <!-- Rear fins & thruster shroud -->
   <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
@@ -66,6 +92,16 @@
   <!-- Dorsal antenna -->
   <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
 </g>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+
 <g id="icon-buoy">
   <!-- Floating hull -->
   <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
@@ -81,91 +117,30 @@
   <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
   <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
 </g>
-<g id="icon-satellite">
-  <g transform="rotate(-18 24 24)">
-    <!-- Twin solar wings -->
-    <rect x="3" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
-    <line x1="7.5" y1="16" x2="7.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
-    <line x1="12" y1="16" x2="12" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
-    <line x1="3" y1="22" x2="16.5" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
-    <rect x="31.5" y="16" width="13.5" height="12" rx="1.6" fill="url(#mi-sat-wing)" stroke="#0f172a" stroke-width="1.1"/>
-    <line x1="36" y1="16" x2="36" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
-    <line x1="40.5" y1="16" x2="40.5" y2="28" stroke="#93c5fd" stroke-width="0.8"/>
-    <line x1="31.5" y1="22" x2="45" y2="22" stroke="#93c5fd" stroke-width="0.8"/>
-    <!-- Gold-foil bus -->
-    <rect x="18" y="14.5" width="12" height="15" rx="2.2" fill="url(#mi-sat-bus)" stroke="#78350f" stroke-width="1.2"/>
-    <rect x="20.5" y="17" width="7" height="4.5" rx="0.8" fill="#fef3c7" opacity="0.65"/>
-    <!-- Nadir dish -->
-    <path d="M19 32.5 Q24 37.5 29 32.5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
-    <line x1="24" y1="29.5" x2="24" y2="35" stroke="#334155" stroke-width="1.3"/>
-  </g>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
 </g>
 </defs>
-  <rect width="880" height="295" rx="8" fill="#ffffff"/>
-  <text x="24" y="28" font-size="14" font-weight="bold" fill="#103550">MaritimeOsgVisualizer: Observer-Only Signal-to-3D Scene Pipeline (hasGUI() Gated)</text>
-  <rect x="20" y="46" width="210" height="46" rx="6" fill="#eaf4fb" stroke="#007669" stroke-width="1.8"/>
-  <use href="#icon-sensor" transform="translate(26.0,52.0) scale(0.700)"/>
-  <text x="66" y="66" font-size="10.5" font-weight="bold" fill="#103550">Acoustic Medium</text>
-  <text x="66" y="82" font-size="8.8" fill="#4b6b82">signalAdded / reception*</text>
-
-  <line x1="232" y1="69" x2="278" y2="69" stroke="#007669" stroke-width="2"/>
-  <polygon points="278,69 271,64 271,74" fill="#007669"/>
-
-  <rect x="280" y="46" width="260" height="46" rx="6" fill="#007669" fill-opacity="0.14" stroke="#007669" stroke-width="1.8"/>
-  <text x="410" y="73" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Turquoise Wavefronts &amp; Halos</text>
-
-  <line x1="542" y1="69" x2="588" y2="69" stroke="#103550" stroke-width="1.8"/>
-  <polygon points="588,69 581,64 581,74" fill="#103550"/>
-  <rect x="20" y="104" width="210" height="46" rx="6" fill="#eaf4fb" stroke="#145b91" stroke-width="1.8"/>
-  <use href="#icon-auv" transform="translate(26.0,110.0) scale(0.700)"/>
-  <text x="66" y="124" font-size="10.5" font-weight="bold" fill="#103550">Optical Medium</text>
-  <text x="66" y="140" font-size="8.8" fill="#4b6b82">signalAdded (opticalMedium)</text>
-
-  <line x1="232" y1="127" x2="278" y2="127" stroke="#145b91" stroke-width="2"/>
-  <polygon points="278,127 271,122 271,132" fill="#145b91"/>
-
-  <rect x="280" y="104" width="260" height="46" rx="6" fill="#145b91" fill-opacity="0.14" stroke="#145b91" stroke-width="1.8"/>
-  <text x="410" y="131" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Blue-Green Directional Cones</text>
-
-  <line x1="542" y1="127" x2="588" y2="127" stroke="#103550" stroke-width="1.8"/>
-  <polygon points="588,127 581,122 581,132" fill="#103550"/>
-  <rect x="20" y="162" width="210" height="46" rx="6" fill="#eaf4fb" stroke="#d98218" stroke-width="1.8"/>
-  <use href="#icon-buoy" transform="translate(26.0,168.0) scale(0.700)"/>
-  <text x="66" y="182" font-size="10.5" font-weight="bold" fill="#103550">BPv7 DTN Agent</text>
-  <text x="66" y="198" font-size="8.8" fill="#4b6b82">dtnHandoff / bundle*</text>
-
-  <line x1="232" y1="185" x2="278" y2="185" stroke="#d98218" stroke-width="2"/>
-  <polygon points="278,185 271,180 271,190" fill="#d98218"/>
-
-  <rect x="280" y="162" width="260" height="46" rx="6" fill="#d98218" fill-opacity="0.14" stroke="#d98218" stroke-width="1.8"/>
-  <text x="410" y="189" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Amber Custody Rings &amp; Arcs</text>
-
-  <line x1="542" y1="185" x2="588" y2="185" stroke="#103550" stroke-width="1.8"/>
-  <polygon points="588,185 581,180 581,190" fill="#103550"/>
-  <rect x="20" y="220" width="210" height="46" rx="6" fill="#eaf4fb" stroke="#7c3aed" stroke-width="1.8"/>
-  <use href="#icon-satellite" transform="translate(26.0,226.0) scale(0.700)"/>
-  <text x="66" y="240" font-size="10.5" font-weight="bold" fill="#103550">Ranging Estimator</text>
-  <text x="66" y="256" font-size="8.8" fill="#4b6b82">positionEstimateChanged</text>
-
-  <line x1="232" y1="243" x2="278" y2="243" stroke="#7c3aed" stroke-width="2"/>
-  <polygon points="278,243 271,238 271,248" fill="#7c3aed"/>
-
-  <rect x="280" y="220" width="260" height="46" rx="6" fill="#7c3aed" fill-opacity="0.14" stroke="#7c3aed" stroke-width="1.8"/>
-  <text x="410" y="247" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#103550">Violet Fix Marker &amp; Error Line</text>
-
-  <line x1="542" y1="243" x2="588" y2="243" stroke="#103550" stroke-width="1.8"/>
-  <polygon points="588,243 581,238 581,248" fill="#103550"/>
-  <!-- Right-hand OSG Scene + HUD box -->
-  <rect x="590" y="46" width="270" height="220" rx="8" fill="#103550"/>
-  <text x="725" y="74" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">OSG Scene Graph</text>
-  <text x="725" y="92" text-anchor="middle" font-size="9.5" fill="#bfe3f6">refreshDisplay() @ Frame Time</text>
-
-  <rect x="608" y="108" width="234" height="58" rx="6" fill="#18486b" stroke="#cbdce6" stroke-opacity="0.4"/>
-  <text x="725" y="128" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">3D World Transform</text>
-  <text x="725" y="146" text-anchor="middle" font-size="9" fill="#eaf4fb">Water surface, seabed, trails, overlays</text>
-
-  <rect x="608" y="178" width="234" height="72" rx="6" fill="#0d2a40" stroke="#d98218" stroke-width="1.4"/>
-  <text x="725" y="198" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">POST_RENDER Ortho2D HUD</text>
-  <text x="725" y="216" text-anchor="middle" font-size="8.8" fill="#bfe3f6">displayLegend: Color Swatch Bar</text>
-  <text x="725" y="233" text-anchor="middle" font-size="8.8" fill="#bfe3f6">displayTicker: 3-Line Event Log</text>
 </svg>

@@ -59,35 +59,73 @@
 </defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
 <text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">One route, three legs and a minute at rest</text>
 <path d="M416 65 L416 305" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<text x="32" y="87" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">N</text>
+<text x="32" y="87" text-anchor="middle" fill="#12334c" font-size="17" font-weight="700">N</text>
 <path d="M32 100 L32 131" stroke="#12334c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M32 94l-6 13 6 -3 6 3Z" fill="#12334c" />
 <path d="M58.0 263.5 L208.0 263.5" stroke="#2856a1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
 <path transform="translate(133.0 263.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1" />
 <circle cx="58.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
 <circle cx="208.0" cy="263.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
-<text x="443" y="113" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">0–100 s</text>
+<text x="443" y="113" text-anchor="start" fill="#435f71" font-size="17" font-weight="400">0–100 s</text>
 <text x="557" y="113" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">East</text>
 <text x="764" y="113" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>
 <path d="M208.0 263.5 L208.0 113.5" stroke="#00756f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
 <path transform="translate(208.0 188.5) rotate(-90)" d="M10 0L-8 -10V10Z" fill="#00756f" />
 <circle cx="208.0" cy="113.5" r="8" fill="#00756f" stroke="white" stroke-width="2" />
-<text x="443" y="163" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">100–200 s</text>
+<text x="443" y="163" text-anchor="start" fill="#435f71" font-size="17" font-weight="400">100–200 s</text>
 <text x="557" y="163" text-anchor="start" fill="#00756f" font-size="17" font-weight="700">North</text>
 <text x="764" y="163" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>
 <rect x="201.0" y="106.5" width="14" height="14" fill="#b34619" stroke="white" stroke-width="2" />
-<text x="443" y="213" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">200–260 s</text>
+<text x="443" y="213" text-anchor="start" fill="#435f71" font-size="17" font-weight="400">200–260 s</text>
 <text x="557" y="213" text-anchor="start" fill="#b34619" font-size="17" font-weight="700">Stopped</text>
 <text x="764" y="213" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">0 m/s</text>
 <path d="M208.0 113.5 L358.0 113.5" stroke="#2856a1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
 <path transform="translate(283.0 113.5) rotate(0)" d="M10 0L-8 -10V10Z" fill="#2856a1" />
 <circle cx="358.0" cy="113.5" r="8" fill="#2856a1" stroke="white" stroke-width="2" />
-<text x="443" y="263" text-anchor="start" fill="#435f71" font-size="16" font-weight="400">260–360 s</text>
+<text x="443" y="263" text-anchor="start" fill="#435f71" font-size="17" font-weight="400">260–360 s</text>
 <text x="557" y="263" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">East</text>
 <text x="764" y="263" text-anchor="end" fill="#12334c" font-size="17" font-weight="700">6 m/s</text>
-<text x="58" y="294" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">0 s</text>
-<text x="208" y="294" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">100 s</text>
-<text x="208" y="90" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">200–260 s</text>
-<text x="358" y="90" text-anchor="middle" fill="#12334c" font-size="16" font-weight="700">360 s</text>
-<text x="600" y="304" text-anchor="middle" fill="#435f71" font-size="16" font-weight="400">Each moving leg covers 600 m</text>
+<text x="58" y="294" text-anchor="middle" fill="#12334c" font-size="17" font-weight="700">0 s</text>
+<text x="208" y="294" text-anchor="middle" fill="#12334c" font-size="17" font-weight="700">100 s</text>
+<text x="208" y="90" text-anchor="middle" fill="#12334c" font-size="17" font-weight="700">200–260 s</text>
+<text x="358" y="90" text-anchor="middle" fill="#12334c" font-size="17" font-weight="700">360 s</text>
+<text x="600" y="304" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">Each moving leg covers 600 m</text>
+<use href="#icon-cargo" transform="translate(332 88) scale(1.083)"/>
+<defs>
+<linearGradient id="mi-cargo-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f"/>
+    <stop offset="50%" stop-color="#18324d"/>
+    <stop offset="100%" stop-color="#0d1e31"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#486885"/>
+    <stop offset="100%" stop-color="#2c4863"/>
+  </linearGradient>
+  <linearGradient id="mi-cargo-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dae8"/>
+  </linearGradient>
+
+<g id="icon-cargo">
+  <path d="M3 16 Q3 14 5 14 H33 Q40 14 45 24 Q40 34 33 34 H5 Q3 34 3 32 Z" fill="url(#mi-cargo-hull)" stroke="#0a1929" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M5.5 16.5 H32.5 Q38.5 16.5 42.2 24 Q38.5 31.5 32.5 31.5 H5.5 Z" fill="url(#mi-cargo-deck)"/>
+  <!-- Aft bridge -->
+  <rect x="6.5" y="17.5" width="7" height="13" rx="1.6" fill="url(#mi-cargo-bridge)" stroke="#24425c" stroke-width="0.9"/>
+  <rect x="11.2" y="19.2" width="1.8" height="9.6" rx="0.6" fill="#18324d"/>
+  <rect x="8.2" y="21.5" width="2" height="5" rx="0.6" fill="#d97706"/>
+  <!-- Container stacks -->
+  <rect x="15.5" y="18" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="15.5" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="15.5" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="21.6" y="18" width="5.2" height="3.5" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="21.6" y="22.2" width="5.2" height="3.5" rx="0.7" fill="#e05a3a" stroke="#7a2410" stroke-width="0.6"/>
+  <rect x="21.6" y="26.4" width="5.2" height="3.5" rx="0.7" fill="#14968c" stroke="#0a4f49" stroke-width="0.6"/>
+  <rect x="27.7" y="18.3" width="5.2" height="3.4" rx="0.7" fill="#3168b8" stroke="#183666" stroke-width="0.6"/>
+  <rect x="27.7" y="22.3" width="5.2" height="3.4" rx="0.7" fill="#eba026" stroke="#855208" stroke-width="0.6"/>
+  <rect x="27.7" y="26.3" width="5.2" height="3.4" rx="0.7" fill="#2aa376" stroke="#12543b" stroke-width="0.6"/>
+  <!-- Bow highlight -->
+  <path d="M35 24 H40.5" stroke="#a6cde8" stroke-width="1.3" stroke-linecap="round"/>
+  <circle cx="36.2" cy="24" r="1.4" fill="#d7eaf8"/>
+</g>
+</defs>
 </svg>

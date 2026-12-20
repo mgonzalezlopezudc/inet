@@ -59,26 +59,26 @@
 </defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
 <text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">The relay stores a bundle between contacts</text>
 <path d="M173 77 L173 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="173" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">0 s</text>
+<text x="173" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">0 s</text>
 <path d="M275.5 77 L275.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="275.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">5 s</text>
+<text x="275.5" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">5 s</text>
 <path d="M378 77 L378 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="378" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">10 s</text>
+<text x="378" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">10 s</text>
 <path d="M480.5 77 L480.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="480.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">15 s</text>
+<text x="480.5" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">15 s</text>
 <path d="M583 77 L583 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="583" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">20 s</text>
+<text x="583" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">20 s</text>
 <path d="M685.5 77 L685.5 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="685.5" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">25 s</text>
+<text x="685.5" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">25 s</text>
 <path d="M788 77 L788 274" stroke="#d8e7ef" stroke-width="2" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
-<text x="788" y="302" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">30 s</text>
+<text x="788" y="302" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">30 s</text>
 <rect x="275.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4" />
-<text x="326.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
+<text x="326.75" y="71" fill="#00776f" font-size="17" text-anchor="middle" font-weight="700">Open</text>
 <rect x="685.5" y="81" width="102.5" height="176" rx="6" fill="#ceeae4" />
-<text x="736.75" y="71" fill="#00776f" font-size="15" text-anchor="middle" font-weight="700">Open</text>
-<text x="26" y="113" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Source</text>
-<text x="26" y="176" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Relay</text>
-<text x="26" y="239" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Destination</text>
+<text x="736.75" y="71" fill="#00776f" font-size="17" text-anchor="middle" font-weight="700">Open</text>
+<text x="65" y="113" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Source</text>
+<text x="65" y="176" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Relay</text>
+<text x="65" y="239" fill="#103550" font-size="18" text-anchor="start" font-weight="700">Destination</text>
 <path d="M193.5 107 L275.5 107" stroke="#00776f" stroke-width="5" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <circle cx="193.5" cy="107" r="6" stroke="white" stroke-width="2" fill="#00776f" />
 <path d="M275.5 107 L275.5 170" stroke="#00776f" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
@@ -88,7 +88,85 @@
 <path d="M685.5 233 L788 233" stroke="#00776f" stroke-width="5" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <circle cx="685.5" cy="233" r="6" stroke="white" stroke-width="2" fill="#00776f" />
 <path d="M501 78 L501 261" stroke="#ad501d" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round" />
-<text x="501" y="65" fill="#ad501d" font-size="16" text-anchor="middle" font-weight="700">Short lifetime</text>
-<text x="521.5" y="199" fill="#00776f" font-size="16" text-anchor="start" font-weight="500">Still waiting</text>
-<text x="188.5" y="141" fill="#103550" font-size="15" text-anchor="start" font-weight="500">Created</text>
+<text x="501" y="65" fill="#ad501d" font-size="17" text-anchor="middle" font-weight="700">Short lifetime</text>
+<text x="521.5" y="199" fill="#00776f" font-size="17" text-anchor="start" font-weight="500">Still waiting</text>
+<text x="188.5" y="141" fill="#103550" font-size="17" text-anchor="start" font-weight="500">Created</text>
+<use href="#icon-sensor" transform="translate(21 87) scale(0.8333)"/>
+<use href="#icon-buoy" transform="translate(21 150) scale(0.8333)"/>
+<use href="#icon-shore" transform="translate(21 213) scale(0.8333)"/>
+<defs>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+<linearGradient id="mi-shore-wall" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dce9"/>
+  </linearGradient>
+  <linearGradient id="mi-shore-roof" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#3b6e94"/>
+    <stop offset="100%" stop-color="#1e4261"/>
+  </linearGradient>
+
+<g id="icon-shore">
+  <!-- Modern operations building -->
+  <rect x="7" y="19" width="34" height="21" rx="2.5" fill="url(#mi-shore-wall)" stroke="#243b53" stroke-width="1.3"/>
+  <path d="M5.5 20 L24 12 L42.5 20 Z" fill="url(#mi-shore-roof)" stroke="#102a43" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Windows & entrance -->
+  <rect x="11" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20" y="23" width="8" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="31" y="23" width="6" height="5" rx="0.8" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+  <rect x="20.5" y="31" width="7" height="9" rx="1" fill="#1e40af" stroke="#102a43" stroke-width="0.9"/>
+  <!-- Rooftop comms mast & dish -->
+  <line x1="33" y1="7" x2="33" y2="15" stroke="#334e68" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="33" cy="6.5" r="1.8" fill="#f59e0b"/>
+  <path d="M13 13 A4.5 4.5 0 0 1 19 10" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+</g>
+</defs>
 </svg>

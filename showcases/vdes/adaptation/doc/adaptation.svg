@@ -56,7 +56,7 @@
   <filter id="mm-icon-shadow" x="-25%" y="-25%" width="150%" height="150%">
     <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#051c2e" flood-opacity="0.22" />
   </filter>
-</defs><rect x="0" y="0" width="840" height="336" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
+</defs>
 <text x="26" y="39" fill="#0c2d48" font-size="23" text-anchor="start" font-weight="700" letter-spacing="-0.015em">Time to sender confirmation</text>
 <text x="29" y="100" fill="#2856a1" font-size="17" text-anchor="start" font-weight="500">Fixed</text>
 <rect x="149" y="78" width="522.418" height="30" rx="6" fill="#2856a1" />

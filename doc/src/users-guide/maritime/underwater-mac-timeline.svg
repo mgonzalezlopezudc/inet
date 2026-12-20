@@ -79,50 +79,105 @@
 <rect x="0" y="0" width="840" height="446" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7" stroke-width="1.25" />
 <text x="24" y="38" fill="#0c2d48" font-size="22" font-weight="700" letter-spacing="-0.015em">Underwater MACs: Propagation Blind Window vs. Scheduling</text>
 
-<text x="24" y="61" fill="#4b6b82" font-size="13.8">Two sensors 150 m from a buoy (300 m apart). At 1,500 m/s: τ_buoy = 100 ms, τ_peer = 200 ms.</text>
+<text x="24" y="61" fill="#4b6b82" font-size="17">At 1,500 m/s, sound takes 100 ms to reach the buoy (150 m) and 200 ms to reach a peer (300 m).</text>
 <rect x="24" y="76" width="792" height="162" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
-<text x="38" y="102" fill="#c0392b" font-size="15.5" font-weight="700">1. CSMA Blind Window (200 ms Peer Propagation)</text>
-<text x="38" y="141" fill="#103550" font-size="13.5" font-weight="700">Sensor A</text>
+<text x="38" y="102" fill="#c0392b" font-size="19" font-weight="700">1. CSMA Blind Window (200 ms Peer Propagation)</text>
+<text x="64" y="141" fill="#103550" font-size="17" font-weight="700">A</text>
 <line x1="122" y1="136" x2="796" y2="136" stroke="#cbdce6" stroke-width="1.5" stroke-linecap="round" />
-<text x="38" y="181" fill="#103550" font-size="13.5" font-weight="700">Buoy</text>
+<text x="64" y="181" fill="#103550" font-size="17" font-weight="700">Buoy</text>
 <line x1="122" y1="176" x2="796" y2="176" stroke="#cbdce6" stroke-width="1.5" stroke-linecap="round" />
-<text x="38" y="221" fill="#103550" font-size="13.5" font-weight="700">Sensor B</text>
+<text x="64" y="221" fill="#103550" font-size="17" font-weight="700">B</text>
 <line x1="122" y1="216" x2="796" y2="216" stroke="#cbdce6" stroke-width="1.5" stroke-linecap="round" />
 <rect x="140" y="122" width="250" height="26" rx="4" fill="#2856a1" />
-<text x="265" y="140" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Frame A (T_tx)</text>
+<text x="265" y="140" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">Frame A (T_tx)</text>
 <rect x="218" y="202" width="250" height="26" rx="4" fill="#00776f" />
-<text x="343" y="220" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Frame B (senses idle!)</text>
+<text x="343" y="220" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">Frame B (senses idle!)</text>
 <line x1="140" y1="148" x2="262" y2="202" stroke="#2856a1" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-blue)" stroke-linecap="round" />
 <rect x="200" y="162" width="250" height="26" rx="4" fill="#2856a1" fill-opacity="0.3" stroke="#2856a1" />
 <rect x="278" y="162" width="250" height="26" rx="4" fill="#00776f" fill-opacity="0.3" stroke="#00776f" />
 <rect x="278" y="162" width="172" height="26" rx="3" fill="#c0392b" fill-opacity="0.9" />
-<text x="364" y="180" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">COLLISION</text>
-<text x="546" y="172" fill="#4b6b82" font-size="13.5">Carrier sensing cannot</text>
-<text x="546" y="192" fill="#4b6b82" font-size="13.5">hear waves still in flight.</text>
+<text x="364" y="180" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">COLLISION</text>
+<text x="546" y="172" fill="#4b6b82" font-size="17">Carrier sensing cannot</text>
+<text x="546" y="192" fill="#4b6b82" font-size="17">hear waves still in flight.</text>
 <rect x="24" y="254" width="386" height="172" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
-<text x="38" y="280" fill="#d98218" font-size="15.5" font-weight="700">2. Slotted FAMA (RTS / CTS)</text>
+<text x="38" y="280" fill="#ad501d" font-size="19" font-weight="700">2. Slotted FAMA (RTS / CTS)</text>
 <rect x="38" y="298" width="62" height="26" rx="4" fill="url(#mm-accent-amber)" filter="url(#mm-shadow-sm)" />
-<text x="69" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">RTS</text>
+<text x="69" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">RTS</text>
 <rect x="112" y="298" width="62" height="26" rx="4" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
-<text x="143" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">CTS</text>
+<text x="143" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">CTS</text>
 <rect x="186" y="298" width="140" height="26" rx="4" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="256" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">DATA</text>
+<text x="256" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">DATA</text>
 <rect x="336" y="298" width="58" height="26" rx="4" fill="url(#mm-accent-emerald)" filter="url(#mm-shadow-sm)" />
-<text x="365" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">ACK</text>
-<text x="38" y="354" fill="#103550" font-size="13.5">• CTS silences hidden peers.</text>
-<text x="38" y="378" fill="#103550" font-size="13.5">• Slot ≥ τ_max + T_ctrl.</text>
-<text x="38" y="402" fill="#4b6b82" font-size="13">Tradeoff: RTT &amp; control energy.</text>
+<text x="365" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">ACK</text>
+<text x="38" y="354" fill="#103550" font-size="17">• CTS silences hidden peers.</text>
+<text x="38" y="378" fill="#103550" font-size="17">• Slot ≥ τ_max + T_ctrl.</text>
+<text x="38" y="402" fill="#4b6b82" font-size="17">Tradeoff: RTT &amp; control energy.</text>
 <rect x="430" y="254" width="386" height="172" rx="8" fill="#ffffff" stroke="#d0e1ec" stroke-width="1.2" filter="url(#mm-shadow)" />
-<text x="444" y="280" fill="#229a6c" font-size="15.5" font-weight="700">3. Static TDMA (Slots + Guard)</text>
+<text x="444" y="280" fill="#00776f" font-size="19" font-weight="700">3. Static TDMA (Slots + Guard)</text>
 <rect x="444" y="298" width="122" height="26" rx="4" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="505" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Slot 0: A</text>
+<text x="505" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">Slot 0: A</text>
 <rect x="570" y="298" width="52" height="26" rx="3" fill="#e2edf3" stroke="#4b6b82" stroke-dasharray="3 2" />
-<text x="596" y="316" fill="#4b6b82" font-size="12.5" font-weight="700" text-anchor="middle">G</text>
+<text x="596" y="316" fill="#4b6b82" font-size="17" font-weight="700" text-anchor="middle">G</text>
 <rect x="626" y="298" width="122" height="26" rx="4" fill="url(#mm-accent-teal)" filter="url(#mm-shadow-sm)" />
-<text x="687" y="316" fill="#fff" font-size="13" font-weight="700" text-anchor="middle">Slot 1: B</text>
+<text x="687" y="316" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">Slot 1: B</text>
 <rect x="752" y="298" width="52" height="26" rx="3" fill="#e2edf3" stroke="#4b6b82" stroke-dasharray="3 2" />
-<text x="778" y="316" fill="#4b6b82" font-size="12.5" font-weight="700" text-anchor="middle">G</text>
-<text x="444" y="354" fill="#103550" font-size="13.5">• Zero collisions when synced.</text>
-<text x="444" y="378" fill="#103550" font-size="13.5">• T_tx ≤ T_slot − T_guard.</text>
-<text x="444" y="402" fill="#4b6b82" font-size="13">Tradeoff: idle slots stay unused.</text>
+<text x="778" y="316" fill="#4b6b82" font-size="17" font-weight="700" text-anchor="middle">G</text>
+<text x="444" y="354" fill="#103550" font-size="17">• Zero collisions when synced.</text>
+<text x="444" y="378" fill="#103550" font-size="17">• T_tx ≤ T_slot − T_guard.</text>
+<text x="444" y="402" fill="#4b6b82" font-size="17">Tradeoff: idle slots stay unused.</text>
+<use href="#icon-sensor" transform="translate(31 119) scale(0.6667)"/>
+<use href="#icon-buoy" transform="translate(31 159) scale(0.6667)"/>
+<use href="#icon-sensor" transform="translate(31 199) scale(0.6667)"/>
+<defs>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+</defs>
 </svg>

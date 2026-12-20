@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="405" viewBox="0 0 800 405" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>Slotted FAMA delivery and delay</title>
+<text x="24" y="40" text-anchor="start" fill="#103550" font-size="17" font-weight="700">Interval / range</text>
+<text x="335" y="40" text-anchor="middle" fill="#103550" font-size="17" font-weight="700">Delivery ratio</text>
+<text x="685" y="40" text-anchor="middle" fill="#103550" font-size="17" font-weight="700">Delay (s)</text>
+<path d="M200 64 L200 330" stroke="#c6dce4" stroke-width="2"/>
+<text x="200" y="364" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">0%</text>
+<path d="M275 64 L275 330" stroke="#c6dce4" stroke-width="2"/>
+<text x="275" y="364" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">25%</text>
+<path d="M350 64 L350 330" stroke="#c6dce4" stroke-width="2"/>
+<text x="350" y="364" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">50%</text>
+<path d="M425 64 L425 330" stroke="#c6dce4" stroke-width="2"/>
+<text x="425" y="364" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">75%</text>
+<path d="M500 64 L500 330" stroke="#c6dce4" stroke-width="2"/>
+<text x="500" y="364" text-anchor="middle" fill="#4b6b82" font-size="17" font-weight="400">100%</text>
+<text x="24" y="101" text-anchor="start" fill="#103550" font-size="17" font-weight="400">2 s / 150 m</text>
+<path d="M200 82.0 L310.1 82.0" stroke="#2856a1" stroke-width="4"/>
+<text x="585" y="88.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">36.7%</text>
+<text x="722" y="88.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">0.893</text>
+<circle cx="310.1" cy="82.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M200 108.0 L455.0 108.0" stroke="#00776f" stroke-width="4"/>
+<text x="585" y="114.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">85.0%</text>
+<text x="722" y="114.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">72.054</text>
+<rect x="448.0" y="101.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="24" y="169" text-anchor="start" fill="#103550" font-size="17" font-weight="400">2 s / 300 m</text>
+<path d="M200 150.0 L310.1 150.0" stroke="#2856a1" stroke-width="4"/>
+<text x="585" y="156.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">36.7%</text>
+<text x="722" y="156.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">0.993</text>
+<circle cx="310.1" cy="150.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M200 176.0 L449.9 176.0" stroke="#00776f" stroke-width="4"/>
+<text x="585" y="182.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">83.3%</text>
+<text x="722" y="182.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">68.735</text>
+<rect x="442.9" y="169.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="24" y="237" text-anchor="start" fill="#103550" font-size="17" font-weight="400">8 s / 150 m</text>
+<path d="M200 218.0 L400.1 218.0" stroke="#2856a1" stroke-width="4"/>
+<text x="585" y="224.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">66.7%</text>
+<text x="722" y="224.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">0.893</text>
+<circle cx="400.1" cy="218.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M200 244.0 L500.0 244.0" stroke="#00776f" stroke-width="4"/>
+<text x="585" y="250.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">100.0%</text>
+<text x="722" y="250.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">11.869</text>
+<rect x="493.0" y="237.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="24" y="305" text-anchor="start" fill="#103550" font-size="17" font-weight="400">8 s / 300 m</text>
+<path d="M200 286.0 L400.1 286.0" stroke="#2856a1" stroke-width="4"/>
+<text x="585" y="292.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">66.7%</text>
+<text x="722" y="292.0" text-anchor="end" fill="#2856a1" font-size="17" font-weight="400">0.993</text>
+<circle cx="400.1" cy="286.0" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<path d="M200 312.0 L466.7 312.0" stroke="#00776f" stroke-width="4"/>
+<text x="585" y="318.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">88.9%</text>
+<text x="722" y="318.0" text-anchor="end" fill="#00776f" font-size="17" font-weight="400">10.858</text>
+<rect x="459.7" y="305.0" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<circle cx="288" cy="383" r="8" fill="#2856a1" stroke="white" stroke-width="2"/>
+<text x="305" y="388" text-anchor="start" fill="#2856a1" font-size="17" font-weight="700">ALOHA</text>
+<rect x="434" y="376" width="14" height="14" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="458" y="388" text-anchor="start" fill="#00776f" font-size="17" font-weight="700">FAMA</text>
+</svg>

@@ -59,36 +59,93 @@
 </defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
 <text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">One announcement schedules one follow-up</text>
 <path d="M180.0 72 L180.0 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="180.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
+<text x="180.0" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">0 s</text>
 <path d="M262.29 72 L262.29 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="262.29" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">2 s</text>
+<text x="262.29" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">2 s</text>
 <path d="M344.57 72 L344.57 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="344.57" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">4 s</text>
+<text x="344.57" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">4 s</text>
 <path d="M426.86 72 L426.86 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="426.86" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">6 s</text>
+<text x="426.86" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">6 s</text>
 <path d="M509.14 72 L509.14 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="509.14" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">8 s</text>
+<text x="509.14" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">8 s</text>
 <path d="M591.43 72 L591.43 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="591.43" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<text x="591.43" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">10 s</text>
 <path d="M673.71 72 L673.71 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="673.71" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">12 s</text>
+<text x="673.71" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">12 s</text>
 <path d="M756.0 72 L756.0 251" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="756.0" y="275" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">14 s</text>
-<text x="26" y="104" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Regular</text>
+<text x="756.0" y="275" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">14 s</text>
+<text x="64" y="104" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Regular</text>
 <rect x="270.51" y="87" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="293.14" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
+<text x="293.14" y="78" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="700">2.2 s</text>
 <rect x="476.23" y="87" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="498.86" y="78" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">7.2 s</text>
-<text x="26" y="165" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Single repeat</text>
+<text x="498.86" y="78" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="700">7.2 s</text>
+<text x="64" y="165" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">One repeat</text>
 <rect x="270.51" y="148" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="293.14" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">2.2 s</text>
+<text x="293.14" y="139" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="700">2.2 s</text>
 <rect x="681.94" y="148" width="45.25999999999999" height="22" rx="3" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="704.57" y="139" text-anchor="middle" fill="#2856a1" font-size="15" font-weight="700">12.2 s</text>
+<text x="704.57" y="139" text-anchor="middle" fill="#2856a1" font-size="17" font-weight="700">12.2 s</text>
 <rect x="591.43" y="148" width="90.5100000000001" height="22" rx="3" fill="#f9e3ce" />
-<text x="636.69" y="164" text-anchor="middle" fill="#b34619" font-size="15" font-weight="700">Sense</text>
-<text x="26" y="226" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">At the buoy</text>
+<text x="636.69" y="164" text-anchor="middle" fill="#b34619" font-size="17" font-weight="700">Sense</text>
+<text x="64" y="226" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">At the buoy</text>
 <rect x="274.63" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f" />
 <rect x="686.06" y="209" width="45.25999999999999" height="22" rx="3" fill="#00756f" />
 <path d="M319.89 220 L686.06 220" stroke="#00756f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<text x="502.97" y="211" text-anchor="middle" fill="#00756f" font-size="16" font-weight="700">Buoy expects the repeat</text>
+<text x="502.97" y="211" text-anchor="middle" fill="#00756f" font-size="17" font-weight="700">Buoy expects the repeat</text>
+<use href="#icon-buoy" transform="translate(22 201) scale(0.7917)"/>
+<defs>
+<linearGradient id="mi-buoy-float" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffe066"/>
+    <stop offset="50%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#b45309"/>
+  </linearGradient>
+  <linearGradient id="mi-buoy-mast" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#cbd5e1"/>
+    <stop offset="100%" stop-color="#64748b"/>
+  </linearGradient>
+
+<g id="icon-buoy">
+  <!-- Floating hull -->
+  <ellipse cx="24" cy="34" rx="14.5" ry="7.5" fill="url(#mi-buoy-float)" stroke="#78350f" stroke-width="1.3"/>
+  <ellipse cx="24" cy="32.2" rx="13.2" ry="5.5" fill="#fbbf24" stroke="#b45309" stroke-width="0.9"/>
+  <ellipse cx="21" cy="31" rx="5" ry="2" fill="#fef3c7" opacity="0.7"/>
+  <!-- Lattice tower -->
+  <path d="M17.5 31 L22 12 H26 L30.5 31" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M19 25 H29 M20.5 19 H27.5 M19 25 L27.5 19 M29 25 L20.5 19" stroke="#64748b" stroke-width="1.1"/>
+  <!-- Solar panel -->
+  <polygon points="15,22 22,19 23.5,24 16.5,27" fill="#1d4ed8" stroke="#0f172a" stroke-width="0.9"/>
+  <!-- Beacon lantern -->
+  <rect x="21.5" y="7.5" width="5" height="4.5" rx="1.5" fill="#fb923c" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="24" cy="9.5" r="1.6" fill="#fef08a"/>
+  <line x1="24" y1="3.5" x2="24" y2="7.5" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+</defs>
+<use href="#icon-sensor" transform="translate(22 79) scale(0.7917)"/>
+<use href="#icon-sensor" transform="translate(22 140) scale(0.7917)"/>
+<defs>
+<linearGradient id="mi-sens-body" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#e2edf5"/>
+    <stop offset="50%" stop-color="#9fb8cc"/>
+    <stop offset="100%" stop-color="#53728c"/>
+  </linearGradient>
+  <radialGradient id="mi-sens-dome" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#a5f3fc"/>
+    <stop offset="55%" stop-color="#14b8a6"/>
+    <stop offset="100%" stop-color="#0f5c5c"/>
+  </radialGradient>
+
+<g id="icon-sensor">
+  <!-- Acoustic wave arcs -->
+  <path d="M13 13 A14 14 0 0 1 35 13" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  <path d="M17 16 A10 10 0 0 1 31 16" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Tripod legs -->
+  <path d="M16 33 L9 42 H14 L19 35 M32 33 L39 42 H34 L29 35 M24 35 V43" stroke="#334e68" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <ellipse cx="24" cy="34.5" rx="10" ry="3" fill="#476680" stroke="#1e3448" stroke-width="1.1"/>
+  <!-- Pressure cylinder -->
+  <rect x="17" y="19" width="14" height="15" rx="2.5" fill="url(#mi-sens-body)" stroke="#243b53" stroke-width="1.2"/>
+  <line x1="17.5" y1="24" x2="30.5" y2="24" stroke="#334e68" stroke-width="1.1"/>
+  <line x1="17.5" y1="29" x2="30.5" y2="29" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Glowing transducer dome -->
+  <path d="M17.5 19 A6.5 6.5 0 0 1 30.5 19 Z" fill="url(#mi-sens-dome)" stroke="#0f4c5c" stroke-width="1.1"/>
+</g>
+</defs>
 </svg>

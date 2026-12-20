@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="840pt" height="380pt" viewBox="0 0 840 380" xmlns="http://www.w3.org/2000/svg" version="1.1">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="525" height="740" viewBox="0 0 525 740" xmlns="http://www.w3.org/2000/svg" version="1.1" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" fill="#103550">
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
@@ -26,16 +26,16 @@ L 840 380
 L 840 0 
 L 0 0 
 z
-" style="fill: #edf5f9"/>
+" style="fill: none"/>
   </g>
-  <g id="axes_1">
+  <g id="axes_1" transform="translate(45 0)">
    <g id="patch_2">
     <path d="M 77.489011 317.64 
 L 411.019506 317.64 
 L 411.019506 45.4 
 L 77.489011 45.4 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="patch_3">
     <path d="M 258.288592 317.64 
@@ -74,9 +74,9 @@ L 0 3.5
       <!-- $\mathdefault{10^{0}}$ -->
       <g style="fill: #103550" transform="translate(137.799403 334.138047)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">0</tspan>
        </text>
       </g>
      </g>
@@ -96,9 +96,9 @@ L 261.099233 45.4
       <!-- $\mathdefault{10^{1}}$ -->
       <g style="fill: #103550" transform="translate(250.099233 334.138047)">
        <text>
-        <tspan x="0" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
+        <tspan x="0" y="-0.832813" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; fill: #103550">1</tspan>
        </text>
       </g>
      </g>
@@ -118,9 +118,9 @@ L 373.399063 45.4
       <!-- $\mathdefault{10^{2}}$ -->
       <g style="fill: #103550" transform="translate(362.399063 334.138047)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">2</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">2</tspan>
        </text>
       </g>
      </g>
@@ -419,7 +419,7 @@ L 407.20468 45.4
      </g>
     </g>
     <g id="text_4">
-     <text style="font-size: 13.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="244.254258" y="350.995547" transform="rotate(-0 244.254258 350.995547)">Frequency (kHz)</text>
+     <text style="font-size: 13.5px; text-anchor: middle; fill: #103550" x="244.254258" y="350.995547" transform="rotate(-0 244.254258 350.995547)">Frequency (kHz)</text>
     </g>
    </g>
    <g id="matplotlib.axis_2">
@@ -443,10 +443,10 @@ L -3.5 0
       <!-- $\mathdefault{10^{-2}}$ -->
       <g style="fill: #103550" transform="translate(41.114011 320.559913)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">−</tspan>
-        <tspan x="23.35707" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">2</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">−</tspan>
+        <tspan x="23.35707" y="-5.503125" style="font-size: 8.75px; fill: #103550">2</tspan>
        </text>
       </g>
      </g>
@@ -466,10 +466,10 @@ L 411.019506 245.149482
       <!-- $\mathdefault{10^{-1}}$ -->
       <g style="fill: #103550" transform="translate(41.114011 249.898505)">
        <text>
-        <tspan x="0" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">−</tspan>
-        <tspan x="23.35707" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
+        <tspan x="0" y="-0.832813" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; fill: #103550">−</tspan>
+        <tspan x="23.35707" y="-5.623438" style="font-size: 8.75px; fill: #103550">1</tspan>
        </text>
       </g>
      </g>
@@ -489,9 +489,9 @@ L 411.019506 174.488073
       <!-- $\mathdefault{10^{0}}$ -->
       <g style="fill: #103550" transform="translate(48.489011 179.237096)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">0</tspan>
        </text>
       </g>
      </g>
@@ -511,9 +511,9 @@ L 411.019506 103.826665
       <!-- $\mathdefault{10^{1}}$ -->
       <g style="fill: #103550" transform="translate(48.489011 108.575688)">
        <text>
-        <tspan x="0" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
+        <tspan x="0" y="-0.832813" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; fill: #103550">1</tspan>
        </text>
       </g>
      </g>
@@ -872,7 +872,7 @@ L 411.019506 48.841401
      </g>
     </g>
     <g id="text_9">
-     <text style="font-size: 13.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="34.306433" y="181.52" transform="rotate(-90 34.306433 181.52)">Absorption α(f) [dB/km]</text>
+     <text style="font-size: 13.5px; text-anchor: middle; fill: #103550" x="34.306433" y="181.52" transform="rotate(-90 34.306433 181.52)">Absorption α(f) [dB/km]</text>
     </g>
    </g>
    <g id="line2d_121">
@@ -941,7 +941,7 @@ L 411.019506 45.4
 " style="fill: none; stroke: #cbdce6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_10">
-    <text style="font-weight: 700; font-size: 15.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="244.254258" y="35.4" transform="rotate(-0 244.254258 35.4)">Thorp Acoustic Absorption</text>
+    <text style="font-weight: 700; font-size: 15.5px; text-anchor: middle; fill: #103550" x="244.254258" y="35.4" transform="rotate(-0 244.254258 35.4)">Thorp Acoustic Absorption</text>
    </g>
    <g id="legend_1">
     <g id="patch_9">
@@ -989,7 +989,7 @@ z
 " style="fill: #28d0c2; opacity: 0.25; stroke: #28d0c2; stroke-linejoin: miter"/>
     </g>
     <g id="text_12">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="121.889011" y="82.958125" transform="rotate(-0 121.889011 82.958125)">JANUS (9.4–13.6 kHz)</text>
+     <text style="font-size: 12px; text-anchor: start" x="121.889011" y="82.958125" transform="rotate(-0 121.889011 82.958125)">JANUS (9.4–13.6 kHz)</text>
     </g>
     <g id="patch_11">
      <path d="M 88.289011 100.571875 
@@ -1000,18 +1000,18 @@ z
 " style="fill: #f5b841; opacity: 0.35; stroke: #f5b841; stroke-linejoin: miter"/>
     </g>
     <g id="text_13">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="121.889011" y="100.571875" transform="rotate(-0 121.889011 100.571875)">45 kHz band</text>
+     <text style="font-size: 12px; text-anchor: start" x="121.889011" y="100.571875" transform="rotate(-0 121.889011 100.571875)">45 kHz band</text>
     </g>
    </g>
   </g>
-  <g id="axes_2">
+  <g id="axes_2" transform="translate(-365 360)">
    <g id="patch_12">
     <path d="M 483.069506 317.64 
 L 816.6 317.64 
 L 816.6 45.4 
 L 483.069506 45.4 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_3">
     <g id="xtick_28">
@@ -1029,10 +1029,10 @@ L 510.212922 45.4
       <!-- $\mathdefault{10^{-1}}$ -->
       <g style="fill: #103550" transform="translate(495.525422 334.138047)">
        <text>
-        <tspan x="0" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">−</tspan>
-        <tspan x="23.35707" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
+        <tspan x="0" y="-0.832813" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; fill: #103550">−</tspan>
+        <tspan x="23.35707" y="-5.623438" style="font-size: 8.75px; fill: #103550">1</tspan>
        </text>
       </g>
      </g>
@@ -1052,9 +1052,9 @@ L 600.3814 45.4
       <!-- $\mathdefault{10^{0}}$ -->
       <g style="fill: #103550" transform="translate(589.3814 334.138047)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">0</tspan>
        </text>
       </g>
      </g>
@@ -1074,9 +1074,9 @@ L 690.549877 45.4
       <!-- $\mathdefault{10^{1}}$ -->
       <g style="fill: #103550" transform="translate(679.549877 334.138047)">
        <text>
-        <tspan x="0" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
+        <tspan x="0" y="-0.832813" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.832813" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.623438" style="font-size: 8.75px; fill: #103550">1</tspan>
        </text>
       </g>
      </g>
@@ -1096,9 +1096,9 @@ L 780.718355 45.4
       <!-- $\mathdefault{10^{2}}$ -->
       <g style="fill: #103550" transform="translate(769.718355 334.138047)">
        <text>
-        <tspan x="0" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">1</tspan>
-        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; font-family: 'DejaVu Sans'; fill: #103550">0</tspan>
-        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; font-family: 'DejaVu Sans'; fill: #103550">2</tspan>
+        <tspan x="0" y="-0.7125" style="font-size: 12.5px; fill: #103550">1</tspan>
+        <tspan x="7.952881" y="-0.7125" style="font-size: 12.5px; fill: #103550">0</tspan>
+        <tspan x="16.025527" y="-5.503125" style="font-size: 8.75px; fill: #103550">2</tspan>
        </text>
       </g>
      </g>
@@ -1464,7 +1464,7 @@ L 807.861772 45.4
      </g>
     </g>
     <g id="text_18">
-     <text style="font-size: 13.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="649.834753" y="350.995547" transform="rotate(-0 649.834753 350.995547)">Frequency (kHz)</text>
+     <text style="font-size: 13.5px; text-anchor: middle; fill: #103550" x="649.834753" y="350.995547" transform="rotate(-0 649.834753 350.995547)">Frequency (kHz)</text>
     </g>
    </g>
    <g id="matplotlib.axis_4">
@@ -1480,7 +1480,7 @@ L 816.6 317.64
       </g>
      </g>
      <g id="text_19">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="322.389023" transform="rotate(-0 476.069506 322.389023)">20</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="322.389023" transform="rotate(-0 476.069506 322.389023)">20</text>
      </g>
     </g>
     <g id="ytick_35">
@@ -1495,7 +1495,7 @@ L 816.6 286.703636
       </g>
      </g>
      <g id="text_20">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="291.45266" transform="rotate(-0 476.069506 291.45266)">30</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="291.45266" transform="rotate(-0 476.069506 291.45266)">30</text>
      </g>
     </g>
     <g id="ytick_36">
@@ -1510,7 +1510,7 @@ L 816.6 255.767273
       </g>
      </g>
      <g id="text_21">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="260.516296" transform="rotate(-0 476.069506 260.516296)">40</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="260.516296" transform="rotate(-0 476.069506 260.516296)">40</text>
      </g>
     </g>
     <g id="ytick_37">
@@ -1525,7 +1525,7 @@ L 816.6 224.830909
       </g>
      </g>
      <g id="text_22">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="229.579933" transform="rotate(-0 476.069506 229.579933)">50</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="229.579933" transform="rotate(-0 476.069506 229.579933)">50</text>
      </g>
     </g>
     <g id="ytick_38">
@@ -1540,7 +1540,7 @@ L 816.6 193.894545
       </g>
      </g>
      <g id="text_23">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="198.643569" transform="rotate(-0 476.069506 198.643569)">60</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="198.643569" transform="rotate(-0 476.069506 198.643569)">60</text>
      </g>
     </g>
     <g id="ytick_39">
@@ -1555,7 +1555,7 @@ L 816.6 162.958182
       </g>
      </g>
      <g id="text_24">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="167.707205" transform="rotate(-0 476.069506 167.707205)">70</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="167.707205" transform="rotate(-0 476.069506 167.707205)">70</text>
      </g>
     </g>
     <g id="ytick_40">
@@ -1570,7 +1570,7 @@ L 816.6 132.021818
       </g>
      </g>
      <g id="text_25">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="136.770842" transform="rotate(-0 476.069506 136.770842)">80</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="136.770842" transform="rotate(-0 476.069506 136.770842)">80</text>
      </g>
     </g>
     <g id="ytick_41">
@@ -1585,7 +1585,7 @@ L 816.6 101.085455
       </g>
      </g>
      <g id="text_26">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="105.834478" transform="rotate(-0 476.069506 105.834478)">90</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="105.834478" transform="rotate(-0 476.069506 105.834478)">90</text>
      </g>
     </g>
     <g id="ytick_42">
@@ -1600,11 +1600,11 @@ L 816.6 70.149091
       </g>
      </g>
      <g id="text_27">
-      <text style="font-size: 12.5px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #103550" x="476.069506" y="74.898114" transform="rotate(-0 476.069506 74.898114)">100</text>
+      <text style="font-size: 12.5px; text-anchor: end; fill: #103550" x="476.069506" y="74.898114" transform="rotate(-0 476.069506 74.898114)">100</text>
      </g>
     </g>
     <g id="text_28">
-     <text style="font-size: 13.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="445.402552" y="181.52" transform="rotate(-90 445.402552 181.52)">Noise PSD [dB re 1 µPa²/Hz]</text>
+     <text style="font-size: 13.5px; text-anchor: middle; fill: #103550" x="445.402552" y="181.52" transform="rotate(-90 445.402552 181.52)">Noise PSD [dB re 1 µPa²/Hz]</text>
     </g>
    </g>
    <g id="line2d_209">
@@ -1780,7 +1780,7 @@ L 816.6 45.4
 " style="fill: none; stroke: #cbdce6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_29">
-    <text style="font-weight: 700; font-size: 15.5px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #103550" x="649.834753" y="35.4" transform="rotate(-0 649.834753 35.4)">Wenz Ambient Noise Spectrum</text>
+    <text style="font-weight: 700; font-size: 15.5px; text-anchor: middle; fill: #103550" x="649.834753" y="35.4" transform="rotate(-0 649.834753 35.4)">Wenz Ambient Noise Spectrum</text>
    </g>
    <g id="legend_2">
     <g id="patch_17">
@@ -1803,7 +1803,7 @@ L 671.803125 61.118125
 " style="fill: none; stroke: #d98218; stroke-width: 2.6; stroke-linecap: square"/>
     </g>
     <g id="text_30">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="681.403125" y="65.318125" transform="rotate(-0 681.403125 65.318125)">Rough (wind 10 m/s)</text>
+     <text style="font-size: 12px; text-anchor: start" x="681.403125" y="65.318125" transform="rotate(-0 681.403125 65.318125)">Rough (wind 10 m/s)</text>
     </g>
     <g id="line2d_214">
      <path d="M 647.803125 78.731875 
@@ -1812,7 +1812,7 @@ L 671.803125 78.731875
 " style="fill: none; stroke: #00776f; stroke-width: 2.6; stroke-linecap: square"/>
     </g>
     <g id="text_31">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="681.403125" y="82.931875" transform="rotate(-0 681.403125 82.931875)">Calm (wind 0 m/s)</text>
+     <text style="font-size: 12px; text-anchor: start" x="681.403125" y="82.931875" transform="rotate(-0 681.403125 82.931875)">Calm (wind 0 m/s)</text>
     </g>
     <g id="line2d_215">
      <path d="M 647.803125 96.345625 
@@ -1821,7 +1821,7 @@ L 671.803125 96.345625
 " style="fill: none; stroke-dasharray: 5.18,2.24; stroke-dashoffset: 0; stroke: #4b6b82; stroke-width: 1.4"/>
     </g>
     <g id="text_32">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="681.403125" y="100.545625" transform="rotate(-0 681.403125 100.545625)">Shipping (s = 0.5)</text>
+     <text style="font-size: 12px; text-anchor: start" x="681.403125" y="100.545625" transform="rotate(-0 681.403125 100.545625)">Shipping (s = 0.5)</text>
     </g>
     <g id="line2d_216">
      <path d="M 647.803125 113.959375 
@@ -1830,7 +1830,7 @@ L 671.803125 113.959375
 " style="fill: none; stroke-dasharray: 1.4,2.31; stroke-dashoffset: 0; stroke: #6d4c9e; stroke-width: 1.4"/>
     </g>
     <g id="text_33">
-     <text style="font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start" x="681.403125" y="118.159375" transform="rotate(-0 681.403125 118.159375)">Thermal noise</text>
+     <text style="font-size: 12px; text-anchor: start" x="681.403125" y="118.159375" transform="rotate(-0 681.403125 118.159375)">Thermal noise</text>
     </g>
    </g>
   </g>

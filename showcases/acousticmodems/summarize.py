@@ -8,6 +8,7 @@ import csv
 import math
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 
 NOISE_RANGES_PW = {"Quiet": (0.1, 1), "Transition": (1, 10), "Noisy": (10, 20)}
@@ -89,14 +90,15 @@ def plot(results, output):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     figure, axis = plt.subplots(figsize=(7.8, 3.2), layout="constrained")
     for index, (config, trials, successes, fraction, low, high) in enumerate(results):
-        axis.hlines(index, 100 * low, 100 * high, linewidth=2, color="#366a91")
-        axis.plot(100 * fraction, index, "o", markersize=8, color="#204d70")
-        axis.text(108, index, f"{successes}/{trials}", va="center", ha="right")
+        axis.hlines(index, 100 * low, 100 * high, linewidth=2, color="#2856a1")
+        axis.plot(100 * fraction, index, "o", markersize=8, color="#2856a1")
+        axis.text(116, index, f"{successes}/{trials}", va="center", ha="right")
     axis.set_yticks(range(len(results)), [row[0] for row in results])
     axis.invert_yaxis()
-    axis.set_xlim(-4, 110)
+    axis.set_xlim(-4, 118)
     axis.set_xticks(range(0, 101, 20))
     axis.set_xlabel("Delivered service units (%)")
     axis.set_title("Fixed modem service across seeded noise levels", loc="left", weight="bold")

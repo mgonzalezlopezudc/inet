@@ -137,11 +137,11 @@
 <path d="M148 120 L362 120" stroke="#2856a1" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(362 120) rotate(0)" fill="#2856a1" />
 <text x="255" y="99" fill="#2856a1" font-size="17" text-anchor="middle" font-weight="700">207 bytes</text>
-<text x="255" y="149" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">Hop Count 23</text>
+<text x="255" y="149" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Hop Count 23</text>
 <path d="M478 120 L692 120" stroke="#2856a1" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M0 0L-13 -7V7Z" transform="translate(692 120) rotate(0)" fill="#2856a1" />
 <text x="585" y="99" fill="#2856a1" font-size="17" text-anchor="middle" font-weight="700">208 bytes</text>
-<text x="585" y="149" fill="#103550" font-size="16" text-anchor="middle" font-weight="700">Hop Count 24</text>
+<text x="585" y="149" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Hop Count 24</text>
 <rect x="29" y="213" width="782" height="92" rx="6" fill="#103550" />
 <text x="420" y="247" fill="#46d0c0" font-size="20" text-anchor="middle" font-weight="700">Integrity protection travels with the bundle</text>
 <text x="420" y="280" fill="white" font-size="17" text-anchor="middle" font-weight="700">Primary block   +   payload     •     Verified at the destination</text>

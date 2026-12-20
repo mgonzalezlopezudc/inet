@@ -5,6 +5,7 @@
 
 import argparse
 import csv
+from pathlib import Path
 
 import matplotlib
 import numpy as np
@@ -19,8 +20,8 @@ VECTORS = {
     ("energyStorage", "residualEnergyCapacity:vector"): "storage",
 }
 SCENARIOS = {
-    "Timeout": ("Dwell timeout", [0, 10, 13, 18], 63, "#245b8f", "-"),
-    "EarlyCompletion": ("Early completion", [0, 10, 12, 17], 62, "#b34c14", "--"),
+    "Timeout": ("Dwell timeout", [0, 10, 13, 18], 63, "#2856a1", "-"),
+    "EarlyCompletion": ("Early completion", [0, 10, 12, 17], 62, "#ad501d", "--"),
 }
 END_TIME = 26
 
@@ -52,7 +53,7 @@ def load_vectors(path):
 
 
 def plot_results(vectors, output):
-    plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
+    plt.style.use(Path(__file__).resolve().parents[1] / "maritime/figures.mplstyle")
     figure, (phase_axis, power_axis, energy_axis) = plt.subplots(
         3, 1, figsize=(9, 6.5), sharex=True, layout="constrained"
     )

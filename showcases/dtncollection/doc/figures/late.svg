@@ -59,29 +59,53 @@
 </defs><rect width="100%" height="100%" rx="12" fill="#f5f9fb" />
 <text x="26" y="39" text-anchor="start" fill="#12334c" font-size="23" font-weight="700" letter-spacing="-0.015em">Should the source use the first contact?</text>
 <path d="M180.0 78 L180.0 232" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="180.0" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">0 s</text>
+<text x="180.0" y="256" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">0 s</text>
 <path d="M306.22 78 L306.22 232" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="306.22" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">10 s</text>
+<text x="306.22" y="256" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">10 s</text>
 <path d="M432.44 78 L432.44 232" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="432.44" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">20 s</text>
+<text x="432.44" y="256" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">20 s</text>
 <path d="M558.67 78 L558.67 232" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="558.67" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">30 s</text>
+<text x="558.67" y="256" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">30 s</text>
 <path d="M684.89 78 L684.89 232" stroke="#c6dce4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<text x="684.89" y="256" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">40 s</text>
+<text x="684.89" y="256" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">40 s</text>
 <text x="26" y="118" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">On time</text>
 <text x="26" y="203" text-anchor="start" fill="#12334c" font-size="17" font-weight="700">Late</text>
 <path d="M180.0 112 L748.0 112" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="243.11" y="99" width="63.110000000000014" height="26" rx="5" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="274.67" y="117" text-anchor="middle" fill="white" font-size="15" font-weight="700">5–10</text>
+<text x="274.67" y="117" text-anchor="middle" fill="white" font-size="17" font-weight="700">5–10</text>
 <rect x="495.56" y="99" width="63.10999999999996" height="26" rx="5" fill="#00756f" />
 <path d="M180.0 197 L748.0 197" stroke="#c6dce4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 <rect x="243.11" y="184" width="63.110000000000014" height="26" rx="5" fill="url(#mm-accent-blue)" filter="url(#mm-shadow-sm)" />
-<text x="274.67" y="202" text-anchor="middle" fill="white" font-size="15" font-weight="700">5–10</text>
+<text x="274.67" y="202" text-anchor="middle" fill="white" font-size="17" font-weight="700">5–10</text>
 <rect x="710.13" y="184" width="25.25" height="26" rx="5" fill="#b34619" />
-<text x="527.11" y="117" text-anchor="middle" fill="white" font-size="15" font-weight="700">25–30</text>
-<text x="722.76" y="174" text-anchor="middle" fill="#b34619" font-size="15" font-weight="700">42–44</text>
+<text x="527.11" y="117" text-anchor="middle" fill="white" font-size="17" font-weight="700">25–30</text>
+<text x="722.76" y="174" text-anchor="middle" fill="#b34619" font-size="17" font-weight="700">42–44</text>
 <path d="M697.52 79 L697.52 232" stroke="#b34619" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<text x="697.52" y="71" text-anchor="end" fill="#b34619" font-size="16" font-weight="700">Expiry  41.001 s</text>
-<text x="400.89" y="103" text-anchor="middle" fill="#435f71" font-size="15" font-weight="400">Relay waits</text>
-<text x="482.93" y="188" text-anchor="middle" fill="#b34619" font-size="16" font-weight="700">No timely second hop</text>
+<text x="697.52" y="71" text-anchor="end" fill="#b34619" font-size="17" font-weight="700">Expiry  41.001 s</text>
+<text x="400.89" y="103" text-anchor="middle" fill="#435f71" font-size="17" font-weight="400">Relay waits</text>
+<text x="482.93" y="188" text-anchor="middle" fill="#b34619" font-size="17" font-weight="700">No timely second hop</text>
+<use href="#icon-relay" transform="translate(383.5 53.5) scale(0.7292)"/>
+<defs>
+<linearGradient id="mi-relay-box" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#c6d8e8"/>
+    <stop offset="55%" stop-color="#7c9ab5"/>
+    <stop offset="100%" stop-color="#43607a"/>
+  </linearGradient>
+  <linearGradient id="mi-relay-cap" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fbbf24"/>
+    <stop offset="100%" stop-color="#d97706"/>
+  </linearGradient>
+
+<g id="icon-relay">
+  <!-- Top wet-mate connector -->
+  <rect x="20" y="6" width="8" height="5" rx="1.8" fill="#64748b" stroke="#1e293b" stroke-width="1.1"/>
+  <!-- Orange corner bumpers -->
+  <rect x="9" y="10" width="30" height="30" rx="6" fill="url(#mi-relay-cap)" stroke="#78350f" stroke-width="1.2"/>
+  <!-- Brushed titanium housing -->
+  <rect x="11.5" y="12.5" width="25" height="25" rx="4" fill="url(#mi-relay-box)" stroke="#1e3a56" stroke-width="1.1"/>
+  <!-- Bidirectional relay arrows -->
+  <path d="M16 21 H31 M27 17.5 L31.5 21 L27 24.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 29 H17 M21 25.5 L16.5 29 L21 32.5" fill="none" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</defs>
 </svg>

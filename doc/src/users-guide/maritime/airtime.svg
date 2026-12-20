@@ -125,5 +125,5 @@
 <path d="M172 131 L217.70000000000005 194" stroke="#2856a1" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M711.2600000000001 131 L756.9599999999999 194" stroke="#2856a1" stroke-width="3" stroke-dasharray="none" stroke-linecap="round" stroke-linejoin="round" />
 <text x="464" y="169" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Propagation shifts both edges by 100 ms</text>
-<text x="464" y="313" fill="#103550" font-size="15" text-anchor="middle" font-weight="700">Simulation time</text>
+<text x="464" y="313" fill="#103550" font-size="17" text-anchor="middle" font-weight="700">Simulation time</text>
 </svg>
