@@ -58,12 +58,11 @@ Two quantitative ideas unify the observation gateway models:
 
 .. figure:: maritime/aoi-and-bearers.svg
    :width: 100%
-   :alt: Left: Age of Information sawtooth showing linear growth between fresh samples and why duplicates do not reset age. Right: Delay and energy utility bar comparison for acoustic versus optical bearers with hysteresis rule.
+   :alt: Top: Age of Information sawtooth showing linear growth between fresh samples and why duplicates do not reset age. Bottom: Delay and energy utility bar comparison for acoustic versus optical bearers with hysteresis rule.
 
-   Left: Age of Information sawtooth at shore—only a fresher ``(sourceId,
-   sequence)`` resets the display age. Right: Adaptive bearer utility scores
-   for the worked acoustic-vs.-optical example below, illustrating both delay
-   and energy metrics alongside the hysteresis switching rule.
+   In the upper plot, only a fresher ``(sourceId, sequence)`` resets the age
+   of the reading displayed at shore. The lower plot compares delay and
+   energy scores for the acoustic and optical links in the example below.
 
 Choose what the sensor reports
 ------------------------------
@@ -283,8 +282,8 @@ observation header.
 
    Always track local admission counters (``dtnHandoff``, ``dtnAdmitted``,
    ``vdeSubmitted``) separately from remote shore sink counters (``unique``,
-   ``expiredAtDestination``). A bundle can be cleanly admitted into local
-   custody on the buoy and still expire before the next contact opens or fail
+   ``expiredAtDestination``). A bundle can enter the local
+   store on the buoy and still expire before the next contact opens or fail
    destination freshness checks ashore.
 
 In ``showcases/scheduledobservation``, sequence ``1`` from source ``42`` is

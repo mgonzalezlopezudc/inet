@@ -212,10 +212,11 @@ networks without perturbing simulation outcomes:
   ``OpticalRadioMedium`` (with ``opticalBeamHalfAngle``, ``opticalBeamLength``,
   and ``opticalBeamPersistence``) to render translucent blue-green cones along
   each optical transmission.
-* **DTN custody beacons and transfer arcs:** Set ``displayDtnTransfers = true``
-  (with ``dtnTransferPersistence``) to display pulsing amber rings on hosts
-  holding buffered BPv7 bundles and elevated amber-gold parabolic arcs during
-  bundle transfers.
+* **DTN storage beacons and transfer arcs:** Set ``displayDtnTransfers = true``
+  (with ``dtnTransferPersistence``) to display amber rings and transfer arcs.
+  The legend calls this overlay ``DTN CUSTODY``. A ring signals local activity
+  and an arc connects a recent submission with a reception. Check the
+  destination application for acceptance of a specific record.
 
 If the shell passes too quickly, try ``*.visualizer.animationSpeed = 0.1``.
 This requests 0.1 simulated seconds per animation second. Zero leaves the

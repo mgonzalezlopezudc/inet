@@ -95,8 +95,8 @@ module TutorialDtnShore extends StandardHost
 }
 
 // Step 4: Replace the simple buoy and shore hosts with DTN-capable nodes
-// so observations survive intermittent shore contacts via BPv7 custody
-// transfers while still using adaptive optical/acoustic ingress.
+// that store observations as BPv7 bundles until the next shore contact.
+// The sensor still uses adaptive optical/acoustic ingress.
 network Step4DtnScheduledDelivery
 {
     parameters:
@@ -128,7 +128,7 @@ network Step4DtnScheduledDelivery
 }
 
 // Step 5: Attach MaritimeOsgVisualizer with acoustic wavefronts, directional
-// blue-green optical beam cones, and amber DTN custody transfer arcs.
+// blue-green optical beam cones, and amber DTN transfer arcs.
 network Step5Osg3dVisualization extends Step4DtnScheduledDelivery
 {
     submodules:

@@ -203,10 +203,16 @@ Extending the 3D Scene with Opt-In Overlays
 
 ``MaritimeOsgVisualizer`` supports four independent opt-in 3D overlays—acoustic
 wavefronts (``radioMediumModule``), directional blue-green optical beam cones
-(``opticalMediumModule``), BPv7 DTN custody beacons and transfer arcs
+(``opticalMediumModule``), BPv7 storage beacons and transfer arcs
 (``displayDtnTransfers``), and live 3D ranging fix markers with estimated-to-true
 error vectors (``displayRanging``)—plus a color-coded lower-left HUD swatch bar
 (``displayLegend``) and three-line event ticker (``displayTicker``).
+
+The ``DTN CUSTODY`` overlay updates the sender's ring on handoff and
+submission. At reception it draws an arc from the most recent sender
+if that sender differs from the receiver and the submission is still
+within ``dtnTransferPersistence``. With overlapping senders, use bundle
+identities in the trace to establish which transmission arrived.
 
 .. figure:: maritime/osg-overlays-pipeline.svg
    :width: 100%
