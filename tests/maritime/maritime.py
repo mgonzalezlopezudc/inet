@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from execution import execute_isolated
 
 
 HERE = Path(__file__).resolve().parent
@@ -38,7 +39,7 @@ def require(condition, reason):
 
 
 def run_command(command, cwd, log):
-    print(f"{cwd.relative_to(ROOT)}  {' '.join(command)}", flush=True)
+    print(f"{cwd.relative_to(ROOT) if cwd.is_relative_to(ROOT) else cwd}  {' '.join(command)}", flush=True)
     with log.open("w") as stream:
         result = subprocess.run(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT)
     require(result.returncode == 0, f"exit {result.returncode} — see {log}")
@@ -111,18 +112,32 @@ class Suite:
     def run(self, folder, config, label=None, overrides=(), seed=0, measure=False):
         label = label or config
         directory = self.output / label
-        directory.mkdir()
+        # An explicit INI list replaces the implicit omnetpp.ini. Resolve
+        # paths before changing the working directory.
+        overrides = list(overrides)
+        inis = []
+        for index, option in enumerate(overrides[:-1]):
+            if option in ("-f", "-n"):
+                path = (folder / overrides[index + 1]).resolve()
+                overrides[index + 1] = str(path)
+                if option == "-f":
+                    inis.append(path)
+        if not inis:
+            inis.append(folder / "omnetpp.ini")
+            overrides.extend(("-f", str(inis[0])))
         command = [str(ROOT / "bin/inet"), "--" + self.mode, "-u", "Cmdenv",
                    "-c", config, "-r", "0", f"--seed-set={seed}", f"--result-dir={directory}",
                    *overrides]
         rss = directory / "peak-kib.txt"
         if measure:
             command = ["/usr/bin/time", "-f", "%M", "-o", str(rss), *command]
-        (directory / "command.json").write_text(json.dumps({"cwd": str(folder), "argv": command}))
         log = directory / "simulation.log"
         start = time.monotonic()
-        run_command(command, folder, log)
+        outcome = execute_isolated(command, inis[0], ROOT, directory, None, inis[1:])
         seconds = time.monotonic() - start
+        (directory / "command.json").write_text(json.dumps({"cwd": outcome.get("cwd"),
+                                                              "original_cwd": str(folder), "argv": command}))
+        require(outcome["status"] == 0, f"exit {outcome['status']} — see {log}")
         completed = re.search(r"Simulation time limit reached -- at t=([0-9.]+)s, event #(\d+)", log.read_text())
         require(completed, f"missing simulation time limit in {log}")
         files = sorted(directory.glob("*.sca")) + sorted(directory.glob("*.vec"))

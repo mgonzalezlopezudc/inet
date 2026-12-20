@@ -50,7 +50,7 @@ def stage(ini, root, work):
             pending.append(dependency)
 
 
-def execute_isolated(command, ini, root, directory, timeout):
+def execute_isolated(command, ini, root, directory, timeout, additional_inis=()):
     """Execute with private relative inputs and retain newly generated files."""
     root = root.resolve()
     folder = ini.parent.relative_to(root)
@@ -60,12 +60,18 @@ def execute_isolated(command, ini, root, directory, timeout):
         try:
             shutil.copytree(ini.parent, scratch, ignore=ignored_inputs)
             stage(ini, root, work)
+            for additional in additional_inis:
+                # The scale suite generates an absolute INI in its output
+                # directory. Its location and command-line order are stable.
+                if additional.is_relative_to(root):
+                    stage(additional, root, work)
         except (OSError, ValueError) as error:
             directory.mkdir()
             (directory / "simulation.log").write_text(f"Cannot stage {ini} in {scratch}: {error}\n")
             return dict(command=command, status=1, elapsed_s=0, directory=directory.name)
         before = {path: path.stat().st_mtime_ns for path in work.rglob("*") if path.is_file()}
         outcome = execute(command, scratch, directory, timeout)
+        outcome["cwd"] = str(scratch)
         for path in work.rglob("*"):
             if path.is_file() and before.get(path) != path.stat().st_mtime_ns:
                 if path.is_relative_to(scratch):

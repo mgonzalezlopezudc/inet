@@ -41,3 +41,11 @@ The shared executor stages simulation inputs while excluding documentation and t
 The two recorder configurations ran concurrently through the campaign and smoke entry points. All four executions succeeded. Their observation CSVs matched the pinned release references byte for byte, and the recorded scalar and vector rows matched after removing run and configuration metadata. The two existing local observation CSVs retained their original hashes. The results are in `candidate-recorders` and `candidate-smoke` beside the release bundle.
 
 Two added Python tests cover a dangling documentation link, nested includes, stale recorder exclusion, sibling export collection, a nonzero exit, a missing include and partial output on timeout. Eleven infrastructure tests passed and the optional SimPy check was skipped. Broad study equivalence remains part of S2.6.
+
+## S2.2 — Direct runner isolation
+
+`Suite.run` now resolves explicit INIs and the benchmark NED path before entering the private working directory. It records both the original and actual working directory. The generated satellite INI remains in the output directory and retains its explicit position in the INI argument list.
+
+The candidate release command reproduced tutorial, integration, contacts, benchmark and scale (46 controls) under `candidate-controls`. Every run matched the parent configuration, seed, simulation horizon and event count. All scalar and vector rows matched after excluding run/configuration metadata and normalizing the output directory in recorded outputFile parameters. All 15 auxiliary CSVs matched after normalizing the AIS capture's generated run identifier. The original source-relative CSV hashes remain unchanged. Eleven infrastructure tests passed and one optional test was skipped.
+
+The extension and mission scripts continue to own their own launch paths. Source inspection located explicit result directories in the JANUS, AIS, gateway, cooperative collection, adaptive routing, acoustic access, observatory and paired-mission scripts. They use their own subprocess invocations and, in some cases, generated INIs. Their execution is outside the shared direct-runner isolation claim.
