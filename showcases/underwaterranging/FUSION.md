@@ -1,5 +1,11 @@
 # Underwater localization with uncertain measurements
 
+> **Using a downloaded copy?** This file belongs in `showcases/underwaterranging/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py navigation --mode release --jobs 4`.
+> In the printed output directory, open `fusion/checker.log` for the
+> measurements from `check_fusion.py` on `fusion.ini`.
+
 The [adaptive ranging study](ADAPTIVE-RANGING.md) uses the estimator's
 position uncertainty to vary the acoustic acquisition interval.
 The [waypoint navigation study](WAYPOINT-NAVIGATION.md) closes the loop

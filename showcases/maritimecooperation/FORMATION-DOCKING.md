@@ -1,5 +1,11 @@
 # Cooperative formations and autonomous docking
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `formation-docking/checker.log` for the
+> measurements from `check_formation_docking.py` on `formation-docking.ini`.
+
 This study extends the [packet-based localization and tracking
 experiments](OBSERVATIONS.md) with two mission behaviors. Formation
 followers maintain distinct offsets from the same moving leader.

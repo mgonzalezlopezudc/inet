@@ -1,5 +1,11 @@
 # Uncertainty-aware underwater waypoint navigation
 
+> **Using a downloaded copy?** This file belongs in `showcases/underwaterranging/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py navigation --mode release --jobs 4`.
+> In the printed output directory, open `waypoint-navigation/checker.log` for the
+> measurements from `check_waypoint_navigation.py` on `waypoint-navigation.ini`.
+
 The vehicle navigates a three-dimensional survey using its own fused
 position estimates. It commands short relative movements, pauses when
 position uncertainty is excessive, and accepts a waypoint only when

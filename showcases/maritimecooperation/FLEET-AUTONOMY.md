@@ -1,5 +1,11 @@
 # Distributed task allocation and fault-tolerant formations
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `fleet/checker.log` for the
+> measurements from `check_fleet.py` on `fleet-tasks.ini` and `fleet-formation.ini`.
+
 The [two-vehicle allocation experiment](TASKS.md) and
 [three-vehicle formation experiment](FORMATION-DOCKING.md) established
 packet-based assignment and position following. The two fleet

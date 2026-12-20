@@ -37,23 +37,51 @@ Leader 0 fails at 15 s. Rank 1 leads at 29 s. Rank 0 restarts at 35 s and leads 
 at 49 s. These synchronized rounds do not establish agreement under arbitrary
 partitions.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``FleetTaskRecovery`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f fleet-tasks.ini -c FleetTaskRecovery \
+           -r 0 --result-dir="$results"
+   )
+
+In this run, ``AcousticBackgroundNoise`` uses a time-dependent noise
+scale. Cmdenv reports the inherited fixed ``backgroundNoise.power``
+setting as unused.
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``FleetTaskRecovery`` and keep the printed results path.
+Compare ``FleetTaskNominal`` with ``FleetTaskRecovery``. The first
+number in each round's tuple counts vehicles selecting a task. Read
+rounds one and two at 3 and 18 s. The checker also needs the six
+formation runs alongside the ten task runs.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 16 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f fleet-tasks.ini -c FleetTaskRecovery \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../FLEET-AUTONOMY.md>` for
-model settings and checker details, and the :download:`diagnostic plots <fleet-autonomy.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_fleet.py \
+       "$campaign/results/fleet/fleet-tasks" \
+       "$campaign/results/fleet/fleet-formation"
+
+The measurements are also in ``$campaign/results/fleet/checker.log``.
+Inspect the :download:`fleet-tasks.ini <../fleet-tasks.ini>` and
+:download:`fleet-formation.ini <../fleet-formation.ini>` configurations and
+:download:`check_fleet.py <../check_fleet.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../FLEET-AUTONOMY.md>` give the full set of cases.
+See the :download:`diagnostic plots <fleet-autonomy.png>` for additional measurements.
 
 Continue with :doc:`../../maritime/fleet`.

@@ -36,23 +36,46 @@ Prediction assumes constant velocity between updates. The beacon study requires 
 synchronization and calibrated packet duration. It does not supply the tracker’s
 local position.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``Tracking`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f observations.ini -c Tracking \
+           -r 0 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``Tracking`` and keep the printed results path.
+Compare ``TrackingHoldLast`` with ``Tracking``. The bars average true
+separation at 50 ms intervals over 20 s. Report RMSE instead measures
+target position error at accepted receptions. With no accepted reports
+that metric is undefined. For beacon geometry compare ``Localization``
+with ``LocalizationCoplanar``.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 9 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f observations.ini -c Tracking \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../OBSERVATIONS.md>` for
-model settings and checker details, and the :download:`diagnostic plots <observations.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_observations.py \
+       "$campaign/results/observations/observations"
+
+The measurements are also in ``$campaign/results/observations/checker.log``.
+Inspect the :download:`observations.ini <../observations.ini>` configuration and
+:download:`check_observations.py <../check_observations.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../OBSERVATIONS.md>` give the full set of cases.
+See the :download:`diagnostic plots <observations.png>` for additional measurements.
 
 Continue with :doc:`formation-docking`.

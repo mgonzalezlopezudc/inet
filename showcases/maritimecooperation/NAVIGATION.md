@@ -1,5 +1,11 @@
 # Can a timely pose report prevent a crossing?
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `cooperation/checker.log` for the
+> measurements from `check_cooperation.py` on `omnetpp.ini`.
+
 With two crossing vehicles, the measured minimum separation
 increased from **0.283 m to 4.201 m** when the yielding AUV received
 and acted on the first usable position and velocity report.

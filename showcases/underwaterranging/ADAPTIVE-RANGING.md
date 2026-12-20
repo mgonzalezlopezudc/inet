@@ -1,5 +1,11 @@
 # Uncertainty-adaptive acoustic ranging
 
+> **Using a downloaded copy?** This file belongs in `showcases/underwaterranging/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py navigation --mode release --jobs 4`.
+> In the printed output directory, open `adaptive-fusion/checker.log` for the
+> measurements from `check_adaptive_fusion.py` on `adaptive-fusion.ini`.
+
 An autonomous underwater vehicle can reduce acoustic ranging traffic when
 its navigation estimate is sufficiently precise. If the estimate becomes
 uncertain, the vehicle resumes frequent acquisitions to improve its position.

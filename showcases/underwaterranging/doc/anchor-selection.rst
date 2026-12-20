@@ -37,23 +37,46 @@ to 0.464 m.
 The score estimates the value of one successful observation. It cannot anticipate
 future motion, packet loss or the best sequence over the whole mission.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``Information`` for seeds 0, 1 and 2.
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/underwaterranging || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f anchor-selection.ini -c Information \
+           -r 0..2 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``Information`` and keep the printed results path.
+Read the pairs as ``RoundRobin`` versus ``Information``, then append
+``Sparse`` or ``UnevenGeometry`` to both names. Each bar averages the
+three per-run 3D position RMSEs. The failure comparison uses
+``InformationSingleOutage`` and ``InformationDeferredSingleOutage``.
+The latter permits more attempts within the same 40 s (63 versus 61).
 
-.. code-block:: shell
+Run the :ref:`complete navigation suite <maritime-study-results>`
+once. To repeat just this analysis on its 63 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/underwaterranging
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f anchor-selection.ini -c Information \
-       -r 0..2 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``navigation`` campaign from the
-repository root. See the :download:`experiment notes <../ANCHOR-SELECTION.md>` for
-model settings and checker details, and the :download:`diagnostic plots <figures/anchor-selection-results.svg>`
-for the other measurements.
+   python3 showcases/underwaterranging/check_anchor_selection.py \
+       "$campaign/results/anchor-selection/anchor-selection"
+
+The measurements are also in ``$campaign/results/anchor-selection/checker.log``.
+Inspect the :download:`anchor-selection.ini <../anchor-selection.ini>` configuration and
+:download:`check_anchor_selection.py <../check_anchor_selection.py>` in
+``showcases/underwaterranging``. The
+:download:`experiment notes <../ANCHOR-SELECTION.md>` give the full set of cases.
+See the :download:`diagnostic plots <figures/anchor-selection-results.svg>` for additional measurements.
 
 Continue with :doc:`../../maritimecooperation/doc/task-allocation`.

@@ -85,6 +85,8 @@ Browse by topic
    End-to-end maritime capstone <../maritimecapstone/doc/index>
    AUV data-mule swarm, currents and SSP <../maritimeswarm/doc/index>
 
+.. _maritime-study-setup:
+
 From acoustic links to autonomous fleets
 ----------------------------------------
 
@@ -109,17 +111,38 @@ commands from the INET root. Keep the output directories from each study.
    Several controllers use ideal local positions while remote reports cross
    the modeled acoustic channel.
 
-.. code-block:: shell
+Check the tutorial separately with
+``python3 tests/maritime/maritime.py tutorial --mode release``.
 
-   python3 tests/maritime/maritime.py tutorial --mode release
-   python3 tests/maritime/maritime.py navigation --mode release --jobs 4
-   python3 tests/maritime/maritime.py cooperation --mode release --jobs 4
+.. _maritime-study-results:
 
-The navigation command checks 171 runs across four studies and the cooperation
-command checks 94 runs across six studies. These counts describe the current
-configured repetitions. A complete run includes passing behavioral checkers,
-the campaign plans, results, provenance and checker logs. Navigation checkers
-require NumPy. Keep Python assertions enabled for both commands.
+Reproduce the navigation and cooperation studies
+-------------------------------------------------
+
+After :ref:`setting up the models <maritime-study-setup>`, open Bash at
+the INET root. Use Python 3.11 or later with NumPy and assertions enabled.
+Install Matplotlib to redraw the time series. Run this block once and
+keep the shell open for the checker commands on the study pages.
+
+.. code-block:: bash
+
+   campaign=$(mktemp -d)
+   echo "$campaign"
+   python3 tests/maritime/maritime.py navigation cooperation --mode release \
+       --jobs 4 --output "$campaign/results"
+
+To run just one suite, keep only its name after ``maritime.py``.
+``navigation`` runs four studies (171 simulations) and ``cooperation``
+runs six (94 simulations). The task and avoidance pages share one study.
+The runner invokes each checker automatically. Inspect
+``$campaign/results/studies.json`` for the status and exact command,
+then open the study's ``checker.log`` for the measurements. In a new
+shell, set ``campaign`` to the printed directory to reuse these results.
+
+The individual examples on the study pages are optional. Their result
+directories lack the complete set of runs and the ``results.json``
+manifest required by the study checkers. Keep the campaign directories
+intact and run the checkers in the checkout that produced the results.
 
 The runner guide at ``tests/maritime/README.md`` explains output files, dependency
 requirements and saved-result comparison. Inspect the failed campaign's

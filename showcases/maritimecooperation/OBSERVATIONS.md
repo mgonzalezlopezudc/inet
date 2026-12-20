@@ -1,5 +1,11 @@
 # Cooperative localization and target tracking
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `observations/checker.log` for the
+> measurements from `check_observations.py` on `observations.ini`.
+
 The experiments use the same 32-byte UDP position beacon over a shared
 acoustic interface. Four surveyed, stationary beacons support a stationary
 vehicle's three-dimensional position fix. A moving beacon supports a

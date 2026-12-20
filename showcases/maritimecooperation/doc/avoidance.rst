@@ -35,23 +35,45 @@ to resume delays arrival further to 19.9 s.
 The probe samples every 50 ms. A sampled minimum can miss a closer pass between
 observations. The model also permits immediate stopping.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``AvoidanceYield`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f omnetpp.ini -c AvoidanceYield \
+           -r 0 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``AvoidanceYield`` and keep the printed results path.
+Compare ``AvoidanceDisabled`` with ``AvoidanceYield``. The reported
+minimum uses true vehicle separation sampled every 50 ms. Check the last
+``waypointReached`` time separately to see the cost of waiting. The same
+checker also runs the task allocation controls.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 15 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f omnetpp.ini -c AvoidanceYield \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../NAVIGATION.md>` for
-model settings and checker details, and the :download:`diagnostic plots <avoidance.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_cooperation.py \
+       "$campaign/results/cooperation/omnetpp"
+
+The measurements are also in ``$campaign/results/cooperation/checker.log``.
+Inspect the :download:`omnetpp.ini <../omnetpp.ini>` configuration and
+:download:`check_cooperation.py <../check_cooperation.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../NAVIGATION.md>` give the full set of cases.
+See the :download:`diagnostic plots <avoidance.png>` for additional measurements.
 
 Continue with :doc:`observations`.

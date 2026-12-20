@@ -37,23 +37,47 @@ reservation expires at 20.5 s. ReliableGrantOn receives 15 J and completes at 14
 s. The station becomes free at 14.559 s when the release arrives. Retries are bounded
 and can still fail.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``AdaptiveCharge`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f adaptive-reliable-dock.ini -c AdaptiveCharge \
+           -r 0 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``AdaptiveCharge`` and keep the printed results path.
+Compare ``AdaptiveFixed``, ``AdaptiveCharge`` and ``AdaptivePartial``.
+The bars integrate charging power over the permitted interval before
+subtracting any consumption. An empty completion list means the survey
+did not finish. Use ``ReliableGrantOff`` and ``ReliableGrantOn`` for
+retries. The complete check includes the rounding cases.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 26 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f adaptive-reliable-dock.ini -c AdaptiveCharge \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../ADAPTIVE-RELIABLE-DOCK.md>` for
-model settings and checker details, and the :download:`diagnostic plots <adaptive-reliable-dock.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_adaptive_reliable_dock.py --complete \
+       "$campaign/results/adaptive-dock/combined"
+
+The measurements are also in ``$campaign/results/adaptive-dock/checker.log``.
+Inspect the :download:`adaptive-reliable-dock.ini <../adaptive-reliable-dock.ini>` and
+:download:`adaptive-rounding.ini <../adaptive-rounding.ini>` configurations and
+:download:`check_adaptive_reliable_dock.py <../check_adaptive_reliable_dock.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../ADAPTIVE-RELIABLE-DOCK.md>` give the full set of cases.
+See the :download:`diagnostic plots <adaptive-reliable-dock.png>` for additional measurements.
 
 Continue with :doc:`../../maritime/energy`.

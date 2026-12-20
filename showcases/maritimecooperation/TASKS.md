@@ -1,5 +1,11 @@
 # Two vehicles agree on distinct task locations
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `cooperation/checker.log` for the
+> measurements from `check_cooperation.py` on `omnetpp.ini`.
+
 Both AUVs initially prefer task 0, but each independently computes
 the same assignment after receiving the other's bid. AUV 1 reaches
 task 0 at **7 s** and AUV 2 reaches task 1 at **8.403 s**.

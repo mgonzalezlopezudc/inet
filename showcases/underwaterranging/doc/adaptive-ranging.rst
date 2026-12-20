@@ -17,7 +17,7 @@ How it works
 
 The filter reports uncertainty in metres as the square root of the sum of its three
 position variances. At or below 0.55 m the scheduler adds a 2 s gap. At or above 0.85
-m, or when feedback exceeds 0.75 s in age, it returns to back-to-back exchanges. Between thresholds
+m, or when feedback reaches 0.75 s in age, it returns to back-to-back exchanges. Between thresholds
 it keeps its current mode.
 
 What changed
@@ -36,23 +36,45 @@ often but obtained only 24 ranges and RMSE rose to 0.876 m.
 Request counts measure channel use only indirectly. Estimating battery savings would
 also require transmit, receive and idle power and time in each state.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``Adaptive`` for seeds 0, 1 and 2.
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/underwaterranging || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f adaptive-fusion.ini -c Adaptive \
+           -r 0..2 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``Adaptive`` and keep the printed results path.
+Compare ``FixedFast`` and ``FixedRelaxed`` with ``Adaptive``. Count
+requests sent in 40 s, including those without a usable reply. Compare
+``valid_ranges`` separately. For the outage use ``FastOutage`` and
+``RelaxedOutage`` as controls for ``AdaptiveOutage``.
 
-.. code-block:: shell
+Run the :ref:`complete navigation suite <maritime-study-results>`
+once. To repeat just this analysis on its 36 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/underwaterranging
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f adaptive-fusion.ini -c Adaptive \
-       -r 0..2 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``navigation`` campaign from the
-repository root. See the :download:`experiment notes <../ADAPTIVE-RANGING.md>` for
-model settings and checker details, and the :download:`diagnostic plots <figures/adaptive-ranging-results.svg>`
-for the other measurements.
+   python3 showcases/underwaterranging/check_adaptive_fusion.py \
+       "$campaign/results/adaptive-fusion/adaptive-fusion"
+
+The measurements are also in ``$campaign/results/adaptive-fusion/checker.log``.
+Inspect the :download:`adaptive-fusion.ini <../adaptive-fusion.ini>` configuration and
+:download:`check_adaptive_fusion.py <../check_adaptive_fusion.py>` in
+``showcases/underwaterranging``. The
+:download:`experiment notes <../ADAPTIVE-RANGING.md>` give the full set of cases.
+See the :download:`diagnostic plots <figures/adaptive-ranging-results.svg>` for additional measurements.
 
 Continue with :doc:`waypoint-navigation`.

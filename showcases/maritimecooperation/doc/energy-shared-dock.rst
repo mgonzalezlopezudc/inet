@@ -36,23 +36,92 @@ Prioritizing vehicle 2 cuts its wait from 23.741 to 10.870 s but raises vehicle 
 wait from 11.871 to 28.030 s. These queue-only experiments measure service, not
 survey completion.
 
+.. figure:: survey-energy.svg
+   :width: 100%
+   :alt: The direct mission drains the battery before 14 s. Charging first lets the vehicle return with 18.41 J.
+
+   Run 0 of ``EnergyMission`` and ``EnergyMissionUnaware``. Lines join
+   battery samples and the integrated balance at 40 s. The dot marks
+   the return at 32.855 s.
+
+The last recorded sample in ``EnergyMission`` is 17 J at 38.496 s.
+The 0.25 W idle load then consumes another 0.376 J before 40 s.
+Use the checker's final balance when comparing the bars.
+
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``EnergyMission`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f energy-shared-dock.ini -c EnergyMission \
+           -r 0 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``EnergyMission`` and keep the printed results path.
+Compare ``EnergyMissionUnaware`` with ``EnergyMission`` at 30 J before
+changing the initial energy in ``EnergyMissionSufficient``. The bars
+use the energy balance at 40 s. For the queue comparison, read waits in
+service order for ``SharedDockFifo`` and ``SharedDockPriority``.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 14 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f energy-shared-dock.ini -c EnergyMission \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../ENERGY-SHARED-DOCK.md>` for
-model settings and checker details, and the :download:`diagnostic plots <energy-shared-dock.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_energy_shared_dock.py \
+       "$campaign/results/energy-shared-dock/energy-shared-dock"
+
+The measurements are also in ``$campaign/results/energy-shared-dock/checker.log``.
+Inspect the :download:`energy-shared-dock.ini <../energy-shared-dock.ini>` configuration and
+:download:`check_energy_shared_dock.py <../check_energy_shared_dock.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../ENERGY-SHARED-DOCK.md>` give the full set of cases.
+See the :download:`diagnostic plots <energy-shared-dock.png>` for additional measurements.
+
+Redraw the time series
+~~~~~~~~~~~~~~~~~~~~~~
+
+With Matplotlib installed, run this from the same shell. The SVG goes
+into ``$campaign/results``.
+
+.. code-block:: bash
+
+   PYTHONPATH=showcases/maritimecooperation python3 - "$campaign/results" <<'PY'
+   from pathlib import Path
+   import sys
+   import matplotlib.pyplot as plt
+   from check_energy_shared_dock import check
+
+   root = Path(sys.argv[1])
+   data, results = check(root / "energy-shared-dock/energy-shared-dock")
+   plt.style.use("showcases/maritime/figures.mplstyle")
+   plt.rcParams["svg.hashsalt"] = "maritime"
+   fig, ax = plt.subplots(figsize=(8, 3.6), layout="constrained")
+   for cfg, label in [("EnergyMission", "Charge first"),
+                      ("EnergyMissionUnaware", "Skip dock")]:
+       samples = data[cfg]["second.energyStorage", "residualEnergyCapacity:vector"]
+       t, energy = zip(*samples, (40e9, results[cfg][4]))
+       ax.plot([x/1e9 for x in t], energy, lw=2.5, label=label)
+   returned_ns, *_, remaining = results["EnergyMission"]
+   returned = returned_ns / 1e9
+   ax.plot(returned, remaining, "o", color="#ad501d")
+   ax.text(returned, remaining + 4, "Return", ha="center", color="#ad501d")
+   ax.set(xlabel="Time (s)", ylabel="Stored energy (J)", xlim=(0, 40), ylim=(0, 70))
+   ax.legend(frameon=False)
+   ax.grid(axis="y", alpha=0.5)
+   fig.savefig(root / "survey-energy.svg", metadata={"Date": None})
+   PY
+   sed -i 's/[[:blank:]]*$//' "$campaign/results/survey-energy.svg"
 
 Continue with :doc:`../../maritime/energy`.

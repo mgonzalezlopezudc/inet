@@ -36,23 +36,45 @@ confirms arrival. Charging at 3 W for 5 s increases stored energy from 25 to 40 
 DockingLostConfirmation ends at 25 J. A reservation alone cannot start charging. The
 model abstracts mechanical capture and alignment.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``FormationTriangle`` once (run 0).
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/maritimecooperation || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f formation-docking.ini -c FormationTriangle \
+           -r 0 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``FormationTriangle`` and keep the printed results path.
+Compare ``FormationHoldLast`` with ``FormationTriangle``. Pool squared
+slot distances over both followers and all 50 ms samples before taking
+the square root. For the charging comparison use ``Docking`` and
+``DockingLostConfirmation``.
 
-.. code-block:: shell
+Run the :ref:`complete cooperation suite <maritime-study-results>`
+once. To repeat just this analysis on its 14 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/maritimecooperation
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f formation-docking.ini -c FormationTriangle \
-       -r 0 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``cooperation`` campaign from the
-repository root. See the :download:`experiment notes <../FORMATION-DOCKING.md>` for
-model settings and checker details, and the :download:`diagnostic plots <formation-docking.png>`
-for the other measurements.
+   python3 showcases/maritimecooperation/check_formation_docking.py \
+       "$campaign/results/formation-docking/formation-docking"
+
+The measurements are also in ``$campaign/results/formation-docking/checker.log``.
+Inspect the :download:`formation-docking.ini <../formation-docking.ini>` configuration and
+:download:`check_formation_docking.py <../check_formation_docking.py>` in
+``showcases/maritimecooperation``. The
+:download:`experiment notes <../FORMATION-DOCKING.md>` give the full set of cases.
+See the :download:`diagnostic plots <formation-docking.png>` for additional measurements.
 
 Continue with :doc:`energy-shared-dock`.

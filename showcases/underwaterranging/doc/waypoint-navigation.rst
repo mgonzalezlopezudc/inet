@@ -36,23 +36,46 @@ time to plot.
 The guard is a decision rule with a tunable margin. It gives no guaranteed
 probability of arrival, and commanded steps omit vehicle dynamics.
 
+Run one configuration
+---------------------
+
+Follow the :ref:`maritime setup instructions <maritime-study-setup>`.
+From the INET root, run ``Guarded`` for seeds 0, 1 and 2.
+The subshell prints the results directory and leaves you at the root.
+
+.. code-block:: bash
+
+   (
+       cd showcases/underwaterranging || exit 1
+       results=$(mktemp -d) || exit 1
+       echo "$results"
+       inet --release -u Cmdenv -f waypoint-navigation.ini -c Guarded \
+           -r 0..2 --result-dir="$results"
+   )
+
 Reproduce the comparison
 ------------------------
 
-Follow the :doc:`maritime setup instructions <../../maritime/index>`.
-From the INET root, run ``Guarded`` and keep the printed results path.
+Compare ``Naive`` with ``Guarded``. ``missionTime`` is the simulation
+time of the fourth acceptance. Count ``outsideTolerance`` whenever the
+true distance at acceptance exceeds 1.1 m. Sum the three runs to count
+misses across twelve arrivals. Compare ``NaiveOutage`` with
+``GuardedOutage`` for the interrupted route.
 
-.. code-block:: shell
+Run the :ref:`complete navigation suite <maritime-study-results>`
+once. To repeat just this analysis on its 36 saved runs, use the same
+shell at the INET root.
 
-   cd showcases/underwaterranging
-   results=$(mktemp -d)
-   echo "$results"
-   inet --release -u Cmdenv -f waypoint-navigation.ini -c Guarded \
-       -r 0..2 --result-dir="$results"
+.. code-block:: bash
 
-For the full comparison, run the ``navigation`` campaign from the
-repository root. See the :download:`experiment notes <../WAYPOINT-NAVIGATION.md>` for
-model settings and checker details, and the :download:`diagnostic plots <figures/waypoint-navigation-results.svg>`
-for the other measurements.
+   python3 showcases/underwaterranging/check_waypoint_navigation.py \
+       "$campaign/results/waypoint-navigation/waypoint-navigation"
+
+The measurements are also in ``$campaign/results/waypoint-navigation/checker.log``.
+Inspect the :download:`waypoint-navigation.ini <../waypoint-navigation.ini>` configuration and
+:download:`check_waypoint_navigation.py <../check_waypoint_navigation.py>` in
+``showcases/underwaterranging``. The
+:download:`experiment notes <../WAYPOINT-NAVIGATION.md>` give the full set of cases.
+See the :download:`diagnostic plots <figures/waypoint-navigation-results.svg>` for additional measurements.
 
 Continue with :doc:`anchor-selection`.

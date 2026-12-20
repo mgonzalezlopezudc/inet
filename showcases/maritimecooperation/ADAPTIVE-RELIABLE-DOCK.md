@@ -1,5 +1,11 @@
 # Adaptive charging and reliable berth coordination
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `adaptive-dock/checker.log` for the
+> measurements from `check_adaptive_reliable_dock.py` on `adaptive-reliable-dock.ini` and `adaptive-rounding.ini`.
+
 The [energy and shared dock experiments](ENERGY-SHARED-DOCK.md)
 showed two limitations of the first shared-berth model. A fixed
 charging interval could leave a vehicle unable to perform its

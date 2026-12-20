@@ -1,5 +1,11 @@
 # Energy-aware missions and shared docking stations
 
+> **Using a downloaded copy?** This file belongs in `showcases/maritimecooperation/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4`.
+> In the printed output directory, open `energy-shared-dock/checker.log` for the
+> measurements from `check_energy_shared_dock.py` on `energy-shared-dock.ini`.
+
 The [formation and docking experiments](FORMATION-DOCKING.md) established
 a packet-controlled berth and confirmed charging. This study extends the
 vehicle's local decision to a survey return mission, and extends the dock

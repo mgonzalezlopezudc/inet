@@ -1,5 +1,11 @@
 # Information-based acoustic anchor selection
 
+> **Using a downloaded copy?** This file belongs in `showcases/underwaterranging/`.
+> Relative links and figures resolve there in the INET checkout. From the INET root,
+> run `python3 tests/maritime/maritime.py navigation --mode release --jobs 4`.
+> In the printed output directory, open `anchor-selection/checker.log` for the
+> measurements from `check_anchor_selection.py` on `anchor-selection.ini`.
+
 The ranging initiator can now choose its next anchor using the
 predicted reduction in position uncertainty from each possible
 acoustic measurement. This extends the [sensor fusion study](FUSION.md)
