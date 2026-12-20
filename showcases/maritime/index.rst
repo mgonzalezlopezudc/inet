@@ -30,6 +30,24 @@ Watch a packet exchange
    energy
    observatory
 
+For an offline presentation, open ``showcases/maritime/demo.html`` in
+a local checkout. The three clips cover the shared radio, fleet bids
+and charging. Each includes a question and a comparison with another run.
+
+To reproduce the comparisons, enable ``VdesExamples`` and
+``CooperativeUnderwaterNetworking`` with their dependencies, build in
+release mode and load the OMNeT++ and INET environments. From the INET
+root, run the :download:`demonstration script <run_demo.py>` with
+Python assertions enabled.
+
+.. code-block:: bash
+
+   python3 showcases/maritime/run_demo.py
+
+The script runs six simulations and prints the results directory.
+Compare AIS transmissions with successful data requests, then check
+fleet commitments at 3 and 18 s and the battery balance at 40 s.
+
 Choose an experiment
 --------------------
 

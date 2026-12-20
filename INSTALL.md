@@ -3,6 +3,11 @@ INSTALLATION INSTRUCTIONS
 
 The INET Framework can be compiled on any platform supported by OMNeT++.
 
+For the maritime models in this branch, follow the
+[INET-Maritime setup and first simulation](MARITIME.md#build-and-run-on-linux).
+The commands below for installing a released INET version may select a
+different source tree.
+
 Recommended Installation
 ------------------------
 

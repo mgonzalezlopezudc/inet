@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INET-Maritime · Three experiments at sea</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #103550; background: #f5f9fc; font: 18px/1.53 Inter, Lato, "Noto Sans", sans-serif }
+header, footer { background: #0c2d42; color: #f5f9fc }
+main, nav, header div, footer div { max-width: 1220px; margin: auto; padding: 0 4vw }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.6em; padding-block: 1.1em }
+nav strong { margin-right: auto; letter-spacing: .06em }
+nav a, footer a { color: #8ce2d7; text-underline-offset: .26em }
+header div { border-top: 1px solid #396175; padding-block: 2em }
+h1, h2 { line-height: 1.12; margin: 0; letter-spacing: -.025em }
+h1 { font-size: clamp(2.2rem, 5vw, 4rem) }
+header p { color: #d3e6ee; margin: .8em 0 0; max-width: 75ch }
+section { padding: clamp(2rem, 5vw, 4rem) 0; border-bottom: 1px solid #c9dbe7; scroll-margin-top: 1rem }
+section:last-child { border: 0 }
+h2 { font-size: clamp(1.7rem, 3vw, 2.45rem); margin: .32em 0 .76em }
+.topic { font-weight: 700; font-size: .88em; color: #00776f; text-transform: uppercase; letter-spacing: .1em }
+.pair { display: grid; grid-template-columns: 1.8fr 1fr; gap: clamp(1.5rem, 3vw, 3rem); align-items: start }
+figure, p { margin: 0 }
+video { display: block; width: 100%; background: #0c2d42; border-radius: .5em }
+figcaption { font-size: .88em; color: #425f73; margin-top: .65em }
+details { border-top: 2px solid #00776f; margin-top: 1em }
+summary { padding: .8em 0; color: #006a62; font-weight: 700; cursor: pointer }
+details p + p { margin-top: .7em }
+code { font-size: .9em; overflow-wrap: anywhere }
+footer div { padding-block: 2em }
+footer p { margin-top: .75em; color: #d3e6ee; font-size: .9em }
+@media (max-width: 850px) {
+  .pair { grid-template-columns: 1fr }
+  nav strong { width: 100% }
+  nav { font-size: .9em; column-gap: 1em }
+}
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="Experiments">
+    <strong>INET-Maritime</strong>
+    <a href="#radio">01 Radio</a>
+    <a href="#fleet">02 Fleet</a>
+    <a href="#energy">03 Energy</a>
+  </nav>
+  <div>
+    <h1>Three experiments at sea</h1>
+    <p>Follow a vessel report, a missing bid and a request to charge. Each replay shows
+    packet events from an OMNeT++ simulation. Predict the outcome, then open the
+    comparison to see what changed in a second run.</p>
+  </div>
+</header>
+<main>
+  <section id="radio">
+    <div class="topic">01 &nbsp; / &nbsp; Shared radio</div>
+    <h2>Which messages still go out when data traffic stops?</h2>
+    <div class="pair">
+      <figure>
+        <video controls playsinline preload="auto" src="../vdes/integrated/doc/integrated-packets.mp4" aria-label="A vessel requests satellite access while other services share the radio"></video>
+        <figcaption><code>IntegratedVdes</code> · Run 0. Selected transmissions on a compressed timeline.
+        Read the simulated times beside each burst.</figcaption>
+      </figure>
+      <div>
+        <p>Three ships share the VHF Data Exchange System (VDES). Watch ship 2 send
+        an Automatic Identification System (AIS) position report and an application-specific
+        message. What survives if the other three data requests are disabled?</p>
+        <details>
+          <summary>Compare with run 1</summary>
+          <p>Successful VHF data exchange requests drop from <strong>3 to 0</strong>.
+          Each ship still transmits <strong>18 AIS reports</strong>. Ship 2 also sends
+          its application-specific message in both runs.</p>
+          <p>Counting transmissions cannot tell us how many reports reached shore.
+          All three extra requests change together.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+  <section id="fleet">
+    <div class="topic">02 &nbsp; / &nbsp; Acoustic cooperation</div>
+    <h2>Can three vehicles recover after losing every bid?</h2>
+    <div class="pair">
+      <figure>
+        <video controls playsinline preload="auto" src="../maritimecooperation/doc/fleet-recovery.mp4" aria-label="Three underwater vehicles lose one round of bids and exchange costs in the next"></video>
+        <figcaption><code>FleetTaskRecovery</code> · Run 0. Each step has equal screen time.
+        Two paths from one sender show a single broadcast to two peers.</figcaption>
+      </figure>
+      <div>
+        <p>Each vehicle needs the other two cost estimates to select a task.
+        Acoustic noise disrupts the first round. Count accepted bids before
+        the decisions at 3 and 18 seconds.</p>
+        <details>
+          <summary>Compare with an undisturbed channel</summary>
+          <p>In <code>FleetTaskNominal</code> all three commit in both rounds.
+          With noise, <strong>none commits at 3 s</strong>. Six peer bids reach
+          their destinations in the next round and <strong>all three commit at 18 s</strong>.</p>
+          <p>The vehicles decide independently. Choosing a task is only the first step
+          toward reaching its location.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+  <section id="energy">
+    <div class="topic">03 &nbsp; / &nbsp; Docking and energy</div>
+    <h2>Can a vehicle with 30 joules make the round trip?</h2>
+    <div class="pair">
+      <figure>
+        <video controls playsinline preload="auto" src="../maritimecooperation/doc/energy-mission.mp4" aria-label="The station grants a berth and confirms arrival before charging starts"></video>
+        <figcaption><code>EnergyMission</code> · Run 0. Equal time per step. The replay ends
+        with berth release. The simulation continues to 40 s.</figcaption>
+      </figure>
+      <div>
+        <p>At 2 m/s, a 40 m round trip needs 20 seconds of motion. Propulsion
+        alone draws 2 W. Watch for the difference between a berth reservation
+        and permission to draw power.</p>
+        <details>
+          <summary>Compare with skipping the dock</summary>
+          <p><code>EnergyMissionUnaware</code> depletes the battery on the way home.
+          Charging starts on confirmation at 6.855 s. Six seconds at 8 W add
+          <strong>48 J</strong>.</p>
+          <p>The vehicle returns at <strong>32.855 s</strong>. After further idle
+          consumption, it has 16.624 J at 40 s. Docking abstracts mechanical capture.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div>
+    <strong>Reproduce the six runs</strong>
+    <p>From the configured INET-Maritime checkout, run
+    <code>python3 showcases/maritime/run_demo.py</code>. The runner prints the
+    results directory. Each comparison uses synthetic inputs and a specific
+    scenario. These results do not establish performance at sea.</p>
+    <p>INET Framework · <a href="https://github.com/mgonzalezlopezudc/inet/tree/inet-maritime">Source and credits</a>
+    · <a href="https://github.com/mgonzalezlopezudc/inet/blob/inet-maritime/LICENSE.md">License</a></p>
+  </div>
+</footer>
+</body>
+</html>
