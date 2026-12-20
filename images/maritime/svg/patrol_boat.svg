@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-pb-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#f8fafc"/>
+    <stop offset="50%" stop-color="#dbe7f0"/>
+    <stop offset="100%" stop-color="#94a3b8"/>
+  </linearGradient>
+  <linearGradient id="mi-pb-cabin" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#c9dae8"/>
+  </linearGradient>
+</defs>
+<g id="icon-patrol_boat">
+  <!-- Outer navy hull -->
+  <path d="M5 17 Q5 15 7.5 15 H30 Q38.5 15 44.5 24 Q38.5 33 30 33 H7.5 Q5 33 5 31 Z" fill="#1e3a56" stroke="#0a1929" stroke-width="1.35" stroke-linejoin="round"/>
+  <!-- Inner white deck -->
+  <path d="M7.2 17.2 H29.5 Q36.2 17.2 41.2 24 Q36.2 30.8 29.5 30.8 H7.2 Z" fill="url(#mi-pb-hull)"/>
+  <!-- SAR orange bow stripes -->
+  <path d="M29.5 16.5 L33.5 17.2 L32 19.6 L28 19 Z" fill="#ea580c"/>
+  <path d="M29.5 31.5 L33.5 30.8 L32 28.4 L28 29 Z" fill="#ea580c"/>
+  <!-- Aft rescue ring & RIB -->
+  <circle cx="10.2" cy="24" r="2.6" fill="none" stroke="#ea580c" stroke-width="1.5"/>
+  <rect x="12.5" y="26.6" width="6.5" height="2.8" rx="1.2" fill="#f97316" stroke="#7c2d12" stroke-width="0.7"/>
+  <!-- Wheelhouse -->
+  <path d="M19.5 18.2 H29.5 Q34 19.5 34 24 Q34 28.5 29.5 29.8 H19.5 Z" fill="url(#mi-pb-cabin)" stroke="#243b53" stroke-width="1" stroke-linejoin="round"/>
+  <!-- Wraparound windows -->
+  <path d="M28.5 20 Q31.5 21.2 31.5 24 Q31.5 26.8 28.5 28" fill="none" stroke="#18324d" stroke-width="2" stroke-linecap="round"/>
+  <!-- Radome & orange beacon -->
+  <circle cx="24.2" cy="24" r="2.1" fill="#f1f5f9" stroke="#334e68" stroke-width="0.9"/>
+  <circle cx="27.8" cy="24" r="1.2" fill="#f97316" stroke="#9a3412" stroke-width="0.6"/>
+</g>
+</svg>

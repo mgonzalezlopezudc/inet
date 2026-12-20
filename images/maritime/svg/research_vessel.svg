@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-rv-hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#2b4c6f"/>
+    <stop offset="50%" stop-color="#18324d"/>
+    <stop offset="100%" stop-color="#0d1e31"/>
+  </linearGradient>
+  <linearGradient id="mi-rv-deck" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#2a8f9d"/>
+    <stop offset="100%" stop-color="#1f6d78"/>
+  </linearGradient>
+  <linearGradient id="mi-rv-bridge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#cbdce9"/>
+  </linearGradient>
+</defs>
+<g id="icon-research_vessel">
+  <!-- Hull -->
+  <path d="M4 16.5 Q4 14.5 6.5 14.5 H32 Q39.5 14.5 45 24 Q39.5 33.5 32 33.5 H6.5 Q4 33.5 4 31.5 Z" fill="url(#mi-rv-hull)" stroke="#0a1929" stroke-width="1.35" stroke-linejoin="round"/>
+  <!-- Teal working deck -->
+  <path d="M6.5 17 H31.5 Q37.5 17 41.5 24 Q37.5 31 31.5 31 H6.5 Z" fill="url(#mi-rv-deck)"/>
+  <!-- Foredeck dark slate -->
+  <path d="M31.5 17 Q37.5 17 41.5 24 Q37.5 31 31.5 31 Z" fill="#476680"/>
+  <!-- Aft orange A-frame crane -->
+  <path d="M4.2 19 H8.5 V29 H4.2" fill="none" stroke="#ea580c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Winch drum -->
+  <rect x="10.2" y="20.5" width="4" height="7" rx="0.9" fill="#94a3b8" stroke="#1e293b" stroke-width="0.9"/>
+  <!-- Orange rescue RIB -->
+  <rect x="16.2" y="27.2" width="7.2" height="3" rx="1.4" fill="#f97316" stroke="#7c2d12" stroke-width="0.7"/>
+  <!-- Forward white superstructure -->
+  <path d="M23 17 H31 Q35.2 18.2 35.2 24 Q35.2 29.8 31 31 H23 Z" fill="url(#mi-rv-bridge)" stroke="#243b53" stroke-width="1" stroke-linejoin="round"/>
+  <!-- Bridge windows -->
+  <path d="M30.5 19.2 Q33.2 20.6 33.2 24 Q33.2 27.4 30.5 28.8" fill="none" stroke="#18324d" stroke-width="1.9" stroke-linecap="round"/>
+  <!-- Radar mast -->
+  <circle cx="27" cy="24" r="2.1" fill="#e2edf5" stroke="#334e68" stroke-width="0.9"/>
+  <line x1="25" y1="22" x2="29" y2="26" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Bow hatch -->
+  <rect x="36.2" y="22.4" width="2.8" height="3.2" rx="0.5" fill="#cbd5e1" stroke="#1e3448" stroke-width="0.7"/>
+</g>
+</svg>

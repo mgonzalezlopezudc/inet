@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-spar-red" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#f87171"/>
+    <stop offset="48%" stop-color="#dc2626"/>
+    <stop offset="100%" stop-color="#991b1b"/>
+  </linearGradient>
+  <linearGradient id="mi-spar-white" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="55%" stop-color="#e2edf5"/>
+    <stop offset="100%" stop-color="#9fb8cc"/>
+  </linearGradient>
+  <linearGradient id="mi-spar-collar" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#5eead4"/>
+    <stop offset="50%" stop-color="#0d9488"/>
+    <stop offset="100%" stop-color="#115e59"/>
+  </linearGradient>
+  <radialGradient id="mi-spar-dome" cx="35%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="65%" stop-color="#dbeafe"/>
+    <stop offset="100%" stop-color="#94a3b8"/>
+  </radialGradient>
+</defs>
+<g id="icon-buoy_spar">
+  <!-- Lower counterweight skirt & ballast ring -->
+  <ellipse cx="24" cy="40.5" rx="7.5" ry="2.8" fill="#64748b" stroke="#cbd5e1" stroke-width="0.9"/>
+  <!-- Striped spar column -->
+  <rect x="20.2" y="21" width="7.6" height="19.5" rx="1.6" fill="url(#mi-spar-white)" stroke="#1e3448" stroke-width="1.2"/>
+  <rect x="20.5" y="26.5" width="7" height="4.5" fill="url(#mi-spar-red)"/>
+  <rect x="20.5" y="34.8" width="7" height="4.2" fill="url(#mi-spar-red)"/>
+  <!-- Teal instrument collar -->
+  <rect x="17.2" y="19.5" width="13.6" height="5.2" rx="1.8" fill="url(#mi-spar-collar)" stroke="#0f3f3c" stroke-width="1.2"/>
+  <!-- Angled solar wing fins -->
+  <polygon points="10.5,20 17.5,18.2 17.5,22.8 10.5,24.6" fill="#1d4ed8" stroke="#0f172a" stroke-width="1"/>
+  <polygon points="30.5,18.2 37.5,20 37.5,24.6 30.5,22.8" fill="#1d4ed8" stroke="#0f172a" stroke-width="1"/>
+  <!-- Upper mast & lattice -->
+  <line x1="24" y1="11.5" x2="24" y2="19.5" stroke="#94a3b8" stroke-width="2.2"/>
+  <!-- White radome sphere -->
+  <circle cx="24" cy="10.5" r="4.6" fill="url(#mi-spar-dome)" stroke="#334e68" stroke-width="1.1"/>
+  <!-- Amber warning beacon & whip antenna -->
+  <line x1="24" y1="2.5" x2="24" y2="6" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="28.2" cy="15.5" r="1.9" fill="#fbbf24" stroke="#9a3412" stroke-width="0.9"/>
+  <circle cx="27.8" cy="15" r="0.7" fill="#fef9c3"/>
+</g>
+</svg>
