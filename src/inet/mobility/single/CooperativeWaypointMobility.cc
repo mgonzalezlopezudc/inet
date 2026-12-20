@@ -97,6 +97,12 @@ void CooperativeWaypointMobility::hold()
     emitMobilityStateChangedSignal();
 }
 
+void CooperativeWaypointMobility::moveBy(const Coord& displacement)
+{
+    Enter_Method_Silent();
+    moveTo(positionAt(simTime()) + displacement);
+}
+
 void CooperativeWaypointMobility::handleSelfMessage(cMessage *msg)
 {
     ASSERT(msg == arrivalTimer);

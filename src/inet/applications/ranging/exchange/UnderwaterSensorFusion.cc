@@ -8,10 +8,13 @@
 #include <sstream>
 
 #include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/applications/ranging/exchange/FusedPositionEstimate.h"
 #include "inet/applications/ranging/exchange/SyntheticRangingEndpoint.h"
 #include "inet/mobility/contract/IMobility.h"
 
 namespace inet {
+
+Register_Class(FusedPositionEstimate);
 
 struct NavigationSample : cObject {
     double dt = 0;
@@ -288,7 +291,11 @@ class UnderwaterPositionFusion : public ApplicationBase, public cListener
         metric("covXY", state.covariance[0][1]);
         metric("covXZ", state.covariance[0][2]);
         metric("covYZ", state.covariance[1][2]);
-        metric("positionUncertainty", std::sqrt(state.covariance[0][0] + state.covariance[1][1] + state.covariance[2][2]));
+        double uncertainty = std::sqrt(state.covariance[0][0] + state.covariance[1][1] + state.covariance[2][2]);
+        metric("positionUncertainty", uncertainty);
+        FusedPositionEstimate estimate(par("frameId").stdstringValue(), simTime(),
+            Coord(state.estimate[0], state.estimate[1], state.estimate[2]), uncertainty);
+        emit(registerSignal("positionEstimate"), &estimate);
         while (history.size() > 1 && (history.size() > size_t(maxHistory) || simTime() - history[1].time > maxAge)) {
             prior = history.front().after;
             history.pop_front();

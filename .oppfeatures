@@ -43,7 +43,7 @@
         name = "Synthetic static range exchange"
         description = "Two-way packet timing for static laboratory acoustic fixtures."
         initiallyEnabled = "true"
-        requires = "SyntheticAcousticRanging Clock GenericRadio"
+        requires = "SyntheticAcousticRanging Clock GenericRadio Mobility"
         recommended = ""
         labels = "applications wireless"
         nedPackages = "inet.applications.ranging.exchange"

@@ -4,6 +4,8 @@ For three-dimensional localization with noisy displacement, depth and acoustic
 range measurements, see the [sensor fusion study](FUSION.md).
 The [adaptive ranging study](ADAPTIVE-RANGING.md) uses position uncertainty
 as feedback to control the acoustic request rate.
+The [waypoint navigation study](WAYPOINT-NAVIGATION.md) uses fused estimates
+to guide a moving vehicle with uncertainty-aware waypoint acceptance.
 
 ![Only sequences 1 and 3 cross the relay while its position is valid.](doc/figures/fix.svg)
 

@@ -5,18 +5,20 @@ package inet.showcases.underwaterranging;
 import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
 import inet.applications.ranging.exchange.UnderwaterNavigationSensor;
 import inet.applications.ranging.exchange.UnderwaterPositionFusion;
+import inet.applications.ranging.exchange.UnderwaterWaypointController;
 import inet.clock.model.SettableClock;
 import inet.common.scenario.ScenarioManager;
-import inet.mobility.single.BonnMotionMobility;
+import inet.mobility.contract.IMobility;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.generic.GenericRadio;
 
 module FusionVehicle
 {
     parameters:
+        bool enableWaypointController = default(false);
         @networkNode;
     submodules:
-        mobility: BonnMotionMobility;
+        mobility: <default("BonnMotionMobility")> like IMobility;
         clock: SettableClock;
         radio: GenericRadio {
             antenna.mobilityModule = "^.^.mobility";
@@ -28,6 +30,7 @@ module FusionVehicle
         }
         sensor: UnderwaterNavigationSensor;
         fusion: UnderwaterPositionFusion;
+        controller: UnderwaterWaypointController if enableWaypointController;
     connections allowunconnected:
         endpoint.radioOut --> radio.upperLayerIn;
         radio.upperLayerOut --> endpoint.radioIn;

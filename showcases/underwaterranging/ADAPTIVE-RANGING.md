@@ -6,6 +6,8 @@ uncertain, the vehicle resumes frequent acquisitions to improve its position.
 This study compares the strategy with fixed-rate sequential ranging using the
 same four anchors, moving vehicle, noise settings and estimator from the
 [sensor fusion study](FUSION.md).
+The [waypoint navigation study](WAYPOINT-NAVIGATION.md) evaluates this
+adaptive ranging policy during a commanded survey mission.
 
 ## Scheduling mechanism
 

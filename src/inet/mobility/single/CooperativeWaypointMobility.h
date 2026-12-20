@@ -33,6 +33,7 @@ class INET_API CooperativeWaypointMobility : public MobilityBase
   public:
     virtual ~CooperativeWaypointMobility();
     void moveTo(const Coord& position);
+    void moveBy(const Coord& displacement);
     void hold();
     virtual double getMaxSpeed() const override { return speed; }
     virtual const Coord& getCurrentPosition() override;
