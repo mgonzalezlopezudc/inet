@@ -35,6 +35,8 @@ simple UnderwaterPositionFusion extends SimpleModule
         @class(UnderwaterPositionFusion);
         @lifecycleSupport;
         @display("i=block/cogwheel");
+        @signal[positionUncertainty](type=double); // Root of the position covariance trace in metres.
+        @statistic[positionUncertainty](source=positionUncertainty;record=vector);
         @signal[estimateX](type=double);
         @statistic[estimateX](source=estimateX;record=vector);
         @signal[estimateY](type=double);

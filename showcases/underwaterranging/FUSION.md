@@ -1,5 +1,8 @@
 # Underwater localization with uncertain measurements
 
+The [adaptive ranging study](ADAPTIVE-RANGING.md) uses the estimator's
+position uncertainty to vary the acoustic acquisition interval.
+
 The moving vehicle estimates its three-dimensional position from acoustic
 round-trip ranging, dead-reckoned displacement and pressure-derived depth.
 The acoustic packets pass through the existing synthetic ranging endpoint

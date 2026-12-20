@@ -288,6 +288,7 @@ class UnderwaterPositionFusion : public ApplicationBase, public cListener
         metric("covXY", state.covariance[0][1]);
         metric("covXZ", state.covariance[0][2]);
         metric("covYZ", state.covariance[1][2]);
+        metric("positionUncertainty", std::sqrt(state.covariance[0][0] + state.covariance[1][1] + state.covariance[2][2]));
         while (history.size() > 1 && (history.size() > size_t(maxHistory) || simTime() - history[1].time > maxAge)) {
             prior = history.front().after;
             history.pop_front();

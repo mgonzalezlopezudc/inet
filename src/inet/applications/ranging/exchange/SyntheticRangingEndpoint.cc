@@ -50,6 +50,7 @@ SyntheticRangingEndpoint::~SyntheticRangingEndpoint()
     cancelAndDelete(deadlineTimer);
     cancelAndDelete(replyTimer);
     cancelAndDelete(acquisitionTimer);
+    cancelAndDelete(uncertaintyExpiryTimer);
 }
 
 void SyntheticRangingEndpoint::preDelete(cComponent *root)
@@ -64,6 +65,13 @@ void SyntheticRangingEndpoint::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
     if (stage == INITSTAGE_TRANSPORT_LAYER) {
+        const auto uncertaintyPath = par("uncertaintyModule").stdstringValue();
+        if (!uncertaintyPath.empty()) {
+            auto source = getModuleByPath(uncertaintyPath.c_str());
+            if (!source || source == this || getContainingNode(source) != getContainingNode(this))
+                throw cRuntimeError("Adaptive ranging requires a same-node uncertainty source");
+            source->subscribe("positionUncertainty", this);
+        }
         const auto path = par("estimatorModule").stdstringValue();
         if (!path.empty()) {
             auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getModuleByPath(path.c_str()));
@@ -96,6 +104,7 @@ void SyntheticRangingEndpoint::initialize(int stage)
         calibrationLongNs = longDelay.raw();
     }
     timestampAtMidpoint = par("timestampAtMidpoint");
+    recordRequests = par("recordRequests");
     const auto mode = par("acquisitionMode").stdstringValue();
     sequential = mode == "sequential";
     if (calibrateResponderRate && !sequential)
@@ -103,6 +112,20 @@ void SyntheticRangingEndpoint::initialize(int stage)
     const auto list = par("anchorList").stdstringValue();
     if ((mode != "external" && !sequential) || (!sequential && !list.empty()) || (sequential && !initiator))
         throw cRuntimeError("Invalid synthetic ranging acquisition mode");
+    if (!par("uncertaintyModule").stdstringValue().empty()) {
+        if (!sequential || calibrateResponderRate)
+            throw cRuntimeError("Adaptive ranging requires sequential acquisition without paired clock calibration");
+        relaxedAnchorInterval = par("relaxedAnchorInterval");
+        uncertaintyMaxAge = par("uncertaintyMaxAge");
+        uncertaintyLowThreshold = par("uncertaintyLowThreshold");
+        uncertaintyHighThreshold = par("uncertaintyHighThreshold");
+        if (relaxedAnchorInterval <= simtime_t(par("interAnchorInterval")) || uncertaintyMaxAge <= SIMTIME_ZERO ||
+            !std::isfinite(uncertaintyLowThreshold) || !std::isfinite(uncertaintyHighThreshold) ||
+            uncertaintyLowThreshold < 0 || uncertaintyHighThreshold <= uncertaintyLowThreshold)
+            throw cRuntimeError("Invalid adaptive ranging intervals or uncertainty thresholds");
+        uncertaintyExpiryTimer = new cMessage("ranging uncertainty expiry");
+        uncertaintyExpiryTimer->setSchedulingPriority(1);
+    }
     const auto requester = par("requesterId").intValue();
     const auto responder = par("responderId").intValue();
     initiatorClockRate = par("initiatorClockRate").doubleValue();
@@ -159,7 +182,8 @@ void SyntheticRangingEndpoint::initialize(int stage)
                 break;
             begin = end + 1;
         }
-        if (responseTimeout.raw() > (SimTime::getMaxTime().raw() / static_cast<int64_t>(anchors.size())) - interAnchorInterval.raw())
+        const auto longestInterval = uncertaintyExpiryTimer ? relaxedAnchorInterval : interAnchorInterval;
+        if (responseTimeout.raw() > (SimTime::getMaxTime().raw() / static_cast<int64_t>(anchors.size())) - longestInterval.raw())
             throw cRuntimeError("Synthetic ranging acquisition round exceeds simulation range");
         acquisitionTimer = new cMessage("ranging acquisition");
         acquisitionTimer->setSchedulingPriority(1);
@@ -282,9 +306,27 @@ void SyntheticRangingEndpoint::advanceAcquisition()
     if (!sequential || !isUp())
         return;
     anchorIndex = (anchorIndex + 1) % anchors.size();
-    if (interAnchorInterval > SimTime::getMaxTime() - simTime())
+    const auto interval = uncertaintyExpiryTimer && !fastAcquisition ? relaxedAnchorInterval : interAnchorInterval;
+    if (interval > SimTime::getMaxTime() - simTime())
         throw cRuntimeError("Synthetic ranging acquisition time exceeds simulation range");
-    scheduleAt(simTime() + interAnchorInterval, acquisitionTimer);
+    lastAcquisitionCompletion = simTime();
+    waitingForNextAnchor = true;
+    scheduleAt(simTime() + interval, acquisitionTimer);
+}
+
+void SyntheticRangingEndpoint::setFastAcquisition(bool fast)
+{
+    if (fastAcquisition == fast)
+        return;
+    fastAcquisition = fast;
+    emit(registerSignal("fastAcquisition"), fast ? 1L : 0L);
+    // A rise in uncertainty may bring a scheduled acquisition forward. A
+    // decrease never postpones an already scheduled request.
+    if (fast && waitingForNextAnchor && acquisitionTimer->isScheduled()) {
+        const auto earliest = std::max(simTime(), lastAcquisitionCompletion + interAnchorInterval);
+        if (earliest < acquisitionTimer->getArrivalTime())
+            rescheduleAt(earliest, acquisitionTimer);
+    }
 }
 
 void SyntheticRangingEndpoint::startRequest()
@@ -310,6 +352,8 @@ void SyntheticRangingEndpoint::startRequest()
     scheduleAt(deadline, deadlineTimer);
     submitFrame({Kind::REQUEST, requesterId, responderId, pendingSequence,
                  calibrateResponderRate ? (calibrationSecond ? calibrationLongNs : calibrationShortNs) : 0});
+    if (recordRequests)
+        emit(registerSignal("requestAnchor"), static_cast<long>(responderId));
 }
 
 void SyntheticRangingEndpoint::clearExchange()
@@ -318,6 +362,9 @@ void SyntheticRangingEndpoint::clearExchange()
     cancelEvent(deadlineTimer);
     if (acquisitionTimer)
         cancelEvent(acquisitionTimer);
+    if (uncertaintyExpiryTimer)
+        cancelEvent(uncertaintyExpiryTimer);
+    waitingForNextAnchor = false;
     if (replyTimer->getClock())
         replyTimer->getClockForUpdate()->cancelClockEvent(replyTimer);
     pending = requestEnded = replyPending = awaitingTransmission = false;
@@ -328,7 +375,12 @@ void SyntheticRangingEndpoint::clearExchange()
 void SyntheticRangingEndpoint::handleMessageWhenUp(cMessage *message)
 {
     if (message == acquisitionTimer) {
+        waitingForNextAnchor = false;
         startRequest();
+        return;
+    }
+    if (message == uncertaintyExpiryTimer) {
+        setFastAcquisition(true);
         return;
     }
     if (message == deadlineTimer) {
@@ -516,11 +568,34 @@ void SyntheticRangingEndpoint::handleStartOperation(LifecycleOperation *)
 {
     if (sequential) {
         anchorIndex = 0;
+        fastAcquisition = true;
+        waitingForNextAnchor = false;
+        if (uncertaintyExpiryTimer)
+            emit(registerSignal("fastAcquisition"), 1L);
         if (startedOnce && interAnchorInterval > SimTime::getMaxTime() - simTime())
             throw cRuntimeError("Synthetic ranging restart exceeds simulation range");
         scheduleAt(std::max(acquisitionStartTime, simTime() + (startedOnce ? interAnchorInterval : SIMTIME_ZERO)), acquisitionTimer);
         startedOnce = true;
     }
+}
+
+void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, double value, cObject *)
+{
+    if (!uncertaintyExpiryTimer || signal != registerSignal("positionUncertainty") || !isUp())
+        return;
+    Enter_Method_Silent();
+    cancelEvent(uncertaintyExpiryTimer);
+    if (!std::isfinite(value) || value < 0) {
+        setFastAcquisition(true);
+        return;
+    }
+    if (uncertaintyMaxAge > SimTime::getMaxTime() - simTime())
+        throw cRuntimeError("Adaptive ranging feedback expiry exceeds simulation range");
+    scheduleAt(simTime() + uncertaintyMaxAge, uncertaintyExpiryTimer);
+    if (value >= uncertaintyHighThreshold)
+        setFastAcquisition(true);
+    else if (value <= uncertaintyLowThreshold)
+        setFastAcquisition(false);
 }
 
 void SyntheticRangingEndpoint::finish()

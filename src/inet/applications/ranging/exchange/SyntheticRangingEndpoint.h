@@ -56,10 +56,19 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     cMessage *deadlineTimer = nullptr;
     ClockEvent *replyTimer = nullptr;
     cMessage *acquisitionTimer = nullptr;
+    cMessage *uncertaintyExpiryTimer = nullptr;
     std::vector<Anchor> anchors;
     size_t anchorIndex = 0;
     simtime_t acquisitionStartTime;
     simtime_t interAnchorInterval;
+    simtime_t relaxedAnchorInterval;
+    simtime_t uncertaintyMaxAge;
+    simtime_t lastAcquisitionCompletion;
+    double uncertaintyLowThreshold = 0;
+    double uncertaintyHighThreshold = 0;
+    bool fastAcquisition = true;
+    bool waitingForNextAnchor = false;
+    bool recordRequests = false;
     bool sequential = false;
     bool timestampAtMidpoint = false;
     bool calibrateResponderRate = false;
@@ -113,6 +122,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     void invalidateRequest();
     void startRequest();
     void advanceAcquisition();
+    void setFastAcquisition(bool fast);
 
   protected:
     using cListener::finish;
@@ -128,6 +138,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     virtual void handleCrashOperation(LifecycleOperation *operation) override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *details) override;
     virtual void receiveSignal(cComponent *source, simsignal_t signal, const SimTime& value, cObject *details) override;
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, double value, cObject *details) override;
 
   public:
     virtual ~SyntheticRangingEndpoint();

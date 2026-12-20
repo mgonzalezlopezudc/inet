@@ -29,6 +29,12 @@ simple SyntheticRangingEndpoint extends SimpleModule
         string anchorList = default(""); // LF-separated responderId,referenceId,clockRate
         double acquisitionStartTime @unit(s) = default(0s); // Time of the first measurement in sequential mode.
         double interAnchorInterval @unit(s) = default(10ms); // Spacing between successive anchor acquisitions.
+        string uncertaintyModule = default(""); // Optional same-node source of positionUncertainty; enables adaptive sequential acquisition.
+        double relaxedAnchorInterval @unit(s) = default(2s); // Longer spacing while estimated position uncertainty is low.
+        double uncertaintyLowThreshold @unit(m) = default(0.55m); // Enter relaxed acquisition at or below this root covariance trace.
+        double uncertaintyHighThreshold @unit(m) = default(0.85m); // Return to fast acquisition at or above this root covariance trace.
+        double uncertaintyMaxAge @unit(s) = default(0.75s); // Use fast acquisition when uncertainty feedback expires.
+        bool recordRequests = default(false); // Record submitted acoustic requests and responder IDs.
         bool timestampAtMidpoint = default(false); // Stamp valid range observations at the request-end/reply-start midpoint for moving platforms.
         string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
@@ -37,6 +43,10 @@ simple SyntheticRangingEndpoint extends SimpleModule
         @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
         @signal[clockRateEstimate](type=double); // Remote clock rate inferred from two round trips.
         @statistic[clockRateEstimate](source=clockRateEstimate;record=vector);
+        @signal[fastAcquisition](type=long); // 1 for fast acquisition, 0 for relaxed acquisition.
+        @statistic[fastAcquisition](source=fastAcquisition;record=vector);
+        @signal[requestAnchor](type=long); // Responder identifier of each submitted request.
+        @statistic[requestAnchor](source=requestAnchor;record=count,vector);
     gates:
         input requestIn @loose; // Trigger a range measurement in external acquisition mode.
         input radioIn; // Incoming packets from the radio.
