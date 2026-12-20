@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="365" viewBox="0 0 840 365" font-family="Inter, Lato, 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<title>One position estimate guides three decisions</title>
+<defs>
+<linearGradient id="mm-canvas-bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fafdff" />
+    <stop offset="100%" stop-color="#ebf3f9" />
+  </linearGradient>
+</defs>
+<rect x="1" y="1" width="838" height="363" rx="14" fill="url(#mm-canvas-bg)" stroke="#c9dbe7"/>
+<text x="24" y="38" text-anchor="start" font-size="24" fill="#103550" font-weight="700">One position estimate guides three decisions</text>
+<use href="#icon-anchor" transform="translate(52 61) scale(1.375)"/>
+<text x="85" y="150" text-anchor="middle" font-size="20" fill="#103550" font-weight="700">Anchor</text>
+<use href="#icon-auv" transform="translate(357 51) scale(1.792)"/>
+<text x="400" y="150" text-anchor="middle" font-size="20" fill="#103550" font-weight="700">Survey vehicle</text>
+<path d="M132 91 H345" stroke="#2856a1" stroke-width="3"/><path d="M345 91 l-12 -7 v14 Z" fill="#2856a1"/><path d="M345 104 H132" stroke="#2856a1" stroke-width="3"/><path d="M132 104 l12 -7 v14 Z" fill="#2856a1"/><text x="239" y="77" text-anchor="middle" font-size="20" fill="#2856a1" font-weight="700">Acoustic range</text>
+<path d="M458 96 H544" stroke="#00776f" stroke-width="3"/><path d="M544 96 l-12 -7 v14 Z" fill="#00776f"/><rect x="548" y="61" width="267" height="94" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<text x="681" y="89" text-anchor="middle" font-size="20" fill="#00776f" font-weight="700">Position filter</text>
+<text x="681" y="118" text-anchor="middle" font-size="20" fill="#103550">Distance  0.60 m</text>
+<text x="681" y="143" text-anchor="middle" font-size="20" fill="#103550">Uncertainty  0.40 m</text>
+<path d="M681 155 V177 H150 V196 M420 177 V196 M681 177 V196" stroke="#4b6b82" stroke-width="2.5" fill="none"/><rect x="23" y="196" width="254" height="151" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<text x="150" y="228" text-anchor="middle" font-size="20" fill="#2856a1" font-weight="700">When to ask</text>
+<text x="150" y="264" text-anchor="middle" font-size="20" fill="#103550">Low uncertainty</text>
+<text x="150" y="291" text-anchor="middle" font-size="20" fill="#103550">allows a longer gap</text>
+<text x="150" y="326" text-anchor="middle" font-size="20" fill="#2856a1" font-weight="700">Wait 2 s</text>
+<rect x="293" y="196" width="254" height="151" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<text x="420" y="228" text-anchor="middle" font-size="20" fill="#00776f" font-weight="700">Which anchor</text>
+<text x="420" y="264" text-anchor="middle" font-size="20" fill="#103550">Eligible anchors</text>
+<text x="420" y="291" text-anchor="middle" font-size="20" fill="#103550">with fresh scores</text>
+<text x="420" y="326" text-anchor="middle" font-size="20" fill="#00776f" font-weight="700">Prioritize revisits</text>
+<rect x="563" y="196" width="254" height="151" rx="9" fill="#fff" stroke="#c9dbe7"/>
+<text x="690" y="228" text-anchor="middle" font-size="20" fill="#ad501d" font-weight="700">Has it arrived?</text>
+<text x="690" y="264" text-anchor="middle" font-size="20" fill="#103550">0.60 + 1.5 × 0.40</text>
+<text x="690" y="291" text-anchor="middle" font-size="20" fill="#103550">= 1.20 m &gt; 1.10 m</text>
+<text x="690" y="326" text-anchor="middle" font-size="20" fill="#ad501d" font-weight="700">Keep navigating</text>
+<defs>
+<linearGradient id="mi-anch-metal" gradientUnits="userSpaceOnUse" x1="8" y1="10" x2="40" y2="42">
+    <stop offset="0%" stop-color="#dbe7f0"/>
+    <stop offset="50%" stop-color="#7c96ad"/>
+    <stop offset="100%" stop-color="#334e68"/>
+  </linearGradient>
+
+<g id="icon-anchor">
+  <circle cx="24" cy="11.5" r="4.2" fill="none" stroke="#22d3ee" stroke-width="2.4"/>
+  <line x1="15" y1="18.5" x2="33" y2="18.5" stroke="url(#mi-anch-metal)" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="24" y1="15.5" x2="24" y2="39" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M10.5 29 Q11.5 40 24 40 Q36.5 40 37.5 29" fill="none" stroke="url(#mi-anch-metal)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M8 31.5 L10.5 27 L14.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 31.5 L37.5 27 L33.5 30.5" fill="none" stroke="#1e3a56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<linearGradient id="mi-auv-body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#ffd046"/>
+    <stop offset="45%" stop-color="#f5941d"/>
+    <stop offset="100%" stop-color="#b85706"/>
+  </linearGradient>
+  <linearGradient id="mi-auv-nose" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#67e8f9"/>
+    <stop offset="100%" stop-color="#0e7490"/>
+  </linearGradient>
+
+<g id="icon-auv">
+  <!-- Rear fins & thruster shroud -->
+  <path d="M5 17 L12 20 V28 L5 31 Z" fill="#1e3a56" stroke="#0c1d2e" stroke-width="1.1" stroke-linejoin="round"/>
+  <rect x="3.5" y="20.5" width="3.5" height="7" rx="1.2" fill="#3b5b7a" stroke="#0c1d2e" stroke-width="1"/>
+  <!-- Torpedo body -->
+  <path d="M10 18.5 H35 Q43 18.5 44.5 24 Q43 29.5 35 29.5 H10 Q8 29.5 8 24 Q8 18.5 10 18.5 Z" fill="url(#mi-auv-body)" stroke="#6e3204" stroke-width="1.3"/>
+  <!-- Specular highlight -->
+  <path d="M12 20.8 H34" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Sonar nose & dark bands -->
+  <path d="M36 18.8 Q42.5 19.3 44.2 24 Q42.5 28.7 36 29.2 Z" fill="url(#mi-auv-nose)"/>
+  <line x1="17" y1="18.8" x2="17" y2="29.2" stroke="#1e3a56" stroke-width="1.8"/>
+  <line x1="35.5" y1="18.8" x2="35.5" y2="29.2" stroke="#1e3a56" stroke-width="1.6"/>
+  <!-- Dorsal antenna -->
+  <path d="M23 18.5 L25 13 H27 L26 18.5 Z" fill="#1e3a56"/>
+</g>
+</defs>
+</svg>

@@ -147,6 +147,14 @@ protocol translations, see :doc:`ch-observations`.
 Find a starting configuration
 -----------------------------
 
+For a moving vehicle, first decide whose position matters. To control a
+survey from uncertain onboard measurements, start with
+:ref:`navigation and waypoint arrival <ug:underwater:guidance>`. To study
+what vehicles can agree on after exchanging packets, start with
+:ref:`cooperative missions <ug:underwater:cooperation>`. The
+:docs:`maritime learning map <tutorials/maritime/doc/learning-map.html>`
+compares the underlying channel and networking models.
+
 The table below maps common maritime research questions to ready-to-run
 configurations. Each row lists the OMNeT++ project feature to enable and the
 working directory relative to the INET root. Inside that directory, launch

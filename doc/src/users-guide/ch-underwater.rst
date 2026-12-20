@@ -331,6 +331,7 @@ through :ned:`RuntimePositionAdapter`.
 
 .. figure:: maritime/mobile-ranging-hhvbf.svg
    :width: 100%
+   :alt: Four anchors locate a moving relay between a deep AUV and a buoy. With motion compensation the buoy receives all three observations. With a static estimate it receives none.
    :align: center
 
    Four non-coplanar ranging anchors feeding a moving 1.5 m/s relay AUV via
@@ -351,3 +352,141 @@ Explore the :docs:`underwater networking showcases
 <showcases/underwater/networking.html>` to isolate each source of packet loss,
 then continue to :doc:`ch-observations` to carry surviving readings across a
 surface gateway to shore.
+
+.. _ug:underwater:guidance:
+
+Navigate with uncertain position estimates
+------------------------------------------
+
+Choose the estimator by the decision it serves. For a relay that needs
+a valid depth or position to forward a packet, use
+:ned:`RuntimeRangePositionEstimator`. It combines observations from several
+anchors into a fix that can expire. For a survey vehicle that must keep
+moving between fixes, use :ned:`UnderwaterPositionFusion`. It updates a
+position estimate from displacement, pressure-derived depth and individual
+acoustic ranges. It also estimates velocity biases and a common range bias.
+
+Enable ``SyntheticAcousticRangingExchange`` and ``RuntimeRoutingShowcase``
+with their dependencies. In ``showcases/underwaterranging``, compare two
+policies on the same four-waypoint route. Use a release build with the
+OMNeT++ and INET environments loaded.
+
+.. code-block:: bash
+
+   results=$(mktemp -d)
+   echo "$results"
+   for cfg in RoundRobinWaypoint InformationWaypoint; do
+       inet --release -u Cmdenv -f anchor-selection.ini -c "$cfg" -r 0 \
+           --result-dir="$results" || break
+   done
+
+Both configurations adapt the time between requests. The second also
+uses the filter's predicted information gain to choose an anchor and
+defers failed anchors. For a comparison that isolates selection with
+fixed timing and no deferral, use ``RoundRobin`` and ``Information`` instead.
+
+.. figure:: maritime/navigation-decisions.svg
+   :width: 100%
+   :alt: A vehicle 0.60 m from a waypoint with 0.40 m uncertainty can slow its ranging but still needs to move closer.
+
+   An illustrative decision in ``InformationWaypoint``. The filter supplies
+   position and uncertainty to the ranging endpoint and the controller.
+   The controller computes the distance from that position to the waypoint.
+
+The filter reports uncertainty in metres as the square root of the sum
+of its three position variances. This describes the filter's confidence.
+The actual position error requires a comparison with simulated truth.
+
+1. **When to range.** At 0.40 m uncertainty the endpoint can leave a
+   2 s gap after an exchange. At 0.85 m or above, or if feedback expires,
+   it returns to fast acquisition. At or below 0.55 m it relaxes again.
+   Between those thresholds it keeps its previous mode.
+2. **Which anchor to ask.** The endpoint skips anchors in temporary
+   backoff after a failure. With fresh scores it first considers untried
+   or overdue anchors, then the range expected to reduce position variance
+   most. With stale scores it uses round-robin order among eligible
+   anchors. Inspect ``vehicle.endpoint.requestAnchor``
+   in both runs. Only ``InformationWaypoint`` also records
+   ``anchorSelectionReason`` in this pair.
+3. **Whether to accept arrival.** The controller adds 1.5 times the
+   uncertainty to the estimated 3D distance. At 0.60 m distance the sum
+   is 1.20 m, outside the 1.10 m tolerance. At 0.45 m with the same
+   uncertainty the sum is 1.05 m and the controller accepts the waypoint.
+   Compare ``estimatedDistance``, ``arrivalMargin`` and ``completedWaypoint``.
+
+A ranging outage and a silent estimator lead to different behavior.
+In ``waypoint-navigation.ini``, ``GuardedOutage`` disables the anchors
+temporarily. Motion and depth still update the estimate. The vehicle
+holds if uncertainty reaches 0.85 m and resumes at or below 0.55 m.
+In ``GuardedFeedbackLoss``, the controller waits for a new estimate
+once its last one is 0.75 s old. The simulated sensor errors are
+synthetic. The margin gives no guaranteed arrival probability, and
+bounded movement commands omit propulsion and steering dynamics.
+
+Use the study plots to compare
+:docs:`sensor fusion <showcases/underwaterranging/doc/fusion.html>`,
+:docs:`request timing <showcases/underwaterranging/doc/adaptive-ranging.html>`,
+:docs:`anchor choice <showcases/underwaterranging/doc/anchor-selection.html>`
+and :docs:`waypoint accuracy <showcases/underwaterranging/doc/waypoint-navigation.html>`.
+For a first check, look for waypoint 0 in ``vehicle.controller`` at
+14.00 s in ``RoundRobinWaypoint`` and 12.75 s in ``InformationWaypoint``
+in run 0. Earlier acceptance does not establish smaller position error.
+Use ``-r 0..2`` to compare means across the three seeds.
+
+.. _ug:underwater:cooperation:
+
+Choose a cooperative mission
+-----------------------------
+
+A vehicle may know its own position exactly and still have an outdated
+view of its neighbors. Enable ``CooperativeUnderwaterNetworking`` and its
+dependencies. In ``showcases/maritimecooperation``, choose the experiment
+by the information that must cross the acoustic channel. These are
+independent networks. The waypoint filter above does not automatically
+supply their local positions.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 29 33 38
+
+   * - Experiment
+     - Local and remote inputs
+     - What happens when information is missing?
+   * - :docs:`Task allocation <showcases/maritimecooperation/doc/task-allocation.html>`
+       and :docs:`fleet bids <showcases/maritimecooperation/doc/fleet-autonomy.html>`
+     - Each vehicle computes costs from its simulated position and broadcasts a bid.
+     - A vehicle missing a bid holds. Another may have a complete set and commit.
+   * - :docs:`Crossing avoidance <showcases/maritimecooperation/doc/avoidance.html>`
+     - The yielding vehicle compares its motion with a peer's reported position and velocity.
+     - Stale reports can prevent yielding. After a stop, missing updates can delay resumption.
+   * - :docs:`Tracking <showcases/maritimecooperation/doc/observations.html>`
+       and :docs:`formation <showcases/maritimecooperation/doc/formation-docking.html>`
+     - Followers use local mobility and predict a target or leader from successive reports.
+     - An expired report makes a follower hold. The next fresh report starts a new track.
+   * - :docs:`Leader recovery <showcases/maritimecooperation/doc/fleet-autonomy.html>`
+     - Members exchange positions in heartbeats, then vote in synchronized rounds.
+     - A member needs a strict majority of the configured roster to follow a leader.
+       One survivor in a fleet of three must hold.
+   * - :docs:`Shared docking <showcases/maritimecooperation/doc/energy-shared-dock.html>`
+     - The vehicle checks local energy. The station grants a lease and confirms arrival.
+     - An approach can succeed while charging fails. A grant alone supplies no energy.
+
+To see the last distinction, compare these runs with the same initial
+battery and berth geometry.
+
+.. code-block:: bash
+
+   results=$(mktemp -d)
+   echo "$results"
+   for cfg in Docking DockingLostConfirmation DockingCrashCharging; do
+       inet --release -u Cmdenv -f formation-docking.ini -c "$cfg" -r 0 \
+           --result-dir="$results" || break
+   done
+   grep -F 'second.energyStorage residualEnergyCapacity:last' "$results"/*.sca
+
+In the nominal case 3 W for 5 s raises stored energy from 25 to 40 J.
+Losing the confirmation leaves 25 J. A crash at 9 s interrupts charging
+at about 31.435 J. These runs model packet-controlled permission and
+energy transfer. They do not model mechanical capture. For a lost grant
+with retransmission, compare the
+:docs:`reliable docking controls <showcases/maritimecooperation/doc/adaptive-reliable-dock.html>`.
