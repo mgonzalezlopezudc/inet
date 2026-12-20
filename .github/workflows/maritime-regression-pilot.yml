@@ -16,8 +16,6 @@ jobs:
     timeout-minutes: 60
     env:
       MODE: release
-      OPENBLAS_NUM_THREADS: 1
-      OMP_NUM_THREADS: 1
     steps:
       - uses: actions/checkout@v6
         with:
@@ -56,6 +54,9 @@ jobs:
           python3 -m pip install 'numpy>=2,<3'
       - name: Run navigation and cooperation studies
         shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
         run: |
           cd "$GITHUB_WORKSPACE/omnetpp"
           source ./setenv -f
