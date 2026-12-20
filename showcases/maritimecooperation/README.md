@@ -13,6 +13,7 @@ time, fixed task positions and synthetic link settings.
 | [Cooperative localization and target tracking](OBSERVATIONS.md) | Four surveyed beacons support a static 3D fix. Extrapolating target motion reduces mean following separation from 2.076 m to 1.159 m. | 9 |
 | [Formation control and autonomous docking](FORMATION-DOCKING.md) | Two followers use one broadcast with distinct formation offsets. A reserved berth provides 15 J of battery charging after packet confirmation. | 14 |
 | [Energy-aware missions and shared docking stations](ENERGY-SHARED-DOCK.md) | A 30 J vehicle charges before its survey and returns with 18.410 J, while an unconditional survey exhausts the same battery. Three vehicles share a single queued berth. | 14 |
+| [Distributed fleet allocation and fault-tolerant formation](FLEET-AUTONOMY.md) | Four vehicles compete for three tasks; a battery reserve changes the optimal mapping. Survivors elect a replacement formation leader after a crash. | 16 |
 
 These are separate controller experiments. Assignment minimizes
 travel distance for two vehicles and two tasks. Navigation estimates
@@ -48,6 +49,8 @@ The [formation and docking experiments](FORMATION-DOCKING.md#reproduction)
 add 14 further packet-level configurations that passed in both modes.
 The [energy and shared dock experiments](ENERGY-SHARED-DOCK.md#4-verification-and-reproduction)
 add 14 more verified configurations in both modes.
+The [distributed fleet experiments](FLEET-AUTONOMY.md#verification)
+add 16 verified configurations in both modes.
 The six additional invalid release configurations rejected an
 out-of-range rank, zero decision window, duplicate target coordinates,
 zero waypoint speed, zero clearance and zero report lifetime.
