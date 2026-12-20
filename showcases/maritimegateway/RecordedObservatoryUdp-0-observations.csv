@@ -1,0 +1,6 @@
+kind,origin,timeSeconds,recordHex,total
+source,42,,,
+sent,42,1,010000002a0000000000000000000000003b9aca00000b73616c696e6974793d3335,
+sourceTotal,42,,,1
+sinkTotal,,,,0
+finished,,1,,
