@@ -142,12 +142,15 @@ class Suite:
         require(completed, f"missing simulation time limit in {log}")
         files = sorted(directory.glob("*.sca")) + sorted(directory.glob("*.vec"))
         csv_path = directory / "results.csv"
+        export_start = time.monotonic()
         run_command(["opp_scavetool", "export", "-F", "CSV-R", "-x", "precision=17",
                      "-f", "type =~ scalar OR type =~ vector OR type =~ histogram",
                      "-o", str(csv_path), *map(str, files)], folder, directory / "export.log")
         results = Results(csv_path, config, seed)
         record = dict(label=label, config=config, seed=seed, simulation_s=float(completed[1]),
                       events=int(completed[2]), wall_s=seconds,
+                      staging_s=outcome["staging_s"], execution_s=outcome["elapsed_s"],
+                      export_s=time.monotonic() - export_start + outcome["export_s"],
                       peak_kib=int(rss.read_text()) if measure else None)
         self.measurements.append(record)
         (self.output / "runs.json").write_text(json.dumps(self.measurements, indent=2))

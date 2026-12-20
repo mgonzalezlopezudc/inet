@@ -57,6 +57,7 @@ def execute_isolated(command, ini, root, directory, timeout, additional_inis=())
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         scratch = work / folder
+        start = time.monotonic()
         try:
             shutil.copytree(ini.parent, scratch, ignore=ignored_inputs)
             stage(ini, root, work)
@@ -70,8 +71,11 @@ def execute_isolated(command, ini, root, directory, timeout, additional_inis=())
             (directory / "simulation.log").write_text(f"Cannot stage {ini} in {scratch}: {error}\n")
             return dict(command=command, status=1, elapsed_s=0, directory=directory.name)
         before = {path: path.stat().st_mtime_ns for path in work.rglob("*") if path.is_file()}
+        staging_s = time.monotonic() - start
         outcome = execute(command, scratch, directory, timeout)
         outcome["cwd"] = str(scratch)
+        outcome["staging_s"] = staging_s
+        start = time.monotonic()
         for path in work.rglob("*"):
             if path.is_file() and before.get(path) != path.stat().st_mtime_ns:
                 if path.is_relative_to(scratch):
@@ -80,4 +84,5 @@ def execute_isolated(command, ini, root, directory, timeout, additional_inis=())
                     target = directory / "sibling-exports" / path.relative_to(work)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
+        outcome["export_s"] = time.monotonic() - start
         return outcome

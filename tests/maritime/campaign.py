@@ -5,8 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import time
+from evidence import input_hashes, result_metadata
 from execution import execute, execute_isolated
-from research import ROOT, select_entries
+from research import ROOT, select_entries, environment, digest
 
 
 def run_numbers(output):
@@ -33,6 +35,10 @@ def main():
         parser.error("Select configurations and positive limits")
     output = args.output.resolve()
     output.mkdir(parents=True)
+    start = time.monotonic()
+    provenance = environment(args.mode)
+    provenance["inputs"] = input_hashes(ROOT, {str(Path(entry["ini"]).parent) for entry in entries})
+    (output / "environment.json").write_text(json.dumps(provenance, indent=2))
     tasks = []
     results = []
     def expand(index_entry):
@@ -52,11 +58,13 @@ def main():
             return [], [{**entry, **query, "error": str(error)}]
         return [({**entry, "run": number}, base, output / f"{index}-{number}") for number in runs], []
 
+    enumeration_start = time.monotonic()
     with ThreadPoolExecutor(args.jobs) as pool:
         for expanded, errors in pool.map(expand, enumerate(entries)):
             tasks.extend(expanded)
             results.extend(errors)
     (output / "plan.json").write_text(json.dumps([row for row, _, _ in tasks], indent=2))
+    enumeration_s = time.monotonic() - enumeration_start
 
     def simulate(task):
         entry, base, directory = task
@@ -64,6 +72,13 @@ def main():
         if args.horizon:
             command.append(f"--sim-time-limit={args.horizon}s")
         outcome = execute_isolated(command, ROOT / entry["ini"], ROOT, directory, args.timeout)
+        if outcome["status"] == 0:
+            try:
+                outcome["metadata"] = result_metadata(directory)
+            except ValueError as error:
+                # The generic catalogue includes scenarios with recording
+                # disabled. Study validation requires metadata independently.
+                outcome["metadata_error"] = str(error)
         return {**entry, **outcome}
 
     if not args.list:
@@ -74,8 +89,13 @@ def main():
                     stream.write(json.dumps(result) + "\n")
     (output / "results.json").write_text(json.dumps(results, indent=2))
     failures = sum(bool(row["status"] or "error" in row) for row in results)
+    changed = digest(Path(provenance["binary"])) != provenance["binary_sha256"]
+    inputs_changed = input_hashes(ROOT, {str(Path(entry["ini"]).parent) for entry in entries}) != provenance["inputs"]
+    (output / "summary.json").write_text(json.dumps(dict(list_only=args.list, requested=len(entries),
+        enumerated=len(tasks), results=len(results), failures=failures, library_changed=changed, inputs_changed=inputs_changed,
+        enumeration_s=enumeration_s, wall_s=time.monotonic() - start), indent=2))
     print(f"{len(tasks)} runs enumerated, {failures} query or simulation failures")
-    return int(bool(failures))
+    return int(bool(failures or changed or inputs_changed))
 
 
 if __name__ == "__main__":

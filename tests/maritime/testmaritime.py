@@ -1,9 +1,63 @@
 import csv
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from maritime import Results, interval
+from evidence import validate_campaign, validate_context, validate_workload, validate_inputs
+
+
+class CampaignEvidenceTest(unittest.TestCase):
+    def test_membership_and_metadata(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            plan = [dict(ini="study.ini", config="Case", run=i) for i in range(2)]
+            rows = []
+            for entry in plan:
+                directory = root / str(entry["run"])
+                directory.mkdir()
+                (directory / "sample.vec").write_text(
+                    f"attr configname Case\nattr runnumber {entry['run']}\nattr seedset {entry['run']}\n"
+                    'attr iterationvars ""\nconfig sim-time-limit 40s\nvector 0 model sample ETV\n')
+                (directory / "simulation.log").write_text("Simulation time limit reached -- at t=40s, event #1\n")
+                rows.append(dict(entry, directory=directory.name, status=0, command=["inet", "--release"]))
+            (root / "plan.json").write_text(json.dumps(plan))
+            (root / "environment.json").write_text(json.dumps(dict(mode="release", binary_sha256="hash")))
+            for candidate in (rows, rows[:1], [rows[0], rows[0]], [rows[0], dict(rows[1], status=1)],
+                              [rows[0], dict(rows[1], directory="0")]):
+                (root / "results.json").write_text(json.dumps(candidate))
+                if candidate is rows:
+                    self.assertEqual(validate_campaign(root, "release"), rows)
+                else:
+                    with self.assertRaises(ValueError):
+                        validate_campaign(root, "release")
+            (root / "results.json").write_text(json.dumps(rows))
+            with self.assertRaises(ValueError):
+                validate_campaign(root, "debug")
+            (root / "1/extra.vec").touch()
+            with self.assertRaises(ValueError):
+                validate_campaign(root, "release")
+
+    def test_comparison_context_and_workload(self):
+        release = dict(mode="release", revision="rev", binary_sha256="r", feature_state_sha256="f")
+        debug = dict(release, mode="debug", binary_sha256="d")
+        validate_context(release, debug, "modes")
+        validate_context(release, release, "standalone")
+        for invalid in (release, dict(debug, binary_sha256="r"), dict(debug, revision="other"),
+                        dict(debug, feature_state_sha256="other"), dict(debug, binary_sha256=None)):
+            with self.assertRaises(ValueError):
+                validate_context(release, invalid, "modes")
+        workload = dict(config="Case", run=0, seed=0, iterationvars='""', horizon_s="40",
+                        effective_config={"sim-time-limit": "40s", "network": "Study"})
+        validate_workload(workload, dict(workload, horizon_s="40.0"))
+        with self.assertRaises(ValueError):
+            validate_workload(workload, dict(workload, seed=1))
+        with self.assertRaises(ValueError):
+            validate_workload(workload, dict(workload, effective_config={"network": "Other"}))
+        validate_inputs({"route.txt": "a"}, {"route.txt": "a"}, ["route.txt"])
+        with self.assertRaises(ValueError):
+            validate_inputs({"route.txt": "a"}, {"route.txt": "b"}, ["route.txt"])
 
 
 class AnalysisTest(unittest.TestCase):
