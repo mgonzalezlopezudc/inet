@@ -11,13 +11,13 @@ assumes contemporaneous end-to-end connectivity and drops packets when no
 next-hop link is up—cannot bridge this gap.
 
 **Delay-Tolerant Networking (DTN)** and the **Bundle Protocol Version 7 (BPv7,
-RFC 9171)** solve partitioned connectivity through **store-carry-forward**
-custody. Application data is packaged into a self-contained **bundle** tagged
-with a destination endpoint ID (EID), a creation timestamp, and an explicit
-**lifetime**. Each intermediate bundle agent accepts the bundle into persistent
-storage, carries or buffers it across arbitrarily long link outages, and
-forwards it over a fresh transport exchange whenever an eligible contact
-opens.
+RFC 9171)** use **store-carry-forward** delivery. Each bundle carries a
+destination endpoint ID (EID), a creation timestamp and a lifetime.
+``BundleProtocolAgent`` retains admitted data in ``BundleStore`` while waiting
+for a suitable contact. A bundle can expire before that contact opens.
+``BundleUdpCla`` schedules a UDP submission. Local submission alone cannot
+confirm that the next agent received the bundle or that the destination
+accepted its contents.
 
 .. figure:: maritime/contacts.svg
    :width: 100%
@@ -223,16 +223,22 @@ payload blocks untouched—yet incrementing a CBOR integer from ``23`` to ``24``
 adds **one extra encoded byte**, which can cause a tight outgoing size limit to
 reject a bundle that fit on ingress!
 
-.. tip:: Sizing DTN Custody Against Intermittent Contact Gaps
+.. tip:: How many bundles can a contact carry?
 
-   Before running a scheduled-contact simulation, check two quick bounds:
-   (1) **Pass capacity:** ``BundleUdpCla`` drains at most
-   :math:`\lfloor T_{\text{pass}} / \text{pacingSeconds} \rfloor` bundles per
-   window, and (2) **Freshness survival:** any observation generated right after
-   a contact closes must have ``maxRecordAge`` larger than the revisit gap or
-   it will expire in custody or at the shore sink. Use Tab 4 of the
-   :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`
-   to size both parameters interactively.
+   For a single static UDP contact, the first eligible bundle can leave at
+   opening. The closing instant is excluded. With a backlog ready at opening
+   and no previous pacing restriction, the upper bound on submissions is
+   :math:`\lceil (t_{\rm close}-t_{\rm open})/p \rceil`, where :math:`p`
+   is the interval set by ``pacingSeconds``. At one-second spacing, a contact
+   from 10 to 12 s allows submissions at 10 and 11 s. Extending it to
+   12.1 s adds a third opportunity at 12 s.
+
+   Check observation freshness separately. A record created at contact closure
+   has already aged by the revisit gap when the next contact opens.
+   ``MarineDtnObservationSink`` rejects it if its age at arrival reaches
+   ``maxRecordAge``. Allow time for queueing and delivery as well as the gap.
+   Bundle lifetime can also limit delivery. Explore both bounds in Tab 4 of
+   the :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`.
 
 Review the :docs:`waypoint protection
 cases <showcases/dtncollection/protection/doc/index.html>` before combining

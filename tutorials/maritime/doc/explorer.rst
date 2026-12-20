@@ -15,9 +15,9 @@ modules:
 - **DBR Holding Time & Mobile AUV Ranging:** ``UnderwaterForwarder.cc``
   (``computeDbrHold``) and ``RuntimeRangePositionEstimator`` sequential
   ranging drift.
-- **LEO VDE-SAT Pass & DTN Custody:** Circular-orbit slant range, one-way RF
-  delay, overhead pass duration, revisit gap, and ``BundleUdpCla`` bundle
-  transfer capacity vs. ``maxRecordAge``.
+- **LEO VDE-SAT Pass & DTN Contacts:** Circular-orbit slant range, one-way RF
+  delay, overhead pass duration, revisit gap, and the submission limit for
+  ``BundleUdpCla``. Compare the gap with ``maxRecordAge``.
 - **MAC Contention & Airtime:** Frame airtime, propagation-to-airtime ratio,
   ALOHA collision probability, Slotted FAMA slot sizing, and T-Lohi orthogonal
   pilot-bank sizing.
@@ -166,7 +166,7 @@ modules:
        <button class="mpe-tab active" data-tab="acoustic" type="button">1. Acoustic Link Budget</button>
        <button class="mpe-tab" data-tab="optical" type="button">2. Underwater Optical Budget</button>
        <button class="mpe-tab" data-tab="dbr" type="button">3. DBR Holding Time &amp; AUV Ranging</button>
-       <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Custody</button>
+       <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Contacts</button>
        <button class="mpe-tab" data-tab="mac" type="button">5. MAC Contention &amp; Airtime</button>
        <button class="mpe-tab" data-tab="ocean" type="button">6. Ocean SSP, Current &amp; Doppler</button>
      </div>
@@ -345,7 +345,7 @@ modules:
        </div>
      </div>
 
-     <!-- Panel 4: LEO VDE-SAT Pass & DTN Custody -->
+     <!-- Panel 4: LEO VDE-SAT Pass & DTN Contacts -->
      <div class="mpe-panel" id="mpe-panel-vdesat">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -387,18 +387,22 @@ modules:
            <div class="mpe-card-value" id="sat-out-gap">—</div>
          </div>
          <div class="mpe-card">
-           <div class="mpe-card-label">Max DTN bundles / pass</div>
+           <div class="mpe-card-label">Submission limit per contact</div>
            <div class="mpe-card-value" id="sat-out-cap">—</div>
          </div>
          <div class="mpe-card">
-           <div class="mpe-card-label">Freshness vs revisit gap</div>
+           <div class="mpe-card-label">Age budget after the gap</div>
            <div class="mpe-card-value" id="sat-out-fresh">—</div>
          </div>
        </div>
        <div class="mpe-note">
-         Circular-orbit Keplerian pass model (<code>R_E = 6371 km</code>) paired with
-         <code>BundleUdpCla.pacingSeconds</code> and <code>MarineDtnObservationSink.maxRecordAge</code>.
-         See the VDE-SAT constellation showcase for multi-satellite pass handovers.
+         The orbit model estimates the gap between overhead passes. The exported
+         contact uses the pass duration rounded to whole seconds. A queued bundle
+         can leave at opening, then every <code>pacingSeconds</code> until just
+         before closure. The limit assumes no earlier pacing constraint.
+         For a record created at closure, the gap alone consumes part or all
+         of <code>maxRecordAge</code>. Queueing and delivery take additional time.
+         The sink rejects records at or beyond the age limit.
        </div>
      </div>
 
@@ -545,7 +549,7 @@ modules:
        acoustic: "Generated omnetpp.ini snippet (Acoustic Link Budget)",
        optical: "Generated omnetpp.ini snippet (Underwater Optical Budget)",
        dbr: "Generated omnetpp.ini snippet (DBR Holding Time & Mobile AUV Ranging)",
-       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Custody)",
+       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Contacts)",
        mac: "Generated omnetpp.ini snippet (T-Lohi Orthogonal-Pilot Reservation MAC)",
        ocean: "Generated omnetpp.ini snippet (Ocean SSP, Current Drift & Doppler)"
      };
@@ -757,7 +761,12 @@ modules:
        if (activeTab === "dbr") renderSnippet();
      }
 
-     // 4. LEO VDE-SAT Pass & DTN Custody
+     // 4. LEO VDE-SAT Pass & DTN Contacts
+     function submissionLimit(duration, pacing) {
+       // The pacing slider advances in tenths of a second. Count whole ticks.
+       return Math.ceil(Math.round(duration * 10) / Math.round(pacing * 10));
+     }
+
      function updateVdeSat() {
        const h = parseFloat($("sat-alt").value);
        const elDeg = parseFloat($("sat-el").value);
@@ -783,33 +792,27 @@ modules:
        const gapSec = Math.max(0, (periodSec / nSat) - passSec);
        const dMinMs = (h / C) * 1000;
        const dMaxMs = (slantMax / C) * 1000;
-       const maxBundles = Math.floor(passSec / pace);
+       const contactSec = Math.round(passSec);
+       const maxBundles = submissionLimit(contactSec, pace);
 
        $("sat-out-slant").textContent = slantMax.toFixed(0) + " km";
        $("sat-out-delay").textContent = dMinMs.toFixed(1) + "–" + dMaxMs.toFixed(1) + " ms";
        $("sat-out-pass").textContent = (passSec / 60).toFixed(1) + " min (" + passSec.toFixed(0) + " s)";
        $("sat-out-gap").textContent = (gapSec / 60).toFixed(1) + " min (" + gapSec.toFixed(0) + " s)";
-       $("sat-out-cap").textContent = maxBundles.toLocaleString() + " bundles";
+       $("sat-out-cap").textContent = maxBundles.toLocaleString() + " submissions";
        const freshEl = $("sat-out-fresh");
-       if (gapSec === 0) {
-         freshEl.textContent = "CONTINUOUS";
-         freshEl.className = "mpe-card-value mpe-badge-ok";
-       } else if (maxAge >= gapSec) {
-         freshEl.textContent = "SURVIVES GAP";
-         freshEl.className = "mpe-card-value mpe-badge-ok";
-       } else {
-         freshEl.textContent = "EXPIRES IN GAP";
-         freshEl.className = "mpe-card-value mpe-badge-bad";
-       }
+       const remaining = maxAge - gapSec;
+       freshEl.textContent = remaining > 0 ? remaining.toFixed(2) + " s left" : "Expired by next pass";
+       freshEl.className = "mpe-card-value " + (remaining > 0 ? "mpe-badge-ok" : "mpe-badge-bad");
 
        snippets.vdesat = [
          "# BPv7 DTN contact pacing & freshness sized for LEO pass geometry",
          "*.buoy.app[1].typename = \"BundleUdpCla\"",
          "*.buoy.app[1].pacingSeconds = \"" + pace.toFixed(1) + "\"",
-         "*.buoy.app[1].contacts = \"0 10.0 " + (10 + Math.round(passSec)).toFixed(1) + "\"",
+         "*.buoy.app[1].contacts = \"0 10.0 " + (10 + contactSec).toFixed(1) + "\"",
          "*.shore.app[1].typename = \"MarineDtnObservationSink\"",
          "*.shore.app[1].maxRecordAge = " + maxAge.toFixed(0) + "s",
-         "# h = " + h.toFixed(0) + " km, el >= " + elDeg.toFixed(0) + " deg: pass ~ " + passSec.toFixed(0) + " s (" + maxBundles + " bundles max), gap ~ " + gapSec.toFixed(0) + " s"
+         "# h = " + h.toFixed(0) + " km, el >= " + elDeg.toFixed(0) + " deg: contact " + contactSec + " s (" + maxBundles + " submissions max), gap ~ " + gapSec.toFixed(0) + " s"
        ].join("\n");
        if (activeTab === "vdesat") renderSnippet();
      }
