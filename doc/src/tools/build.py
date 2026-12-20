@@ -822,7 +822,7 @@ class Builder:
 
     def serve(self):
         log(f'serving {self.out} at http://localhost:{self.args.port}/ (Ctrl-C to stop)')
-        run([sys.executable, '-m', 'http.server', '--directory', self.out, '--bind', '::', str(self.args.port)])
+        run([sys.executable, os.path.join(SRC, 'tools', 'serve.py'), '--directory', self.out, str(self.args.port)])
 
 
 def exit_on_signal(signum, frame):
