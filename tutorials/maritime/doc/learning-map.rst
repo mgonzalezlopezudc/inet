@@ -71,12 +71,14 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
    :doc:`Mobile Acoustic Replay </showcases/acousticmobilereplay/doc/index>`.
 2. Run acoustic ranging, live 3D localization, and dead-reckoning fusion in
    :doc:`Underwater Ranging </showcases/underwaterranging/doc/index>`.
-3. Visualize live 3D AUV missions, acoustic wavefronts, optical cones, and DTN
+3. Test whether a vehicle can finish an :doc:`autonomous survey <autonomous-survey>`
+   with uncertain positions, missing bids and a limited battery.
+4. Visualize live 3D AUV missions, acoustic wavefronts, optical cones, and DTN
    bundle transfers in
    :doc:`Ocean Survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.
-4. Bridge underwater JANUS frames into IP/DTN shore pipelines in
+5. Bridge underwater JANUS frames into IP/DTN shore pipelines in
    :doc:`JANUS Gateway </showcases/maritimegatewayjanus/doc/index>`.
-5. Combine ocean-current drift, sound-speed profiles, and optical offload in
+6. Combine ocean-current drift, sound-speed profiles, and optical offload in
    :doc:`AUV Data-Mule Swarm, Ocean Currents & SSP </showcases/maritimeswarm/doc/index>`.
 
 4. Maritime RF, VDES & LEO Satellite Engineer

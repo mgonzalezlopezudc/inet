@@ -33,7 +33,7 @@ step layers one core capability from the maritime stack (summarized in
    acoustic link to hybrid optical/acoustic energy accounting, BPv7 storage,
    and live 3D OpenSceneGraph visualization.
 
-All source files live in ``tutorials/maritime/``:
+The five tutorial steps use files in ``tutorials/maritime/``:
 ``MaritimeTutorial.ned``, ``omnetpp.ini``, and ``interfaces.xml``.
 
 Companion guides in this tutorial:
@@ -47,6 +47,8 @@ Companion guides in this tutorial:
   with live ``omnetpp.ini`` snippet export.
 - :doc:`Classroom & Self-Study Maritime Labs <labs>` — three structured
   60-minute lab assignments with verifiable ``Cmdenv`` grading checkpoints.
+- :doc:`Autonomous survey <autonomous-survey>` — compare drift, waypoint
+  accuracy, lost bids and battery use in four pairs of showcase runs.
 
 .. toctree::
    :maxdepth: 1
@@ -55,6 +57,7 @@ Companion guides in this tutorial:
    learning-map
    explorer
    labs
+   autonomous-survey
 
 Running the Tutorial
 --------------------
