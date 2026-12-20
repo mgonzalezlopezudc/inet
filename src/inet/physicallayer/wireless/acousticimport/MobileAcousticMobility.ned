@@ -13,4 +13,5 @@ simple MobileAcousticMobility extends BonnMotionMobility
         is3D = default(true);
         nodeId = default(0);
         @class(MobileAcousticMobility);
+        @display("i=maritime/ocean_current");
 }

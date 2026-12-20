@@ -26,7 +26,7 @@ simple CooperativeFleetTaskApp extends UdpBasicApp
         receiveBroadcast = true;
         messageLength = 29B;
         @class(CooperativeFleetTaskApp);
-        @display("i=block/cogwheel");
+        @display("i=maritime/fleet_autonomy");
         @signal[taskSelected](type=long);
         @statistic[taskSelected](source=taskSelected; record=vector);
         @signal[bidReceived](type=long);

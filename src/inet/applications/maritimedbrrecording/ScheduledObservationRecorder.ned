@@ -20,5 +20,5 @@ simple ScheduledObservationRecorder extends SimpleModule
         bool expectDelivery; // Expected final delivery outcome for the selected experiment.
         string outputFile; // Destination file for the recorded observations.
         @class(ScheduledObservationRecorder);
-        @display("i=block/table");
+        @display("i=maritime/maritime_logger");
 }

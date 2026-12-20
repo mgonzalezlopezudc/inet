@@ -24,7 +24,7 @@ simple AsmMac extends SimpleModule
         int periodicIntervalSlots = default(0); // Spacing of periodic opportunities in slots. Zero disables periodic access.
         double transmitPower @unit(W) = default(12.5W); // RF power requested for outgoing frames.
         @class(vdes::asm_::AsmMac);
-        @display("i=block/layer");
+        @display("i=maritime/tdma_mac");
     gates:
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.

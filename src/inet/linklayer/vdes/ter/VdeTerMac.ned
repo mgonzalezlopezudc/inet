@@ -51,7 +51,7 @@ simple VdeTerMac extends SimpleModule
         double transmitPower @unit(W) @mutable = default(12.5W); // RF power requested for outgoing frames.
         @signal[relayOutcome](type=long); // VDE service result code for a relayed segment.
         @class(vdes::ter::VdeTerMac);
-        @display("i=block/layer");
+        @display("i=maritime/tdma_mac");
     gates:
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.

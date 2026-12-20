@@ -17,5 +17,5 @@ simple AisMeasurementObserver extends SimpleModule
         double trackerSampleInterval @unit(s) = default(0s); // Zero disables sampling.
         string trackingSources = default("ship[*]"); // Patterns selecting stations whose tracking observations are recorded.
         @class(ais::AisMeasurementObserver);
-        @display("i=block/table");
+        @display("i=maritime/maritime_logger");
 }

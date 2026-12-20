@@ -12,4 +12,5 @@ module VdeSatellitePathLoss extends FreeSpacePathLoss
 {
     parameters:
         @class(VdeSatellitePathLoss);
+        @display("i=maritime/path_loss");
 }

@@ -19,5 +19,5 @@ module OpticalPathLoss extends Module like IPathLoss
         double beamSteeringLimit @unit(rad) = default(0deg); // Ideal per-link correction from the transmitter's forward axis.
         double apertureSteeringLimit @unit(rad) = default(0deg); // Independent correction of the receiver normal towards the source.
         @class(OpticalPathLoss);
-        @display("i=block/control");
+        @display("i=maritime/path_loss");
 }

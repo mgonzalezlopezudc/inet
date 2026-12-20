@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#125466"/>
+      <stop offset="100%" stop-color="#0B3B49"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="4" y="4" width="120" height="120" rx="24"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+
+    <path d="M18 36 C36 22, 54 50, 74 36 C86 28, 96 32, 106 34" fill="none" stroke="#00D4FF" stroke-width="8" stroke-linecap="round"/>
+    <polyline points="96,24 109,34 95,44" fill="none" stroke="#00D4FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 64 C36 50, 54 78, 74 64 C86 56, 96 60, 106 62" fill="none" stroke="#2ED8A7" stroke-width="8" stroke-linecap="round"/>
+    <polyline points="96,52 109,62 95,72" fill="none" stroke="#2ED8A7" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M18 92 C36 78, 54 106, 74 92 C86 84, 96 88, 106 90" fill="none" stroke="#00D4FF" stroke-width="8" stroke-linecap="round" stroke-opacity="0.8"/>
+    <polyline points="96,80 109,90 95,100" fill="none" stroke="#00D4FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.8"/>
+    
+  </g>
+  <rect x="5.5" y="5.5" width="117" height="117" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+</svg>

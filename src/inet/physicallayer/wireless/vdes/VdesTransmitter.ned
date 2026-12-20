@@ -12,4 +12,5 @@ module VdesTransmitter extends TransmitterBase like ITransmitter
 {
     parameters:
         @class(VdesTransmitter);
+        @display("i=block/wtx");
 }

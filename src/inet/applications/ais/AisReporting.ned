@@ -25,7 +25,7 @@ simple AisReporting extends SimpleModule
         int manufacturerId = default(0); // Packed 42-bit manufacturer identifier from Annex 7 Table 78.
         double utcEpoch @unit(s) = default(0s); // Unix time at simulation time zero.
         @class(ais::AisReporting);
-        @display("i=block/source");
+        @display("i=maritime/ais_transponder");
         @signal[reportReceived](type=inet::Packet); // Decoded AIS report delivered to the local reporting module.
         @signal[staticDataChanged](type=long); // A change to the station's advertised static data.
         @statistic[reportsReceived](source=reportReceived; record=count); // Number of reports decoded locally, including repeat observations of a vessel.

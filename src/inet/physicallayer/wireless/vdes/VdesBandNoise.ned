@@ -13,4 +13,5 @@ module VdesBandNoise extends IsotropicScalarBackgroundNoise
         power = default(-117dBm);
         bandwidth = default(25kHz);
         @class(VdesBandNoise);
+        @display("i=maritime/rf_band_noise");
 }

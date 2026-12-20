@@ -44,7 +44,7 @@ module DtnCollectionApp like IApp
             routes = parent.routes;
             contacts = parent.contacts;
             localPort = parent.localPort;
-            @display("p=390,150;i=block/layer");
+            @display("p=390,150");
         }
         endpoint: BundleExampleEndpoint {
             role = parent.role;

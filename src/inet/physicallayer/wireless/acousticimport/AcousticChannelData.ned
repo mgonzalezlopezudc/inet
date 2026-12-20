@@ -22,5 +22,5 @@ simple AcousticChannelData extends SimpleModule
         int maxEndpoints = default(128); // Maximum endpoint count accepted during import.
         int maxDirectedLinks = default(16384); // Maximum number of ordered transmitter and receiver pairs.
         @class(AcousticChannelData);
-        @display("i=block/table");
+        @display("i=maritime/channel_profile");
 }

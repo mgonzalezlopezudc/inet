@@ -148,10 +148,10 @@ module CapstoneLocalizedRelay extends StandardHost
             @display("p=1100,310");
         }
         estimator: RuntimeRangePositionEstimator {
-            @display("p=1100,220;i=block/cogwheel");
+            @display("p=1100,220");
         }
         positionAdapter: RuntimePositionAdapter {
-            @display("p=1100,130;i=block/control");
+            @display("p=1100,130");
         }
     connections allowunconnected:
         endpoint.radioOut --> rangingRadio.upperLayerIn;

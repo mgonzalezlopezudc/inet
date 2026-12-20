@@ -34,7 +34,7 @@ simple UnderwaterPositionFusion extends SimpleModule
         int maxHistorySamples = default(512);
         @class(UnderwaterPositionFusion);
         @lifecycleSupport;
-        @display("i=block/cogwheel");
+        @display("i=maritime/position_fusion");
         @signal[positionEstimate](type=inet::FusedPositionEstimate); // Borrowed atomic position and uncertainty snapshot.
         @signal[rangeBiasVariance](type=double);
         @statistic[rangeBiasVariance](source=rangeBiasVariance;record=vector);

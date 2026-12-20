@@ -16,7 +16,7 @@ simple MarineVdeTerGateway extends SimpleModule like IApp
         double maxRecordAge @unit(s) = default(-1s); // Age limit measured from the original record creation time.
         string availability = default(""); // Space-separated pairs, e.g. "2s 5s 10s 12s".
         @class(MarineVdeTerGateway);
-        @display("i=block/app");
+        @display("i=maritime/multi_bearer_gateway");
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
         @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
         @signal[ingress](type=long); // Records presented to the gateway before validation and admission.

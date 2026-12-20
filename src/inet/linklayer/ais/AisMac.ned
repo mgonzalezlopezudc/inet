@@ -26,7 +26,7 @@ simple AisMac extends SimpleModule
         xml shoreReservations = default(xml("<reservations/>")); // Additional channel, slot, count, increment and lifetime blocks.
         xml shoreCommands = default(xml("<commands/>")); // Command time, channel and logical AIS payload.
         @class(ais::AisMac);
-        @display("i=block/layer");
+        @display("i=maritime/tdma_mac");
         @signal[reportTransmitted](type=inet::Packet); // Local AIS report submitted for transmission.
         @signal[aisBaseStationObserved](type=long); // MMSI of a base station identified from a received report.
         @signal[frameRejected](type=long); // Incoming frame rejected by the AIS MAC.

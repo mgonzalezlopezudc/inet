@@ -19,5 +19,5 @@ simple AisVesselTracker extends SimpleModule
         string predictionMode @enum("none","constantVelocity") = default("none"); // Optionally extrapolate the last valid fix using reported speed and course.
         double predictionHorizon @unit(s) = default(60s); // Maximum time to extrapolate from the last fix, subject to expiry.
         @class(ais::AisVesselTracker);
-        @display("i=block/table");
+        @display("i=maritime/ais_radar");
 }

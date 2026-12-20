@@ -21,4 +21,5 @@ simple OpticalTrackingMobility extends MobilityBase
         @statistic[pointingError](source=pointingError; unit=rad; record=vector);
         @signal[steeringEnergy](type=double);
         @statistic[steeringEnergy](source=steeringEnergy; unit=J; record=vector,last);
+        @display("i=maritime/optical_gimbal");
 }

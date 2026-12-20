@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#143054"/>
+      <stop offset="100%" stop-color="#0B1F3A"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="4" y="4" width="120" height="120" rx="24"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+
+    <circle cx="58" cy="68" r="28" fill="none" stroke="#FFB020" stroke-width="7"/>
+    <line x1="58" y1="24" x2="58" y2="112" stroke="#FFB020" stroke-width="6.5" stroke-linecap="round"/>
+    <line x1="14" y1="68" x2="102" y2="68" stroke="#FFB020" stroke-width="6.5" stroke-linecap="round"/>
+    <line x1="27" y1="37" x2="89" y2="99" stroke="#FFB020" stroke-width="6" stroke-linecap="round"/>
+    <line x1="27" y1="99" x2="89" y2="37" stroke="#FFB020" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="58" cy="68" r="10" fill="#0B1F3A" stroke="#FFFFFF" stroke-width="4.5"/>
+    <polygon points="96,14 114,32 96,50 78,32" fill="#00D4FF" stroke="#0B1F3A" stroke-width="4"/>
+    
+  </g>
+  <rect x="5.5" y="5.5" width="117" height="117" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+</svg>

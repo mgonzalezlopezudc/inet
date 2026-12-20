@@ -35,7 +35,7 @@ simple VdeSatMac extends SimpleModule
         @statistic[interruptedRequests](source=serviceInterrupted; record=sum); // Interrupted satellite service requests summed across interruption events.
         @statistic[satelliteHandovers](source=count(satelliteHandover); record=last); // Total satellite acquisitions and pass handovers observed by the mobile station.
         @statistic[activeSatelliteId](record=vector); // Timeline of active satellite identifiers.
-        @display("i=block/layer");
+        @display("i=maritime/tdma_mac");
     gates:
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.

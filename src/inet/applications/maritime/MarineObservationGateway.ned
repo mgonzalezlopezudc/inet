@@ -29,7 +29,7 @@ simple MarineObservationGateway extends SimpleModule like IApp
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineObservationGateway);
         @lifecycleSupport;
-        @display("i=block/app");
+        @display("i=maritime/multi_bearer_gateway");
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
         @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
         @signal[ingress](type=long); // Records presented to the gateway before validation and admission.

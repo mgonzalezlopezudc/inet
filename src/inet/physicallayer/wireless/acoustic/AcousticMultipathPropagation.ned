@@ -15,4 +15,5 @@ module AcousticMultipathPropagation extends PropagationBase
         double surfacePower = default(0);
         double bottomPower = default(0);
         @class(AcousticMultipathPropagation);
+        @display("i=maritime/ssp_propagation");
 }

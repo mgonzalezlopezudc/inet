@@ -20,7 +20,7 @@ simple MarineReceiptSender extends SimpleModule like IApp
         double stopOperationTimeout @unit(s) = default(2s);
         @class(MarineReceiptSender);
         @lifecycleSupport;
-        @display("i=block/app");
+        @display("i=maritime/telemetry_source");
     gates:
         input socketIn @labels(UdpCommand/up);
         output socketOut @labels(UdpCommand/down);

@@ -11,4 +11,5 @@ module AcousticMultipathAnalogModel extends DimensionalMediumAnalogModel
     parameters:
         attenuateWithCenterFrequency = true;
         @class(AcousticMultipathAnalogModel);
+        @display("i=maritime/acoustic_multipath");
 }

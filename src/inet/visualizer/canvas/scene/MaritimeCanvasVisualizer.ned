@@ -27,4 +27,5 @@ simple MaritimeCanvasVisualizer extends MaritimeVisualizerBase
         double fadeOutTime @unit(s) = default(3s); // Persistence of each sender pulse and reception arrow
         int maxSubmissions = default(512); // Recent sends retained for matching, independent of fading
         int maxExchanges = default(12); // Maximum number of directed paths displayed at once
+        @display("i=maritime/canvas_visualizer");
 }

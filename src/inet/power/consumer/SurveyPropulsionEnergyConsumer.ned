@@ -14,4 +14,5 @@ simple SurveyPropulsionEnergyConsumer extends EpEnergyConsumerBase
         double movingPower @unit(W) = default(0W); // Live approach and departure power.
         double dwellPower @unit(W) = default(0W); // Live sampling dwell power.
         @class(SurveyPropulsionEnergyConsumer);
+        @display("i=maritime/auv_propulsion");
 }

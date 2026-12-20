@@ -58,4 +58,5 @@ simple CooperativeDockingVehicleApp extends UdpBasicApp
         @statistic[dockMessageReceived](source=dockMessageReceived; record=vector);
         @signal[dockRetry](type=long);
         @statistic[dockRetry](source=dockRetry; record=vector);
+        @display("i=maritime/fleet_autonomy");
 }

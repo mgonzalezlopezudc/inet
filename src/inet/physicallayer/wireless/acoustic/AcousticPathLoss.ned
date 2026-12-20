@@ -17,5 +17,5 @@ module AcousticPathLoss extends Module like IPathLoss
         bool enableDopplerPenalty = default(false); // Apply opt-in radial-velocity Doppler SNR penalty for mobile nodes.
         double dopplerCoherenceBandwidth @unit(Hz) = default(20Hz); // Carrier-offset tolerance bandwidth (3 dB penalty when |df| == B_coh).
         @class(AcousticPathLoss);
-        @display("i=block/control");
+        @display("i=maritime/path_loss");
 }

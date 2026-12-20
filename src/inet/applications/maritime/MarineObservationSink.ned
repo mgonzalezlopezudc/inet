@@ -24,7 +24,7 @@ simple MarineObservationSink extends SimpleModule like IApp
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineObservationSink);
         @lifecycleSupport;
-        @display("i=block/sink");
+        @display("i=maritime/telemetry_sink");
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
         @signal[unique](type=long); // First accepted arrivals of distinct observation identities.
         @signal[duplicates](type=long); // Repeated copies of an observation already counted at this sink.

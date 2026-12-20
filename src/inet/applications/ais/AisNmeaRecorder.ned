@@ -15,6 +15,6 @@ simple AisNmeaRecorder extends SimpleModule
         string outputFile = default(""); // Optional binary output file for the NMEA sentences. Empty keeps signal output only.
         bool recordOwnReports = default(true); // Include own transmissions as AIVDO sentences alongside received AIVDM sentences.
         @class(ais::AisNmeaRecorder);
-        @display("i=block/sink");
+        @display("i=maritime/maritime_logger");
         @signal[sentenceEncoded](type=string); // One checksummed NMEA sentence per fragment, including its line terminator.
 }

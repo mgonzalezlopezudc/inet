@@ -13,5 +13,5 @@ simple RuntimeDepthAdapter extends SimpleModule
         double surfaceZ @unit(m) = default(0m); // Height of the water surface in the estimator frame
         @class(RuntimeDepthAdapter);
         @lifecycleSupport;
-        @display("i=block/cogwheel");
+        @display("i=maritime/depth_gauge");
 }

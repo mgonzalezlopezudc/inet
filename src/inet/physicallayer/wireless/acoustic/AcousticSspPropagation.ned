@@ -27,4 +27,5 @@ module AcousticSspPropagation extends PropagationBase
         double munkScaleDepth @unit(m) = default(1300m); // Vertical scale depth B for Munk profile
         double munkEpsilon = default(0.00737); // Perturbation coefficient epsilon for Munk profile
         @class(AcousticSspPropagation);
+        @display("i=maritime/ssp_propagation");
 }

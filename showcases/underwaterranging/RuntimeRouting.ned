@@ -37,12 +37,12 @@ module RuntimeRangingRelay extends StandardHost
         }
         estimator: RuntimeRangePositionEstimator {
             producerModule = "^.endpoint";
-            @display("p=1100,175;i=block/cogwheel");
+            @display("p=1100,175");
         }
         adapter: RuntimeDepthAdapter if liveDepth {
             estimatorModule = "^.estimator";
             forwarderModule = "^.app[0]";
-            @display("p=1100,75;i=block/control");
+            @display("p=1100,75");
         }
     connections allowunconnected:
         endpoint.radioOut --> rangingRadio.upperLayerIn;

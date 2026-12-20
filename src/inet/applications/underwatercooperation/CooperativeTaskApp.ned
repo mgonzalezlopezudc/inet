@@ -23,4 +23,5 @@ simple CooperativeTaskApp extends UdpBasicApp
         @statistic[taskSelected](source=taskSelected; record=vector);
         @signal[bidReceived](type=long);
         @statistic[bidReceived](source=bidReceived; record=vector);
+        @display("i=maritime/fleet_autonomy");
 }

@@ -18,7 +18,7 @@ simple VdesTransmissionCoordinator extends SimpleModule
         double historyRetention @unit(s) = default(134ms); // How long to retain local transmission intervals for reception overlap checks.
         bool idealCrossServiceIsolation = default(false); // Ignore interference between different local services when checking reception.
         @class(vdes::VdesTransmissionCoordinator);
-        @display("i=block/control");
+        @display("i=maritime/vdes_coordinator");
         @signal[latePriorityConflict]; // Requested and active transmission intervals when a higher-priority request arrived too late.
         @statistic[latePriorityConflicts](source=latePriorityConflict; record=count); // Number of late priority conflicts on this equipment.
 }

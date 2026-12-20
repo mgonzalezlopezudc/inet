@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#143054"/>
+      <stop offset="100%" stop-color="#0B1F3A"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="4" y="4" width="120" height="120" rx="24"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+
+    <polyline points="20,40 42,62 64,40" fill="none" stroke="#00D4FF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="42" y1="20" x2="42" y2="60" stroke="#00D4FF" stroke-width="7" stroke-linecap="round"/>
+    <polyline points="64,62 76,34 88,78 96,62 110,62" fill="none" stroke="#FFB020" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M22 76 L22 96 A10 10 0 0 0 32 106 L96 106 A10 10 0 0 0 106 96 L106 76" fill="none" stroke="#2ED8A7" stroke-width="8" stroke-linecap="round"/>
+    
+  </g>
+  <rect x="5.5" y="5.5" width="117" height="117" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+</svg>

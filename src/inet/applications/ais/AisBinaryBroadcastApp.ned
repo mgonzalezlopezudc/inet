@@ -15,7 +15,7 @@ simple AisBinaryBroadcastApp extends SimpleModule like IApp
         double sendTime @unit(s) = default(-1s); // Absolute simulation time. A negative value selects reception only.
         string applicationData = default(""); // Literal application bytes copied from the string.
         @class(ais::AisBinaryBroadcastApp);
-        @display("i=block/broadcast");
+        @display("i=maritime/ais_transponder");
     gates:
         input socketIn; // Incoming AIS data and service indications.
         output socketOut; // Data and control requests to the AIS service.

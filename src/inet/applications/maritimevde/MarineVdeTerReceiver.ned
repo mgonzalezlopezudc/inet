@@ -12,7 +12,7 @@ simple MarineVdeTerReceiver extends SimpleModule like IApp
         int shipStationId; // Accept terrestrial data from this ship identifier.
         string udpEgressModule; // Path to the local module that forwards the received record over UDP.
         @class(MarineVdeTerReceiver);
-        @display("i=block/app");
+        @display("i=maritime/telemetry_sink");
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
         @signal[malformed](type=long); // Records rejected because the header, payload or timestamp failed validation.
     gates:

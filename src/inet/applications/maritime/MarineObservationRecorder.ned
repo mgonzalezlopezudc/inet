@@ -13,5 +13,5 @@ simple MarineObservationRecorder extends SimpleModule
         string relayModules = default(""); // Optional intermediate applications emitting serialized observation packet signals, in path order.
         string outputFile; // Destination file for the recorded observations.
         @class(MarineObservationRecorder);
-        @display("i=block/table");
+        @display("i=maritime/maritime_logger");
 }

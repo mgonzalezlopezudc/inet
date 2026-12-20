@@ -13,4 +13,5 @@ module AisTransmitter extends TransmitterBase like ITransmitter
     parameters:
         int rampUpBits = default(8); // Ramp-up duration in AIS bit periods at 9600 bits per second.
         @class(AisTransmitter);
+        @display("i=block/wtx");
 }

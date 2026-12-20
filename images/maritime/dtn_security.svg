@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#143054"/>
+      <stop offset="100%" stop-color="#0B1F3A"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect x="4" y="4" width="120" height="120" rx="24"/>
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+
+    <path d="M64 16 L104 30 L100 70 C96 92, 82 104, 64 114 C46 104, 32 92, 28 70 L24 30 Z" fill="#0E708F" stroke="#00D4FF" stroke-width="6.5" stroke-linejoin="round"/>
+    <path d="M50 62 L50 50 A14 14 0 0 1 78 50 L78 62" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+    <rect x="42" y="58" width="44" height="34" rx="7" fill="#FFB020"/>
+    <circle cx="64" cy="73" r="5" fill="#0B1F3A"/>
+    <rect x="61.5" y="74" width="5" height="9" rx="2" fill="#0B1F3A"/>
+    
+  </g>
+  <rect x="5.5" y="5.5" width="117" height="117" rx="22.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+</svg>

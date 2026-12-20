@@ -21,6 +21,8 @@ simple UnderwaterMissionMobility extends MobilityBase
         @lifecycleSupport;
         @signal[underwaterMissionPhaseChanged](type=long); // UnderwaterMissionPhase
         @signal[sampleRequested](type=long); // Request ID, local to this module
+        @display("i=maritime/mission_path");
+
     gates:
         input sampleCompletedIn @directIn; // UnderwaterSampleCompletion
 }

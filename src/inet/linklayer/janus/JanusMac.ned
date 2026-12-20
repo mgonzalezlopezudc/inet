@@ -22,7 +22,7 @@ simple JanusMac extends SimpleModule
         double startupPower @unit(W) = default(100mW); // Total receiver power during decoder startup.
         string decoderBatteryModule = default(""); // Optional EP battery used by the decoder load. Empty assumes unlimited energy.
         @class(::inet::janus::JanusMac);
-        @display("i=block/layer");
+        @display("i=maritime/tdma_mac");
         @signal[channelPower](type=double); // Average in-band noise and interference power in watts for an observation window.
         @signal[energyBusy](type=bool); // Whether the measured power exceeded the sensing threshold.
         @signal[accessBusy](type=bool); // Whether energy detection or an overlapping occupancy interval blocked access.

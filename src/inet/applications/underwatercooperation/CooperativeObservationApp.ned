@@ -32,4 +32,5 @@ simple CooperativeObservationApp extends UdpBasicApp
         @statistic[rangeResidual](source=rangeResidual; unit=m; record=vector);
         @signal[reportAge](type=double);
         @statistic[reportAge](source=reportAge; unit=s; record=vector);
+        @display("i=maritime/fleet_autonomy");
 }

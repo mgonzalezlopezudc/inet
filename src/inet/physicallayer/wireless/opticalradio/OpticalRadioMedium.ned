@@ -25,4 +25,5 @@ module OpticalRadioMedium extends ScalarRadioMedium
         sameTransmissionStartTimeCheck = "ignore";
         @signal[opticalReceptionDisposition](type=string); // Final reception outcome, including overlap, insufficient power or a geometric exclusion.
         @class(OpticalRadioMedium);
+        @display("i=maritime/optical_medium");
 }

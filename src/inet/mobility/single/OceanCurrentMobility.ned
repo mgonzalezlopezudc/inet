@@ -34,4 +34,5 @@ simple OceanCurrentMobility extends MovingMobilityBase
         double pitchAmplitude @unit(deg) = default(0deg); // Sinusoidal rotation about local Y, requires faceForward=false
         double wavePeriod @unit(s) = default(8s); // Period of the prescribed buoy motion
         @class(OceanCurrentMobility);
+        @display("i=maritime/ocean_current");
 }

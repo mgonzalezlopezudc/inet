@@ -18,5 +18,5 @@ simple MaritimeCoSimulationCoordinator extends SimpleModule
         double deadline @unit(s) = default(5s); // Wall-clock timeout for communication with the external controller.
         bool forwardAisReports = default(false); // Include received AIS reports in the state sent to the controller.
         @class(MaritimeCoSimulationCoordinator);
-        @display("i=block/control");
+        @display("i=maritime/cosim_bridge");
 }

@@ -51,7 +51,7 @@ simple MarineObservationSource extends SimpleModule like IApp
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineObservationSource);
         @lifecycleSupport;
-        @display("i=block/source");
+        @display("i=maritime/telemetry_source");
         @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
         @signal[observationRefused](type=inet::Packet); // Observation that could not be submitted under the configured bearer policy.
         @signal[generated](type=long); // Observation records created locally, before end-to-end delivery.

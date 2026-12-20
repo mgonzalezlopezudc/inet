@@ -12,5 +12,5 @@ simple AisVesselTooltipVisualizer extends SimpleModule
         string receiverReportingModule; // Path to the receiver's reporting module supplying observed reports.
         string trackerModule = default(""); // Optional tracker supplying position freshness and prediction.
         @class(AisVesselTooltipVisualizer);
-        @display("i=block/app");
+        @display("i=maritime/canvas_visualizer");
 }

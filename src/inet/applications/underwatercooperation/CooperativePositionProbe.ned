@@ -22,5 +22,5 @@ simple CooperativePositionProbe extends SimpleModule
         @statistic[secondX](source=secondX; unit=m; record=vector);
         @statistic[secondY](source=secondY; unit=m; record=vector);
         @statistic[separation](source=separation; unit=m; record=vector,min);
-        @display("i=block/table");
+        @display("i=maritime/maritime_logger");
 }

@@ -21,7 +21,7 @@ simple UnderwaterWaypointController extends SimpleModule
         double maxEstimateAge @unit(s) = default(0.75s);
         @class(UnderwaterWaypointController);
         @lifecycleSupport;
-        @display("i=block/control");
+        @display("i=maritime/waypoint_helm");
         @signal[navigationState](type=long); // 0 waiting for estimate, 1 uncertainty hold, 2 navigating, 3 complete, 4 stopped.
         @statistic[navigationState](source=navigationState;record=vector);
         @signal[decisionWaypoint](type=long);

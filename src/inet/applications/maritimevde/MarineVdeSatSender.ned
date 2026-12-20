@@ -15,7 +15,7 @@ simple MarineVdeSatSender extends SimpleModule like IApp
         double maximumAge @unit(s); // Age limit measured from the original creation time.
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineVdeSatSender);
-        @display("i=block/source");
+        @display("i=maritime/telemetry_source");
         @lifecycleSupport;
         @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
     gates:
