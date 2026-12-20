@@ -12,6 +12,16 @@ python3 tests/maritime/maritime.py tutorial integration
 
 The runner prints the new output directory. Set `--output /path/to/new-directory` to keep a named run. Every direct simulation has its own directory with the actual command, Cmdenv log, input scalars and vectors, and CSV-R export. `environment.json` records the revision, local change list, requested mode and SHA-256 digest of the INET shared library. `runs.json` records each completed direct run. The scripts invoked by `extensions` and `python` keep their own logs and file conventions.
 
+## Learning path
+
+| Study | Required model features and inputs | Expected evidence |
+|---|---|---|
+| [Acoustic tutorial](../../tutorials/maritime/doc/index.rst) | AcousticNetworking for Step1. The full tutorial needs the enabled optical, power, gateway, bundle and OSG models. | Three Step1 deliveries, mean delay approximately 0.2055 s, then all 12 tutorial configurations and controls checked by the driver. |
+| [Position fusion](../../showcases/underwaterranging/FUSION.md) and [waypoint navigation](../../showcases/underwaterranging/WAYPOINT-NAVIGATION.md) | SyntheticAcousticRangingExchange and RuntimeRoutingShowcase with acoustic dependencies, NumPy, supplied route and anchor geometry. | 171 runs across four checked studies. Compare pose error, uncertainty, requests and mission outcomes. |
+| [Fleet autonomy](../../showcases/maritimecooperation/FLEET-AUTONOMY.md) and [adaptive docking](../../showcases/maritimecooperation/ADAPTIVE-RELIABLE-DOCK.md) | CooperativeUnderwaterNetworking with acoustic, ranging and power dependencies. Supplied scenario inputs. | 94 runs across six checkers. Task decisions, leader recovery, docking leases and energy balance. |
+
+Build the selected release or debug library after enabling the [features](../../.oppfeatures). Run the tutorial, navigation and cooperation commands independently or in a single invocation with an output directory. The study INIs and standalone checker commands are linked in the study reports. The [metric definitions](research.md) explain aggregate results and limitations. Missing NED types generally indicate missing features or a mismatched library; verify the feature state and mode before repeating a failed initialization. Configuration errors appear in each simulation log, and membership or checker failures in the campaign or checker logs. A missing study or failed check leaves its suite summary incomplete.
+
 Use Python 3.11 or later and the Linux shared-library build with the maritime, routing, VDES, bundles, optical, and OSG features. Use `--mode debug` for direct debug simulations and native tests. Build the matching library before each run and keep it unchanged throughout the suite. Some existing Python tests explicitly use the release or debug library regardless of this flag.
 
 ## Select checks
@@ -30,7 +40,7 @@ Use Python 3.11 or later and the Linux shared-library build with the maritime, r
 | `benchmark` | Paired acoustic medium access comparisons at several sensor counts. Requires SciPy and GNU `/usr/bin/time`. |
 | `scale` | AIS vessel fleet and VDE-SAT constellation scaling. Requires GNU `/usr/bin/time`. |
 
-Run every executable group in one invocation with `python3 tests/maritime/maritime.py all`. Run only one native suite invocation per checkout. The native runners use their usual generated test directories and can compile test programs and support libraries. The driver passes `--no-build` for INET itself. The JSON reports distinguish expected failures from passes, and unexpected outcomes or unexpected omissions fail the command.
+Run the original aggregate selection with `python3 tests/maritime/maritime.py all`. Request navigation and cooperation explicitly. Run only one native suite invocation per checkout. The native runners use their usual generated test directories and can compile test programs and support libraries. The driver passes `--no-build` for INET itself. The JSON reports distinguish expected failures from passes, and unexpected outcomes or unexpected omissions fail the command.
 
 Run the newer mission and feedback experiments independently with `python3 tests/maritime/maritime.py missions --mode release`. The output directory contains one log per component and the saved delivery, online-access and paired-mission results. The battery and online-gateway checkers manage their own temporary results and assert native outcomes before returning.
 

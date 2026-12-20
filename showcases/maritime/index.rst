@@ -39,6 +39,50 @@ networking, and end-to-end coastal observatories:
    End-to-end maritime capstone <../maritimecapstone/doc/index>
    AUV data-mule swarm, currents and SSP <../maritimeswarm/doc/index>
 
+From acoustic links to autonomous fleets
+----------------------------------------
+
+The following path connects propagation, position estimates and fleet decisions
+using reproducible synthetic experiments. Build the release library with the
+required features enabled and load the OMNeT++ and INET environments. Run the
+commands from the INET root. Keep the output directories from each study.
+
+1. Begin with the :doc:`seabed-to-shore tutorial </tutorials/maritime/doc/index>`.
+   Step1 uses ``AcousticNetworking`` and sends three UDP datagrams across the
+   acoustic channel. The complete tutorial regression also exercises the
+   optical, energy, gateway, bundle and OSG configurations.
+2. Proceed to the position fusion and navigation studies in
+   ``showcases/underwaterranging/``. Enable ``SyntheticAcousticRangingExchange``
+   and ``RuntimeRoutingShowcase`` with their dependencies. The four studies
+   compare noisy position estimation, adaptive range acquisition, waypoint
+   guidance and anchor selection. The files ``FUSION.md``,
+   ``ADAPTIVE-RANGING.md``, ``WAYPOINT-NAVIGATION.md`` and
+   ``ANCHOR-SELECTION.md`` explain their assumptions and independent checkers.
+3. Use ``showcases/maritimecooperation/`` with
+   ``CooperativeUnderwaterNetworking`` enabled to study task allocation,
+   collision avoidance, formation and docking. Begin with ``FLEET-AUTONOMY.md``
+   and ``ADAPTIVE-RELIABLE-DOCK.md``, which explain the leader recovery and
+   charging experiments. Several cooperative controllers use ideal local
+   positions, while remote reports cross the modeled acoustic channel.
+
+.. code-block:: shell
+
+   python3 tests/maritime/maritime.py tutorial --mode release
+   python3 tests/maritime/maritime.py navigation --mode release --jobs 4
+   python3 tests/maritime/maritime.py cooperation --mode release --jobs 4
+
+The navigation command checks 171 runs across four studies and the cooperation
+command checks 94 runs across six studies. These counts describe the current
+configured repetitions. A complete run includes passing behavioral checkers,
+the campaign plans, results, provenance and checker logs. Navigation checkers
+require NumPy. Keep Python assertions enabled for both commands.
+
+The runner guide at ``tests/maritime/README.md`` explains output files, dependency
+requirements and saved-result comparison. Inspect the failed campaign's
+``simulation.log`` for initialization or configuration errors, and its
+``checker.log`` for a failed behavioral check. The studies quantify behavior
+under stated model assumptions and synthetic sensor and channel inputs.
+
 Live packet exchanges in Qtenv
 ------------------------------
 

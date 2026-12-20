@@ -75,6 +75,27 @@ the interactive 3D OpenSceneGraph scene in **Step 5**, use Qtenv:
 
    inet --release -u Qtenv -c Step5 -r 0
 
+Checking results and continuing toward fleet missions
+-----------------------------------------------------
+
+Step1 delivers three 48-byte datagrams with a mean application delay of about
+0.2055 s under the default synthetic configuration. Enable
+``AcousticNetworking`` and its dependencies for this first experiment.
+The complete tutorial regression also covers optical links, power, observation
+gateways, BPv7 and visualization. Enable their corresponding features before
+running that group from the INET root.
+
+.. code-block:: shell
+
+   python3 tests/maritime/maritime.py tutorial --mode release
+
+The output includes the simulation commands, logs, scalar and vector results
+and CSV exports. A failure identifies the affected run directory. Continue
+with the :doc:`maritime learning path </showcases/maritime/index>` for checked
+navigation and cooperative fleet experiments. The runner guide
+``tests/maritime/README.md`` gives the commands and the study-specific source
+and checker paths.
+
 ---
 
 Step 1: Two-Node Acoustic Link
