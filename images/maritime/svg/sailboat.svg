@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<defs>
+  <linearGradient id="mi-sb-hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#b8cede"/></linearGradient>
+  <linearGradient id="mi-sb-sail" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fff7ed"/><stop offset="100%" stop-color="#fdba74"/></linearGradient>
+</defs>
+<g id="icon-sailboat">
+  <path d="M3.5 20 Q3.5 17 7 17 H30 Q40 17 46 24 Q40 31 30 31 H7 Q3.5 31 3.5 28 Z" fill="url(#mi-sb-hull)" stroke="#1e3a56" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M5.5 19.5 H30 Q37 19.5 41.5 24 Q37 28.5 30 28.5 H5.5 Z" fill="#dbe7f0" stroke="#94a3b8" stroke-width="0.8"/>
+  <path d="M30 24 L9 17.2 Q7 24 9 30.8 Z" fill="url(#mi-sb-sail)" stroke="#9a3412" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="M28 24 L43 24 L31 19.5 Z" fill="#f8fafc" stroke="#475569" stroke-width="1" stroke-linejoin="round" opacity="0.95"/>
+  <path d="M28 24 L43 24 L31 28.5 Z" fill="#e2e8f0" stroke="#475569" stroke-width="1" stroke-linejoin="round"/>
+  <line x1="9" y1="24" x2="30" y2="24" stroke="#7c2d12" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="30" cy="24" r="1.9" fill="#475569" stroke="#0f172a" stroke-width="0.8"/>
+  <rect x="4.6" y="21.5" width="4" height="5" rx="1" fill="#0ea5e9" stroke="#1e3a56" stroke-width="0.8"/>
+</g>
+</svg>
