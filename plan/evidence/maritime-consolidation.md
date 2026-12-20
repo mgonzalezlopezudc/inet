@@ -1,0 +1,35 @@
+# Maritime consolidation execution evidence
+
+## S1.1 — Inventory
+
+Completed 2026-12-20. The inventory and approved roadmap were committed at `4c4f9e8a30`. The inventory preserves the maturity dashboard's three-column format. All links resolve, nine driver tests passed and the SimPy-dependent test was skipped. Native dry-run selection returned 31 unit, 82 module and 234 protocol tests after sourcing the available opp_repl environment. The initial attempt failed because the native wrappers were absent from PATH.
+
+## S1.2 — Reference capture
+
+Reference revision `4c4f9e8a3007815775d4176ed607b41f9d0be3f2`, with documentation-only differences from `df9830d8d9`. The detached reference worktree is `/tmp/maritime-s1.mRinf5/reference`. Evidence is in `/tmp/maritime-s1.mRinf5/release` on this host. The scripts `capture.sh`, `controls.sh` and `check.sh` in the parent directory record the invocation sequence.
+
+The original checkout's incremental `make -C src MODE=release -j5` confirmed an up-to-date library. The identical release library was copied to the reference checkout with the same feature state. SHA-256 is `9c7df292b6047f431d3e8ae575b9e81ca459e0d654cb61942f4bf8dd56bb4517`. Build output is retained beside the capture scripts. This qualifies the existing incremental build and does not constitute a clean rebuild.
+
+`release/environment.json` contains the reference revision and tree, library and feature hashes, Python dependencies, tracked input hashes and relative paths to the study campaigns.
+
+All 265 study simulations reached their configured time limit and returned success. The independent manifest audit matched configuration, run number and seed metadata to the expanded run plans with no duplicates or missing results.
+
+| Study | Release runs |
+|---|---:|
+| Fusion | 36 |
+| Adaptive ranging | 36 |
+| Waypoint guidance | 36 |
+| Anchor selection | 63 |
+| Cooperative tasks and avoidance | 15 |
+| Observations | 9 |
+| Formation and docking | 14 |
+| Energy and shared dock | 14 |
+| Fleet tasks and formation | 16 |
+| Adaptive reliable docking | 26 |
+| Total | 265 |
+
+During the additional recorder controls, the unchanged campaign runner raised `shutil.Error` while copying a dangling documentation-media symlink in the clean worktree. The original failure and query plans are retained under `release/recorders` and `capture.log`. Both recorder controls were then executed directly in the disposable checkout with their original INIs. Source-relative CSVs were copied to the associated result directories. This is a concrete compatibility defect for S2.1 to address.
+
+All ten original checker invocations passed. The two fleet checks ran in one invocation. Tutorial, integration, contacts, benchmark and scale completed 46 direct simulations with their checks passing. The two recorder controls completed separately, for 313 successful simulations in total. The failed recorder campaign is excluded from that count.
+
+The fusion and fleet checker outputs matched byte for byte when rerun against copied campaign directories. The release library was qualified by incremental build, and the reference covers release only. The reference bundle contains 1,616 checksummed artifacts (240,252,085 bytes before the checksum index). Preserve the bundle until parent/candidate comparisons have completed. The path is temporary host storage.
