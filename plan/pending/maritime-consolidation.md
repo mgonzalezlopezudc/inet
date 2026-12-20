@@ -4,7 +4,7 @@
 
 Planning baseline on branch `inet-maritime` at `df9830d8d9d25b65d8ceed04f4c8dfe0b39ecd60`.
 
-S1–S5 are complete. See the [execution and verification record](../evidence/maritime-consolidation.md). The [model refactoring follow-up](maritime-model-refactoring.md) and proposed hosted automation pilot remain separate work.
+S1–S5 are complete. See the [execution and verification record](../evidence/maritime-consolidation.md). The [model refactoring follow-up](maritime-model-refactoring.md) is also complete. The proposed hosted automation pilot remains separate work.
 
 **Capture the current results before changing any runner.** Then expose the ten existing navigation and fleet studies through two explicit suites. Preserve the current `all` selection. Use the resulting evidence to decide which model refactorings and automated jobs are worth maintaining.
 

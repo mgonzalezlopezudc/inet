@@ -1,6 +1,8 @@
 # Bounded maritime model refactorings
 
-Draft, 2026-12-20. Proposed follow-up to S3 of the [consolidation roadmap](maritime-consolidation.md), based on the [ownership and lifecycle audit](../evidence/maritime-architecture.md) at `790a948f4e8ea97ad1afbc6714c330ce95d9ba91`. The two independent extractions preserve behavior. This plan covers neither new model policies nor baseline replacements. Check protected paths and the exact implementation revision before starting.
+Completed, 2026-12-20. Follow-up to S3 of the [consolidation roadmap](maritime-consolidation.md), based on the [ownership and lifecycle audit](../evidence/maritime-architecture.md) at `790a948f4e8ea97ad1afbc6714c330ce95d9ba91`. The two independent extractions preserve behavior. This plan covers neither new model policies nor baseline replacements. Check protected paths and the exact implementation revision before starting.
+
+The [verification record](../evidence/maritime-model-refactoring.md) documents the qualified parent and candidate runs, including their remaining coverage limits. R1 was implemented in `1acb8bfa77`, R2 in `d80b3b1a5d`, and R3 in `35019e1610`.
 
 ## R1 — Capture adapter lifecycle controls
 
@@ -32,4 +34,4 @@ Add `tests/unit/CooperativeWireCodec_1.test` with fixed expected big-endian byte
 
 ## Handoff
 
-The two model changes are proposed for a separate implementation series. R1 establishes missing adapter evidence, R2 shares the adapter lifecycle, and R3 shares binary64 encoding. The consolidation programme has already supplied the cooperation comparison infrastructure. Further generalization of the fleet protocol, estimate freshness, energy accounting, bearer selection or AIS/VDES roles would require a separately evidenced problem.
+R1–R3 are complete. The matched native and study results verify the two extractions within the recorded scope. Further generalization of the fleet protocol, estimate freshness, energy accounting, bearer selection or AIS/VDES roles would require a separately evidenced problem.
