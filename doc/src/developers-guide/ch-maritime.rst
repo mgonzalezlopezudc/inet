@@ -52,6 +52,18 @@ choose which submodules exist.
    * - Position estimates
      - ``applications/ranging/exchange``
      - Measurement validity versus simulated mobility
+   * - :ref:`Waypoint acceptance <dg:underwater:guidance>`
+     - ``applications/ranging/exchange/UnderwaterWaypointController.cc``
+     - Estimated arrival versus true position
+   * - Anchor selection
+     - ``applications/ranging/exchange/SyntheticRangingEndpoint.cc``
+     - Predicted information gain versus eligibility to transmit
+   * - :ref:`Dock reservation and charging <dg:underwater:docking>`
+     - ``applications/underwatercooperation/CooperativePeerApps.cc``
+     - Station occupancy versus vehicle power generation
+   * - Fleet assignment and leader election
+     - ``applications/underwatercooperation``
+     - Complete cost rows versus a majority of votes
    * - Survey scene and acoustic wavefronts
      - ``visualizer/osg/scene/MaritimeOsgVisualizer.cc``
      - Event sampling versus display refresh

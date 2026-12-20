@@ -164,6 +164,122 @@ For the live comparison, ``RuntimeRoutingRecorder`` records the estimate and
 forwarding path. Align events on simulation time before attributing a missing
 transmission to a failed range.
 
+.. _dg:underwater:guidance:
+
+Trace an estimate to a waypoint decision
+----------------------------------------
+
+Start with :ref:`the two waypoint runs <ug:underwater:guidance>`.
+In ``InformationWaypoint``, one position update can change the next
+movement command and the next acoustic exchange. To change one decision,
+first identify which listener owns it. The files below are in
+``src/inet/applications/ranging/exchange``.
+
+1. **Sample.** In ``UnderwaterSensorFusion.cc``,
+   :ned:`UnderwaterNavigationSensor` reads simulated motion and emits
+   ``navigationSample`` every 0.25 s. It also receives ``observationGroup``
+   from the ranging endpoint and emits a group with synthetic measurement
+   errors. The filter subscribes to the sensor. Subscribing directly to the
+   endpoint would bypass those errors.
+2. **Update.** In the same file, ``UnderwaterPositionFusion::receiveSignal()``
+   copies valid range values and timestamps into a pending list.
+   ``processSample()`` assigns each usable range to the nearest retained
+   sample and replays the filter from the earliest affected sample.
+   A range older than the history or beyond ``maxRangeAge`` is discarded.
+   The filter emits ``positionUncertainty`` and then ``positionEstimate``.
+   The estimate is a local object. Copy any fields needed after the
+   synchronous signal callback returns.
+3. **Move.** In ``UnderwaterWaypointController.cc``, the controller checks
+   frame, timestamp and finite values before scheduling estimate expiry.
+   While uncertainty is too high it commands a hold, even inside the
+   arrival radius. Otherwise it compares ``estimatedDistance`` plus
+   ``arrivalMargin`` with ``arrivalTolerance``. On acceptance it emits
+   ``completedWaypoint`` before advancing the index. The subsequent
+   ``commandX/Y/Z`` components can already target the next waypoint.
+   A zero command calls ``hold()``. A nonzero command calls ``moveBy()``.
+
+For example, at 12.75 s in run 0, the estimated distance to waypoint 0 is
+0.053 m and the margin is 0.989 m. Their sum fits within 1.10 m.
+Uncertainty is 0.659 m, between the two thresholds, so the existing motion
+state matters. Use ``navigationState`` to distinguish a hold from a missing
+estimate. Check true arrival error separately with
+``showcases/underwaterranging/check_waypoint_navigation.py``.
+
+Change how the next anchor is chosen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In ``SyntheticRangingEndpoint.cc``, ``advanceAcquisition()`` selects a gap
+after exchange completion. A switch to fast acquisition can advance a
+pending timer. A switch to relaxed acquisition leaves an already scheduled
+request in place. The controller's estimate expiry and the endpoint's
+uncertainty expiry are independent timers.
+
+With information selection or failure backoff enabled, ``startRequest()``
+calls ``selectAnchor()`` before transmission. Skip anchors still in backoff.
+If all are deferred, schedule the earliest retry and emit
+``anchorBackoffWait``. With fresh scores, prioritize untried or overdue
+anchors. For a gain-based choice require a snapshot newer than the
+candidate's last successful response. Fall back to the first eligible
+anchor in rotation when no score applies. Preserve the rotation order
+for ties.
+
+Test a policy change in ``showcases/underwaterranging/anchor-selection.ini``.
+Compare ``RoundRobinSingleOutage`` with ``RoundRobinDeferredSingleOutage``.
+Setting ``anchorFailureBackoff`` to 5 s reduces mean failed observations
+from six to three, but position error increases from 0.615 to 0.658 m
+root mean square. Inspect request times and anchor IDs before judging
+the policy by its failure count. The adjacent ``check_anchor_selection.py``
+reconstructs choices and checks for fewer failures on each seed.
+
+.. _dg:underwater:docking:
+
+Trace a lost docking confirmation
+----------------------------------
+
+In ``showcases/maritimecooperation/formation-docking.ini``, ``first.app[0]``
+is the station and ``second.app[0]`` is the vehicle. Run the
+:ref:`three docking controls <ug:underwater:cooperation>` and align
+``dockMessageSent``, ``dockMessageReceived`` and ``dockState`` on each peer.
+Inspect ``chargingPower`` on the vehicle. The relevant handlers are in
+``src/inet/applications/underwatercooperation/CooperativePeerApps.cc``.
+
+.. figure:: maritime/lost-confirmation.svg
+   :width: 100%
+   :alt: The station receives the arrival and sends confirmation. The vehicle never receives it and draws no charging power.
+
+   In ``DockingLostConfirmation`` the acoustic noise burst covers the
+   confirmation. The station and vehicle disagree about the state of
+   the exchange until the 20.5 s lease deadline.
+
+- **Reservation.** ``CooperativeDockApp::grant()`` records the request,
+  enters ``RESERVED``, schedules the lease deadline and sends a grant.
+  On a matching arrival within tolerance, the station enters
+  ``OCCUPIED`` and sends confirmation (message type 4) at 6.653 s.
+- **Permission.** In ``Docking`` the vehicle receives type 4 at 6.855 s.
+  ``CooperativeDockingVehicleApp::receiveDockMessage()`` checks the token,
+  deadline and waiting state. Charging and clearance must finish strictly
+  before the deadline. The vehicle enters ``CHARGING`` and
+  ``setCharging(true)`` emits ``powerGenerationChanged``. The station
+  becomes available on receipt of the release at 13.559 s.
+- **Loss.** In ``DockingLostConfirmation``, type 4 appears only on the
+  sending side. The vehicle stays in ``AWAITING_CONFIRMATION`` until
+  timeout. Expect no charging power transition. The station frees the
+  berth on lease expiry.
+- **Crash.** In ``DockingCrashCharging``, the vehicle crashes at 9 s.
+  ``CooperativePeerApp::handleCrashOperation()`` dispatches to the vehicle's
+  ``stopControl()``. Its ``haltManeuver()`` cancels the step timer and
+  turns charging off. The recorded power falls from 3 W to zero while
+  the station still waits for lease expiry.
+
+Use ``check_formation_docking.py`` beside the INI to check both peers'
+state sequences and the battery trace. For fleet decisions, follow
+``CooperativeFleetTaskApp.cc`` for cost rows and
+``CooperativeFleetFormationApp.cc`` for heartbeat and vote handling.
+A missing row prevents local assignment. An election can succeed
+without every member if a candidate has a strict majority.
+See :doc:`ch-testing` for the navigation and cooperation campaign commands
+and the inputs required by the checkers.
+
 Respond to a sampling request
 -----------------------------
 
