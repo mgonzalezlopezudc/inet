@@ -12,8 +12,15 @@ simple CooperativeDockingVehicleApp extends UdpBasicApp
         double leaseDuration @unit(s) = default(20s);
         double chargeDuration @unit(s) = default(5s);
         double chargingPower @unit(W) = default(3W);
+        bool adaptiveCharging = default(false);
+        double maxAdaptiveChargeDuration @unit(s) = default(20s);
+        double minAdaptiveChargeDuration @unit(s) = default(0s);
+        double chargingEnergyMargin @unit(J) = default(0J);
         string energySinkModule;
         bool retryAfterTimeout = default(true);
+        bool reliableDocking = default(false);
+        double retryInterval @unit(s) = default(1s);
+        int maxRetries = default(3); // Retransmissions after the initial message, 0..10000.
         object departureWaypoint = default([]); // Optional clearance waypoint beyond the approach.
         object missionWaypoint = default([]); // Optional survey target and subsequent return.
         object missionReturnWaypoint = default([]);
@@ -37,4 +44,18 @@ simple CooperativeDockingVehicleApp extends UdpBasicApp
         @statistic[missionEnergyRequired](source=missionEnergyRequired; unit=J; record=vector);
         @signal[missionEnergyAvailable](type=double);
         @statistic[missionEnergyAvailable](source=missionEnergyAvailable; unit=J; record=vector);
+        @signal[chargeTargetEnergy](type=double);
+        @statistic[chargeTargetEnergy](source=chargeTargetEnergy; unit=J; record=vector);
+        @signal[chargeAvailableEnergy](type=double);
+        @statistic[chargeAvailableEnergy](source=chargeAvailableEnergy; unit=J; record=vector);
+        @signal[selectedChargeDuration](type=double);
+        @statistic[selectedChargeDuration](source=selectedChargeDuration; unit=s; record=vector);
+        @signal[chargeTimeLimit](type=double);
+        @statistic[chargeTimeLimit](source=chargeTimeLimit; unit=s; record=vector);
+        @signal[dockMessageSent](type=long);
+        @statistic[dockMessageSent](source=dockMessageSent; record=vector);
+        @signal[dockMessageReceived](type=long);
+        @statistic[dockMessageReceived](source=dockMessageReceived; record=vector);
+        @signal[dockRetry](type=long);
+        @statistic[dockRetry](source=dockRetry; record=vector);
 }

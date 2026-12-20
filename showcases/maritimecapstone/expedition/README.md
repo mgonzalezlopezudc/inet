@@ -84,6 +84,14 @@ local battery feasibility and use round-based majority voting
 for formation leader recovery. Four vehicles compete for three
 tasks, while two surviving formation members can elect a
 replacement leader after a crash.
+The [adaptive charging and reliable berth experiments](../../maritimecooperation/ADAPTIVE-RELIABLE-DOCK.md)
+select charging time from the remaining mission energy requirement
+and optionally limit it when other vehicles are waiting. The
+reliable exchanges recover missed grants, arrival confirmations,
+cancellations and releases with bounded retries. The direct matched
+survey needs 17.2% less charging energy, and staggered terminal
+retries free the shared berth 25.150 s earlier than the paired
+unreliable case.
 
 [Native buoy feedback experiments](../../maritimegateway/FEEDBACK.md)
 measure the effect of transmitted confirmations, class scheduling and
@@ -336,7 +344,7 @@ position, energy, arrival and acknowledgement consistency.
 |---|---|---|
 | M76–M84 | Native extrema selection, transmitted UDP feedback, multipath recovery, class and congestion scheduling, bounded retries, BPv7 restart and [cross-process queue transfer](../delivery/RESTART.md#moving-a-queue-between-processes), concurrent coded collection. | Transfer covers unsent whole bundles only. Coding uses one batch and two-of-three recovery. SQLite retains queued records only. |
 | M85–M94 | Native direct-ray and simultaneous echo timing, spatial noise, scheduled listening, adaptive power and bitrate, transmitted modem feedback, parity recovery, optical probing, sampled tracking and three-bearer selection including coaxial induction. | Transmitted feedback uses dedicated return radios and a simulation-local identity and timestamp. Multipath combines powers incoherently, erasure detection is ideal and tracking uses sampled perfect target positions. Phase-resolved equalization, actuator acceleration and field calibration remain open. |
-| M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections, native multi-vehicle bidding and runtime waypoint replanning, packet-based yielding, synchronized beacon localization, target tracking, three-vehicle formations with majority leader recovery, energy-aware survey return and shared packet-controlled charging berth with queue and priority. | Fleet allocation assumes a fixed task catalogue and complete configured roster. Navigation assumes constant velocity and fixed right of way. Localization assumes surveyed static anchors and calibrated delay. Formation slots use a common coordinate frame and leader elections use synchronized rounds. Shared berth scheduling assumes cooperative leases and configured priorities. Dynamic membership, physical occupancy sensing and controller integration remain open. |
+| M95–M104 | Central target assignment, contact and battery returns, limited propulsion, drift, relative corrections, native multi-vehicle bidding and runtime waypoint replanning, packet-based yielding, synchronized beacon localization, target tracking, formations with majority leader recovery, energy-aware survey return and shared packet-controlled charging berth with queue, priority, adaptive charging and bounded reliable exchange. | Fleet allocation assumes a fixed task catalogue and complete configured roster. Navigation assumes constant velocity and fixed right of way. Localization assumes surveyed static anchors and calibrated delay. Formation slots use a common coordinate frame and leader elections use synchronized rounds. Shared berth scheduling assumes cooperative leases and configured priorities. Dynamic membership, physical occupancy sensing and controller integration remain open. |
 | M105–M114 | Native VDE burst trains and crossing tracks. AIS encounter reconstruction with error bounds. Generated traffic, horizon, obstruction and shore range tests in Python. | Installed antennas, terrain and shipboard and shore protocol integration. |
 | M115–M124 | Geometric routing atlas. Separate corridor model with overlapping beams, channel reuse, shared quota, handover and finite beam budgets. | Native beam PHY, orbital queues, routing, service coexistence and energy accounting. Corridor coordinates are independent of the atlas. |
 | M125–M134 | Offline synchronized comparison, animated rays, ray density, battery histories, active beams, relay events and generated figures. | Geographic 3D ocean, map editing, live instrumentation and packet correlation across native layers. |
@@ -379,6 +387,8 @@ Energy-aware missions and shared berth scheduling add 14 more,
 bringing the discovered catalogue to **564 configurations**.
 Distributed task allocation and formation recovery add 16 more,
 bringing the discovered catalogue to **580 configurations**.
+Adaptive charging and reliable berth coordination add 26 more,
+bringing the discovered catalogue to **606 configurations**.
 Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
