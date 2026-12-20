@@ -35,6 +35,10 @@ simple SyntheticRangingEndpoint extends SimpleModule
         double uncertaintyHighThreshold @unit(m) = default(0.85m); // Return to fast acquisition at or above this root covariance trace.
         double uncertaintyMaxAge @unit(s) = default(0.75s); // Use fast acquisition when uncertainty feedback expires.
         bool recordRequests = default(false); // Record submitted acoustic requests and responder IDs.
+        string anchorSelectionModule = default(""); // Optional same-node position estimate source for information-based anchor selection.
+        double anchorScoreMaxAge @unit(s) = default(0.75s); // Maximum age of position covariance feedback.
+        double anchorRevisitInterval @unit(s) = default(12s); // Prioritize an eligible anchor that has not been attempted for this interval.
+        double anchorFailureBackoff @unit(s) = default(anchorSelectionModule != "" ? 5s : 0s); // Defer an anchor after a transmitted request expires; zero disables deferral.
         bool timestampAtMidpoint = default(false); // Stamp valid range observations at the request-end/reply-start midpoint for moving platforms.
         string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
@@ -47,6 +51,12 @@ simple SyntheticRangingEndpoint extends SimpleModule
         @statistic[fastAcquisition](source=fastAcquisition;record=vector);
         @signal[requestAnchor](type=long); // Responder identifier of each submitted request.
         @statistic[requestAnchor](source=requestAnchor;record=count,vector);
+        @signal[anchorSelectionReason](type=long); // 0 round robin, 1 revisit, 2 predicted information gain.
+        @statistic[anchorSelectionReason](source=anchorSelectionReason;record=vector);
+        @signal[selectedAnchorGain](type=double); // Predicted reduction of position covariance trace in m² for information-based decisions.
+        @statistic[selectedAnchorGain](source=selectedAnchorGain;record=vector);
+        @signal[anchorBackoffWait](type=double); // Time until the next eligible anchor when all are deferred.
+        @statistic[anchorBackoffWait](source=anchorBackoffWait;record=vector);
     gates:
         input requestIn @loose; // Trigger a range measurement in external acquisition mode.
         input radioIn; // Incoming packets from the radio.

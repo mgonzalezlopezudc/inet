@@ -36,6 +36,14 @@ simple UnderwaterPositionFusion extends SimpleModule
         @lifecycleSupport;
         @display("i=block/cogwheel");
         @signal[positionEstimate](type=inet::FusedPositionEstimate); // Borrowed atomic position and uncertainty snapshot.
+        @signal[rangeBiasVariance](type=double);
+        @statistic[rangeBiasVariance](source=rangeBiasVariance;record=vector);
+        @signal[covXRangeBias](type=double);
+        @statistic[covXRangeBias](source=covXRangeBias;record=vector);
+        @signal[covYRangeBias](type=double);
+        @statistic[covYRangeBias](source=covYRangeBias;record=vector);
+        @signal[covZRangeBias](type=double);
+        @statistic[covZRangeBias](source=covZRangeBias;record=vector);
         @signal[positionUncertainty](type=double); // Root of the position covariance trace in metres.
         @statistic[positionUncertainty](source=positionUncertainty;record=vector);
         @signal[estimateX](type=double);

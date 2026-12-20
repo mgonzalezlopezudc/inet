@@ -8,6 +8,8 @@ same four anchors, moving vehicle, noise settings and estimator from the
 [sensor fusion study](FUSION.md).
 The [waypoint navigation study](WAYPOINT-NAVIGATION.md) evaluates this
 adaptive ranging policy during a commanded survey mission.
+The [anchor selection study](ANCHOR-SELECTION.md) combines adaptive timing
+with covariance-based anchor selection and failed-anchor deferral.
 
 ## Scheduling mechanism
 

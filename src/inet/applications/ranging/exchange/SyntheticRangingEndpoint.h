@@ -38,7 +38,12 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
         uint16_t responderId;
         std::string referenceId;
         double clockRate;
+        simtime_t lastAttempt = -1;
+        simtime_t lastSuccessfulResponse = -1;
+        simtime_t retryAfter;
+        double informationGain = 0;
     };
+    enum AnchorSelectionReason { ROUND_ROBIN, REVISIT, INFORMATION_GAIN };
 
     static const simsignal_t observationGroupSignal;
     bool initiator = false;
@@ -69,6 +74,13 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     bool fastAcquisition = true;
     bool waitingForNextAnchor = false;
     bool recordRequests = false;
+    bool informationSelection = false;
+    bool selectionEstimateValid = false;
+    simtime_t selectionEstimateTime;
+    simtime_t anchorScoreMaxAge;
+    simtime_t anchorRevisitInterval;
+    simtime_t anchorFailureBackoff;
+    AnchorSelectionReason anchorSelectionReason = ROUND_ROBIN;
     bool sequential = false;
     bool timestampAtMidpoint = false;
     bool calibrateResponderRate = false;
@@ -123,6 +135,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
     void startRequest();
     void advanceAcquisition();
     void setFastAcquisition(bool fast);
+    bool selectAnchor();
 
   protected:
     using cListener::finish;

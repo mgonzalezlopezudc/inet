@@ -34,7 +34,7 @@ def series(vectors, module, *names):
     return rows[0][:, 0], np.column_stack([row[:, 1] for row in rows])
 
 
-def verify(config, vectors):
+def verify(config, vectors, anchors=ANCHORS):
     t, truth = series(vectors, "sensor", "truthX", "truthY", "truthZ")
     _, motion = series(vectors, "sensor", "deltaX", "deltaY", "deltaZ")
     _, depth = series(vectors, "sensor", "depth")
@@ -50,7 +50,7 @@ def verify(config, vectors):
     observation_positions = np.column_stack([
         np.interp(observation_times, ROUTE[:, 0], ROUTE[:, i]) for i in (1, 2, 3)])
     geometric_ranges = np.linalg.norm(
-        observation_positions - ANCHORS[measurements[valid, 1].astype(int)], axis=1)
+        observation_positions - anchors[measurements[valid, 1].astype(int)], axis=1)
     raw_errors = raw[valid, 0] - geometric_ranges
     np.testing.assert_allclose(t, np.arange(161) / 4)
     np.testing.assert_allclose(truth, np.column_stack([
@@ -108,7 +108,7 @@ def verify(config, vectors):
                 h = np.array([0, 0, 1, 0, 0, 0, 0])
                 x, p, _ = correct(x, p, h, -depth[i, 0] - x[2], .3**2)
             for identity, stamp, anchor, value in frames[i]:
-                relative = x[:3] - ANCHORS[anchor]
+                relative = x[:3] - anchors[anchor]
                 distance = np.linalg.norm(relative)
                 h = np.r_[relative / distance, 0, 0, 0, int(estimate_bias)]
                 residual = value - distance - x[6]

@@ -10,6 +10,8 @@ The navigation model builds on the [sensor fusion study](FUSION.md) and
 [uncertainty-adaptive ranging](ADAPTIVE-RANGING.md). The ranging endpoint
 and estimator continue to operate while the vehicle pauses, allowing
 the vehicle to recover its estimate and resume navigation.
+The [anchor selection study](ANCHOR-SELECTION.md) compares two anchor
+selection policies during this closed-loop survey.
 
 ## Closed-loop guidance
 

@@ -15,6 +15,7 @@
 #include <locale>
 
 #include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/applications/ranging/exchange/FusedPositionEstimate.h"
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #include "inet/clock/base/ClockBase.h"
 #include "inet/clock/common/ClockEvent_m.h"
@@ -65,6 +66,13 @@ void SyntheticRangingEndpoint::initialize(int stage)
 {
     ApplicationBase::initialize(stage);
     if (stage == INITSTAGE_TRANSPORT_LAYER) {
+        if (informationSelection) {
+            auto source = getModuleByPath(par("anchorSelectionModule").stringValue());
+            if (source == this || getContainingNode(source) != getContainingNode(this) ||
+                !source->hasPar("frameId") || source->par("frameId").stdstringValue() != frameId)
+                throw cRuntimeError("Information-based ranging requires a same-node estimate in the anchor frame");
+            source->subscribe("positionEstimate", this);
+        }
         const auto uncertaintyPath = par("uncertaintyModule").stdstringValue();
         if (!uncertaintyPath.empty()) {
             auto source = getModuleByPath(uncertaintyPath.c_str());
@@ -112,6 +120,16 @@ void SyntheticRangingEndpoint::initialize(int stage)
     const auto list = par("anchorList").stdstringValue();
     if ((mode != "external" && !sequential) || (!sequential && !list.empty()) || (sequential && !initiator))
         throw cRuntimeError("Invalid synthetic ranging acquisition mode");
+    informationSelection = !par("anchorSelectionModule").stdstringValue().empty();
+    anchorFailureBackoff = par("anchorFailureBackoff");
+    if (anchorFailureBackoff < SIMTIME_ZERO || ((informationSelection || anchorFailureBackoff > SIMTIME_ZERO) && (!sequential || calibrateResponderRate)))
+        throw cRuntimeError("Anchor selection and deferral require ordinary sequential ranging");
+    if (informationSelection) {
+        anchorScoreMaxAge = par("anchorScoreMaxAge");
+        anchorRevisitInterval = par("anchorRevisitInterval");
+        if (anchorScoreMaxAge <= SIMTIME_ZERO || anchorRevisitInterval <= SIMTIME_ZERO)
+            throw cRuntimeError("Invalid anchor selection age or revisit interval");
+    }
     if (!par("uncertaintyModule").stdstringValue().empty()) {
         if (!sequential || calibrateResponderRate)
             throw cRuntimeError("Adaptive ranging requires sequential acquisition without paired clock calibration");
@@ -274,6 +292,18 @@ void SyntheticRangingEndpoint::submitFrame(const Frame& frame)
 
 void SyntheticRangingEndpoint::publishObservation(bool valid, double valueM)
 {
+    if (sequential && (informationSelection || anchorFailureBackoff > SIMTIME_ZERO)) {
+        auto& anchor = anchors[anchorIndex];
+        if (valid) {
+            anchor.lastSuccessfulResponse = simTime();
+            anchor.retryAfter = SIMTIME_ZERO;
+        }
+        else if (anchorFailureBackoff > SIMTIME_ZERO) {
+            if (anchorFailureBackoff > SimTime::getMaxTime() - simTime())
+                throw cRuntimeError("Anchor retry time exceeds simulation range");
+            anchor.retryAfter = simTime() + anchorFailureBackoff;
+        }
+    }
     simtime_t stamp = requestEndTime;
     if (valid && timestampAtMidpoint && completedReceptionStartTime >= requestStartTime)
         stamp = SimTime::fromRaw(requestStartTime.raw() + (completedReceptionStartTime.raw() - requestStartTime.raw()) / 2);
@@ -329,6 +359,57 @@ void SyntheticRangingEndpoint::setFastAcquisition(bool fast)
     }
 }
 
+bool SyntheticRangingEndpoint::selectAnchor()
+{
+    const bool fresh = informationSelection && selectionEstimateValid &&
+        simTime() - selectionEstimateTime <= anchorScoreMaxAge;
+    size_t first = anchors.size();
+    size_t revisit = anchors.size();
+    size_t best = anchors.size();
+    simtime_t earliestRetry = SimTime::getMaxTime();
+    // Iterate in round-robin order for deterministic tie breaking.
+    for (size_t offset = 0; offset < anchors.size(); ++offset) {
+        size_t index = (anchorIndex + offset) % anchors.size();
+        const auto& anchor = anchors[index];
+        if (anchor.retryAfter > simTime()) {
+            earliestRetry = std::min(earliestRetry, anchor.retryAfter);
+            continue;
+        }
+        if (first == anchors.size())
+            first = index;
+        if (!fresh)
+            continue;
+        if (anchor.lastAttempt < SIMTIME_ZERO || simTime() - anchor.lastAttempt >= anchorRevisitInterval) {
+            if (revisit == anchors.size() || anchor.lastAttempt < anchors[revisit].lastAttempt)
+                revisit = index;
+        }
+        // A position snapshot preceding a successful response cannot yet
+        // reflect that measurement's contribution to its covariance.
+        if (selectionEstimateTime > anchor.lastSuccessfulResponse &&
+            (best == anchors.size() || anchor.informationGain > anchors[best].informationGain))
+            best = index;
+    }
+    if (first == anchors.size()) {
+        // The acquisition gap has already elapsed; wait for an eligible anchor.
+        emit(registerSignal("anchorBackoffWait"), (earliestRetry - simTime()).dbl());
+        scheduleAt(earliestRetry, acquisitionTimer);
+        return false;
+    }
+    if (revisit != anchors.size()) {
+        anchorIndex = revisit;
+        anchorSelectionReason = REVISIT;
+    }
+    else if (best != anchors.size()) {
+        anchorIndex = best;
+        anchorSelectionReason = INFORMATION_GAIN;
+    }
+    else {
+        anchorIndex = first;
+        anchorSelectionReason = ROUND_ROBIN;
+    }
+    return true;
+}
+
 void SyntheticRangingEndpoint::startRequest()
 {
     if (!initiator || pending || awaitingTransmission || activeTransmission != -1 || !canTransmit()) {
@@ -338,7 +419,10 @@ void SyntheticRangingEndpoint::startRequest()
         return;
     }
     if (sequential) {
-        const auto& anchor = anchors[anchorIndex];
+        if ((informationSelection || anchorFailureBackoff > SIMTIME_ZERO) && !selectAnchor())
+            return;
+        auto& anchor = anchors[anchorIndex];
+        anchor.lastAttempt = simTime();
         responderId = anchor.responderId;
         referenceId = anchor.referenceId;
         responderClockRate = anchor.clockRate;
@@ -354,6 +438,11 @@ void SyntheticRangingEndpoint::startRequest()
                  calibrateResponderRate ? (calibrationSecond ? calibrationLongNs : calibrationShortNs) : 0});
     if (recordRequests)
         emit(registerSignal("requestAnchor"), static_cast<long>(responderId));
+    if (informationSelection || anchorFailureBackoff > SIMTIME_ZERO) {
+        emit(registerSignal("anchorSelectionReason"), static_cast<long>(anchorSelectionReason));
+        if (anchorSelectionReason == INFORMATION_GAIN)
+            emit(registerSignal("selectedAnchorGain"), anchors[anchorIndex].informationGain);
+    }
 }
 
 void SyntheticRangingEndpoint::clearExchange()
@@ -492,7 +581,23 @@ void SyntheticRangingEndpoint::receiveSignal(cComponent *, simsignal_t signal, c
     if (!isUp())
         return;
     Enter_Method_Silent();
-    if (signal == transmissionStartedSignal) {
+    if (informationSelection && signal == registerSignal("positionEstimate")) {
+        const auto estimate = check_and_cast<const FusedPositionEstimate *>(object);
+        selectionEstimateValid = false;
+        const auto& gains = estimate->getRangeInformationGains();
+        if (estimate->getFrameId() != frameId || estimate->getTimestamp() > simTime() ||
+            estimate->getTimestamp() < SIMTIME_ZERO || gains.size() != anchors.size())
+            return;
+        for (auto& anchor : anchors) {
+            auto gain = gains.find(anchor.referenceId);
+            if (gain == gains.end() || !std::isfinite(gain->second) || gain->second < 0)
+                return;
+            anchor.informationGain = gain->second;
+        }
+        selectionEstimateTime = estimate->getTimestamp();
+        selectionEstimateValid = true;
+    }
+    else if (signal == transmissionStartedSignal) {
         if (!awaitingTransmission)
             return;
         const auto transmission = check_and_cast<const ITransmission *>(object);
@@ -568,6 +673,12 @@ void SyntheticRangingEndpoint::handleStartOperation(LifecycleOperation *)
 {
     if (sequential) {
         anchorIndex = 0;
+        selectionEstimateValid = false;
+        for (auto& anchor : anchors) {
+            anchor.lastAttempt = -1;
+            anchor.lastSuccessfulResponse = -1;
+            anchor.retryAfter = SIMTIME_ZERO;
+        }
         fastAcquisition = true;
         waitingForNextAnchor = false;
         if (uncertaintyExpiryTimer)

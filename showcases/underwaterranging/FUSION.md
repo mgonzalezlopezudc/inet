@@ -4,6 +4,8 @@ The [adaptive ranging study](ADAPTIVE-RANGING.md) uses the estimator's
 position uncertainty to vary the acoustic acquisition interval.
 The [waypoint navigation study](WAYPOINT-NAVIGATION.md) closes the loop
 between the fused position estimate and the vehicle's mobility.
+The [anchor selection study](ANCHOR-SELECTION.md) uses the covariance of the
+position and range-bias estimates to prioritize acoustic measurements.
 
 The moving vehicle estimates its three-dimensional position from acoustic
 round-trip ranging, dead-reckoned displacement and pressure-derived depth.

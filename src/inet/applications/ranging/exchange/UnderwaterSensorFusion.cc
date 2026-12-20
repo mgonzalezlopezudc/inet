@@ -164,6 +164,33 @@ class UnderwaterPositionFusion : public ApplicationBase, public cListener
 
     void metric(const char *name, double value) { emit(registerSignal(name), value); }
 
+    std::map<std::string, double> rangeInformationGains(const FusionState& state) const {
+        std::map<std::string, double> gains;
+        if (!useRanges)
+            return gains;
+        for (const auto& entry : anchors) {
+            Coord relative(state.estimate[0] - entry.second.x, state.estimate[1] - entry.second.y, state.estimate[2] - entry.second.z);
+            double distance = relative.length();
+            double reduction = 0;
+            if (distance > 1e-9) {
+                Vector h{relative.x / distance, relative.y / distance, relative.z / distance, 0, 0, 0, estimateRangeBias ? 1.0 : 0.0};
+                Vector cross{};
+                double variance = square(rangeNoise);
+                for (int i = 0; i < 7; ++i) {
+                    for (int j = 0; j < 7; ++j)
+                        cross[i] += state.covariance[i][j] * h[j];
+                    variance += h[i] * cross[i];
+                }
+                // The scalar range update reduces the position covariance
+                // trace by the squared position part of P*H' divided by S.
+                if (variance > 0)
+                    reduction = (square(cross[0]) + square(cross[1]) + square(cross[2])) / variance;
+            }
+            gains.emplace(entry.first, reduction);
+        }
+        return gains;
+    }
+
     // The state comprises position, three velocity biases and a common range bias.
     void predict(FusionState& state, const NavigationSample& sample) const {
         double dt = sample.dt;
@@ -291,10 +318,14 @@ class UnderwaterPositionFusion : public ApplicationBase, public cListener
         metric("covXY", state.covariance[0][1]);
         metric("covXZ", state.covariance[0][2]);
         metric("covYZ", state.covariance[1][2]);
+        metric("rangeBiasVariance", state.covariance[6][6]);
+        metric("covXRangeBias", state.covariance[0][6]);
+        metric("covYRangeBias", state.covariance[1][6]);
+        metric("covZRangeBias", state.covariance[2][6]);
         double uncertainty = std::sqrt(state.covariance[0][0] + state.covariance[1][1] + state.covariance[2][2]);
         metric("positionUncertainty", uncertainty);
         FusedPositionEstimate estimate(par("frameId").stdstringValue(), simTime(),
-            Coord(state.estimate[0], state.estimate[1], state.estimate[2]), uncertainty);
+            Coord(state.estimate[0], state.estimate[1], state.estimate[2]), uncertainty, rangeInformationGains(state));
         emit(registerSignal("positionEstimate"), &estimate);
         while (history.size() > 1 && (history.size() > size_t(maxHistory) || simTime() - history[1].time > maxAge)) {
             prior = history.front().after;

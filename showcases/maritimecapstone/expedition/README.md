@@ -396,6 +396,8 @@ Uncertainty-adaptive acoustic ranging adds 12 configurations (36 runs
 across three seeds), giving **630 configurations**.
 Uncertainty-aware closed-loop waypoint navigation adds 12 configurations
 (36 runs across three seeds), giving **642 configurations**.
+Information-based acoustic anchor selection and retry deferral add
+21 configurations (63 runs across three seeds), giving **663 configurations**.
 Build repetitions and deliberate
 configuration failures are excluded from the catalogue counts. The two offloading
 variants and the reef extrema case passed a parallel one-second smoke
