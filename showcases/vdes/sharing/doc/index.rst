@@ -36,9 +36,9 @@ at 127.992 s.
    :width: 100%
    :align: center
 
-   ``SharedChannelsWithAllocation``, run 1. The terrestrial allocation blocks
-   the reply at 136.133 s. Ship 1 waits for the next satellite grant and
-   replies at 155.333 s.
+``SharedChannelsWithAllocation``, run 1. The terrestrial allocation blocks
+the reply at 136.133 s. Ship 1 waits for the next satellite grant and
+replies at 155.333 s.
 
 Read a grant in three dimensions
 --------------------------------

@@ -114,7 +114,7 @@ from ``showcases/underwatermobility``:
 Results
 -------
 
-.. figure:: media/track-depth.svg
+.. figure:: figures/track-depth.svg
    :align: center
    :width: 100%
    :alt: Drift stays at 20 m, Survey reaches 30 m and Vertical reaches 40 m.

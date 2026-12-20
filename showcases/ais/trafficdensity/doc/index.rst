@@ -26,9 +26,9 @@ MAC's previous-frame observation vectors.
    :width: 100%
    :align: center
 
-   ``LowLoadFingerprint``, run 0. Three ships transmit at the same instant on
-   161.975 MHz. Compare the arrival offsets at the shore receiver in this
-   excerpt from the fleet recorder.
+``LowLoadFingerprint``, run 0. Three ships transmit at the same instant on
+161.975 MHz. Compare the arrival offsets at the shore receiver in this
+excerpt from the fleet recorder.
 
 What makes a channel busy?
 --------------------------
@@ -134,7 +134,7 @@ shore delivery down from 54.8% to 8.9%, pushed mean age (over vessel-time with
 a defined age) from 11.7 s to 33.4 s, and cut true-information freshness from
 79.5% to 17.5% of eligible vessel-time.
 
-.. figure:: media/load-and-freshness.png
+.. figure:: figures/load-and-freshness.png
    :alt: Paired seed results for shore delivery, age, freshness, and tracker awareness
 
    Shore tracking metrics for the 101- and 501-vessel compact configurations;
@@ -164,20 +164,20 @@ Across the five matched seed sets, moving the added group 30 km away lifted
 mean delivery for the common 100 vessels from 9.3% to 50.4%, and boosted
 delivery among their overlapping reports from 1.3% to 46.3%.
 
-.. figure:: media/fleet-topologies.png
+.. figure:: figures/fleet-topologies.png
    :alt: Initial vessel and shore positions for the three configurations
 
    Initial layouts for the three configurations; the separated case extends
    the scene Y axis to display both groups while keeping the shore station and
    the common 100 vessels fixed.
 
-.. figure:: media/geometry-delivery.png
+.. figure:: figures/geometry-delivery.png
    :alt: Paired shore delivery results for all reports and overlapping reports
 
    Paired-seed shore delivery for the common 100 Class A vessels across all
    reports and across overlapping reports.
 
-.. figure:: media/shore-packet-flow.png
+.. figure:: figures/shore-packet-flow.png
    :alt: Radio transmissions branch into failed PHY receptions and decoded position reports
 
    Seed-0 packet flow through the shore receiver for both 501-vessel
@@ -222,7 +222,7 @@ vessel symbols stay legible:
    The separated 501-vessel configuration in Qtenv at initialization, with both
    fleet groups visible along the compressed Y axis.
 
-Run ``python3 plot-comparisons.py doc/media`` (Matplotlib 3.7 or later) to
+Run ``python3 plot-comparisons.py doc/figures`` (Matplotlib 3.7 or later) to
 regenerate the performance charts and diagrams from ``comparison-results.csv``
 and the documented initial geometry. That CSV summarizes seed sets 0 through 4
 over the same 60–239 s measurement window used above.

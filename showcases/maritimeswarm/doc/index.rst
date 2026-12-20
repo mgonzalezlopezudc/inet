@@ -12,7 +12,7 @@ collect the sensor's records.
 
    Seabed-to-shore scenario combining depth-stratified ocean currents
    (``OceanCurrentMobility``), sound-speed profiles (``AcousticSspPropagation``),
-   hybrid optical/acoustic offloading, and BPv7 custody transfer.
+   hybrid optical/acoustic offloading, and BPv7 delivery.
 
 1. **Depth-Dependent Sound-Speed Profiles (``AcousticSspPropagation``):**
    Replaces constant 1500 m/s propagation with 8-point Gauss-Legendre slowness
@@ -33,9 +33,9 @@ collect the sensor's records.
    :width: 100%
    :align: center
 
-   ``DataMuleThermocline``, run 0. The sensor and AUV report independently to
-   the buoy. Watch the sensor switch from optical to acoustic transmission
-   before the shore contact opens.
+``DataMuleThermocline``, run 0. The sensor and AUV report independently to
+the buoy. Watch the sensor switch from optical to acoustic transmission
+before the shore contact opens.
 
 Running the Showcase
 --------------------
@@ -144,7 +144,7 @@ View the drifting vehicle
 -------------------------
 
 To follow the current-drifting AUV in live 3D OpenSceneGraph (with expanding
-acoustic wavefronts, blue-green optical cones, amber DTN custody arcs, and the
+acoustic wavefronts, blue-green optical cones, amber DTN transfer arcs, and the
 lower-left color legend):
 
 .. code-block:: shell
@@ -155,10 +155,10 @@ lower-left color legend):
    :width: 100%
    :align: center
 
-   Live Qtenv 3D OpenSceneGraph recording of ``DataMule3d`` showing the
-   current-drifting AUV data mule, blue-green optical offload cone, expanding
-   turquoise acoustic SSP wavefront, amber BPv7 DTN custody ring, and live HUD
-   event ticker.
+Live Qtenv 3D OpenSceneGraph recording of ``DataMule3d`` showing the
+current-drifting AUV data mule, blue-green optical offload cone, expanding
+turquoise acoustic SSP wavefront, amber DTN storage ring, and live HUD
+event ticker.
 
 Verified Results
 ----------------

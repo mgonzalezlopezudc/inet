@@ -26,9 +26,9 @@ delivery and failure behavior.
    :width: 100%
    :align: center
 
-   ``SatelliteTransfer``, run 0. The first uplink data burst starts at 94.4 s.
-   Compare the wait for access with the spacing of the data bursts.
-   Intermediate fragments are omitted.
+``SatelliteTransfer``, run 0. The first uplink data burst starts at 94.4 s.
+Compare the wait for access with the spacing of the data bursts.
+Intermediate fragments are omitted.
 
 Why a blocked path produces two different failures
 --------------------------------------------------

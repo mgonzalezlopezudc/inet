@@ -19,7 +19,7 @@ A JANUS baseline packet carries **64 logical bits** (56 payload bits plus an
 8-bit CRC) and occupies a fixed **1.100 s** on the acoustic channel:
 
 * **0.200 s preamble** for detection and synchronization.
-* **0.900 s encoded data block** carrying the 64 bits and CRC.
+* **0.900 s encoded data block** carrying 64 bits including the CRC.
 
 Because underwater sound travels slowly and proprietary traffic may share the
 same water, JANUS layers a careful listen-before-talk and reservation protocol

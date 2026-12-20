@@ -28,8 +28,8 @@ can be accounted for cleanly.
    :width: 100%
    :align: center
 
-   ``ClosedLoopOperational``, run 0. The independent source triggers a turn at
-   the next control boundary. Ship 0’s next report reaches shore at 61.678 s.
+``ClosedLoopOperational``, run 0. The independent source triggers a turn at
+the next control boundary. Ship 0’s next report reaches shore at 61.678 s.
 
 What the controller can observe
 -------------------------------

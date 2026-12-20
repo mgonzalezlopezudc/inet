@@ -21,8 +21,8 @@ profiles—to observe how all four services coexist.
    :width: 100%
    :align: center
 
-   ``IntegratedVdes``, run 0. Watch the satellite and terrestrial exchanges,
-   then pick out the AIS and ASM broadcasts from ship 2.
+``IntegratedVdes``, run 0. Watch the satellite and terrestrial exchanges,
+then pick out the AIS and ASM broadcasts from ship 2.
 
 Separate four jobs
 ------------------

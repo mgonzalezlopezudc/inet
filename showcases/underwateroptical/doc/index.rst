@@ -7,7 +7,7 @@ routes steer all three observations exclusively over either an underwater
 optical link or an acoustic link, letting us compare high-rate directional
 optics against low-rate omnidirectional acoustics on identical mission geometry.
 
-.. figure:: media/optical-alignment.svg
+.. figure:: figures/optical-alignment.svg
    :align: center
    :width: 100%
    :alt: The logger lies inside the optical beam at 1 and 7 s and outside it at 4 s.
@@ -19,8 +19,8 @@ optics against low-rate omnidirectional acoustics on identical mission geometry.
    :width: 100%
    :align: center
 
-   ``OpticalBearer``, run 0. The logger decodes samples 0 and 2. The middle
-   signal reaches the logger outside the beam and the receiver ignores it.
+``OpticalBearer``, run 0. The logger decodes samples 0 and 2. The middle
+signal reaches the logger outside the beam and the receiver ignores it.
 
 Why the Faster Link Can Carry Fewer Bytes
 -----------------------------------------

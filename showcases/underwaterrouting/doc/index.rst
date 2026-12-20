@@ -12,7 +12,7 @@ surface and suppresses redundant relays, and Vector-Based Forwarding (VBF),
 which restricts forwarding to a virtual routing pipe defined by configured
 position estimates.
 
-.. figure:: media/dense-forwarding.svg
+.. figure:: figures/dense-forwarding.svg
    :align: center
    :width: 100%
    :alt: Both relays forward under flooding. Only relay A forwards under DBR.
@@ -29,8 +29,8 @@ positions with :doc:`live acoustic ranging <../../underwaterranging/doc/index>`.
    :width: 100%
    :align: center
 
-   ``DbrDense``, run 0. Follow two selected observations through relay A. The
-   gap between arrows includes the relay’s forwarding delay.
+``DbrDense``, run 0. Follow two selected observations through relay A. The
+gap between arrows includes the relay’s forwarding delay.
 
 Which relay should spend airtime?
 ---------------------------------

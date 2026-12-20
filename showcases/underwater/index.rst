@@ -8,7 +8,7 @@ the water column, then computing geometric spreading, frequency-dependent Thorp
 absorption, and Wenz ambient noise, and finally comparing acoustic propagation
 against a short-range blue-green optical beam on the very same survey route.
 
-.. figure:: media/coastal-observatory.svg
+.. figure:: figures/coastal-observatory.svg
    :align: center
    :width: 100%
    :alt: A survey vehicle, underwater sensors, a buoy and a coastal station.

@@ -17,9 +17,9 @@ attenuation across a 4.16 kHz band over a 10 km link.
    :width: 100%
    :align: center
 
-   ``AmbientNoise``, run 0. Four frames leave 100 s apart. Compare the 1.1 s
-   transmission with the 667 ms travel time. The recording extends the run to
-   304 s.
+``AmbientNoise``, run 0. Four frames leave 100 s apart. Compare the 1.1 s
+transmission with the 667 ms travel time. The recording extends the run to
+304 s.
 
 Why Bandwidth Matters
 ---------------------
@@ -159,7 +159,7 @@ Enable ``AcousticAnalyticalExamples`` and run the four configurations from
 Results
 -------
 
-.. figure:: media/mean-snir.svg
+.. figure:: figures/mean-snir.svg
    :align: center
    :width: 100%
    :alt: Mean SNIR rises in both the noise and attenuation comparisons.

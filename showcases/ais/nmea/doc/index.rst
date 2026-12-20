@@ -20,9 +20,9 @@ host wall-clock time so you can isolate each failure mode cleanly.
    :width: 100%
    :align: center
 
-   ``LoopbackNmea``, run 0. Two VHF bursts produce two local UDP handoffs. The
-   arrows stop at the simulated UDP module, before any host chart application
-   reads the sentences.
+``LoopbackNmea``, run 0. Two VHF bursts produce two local UDP handoffs. The
+arrows stop at the simulated UDP module, before any host chart application
+reads the sentences.
 
 Follow the units of data
 ------------------------

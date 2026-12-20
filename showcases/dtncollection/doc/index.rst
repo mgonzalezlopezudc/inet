@@ -14,7 +14,7 @@ at 25 s. Although the underlying wired PPP links remain physically connected
 throughout the run, the contact plan governs exactly when each bundle agent is
 permitted to submit data.
 
-.. figure:: media/contact-windows.svg
+.. figure:: figures/contact-windows.svg
    :align: center
    :width: 100%
    :alt: The short-lived bundle expires just after 16 s, before the second contact.
@@ -27,9 +27,9 @@ permitted to submit data.
    :width: 100%
    :align: center
 
-   ``CollectionScheduled``, run 0. The two transmissions start 20 s apart. The
-   relay holds the bundle between contacts even though each link takes less
-   than 2 ms to carry it.
+``CollectionScheduled``, run 0. The two transmissions start 20 s apart. The
+relay holds the bundle between contacts even though each link takes less
+than 2 ms to carry it.
 
 Building a Path in Time
 -----------------------

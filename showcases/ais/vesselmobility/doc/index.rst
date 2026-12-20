@@ -12,8 +12,8 @@ longitude encoded in each transmitted burst.
    :width: 100%
    :align: center
 
-   ``HarborManeuver``, run 0. Compare the spacing of the reports before and
-   during the turn. The animation skips the intervening reports.
+``HarborManeuver``, run 0. Compare the spacing of the reports before and
+during the turn. The animation skips the intervening reports.
 
 Three directions on a chart
 ---------------------------

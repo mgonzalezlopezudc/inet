@@ -20,9 +20,9 @@ key for the measurement?
    :width: 100%
    :align: center
 
-   ``BundleWaypoint``, case 0. The relay increments the hop count from 23 to
-   24. Watch the encoded bundle grow by one byte between the two
-   transmissions.
+``BundleWaypoint``, case 0. The relay increments the hop count from 23 to
+24. Watch the encoded bundle grow by one byte between the two
+transmissions.
 
 Deciding What Travels Through Storage
 -------------------------------------

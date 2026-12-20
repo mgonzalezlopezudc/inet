@@ -29,9 +29,9 @@ access modes.
    :width: 100%
    :align: center
 
-   ``TerrestrialCoverage``, run 0. First the shore station grants an upload.
-   After the bulletin expires, ship 0 grants a peer transfer and acknowledges
-   the data.
+``TerrestrialCoverage``, run 0. First the shore station grants an upload.
+After the bulletin expires, ship 0 grants a peer transfer and acknowledges
+the data.
 
 A bulletin is a time-limited map
 --------------------------------

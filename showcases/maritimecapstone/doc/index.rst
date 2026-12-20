@@ -15,11 +15,11 @@ simulation:
    modem battery.
 3. **Unified DTN Multi-Bearer Surface Buoy (`buoy`):** Collects observations
    from both underwater sources, admits them into ``BundleProtocolAgent`` via
-   ``MarineDtnMultiBearerGateway`` (``exactRecordSelection = true``), and holds
-   custody until the scheduled shore pass opens at :math:`t = 18\text{ s}`.
+   ``MarineDtnMultiBearerGateway`` (``exactRecordSelection = true``), and retains
+   bundles until the scheduled shore pass opens at :math:`t = 18\text{ s}`.
 4. **Live 3D OpenSceneGraph Visualization (`Capstone3d`):** Attaches
    ``MaritimeOsgVisualizer`` with expanding turquoise acoustic wavefronts,
-   blue-green optical beam cones, amber DTN custody beacons & transfer arcs,
+   blue-green optical beam cones, amber DTN storage beacons and transfer arcs,
    and the color-coded HUD legend (``displayLegend = true``) without altering
    any simulation outcome.
 
@@ -41,7 +41,7 @@ loaded:
    python3 analyze_capstone.py results --plot-dir doc
 
 To watch the full 3D seabed-to-shore mission interactively (acoustic
-wavefronts, optical cones, DTN custody arcs, and the lower-left color legend),
+wavefronts, optical cones, DTN transfer arcs, and the lower-left color legend),
 launch ``Capstone3d`` in Qtenv:
 
 .. code-block:: shell
@@ -53,7 +53,7 @@ Verified Comparison Results
 
 Both ``sensor`` (4 records at :math:`t = 1, 5, 9, 13\text{ s}`) and ``auv``
 (4 records at :math:`t = 2.5, 7, 11.5, 16\text{ s}`) deliver all 8 observations
-through the buoy's BPv7 custody store when the scheduled shore contact opens at
+through the buoy's bundle store when the scheduled shore contact opens at
 :math:`t = 18\text{ s}` (``pacingSeconds = "0.5"``).
 
 .. list-table::
@@ -90,7 +90,7 @@ Key takeaways:
 - **Optical offload cuts seabed sensor energy by 56.6%** (``4.34 J`` vs.
   ``10.00 J``) while reducing buoy underwater reception drain from ``2.71 J``
   to ``1.92 J``.
-- **BPv7 store-and-forward custody** bridges the 18 s shore outage with zero
+- **BPv7 store-and-forward delivery** bridges the 18 s shore outage with zero
   loss across both stationary and mobile underwater sources.
 - **Observer-only 3D invariance:** ``Capstone3d`` matches ``HybridDtnPass``
   scalar-for-scalar.
@@ -155,18 +155,18 @@ moving relay AUVs:
    :width: 100%
    :align: center
 
-   ``MobileLocalizedVbf``, run 0. Follow the three observations through the
-   moving relay. The first hop gets longer and the second gets shorter.
-   Ranging exchanges are omitted.
+``MobileLocalizedVbf``, run 0. Follow the three observations through the
+moving relay. The first hop gets longer and the second gets shorter.
+Ranging exchanges are omitted.
 
 .. video:: capstone-3d.mp4
    :width: 100%
    :align: center
 
-   Live Qtenv 3D OpenSceneGraph recording of ``MobileLocalized3d`` showing all
-   four non-coplanar ranging anchors, the moving relay AUV with live violet
-   ranging fix overlays, expanding turquoise HH-VBF acoustic wavefronts, and
-   the surface buoy sink.
+Live Qtenv 3D OpenSceneGraph recording of ``MobileLocalized3d`` showing all
+four non-coplanar ranging anchors, the moving relay AUV with live violet
+ranging fix overlays, expanding turquoise HH-VBF acoustic wavefronts, and
+the surface buoy sink.
 
 3-Source Simultaneous Contention Study
 --------------------------------------
@@ -205,9 +205,9 @@ moving relay AUVs:
    :width: 100%
    :align: center
 
-   Synchronized animation comparing ``ContentionUnscheduled`` (0/9),
-   ``ContentionFama`` (0/9), and ``ContentionTLohi`` (9/9 resolved via
-   distinct-frequency pilot tones).
+Synchronized animation comparing ``ContentionUnscheduled`` (0/9),
+``ContentionFama`` (0/9), and ``ContentionTLohi`` (9/9 resolved via
+distinct-frequency pilot tones).
 
 Smart Ocean Observatory
 -----------------------

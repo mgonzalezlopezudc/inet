@@ -26,9 +26,9 @@ forward.
    :width: 100%
    :align: center
 
-   ``TrackingOutage``, run 0. The last burst before the outage leaves at
-   141.387 s. The first new burst leaves at 300.08 s, well after the radio
-   returns at 240 s.
+``TrackingOutage``, run 0. The last burst before the outage leaves at
+141.387 s. The first new burst leaves at 300.08 s, well after the radio
+returns at 240 s.
 
 When does prediction help?
 --------------------------

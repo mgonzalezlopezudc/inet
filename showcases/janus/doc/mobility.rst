@@ -21,9 +21,9 @@ cleanly before and after the move.
    :width: 100%
    :align: center
 
-   ``MobileNodes``, run 0. The second frame takes twice as long to cross the
-   water as the first. Compare the travel times while the sender keeps a 5 s
-   reporting interval.
+``MobileNodes``, run 0. The second frame takes twice as long to cross the
+water as the first. Compare the travel times while the sender keeps a 5 s
+reporting interval.
 
 Recover motion from arrival spacing
 -----------------------------------

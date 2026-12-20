@@ -6,7 +6,7 @@ packets to a surface buoy. Upon validating each acoustic reception, the buoy
 maps the payload into a timestamped marine observation, hands it across UDP
 loopback to its local gateway module, and forwards it to shore over Ethernet.
 
-.. figure:: media/janus-path.svg
+.. figure:: figures/janus-path.svg
    :align: center
    :width: 100%
    :alt: The buoy timestamps a JANUS receipt and queues it for Ethernet delivery.
@@ -28,9 +28,9 @@ loopback to its local gateway module, and forwards it to shore over Ethernet.
    :width: 100%
    :align: center
 
-   ``JanusObservation``, run 0. The first observation waits 600 ms at the
-   buoy. The second can leave immediately. The local handoff separates the
-   JANUS and Ethernet transmissions.
+``JanusObservation``, run 0. The first observation waits 600 ms at the
+buoy. The second can leave immediately. The local handoff separates the
+JANUS and Ethernet transmissions.
 
 Where Does an Observation Begin?
 --------------------------------

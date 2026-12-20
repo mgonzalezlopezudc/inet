@@ -23,8 +23,8 @@ interval after the seabed instrument stops reporting.
    :width: 100%
    :align: center
 
-   ``ObservatoryUdp``, run 0. The first two readings wait at the buoy. The
-   third leaves for shore as soon as the acoustic frame finishes arriving.
+``ObservatoryUdp``, run 0. The first two readings wait at the buoy. The
+third leaves for shore as soon as the acoustic frame finishes arriving.
 
 Three Quantities to Keep Separate
 ---------------------------------

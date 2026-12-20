@@ -20,9 +20,9 @@ inside INET.
    :width: 100%
    :align: center
 
-   ``GeneratedFixedReplay``, run 0. Each arrow follows a complete transmission
-   through the generated channel. The direct and reflected paths carry the
-   same frame.
+``GeneratedFixedReplay``, run 0. Each arrow follows a complete transmission
+through the generated channel. The direct and reflected paths carry the
+same frame.
 
 Predicting the First Two Arrivals
 ---------------------------------

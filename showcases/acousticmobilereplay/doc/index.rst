@@ -7,7 +7,7 @@ compares an imported channel medium—which looks up precomputed delay and power
 gain from the declared trajectories and packet departure time—against an
 analytical medium that evaluates direct-path propagation from the same motion.
 
-.. figure:: media/mobile-departures.svg
+.. figure:: figures/mobile-departures.svg
    :align: center
    :width: 100%
    :alt: Both endpoints move east at 1 m/s and remain 150 m apart.
@@ -19,8 +19,8 @@ analytical medium that evaluates direct-path propagation from the same motion.
    :width: 100%
    :align: center
 
-   ``Imported``, run 0. Each of the three acoustic reports takes 100 ms to
-   reach the logger even as the surveyor moves.
+``Imported``, run 0. Each of the three acoustic reports takes 100 ms to
+reach the logger even as the surveyor moves.
 
 Does Motion Always Imply a Changing Delay?
 ------------------------------------------

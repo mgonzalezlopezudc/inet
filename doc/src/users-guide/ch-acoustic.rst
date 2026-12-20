@@ -139,12 +139,11 @@ a strongly frequency-dependent noise floor:
 
 .. figure:: maritime/acoustic-physics-curves.svg
    :width: 100%
-   :alt: Left: Thorp acoustic absorption coefficient in dB/km versus frequency, highlighting the JANUS and 45 kHz bands. Right: Wenz ambient noise spectral density for calm and rough seas.
+   :alt: Top: Thorp acoustic absorption coefficient in dB/km versus frequency, highlighting the JANUS and 45 kHz bands. Bottom: Wenz ambient noise spectral density for calm and rough seas.
 
-   Left: Thorp absorption rises steeply with frequency, explaining why long-range
-   underwater links must operate at low kHz frequencies (such as the 9.4–13.6 kHz
-   JANUS band) and why wide bands at 45 kHz experience noticeably different
-   attenuation between their lower and upper edges. Right: Wenz ambient noise
+   The upper plot shows how Thorp absorption rises steeply with frequency.
+   A wide band near 45 kHz can experience noticeably different
+   attenuation at its lower and upper edges. The lower plot shows how Wenz ambient noise
    falls with frequency across the acoustic communication band until thermal
    noise takes over above ~100 kHz.
 
@@ -248,8 +247,8 @@ turbid harbor water (:math:`c \approx 1.2\text{ m}^{-1}`) loses more than 52 dB
 over the same 10 m.
 
 .. figure:: maritime/optical-attenuation.svg
-   :width: 92%
-   :alt: Exponential Beer-Lambert extinction loss in decibels versus distance for pure ocean, clear ocean, coastal, and turbid harbor water.
+   :width: 100%
+   :alt: Beer-Lambert extinction loss in decibels versus distance for pure ocean, clear ocean, coastal, and turbid harbor water.
 
    Beer–Lambert optical extinction loss versus range across four canonical water
    types. Beyond a few tens of meters—or a few meters in turbid water—optical

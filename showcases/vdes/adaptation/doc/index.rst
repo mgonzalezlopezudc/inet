@@ -19,9 +19,9 @@ closed-loop link adaptation enabled.
    :width: 100%
    :align: center
 
-   ``VdeTerRateAdaptation``, run 0. Compare the last two selected Link ID 17
-   bursts with the first Link ID 19 burst. The radio sends more bits in the
-   same time.
+``VdeTerRateAdaptation``, run 0. Compare the last two selected Link ID 17
+bursts with the first Link ID 19 burst. The radio sends more bits in the
+same time.
 
 What the feedback controls
 --------------------------

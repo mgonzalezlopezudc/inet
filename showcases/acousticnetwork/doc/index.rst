@@ -15,8 +15,8 @@ delay, or energy cost stems purely from how each protocol coordinates access.
    :width: 100%
    :align: center
 
-   ``Csma``, run 0. The sensors initially alternate, then start together at
-   7.190044 s and again at 8.654044 s. Compare the start times at the left.
+``Csma``, run 0. The sensors initially alternate, then start together at
+7.190044 s and again at 8.654044 s. Compare the start times at the left.
 
 Draw the intervals at the receiver
 ----------------------------------
@@ -185,7 +185,7 @@ SciPy.
 Results
 -------
 
-.. figure:: media/csma-delivery.svg
+.. figure:: figures/csma-delivery.svg
    :align: center
    :width: 100%
    :alt: CSMA delivers a larger share of packets at all three offer intervals.

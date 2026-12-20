@@ -11,8 +11,8 @@ synthetic, time-indexed delay and power-gain snapshots for the same geometry.
    :width: 100%
    :align: center
 
-   ``ImportedReplay``, run 0. The third frame takes 120 ms to cross the link,
-   up from 100 ms for the first two. All three take 300 ms to transmit.
+``ImportedReplay``, run 0. The third frame takes 120 ms to cross the link,
+up from 100 ms for the first two. All three take 300 ms to transmit.
 
 What Does One Channel Snapshot Represent?
 -----------------------------------------
@@ -132,7 +132,7 @@ environment equipped with the OMNeT++ result API and Matplotlib:
 Results
 -------
 
-.. figure:: media/comparison.png
+.. figure:: figures/comparison.png
    :align: center
    :width: 100%
    :alt: Imported delay and loss increase at the third departure.

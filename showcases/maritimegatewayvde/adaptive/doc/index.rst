@@ -19,9 +19,9 @@ observation sent still arrive at shore first?
    :width: 100%
    :align: center
 
-   ``WeightedEnergy``, run 0. Sample 0 takes the satellite path. Samples 1–3
-   reach shore first via terrestrial VDE. The animation selects transmissions
-   on both routes.
+``WeightedEnergy``, run 0. Sample 0 takes the satellite path. Samples 1–3
+reach shore first via terrestrial VDE. The animation selects transmissions
+on both routes.
 
 Two Decisions on Different Clocks
 ---------------------------------

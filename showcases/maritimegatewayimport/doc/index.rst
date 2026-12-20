@@ -6,7 +6,7 @@ under two acoustic channel models: a direct-path analytical control that
 computes propagation delay and path loss from geometry, and an imported channel
 that replays a synthetic fixed-endpoint table.
 
-.. figure:: media/fixed-links.svg
+.. figure:: figures/fixed-links.svg
    :align: center
    :width: 100%
    :alt: The two imported sensor-to-buoy links have equal delay and gain.
@@ -18,8 +18,8 @@ that replays a synthetic fixed-endpoint table.
    :width: 100%
    :align: center
 
-   ``ImportedChannel``, run 0. Compare the two acoustic paths into the buoy.
-   Both have the same 95.219 ms travel time in this dataset.
+``ImportedChannel``, run 0. Compare the two acoustic paths into the buoy.
+Both have the same 95.219 ms travel time in this dataset.
 
 Can Two Channels Look Identical at Shore?
 -----------------------------------------

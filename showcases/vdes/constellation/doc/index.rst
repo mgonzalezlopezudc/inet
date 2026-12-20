@@ -17,9 +17,9 @@ two vessels (``ship[0]`` and ``ship[1]``), a DTN ground relay
    :width: 100%
    :align: center
 
-   ``ConstellationHandover``, run 0. Compare the bulletin, access control,
-   vessel request and satellite response on the two passes. The second
-   exchange starts 120 s after the first.
+``ConstellationHandover``, run 0. Compare the bulletin, access control,
+vessel request and satellite response on the two passes. The second
+exchange starts 120 s after the first.
 
 Constellation Schedule
 ----------------------
@@ -90,9 +90,9 @@ To inspect the constellation passes in live 3D OpenSceneGraph, launch
    :width: 100%
    :align: center
 
-   Live Qtenv 3D ``VdesOsgVisualizer`` recording of ``Constellation3d`` showing
-   luminous sky-blue LEO ``VDE-SAT`` pass arcs sweeping over the vessels and
-   coastal skyline with live VDES transmission counters.
+Live Qtenv 3D ``VdesOsgVisualizer`` recording of ``Constellation3d`` showing
+luminous sky-blue LEO ``VDE-SAT`` pass arcs sweeping over the vessels and
+coastal skyline with live VDES transmission counters.
 
 ``VdesOsgVisualizer`` renders ``VDE-SAT`` transmissions and receptions in
 luminous sky-blue alongside AIS, ASM, and VDE-TER, projecting the 600 km ECEF

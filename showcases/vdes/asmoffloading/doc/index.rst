@@ -23,8 +23,8 @@ single shore application listens for each format.
    :width: 100%
    :align: center
 
-   ``AsmOffloading``, run 1. Three of the twelve ships send the harbor message
-   on ASM. Each broadcast occupies one slot.
+``AsmOffloading``, run 1. Three of the twelve ships send the harbor message
+on ASM. Each broadcast occupies one slot.
 
 Which resource does offloading free?
 ------------------------------------

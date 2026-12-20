@@ -20,9 +20,9 @@ bundles.
    :width: 100%
    :align: center
 
-   ``BundleTcpSession``, case 1. Four TCPCL segments carry 19, 19, 19 and 2
-   bundle bytes. Each returns a transfer acknowledgment. The durations include
-   framing on the link.
+``BundleTcpSession``, case 1. Four TCPCL segments carry 19, 19, 19 and 2
+bundle bytes. Each returns a transfer acknowledgment. The durations include
+framing on the link.
 
 Following Four Protocol Boundaries
 ----------------------------------

@@ -6,7 +6,7 @@ surface vessel. The vessel submits an acknowledged terrestrial VHF Data
 Exchange (VDE-TER) short data request to a coastal base station, which bridges
 the recovered observation over UDP to the shore sink.
 
-.. figure:: media/vde-path.svg
+.. figure:: figures/vde-path.svg
    :align: center
    :width: 100%
    :alt: Message 92 travels to the base station and Message 13 returns to the ship.
@@ -32,9 +32,9 @@ arrivals across multiple bearers, compare
    :width: 100%
    :align: center
 
-   ``VdeTer``, run 0. Follow address resolution, the acoustic report, the
-   VDE-TER transfer and the shore bridge. Notice when the radio acknowledgment
-   returns.
+``VdeTer``, run 0. Follow address resolution, the acoustic report, the
+VDE-TER transfer and the shore bridge. Notice when the radio acknowledgment
+returns.
 
 Who Can Confirm Delivery?
 -------------------------

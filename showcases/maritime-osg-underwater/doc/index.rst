@@ -195,7 +195,9 @@ settings <ug:sec:visualization:maritime-osg>`. To customize how contacts and
 wavefronts are rendered, see :doc:`the renderer walkthrough
 </developers-guide/ch-maritime-visualization>`.
 
-Optical Beam Cones and DTN Custody Overlays
+.. _optical-beam-cones-and-dtn-custody-overlays:
+
+Optical Beam Cones and DTN Storage Overlays
 -------------------------------------------
 
 ``MaritimeOsgVisualizer`` also supports two opt-in 3D overlays for hybrid
@@ -205,10 +207,10 @@ seabed-to-shore networks while keeping simulation outcomes strictly invariant:
   ``OpticalRadioMedium`` (with optional ``opticalBeamHalfAngle``,
   ``opticalBeamLength``, and ``opticalBeamPersistence``) to render translucent
   blue-green beam cones oriented along each optical transmission.
-- **DTN custody beacons and transfer arcs:** Set ``displayDtnTransfers = true``
-  (with optional ``dtnTransferPersistence``) to display pulsing amber custody
-  rings on hosts holding buffered BPv7 bundles and elevated amber-gold
-  parabolic arcs when bundles transfer across contacts.
+- **DTN storage beacons and transfer arcs:** Set ``displayDtnTransfers = true``
+  (with optional ``dtnTransferPersistence``) to display pulsing amber rings
+  for local bundle events and arcs from recent senders to receivers.
+  Use the sink's counters to check delivery.
 - **Color-coded HUD legend:** ``displayLegend = true`` (enabled by default)
   renders a compact lower-left swatch bar identifying active ``ACOUSTIC``
   (turquoise), ``OPTICAL`` (blue-green), and ``DTN CUSTODY`` (amber-gold)
@@ -216,7 +218,7 @@ seabed-to-shore networks while keeping simulation outcomes strictly invariant:
 
 See **Step 5** of the :doc:`Maritime Seabed-to-Shore Tutorial
 </tutorials/maritime/doc/index>` for a complete runnable configuration
-combining acoustic wavefronts, optical beam cones, and DTN custody transfers.
+combining acoustic wavefronts, optical beam cones, and DTN transfers.
 
 To contrast slow underwater sound propagation with near-instantaneous VHF
 activity above the surface, visit :doc:`North Light

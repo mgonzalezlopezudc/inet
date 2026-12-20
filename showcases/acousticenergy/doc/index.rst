@@ -24,8 +24,8 @@ reception overhead.
    :width: 100%
    :align: center
 
-   ``TwoReports``, run 0. Two 36-byte reports each occupy the transmitter for
-   892 ms. Count how often the buoy must receive the framing overhead.
+``TwoReports``, run 0. Two 36-byte reports each occupy the transmitter for
+892 ms. Count how often the buoy must receive the framing overhead.
 
 Where the Watts Go
 ------------------

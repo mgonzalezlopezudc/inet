@@ -19,8 +19,8 @@ listener, but a full 200 ms to reach the competing sender.
    :width: 100%
    :align: center
 
-   ``SimultaneousStart``, run 0. Both transmitters start together. The paired
-   arrows show overlapping signals at the listener, not two decoded packets.
+``SimultaneousStart``, run 0. Both transmitters start together. The paired
+arrows show overlapping signals at the listener, not two decoded packets.
 
 Why listening first can still fail
 ----------------------------------

@@ -14,9 +14,9 @@ short-range comparison that adds synchronized binary tone access.
    :width: 100%
    :align: center
 
-   ``Fama``, run 0. Follow the request, clearance, data and acknowledgment for
-   each sensor. The animation selects two completed exchanges and skips
-   intervening attempts.
+``Fama``, run 0. Follow the request, clearance, data and acknowledgment for
+each sensor. The animation selects two completed exchanges and skips
+intervening attempts.
 
 How a reservation buys a quiet interval
 ---------------------------------------
@@ -161,7 +161,7 @@ Enable ``AcousticReservationMacShowcases`` and run from
 Results
 -------
 
-.. figure:: media/fama-delay.svg
+.. figure:: figures/fama-delay.svg
    :align: center
    :width: 100%
    :alt: Slotted FAMA increases delivery and delay for each range and interval.
