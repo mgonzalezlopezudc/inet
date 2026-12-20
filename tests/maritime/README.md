@@ -60,6 +60,20 @@ The visualization checks compare named scalar values, histogram means, and every
 
 The tutorial uses its published rounding precision for mean delay and battery energy. For the optical exercise, an on-axis receiver with 0.01 m² aperture at 10 m in a 20° half-angle beam from a 1 W emitter reaches 10 µW at an extinction coefficient of about 0.3273 m⁻¹. The suite tries 0.32 and 0.34 m⁻¹. The second setting loses the two optical observations and retains the acoustic one.
 
+## Choose regression coverage
+
+| Change | Local command from the INET root |
+|---|---|
+| Maritime runner or metric interpretation | `python3 -m unittest discover -s tests/maritime` |
+| Acoustic tutorial | `python3 tests/maritime/maritime.py tutorial --mode release` |
+| Ranging, fusion, anchor selection or guidance | `python3 tests/maritime/maritime.py navigation --mode release --jobs 4` |
+| Vehicle cooperation, fleet or docking | `python3 tests/maritime/maritime.py cooperation --mode release --jobs 4` |
+| Cross-domain or scheduled study verification | `python3 tests/maritime/maritime.py navigation cooperation --mode release --jobs 4` |
+
+For model changes, also select applicable native tests and existing domain checks from the suite table. Serialize native invocations per checkout. A cross-mode study comparison requires separately built release and debug libraries and saved outputs from both modes. Keep Python assertions enabled. NumPy is required by the navigation checkers, SciPy by the paired statistical analysis, and SimPy is optional for the separate external-model comparison. A missing required package fails the relevant command; review the checker log. The optional SimPy case reports an explicit skip.
+
+The [consolidation evidence](../../plan/evidence/maritime-consolidation.md) records local measurements. With four workers, the qualified 265-case release workload took approximately 201 s across campaign and checker phases and produced 103 MB of artifacts. The clean-checkout rehearsal completed the same study phases in approximately 164 s. The Linux build workflow prepares and caches binaries, and the unit, module and protocol workflows run their native test selections. The ten study checkers require an explicit additional invocation. A proposed initial hosted check would run the combined release selector above on manual dispatch, after the matching feature-enabled build, with a ten-minute study execution budget and preserved output on failure. Hosted duration, available memory and feature configuration still require verification before adopting a scheduled or required check.
+
 ## Compare workloads and resource use
 
 ```sh

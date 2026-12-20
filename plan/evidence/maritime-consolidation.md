@@ -101,3 +101,38 @@ A detached clean checkout at `b3ae6eb2fe` used the qualified release library and
 ## S4.2 — Metric interpretation
 
 The [research guide](../../tests/maritime/research.md) defines the measured population, units, observation windows and missing-data treatment. Deterministic fixtures exercise incomplete missions, zero acceptances, unresolved requests, duplicate receipts, missing position samples, unmatched seeds, a known paired difference and zero variance. Twenty infrastructure tests passed and the optional SimPy check was skipped. Existing release results were replayed for Guarded waypoint (seed 0), EnergyMission and ReturnTight. The guide records the reproduced numerical results, including the distinction between unique delivery and timely confirmation.
+
+## S5.1 — Regression cost
+
+The paired adaptive-ranging campaign used the same release binary, feature state, input hashes, recording configuration and 36 cases on an Intel Core i7-4790 host exposing eight logical CPUs and 31 GiB RAM. Both runs passed membership and effective-workload validation. All scalar/statistic rows and 3,780 vector series matched, and the offline adaptive checker comparison passed.
+
+| Measurement | One worker | Four workers |
+|---|---:|---:|
+| Campaign wall time (s) | 21.21 | 6.77 |
+| Enumeration wall time (s) | 2.38 | 0.76 |
+| Sum of simulation durations (s) | 17.84 | 19.60 |
+| Sum of staging durations (s) | 0.14 | 0.24 |
+| Sum of export durations (s) | 0.016 | 0.019 |
+| Command elapsed time (s) | 21.35 | 6.88 |
+| Maximum individual process RSS (KiB) | 125,040 | 124,976 |
+| Artifact bytes | 10,455,543 | 10,455,809 |
+
+The paired campaign showed a 3.13-fold reduction in wall time. This is one sequential measurement pair; the observed margin supports a four-worker limit for this workload. GNU time reports the maximum individual process RSS; aggregate concurrent memory was unavailable. The separate offline comparison consumed 37.75 s and 40,516 KiB peak RSS. Logs, outputs and resource measurements are retained in `/tmp/maritime-s4-s5.jkttY2`.
+
+| Integrated study workload (265 runs each) | Release | Debug |
+|---|---:|---:|
+| Workers per campaign | 4 | 4 |
+| Sum of campaign wall times (s) | 101.04 | 378.67 |
+| Sum of sequential checker wall times (s) | 99.82 | 92.64 |
+| Combined measured phases (s) | 200.86 | 471.31 |
+| Artifact bytes | 103,338,583 | 103,350,254 |
+
+The integrated modes ran concurrently. These phase totals exclude driver overhead; separately measured end-to-end wall time and peak memory are unavailable. The later clean-checkout release rehearsal measured 68.29 s across campaigns and 95.30 s across checkers. It also ran the tutorial controls. Four workers suit the observed local workload; hosted runner capacity remains to be measured.
+
+## S5.2 — Automation decision and completion
+
+The [runner guide](../../tests/maritime/README.md) maps routine, domain and scheduled checks to existing commands. The [Linux build](../../.github/workflows/build-linux.yml) prepares and caches binaries on `ubuntu-latest`; the native [unit](../../.github/workflows/unit-tests.yml), [module](../../.github/workflows/module-tests.yml) and [protocol](../../.github/workflows/protocol-tests.yml) workflows select their respective tests. Inspection found no invocation of the two new study suites. The smallest initial hosted addition is one manually dispatched release study job using `navigation cooperation --mode release --jobs 4`, following an enabled-feature build, with a ten-minute execution budget for the study command and upload of the campaign plans, results, logs and summary on failure. The actual hosted build duration, memory and runtime require a pilot. Workflow definitions and required checks remain unchanged.
+
+The clean checkout rehearsed the tutorial and both study selectors with all 277 runs passing. After updating it to `5b886361d0`, the complete infrastructure discovery command passed 20 tests and explicitly skipped the optional external-model SimPy case. Its log is `clean-python.log` and the checkout remained clean. The required-dependency probe ran the fusion checker with Python's site packages disabled; it exited nonzero with `ModuleNotFoundError: No module named 'numpy'`. The failure log is `missing-numpy.log` in the same temporary evidence directory.
+
+The baseline inventory is a static discovery of 663 declarations across 90 INIs. The qualification matrix consists of 873 matched simulation results, plus the 46 direct path controls, recorder controls, receipt controls and subsequent rehearsals described above. All ten study checkers passed in both release and debug at model revision `984535a4ed`; exact recorded equality was established for the comparisons in S2.6. Feature-state SHA-256 for the qualified release studies is `af53beae21b20215f3c2bebde49a9a551cf8cd28dc733fd162147f1003216ab3`. Complete feature and binary provenance is recorded in each campaign's environment file. These are synthetic simulation checks. The [empirical acoustic reception qualification](../../doc/project/evidence/model/acoustic/empirical-per-qualification.md) describes the separate physical-model evidence and limits. Model refactoring has a separate pending plan. Hosted automation and broader empirical validation remain future work.
