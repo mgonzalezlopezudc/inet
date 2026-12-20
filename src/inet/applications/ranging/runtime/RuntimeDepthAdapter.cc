@@ -13,16 +13,9 @@ namespace inet {
 
 Define_Module(RuntimeDepthAdapter);
 
-const simsignal_t RuntimeDepthAdapter::positionEstimateChangedSignal = registerSignal("positionEstimateChanged");
-
-RuntimeDepthAdapter::~RuntimeDepthAdapter()
-{
-    unsubscribeAll();
-}
-
 void RuntimeDepthAdapter::initialize(int stage)
 {
-    ApplicationBase::initialize(stage);
+    RuntimeEstimateAdapterBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         surfaceZ = par("surfaceZ").doubleValueInUnit("m");
         if (!std::isfinite(surfaceZ) || par("estimatorModule").stdstringValue().empty() ||
@@ -38,8 +31,7 @@ void RuntimeDepthAdapter::initialize(int stage)
             forwarder->getModuleByPath(reversePath.c_str()) != this ||
             estimator->getFrameId() != forwarder->par("dbrEstimateFrame").stdstringValue())
             throw cRuntimeError("Invalid runtime depth adapter association or frame");
-        estimatorId = estimator->getId();
-        forwarderId = forwarder->getId();
+        setModules(estimator, forwarder);
     }
 }
 
@@ -59,8 +51,8 @@ std::optional<uint32_t> RuntimeDepthAdapter::convertDepth(double surface, double
 
 void RuntimeDepthAdapter::synchronize()
 {
-    auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorId));
-    auto forwarder = check_and_cast<UnderwaterForwarder *>(getSimulation()->getModule(forwarderId));
+    auto estimator = getEstimator();
+    auto forwarder = getForwarder();
     const auto result = estimator->getResult();
     if (result.status == RuntimeRangePositionEstimator::Status::VALID && result.position && result.expiry) {
         const auto depth = convertDepth(surfaceZ, (*result.position)[2]);
@@ -72,61 +64,15 @@ void RuntimeDepthAdapter::synchronize()
     forwarder->withdrawLiveDepth();
 }
 
-void RuntimeDepthAdapter::unsubscribeEstimator()
+void RuntimeDepthAdapter::withdrawEstimate()
 {
-    auto estimator = getSimulation()->getModule(estimatorId);
-    if (estimator && estimator->isSubscribed(positionEstimateChangedSignal, this))
-        estimator->unsubscribe(positionEstimateChangedSignal, this);
-}
-
-void RuntimeDepthAdapter::withdrawDepth()
-{
-    auto forwarder = getSimulation()->getModule(forwarderId);
-    if (forwarder)
-        check_and_cast<UnderwaterForwarder *>(forwarder)->withdrawLiveDepth();
-}
-
-void RuntimeDepthAdapter::preDelete(cComponent *root)
-{
-    unsubscribeEstimator();
-    ApplicationBase::preDelete(root);
+    if (auto forwarder = findForwarder())
+        forwarder->withdrawLiveDepth();
 }
 
 void RuntimeDepthAdapter::handleMessageWhenUp(cMessage *message)
 {
     throw cRuntimeError("Unexpected runtime depth adapter message '%s'", message->getName());
-}
-
-void RuntimeDepthAdapter::handleMessageWhenDown(cMessage *message)
-{
-    delete message;
-}
-
-void RuntimeDepthAdapter::handleStartOperation(LifecycleOperation *)
-{
-    auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorId));
-    estimator->subscribe(positionEstimateChangedSignal, this);
-    synchronize();
-}
-
-void RuntimeDepthAdapter::handleStopOperation(LifecycleOperation *)
-{
-    unsubscribeEstimator();
-    withdrawDepth();
-}
-
-void RuntimeDepthAdapter::handleCrashOperation(LifecycleOperation *)
-{
-    unsubscribeEstimator();
-    withdrawDepth();
-}
-
-void RuntimeDepthAdapter::receiveSignal(cComponent *source, simsignal_t signal, long revision, cObject *details)
-{
-    if (signal != positionEstimateChangedSignal || source != getSimulation()->getModule(estimatorId) || !isUp())
-        return;
-    Enter_Method_Silent();
-    synchronize();
 }
 
 } // namespace inet

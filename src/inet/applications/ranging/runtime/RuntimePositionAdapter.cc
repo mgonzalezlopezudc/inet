@@ -16,16 +16,9 @@ constexpr int64_t MAX_VBF_COORDINATE_MM = 100000000;
 
 Define_Module(RuntimePositionAdapter);
 
-const simsignal_t RuntimePositionAdapter::positionEstimateChangedSignal = registerSignal("positionEstimateChanged");
-
-RuntimePositionAdapter::~RuntimePositionAdapter()
-{
-    unsubscribeAll();
-}
-
 void RuntimePositionAdapter::initialize(int stage)
 {
-    ApplicationBase::initialize(stage);
+    RuntimeEstimateAdapterBase::initialize(stage);
     if (stage == INITSTAGE_LOCAL) {
         if (par("estimatorModule").stdstringValue().empty() ||
             par("forwarderModule").stdstringValue().empty())
@@ -40,8 +33,7 @@ void RuntimePositionAdapter::initialize(int stage)
             forwarder->getModuleByPath(reversePath.c_str()) != this ||
             estimator->getFrameId() != forwarder->par("vbfEstimateFrame").stdstringValue())
             throw cRuntimeError("Invalid runtime position adapter association or frame");
-        estimatorId = estimator->getId();
-        forwarderId = forwarder->getId();
+        setModules(estimator, forwarder);
     }
 }
 
@@ -62,8 +54,8 @@ std::optional<std::array<int64_t, 3>> RuntimePositionAdapter::convertPosition(co
 
 void RuntimePositionAdapter::synchronize()
 {
-    auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorId));
-    auto forwarder = check_and_cast<UnderwaterForwarder *>(getSimulation()->getModule(forwarderId));
+    auto estimator = getEstimator();
+    auto forwarder = getForwarder();
     const auto result = estimator->getResult();
     if (result.status == RuntimeRangePositionEstimator::Status::VALID && result.position && result.expiry) {
         const auto positionMm = convertPosition(*result.position);
@@ -75,61 +67,15 @@ void RuntimePositionAdapter::synchronize()
     forwarder->withdrawLivePosition();
 }
 
-void RuntimePositionAdapter::unsubscribeEstimator()
+void RuntimePositionAdapter::withdrawEstimate()
 {
-    auto estimator = getSimulation()->getModule(estimatorId);
-    if (estimator && estimator->isSubscribed(positionEstimateChangedSignal, this))
-        estimator->unsubscribe(positionEstimateChangedSignal, this);
-}
-
-void RuntimePositionAdapter::withdrawPosition()
-{
-    auto forwarder = getSimulation()->getModule(forwarderId);
-    if (forwarder)
-        check_and_cast<UnderwaterForwarder *>(forwarder)->withdrawLivePosition();
-}
-
-void RuntimePositionAdapter::preDelete(cComponent *root)
-{
-    unsubscribeEstimator();
-    ApplicationBase::preDelete(root);
+    if (auto forwarder = findForwarder())
+        forwarder->withdrawLivePosition();
 }
 
 void RuntimePositionAdapter::handleMessageWhenUp(cMessage *message)
 {
     throw cRuntimeError("Unexpected runtime position adapter message '%s'", message->getName());
-}
-
-void RuntimePositionAdapter::handleMessageWhenDown(cMessage *message)
-{
-    delete message;
-}
-
-void RuntimePositionAdapter::handleStartOperation(LifecycleOperation *)
-{
-    auto estimator = check_and_cast<RuntimeRangePositionEstimator *>(getSimulation()->getModule(estimatorId));
-    estimator->subscribe(positionEstimateChangedSignal, this);
-    synchronize();
-}
-
-void RuntimePositionAdapter::handleStopOperation(LifecycleOperation *)
-{
-    unsubscribeEstimator();
-    withdrawPosition();
-}
-
-void RuntimePositionAdapter::handleCrashOperation(LifecycleOperation *)
-{
-    unsubscribeEstimator();
-    withdrawPosition();
-}
-
-void RuntimePositionAdapter::receiveSignal(cComponent *source, simsignal_t signal, long revision, cObject *details)
-{
-    if (signal != positionEstimateChangedSignal || source != getSimulation()->getModule(estimatorId) || !isUp())
-        return;
-    Enter_Method_Silent();
-    synchronize();
 }
 
 } // namespace inet

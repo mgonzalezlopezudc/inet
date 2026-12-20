@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/ranging/runtime/RuntimeEstimateAdapterBase.h"
 
 namespace inet {
 
@@ -17,29 +17,15 @@ namespace inet {
  * Supplies locally estimated 3D coordinates to a live VBF or HH-VBF relay as the position
  * estimate changes.
  */
-class INET_API RuntimePositionAdapter : public ApplicationBase, public cListener
+class INET_API RuntimePositionAdapter : public RuntimeEstimateAdapterBase
 {
-  private:
-    static const simsignal_t positionEstimateChangedSignal;
-    int estimatorId = -1;
-    int forwarderId = -1;
-
-    void synchronize();
-    void unsubscribeEstimator();
-    void withdrawPosition();
-
   protected:
+    virtual void synchronize() override;
+    virtual void withdrawEstimate() override;
     virtual void initialize(int stage) override;
-    virtual void preDelete(cComponent *root) override;
     virtual void handleMessageWhenUp(cMessage *message) override;
-    virtual void handleMessageWhenDown(cMessage *message) override;
-    virtual void handleStartOperation(LifecycleOperation *operation) override;
-    virtual void handleStopOperation(LifecycleOperation *operation) override;
-    virtual void handleCrashOperation(LifecycleOperation *operation) override;
-    virtual void receiveSignal(cComponent *source, simsignal_t signal, long revision, cObject *details) override;
 
   public:
-    virtual ~RuntimePositionAdapter();
     /**
      * Convert estimated 3D coordinates from metres to millimetres using nearest rounding
      * (ties away from zero), matching VBF coordinate quantization. Out-of-range or non-finite
