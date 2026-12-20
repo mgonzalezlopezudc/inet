@@ -11,5 +11,5 @@ module VdesBaseStation extends VdesVessel
     parameters:
         aisProfile = "shore";
         mobility.typename = "StationaryMobility";
-        @display("i=device/antennatower");
+        @display("i=maritime/coaststation");
 }

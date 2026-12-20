@@ -51,6 +51,7 @@ simple BundleProtocolAgent extends SimpleModule
         int bpsecWaypointMaxResidence @unit(ms) = default(2000ms); // Exclusive residence limit in whole DTN milliseconds.
         bool acceptBpsecWaypointHopCount = default(false); // Accept the bounded protected Hop Count profile from the owning UDP CLA.
         @class(BundleProtocolAgent);
+        @display("i=block/routing");
         @lifecycleSupport;
     gates:
         input producerIn[]; // Bundle requests from local applications.

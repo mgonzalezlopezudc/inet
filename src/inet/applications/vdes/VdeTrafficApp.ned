@@ -28,6 +28,7 @@ simple VdeTrafficApp extends SimpleModule like IApp
         string payload = default(""); // Text to send literally or repeat to fill payloadBytes.
         int payloadBytes = default(-1); // Use -1 for the literal payload length. Otherwise repeat the text to fill this many bytes, or fill with zeros for empty text.
         @class(vdes::ter::VdeTrafficApp);
+        @display("i=block/app");
     gates:
         input socketIn; // Incoming VDE data and service indications.
         output socketOut; // Data and control requests to the VDE service.

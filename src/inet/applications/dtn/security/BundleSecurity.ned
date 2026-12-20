@@ -14,4 +14,5 @@ simple BundleSecurity extends SimpleModule
         string keyHex; // 48 bytes for HMAC-SHA-384 or 16 bytes for AES-128-GCM.
         int noncePrefix = default(0); // Distinct nonzero 32-bit prefix per sender sharing an AES key.
         @class(BundleSecurity);
+        @display("i=block/encrypt");
 }

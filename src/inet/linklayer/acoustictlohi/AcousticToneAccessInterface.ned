@@ -22,5 +22,6 @@ module AcousticToneAccessInterface extends AcousticInterface
             dataRadioModule = "^.^.radio";
             resultModule = "^.^.mac";
             energySourceModule = absPath(parent.energySourceModule);
+            @display("p=450,250;i=block/wrxtx");
         }
 }

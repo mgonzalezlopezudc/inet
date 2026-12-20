@@ -21,7 +21,9 @@ import inet.showcases.maritimegatewayvde.adaptive.AdaptiveVessel;
 module UnifiedSurfaceGateway extends AdaptiveSurfaceGateway
 {
     submodules:
-        agent: BundleProtocolAgent;
+        agent: BundleProtocolAgent {
+            @display("p=1050,75;i=block/app");
+        }
     connections allowunconnected:
         app[0].dtnRequestOut --> agent.producerIn++;
         agent.producerOut++ --> app[0].dtnResultIn;
@@ -32,7 +34,9 @@ module UnifiedSurfaceGateway extends AdaptiveSurfaceGateway
 module UnifiedShore extends StandardHost
 {
     submodules:
-        agent: BundleProtocolAgent;
+        agent: BundleProtocolAgent {
+            @display("p=1050,75;i=block/app");
+        }
     connections allowunconnected:
         app[1].bundleOut --> agent.bundleIn;
         app[2].registrationOut --> agent.registrationIn++;

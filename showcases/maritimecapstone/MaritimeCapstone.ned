@@ -116,11 +116,20 @@ module CapstoneRangingAnchor
 {
     parameters:
         @networkNode;
+        @display("i=maritime/anchor");
     submodules:
-        mobility: <default("StationaryMobility")> like IMobility;
-        clock: OscillatorBasedClock;
-        radio: GenericRadio;
-        endpoint: SyntheticRangingEndpoint;
+        mobility: <default("StationaryMobility")> like IMobility {
+            @display("p=100,90;is=s");
+        }
+        clock: OscillatorBasedClock {
+            @display("p=100,180;is=s");
+        }
+        radio: GenericRadio {
+            @display("p=300,240;i=block/wrxtx");
+        }
+        endpoint: SyntheticRangingEndpoint {
+            @display("p=300,100;i=block/app");
+        }
     connections allowunconnected:
         endpoint.radioOut --> radio.upperLayerIn;
         radio.upperLayerOut --> endpoint.radioIn;
@@ -130,19 +139,19 @@ module CapstoneLocalizedRelay extends StandardHost
 {
     submodules:
         clock: OscillatorBasedClock {
-            @display("p=480,80");
+            @display("p=125,320;is=s");
         }
         rangingRadio: GenericRadio {
-            @display("p=480,150");
+            @display("p=1100,400;i=block/wrxtx");
         }
         endpoint: SyntheticRangingEndpoint {
-            @display("p=480,220");
+            @display("p=1100,310;i=block/app");
         }
         estimator: RuntimeRangePositionEstimator {
-            @display("p=480,290");
+            @display("p=1100,220;i=block/cogwheel");
         }
         positionAdapter: RuntimePositionAdapter {
-            @display("p=480,360");
+            @display("p=1100,130;i=block/control");
         }
     connections allowunconnected:
         endpoint.radioOut --> rangingRadio.upperLayerIn;

@@ -27,6 +27,7 @@ simple BundleTcpCla extends SimpleModule like IApp
         int transferMru @unit(B) = default(65507B); // Maximum bytes accepted across a complete incoming transfer.
         int readSize @unit(B) = default(4096B); // Requested TCP read size in bytes. A read may contain part of a protocol message.
         @class(BundleTcpCla);
+        @display("i=block/layer");
         @lifecycleSupport;
     gates:
         input socketIn; // Incoming TCP data and service indications.

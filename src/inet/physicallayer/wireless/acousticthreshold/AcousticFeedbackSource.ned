@@ -19,6 +19,7 @@ simple AcousticFeedbackSource extends SimpleModule
         @statistic[dataDecoded](source=dataDecoded; record=vector);
         @statistic[reportSent](source=reportSent; record=count,vector);
         @statistic[reportDropped](source=reportDropped; record=count,vector);
+        @display("i=block/source");
     gates:
         output out;
 }

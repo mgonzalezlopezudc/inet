@@ -20,6 +20,7 @@ simple AsmTrafficApp extends SimpleModule like IApp
         bool coded = default(false); // Request coding for the scheduled broadcast.
         string applicationData = default(""); // Literal application bytes copied from the string.
         @class(vdes::asm_::AsmTrafficApp);
+        @display("i=block/app");
     gates:
         input socketIn; // Incoming ASM data and service indications.
         output socketOut; // Data and control requests to the ASM service.

@@ -16,6 +16,7 @@ module VdeTerRadioPort
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = this.sensitivity;
         *.receiver.analogModel.defaultSensitivity = this.sensitivity;
+        @display("bgb=660,240;i=block/wrxtx");
     gates:
         input transmitIn; // Frames from the MAC for transmission.
         output receiveOut[4]; // Frames from each listening path to the MAC.
@@ -24,6 +25,7 @@ module VdeTerRadioPort
             initialRadioMode = "transmitter";
             receiver.analogModel.defaultCenterFrequency = 157.200MHz;
             receiver.analogModel.defaultBandwidth = 25kHz;
+            @display("p=100,120;i=block/wtx");
         }
         receiver[4]: VdesCoSiteRadio {
             initialRadioMode = index == 3 ? "sleep" : "receiver";
@@ -34,6 +36,7 @@ module VdeTerRadioPort
             receiver.analogModel.defaultCenterFrequency = index == 0 ? 157.200MHz : index == 1 ? 161.800MHz :
                 index == 2 ? 157.2375MHz : 161.8375MHz;
             receiver.analogModel.defaultBandwidth = index >= 2 ? 100kHz : 25kHz;
+            @display("p=230,120,row,110;i=block/wrx");
         }
     connections allowunconnected:
         transmitIn --> transmitter.upperLayerIn;

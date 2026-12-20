@@ -44,7 +44,9 @@ module ConstellationGateway extends StandardHost
         input satIn;
         output satOut;
     submodules:
-        terMac: VdeTerMac;
+        terMac: VdeTerMac {
+            @display("p=1050,525;i=block/ifcard");
+        }
     connections allowunconnected:
         satIn --> app[0].satSocketIn;
         app[0].satSocketOut --> satOut;
@@ -67,8 +69,12 @@ module ConstellationGroundIngress extends StandardHost
 module ConstellationGroundRelay extends StandardHost
 {
     submodules:
-        agent: BundleProtocolAgent;
-        terMac: VdeTerMac if parent.observationMode;
+        agent: BundleProtocolAgent {
+            @display("p=1050,75;i=block/app");
+        }
+        terMac: VdeTerMac if parent.observationMode {
+            @display("p=1050,525;i=block/ifcard");
+        }
     connections allowunconnected:
         app[0].bundleOut --> agent.bundleIn;
         app[1].dtnRequestOut --> agent.producerIn++ if parent.observationMode;
@@ -81,7 +87,9 @@ module ConstellationGroundRelay extends StandardHost
 module ConstellationShore extends StandardHost
 {
     submodules:
-        agent: BundleProtocolAgent;
+        agent: BundleProtocolAgent {
+            @display("p=1050,75;i=block/app");
+        }
     connections allowunconnected:
         app[0].bundleOut --> agent.bundleIn;
         app[1].registrationOut --> agent.registrationIn++;

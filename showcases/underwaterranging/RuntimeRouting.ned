@@ -22,21 +22,27 @@ module RuntimeRangingRelay extends StandardHost
     parameters:
         bool liveDepth = default(false); // Supply depth from the local position estimator through the adapter.
     submodules:
-        clock: SettableClock;
+        clock: SettableClock {
+            @display("p=125,320;is=s");
+        }
         rangingRadio: GenericRadio {
             antenna.mobilityModule = "^.^.mobility";
+            @display("p=1100,375;i=block/wrxtx");
         }
         endpoint: SyntheticRangingEndpoint {
             initiator = true;
             acquisitionMode = "sequential";
             estimatorModule = "^.estimator";
+            @display("p=1100,275;i=block/app");
         }
         estimator: RuntimeRangePositionEstimator {
             producerModule = "^.endpoint";
+            @display("p=1100,175;i=block/cogwheel");
         }
         adapter: RuntimeDepthAdapter if liveDepth {
             estimatorModule = "^.estimator";
             forwarderModule = "^.app[0]";
+            @display("p=1100,75;i=block/control");
         }
     connections allowunconnected:
         endpoint.radioOut --> rangingRadio.upperLayerIn;
@@ -51,14 +57,21 @@ module RuntimeRangingAnchor
     parameters:
         int anchorId; // Responder identifier used to associate replies with this anchor.
         @networkNode;
+        @display("bgb=440,340;i=maritime/anchor");
     submodules:
-        mobility: StationaryMobility;
-        clock: SettableClock;
+        mobility: StationaryMobility {
+            @display("p=100,90;is=s");
+        }
+        clock: SettableClock {
+            @display("p=100,180;is=s");
+        }
         radio: GenericRadio {
             antenna.mobilityModule = "^.^.mobility";
+            @display("p=300,240;i=block/wrxtx");
         }
         endpoint: SyntheticRangingEndpoint {
             responderId = parent.anchorId;
+            @display("p=300,100;i=block/app");
         }
     connections allowunconnected:
         endpoint.radioOut --> radio.upperLayerIn;

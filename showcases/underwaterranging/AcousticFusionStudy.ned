@@ -17,6 +17,7 @@ module FusionVehicle
     parameters:
         bool enableWaypointController = default(false);
         @networkNode;
+        @display("i=maritime/auv");
     submodules:
         mobility: <default("BonnMotionMobility")> like IMobility;
         clock: SettableClock;

@@ -23,6 +23,7 @@ simple BundleExampleEndpoint extends SimpleModule
         double forecastHopDelay @unit(s) = default(0s); // Assumed time from UDP submission to availability at the next hop.
         string batchSchedule @enum("complete","interleave") = default("complete"); // Complete each record first or send one symbol per record per round.
         @class(BundleExampleEndpoint);
+        @display("i=block/app");
     gates:
         output requestOut; // Submit a local record to the bundle agent.
         input resultIn; // Receive the local agent's admission result.

@@ -33,6 +33,7 @@ simple BundleUdpCla extends SimpleModule like IApp
         string pacingSeconds = default("1"); // Minimum submission spacing expressed as decimal seconds.
         int maxBundleBytes @unit(B) = default(65507B); // Maximum serialized bundle size before adding IPv4 and UDP headers.
         @class(BundleUdpCla);
+        @display("i=block/layer");
         @lifecycleSupport;
         @signal[bundleSubmitted](type=inet::Packet); // One serialized bundle handed to UDP, before any remote delivery is known.
         @signal[bundleReceived](type=inet::Packet); // Incoming bundle traffic observed at the UDP convergence layer.

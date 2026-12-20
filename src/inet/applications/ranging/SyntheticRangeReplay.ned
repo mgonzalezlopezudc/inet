@@ -13,6 +13,7 @@ simple SyntheticRangeReplay extends SimpleModule
         object referenceIds; // Identifiers of the permitted reference anchors in the trace.
         xml trace; // rangeTrace XML with increasing group timeNs and observation fields referenceId, valueM and valid.
         @class(SyntheticRangeReplay);
+        @display("i=block/source");
         @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
         @statistic[observationGroups](source=observationGroup; record=count); // Number of groups replayed. Each group can contain several anchor readings.
 }

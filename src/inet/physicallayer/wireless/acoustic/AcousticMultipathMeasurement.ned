@@ -16,4 +16,5 @@ simple AcousticMultipathMeasurement extends SimpleModule
         @statistic[peakSnir](source=peakSnir; record=vector);
         @statistic[meanSnir](source=meanSnir; record=vector);
         @statistic[decoded](source=decoded; record=vector);
+        @display("i=block/table");
 }

@@ -21,6 +21,7 @@ module AisRadioPort
         *.signalAnalogRepresentation = "scalar";
         *.antenna.mobilityModule = this.mobilityModule;
         *.receiver.energyDetection = -110dBm;
+        @display("bgb=440,240;i=block/wrxtx");
     gates:
         input transmitIn; // Frames from the MAC for transmission.
         output receiveOut[2]; // Frames from each listening path to the MAC.
@@ -34,6 +35,7 @@ module AisRadioPort
                 receiver.typename = "GenericReceiver";
                 receiver.analogModel.defaultCenterFrequency = 161.975MHz;
                 receiver.analogModel.defaultBandwidth = 25kHz;
+                @display("p=110,120;i=block/wtx");
         }
         receiver[2]: <receiverRadioType> like IRadio {
             parameters:
@@ -44,6 +46,7 @@ module AisRadioPort
                 transmitter.bitrate = 9600bps;
                 receiver.centerFrequency = index == 0 ? 161.975MHz : 162.025MHz;
                 receiver.receptionModel = default(parent.receptionModel);
+                @display("p=260,120,row,110;i=block/wrx");
         }
     connections allowunconnected:
         transmitIn --> transmitter.upperLayerIn;

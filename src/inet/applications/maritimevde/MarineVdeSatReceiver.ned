@@ -15,6 +15,7 @@ simple MarineVdeSatReceiver extends SimpleModule like IApp
         double maximumAge @unit(s); // Age limit measured from the original creation time.
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineVdeSatReceiver);
+        @display("i=block/sink");
         @lifecycleSupport;
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
     gates:

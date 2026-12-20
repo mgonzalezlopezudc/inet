@@ -16,4 +16,5 @@ simple RuntimeRoutingRecorder extends SimpleModule
         string ipRadioModules; // Space-separated paths.
         string outputFile; // Destination file for the recorded observations.
         @class(RuntimeRoutingRecorder);
+        @display("i=block/table");
 }

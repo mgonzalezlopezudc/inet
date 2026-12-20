@@ -55,6 +55,7 @@ module ScheduledRangingAnchor
     parameters:
         int anchorId; // Responder identifier used to associate replies with this anchor.
         @networkNode;
+        @display("i=maritime/anchor");
     submodules:
         mobility: StationaryMobility;
         clock: SettableClock;

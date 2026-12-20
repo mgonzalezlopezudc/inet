@@ -7,8 +7,11 @@ import inet.visualizer.canvas.scene.MaritimeCanvasVisualizer;
 
 module SurveyContact
 {
+    @display("bgb=240,180;i=maritime/cargo");
     submodules:
-        mobility: <default("inet.mobility.static.StationaryMobility")> like IMobility;
+        mobility: <default("inet.mobility.static.StationaryMobility")> like IMobility {
+            @display("p=120,90;is=s");
+        }
 }
 
 network MaritimeSurvey

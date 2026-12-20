@@ -45,34 +45,57 @@ module VdesVessel
         satRadio.*.energySourceModule = default("^.^.energyStorage");
         asmRadio.*.energySourceModule = default("^.^.energyStorage");
         @networkNode;
-        @display("i=misc/containership");
+        @display("bgb=1080,520;i=maritime/cargo");
+        @figure[applicationLayer](type=rectangle; pos=200,15; size=860,155; lineColor=#808080; cornerRadius=5; fillColor=#ffff00; fillOpacity=0.08);
+        @figure[applicationLayer.title](type=text; pos=1055,20; anchor=ne; text="application layer");
+        @figure[linkLayer](type=rectangle; pos=200,190; size=860,140; lineColor=#808080; cornerRadius=5; fillColor=#0080ff; fillOpacity=0.08);
+        @figure[linkLayer.title](type=text; pos=1055,195; anchor=ne; text="link layer");
+        @figure[physicalLayer](type=rectangle; pos=200,350; size=860,145; lineColor=#808080; cornerRadius=5; fillColor=#00ff00; fillOpacity=0.08);
+        @figure[physicalLayer.title](type=text; pos=1055,355; anchor=ne; text="physical layer");
     submodules:
-        status: NodeStatus;
-        energyStorage: <default("")> like IEnergyStorage if typename != "" {
-            @display("p=100,100;is=s");
+        status: NodeStatus {
+            @display("p=100,80;is=s");
         }
-        mobility: <default("StationaryMobility")> like IMobility;
+        energyStorage: <default("")> like IEnergyStorage if typename != "" {
+            @display("p=100,240;is=s");
+        }
+        mobility: <default("StationaryMobility")> like IMobility {
+            @display("p=100,160;is=s");
+        }
         coordinator: VdesTransmissionCoordinator {
             asmMacModule = default("^.asmMac");
             terMacModule = parent.enableTer ? "^.terMac" : "";
             satMacModule = parent.enableSat ? "^.satMac" : "";
             historyRetention = default(parent.enableSat ? 2400ms : 134ms);
+            @display("p=100,340;is=s");
         }
         reporting: AisReporting {
             mobilityModule = "^.mobility";
             geographicCoordinateSystemModule = parent.geographicCoordinateSystemModule;
             mmsi = parent.mmsi;
             utcEpoch = parent.utcEpochSeconds * 1s;
+            @display("p=260,65");
         }
-        tracker: AisVesselTracker if enableTracker;
-        aisApp: <default("")> like IApp if hasAisApp;
-        asmApp: <default("")> like IApp if hasAsmApp;
-        terApp: <default("")> like IApp if enableTer && hasTerApp;
-        satApp: <default("")> like IApp if enableSat && hasSatApp;
+        tracker: AisVesselTracker if enableTracker {
+            @display("p=260,135");
+        }
+        aisApp: <default("")> like IApp if hasAisApp {
+            @display("p=390,95");
+        }
+        asmApp: <default("")> like IApp if hasAsmApp {
+            @display("p=580,95");
+        }
+        terApp: <default("")> like IApp if enableTer && hasTerApp {
+            @display("p=770,95");
+        }
+        satApp: <default("")> like IApp if enableSat && hasSatApp {
+            @display("p=960,95");
+        }
         aisMac: AisMac {
             profile = parent.aisProfile;
             utcEpoch = parent.utcEpochSeconds * 1s;
             transmissionCoordinatorModule = default("^.coordinator");
+            @display("p=390,260");
         }
         asmMac: AsmMac {
             sourceId = parent.mmsi;
@@ -81,6 +104,7 @@ module VdesVessel
             radioPortModule = "^.asmRadio";
             reportingModule = "^.reporting";
             transmissionCoordinatorModule = "^.coordinator";
+            @display("p=580,260");
         }
         terMac: VdeTerMac if enableTer {
             role = parent.aisProfile == "shore" ? "shore" : "ship";
@@ -90,6 +114,7 @@ module VdesVessel
             transmissionCoordinatorModule = "^.coordinator";
             radioPortModule = "^.terRadio";
             monitorForSatelliteSharing = parent.enableSatSharing;
+            @display("p=770,260");
         }
         radio: AisRadioPort {
             mobilityModule = "^.^.^.mobility";
@@ -98,6 +123,7 @@ module VdesVessel
             receiverRadioType = "VdesCoSiteRadio";
             receiver[*].transmissionCoordinatorModule = "^.^.coordinator";
             receiver[*].vdesService = 0;
+            @display("p=390,425");
         }
         satMac: VdeSatMac if enableSat {
             utcEpochSeconds = parent.utcEpochSeconds;
@@ -105,6 +131,7 @@ module VdesVessel
             radioPortModule = "^.satRadio";
             transmissionCoordinatorModule = "^.coordinator";
             enableSharing = parent.enableSatSharing;
+            @display("p=960,260");
         }
         satRadio: VdeSatRadioPort if enableSat {
             satellite = false;
@@ -116,6 +143,7 @@ module VdesVessel
             receiver.vdesService = 3;
             sharedReceiver.transmissionCoordinatorModule = "^.^.coordinator";
             sharedReceiver.vdesService = 3;
+            @display("p=960,425");
         }
         asmRadio: AsmRadioPort {
             mobilityModule = "^.^.^.mobility";
@@ -123,11 +151,13 @@ module VdesVessel
             receiverRadioType = "VdesCoSiteRadio";
             receiver[*].transmissionCoordinatorModule = "^.^.coordinator";
             receiver[*].vdesService = 1;
+            @display("p=580,425");
         }
         terRadio: VdeTerRadioPort if enableTer {
             mobilityModule = "^.^.^.mobility";
             radioMediumModule = parent.radioMediumModule;
             transmissionCoordinatorModule = "^.^.coordinator";
+            @display("p=770,425");
         }
     connections allowunconnected:
         aisApp.socketOut --> aisMac.appIn if hasAisApp;

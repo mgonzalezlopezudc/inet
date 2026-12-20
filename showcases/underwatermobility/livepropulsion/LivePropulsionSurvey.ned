@@ -14,6 +14,7 @@ simple UnderwaterSampleCompletionTimer
     parameters:
         double completionDelay @unit(s); // Time from a sampling request to its completion indication.
         @class(UnderwaterSampleCompletionTimer);
+        @display("i=block/timer");
 }
 
 // Drives propulsion power from mission phase changes. Compare a completed sample with a

@@ -19,23 +19,28 @@ module AisPhyMonitor
 {
     parameters:
         @networkNode;
-        @display("i=maritime/coaststation");
+        @display("bgb=500,450;i=maritime/coaststation");
     submodules:
-        mobility: StationaryMobility;
+        mobility: StationaryMobility {
+            @display("p=100,100;is=s");
+        }
         reporting: AisReporting {
             parameters:
                 mmsi = 1234502;
                 mobilityModule = "^.mobility";
                 geographicCoordinateSystemModule = "";
+                @display("p=320,85");
         }
         mac: AisMac {
             parameters:
                 profile = "scripted";
+                @display("p=320,225");
         }
         radio: AisRadioPort {
             parameters:
                 mobilityModule = "^.^.^.mobility";
                 radioMediumModule = "^.^.^.radioMedium";
+                @display("p=320,365");
         }
     connections allowunconnected:
         mac.radioOut --> radio.transmitIn;
@@ -52,6 +57,7 @@ module AisPhyVisualization
     parameters:
         *.visualizationSubjectModule = "^.^";
         *.visualizationTargetModule = "^.^";
+        @display("i=block/app");
     submodules:
         sceneVisualizer: SceneCanvasVisualizer {
             parameters:

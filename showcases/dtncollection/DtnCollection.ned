@@ -25,6 +25,7 @@ module DtnCollectionApp like IApp
         string contacts; // Peer index, opening time and closing time triples in decimal seconds.
         int localPort; // UDP port bound by the convergence layer.
         int lifetimeMs = default(40000); // Lifetime in milliseconds from bundle creation.
+        @display("bgb=460,300;i=block/app");
     gates:
         input socketIn; // Incoming UDP datagrams and service indications.
         output socketOut; // Outgoing UDP datagrams and socket requests.
@@ -35,6 +36,7 @@ module DtnCollectionApp like IApp
             producerIds = "sample";
             localServiceEids = parent.serviceEid;
             udpClaModule = "^.cla";
+            @display("p=260,150;i=block/control");
         }
         cla: BundleUdpCla {
             agentModule = "^.agent";
@@ -42,10 +44,12 @@ module DtnCollectionApp like IApp
             routes = parent.routes;
             contacts = parent.contacts;
             localPort = parent.localPort;
+            @display("p=390,150;i=block/layer");
         }
         endpoint: BundleExampleEndpoint {
             role = parent.role;
             lifetimeMs = parent.lifetimeMs;
+            @display("p=120,150;i=block/app");
         }
     connections:
         socketIn --> cla.socketIn;

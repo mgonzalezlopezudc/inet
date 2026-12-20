@@ -20,7 +20,9 @@ module TrafficVessel extends AisVessel
         string horizontalTrajectory = default(""); // Horizontal track specification for the vessel scenario.
         @display("i=maritime/cargo;is=vs");
     submodules:
-        antennaMobility: <default("StationaryMobility")> like IMobility if independentAntenna;
+        antennaMobility: <default("StationaryMobility")> like IMobility if independentAntenna {
+            @display("p=100,240;is=s");
+        }
 }
 
 // Allows the receiving antenna position to differ from the position reported by the shore
@@ -31,7 +33,9 @@ module TrafficShore extends AisBaseStation
     parameters:
         bool independentAntenna = default(false); // Add a separate mobility model for the antenna.
     submodules:
-        antennaMobility: <default("StationaryMobility")> like IMobility if independentAntenna;
+        antennaMobility: <default("StationaryMobility")> like IMobility if independentAntenna {
+            @display("p=100,240;is=s");
+        }
 }
 
 // Varies the number of reporting vessels sharing two AIS channels. Enable detailed
