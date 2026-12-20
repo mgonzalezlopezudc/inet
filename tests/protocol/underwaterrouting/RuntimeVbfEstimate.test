@@ -29,13 +29,16 @@ class DrivenVbfRangeEstimator : public RuntimeRangePositionEstimator
 };
 Define_Module(DrivenVbfRangeEstimator);
 
-class VbfEstimateDriver : public cSimpleModule
+class VbfEstimateDriver : public cSimpleModule, public cListener
 {
+    using cListener::finish;
     using Group = SyntheticRangeObservationGroup;
     cMessage *timer = new cMessage("vbf estimate driver");
     DrivenVbfRangeEstimator *estimator = nullptr;
     int scenario = -1;
     int step = 0;
+    long revision = 0;
+    int validUpdates = 0;
 
     static double dist(const std::array<double, 3>& p, const std::array<double, 3>& a)
     {
@@ -61,6 +64,8 @@ class VbfEstimateDriver : public cSimpleModule
         scenario = par("scenario").intValue();
         estimator = check_and_cast<DrivenVbfRangeEstimator *>(getParentModule()->getSubmodule("estimator"));
         estimator->bindTestProducer(*this);
+        if (scenario >= 7)
+            estimator->subscribe("positionEstimateChanged", this);
         if (scenario != 4)
             scheduleAt(SimTime(500, SIMTIME_MS), timer);
     }
@@ -74,10 +79,22 @@ class VbfEstimateDriver : public cSimpleModule
                 offerPosition({40.0, 10.0, 0.0});
             else if (scenario == 2)
                 offerPosition({40.0, 11.0, 0.0});
+            else if (scenario == 7 || scenario == 8) {
+                offerPosition({40.0, 9.0, 0.0});
+                scheduleAt(SimTime(1400, SIMTIME_MS), timer);
+            }
+            else if (scenario == 9)
+                offerPosition({100001.0, 0.0, 0.0});
             if (scenario == 3 || scenario == 6)
                 scheduleAt(SimTime(1100, SIMTIME_MS), timer);
         }
         else {
+            if (scenario == 7 || scenario == 8) {
+                auto adapter = check_and_cast<cListener *>(getParentModule()->getSubmodule("positionAdapter"));
+                require(!estimator->isSubscribed("positionEstimateChanged", adapter), "Position adapter subscribed while down");
+                offerPosition({40.0, 10.0, 0.0});
+                return;
+            }
             // Withdraw before relay hold completes
             estimator->acceptObservationGroup(*this, Group("tank", simTime(), {
                 {"a", 0.0, false}
@@ -85,7 +102,29 @@ class VbfEstimateDriver : public cSimpleModule
         }
     }
 
-    ~VbfEstimateDriver() override { cancelAndDelete(timer); }
+    void receiveSignal(cComponent *source, simsignal_t, intval_t value, cObject *) override
+    {
+        require(source == estimator && value == ++revision, "Unexpected VBF estimator revision");
+        const auto result = estimator->getResult();
+        if (result.status == RuntimeRangePositionEstimator::Status::VALID) {
+            require(result.position && result.expiry && *result.expiry == simTime() + SimTime(2, SIMTIME_S) + SimTime(1, SIMTIME_NS),
+                    "Unexpected VBF estimate expiry");
+            if (scenario == 9)
+                require((*result.position)[0] > 100000.0, "Expected valid out-of-bounds estimate");
+            validUpdates++;
+        }
+    }
+
+    void finish() override
+    {
+        if (scenario >= 7) {
+            require(validUpdates == (scenario == 9 ? 1 : 2), "Missing VBF estimator update");
+            auto adapter = check_and_cast<cListener *>(getParentModule()->getSubmodule("positionAdapter"));
+            require(estimator->isSubscribed("positionEstimateChanged", adapter), "Position adapter did not restore subscription");
+        }
+    }
+
+    ~VbfEstimateDriver() override { unsubscribeAll(); cancelAndDelete(timer); }
 };
 Define_Module(VbfEstimateDriver);
 
@@ -122,11 +161,13 @@ class RuntimeVbfObserver : public cSimpleModule, public cListener
         }
         const auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
         require(bytes.size() == 67 && bytes[0] == 1, "Unexpected VBF wire packet size or version");
-        const uint8_t expectedAlg = scenario >= 5 ? 3 : 2;
+        const uint8_t expectedAlg = scenario == 5 || scenario == 6 ? 3 : 2;
         require(bytes[1] == expectedAlg, "Unexpected VBF/HH-VBF algorithm byte");
         observedForwarderX = readSigned32(bytes, 48);
         observedForwarderY = readSigned32(bytes, 52);
         observedForwarderZ = readSigned32(bytes, 56);
+        if (scenario == 7 || scenario == 8)
+            require(simTime() > SimTime(2, SIMTIME_S) && bytes[15] == 2, "Relay forwarded a record other than the post-restart offer");
         relaySubmissions++;
     }
 
@@ -137,7 +178,7 @@ class RuntimeVbfObserver : public cSimpleModule, public cListener
             require(observedForwarderX == 40000 && observedForwarderY == 9000 && observedForwarderZ == 0,
                     "Wire forwarder must carry live 3D coordinates (40000, 9000, 0)");
         }
-        else if (scenario == 1 || scenario == 5) {
+        else if (scenario == 1 || scenario == 5 || scenario == 7 || scenario == 8) {
             require(relaySubmissions == 1 && sinkDeliveries == 1, "10 m boundary must forward and deliver");
             require(observedForwarderX == 40000 && observedForwarderY == 10000 && observedForwarderZ == 0,
                     "Wire forwarder must carry live 3D coordinates (40000, 10000, 0)");
@@ -154,6 +195,7 @@ Define_Module(RuntimeVbfObserver);
 %file: test.ned
 import inet.applications.ranging.exchange.RuntimeRangePositionEstimator;
 import inet.applications.ranging.runtime.RuntimePositionAdapter;
+import inet.common.scenario.ScenarioManager;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.inet.StandardHost;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
@@ -205,15 +247,16 @@ network RuntimeVbfFixture
         observer: RuntimeVbfObserver {
             scenario = parent.scenario;
         }
+        scenarioManager: ScenarioManager;
 }
 
 %inifile: omnetpp.ini
 [General]
 network = RuntimeVbfFixture
 simtime-resolution = ns
-sim-time-limit = 3s
+sim-time-limit = ${scenario} >= 7 ? 4s : 3s
 seed-set = 0
-*.scenario = ${scenario=0..6}
+*.scenario = ${scenario=0..9}
 
 *.configurator.addDefaultRoutes = false
 *.configurator.addStaticRoutes = false
@@ -252,7 +295,7 @@ seed-set = 0
 *.relay.numApps = 1
 *.sink.numApps = 1
 **.app[0].typename = "UnderwaterForwarder"
-**.app[0].algorithm = ${scenario} >= 5 ? "hhVbf" : "vbf"
+**.app[0].algorithm = ${scenario} == 5 || ${scenario} == 6 ? "hhVbf" : "vbf"
 **.app[0].hhVbfRedundancyRadiusMm = 10000
 **.app[0].port = 5555
 **.app[0].vbfTargetX = 90m
@@ -269,7 +312,8 @@ seed-set = 0
 *.source.app[0].vbfX = 0m
 *.source.app[0].vbfY = 0m
 *.source.app[0].vbfZ = 0m
-*.source.app[0].recordCount = 1
+*.source.app[0].recordCount = ${scenario} == 7 || ${scenario} == 8 ? 3 : 1
+*.source.app[0].sendInterval = 0.5s
 *.source.app[0].startTime = 1s
 *.source.app[0].initialHopBudget = 1
 *.source.app[0].payload = "water"
@@ -287,7 +331,7 @@ seed-set = 0
 
 *.relay.estimator.frameId = "tank"
 *.relay.estimator.anchorPositions = "a,0,0,0\nb,4,0,0\nc,0,4,0\nd,0,0,4"
-*.relay.estimator.maxObservationAge = 5s
+*.relay.estimator.maxObservationAge = ${scenario} >= 7 ? 2s : 5s
 *.relay.estimator.maxRangeResidual = 0.01m
 *.relay.positionAdapter.estimatorModule = "^.estimator"
 *.relay.positionAdapter.forwarderModule = "^.app[0]"
@@ -298,7 +342,22 @@ seed-set = 0
 *.sink.app[0].vbfY = 0m
 *.sink.app[0].vbfZ = 0m
 
-%extraargs: -r 0..6
+*.scenarioManager.script = xmldoc(${script="empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","crash.xml","stop.xml","empty.xml" ! scenario})
+
+%file: empty.xml
+<scenario/>
+%file: crash.xml
+<scenario>
+    <crash t="1.1s" module="relay.positionAdapter"/>
+    <startup t="1.8s" module="relay.positionAdapter"/>
+</scenario>
+%file: stop.xml
+<scenario>
+    <shutdown t="1.1s" module="relay.positionAdapter"/>
+    <startup t="1.8s" module="relay.positionAdapter"/>
+</scenario>
+
+%extraargs: -r 0..9
 
 %contains: stdout
 Runtime VBF estimate case 0 passed
@@ -314,3 +373,9 @@ Runtime VBF estimate case 4 passed
 Runtime VBF estimate case 5 passed
 %contains: stdout
 Runtime VBF estimate case 6 passed
+%contains: stdout
+Runtime VBF estimate case 7 passed
+%contains: stdout
+Runtime VBF estimate case 8 passed
+%contains: stdout
+Runtime VBF estimate case 9 passed

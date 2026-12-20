@@ -48,6 +48,8 @@ sequenceDiagram
 | 11 | Restart the adapter at 3.1 s without an intervening estimator revision. It reads the still-valid fix and forwards 8 at 3.950 s. |
 | 12 | Stop the forwarder at 3 s and restart it at 3.1 s. The stop discards 10. The next ingress at 3.150 s precedes any new estimate and is rejected. After another revision, 9 departs at 4.300 s. |
 | 13 | Stop the adapter and estimator in that order at the same tick. The pending record is canceled exactly once and the subsequent ingress finds no depth. |
+| 14 | Crash the adapter at 1.2 s, refresh the estimator at 1.5 s while the adapter is detached, and restart at 1.7 s. The initial hold is canceled and ingress during the interruption is rejected. Only record 9 departs, at 3.020 s with a 4 m depth, after the original fix's expiry at 2.900000001 s. The refreshed fix expires at 3.500000001 s and record 10 is rejected. |
+| 15 | Use the same valid range fits with a water surface of −5 m, below the estimated −4 m position. The adapter rejects the negative depth and no record crosses the relay. |
 
 Enable `RuntimeUnderwaterRanging AcousticThreshold Mobility Queueing Ethernet
 PhysicalLayerWiredCommon` and use the matching library and NED exclusions.

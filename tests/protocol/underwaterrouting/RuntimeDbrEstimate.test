@@ -45,6 +45,12 @@ class RuntimeDbrWireProbe : public WireProbe
         }
         else if (scenario == 13)
             offers = {{atMs(2630), 10, 34000}, {atMs(3430), 8, 34000}};
+        else if (scenario == 14 || scenario == 15) {
+            offers = {{atMs(930), 7, 34000}, {atMs(1330), 8, 34000},
+                      {atMs(2150), 9, 34000}, {atMs(3600), 10, 34000}};
+            if (scenario == 14)
+                expected.emplace_back(atMs(3020), 9, 4000);
+        }
     }
 };
 Define_Module(RuntimeDbrWireProbe);
@@ -81,7 +87,7 @@ class RuntimeDbrEstimatorProbe : public cSimpleModule, public cListener
         // Run 5 deliberately leaves the estimator with zero listeners.
         if (scenario != 5)
             estimator->subscribe("positionEstimateChanged", this);
-        if (scenario >= 6 && scenario <= 9) {
+        if ((scenario >= 6 && scenario <= 9) || scenario >= 14) {
             estimator->bindTestProducer(*this);
             scheduleAt(atMs(900), timer);
         }
@@ -101,6 +107,14 @@ class RuntimeDbrEstimatorProbe : public cSimpleModule, public cListener
                 scheduleAt(atMs(1500), timer);
         }
         else {
+            if (scenario >= 14) {
+                auto adapter = check_and_cast<cListener *>(getParentModule()->getSubmodule("adapter"));
+                if (estimator->isSubscribed("positionEstimateChanged", adapter) != (scenario == 15))
+                    throw cRuntimeError("Unexpected depth adapter subscription during estimator refresh");
+                offer({{"a", std::sqrt(3.), true}, {"b", std::sqrt(11.), true},
+                       {"c", std::sqrt(11.), true}, {"d", std::sqrt(11.), true}});
+                return;
+            }
             if (scenario == 6) {
                 offer({{"a", 0, false}});
                 offer({{"e", std::sqrt(27.), true}});
@@ -169,6 +183,14 @@ class RuntimeDbrEstimatorProbe : public cSimpleModule, public cListener
             expectStatus(atMs(1800), Status::INSUFFICIENT);
         else if (scenario == 13)
             expectStatus(atMs(3000), Status::DOWN);
+        else if (scenario >= 14) {
+            expectStatus(atMs(900), Status::VALID, atNs(2900000001));
+            expectStatus(atMs(1500), Status::VALID, atNs(3500000001));
+            expectStatus(atNs(3500000001), Status::INSUFFICIENT);
+            auto adapter = check_and_cast<cListener *>(getParentModule()->getSubmodule("adapter"));
+            if (!estimator->isSubscribed("positionEstimateChanged", adapter))
+                throw cRuntimeError("Depth adapter did not restore subscription");
+        }
     }
 
   public:
@@ -219,7 +241,7 @@ module RuntimeDbrRelay extends StandardHost
 {
     parameters:
         int scenario;
-        bool useRadios = scenario <= 5 || scenario >= 10;
+        bool useRadios = scenario <= 5 || (scenario >= 10 && scenario <= 13);
     submodules:
         clock: SettableClock if useRadios;
         rangeRadio: GenericRadio if useRadios {
@@ -277,7 +299,7 @@ network RuntimeDbrEstimateFixture
             scenario = parent.scenario;
         }
         sink: StandardHost;
-        anchor[4]: RuntimeDbrAnchor if scenario <= 5 || scenario >= 10;
+        anchor[4]: RuntimeDbrAnchor if scenario <= 5 || (scenario >= 10 && scenario <= 13);
         scenarioManager: ScenarioManager;
 }
 
@@ -285,12 +307,12 @@ network RuntimeDbrEstimateFixture
 [General]
 network = RuntimeDbrEstimateFixture
 simtime-resolution = ns
-sim-time-limit = ${limit=7s,7s,4s,4s,4s,4s,3s,3s,3s,3s,4s,4.1s,4.5s,4s ! scenario}
+sim-time-limit = ${limit=7s,7s,4s,4s,4s,4s,3s,3s,3s,3s,4s,4.1s,4.5s,4s,4.5s,4.5s ! scenario}
 seed-set = 0
 cmdenv-express-mode = true
 cmdenv-stop-batch-on-error = false
 output-scalar-file = "${resultdir}/case-${scenario}.sca"
-*.scenario = ${scenario=0..13}
+*.scenario = ${scenario=0..15}
 *.configurator.addDefaultRoutes = false
 *.configurator.addStaticRoutes = false
 *.*.numWlanInterfaces = 1
@@ -330,7 +352,8 @@ output-scalar-file = "${resultdir}/case-${scenario}.sca"
 *.relay.endpoint.anchorList = "2,a,1\n3,b,1\n4,c,1\n5,d,1"
 *.relay.endpoint.interAnchorInterval = 10ms
 *.relay.estimator.anchorPositions = ${scenario} == 0 ? "a,-1,-1,-91\nb,3,-1,-91\nc,-1,3,-91\nd,-1,-1,-87" : ${scenario} >= 6 && ${scenario} <= 9 ? "a,-1,-1,-5\nb,3,-1,-5\nc,-1,3,-5\nd,-1,-1,-1\ne,3,3,-1" : "a,-1,-1,-5\nb,3,-1,-5\nc,-1,3,-5\nd,-1,-1,-1"
-*.relay.estimator.maxObservationAge = ${scenario} == 9 ? 899999999ns : 5s
+*.relay.estimator.maxObservationAge = ${scenario} == 9 ? 899999999ns : ${scenario} >= 14 ? 2s : 5s
+*.relay.adapter.surfaceZ = ${scenario} == 15 ? -5m : 0m
 *.anchor[0].anchorId = 2
 *.anchor[1].anchorId = 3
 *.anchor[2].anchorId = 4
@@ -365,7 +388,7 @@ output-scalar-file = "${resultdir}/case-${scenario}.sca"
 *.rangingMedium.propagation.propagationSpeed = 1500mps
 *.rangingMedium.mediumLimitCache.maxTransmissionDuration = 1s
 *.rangingMedium.backgroundNoise.power = -120dBm
-*.scenarioManager.script = xmldoc(${script="outage.xml","outage.xml","producer.xml","estimator.xml","adapter.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","adapter-restart.xml","forwarder-restart.xml","adapter-estimator.xml" ! scenario})
+*.scenarioManager.script = xmldoc(${script="outage.xml","outage.xml","producer.xml","estimator.xml","adapter.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","empty.xml","adapter-restart.xml","forwarder-restart.xml","adapter-estimator.xml","adapter-crash.xml","empty.xml" ! scenario})
 
 %file: empty.xml
 <scenario/>
@@ -398,10 +421,16 @@ output-scalar-file = "${resultdir}/case-${scenario}.sca"
     </at>
 </scenario>
 
-%extraargs: -r 0..13
+%file: adapter-crash.xml
+<scenario>
+    <crash t="1.2s" module="relay.adapter"/>
+    <startup t="1.7s" module="relay.adapter"/>
+</scenario>
+
+%extraargs: -r 0..15
 %exitcode: 1
 %contains-regex: stdout
-DBR wire checks passed for scenario 0.*DBR wire checks passed for scenario 13.*Run statistics: total 14, successful 13, errors 1
+DBR wire checks passed for scenario 0.*DBR wire checks passed for scenario 13.*DBR wire checks passed for scenario 14.*DBR wire checks passed for scenario 15.*Run statistics: total 16, successful 15, errors 1
 %contains: stderr
 Invalid runtime depth adapter association or frame
 %contains: results/case-1.sca

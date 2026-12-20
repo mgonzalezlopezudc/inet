@@ -51,3 +51,19 @@ durations come from 130 B at 26 kbps with 10 ms and 60 ms preambles.
 Native debug and release each passed the seven behavior cases and the
 expected refusal. All four flooding and DBR control files passed in both
 modes. Run and build logs are under `/tmp/inet-vbf-queue.B7zXCd`.
+
+## Runtime position adapter lifecycle
+
+[RuntimeVbfEstimate.test](RuntimeVbfEstimate.test) exercises both live VBF
+and HH-VBF routing with a bound range producer. Cases 7 and 8 crash or stop
+the VBF position adapter at 1.1 s, during the first relay hold. A new valid
+position at 1.4 s changes the transverse coordinate from 9 to 10 m while
+the adapter is unsubscribed. A second offer arrives during the interruption.
+Startup at 1.8 s restores the subscription and queries the current fix. Only
+the third offer, sequence 2 at 2 s, crosses the relay with wire coordinates
+(40000, 10000, 0) mm. The probe checks the two estimator revisions and their
+exclusive expiry timestamps. Case 9 produces a valid estimate beyond 100 km
+from the frame origin, outside the adapter's conversion bound. No forwarding
+or static-coordinate fallback occurs. The two conversion unit tests cover
+numeric boundaries separately. Module deletion is outside these lifecycle
+fixtures.
