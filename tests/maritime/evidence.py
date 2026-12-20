@@ -116,3 +116,42 @@ def validate_inputs(left, right, paths):
     for path in paths:
         if path not in left or path not in right or left[path] != right[path]:
             raise ValueError(f"Missing or changed input: {path}")
+
+
+def compare_observations(left, right):
+    """Compare recorded scalar results and ordered vector samples."""
+    def scalar_rows(directory):
+        files = list(directory.glob("*.sca"))
+        if len(files) != 1:
+            raise ValueError(f"{directory}: expected one scalar file")
+        return [line for line in files[0].read_text().splitlines()
+                if line.startswith(("scalar ", "statistic ", "field ", "bin "))]
+
+    def vectors(directory):
+        files = list(directory.glob("*.vec"))
+        if len(files) != 1:
+            raise ValueError(f"{directory}: expected one vector file")
+        ids, observations = {}, {}
+        for line in files[0].read_text().splitlines():
+            fields = line.split()
+            if not fields:
+                continue
+            if fields[0] == "vector":
+                key = fields[2], fields[3]
+                if key in observations or fields[4] != "ETV":
+                    raise ValueError(f"{files[0]}: ambiguous vector {key}")
+                ids[fields[1]] = key
+                observations[key] = []
+            elif fields[0] in ids:
+                observations[ids[fields[0]]].append((Decimal(fields[2]), fields[3]))
+        return observations
+
+    if scalar_rows(left) != scalar_rows(right):
+        raise ValueError(f"{left} vs {right}: scalar/statistic rows differ")
+    a, b = vectors(left), vectors(right)
+    if a.keys() != b.keys():
+        raise ValueError(f"{left} vs {right}: vector declarations differ")
+    for key in a:
+        if a[key] != b[key]:
+            raise ValueError(f"{left} vs {right}: differing series {key}")
+    return len(a)

@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+from importlib import metadata as package_metadata
 import json
 import math
 import os
@@ -14,7 +15,8 @@ import sys
 import tempfile
 import time
 from execution import execute_isolated
-from evidence import validate_campaign
+from evidence import (validate_campaign, validate_context, validate_workload, validate_inputs,
+                      result_metadata, run_key, compare_observations, digest)
 
 
 HERE = Path(__file__).resolve().parent
@@ -482,7 +484,122 @@ def interval(differences):
     return dict(pairs=len(differences), mean=mean, lower_95=mean - half_width, upper_95=mean + half_width)
 
 
+def load_study_bundle(root, name, groups, mode):
+    """Read either the original reference mapping or an integrated summary."""
+    env = json.loads((root / "environment.json").read_text())
+    if "study_paths" in env:
+        require(name in env["study_paths"], f"{root}: missing study {name}")
+        paths = env["study_paths"][name]
+        # The original capture predates campaign-level provenance.
+        original = "tracked_input_hashes" in env
+    else:
+        studies = json.loads((root / "studies.json").read_text())
+        require(name in studies, f"{root}: missing study {name}")
+        status = studies[name]
+        require(status["status"] == "passed", f"{root}: incomplete checker {name}")
+        paths = status["campaigns"]
+        original = False
+    runs, inputs, environments = {}, {}, []
+    campaigns, directories = [], []
+    for relative in paths:
+        directory = (root / relative).resolve()
+        require(directory.is_relative_to(root.resolve()), f"Invalid study path {relative}")
+        rows = validate_campaign(directory, None if original else mode)
+        campaigns.append(rows)
+        directories.append(directory)
+        if original:
+            campaign_env = dict(env, binary_sha256=env["files"]["src/libINET.so"],
+                                feature_state_sha256=env["files"][".oppfeaturestate"])
+            inputs.update(env["tracked_input_hashes"])
+        else:
+            campaign_env = json.loads((directory / "environment.json").read_text())
+            inputs.update(campaign_env["inputs"])
+            if (root / "studies.json").exists():
+                require(env["revision"] == campaign_env["revision"] and env["mode"] == campaign_env["mode"]
+                        and env["sha256"] == campaign_env["binary_sha256"],
+                        f"{directory}: suite and campaign build metadata differ")
+        environments.append(campaign_env)
+        for row in rows:
+            key = run_key(row)
+            require(key not in runs, f"Duplicate study run {key}")
+            require("--" + mode in row["command"], f"Wrong launcher mode for {key}")
+            runs[key] = directory / row["directory"]
+    validate_study_groups(groups, campaigns)
+    for other in environments[1:]:
+        validate_context(environments[0], other, "standalone")
+    return directories, runs, inputs, environments[0]
+
+
+def compare_studies(args):
+    require(not sys.flags.optimize and not os.environ.get("PYTHONOPTIMIZE"), "Study checkers require Python assertions")
+    left, right = args.reference.resolve(), args.candidate.resolve()
+    require(left != right, "Distinct evidence bundles required")
+    for root in (left, right):
+        manifest = root / "sha256.json"
+        if manifest.exists():
+            for relative, expected in json.loads(manifest.read_text()).items():
+                path = (root / relative).resolve()
+                require(path.is_relative_to(root) and path.is_file() and digest(path) == expected,
+                        f"{root}: missing or changed artifact {relative}")
+    names = {name for suite in STUDIES.values() for name, *_ in suite}
+    if args.kind == "standalone":
+        names = {"adaptive-fusion", "fleet", "adaptive-dock"}
+    for root in (left, right):
+        manifest = root / "studies.json"
+        if manifest.exists():
+            complete = {name for name, row in json.loads(manifest.read_text()).items() if row["status"] == "passed"}
+        else:
+            complete = set(json.loads((root / "environment.json").read_text())["study_paths"])
+        require(names <= complete, f"{root}: incomplete studies {sorted(names - complete)}")
+    total, series_count = 0, 0
+    for suite, entries in STUDIES.items():
+        for name, folder, groups, checker, options in entries:
+            if name not in names:
+                continue
+            a_paths, a, a_inputs, a_env = load_study_bundle(left, name, groups, "release")
+            b_paths, b, b_inputs, b_env = load_study_bundle(right, name, groups,
+                                                            "debug" if args.kind == "modes" else "release")
+            validate_context(a_env, b_env, args.kind)
+            require(a.keys() == b.keys(), f"{name}: mismatched study membership")
+            # Compare scenario inputs and the route required by the fusion
+            # checker. Checker code itself can be improved between revisions.
+            prefix = f"showcases/{folder}/"
+            inputs = {path for path in a_inputs.keys() | b_inputs.keys() if path.startswith(prefix)
+                      and Path(path).suffix in {".ini", ".ned", ".xml", ".txt", ".csv", ".json"}}
+            validate_inputs(a_inputs, b_inputs, inputs)
+            if suite == "navigation":
+                route = prefix + "fusion-route.txt"
+                validate_inputs(a_inputs, {route: digest(ROOT / route)}, [route])
+                for env in (a_env, b_env):
+                    packages = env["packages"]
+                    numpy_version = (packages.get("numpy") if isinstance(packages, dict) else
+                                     next((p.split("==", 1)[1] for p in packages if p.lower().startswith("numpy==")), None))
+                    require(numpy_version == package_metadata.version("numpy"), "Incompatible NumPy replay version")
+            scripts = sorted((ROOT / "showcases" / folder).glob("check*.py"))
+            print(f"{name}: replay checker hashes {json.dumps({p.name: digest(p) for p in scripts})}", flush=True)
+            for key, directory in a.items():
+                validate_workload(result_metadata(directory), result_metadata(b[key]))
+                series_count += compare_observations(directory, b[key])
+            command = [sys.executable, str(ROOT / "showcases" / folder / checker), *options]
+            if suite == "navigation":
+                subprocess.run(command + [str(a_paths[0]), "--compare", str(b_paths[0])], check=True)
+            else:
+                for paths in (a_paths, b_paths):
+                    subprocess.run(command + list(map(str, paths)), check=True)
+            total += len(a)
+            print(f"{name}: {len(a)} matched runs, all recorded scalar and vector series compared", flush=True)
+    print(f"{args.kind}: {total} matched runs, {series_count} vector series; "
+          "cross-vector event order checked for navigation requests and radio transmission starts")
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "compare":
+        parser = argparse.ArgumentParser(description="Compare saved maritime study evidence")
+        parser.add_argument("--kind", choices=("parent", "standalone", "modes"), required=True)
+        parser.add_argument("reference", type=Path)
+        parser.add_argument("candidate", type=Path)
+        compare_studies(parser.parse_args(sys.argv[2:]))
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suites", nargs="+", choices=["all", "select", *SUITES, *STUDIES])
     parser.add_argument("--jobs", type=int, default=1, help="parallel simulations per study campaign")

@@ -38,6 +38,14 @@ Run the four navigation studies with `python3 tests/maritime/maritime.py navigat
 
 Run the six cooperative vehicle studies with `python3 tests/maritime/maritime.py cooperation --mode release --jobs 5`. Fleet verification requires both task and formation campaigns, and adaptive docking includes the rounding cases with the checker's `--complete` option. Both suites can be requested together.
 
+Compare saved integrated suite outputs with the offline command:
+
+```sh
+python3 tests/maritime/maritime.py compare --kind modes /path/to/release /path/to/debug
+```
+
+The comparison requires the matching build and input metadata, verifies complete planned membership and replays the behavioral checkers. It compares recorded scalar/statistic rows and decimal vector timestamps and values, plus relative request/transmission order in the navigation checkers. For a pinned release reference use `--kind parent`. For the targeted standalone adaptive ranging, fleet and adaptive docking campaigns use `--kind standalone`, with a bundle-level `environment.json` containing a `study_paths` mapping from study names to relative campaign directories. The current checker dependencies and the original validation inputs must be available. The comparison does not require an active INET simulation environment.
+
 The visualization checks compare named scalar values, histogram means, and every recorded vector's ordered time and value samples at CSV-R precision 17. The pairs are Step4/Step5, MobileLocalizedVbf/MobileLocalized3d, ConstellationHandover/Constellation3d and ConstellationObservation/ConstellationObservation3d. The network prefix is removed before comparison. These checks cover measured trajectories in Cmdenv. They cannot establish rendering correctness in Qtenv or equality of unrecorded events.
 
 The tutorial uses its published rounding precision for mean delay and battery energy. For the optical exercise, an on-axis receiver with 0.01 m² aperture at 10 m in a 20° half-angle beam from a 1 W emitter reaches 10 µW at an extinction coefficient of about 0.3273 m⁻¹. The suite tries 0.32 and 0.34 m⁻¹. The second setting loses the two optical observations and retains the acoustic one.

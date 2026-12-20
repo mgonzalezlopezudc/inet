@@ -6,7 +6,7 @@ import unittest
 import sys
 
 from maritime import Results, interval
-from evidence import validate_campaign, validate_context, validate_workload, validate_inputs
+from evidence import validate_campaign, validate_context, validate_workload, validate_inputs, compare_observations
 from maritime import ROOT, SUITES, STUDIES, validate_study_groups
 
 
@@ -47,6 +47,19 @@ class CampaignEvidenceTest(unittest.TestCase):
             validate_study_groups((("adaptive-reliable-dock.ini", "adaptive-rounding.ini"),),
                                   [[{"ini": "adaptive-reliable-dock.ini"}]])
         self.assertNotIn("cooperation", SUITES)
+
+    def test_recorded_observations(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            a, b = root / "a", root / "b"
+            for directory in (a, b):
+                directory.mkdir()
+                (directory / "sample.sca").write_text("scalar model measure 1\n")
+                (directory / "sample.vec").write_text("vector 0 model position ETV\n0 4 1.0 0.1\n")
+            self.assertEqual(compare_observations(a, b), 1)
+            (b / "sample.vec").write_text("vector 0 model position ETV\n0 8 1.0 0.100001\n")
+            with self.assertRaises(ValueError):
+                compare_observations(a, b)
     def test_membership_and_metadata(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

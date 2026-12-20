@@ -65,3 +65,23 @@ The infrastructure tests passed with fourteen successes and one optional skip. T
 ## S2.5 — Cooperation suite
 
 The opt-in cooperation command ran all 94 release cases and all six behavioral checkers passed in `/tmp/maritime-s2-coop-release`. The fleet group requires both campaign directories. The adaptive docking group combines both INIs and requests complete membership. Removing the rounding cases from a copied reference manifest caused the existing docking checker to reject it with the three missing configuration names. The driver-level fixture also rejects an absent fleet group or rounding group. Fifteen infrastructure tests passed and one optional test was skipped.
+
+## S2.6 — Integrated study comparison
+
+The candidate integrated and standalone campaigns use model revision `984535a4ed` with the existing release/debug binaries. The comparison-only driver is an offline entry point. It checks case keys, build modes and hashes, actual seeds, effective workloads, scenario input digests and the replay route. All recorded scalar/statistic rows and ordered vector timestamps and values are compared. Navigation additionally checks relative event order for acoustic requests and transmission starts. Other cross-vector causal ordering and unrecorded commands remain outside the equivalence claim.
+
+The full integrated release suite passed 265 runs and ten behavioral checks, and the standalone release subset completed 78 runs. Parent comparison passed all 265 matched runs and 33,506 vector series. Standalone comparison passed 78 matched runs and 10,916 vector series. A copied 36-run standalone campaign passed metadata and input checks after relocation. The altered route digest was rejected. All 1,616 original reference artifact digests were verified.
+
+An initial cross-mode comparison started while the debug suite was still running. It rejected the missing observations study after completing the navigation and first cooperation comparisons. The comparison command now checks required study completion before replaying any checker. A second negative invocation immediately reported the four still-missing debug cooperation studies.
+
+The full debug suite subsequently completed all 265 runs and ten behavioral checks. The final cross-mode comparison passed all 265 matches and 33,506 recorded vector series. All three final comparison commands returned zero, including the parent checksum check and the revised build and input validation. The two existing local observation CSVs retained their original hashes. The 16 infrastructure tests passed with one optional SimPy check skipped (17 executed or selected Python cases in total).
+
+| Comparison | Matched runs | Recorded vector series | Result |
+|---|---:|---:|---|
+| Parent release and integrated release | 265 | 33,506 | Pass |
+| Standalone release subset and integrated release | 78 | 10,916 | Pass |
+| Integrated release and integrated debug | 265 | 33,506 | Pass |
+
+The required matrix contains 873 simulation results: 265 original release references, 530 integrated runs and 78 targeted standalone runs. The earlier opt-in release rehearsals (265 runs) and the three-run membership probe are additional executions. Repeated offline checker invocations do not add simulations.
+
+The integrated artifacts are in `/tmp/maritime-s2-full-release` and `/tmp/maritime-s2-full-debug`; the standalone bundle is in `/tmp/maritime-s2-standalone`. Final comparison logs are `/tmp/maritime-s2-compare-{parent,modes,standalone}-final.log`. Both integrated modes used four workers per campaign. Summed campaign elapsed times were 101.04 s for release and 378.67 s for debug, and summed sequential checker times were 99.82 s and 92.64 s. The suites ran concurrently, so these are observed qualification costs under shared host load. S5.1 will measure serial versus bounded parallel execution separately.
