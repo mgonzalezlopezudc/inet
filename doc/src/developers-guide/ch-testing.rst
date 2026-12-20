@@ -235,6 +235,139 @@ These ingredients add path information to the fingerprint hash for packet arriva
   before other ingredients
 - Path and content ingredients (``N``, ``I``, ``D``) only apply to packet arrival events
 
+Maritime Study Testing
+----------------------
+
+The maritime regression suite combines native INET tests with checks of complete
+simulation experiments. An experiment may contain several configurations and
+repetitions with different random seeds. Its checker can inspect individual runs
+and evaluate relationships between their results.
+
+The suite uses the same INET models, OMNeT++ configuration files, simulator and
+scalar and vector result files as ordinary INET tests. The Python scripts in
+:file:`tests/maritime` organize the experiments and invoke the domain-specific
+checkers in the maritime showcases.
+
+Comparison with INET Test Categories
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 23 37 40
+
+   * - INET test category
+     - Established infrastructure
+     - Maritime study coverage
+   * - Unit, module and protocol
+     - Native test fixtures assert computations, component behavior and
+       interactions between protocol peers.
+     - The maritime ``native`` selector invokes the existing native runners for
+       selected test families.
+   * - Fingerprint
+     - Compare hashes of selected simulation ingredients with stored expectations.
+     - Saved study comparisons check recorded scalar and vector results, including
+       ordered timestamps and values, across matched runs.
+   * - Statistical
+     - Compare recorded statistics with a baseline, typically for run 0.
+     - Study checkers can evaluate relationships across configurations and seeds.
+       Separate research experiments estimate effects and uncertainty.
+   * - Chart
+     - Compare generated chart output with reference charts.
+     - Study checkers inspect the underlying numerical results. Use the existing
+       chart tests when chart output itself is the subject of verification.
+   * - Validation
+     - Compare modeled behavior with an analytical or external reference.
+     - Some maritime research experiments use independent analytical and external
+       model comparisons.
+   * - Speed
+     - Measure simulation execution cost.
+     - Maritime benchmarks and scaling experiments record elapsed time,
+       memory use and simulation outcomes for specified workloads.
+
+The categories provide complementary evidence. For example, a fingerprint can
+detect a changed event trajectory, while a study checker can identify a changed
+mission outcome. Equality of recorded vectors covers the recorded samples.
+Physical accuracy requires an appropriate analytical or empirical reference.
+
+Example: Underwater Position Estimation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fusion study in :file:`showcases/underwaterranging/fusion.ini` compares
+position estimates obtained from dead reckoning, motion and depth measurements,
+and acoustic ranging with sensor fusion. It also exercises stale measurements,
+outliers, clock drift and a temporary ranging outage. The study contains 12
+configurations with three repetitions each.
+
+OMNeT++ executes the 36 runs and records the estimated and true positions,
+accepted and discarded measurements, and other state observations. The Python
+checker :file:`showcases/underwaterranging/check_fusion.py` reconstructs the
+estimation error and checks the expected relationships. For each seed, the
+fused estimate must have a lower root mean square position error than both
+the dead reckoning and motion/depth alternatives. Stale measurements must be
+discarded, and the outlier-gated configuration must have lower outage error
+than its ungated counterpart. These are assertions about the configured
+synthetic experiments. The result can remain acceptable after an intentional
+model improvement changes its individual samples.
+
+Running and Comparing Studies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+After loading the OMNeT++ and INET environments and building the release
+library with the required maritime features, run from the INET root:
+
+.. code-block:: shell
+
+   python3 tests/maritime/maritime.py navigation cooperation --mode release --jobs 4 --output /tmp/maritime-release
+
+The navigation suite covers fusion, adaptive ranging, waypoint guidance and
+anchor selection (171 runs). The cooperation suite covers cooperative tasks,
+observations, formation, docking, energy and fleet coordination (94 runs).
+The two selectors together execute ten behavioral checkers. They are opt-in
+and have their own GitHub Actions pilot workflow.
+
+The campaign runner asks OMNeT++ to expand the configurations into individual
+runs, executes them in private working directories, and collects logs, results
+and auxiliary exports. It records planned and completed runs, seeds, effective
+configuration, input digests, build mode, library digest and revision. Before
+invoking a study checker, it verifies the expected run membership.
+
+To compare debug and release results, build the debug library at the same
+revision with the same enabled features and repeat the command using
+``--mode debug --output /tmp/maritime-debug``. Then run:
+
+.. code-block:: shell
+
+   python3 tests/maritime/maritime.py compare --kind modes /tmp/maritime-release /tmp/maritime-debug
+
+The offline comparison verifies compatible workloads and build provenance,
+replays the behavioral checkers and compares recorded scalar and statistic
+rows and vector series. The navigation comparison also checks relative order
+of recorded acoustic requests and transmission starts at shared timestamps.
+The same comparison mechanism supports saved parent-release references for
+behavior-preserving refactoring. See :file:`tests/maritime/README.md` for the
+complete commands and selection rules and :file:`tests/maritime/research.md`
+for the research methods and interpretation of metrics.
+
+Infrastructure and Domain Responsibilities
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The maritime implementation and the existing INET runners both select and run
+simulations, collect results and report test outcomes. The maritime scripts
+add campaign-level completeness checks, private working directories for
+relative exports, detailed workload provenance, and offline comparison of
+matched recorded trajectories. These operations are potentially useful for
+other INET domains as well.
+
+The reusable execution and comparison logic currently lives in
+:file:`tests/maritime/campaign.py`, :file:`tests/maritime/execution.py` and
+:file:`tests/maritime/evidence.py`. The study group definitions and dispatch
+live in :file:`tests/maritime/maritime.py`. Generalizing this infrastructure
+into the common test tools would require preserving their existing selection,
+configuration and baseline contracts. Maritime scenario definitions,
+scientific acceptance criteria, metric interpretation and domain-specific
+checkers would remain with the corresponding models and showcases. Such an
+integration is a possible future development.
+
 Code Coverage
 -------------
 
