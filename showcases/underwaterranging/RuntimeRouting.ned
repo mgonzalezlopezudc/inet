@@ -33,7 +33,7 @@ module RuntimeRangingRelay extends StandardHost
             initiator = true;
             acquisitionMode = "sequential";
             estimatorModule = "^.estimator";
-            @display("p=1100,275;i=block/app");
+            @display("p=1100,275");
         }
         estimator: RuntimeRangePositionEstimator {
             producerModule = "^.endpoint";
@@ -71,7 +71,7 @@ module RuntimeRangingAnchor
         }
         endpoint: SyntheticRangingEndpoint {
             responderId = parent.anchorId;
-            @display("p=300,100;i=block/app");
+            @display("p=300,100");
         }
     connections allowunconnected:
         endpoint.radioOut --> radio.upperLayerIn;

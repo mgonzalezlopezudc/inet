@@ -36,7 +36,7 @@ module DtnCollectionApp like IApp
             producerIds = "sample";
             localServiceEids = parent.serviceEid;
             udpClaModule = "^.cla";
-            @display("p=260,150;i=block/control");
+            @display("p=260,150");
         }
         cla: BundleUdpCla {
             agentModule = "^.agent";

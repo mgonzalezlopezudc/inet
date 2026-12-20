@@ -34,7 +34,7 @@ network ChartedGateway
             @display("p=150,150;i=maritime/buoy");
         }
         vessel: StandardHost {
-            @display("p=100,200;i=maritime/cargo");
+            @display("p=100,200;i=maritime/research_vessel");
         }
         shore: StandardHost {
             @display("p=290,100;i=maritime/shore");

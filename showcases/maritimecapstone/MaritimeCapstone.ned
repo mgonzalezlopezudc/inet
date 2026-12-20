@@ -77,7 +77,7 @@ network MaritimeCapstoneNetwork
             @display("p=340,130;i=maritime/buoy");
         }
         shore: CapstoneDtnShore {
-            @display("p=580,112;i=maritime/shore");
+            @display("p=580,112;i=maritime/dtn_server");
         }
     connections allowunconnected:
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;
@@ -128,7 +128,7 @@ module CapstoneRangingAnchor
             @display("p=300,240;i=block/wrxtx");
         }
         endpoint: SyntheticRangingEndpoint {
-            @display("p=300,100;i=block/app");
+            @display("p=300,100");
         }
     connections allowunconnected:
         endpoint.radioOut --> radio.upperLayerIn;
@@ -145,7 +145,7 @@ module CapstoneLocalizedRelay extends StandardHost
             @display("p=1100,400;i=block/wrxtx");
         }
         endpoint: SyntheticRangingEndpoint {
-            @display("p=1100,310;i=block/app");
+            @display("p=1100,310");
         }
         estimator: RuntimeRangePositionEstimator {
             @display("p=1100,220;i=block/cogwheel");

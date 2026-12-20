@@ -21,7 +21,7 @@ network CooperativeSharedDock
             @display("p=490,40;is=s");
         }
         dock: StandardHost {
-            @display("p=430,170;i=block/plug");
+            @display("p=430,170;i=maritime/underwater_dock");
         }
         vehicle[3]: StandardHost {
             @display("p=150,100,c,70;i=maritime/auv");

@@ -22,7 +22,7 @@ module UnifiedSurfaceGateway extends AdaptiveSurfaceGateway
 {
     submodules:
         agent: BundleProtocolAgent {
-            @display("p=1050,75;i=block/app");
+            @display("p=1050,75");
         }
     connections allowunconnected:
         app[0].dtnRequestOut --> agent.producerIn++;
@@ -35,7 +35,7 @@ module UnifiedShore extends StandardHost
 {
     submodules:
         agent: BundleProtocolAgent {
-            @display("p=1050,75;i=block/app");
+            @display("p=1050,75");
         }
     connections allowunconnected:
         app[1].bundleOut --> agent.bundleIn;
@@ -99,13 +99,13 @@ network UnifiedObservation
             @display("p=480,215;i=maritime/coaststation");
         }
         groundBridge: AdaptiveGroundBridge {
-            @display("p=635,72;i=maritime/bridge");
+            @display("p=635,72;i=maritime/ground_station");
         }
         terBridge: StandardHost {
             @display("p=635,215;i=maritime/bridge");
         }
         shore: UnifiedShore {
-            @display("p=635,335;i=maritime/shore");
+            @display("p=635,335;i=maritime/dtn_server");
         }
     connections allowunconnected:
         gateway.ethg++ <--> EthernetLink { datarate = 100Mbps; } <--> shore.ethg++;

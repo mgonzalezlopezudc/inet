@@ -45,7 +45,7 @@ module ConstellationGateway extends StandardHost
         output satOut;
     submodules:
         terMac: VdeTerMac {
-            @display("p=1050,525;i=block/ifcard");
+            @display("p=1050,525");
         }
     connections allowunconnected:
         satIn --> app[0].satSocketIn;
@@ -70,10 +70,10 @@ module ConstellationGroundRelay extends StandardHost
 {
     submodules:
         agent: BundleProtocolAgent {
-            @display("p=1050,75;i=block/app");
+            @display("p=1050,75");
         }
         terMac: VdeTerMac if parent.observationMode {
-            @display("p=1050,525;i=block/ifcard");
+            @display("p=1050,525");
         }
     connections allowunconnected:
         app[0].bundleOut --> agent.bundleIn;
@@ -88,7 +88,7 @@ module ConstellationShore extends StandardHost
 {
     submodules:
         agent: BundleProtocolAgent {
-            @display("p=1050,75;i=block/app");
+            @display("p=1050,75");
         }
     connections allowunconnected:
         app[0].bundleOut --> agent.bundleIn;
@@ -143,13 +143,13 @@ network VdesConstellationDtn
             @display("p=180,220,r,120;i=maritime/cargo");
         }
         groundRelay: ConstellationGroundRelay {
-            @display("p=480,220;i=maritime/coaststation");
+            @display("p=480,220;i=maritime/ground_station");
         }
         source: StandardHost if observationMode;
         gateway: ConstellationGateway if observationMode;
         groundIngress: ConstellationGroundIngress if observationMode;
         shore: ConstellationShore {
-            @display("p=620,220;i=maritime/shore");
+            @display("p=620,220;i=maritime/dtn_server");
         }
     connections allowunconnected:
         groundRelay.ethg++ <--> EthernetLink { datarate = 100Mbps; delay = 1ms; } <--> shore.ethg++;

@@ -21,7 +21,7 @@ network OceanSurvey
             @display("p=250,30");
         }
         vessel[1]: StandardHost {
-            @display("p=51,183;i=maritime/asv");
+            @display("p=51,183;i=maritime/research_vessel");
         }
         buoy[1]: StandardHost {
             @display("p=231,210;i=maritime/buoy");

@@ -23,5 +23,5 @@ module JanusPerRadio extends JanusRadio
         receiver.tableFile = this.tableFile;
         receiver.snirStatistic = this.snirStatistic;
         @class(JanusPerRadio);
-        @display("i=block/wrx");
+        @display("i=block/wrxtx");
 }

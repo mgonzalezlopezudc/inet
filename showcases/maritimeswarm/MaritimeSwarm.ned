@@ -71,7 +71,7 @@ network MaritimeSwarmNetwork
             @display("p=420,120;i=maritime/buoy");
         }
         shore: SwarmDtnShore {
-            @display("p=600,104;i=maritime/shore");
+            @display("p=600,104;i=maritime/dtn_server");
         }
     connections allowunconnected:
         buoy.ethg++ <--> EthernetLink { datarate = 100Mbps; delay = 1ms; } <--> shore.ethg++;

@@ -16,5 +16,5 @@ module AcousticBackgroundNoise extends Module like IBackgroundNoise
         string scaleSchedule = default(""); // Time in seconds and nonnegative power multiplier pairs. Empty means constant.
         string noiseSources = default(""); // Groups of x y z halfPowerRadius (metres) and excess power relative to ambient. Sampled at listening start.
         @class(AcousticBackgroundNoise);
-        @display("i=block/wrxtx");
+        @display("i=maritime/acoustic_noise");
 }

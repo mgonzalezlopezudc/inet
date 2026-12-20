@@ -138,7 +138,7 @@ network AdaptiveObservation
             @display("p=515,215;i=maritime/coaststation");
         }
         groundBridge: AdaptiveGroundBridge {
-            @display("p=635,72;i=maritime/bridge");
+            @display("p=635,72;i=maritime/ground_station");
         }
         terBridge: StandardHost {
             @display("p=635,215;i=maritime/bridge");

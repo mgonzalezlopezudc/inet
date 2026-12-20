@@ -43,7 +43,7 @@ simple SyntheticRangingEndpoint extends SimpleModule
         string estimatorModule = default(""); // optional same-node estimator
         @class(SyntheticRangingEndpoint);
         @lifecycleSupport;
-        @display("i=block/timer");
+        @display("i=block/broadcast");
         @signal[observationGroup](type=inet::SyntheticRangeObservationGroup); // Ranges from one observation time and coordinate frame, borrowed during the callback.
         @signal[clockRateEstimate](type=double); // Remote clock rate inferred from two round trips.
         @statistic[clockRateEstimate](source=clockRateEstimate;record=vector);
