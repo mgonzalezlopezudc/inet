@@ -1,5 +1,8 @@
 # Runtime ranging and DBR forwarding
 
+For three-dimensional localization with noisy displacement, depth and acoustic
+range measurements, see the [sensor fusion study](FUSION.md).
+
 ![Only sequences 1 and 3 cross the relay while its position is valid.](doc/figures/fix.svg)
 
 Follow the sequence numbers in the [illustrated comparison](doc/index.rst).
