@@ -1,0 +1,51 @@
+%description:
+Verify cooperative binary64 encoding against independent big-endian bytes,
+including signed zero and the existing truncated input stream contract.
+
+%includes:
+#include <array>
+#include <cstring>
+#include "inet/applications/underwatercooperation/CooperativeWireCodec.h"
+
+%global:
+using namespace inet;
+
+static uint64_t representation(double value)
+{
+    uint64_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+static void require(bool condition, const char *reason)
+{
+    if (!condition)
+        throw cRuntimeError("%s", reason);
+}
+
+%activity:
+const std::array<double, 5> values = {0.0, -0.0, 1.0, -2.5, 0.1};
+const std::vector<uint8_t> expected = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x3f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0xc0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x3f, 0xb9, 0x99, 0x99, 0x99, 0x99, 0x99, 0x9a
+};
+MemoryOutputStream output;
+for (double value : values)
+    cooperative::writeBinary64(output, value);
+require(output.getData() == expected, "Unexpected binary64 bytes");
+
+MemoryInputStream input(expected);
+for (double value : values)
+    require(representation(cooperative::readBinary64(input)) == representation(value), "Binary64 bits changed on read");
+require(input.getRemainingLength() == b(0) && !input.isReadBeyondEnd(), "Unexpected input stream state");
+
+MemoryInputStream truncated(std::vector<uint8_t>{0x3f, 0xb9, 0x99, 0x99, 0x99, 0x99, 0x99});
+require(representation(cooperative::readBinary64(truncated)) == 0x3fb9999999999900ULL, "Truncated stream padding changed");
+require(truncated.isReadBeyondEnd() && truncated.getRemainingLength() == b(0), "Truncated stream was not flagged");
+EV << "Cooperative binary64 wire encoding verified" << endl;
+
+%contains: stdout
+Cooperative binary64 wire encoding verified

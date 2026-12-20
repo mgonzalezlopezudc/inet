@@ -3,14 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <map>
 #include <optional>
 
 #include "inet/applications/udpapp/UdpBasicApp.h"
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
-#include "inet/common/MemoryInputStream.h"
-#include "inet/common/MemoryOutputStream.h"
+#include "inet/applications/underwatercooperation/CooperativeWireCodec.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
@@ -35,22 +33,6 @@ Coord readPosition(cPar& parameter)
     if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z))
         throw cRuntimeError("Expected finite coordinates");
     return position;
-}
-
-void writeDouble(MemoryOutputStream& stream, double value)
-{
-    static_assert(sizeof(double) == sizeof(uint64_t) && std::numeric_limits<double>::is_iec559);
-    uint64_t bits;
-    std::memcpy(&bits, &value, sizeof(bits));
-    stream.writeUint64Be(bits);
-}
-
-double readDouble(MemoryInputStream& stream)
-{
-    auto bits = stream.readUint64Be();
-    double value;
-    std::memcpy(&value, &bits, sizeof(value));
-    return value;
 }
 
 class CooperativePeerApp : public UdpBasicApp
@@ -317,7 +299,7 @@ class CooperativeAvoidanceApp : public CooperativePeerApp
         auto position = mobility->getCurrentPosition();
         auto velocity = mobility->getCurrentVelocity();
         for (auto value : {position.x, position.y, position.z, velocity.x, velocity.y, velocity.z})
-            writeDouble(stream, value);
+            cooperative::writeBinary64(stream, value);
         sendBytes("cooperativePose", stream);
     }
 
@@ -365,7 +347,7 @@ class CooperativeAvoidanceApp : public CooperativePeerApp
                 auto time = SimTime::fromRaw(ticks);
                 std::array<double, 6> values;
                 for (auto& value : values)
-                    value = readDouble(stream);
+                    value = cooperative::readBinary64(stream);
                 if (simTime() - time < maxAge && (!peer || time > peer->time) &&
                     std::all_of(values.begin(), values.end(), [](double value) { return std::isfinite(value); })) {
                     peer = Pose{time, Coord(values[0], values[1], values[2]), Coord(values[3], values[4], values[5])};
@@ -478,7 +460,7 @@ class CooperativeObservationApp : public UdpBasicApp
         stream.writeUint64Be(simTime().raw());
         auto position = mobility->getCurrentPosition();
         for (double value : {position.x, position.y, position.z})
-            writeDouble(stream, value);
+            cooperative::writeBinary64(stream, value);
         auto packet = new Packet("positionBeacon", makeShared<BytesChunk>(stream.getData()));
         emit(packetSentSignal, packet);
         socket.sendTo(packet, chooseDestAddr(), destPort);
@@ -545,7 +527,7 @@ class CooperativeObservationApp : public UdpBasicApp
             std::find(sources.begin(), sources.end(), source) != sources.end()) {
             MemoryInputStream stream(packet->peekDataAsBytes()->getBytes());
             auto ticks = stream.readUint64Be();
-            double x = readDouble(stream), y = readDouble(stream), z = readDouble(stream);
+            double x = cooperative::readBinary64(stream), y = cooperative::readBinary64(stream), z = cooperative::readBinary64(stream);
             if (ticks <= static_cast<uint64_t>(simTime().raw()) &&
                 std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
                 auto timestamp = SimTime::fromRaw(ticks);
@@ -677,7 +659,7 @@ class DockingPeerApp : public CooperativePeerApp
         stream.writeUint64Be(token.raw());
         stream.writeUint64Be(deadline.raw());
         for (double value : {berth.x, berth.y, berth.z, approach.x, approach.y, approach.z})
-            writeDouble(stream, value);
+            cooperative::writeBinary64(stream, value);
         if (chargeLimit)
             stream.writeUint64Be(chargeLimit->raw());
         sendBytes("dockMessage", stream, destination.isUnspecified() ? destAddresses.at(0) : destination);
@@ -724,7 +706,7 @@ class DockingPeerApp : public CooperativePeerApp
             auto deadline = stream.readUint64Be();
             std::array<double, 6> coordinates;
             for (auto& value : coordinates)
-                value = readDouble(stream);
+                value = cooperative::readBinary64(stream);
             auto limit = packet->getDataLength() == B(73) ? stream.readUint64Be() : 0;
             if (type >= REQUEST && type <= (reliableDocking ? CANCEL_ACK : CANCEL) &&
                 (packet->getDataLength() == B(65) || (type == CONFIRMATION && limit > 0 && limit <= static_cast<uint64_t>(SimTime::getMaxTime().raw()))) &&

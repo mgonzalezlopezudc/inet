@@ -2,14 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
-#include <limits>
 #include <optional>
 #include <vector>
 
 #include "inet/applications/udpapp/UdpBasicApp.h"
-#include "inet/common/MemoryInputStream.h"
-#include "inet/common/MemoryOutputStream.h"
+#include "inet/applications/underwatercooperation/CooperativeWireCodec.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/mobility/single/CooperativeWaypointMobility.h"
@@ -36,20 +33,6 @@ class CooperativeFleetFormationApp : public UdpBasicApp
     cMessage *heartbeatTimer = nullptr, *voteTimer = nullptr, *decisionTimer = nullptr;
     simsignal_t roundSignal, heartbeatSignal, voteSentSignal, voteReceivedSignal, leaderSignal, xSignal, ySignal, zSignal, positionX, positionY, positionZ;
 
-    static double readDouble(MemoryInputStream& stream)
-    {
-        uint64_t bits = stream.readUint64Be();
-        double value;
-        std::memcpy(&value, &bits, sizeof(value));
-        return value;
-    }
-    static void writeDouble(MemoryOutputStream& stream, double value)
-    {
-        uint64_t bits;
-        static_assert(sizeof(bits) == sizeof(value) && std::numeric_limits<double>::is_iec559);
-        std::memcpy(&bits, &value, sizeof(bits));
-        stream.writeUint64Be(bits);
-    }
     Coord coordinate(cValueArray *values, int index)
     {
         Coord result(values->get(index).doubleValue(), values->get(index + 1).doubleValue(), values->get(index + 2).doubleValue());
@@ -170,7 +153,7 @@ class CooperativeFleetFormationApp : public UdpBasicApp
         stream.writeByte(rank);
         auto pos = *heartbeats[rank];
         for (auto v : {pos.x, pos.y, pos.z})
-            writeDouble(stream, v);
+            cooperative::writeBinary64(stream, v);
         broadcast("formationHeartbeat", stream);
     }
     void sendVote()
@@ -225,9 +208,9 @@ class CooperativeFleetFormationApp : public UdpBasicApp
                 packet->getTag<L4PortInd>()->getSrcPort() == destPort) {
                 auto start = epoch + period * round;
                 if (type == 1 && length == B(30) && simTime() < start + votePhase && !heartbeats[sender]) {
-                    auto x = readDouble(stream);
-                    auto y = readDouble(stream);
-                    auto z = readDouble(stream);
+                    auto x = cooperative::readBinary64(stream);
+                    auto y = cooperative::readBinary64(stream);
+                    auto z = cooperative::readBinary64(stream);
                     Coord position(x, y, z);
                     if (std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z)) {
                         heartbeats[sender] = position;
