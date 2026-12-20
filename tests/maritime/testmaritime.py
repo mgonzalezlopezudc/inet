@@ -7,7 +7,7 @@ import sys
 
 from maritime import Results, interval
 from evidence import validate_campaign, validate_context, validate_workload, validate_inputs
-from maritime import ROOT, SUITES, STUDIES
+from maritime import ROOT, SUITES, STUDIES, validate_study_groups
 
 
 class CampaignEvidenceTest(unittest.TestCase):
@@ -36,6 +36,17 @@ class CampaignEvidenceTest(unittest.TestCase):
             sys.path.pop(0)
         self.assertIn("navigation", STUDIES)
         self.assertNotIn("navigation", SUITES)
+
+    def test_cooperation_groups(self):
+        groups = ("fleet-tasks.ini", "fleet-formation.ini")
+        campaigns = [[{"ini": "fleet-tasks.ini"}], [{"ini": "fleet-formation.ini"}]]
+        validate_study_groups(groups, campaigns)
+        with self.assertRaises(ValueError):
+            validate_study_groups(groups, campaigns[:1])
+        with self.assertRaises(ValueError):
+            validate_study_groups((("adaptive-reliable-dock.ini", "adaptive-rounding.ini"),),
+                                  [[{"ini": "adaptive-reliable-dock.ini"}]])
+        self.assertNotIn("cooperation", SUITES)
     def test_membership_and_metadata(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

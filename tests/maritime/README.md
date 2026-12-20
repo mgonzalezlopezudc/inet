@@ -36,6 +36,8 @@ Run the newer mission and feedback experiments independently with `python3 tests
 
 Run the four navigation studies with `python3 tests/maritime/maritime.py navigation --mode release --jobs 5`. It expands each INI, validates campaign membership and seed metadata, then invokes its existing behavioral checker. The driver saves campaign plans, results, provenance and checker logs under the output directory, with a `studies.json` summary. The selection is opt-in. The original `all` suite retains its existing workload. Python assertions must be enabled.
 
+Run the six cooperative vehicle studies with `python3 tests/maritime/maritime.py cooperation --mode release --jobs 5`. Fleet verification requires both task and formation campaigns, and adaptive docking includes the rounding cases with the checker's `--complete` option. Both suites can be requested together.
+
 The visualization checks compare named scalar values, histogram means, and every recorded vector's ordered time and value samples at CSV-R precision 17. The pairs are Step4/Step5, MobileLocalizedVbf/MobileLocalized3d, ConstellationHandover/Constellation3d and ConstellationObservation/ConstellationObservation3d. The network prefix is removed before comparison. These checks cover measured trajectories in Cmdenv. They cannot establish rendering correctness in Qtenv or equality of unrecorded events.
 
 The tutorial uses its published rounding precision for mean delay and battery energy. For the optical exercise, an on-axis receiver with 0.01 m² aperture at 10 m in a 20° half-angle beam from a 1 W emitter reaches 10 µW at an extinction coefficient of about 0.3273 m⁻¹. The suite tries 0.32 and 0.34 m⁻¹. The second setting loses the two optical observations and retains the acoustic one.

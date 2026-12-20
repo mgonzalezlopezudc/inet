@@ -39,12 +39,27 @@ STUDIES = {
         ("waypoint-navigation", "underwaterranging", ("waypoint-navigation.ini",), "check_waypoint_navigation.py", ()),
         ("anchor-selection", "underwaterranging", ("anchor-selection.ini",), "check_anchor_selection.py", ()),
     ),
+    "cooperation": (
+        ("cooperation", "maritimecooperation", ("omnetpp.ini",), "check_cooperation.py", ()),
+        ("observations", "maritimecooperation", ("observations.ini",), "check_observations.py", ()),
+        ("formation-docking", "maritimecooperation", ("formation-docking.ini",), "check_formation_docking.py", ()),
+        ("energy-shared-dock", "maritimecooperation", ("energy-shared-dock.ini",), "check_energy_shared_dock.py", ()),
+        ("fleet", "maritimecooperation", ("fleet-tasks.ini", "fleet-formation.ini"), "check_fleet.py", ()),
+        ("adaptive-dock", "maritimecooperation", (("adaptive-reliable-dock.ini", "adaptive-rounding.ini"),),
+         "check_adaptive_reliable_dock.py", ("--complete",)),
+    ),
 }
 
 
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
+
+
+def validate_study_groups(groups, campaigns):
+    expected = [set((g,) if isinstance(g, str) else g) for g in groups]
+    actual = [{Path(row["ini"]).name for row in rows} for rows in campaigns]
+    require(expected == actual, "Missing, duplicate or unexpected study campaign group")
 
 
 def run_command(command, cwd, log):
@@ -126,20 +141,26 @@ class Suite:
             study = self.output / name
             study.mkdir()
             paths = []
+            campaigns = []
             report = dict(campaigns=[], checker=checker, status="incomplete")
             self.study_results[name] = report
             try:
                 # Each separate INI group gets its own campaign. A grouped
                 # selector can combine multiple INIs for one checker input.
-                for pattern in inis:
-                    path = study / pattern.removesuffix(".ini")
-                    selector = f"showcases/{folder}/{pattern}:"
+                for group in inis:
+                    names = (group,) if isinstance(group, str) else group
+                    path = study / (group.removesuffix(".ini") if isinstance(group, str) else "combined")
+                    selector = f"^showcases/{folder}/(?:" + "|".join(map(re.escape, names)) + "):"
                     command = [sys.executable, str(HERE / "campaign.py"), str(path), "--mode", self.mode,
                                "--jobs", str(self.jobs), "--pattern", selector]
                     report["campaigns"].append(str(path.relative_to(self.output)))
                     run_command(command, ROOT, study / (path.name + ".log"))
-                    validate_campaign(path, self.mode)
+                    rows = validate_campaign(path, self.mode)
+                    require({Path(row["ini"]).name for row in rows} == set(names),
+                            f"{path}: missing required INI group")
+                    campaigns.append(rows)
                     paths.append(path)
+                validate_study_groups(inis, campaigns)
                 command = [sys.executable, str(ROOT / "showcases" / folder / checker), *options, *map(str, paths)]
                 report["checker_command"] = command
                 start = time.monotonic()

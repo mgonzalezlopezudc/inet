@@ -61,3 +61,7 @@ The three-repetition Fused release probe completed and passed membership and met
 The opt-in navigation command uses the four existing campaigns and checkers. It validates complete run membership before each behavioral check and records partial suite status. The original aggregate selection remains unchanged. Fusion requires all 36 configuration/repetition pairs, and the other navigation checkers reject duplicates before indexing. The regression comparisons retain exact decimal timestamps, recorded values and the relative request/transmission order at shared timestamps. The one-tick and reversed-order fixtures fail, while shifted event numbers preserving order pass.
 
 The infrastructure tests passed with fourteen successes and one optional skip. The integrated release fusion campaign completed 36 runs and its checker passed. The full navigation release rehearsal is retained at `/tmp/maritime-s2-nav-release`; final mode-matched comparison is scheduled in S2.6.
+
+## S2.5 — Cooperation suite
+
+The opt-in cooperation command ran all 94 release cases and all six behavioral checkers passed in `/tmp/maritime-s2-coop-release`. The fleet group requires both campaign directories. The adaptive docking group combines both INIs and requests complete membership. Removing the rounding cases from a copied reference manifest caused the existing docking checker to reject it with the three missing configuration names. The driver-level fixture also rejects an absent fleet group or rounding group. Fifteen infrastructure tests passed and one optional test was skipped.
