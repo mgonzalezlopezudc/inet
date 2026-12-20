@@ -20,11 +20,15 @@ At 1, 1.5 and 2 s the vehicles transmit under high noise. None accepts a peer bi
 before the decision at 18 s, when vehicles 0, 1 and 2 take tasks 0, 1 and 2
 respectively.
 
-Try the comparison
-------------------
+.. _try-the-comparison:
+.. _maritime-fleet-cmdenv:
 
-With the release build and the OMNeT++ and INET environments loaded,
-start from the repository root.
+Run the fleet in Cmdenv
+-----------------------
+
+Enable ``CooperativeUnderwaterNetworking`` with its dependencies and build
+in release mode. Load the OMNeT++ and INET environments and start from
+the repository root.
 
 .. code-block:: shell
 

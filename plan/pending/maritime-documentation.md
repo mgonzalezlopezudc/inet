@@ -1,8 +1,8 @@
 # INET-Maritime documentation and dissemination roadmap
 
-**Revision 5 · 21 December 2026**
+**Revision 6 · 21 December 2026**
 
-**C1–C8 implemented.** All eleven research pages now link to the campaign setup and provide commands to repeat their analysis. P7 and P8 remain optional. The C identifiers describe work units and proposed commit boundaries, independent of Git commit status.
+**C1–C8 implemented and P7–P8 evaluated.** All eleven research pages now link to the campaign setup and provide commands to repeat their analysis. The optical experiment and discovery checks support keeping the existing controls and navigation structure.
 
 | Completed work | Verification on 20–21 December |
 |---|---|
@@ -125,14 +125,19 @@ Start with fusion error during an outage and docking energy over time. Inspect t
 
 **Verify** all eleven pages against checker output. Confirm that each plot can be traced to its data and that the reader can reach the source and analysis instructions from the built site.
 
-## P7 and P8 — optional follow-ups
+## P7 and P8 — evaluation results
 
-These are evaluation questions, outside the planned commit series. Use the landing page, Explorer and labs as they stand after C1–C4 unless the checks expose a specific gap.
+**P7 · Optical controls.** In Firefox, leave the [Explorer](../../tutorials/maritime/doc/explorer.rst) at the Step3 geometry and vary only extinction. At each setting, compare run 0 of Step3 against a configuration extending Step3 with the exported snippet. All three pairs matched on recorded scalars and vector samples.
 
-| Priority | First check | Expand only if needed |
-|---|---|---|
-| P7 · Interactive tools | Try the existing optical controls against Step3 at 0.32 and 0.34 per metre. Compare the exported snippet with the actual configuration. | Add a preset if reproducing the example requires undocumented settings. Consider geometry or energy calculators only with a defined simulation reference and boundary cases. |
-| P8 · Discovery and checks | Find a first run, a no-GUI fleet example and an experiment with a measured control using the existing landing page and learning map. | Repair missing links or labels first. Add filtering only for demonstrated discovery problems. Automate repeated caption or link checks in existing tooling before considering a new job. |
+| Extinction (per metre) | Predicted power at 10 m | Unique records at shore |
+|---|---:|---:|
+| 0.10 | 97.09 µW | 3 |
+| 0.32 | 10.76 µW | 3 |
+| 0.34 | 8.81 µW | 1 |
+
+At 0.34 per metre the two optical attempts fall below the 10 µW sensitivity. The third record uses the acoustic link after the optical window closes. The existing controls suffice. The panel now explains that the export records range in a comment and the simulation sets geometry through node positions and headings.
+
+**P8 · Discovery.** The [landing page](../../showcases/maritime/index.rst) and [learning map](../../tutorials/maritime/doc/learning-map.rst) now link directly to the first tutorial, the fleet command without a GUI and the paired survey exercises. Step1 delivered three datagrams. The fleet example reproduced the campaign vectors for lost bids and recovery. These checks cover working paths and commands. Reader testing would be needed to establish whether filters improve discovery.
 
 ## Verification and release criteria
 

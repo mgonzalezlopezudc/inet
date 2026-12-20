@@ -3,8 +3,8 @@ Interactive Maritime Physics Explorer
 
 Use these live in-browser calculators to build intuition for INET's underwater
 acoustic, optical, and routing/ranging models before editing ``omnetpp.ini``.
-Every calculator implements the exact equations used in INET's C++ source
-modules:
+Each calculator isolates part of a model. Check the assumptions in its
+panel before applying the result to a simulation.
 
 - **Acoustic Link Budget:** ``AcousticPathLoss.cc`` (Thorp absorption +
   geometric spreading) and ``AcousticBackgroundNoise.cc`` (Stojanovic/Wenz
@@ -288,7 +288,10 @@ modules:
        <div class="mpe-note">
          Matches <code>OpticalPathLoss::Geometry::computeGain</code> for boresight-aligned transceivers
          (<code>minimumDistance = 5 m</code>, far-field criterion <code>apertureRadius / distance &le; 0.01</code>).
-         Default values match Tutorial Step 3.
+         The defaults match Tutorial Step 3. For Lab 1, keep the 10 m range and
+         compare extinction coefficients of 0.32 and 0.34 per metre against
+         the 10 µW sensitivity. The snippet records range in a comment.
+         Node positions and headings in the simulation determine the actual link geometry.
        </div>
      </div>
 

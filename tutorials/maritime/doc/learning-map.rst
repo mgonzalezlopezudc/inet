@@ -22,8 +22,8 @@ Learning Tracks by Role
    Four curated learning tracks spanning physical channels, MAC/routing,
    AUV localization, coastal VDES/LEO constellations, and BPv7 DTN.
 
-Pick the track that matches your goal. Every link opens a runnable showcase or
-tutorial with reproducible ``omnetpp.ini`` configurations.
+Pick the track that matches your goal. To run a fleet without a GUI,
+start with :ref:`lost bids in Cmdenv <maritime-fleet-cmdenv>`.
 
 1. Networking Student (Zero to End-to-End)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -71,8 +71,8 @@ tutorial with reproducible ``omnetpp.ini`` configurations.
    :doc:`Mobile Acoustic Replay </showcases/acousticmobilereplay/doc/index>`.
 2. Run acoustic ranging, live 3D localization, and dead-reckoning fusion in
    :doc:`Underwater Ranging </showcases/underwaterranging/doc/index>`.
-3. Test whether a vehicle can finish an :doc:`autonomous survey <autonomous-survey>`
-   with uncertain positions, missing bids and a limited battery.
+3. Compare four pairs of runs in the :doc:`autonomous survey <autonomous-survey>`.
+   Measure position error, missed waypoints, task assignments and remaining energy.
 4. Visualize live 3D AUV missions, acoustic wavefronts, optical cones, and DTN
    bundle transfers in
    :doc:`Ocean Survey in OpenSceneGraph </showcases/maritime-osg-underwater/doc/index>`.

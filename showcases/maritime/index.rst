@@ -5,6 +5,9 @@ Follow a position report from ship to shore, a range request from an autonomous
 underwater vehicle (AUV) to an anchor, or a temperature observation from the seabed to a buoy.
 Each demonstration shows how a packet exchange changes what happens next.
 For a first simulation, start with the :doc:`seabed-to-shore tutorial </tutorials/maritime/doc/index>`.
+To run a fleet without a GUI, try :ref:`lost bids in Cmdenv <maritime-fleet-cmdenv>`.
+For a measured comparison, :doc:`test four survey decisions </tutorials/maritime/doc/autonomous-survey>`
+against their controls.
 
 .. figure:: sea.svg
    :width: 100%
