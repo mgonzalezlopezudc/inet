@@ -4,11 +4,75 @@ from importlib.util import find_spec
 from pathlib import Path
 import tempfile
 import unittest
+import sys
+import struct
+import csv
 
-from research import catalogue, compare_runs, factorial_effects, manifest, maturity, sequential_interval, verify_manifest
+from research import (catalogue, compare_runs, factorial_effects, manifest, maturity, sequential_interval,
+                      verify_manifest, paired_differences, mission_outcomes, range_outcomes, ROOT)
+from maritime import interval
 
 
 class ResearchTest(unittest.TestCase):
+    def test_metric_denominators(self):
+        complete = dict(accepted=4, outsideTolerance=1, missionTime=20)
+        incomplete = dict(accepted=0, outsideTolerance=0, missionTime=None)
+        report = mission_outcomes([complete, incomplete])
+        self.assertEqual(report["completion_fraction"], .5)
+        self.assertEqual(report["false_arrival_fraction"], .25)
+        self.assertIsNone(mission_outcomes([incomplete])["false_arrival_fraction"])
+        self.assertEqual(range_outcomes(4, [1, 0, 1]),
+                         dict(requests=4, valid=2, failed=1, without_outcome=1))
+        with self.assertRaises(ValueError):
+            range_outcomes(1, [1, 0])
+
+    def test_paired_metric(self):
+        self.assertEqual(paired_differences({0: 1, 1: 2}, {1: 3, 0: 2}), [1, 1])
+        report = interval(paired_differences({0: 1, 1: 2}, {0: 2, 1: 3}))
+        self.assertEqual((report["mean"], report["lower_95"], report["upper_95"]), (1, 1, 1))
+        with self.assertRaises(ValueError):
+            paired_differences({0: 1, 1: 2}, {0: 2, 2: 3})
+        with self.assertRaises(ValueError):
+            paired_differences({0: 1}, {0: None})
+
+    def test_receipt_identity_and_age(self):
+        sys.path.insert(0, str(ROOT / "showcases/maritimecapstone"))
+        try:
+            from observatory import read_records
+        finally:
+            sys.path.pop(0)
+        wire = (struct.pack(">BIQQH", 1, 42, 0, 100000000, 2) + b"ab").hex()
+        missing = (struct.pack(">BIQQH", 1, 42, 1, 200000000, 2) + b"ab").hex()
+        rows = [["kind", "origin", "timeSeconds", "recordHex", "total"],
+                ["source", 42, "", "", ""], ["sent", 42, "0.1", wire, ""]]
+        for kind, time in (("ingress0", "0.11"), ("egress0", "0.12"), ("ingress1", "0.13"),
+                           ("ingress3", "0.14"), ("bundle3", "0.15"), ("received", "0.19")):
+            rows.append([kind, "", time, wire, ""])
+        rows.extend([["sent", 42, "0.2", missing, ""], ["received", "", "0.21", wire, ""],
+                     ["sourceTotal", 42, "", "", 2], ["sinkTotal", "", "", "", 2], ["finished", "", "1", "", ""]])
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "trace.csv"
+            with path.open("w", newline="") as stream:
+                csv.writer(stream).writerows(rows)
+            records, _ = read_records(path, "1s")
+        self.assertEqual(len(records), 2)
+        self.assertEqual(sum(r["received"] is not None for r in records), 1)
+        self.assertAlmostEqual(records[0]["received"] - records[0]["created"], .09)
+        self.assertIsNone(records[1]["received"])
+
+    def test_missing_position_samples(self):
+        import numpy as np
+        sys.path.insert(0, str(ROOT / "showcases/underwaterranging"))
+        try:
+            from check_fusion import series
+        finally:
+            sys.path.pop(0)
+        vectors = {("fusion", "estimateX"): np.array([[0, 1], [.25, 2]]),
+                   ("fusion", "estimateY"): np.array([[0, 1]])}
+        with self.assertRaises(AssertionError):
+            series(vectors, "fusion", "estimateX", "estimateY")
+        with self.assertRaises(KeyError):
+            series(vectors, "fusion", "estimateZ")
     @unittest.skipUnless(find_spec("simpy"), "requires the separate SimPy research dependency")
     def test_external_model(self):
         from simpy_link import simulate

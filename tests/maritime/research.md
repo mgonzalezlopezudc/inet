@@ -22,6 +22,56 @@ The existing suite provides packet-level behavioral checks of tutorial, integrat
 
 Use `--match . --first-per-ini` to select one representative configuration per discovered INI. The selector prefers the first named configuration over General when both match. This avoids incomplete common sections that expect named overrides. Review failures and timeouts in their logs. Some scenarios need staged inputs or enabled model features. Remove the representative option to execute every matching declaration. The scheduled observation recorder enforces a complete offered workload during finalization, so select that showcase separately with `--full`.
 
+### Interpret navigation, energy and delivery metrics
+
+Each reported value has a defined observation window and population. Use the
+study checker to reconstruct or validate the observations before aggregating
+them. Keep the configured simulation horizon even when the mission finishes
+earlier. Changing it changes which exchanges or deliveries can be observed.
+
+| Metric | Measurement and unit | Window and denominator |
+|---|---|---|
+| 3D position RMSE | Square root of the mean squared Euclidean distance between recorded fusion position and simulated truth, in metres. The three estimate and truth coordinates must share a frame and matching sample timestamps. | One value per run, over the recorded estimate samples. In the 40 s fusion and anchor studies the continuously operating filter records 161 samples at 0.25 s spacing. The outage summary selects timestamps in [12 s, 24 s). An estimator interruption leaves an explicit gap. Reject missing or misaligned samples when the expected schedule calls for them. |
+| Requests before completion | Count recorded endpoint `requestAnchor` events. | Count requests with timestamps at or before the final waypoint acceptance. For incomplete missions use the configured horizon and label the mission incomplete. |
+| Range outcomes | Count published sensor `rangeValid` observations equal to 1 (valid) or 0 (failed). | For a sequential ranging workload, report requests, published valid and failed outcomes and requests without an outcome at the horizon. An unresolved exchange can still be pending or may have been canceled. The count alone cannot identify its cause. |
+| False waypoint acceptance | Count controller acceptance events whose independently evaluated true position exceeds the configured tolerance (1.1 m in the waypoint study, with its checker numerical tolerance). | The fraction uses accepted waypoints as denominator. Zero acceptances give an undefined fraction. Report both counts and the number of incomplete missions. A pooled event fraction differs from an average of per-run fractions. |
+| Mission completion | Time of the last required waypoint acceptance, or the docking survey completion transition, in simulation seconds. | Completion time is undefined for incomplete runs. Completion rate counts every attempted run, including incomplete ones. A completion-time mean over completed missions needs its completed-run denominator. |
+| Energy consumption | Integrate the piecewise-constant modeled power demand in watts over simulation seconds to obtain joules. The docking checker reconstructs hotel/propulsion demand and compares it with recorded radio and storage power. | Integrate over the full run including waits, interruptions and idle intervals. Report consumed and generated energy separately, and check the residual storage capacity with its saturation bounds. Initial minus final capacity measures net depletion, which can differ from gross demand when charging occurs. |
+| Unique delivery | Count valid first shore arrivals by source ID and sequence; extra byte-identical copies are duplicates and conflicting copies are invalid. | For delivery fraction divide by generated observations, including refused or expired records. Use the sink observation and trace totals, not gateway handoffs, bundle submission or receipt confirmation. Zero generated observations give an undefined fraction. |
+| Age at receipt | At first valid arrival subtract the original observation creation timestamp from the shore arrival time, in seconds. | Average only unique received observations, and report how many were received and generated. Preserve the observation's embedded creation time across all forward bearers. A missing receipt has no observed age. |
+
+Navigation measurements are computed by the [fusion checker](../../showcases/underwaterranging/check_fusion.py),
+[adaptive ranging checker](../../showcases/underwaterranging/check_adaptive_fusion.py),
+[waypoint checker](../../showcases/underwaterranging/check_waypoint_navigation.py)
+and [anchor checker](../../showcases/underwaterranging/check_anchor_selection.py).
+The [energy checker](../../showcases/maritimecooperation/check_energy_shared_dock.py)
+integrates the recorded and reconstructed power steps. The [observatory reader](../../showcases/maritimecapstone/observatory.py)
+joins wire identity and first shore receipt to independently recorded sink
+delays. The [gateway receipt checker](../../showcases/maritimegatewayvde/unified/check_receipts.py)
+also verifies the confirmation deadline and receipt-related counters.
+
+For further analysis, `mission_outcomes` in [research.py](research.py)
+aggregates the existing waypoint summaries (accepted, outsideTolerance and
+missionTime). `range_outcomes` summarizes the request count and published
+binary validity observations. These helpers retain unresolved and incomplete
+outcomes. For statistical comparisons, first reduce each run to the metric of
+interest, then use `paired_differences` with the two seed-to-metric mappings.
+It rejects unmatched keys and missing/nonfinite values. Pass those differences
+to the existing `interval` function in [maritime.py](maritime.py) for the
+fixed-size Student interval. Neither packets nor samples within a run supply
+additional independent repetitions. A zero-variance set yields a degenerate
+sample-based interval; it does not establish zero variability under other
+scenarios.
+
+The following examples were reproduced from the consolidation's recorded
+release results at seed 0.
+
+| Configuration | Independently checked or calculated result |
+|---|---|
+| Guarded waypoint | Four acceptances, zero outside tolerance, completion 27.0 s, 43 requests through completion, estimated-position RMSE 0.368799 m over 60 s. Over the full run 94 requests yielded 93 valid observations, zero failed publications and one request without an outcome. |
+| EnergyMission | Survey completion 32.855089315 s; modeled gross consumption 61.375978 J including 2.313720 J radio consumption; generated 48 J; residual 16.624022 J at 40 s. |
+| ReturnTight | One unique delivery, zero timely confirmations, one ignored late receipt. Creation at 63 s and delivery at 64.00000701 s give an observation age of 1.00000701 s. The subsequent UDP confirmation deadline is a separate metric. |
+
 ### Stop paired experiments at specified precision
 
 Each ALOHA/CSMA pair uses identical per-sensor offers. The benchmark alternates simulator order by seed. The paired response is the CSMA delivery fraction minus its ALOHA counterpart. Each seed contributes one difference in [-1, 1].

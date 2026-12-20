@@ -34,6 +34,36 @@ def sequential_interval(values, minimum, maximum, groups=1, alpha=0.05):
                 half_width=half_width, confidence=1-alpha, planned_looks=looks)
 
 
+def paired_differences(reference, candidate):
+    """Match one reduced metric per independently identified seed."""
+    require(reference and reference.keys() == candidate.keys(), "Unmatched seed sets")
+    require(all(value is not None and math.isfinite(value) for values in (reference, candidate) for value in values.values()),
+            "Missing or nonfinite paired metric")
+    return [candidate[seed] - reference[seed] for seed in sorted(reference)]
+
+
+def mission_outcomes(summaries):
+    """Aggregate waypoint checker summaries, retaining incomplete missions."""
+    require(bool(summaries), "No mission runs")
+    accepted = bad = completed = 0
+    for row in summaries:
+        require(0 <= row["outsideTolerance"] <= row["accepted"], "Invalid waypoint counts")
+        accepted += row["accepted"]
+        bad += row["outsideTolerance"]
+        completed += row["missionTime"] is not None
+    return dict(runs=len(summaries), completed=completed, completion_fraction=completed / len(summaries),
+                accepted=accepted, outside_tolerance=bad, false_arrival_fraction=bad / accepted if accepted else None)
+
+
+def range_outcomes(requests, validity):
+    """Count sequential requests and published outcomes at the observation horizon."""
+    require(isinstance(requests, int) and requests >= 0 and len(validity) <= requests and
+            all(value in (0, 1) for value in validity), "Invalid range outcomes")
+    valid = sum(int(value == 1) for value in validity)
+    return dict(requests=requests, valid=valid, failed=len(validity) - valid,
+                without_outcome=requests - len(validity))
+
+
 def factorial_effects(rows, factors, outcome):
     """Balanced full factorial variance fractions under independent uniform grid inputs."""
     require(bool(rows) and bool(factors), "empty factorial")

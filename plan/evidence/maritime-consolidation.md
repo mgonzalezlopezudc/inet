@@ -95,3 +95,9 @@ Two behavior-preserving candidates justify a bounded [model refactoring follow-u
 ## S4.1 — Learning path
 
 The showcase portal, tutorial and runner guide now connect the acoustic tutorial to the checked navigation and cooperation studies. The repository documentation build `doc/src/build --only showcases,tutorials` succeeded using its local doc-builder container. An initial heading-length warning in the new text was corrected. The final build rendered 347 pages, with 17 warnings from existing references to manuals omitted from the selected build. Neither edited page emitted a warning. The generated portal and tutorial sections and their reciprocal relative HTML links were inspected. Both links resolve in the rendered site. Logs are retained in `/tmp/maritime-s4-s5.jkttY2/documentation{,-final}.log`.
+
+A detached clean checkout at `b3ae6eb2fe` used the qualified release library and feature state to execute `tutorial navigation cooperation --mode release --jobs 4`. All 12 tutorial controls, 265 study runs and ten study checkers passed. The checkout has no tracked or untracked changes. The command log and complete output are under `/tmp/maritime-s4-s5.jkttY2/clean-routes*`.
+
+## S4.2 — Metric interpretation
+
+The [research guide](../../tests/maritime/research.md) defines the measured population, units, observation windows and missing-data treatment. Deterministic fixtures exercise incomplete missions, zero acceptances, unresolved requests, duplicate receipts, missing position samples, unmatched seeds, a known paired difference and zero variance. Twenty infrastructure tests passed and the optional SimPy check was skipped. Existing release results were replayed for Guarded waypoint (seed 0), EnergyMission and ReturnTight. The guide records the reproduced numerical results, including the distinction between unique delivery and timely confirmation.
