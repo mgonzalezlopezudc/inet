@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_fusion import read_vectors, series, verify
+from check_fusion import read_vectors, series, verify, compare_campaign_vectors
 
 
 FAST_GAP = 0.01
@@ -111,6 +111,7 @@ def evaluate(root):
     for run in json.loads((root / "results.json").read_text()):
         assert run["status"] == 0, run
         config, seed = run["config"], run["run"]
+        assert (config, seed) not in results
         vectors = read_vectors(next((root / run["directory"]).glob("*.vec")))
         requests, modes, expedited = verify_schedule(config, vectors)
         if config != "AdaptiveFeedbackLoss":
@@ -199,6 +200,7 @@ def main():
     results, traces = evaluate(args.campaign)
     if args.compare:
         other, other_traces = evaluate(args.compare)
+        compare_campaign_vectors(args.campaign, args.compare)
         assert results == other
         for key in results:
             for left, right in zip(traces[key], other_traces[key]):

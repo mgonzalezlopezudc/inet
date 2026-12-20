@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 from execution import execute_isolated
+from evidence import validate_campaign
 
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +32,14 @@ NATIVE = {
 }
 NATIVE["module"] = NATIVE["unit"]
 SUITES = ["python", "tutorial", "integration", "extensions", "missions", "contacts", "native", "benchmark", "scale", "live"]
+STUDIES = {
+    "navigation": (
+        ("fusion", "underwaterranging", ("fusion.ini",), "check_fusion.py", ()),
+        ("adaptive-fusion", "underwaterranging", ("adaptive-fusion.ini",), "check_adaptive_fusion.py", ()),
+        ("waypoint-navigation", "underwaterranging", ("waypoint-navigation.ini",), "check_waypoint_navigation.py", ()),
+        ("anchor-selection", "underwaterranging", ("anchor-selection.ini",), "check_anchor_selection.py", ()),
+    ),
+}
 
 
 def require(condition, reason):
@@ -104,10 +113,43 @@ class Results:
 
 
 class Suite:
-    def __init__(self, output, mode):
+    def __init__(self, output, mode, jobs=1):
         self.output = output
         self.mode = mode
         self.measurements = []
+        self.jobs = jobs
+        self.study_results = {}
+
+    def run_studies(self, suite):
+        require(not sys.flags.optimize and not os.environ.get("PYTHONOPTIMIZE"), "Study checkers require Python assertions")
+        for name, folder, inis, checker, options in STUDIES[suite]:
+            study = self.output / name
+            study.mkdir()
+            paths = []
+            report = dict(campaigns=[], checker=checker, status="incomplete")
+            self.study_results[name] = report
+            try:
+                # Each separate INI group gets its own campaign. A grouped
+                # selector can combine multiple INIs for one checker input.
+                for pattern in inis:
+                    path = study / pattern.removesuffix(".ini")
+                    selector = f"showcases/{folder}/{pattern}:"
+                    command = [sys.executable, str(HERE / "campaign.py"), str(path), "--mode", self.mode,
+                               "--jobs", str(self.jobs), "--pattern", selector]
+                    report["campaigns"].append(str(path.relative_to(self.output)))
+                    run_command(command, ROOT, study / (path.name + ".log"))
+                    validate_campaign(path, self.mode)
+                    paths.append(path)
+                command = [sys.executable, str(ROOT / "showcases" / folder / checker), *options, *map(str, paths)]
+                report["checker_command"] = command
+                start = time.monotonic()
+                try:
+                    run_command(command, ROOT / "showcases" / folder, study / "checker.log")
+                finally:
+                    report["checker_s"] = time.monotonic() - start
+                report["status"] = "passed"
+            finally:
+                (self.output / "studies.json").write_text(json.dumps(self.study_results, indent=2))
 
     def run(self, folder, config, label=None, overrides=(), seed=0, measure=False):
         label = label or config
@@ -421,7 +463,8 @@ def interval(differences):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suites", nargs="+", choices=["all", "select", *SUITES])
+    parser.add_argument("suites", nargs="+", choices=["all", "select", *SUITES, *STUDIES])
+    parser.add_argument("--jobs", type=int, default=1, help="parallel simulations per study campaign")
     parser.add_argument("--mode", choices=["debug", "release"], default="release")
     parser.add_argument("--output", type=Path, help="new directory, defaults to a fresh temporary directory")
     parser.add_argument("--sizes", type=int, nargs="+", default=[4, 8, 16])
@@ -451,7 +494,9 @@ def main():
     with library.open("rb") as stream:
         metadata["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
     (output / "environment.json").write_text(json.dumps(metadata, indent=2))
-    suite = Suite(output, args.mode)
+    if args.jobs < 1:
+        parser.error("jobs must be positive")
+    suite = Suite(output, args.mode, args.jobs)
     for kind in suites:
         if kind in ("native", "select"):
             suite.native(kind == "select")
@@ -461,6 +506,8 @@ def main():
             suite.benchmark(args.pairs, args.sizes, args.precision, args.minimum_pairs)
         elif kind == "scale":
             suite.scale(args.sizes)
+        elif kind in STUDIES:
+            suite.run_studies(kind)
         else:
             getattr(suite, kind)()
         print(f"{kind} completed", flush=True)

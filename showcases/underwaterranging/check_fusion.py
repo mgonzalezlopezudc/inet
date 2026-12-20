@@ -2,6 +2,7 @@
 """Reproduce the estimator from measured vectors and compare matched experiments."""
 
 import argparse
+from decimal import Decimal
 import json
 from pathlib import Path
 
@@ -10,6 +11,9 @@ import numpy as np
 
 ANCHORS = np.array([[0, 0, -5], [25, 0, -5], [0, 25, -5], [10, 10, -35]])
 ROUTE = np.loadtxt(Path(__file__).with_name("fusion-route.txt")).reshape(-1, 4)
+CONFIGURATIONS = ("Fused", "DeadReckoning", "MotionDepth", "RangeDepth", "RangesOnly",
+                  "Outage", "OutlierGated", "OutlierUngated", "StaleRanges", "ClockDrift",
+                  "ClockCompensated", "NoRangeBiasEstimation")
 
 
 def read_vectors(path):
@@ -25,6 +29,56 @@ def read_vectors(path):
         elif fields[0] in ids:
             vectors[ids[fields[0]]].append(tuple(map(float, fields[-2:])))
     return {key: np.asarray(rows).reshape(-1, 2) for key, rows in vectors.items()}
+
+
+def recorded_vehicle_vectors(path):
+    """Keep exact timestamps and event numbers for regression comparisons."""
+    ids, vectors = {}, {}
+    for line in path.read_text().splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        if fields[0] == "vector" and ".vehicle." in fields[2]:
+            key = fields[2], fields[3]
+            assert fields[4] == "ETV", (path, key, fields[4])
+            assert key not in vectors
+            ids[fields[1]] = key
+            vectors[key] = []
+        elif fields[0] in ids:
+            event, timestamp, value = fields[1:]
+            vectors[ids[fields[0]]].append((int(event), Decimal(timestamp), value))
+    return vectors
+
+
+def compare_recorded_vectors(left, right):
+    a, b = recorded_vehicle_vectors(left), recorded_vehicle_vectors(right)
+    assert a.keys() == b.keys(), (left, right)
+    for key in a:
+        assert [row[1:] for row in a[key]] == [row[1:] for row in b[key]], (left, key)
+    # When a request and radio transmission start share one tick, preserve
+    # their relative event order without requiring absolute event numbers.
+    def request_order(vectors):
+        requests = next((v for (module, signal), v in vectors.items()
+                         if module.endswith(".endpoint") and signal.startswith("requestAnchor:")), [])
+        starts = next((v for (module, signal), v in vectors.items()
+                       if module.endswith(".radio") and signal.startswith("transmissionState:")), [])
+        result = []
+        for event, time, _ in requests:
+            for other, tick, value in starts:
+                if tick == time and value == "2":
+                    result.append((time, (event > other) - (event < other)))
+        return result
+    assert request_order(a) == request_order(b), (left, "request/transmission order")
+
+
+def compare_campaign_vectors(left, right):
+    def paths(root):
+        return {(r["config"], r["run"]): next((root / r["directory"]).glob("*.vec"))
+                for r in json.loads((root / "results.json").read_text())}
+    a, b = paths(left), paths(right)
+    assert a.keys() == b.keys()
+    for key in a:
+        compare_recorded_vectors(a[key], b[key])
 
 
 def series(vectors, module, *names):
@@ -145,7 +199,10 @@ def verify(config, vectors, anchors=ANCHORS):
 
 def evaluate(root):
     results, traces = {}, {}
-    for run in json.loads((root / "results.json").read_text()):
+    runs = json.loads((root / "results.json").read_text())
+    keys = [(run["config"], run["run"]) for run in runs]
+    assert len(keys) == len(set(keys)) and set(keys) == {(c, s) for c in CONFIGURATIONS for s in range(3)}
+    for run in runs:
         assert run["status"] == 0
         config, number = run["config"], run["run"]
         path = next((root / run["directory"]).glob("*.vec"))
@@ -212,6 +269,7 @@ def main():
     results, traces = evaluate(args.campaign)
     if args.compare:
         other, other_traces = evaluate(args.compare)
+        compare_campaign_vectors(args.campaign, args.compare)
         assert results.keys() == other.keys()
         for key in results:
             for left, right in zip(traces[key], other_traces[key]):

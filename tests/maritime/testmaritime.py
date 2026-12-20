@@ -3,12 +3,39 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 
 from maritime import Results, interval
 from evidence import validate_campaign, validate_context, validate_workload, validate_inputs
+from maritime import ROOT, SUITES, STUDIES
 
 
 class CampaignEvidenceTest(unittest.TestCase):
+    def test_navigation_timing_and_membership(self):
+        sys.path.insert(0, str(ROOT / "showcases/underwaterranging"))
+        try:
+            from check_fusion import compare_recorded_vectors, evaluate, CONFIGURATIONS
+            with tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                a, b = root / "a.vec", root / "b.vec"
+                trace = ("vector 0 model.vehicle.endpoint requestAnchor:vector ETV\n"
+                         "vector 1 model.vehicle.radio transmissionState:vector ETV\n"
+                         "0 3 0.1 2\n1 4 0.1 2\n")
+                a.write_text(trace)
+                b.write_text(trace.replace("0 3", "0 13").replace("1 4", "1 14"))
+                compare_recorded_vectors(a, b)
+                for changed in (trace.replace("0 3", "0 5"), trace.replace("0.1", "0.100000001", 1)):
+                    b.write_text(changed)
+                    with self.assertRaises(AssertionError):
+                        compare_recorded_vectors(a, b)
+                rows = [dict(config=c, run=s, status=0) for c in CONFIGURATIONS if c != "RangeDepth" for s in range(3)]
+                (root / "results.json").write_text(json.dumps(rows))
+                with self.assertRaises(AssertionError):
+                    evaluate(root)
+        finally:
+            sys.path.pop(0)
+        self.assertIn("navigation", STUDIES)
+        self.assertNotIn("navigation", SUITES)
     def test_membership_and_metadata(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

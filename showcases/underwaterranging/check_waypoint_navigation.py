@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_fusion import read_vectors, series
+from check_fusion import read_vectors, series, compare_campaign_vectors
 
 
 START = np.array([5, 5, -12])
@@ -192,6 +192,7 @@ def evaluate(root):
     for run in json.loads((root / "results.json").read_text()):
         assert run["status"] == 0, run
         key = run["config"], run["run"]
+        assert key not in results
         results[key], traces[key] = verify(key[0], read_vectors(next((root / run["directory"]).glob("*.vec"))))
     assert set(results) == {(config, seed) for config in CONFIGURATIONS for seed in range(3)}
     for seed in range(3):
@@ -278,6 +279,7 @@ def main():
     results, traces = evaluate(args.campaign)
     if args.compare:
         other, other_traces = evaluate(args.compare)
+        compare_campaign_vectors(args.campaign, args.compare)
         assert results == other
         for key in results:
             for left, right in zip(traces[key], other_traces[key]):

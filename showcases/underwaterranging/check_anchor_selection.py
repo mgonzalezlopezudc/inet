@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_fusion import ANCHORS, read_vectors, series, verify as verify_fusion
+from check_fusion import ANCHORS, read_vectors, series, compare_campaign_vectors, verify as verify_fusion
 from check_waypoint_navigation import verify as verify_navigation
 
 
@@ -152,6 +152,7 @@ def evaluate(root, replay_filter=True):
     for run in json.loads((root / "results.json").read_text()):
         assert run["status"] == 0, run
         config, seed = run["config"], run["run"]
+        assert (config, seed) not in results
         anchors = UNEVEN_ANCHORS if config.endswith("UnevenGeometry") else ANCHORS
         vectors = read_vectors(next((root / run["directory"]).glob("*.vec")))
         requests, reasons, waits, feedback_times, gains = verify_selection(config, vectors, anchors)
@@ -189,20 +190,6 @@ def evaluate(root, replay_filter=True):
         assert results["RoundRobinDeferredSingleOutage", seed]["failed"] < results["RoundRobinSingleOutage", seed]["failed"]
         assert results["InformationDeferredAllOutage", seed]["cooldownWaits"] > 0
     return results, traces
-
-
-def compare_vectors(left, right):
-    """Compare every previously recorded input, state and decision series across modes."""
-    def paths(root):
-        return {(run["config"], run["run"]): next((root / run["directory"]).glob("*.vec"))
-                for run in json.loads((root / "results.json").read_text())}
-    first, second = paths(left), paths(right)
-    assert first.keys() == second.keys()
-    for key in first:
-        a, b = read_vectors(first[key]), read_vectors(second[key])
-        assert a.keys() == b.keys(), key
-        for name in a:
-            np.testing.assert_array_equal(a[name], b[name], err_msg=str((key, name)))
 
 
 def plot(results, traces, path):
@@ -289,7 +276,7 @@ def main():
         for key in results:
             for left, right in zip(traces[key], other_traces[key]):
                 np.testing.assert_allclose(left, right, rtol=1e-10, atol=1e-10)
-        compare_vectors(args.campaign, args.compare)
+        compare_campaign_vectors(args.campaign, args.compare)
     for config in CONFIGURATIONS:
         rows = [results[config, seed] for seed in range(3)]
         print(config, json.dumps({name: round(float(np.mean([row[name] for row in rows])), 4)
