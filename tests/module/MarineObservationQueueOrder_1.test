@@ -24,11 +24,15 @@ class ObservationQueueOrderGateway : public MarineObservationGateway
     virtual void submitHead() override
     {
         if (par("pureEarliestDeadline").boolValue()) {
+            const auto& queue = getQueuedRecords();
             const auto first = std::min_element(queue.begin(), queue.end(),
                 [](const auto& a, const auto& b) { return a.deadline < b.deadline; });
-            std::rotate(queue.begin(), first, std::next(first));
+            auto record = takeQueuedRecord(std::distance(queue.begin(), first));
+            chargeSubmission();
+            submitUdpRecord(std::move(record));
         }
-        MarineObservationGateway::submitHead();
+        else
+            MarineObservationGateway::submitHead();
     }
 
     virtual void finish() override
@@ -40,7 +44,7 @@ class ObservationQueueOrderGateway : public MarineObservationGateway
             {2, 2, 0, 0}, {3, 2, 0, 1}, {3, 2, 0, 1}
         };
         const auto& counts = expected[par("scenario").intValue()];
-        require(queue.empty() && queuedBytes == 0, "The observation queue was not empty");
+        require(getQueuedRecords().empty() && getQueuedBytes() == 0, "The observation queue was not empty");
         require(counters[ACCEPTED] == counts[0], "Unexpected accepted count");
         require(counters[SUBMITTED] == counts[1], "Unexpected submitted count");
         require(counters[OVERFLOW] == counts[2], "Unexpected overflow count");

@@ -5,12 +5,15 @@
 
 #include <array>
 #include <deque>
+#include <map>
 #include <optional>
 #include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/maritime/MarineObservationHeader_m.h"
 #include "inet/applications/maritime/MarineObservationTiming.h"
 #include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 
 namespace inet {
@@ -26,10 +29,22 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
 {
   protected:
     struct QueuedRecord {
-        Ptr<const Chunk> data;
+        Ptr<const BytesChunk> data;
+        Ptr<const MarineObservationHeader> header;
         simtime_t enqueuedAt;
         std::optional<simtime_t> deadline;
+
+        /** Advance relative to the caller's handoff or delivery history for this source. */
+        uint64_t getFreshnessGainNs(const std::map<uint32_t, uint64_t>& history) const;
     };
+
+  private:
+    std::deque<QueuedRecord> queue;
+    int64_t queuedBytes = 0;
+    int64_t queueCapacity = 0;
+    int64_t queueByteCapacity = 0;
+
+  protected:
 
     enum Event {
         ACCEPTED, MALFORMED, OVERFLOW, EXPIRED_ON_ARRIVAL, EXPIRED_IN_QUEUE,
@@ -44,10 +59,6 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     L3Address destination;
     int destinationPort = -1;
     cMessage *serviceTimer = nullptr;
-    std::deque<QueuedRecord> queue;
-    int64_t queuedBytes = 0;
-    int64_t queueCapacity = 0;
-    int64_t queueByteCapacity = 0;
     int maxPayloadBytes = 0;
     int egressIpv4Mtu = 0;
     int64_t udpOldestFirstInterval = 0;
@@ -87,9 +98,13 @@ class INET_API MarineObservationGateway : public ApplicationBase, public UdpSock
     void rescheduleService();
     /** Choose and submit a queued record when service is due. Derived gateways select the bearer. */
     virtual void submitHead();
+    const std::deque<QueuedRecord>& getQueuedRecords() const { return queue; }
+    int64_t getQueuedBytes() const { return queuedBytes; }
+    bool tryEnqueueRecord(QueuedRecord record);
     size_t selectQueuedRecord() const;
     QueuedRecord takeQueuedRecord(size_t index);
     void chargeSubmission();
+    void advanceOldestFirstInterval();
     void submitUdpRecord(QueuedRecord record);
     QueuedRecord takeHeadForSubmission();
     void emitQueueLength();

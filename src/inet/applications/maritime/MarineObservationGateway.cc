@@ -200,6 +200,24 @@ void MarineObservationGateway::rescheduleService()
         scheduleAt(*next, serviceTimer);
 }
 
+uint64_t MarineObservationGateway::QueuedRecord::getFreshnessGainNs(const std::map<uint32_t, uint64_t>& history) const
+{
+    const auto it = history.find(header->getSourceId());
+    const uint64_t previous = it == history.end() ? 0 : it->second;
+    const auto created = header->getCreationTimeNs();
+    return created > previous ? created - previous : 0;
+}
+
+bool MarineObservationGateway::tryEnqueueRecord(QueuedRecord record)
+{
+    const auto bytes = record.data->getChunkLength().get<B>();
+    if (queue.size() >= static_cast<uint64_t>(queueCapacity) || bytes > queueByteCapacity - queuedBytes)
+        return false;
+    queue.push_back(std::move(record));
+    queuedBytes += bytes;
+    return true;
+}
+
 size_t MarineObservationGateway::selectQueuedRecord() const
 {
     ASSERT(!queue.empty());
@@ -250,13 +268,15 @@ void MarineObservationGateway::emitQueueWait(const QueuedRecord& record)
 
 void MarineObservationGateway::submitHead()
 {
-    if (submissionsUntilOldestFirst > 1) {
-        const auto earliest = std::min_element(queue.begin(), queue.end(),
-            [](const QueuedRecord& first, const QueuedRecord& second) { return first.deadline < second.deadline; });
-        std::rotate(queue.begin(), earliest, std::next(earliest));
-    }
-    auto record = takeHeadForSubmission();
+    auto record = takeQueuedRecord(selectQueuedRecord());
+    chargeSubmission();
     submitUdpRecord(std::move(record));
+}
+
+void MarineObservationGateway::advanceOldestFirstInterval()
+{
+    if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
+        submissionsUntilOldestFirst = udpOldestFirstInterval;
 }
 
 void MarineObservationGateway::submitUdpRecord(QueuedRecord record)
@@ -269,8 +289,7 @@ void MarineObservationGateway::submitUdpRecord(QueuedRecord record)
         // The socket takes ownership and the connection may discard the packet.
         std::unique_ptr<Packet> observation(hasListeners(packetSentSignal) ? packet->dup() : nullptr);
         outputSocket.sendTo(packet, destination, destinationPort);
-        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
-            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        advanceOldestFirstInterval();
         recordEvent(SUBMITTED);
         if (observation)
             emit(packetSentSignal, observation.get());
@@ -325,11 +344,9 @@ void MarineObservationGateway::socketDataArrived(UdpSocket *socket, Packet *pack
                 admissionRefused++;
                 emit(admissionRefusedSignal, 1L);
             }
-            else if (queue.size() >= static_cast<uint64_t>(queueCapacity) || bytes > queueByteCapacity - queuedBytes)
+            else if (!tryEnqueueRecord({data, header, now, expiryEnabled ? std::optional(creationTime + maxRecordAge) : std::nullopt}))
                 recordEvent(OVERFLOW);
             else {
-                queue.push_back({data, now, expiryEnabled ? std::optional(creationTime + maxRecordAge) : std::nullopt});
-                queuedBytes += bytes;
                 recordEvent(ACCEPTED);
                 emit(packetReceivedSignal, packet);
                 emit(queueLengthSignal, static_cast<intval_t>(queue.size()));
@@ -382,13 +399,9 @@ class MarineFeedbackGateway : public MarineObservationGateway
     int64_t reordered = 0;
     std::array<int64_t, 3> classSources{};
 
-    static Ptr<const MarineObservationHeader> header(const QueuedRecord& record)
-    {
-        return record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
-    }
-
     size_t chooseRecord() const
     {
+        const auto& queue = getQueuedRecords();
         if (queue.size() < static_cast<size_t>(par("congestionThreshold").intValue()) ||
             (counters[SUBMITTED] + 1) % par("fairnessInterval").intValue() == 0)
             return 0;
@@ -397,13 +410,9 @@ class MarineFeedbackGateway : public MarineObservationGateway
         double bestGain = -1;
         for (size_t i = 0; i < queue.size(); ++i) {
             const auto& record = queue[i];
-            auto observation = header(record);
-            auto source = observation->getSourceId();
+            auto source = record.header->getSourceId();
             int priority = source == classSources[0] ? 3 : source == classSources[1] ? 2 : source == classSources[2] ? 0 : 1;
-            auto it = confirmed.find(source);
-            uint64_t previous = it == confirmed.end() ? 0 : it->second;
-            auto created = observation->getCreationTimeNs();
-            double gain = static_cast<double>(created > previous ? created - previous : 0) / record.data->getChunkLength().get<B>();
+            double gain = static_cast<double>(record.getFreshnessGainNs(confirmed)) / record.data->getChunkLength().get<B>();
             if (priority > bestClass || (priority == bestClass && gain > bestGain)) {
                 best = i;
                 bestClass = priority;
@@ -501,7 +510,7 @@ class MarineFeedbackGateway : public MarineObservationGateway
         }
         if (index != 0)
             reordered++;
-        EV_INFO << "Selected observation " << header(record)->getSourceId() << "/" << header(record)->getSequence()
+        EV_INFO << "Selected observation " << record.header->getSourceId() << "/" << record.header->getSequence()
                 << " at queue index " << index << endl;
         chargeSubmission();
         auto before = counters[SUBMITTED];
@@ -532,8 +541,8 @@ class MarineFeedbackGateway : public MarineObservationGateway
         auto port = packet->findTag<L4PortInd>();
         if (pending && simTime() < *pending->deadline && address && port && address->getSrcAddress() == destination &&
             port->getSrcPort() == destinationPort && packet->getDataLength() == B(MarineObservationCodec::HEADER_BYTES - 2) &&
-            packet->peekDataAsBytes()->getBytes() == marineobservation::acknowledgment(*staticPtrCast<const BytesChunk>(pending->data))) {
-            auto observation = header(*pending);
+            packet->peekDataAsBytes()->getBytes() == marineobservation::acknowledgment(*pending->data)) {
+            const auto& observation = pending->header;
             auto source = observation->getSourceId();
             if (!confirmed.count(source) && confirmed.size() >= static_cast<size_t>(par("maxTrackedSources").intValue()))
                 throw cRuntimeError("Feedback gateway exceeded maxTrackedSources");

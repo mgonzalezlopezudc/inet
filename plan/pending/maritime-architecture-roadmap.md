@@ -30,7 +30,7 @@ The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterFo
 
 ### A4. Limit gateway subclasses for combinations of services
 
-The [gateway hierarchy](../../src/inet/applications/maritimedtnvde/MarineDtnMultiBearerGateway.cc#L78) combines transport choices with queue and selection policies. When a new bearer or a repeated defect forces changes in multiple classes, trace admission, queuing, availability, [selection](../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc#L315), submission, completion and feedback. C16 shares readiness and static preference across paths. Isolate any further duplication at the step that causes it. The [satellite service](../../src/inet/applications/maritimevde/MarineSatMultiBearerGateway.cc) is a precedent for socket lifecycle.
+The [gateway hierarchy](../../src/inet/applications/maritimedtnvde/MarineDtnMultiBearerGateway.cc#L78) combines transport choices with queue and selection policies. When a new bearer or a repeated defect forces changes in multiple classes, trace admission, queuing, availability, [selection](../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc#L315), submission, completion and feedback. C16 shares readiness and static preference across paths. C28 gives the base gateway sole ownership of the queue and byte count. Isolate any further duplication at the step that causes it. The [satellite service](../../src/inet/applications/maritimevde/MarineSatMultiBearerGateway.cc) is a precedent for socket lifecycle.
 
 Where existing admission and selection rules suffice, integrating another service should require no combination-specific gateway subclass. Keep observation admission, bundle retention and final delivery receipts distinct.
 
@@ -239,8 +239,20 @@ Continue C19 and C21 by moving the four algorithm codes and both wire layouts in
 
 The [unit test](../../tests/unit/UnderwaterRoutingHeader_1.test) checks all four codes against independent byte sequences in both directions and checks truncation. All 14 underwater protocol fixtures passed in debug and release on the candidate. Temporary fixture copies logged 113 packet observations at nine fixtures per mode, including local handoffs and repeat receptions. Raw simulation ticks and complete bytes matched `1c12c45df0` in order. All 27,823 scalar records and 41,707 vector declaration and data lines per mode matched. With a 68-byte MTU, flooding accepted zero and ten payload bytes and rejected eleven in both modes. The ten-byte case also passed with radio byte conversion disabled.
 
+### C28. Maritime gateways — keep queue accounting and validated headers together
+
+Continue C16 in [MarineObservationGateway](../../src/inet/applications/maritime/MarineObservationGateway.h). Keep the deque and byte count private. Let derived gateways inspect records and take a selected index. Replace UDP queue rotation with the same indexed selection and removal. Keep deadline ties in arrival order. Update the oldest-first counter at the existing handoff points so a duplicate discard or failed UDP submission does not consume an opportunity. [C++ subclasses](../../doc/src/migration-guide/development/maritime-observation-queue.rst) that accessed the queue directly need to migrate.
+
+Retain each validated header alongside its serialized bytes. Calculate how far the creation time advances for the same source, with zero gain for stale records. The feedback gateway divides this gain by byte length and ranks within priority classes using shore-confirmed times. The unified gateway ranks eligible records by absolute gain relative to local handoffs. A local handoff does not establish bundle admission or shore delivery. The retained header adds memory per queued observation. Capacity limits still count only serialized bytes.
+
+Against `1335a657f0`, all 19 maritime protocol fixtures, five module fixtures and ten [feedback configurations](../../showcases/maritimegateway/feedback.ini) passed in debug and release. The module fixtures covered queue limits, configuration errors, selection, ordering and observation freshness. The selection probe also checks byte capacity and unseen, advancing, equal and stale timestamps. Within each mode the following matched.
+
+* The maritime protocol fixtures produced 67,972 scalar records and 447,256 vector declaration and data lines. Temporary logging in the adaptive and unified fixtures matched 63 handoff and completion events by raw tick, bearer, source, sequence, ready mask, request ID and result. The fixtures cover duplicate handling, unavailable bearers, shutdown and crash.
+* The module fixtures produced 248 scalar records and 146 vector declaration and data lines.
+* The feedback configurations produced 62 selection log entries, 3,970 scalar records and 2,467 vector declaration and data lines.
+
 ## Next architectural decisions
-* **Gateway ownership.** Continue A4 from C16. Keep admission, expiry and the selected record with one queue owner. Calculate freshness rankings over eligible records independently of transport binding. Preserve the distinction between local handoff, bundle admission and final delivery. Compare ready masks, identity, time and accounting under simultaneous readiness, a blocked head, duplicates, shutdown and crash.
+
 * **Service boundaries.** Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
 * **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
 

@@ -48,7 +48,7 @@ void MarineMultiBearerGateway::SatelliteService::initialize()
 
 MarineMultiBearerGateway::SatelliteService::Identity MarineMultiBearerGateway::SatelliteService::readIdentity(const QueuedRecord& record)
 {
-    const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    const auto& header = record.header;
     return {header->getSourceId(), header->getSequence()};
 }
 
@@ -96,8 +96,7 @@ void MarineMultiBearerGateway::SatelliteService::submit(const QueuedRecord& reco
         else
             ++it;
     }
-    const auto bytes = staticPtrCast<const BytesChunk>(record.data);
-    satOutstanding = satSocket->sendSegment(destinationId, bytes->getBytes(), *record.deadline);
+    satOutstanding = satSocket->sendSegment(destinationId, record.data->getBytes(), *record.deadline);
     satOutstandingTrace = readIdentity(record);
     satHistory.emplace(*satOutstandingTrace, *record.deadline);
     satSubmitted++;

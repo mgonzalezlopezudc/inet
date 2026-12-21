@@ -82,8 +82,6 @@ class MarineUnifiedMultiBearerGateway : public MarineDtnMultiBearerGateway
     size_t maxFreshnessSources = 0;
     std::map<uint32_t, uint64_t> latestSubmittedNs;
 
-    Ptr<const MarineObservationHeader> getHeader(size_t index) const;
-
   protected:
     virtual void initialize(int stage) override;
     virtual void handleStartOperation(LifecycleOperation *operation) override;
@@ -154,12 +152,12 @@ std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextDtnTime(const Queue
 
 MarineMultiBearerGateway::ServiceDecision MarineDtnMultiBearerGateway::previewDtnRecord(size_t index) const
 {
-    return previewExactService(index, getNextDtnTime(queue[index]), preferDtn);
+    return previewExactService(index, getNextDtnTime(getQueuedRecords()[index]), preferDtn);
 }
 
 MarineMultiBearerGateway::ServiceDecision MarineDtnMultiBearerGateway::previewDtnService() const
 {
-    if (queue.empty())
+    if (getQueuedRecords().empty())
         return {};
     return previewDtnRecord(selectQueuedRecord());
 }
@@ -168,7 +166,7 @@ std::optional<simtime_t> MarineDtnMultiBearerGateway::getNextServiceTime() const
 {
     if (exactRecordSelection)
         return previewDtnService().next;
-    const auto dtn = getNextDtnTime(queue.front());
+    const auto dtn = getNextDtnTime(getQueuedRecords().front());
     const auto other = MarineMultiBearerGateway::getNextServiceTime();
     return !other ? dtn : !dtn ? other : std::min(*other, *dtn);
 }
@@ -177,7 +175,7 @@ void MarineDtnMultiBearerGateway::submitDtnDecision(const ServiceDecision& decis
 {
     if (decision.bearer == marineobservation::BearerId::DTN) {
         ASSERT(decision.disposition == ServiceDisposition::SUBMIT && decision.index);
-        const auto& selected = queue[*decision.index];
+        const auto& selected = getQueuedRecords()[*decision.index];
         const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *selected.deadline);
         ASSERT(lifetime);
         submitDtnRecord(takeQueuedRecord(*decision.index), *lifetime, decision.readyMask, true);
@@ -192,7 +190,7 @@ void MarineDtnMultiBearerGateway::submitHead()
         submitDtnDecision(previewDtnService());
         return;
     }
-    const auto& head = queue.front();
+    const auto& head = getQueuedRecords().front();
     const auto dtnReady = getNextDtnTime(head) == simTime();
     if (!dtnReady || (!preferDtn && MarineMultiBearerGateway::getNextServiceTime() == simTime())) {
         submitLegacyHead(dtnReady ? maritimevde::MarineBearerReadiness::DTN_READY : 0);
@@ -208,8 +206,8 @@ void MarineDtnMultiBearerGateway::submitDtnRecord(QueuedRecord record, uint64_t 
     if (lastRequestId == std::numeric_limits<uint64_t>::max())
         throw cRuntimeError("DTN observation request identity exhausted");
     const Packet observation("observation bundle ADU", record.data);
-    const auto header = observation.peekAtFront<MarineObservationHeader>();
-    const auto& bytes = staticPtrCast<const BytesChunk>(record.data)->getBytes();
+    const auto& header = record.header;
+    const auto& bytes = record.data->getBytes();
     auto request = std::make_unique<BundleRequest>("observation bundle request");
     request->setProducerId(dtnProducerId.c_str());
     request->setDestination(dtnDestination.c_str());
@@ -220,8 +218,7 @@ void MarineDtnMultiBearerGateway::submitDtnRecord(QueuedRecord record, uint64_t 
         request->setAdu(i, bytes[i]);
     if (exact) {
         chargeSubmission();
-        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
-            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        advanceOldestFirstInterval();
         previousBearer = marineobservation::BearerId::DTN;
     }
     dtnPending = {lastRequestId, epochOffsetMs + simTime().raw() / ticksPerMillisecond,
@@ -236,7 +233,7 @@ void MarineDtnMultiBearerGateway::submitDtnRecord(QueuedRecord record, uint64_t 
 
 void MarineDtnMultiBearerGateway::submitDtnHead(uint64_t lifetimeMs)
 {
-    const auto& head = queue.front();
+    const auto& head = getQueuedRecords().front();
     const auto bytes = head.data->getChunkLength().get<B>();
     const maritimevde::MarineBearerReadiness readiness(simTime(), getNextUdpTime(bytes), getNextTerTime(bytes),
             std::nullopt, simTime());
@@ -351,18 +348,13 @@ void MarineUnifiedMultiBearerGateway::handleStartOperation(LifecycleOperation *o
     MarineDtnMultiBearerGateway::handleStartOperation(operation);
 }
 
-Ptr<const MarineObservationHeader> MarineUnifiedMultiBearerGateway::getHeader(size_t index) const
-{
-    return queue[index].data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
-}
-
 MarineMultiBearerGateway::ServiceDecision MarineUnifiedMultiBearerGateway::previewDtnService() const
 {
     if (!maximizeFreshnessGain)
         return MarineDtnMultiBearerGateway::previewDtnService();
     ServiceDecision best;
     uint64_t bestGain = 0;
-    for (size_t index = 0; index < queue.size(); ++index) {
+    for (size_t index = 0; index < getQueuedRecords().size(); ++index) {
         auto candidate = previewDtnRecord(index);
         if (candidate.disposition == ServiceDisposition::DROP_DUPLICATE)
             return candidate;
@@ -375,11 +367,7 @@ MarineMultiBearerGateway::ServiceDecision MarineUnifiedMultiBearerGateway::previ
         // observation. A tie in generation-time gain also preserves FIFO.
         if (submissionsUntilOldestFirst == 1)
             return candidate;
-        auto header = getHeader(index);
-        auto previous = latestSubmittedNs.find(header->getSourceId());
-        uint64_t last = previous == latestSubmittedNs.end() ? 0 : previous->second;
-        auto created = header->getCreationTimeNs();
-        uint64_t gain = created > last ? created - last : 0;
+        const auto gain = getQueuedRecords()[index].getFreshnessGainNs(latestSubmittedNs);
         if (best.disposition != ServiceDisposition::SUBMIT || gain > bestGain) {
             best = candidate;
             bestGain = gain;
@@ -395,7 +383,8 @@ void MarineUnifiedMultiBearerGateway::submitHead()
         submitDtnDecision(decision);
         return;
     }
-    auto header = getHeader(*decision.index);
+    // Submission removes the selected record, so keep its header alive.
+    auto header = getQueuedRecords()[*decision.index].header;
     uint32_t source = header->getSourceId();
     if (latestSubmittedNs.size() == maxFreshnessSources && !latestSubmittedNs.count(source))
         throw cRuntimeError("Unified gateway exceeded maxFreshnessSources");

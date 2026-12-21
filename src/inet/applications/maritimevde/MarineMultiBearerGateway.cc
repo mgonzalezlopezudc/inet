@@ -44,7 +44,7 @@ void MarineMultiBearerGateway::resetFeedback()
 void MarineMultiBearerGateway::trackHandoff(const QueuedRecord& record, marineobservation::BearerId bearer)
 {
     expireFeedback();
-    auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    const auto& header = record.header;
     auto identity = std::make_pair(header->getSourceId(), header->getSequence());
     auto prior = attempts.find(identity);
     if (prior != attempts.end()) {
@@ -57,7 +57,7 @@ void MarineMultiBearerGateway::trackHandoff(const QueuedRecord& record, marineob
         throw cRuntimeError("Observation feedback history exhausted");
     const auto deadline = record.deadline.value();
     const auto timeout = simTime() + std::min(simtime_t(par("feedbackTimeout")), deadline - simTime());
-    attempts.emplace(identity, Attempt{bearer, simTime(), timeout, deadline, staticPtrCast<const BytesChunk>(record.data)});
+    attempts.emplace(identity, Attempt{bearer, simTime(), timeout, deadline, record.data});
     if (!feedbackTimer->isScheduled() || feedbackTimer->getArrivalTime() > timeout)
         rescheduleAt(timeout, feedbackTimer);
 }
@@ -157,7 +157,7 @@ void MarineMultiBearerGateway::emitBearerHandoff(const QueuedRecord& record, mar
     if (feedbackTimer)
         trackHandoff(record, bearer);
     if (hasListeners(bearerHandoffSignal)) {
-        const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+        const auto& header = record.header;
         MarineBearerEvent event(bearer, header->getSourceId(), header->getSequence(), requestId, std::nullopt, readyMask, record.data);
         emit(bearerHandoffSignal, &event);
     }
@@ -247,15 +247,15 @@ std::optional<simtime_t> MarineMultiBearerGateway::getNextTerTime(int bytes) con
 std::optional<simtime_t> MarineMultiBearerGateway::getNextServiceTime() const
 {
     if (exactRecordSelection)
-        return queue.empty() ? std::nullopt : previewExactService(selectQueuedRecord()).next;
-    auto bytes = queue.front().data->getChunkLength().get<B>();
+        return getQueuedRecords().empty() ? std::nullopt : previewExactService(selectQueuedRecord()).next;
+    auto bytes = getQueuedRecords().front().data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
     auto next = !udp ? ter : !ter ? udp : std::min(*udp, *ter);
     if (satellite) {
-        if (satellite->isDuplicate(queue.front()))
+        if (satellite->isDuplicate(getQueuedRecords().front()))
             return simTime();
-        auto sat = satellite->getNextTime(queue.front());
+        auto sat = satellite->getNextTime(getQueuedRecords().front());
         if (sat && (!next || *sat < *next))
             next = sat;
     }
@@ -273,14 +273,14 @@ void MarineMultiBearerGateway::submitHead()
 
 void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
 {
-    auto bytes = queue.front().data->getChunkLength().get<B>();
+    auto bytes = getQueuedRecords().front().data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
-    if (satellite && satellite->isDuplicate(queue.front())) {
+    if (satellite && satellite->isDuplicate(getQueuedRecords().front())) {
         satellite->discardDuplicate(0);
         return;
     }
-    auto sat = satellite ? satellite->getNextTime(queue.front()) : std::nullopt;
+    auto sat = satellite ? satellite->getNextTime(getQueuedRecords().front()) : std::nullopt;
     const maritimevde::MarineBearerReadiness readiness(simTime(), udp, ter, sat, std::nullopt);
     const uint8_t readyMask = extraReadyMask | readiness.mask;
     auto selected = readiness.preferred(preferVde, false);
@@ -290,16 +290,15 @@ void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
         return;
     }
     if (selected == marineobservation::BearerId::UDP) {
-        auto record = queue.front();
+        auto record = getQueuedRecords().front();
         MarineObservationGateway::submitHead();
         emitBearerHandoff(record, marineobservation::BearerId::UDP, std::nullopt, readyMask);
         return;
     }
     auto record = takeHeadForSubmission();
-    auto data = staticPtrCast<const BytesChunk>(record.data);
-    outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
+    outstanding = terSocket->sendShortData(shoreStationId, record.data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
                                             record.deadline.value_or(SIMTIME_ZERO));
-    const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+    const auto& header = record.header;
     outstandingTrace = PendingTrace{header->getSourceId(), header->getSequence()};
     vdeSubmitted++;
     emitBearerHandoff(record, marineobservation::BearerId::TER, outstanding, readyMask);
@@ -315,8 +314,8 @@ void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
 MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExactService(
         size_t index, std::optional<simtime_t> dtn, bool preferDtn) const
 {
-    ASSERT(index < queue.size());
-    const auto& record = queue[index];
+    ASSERT(index < getQueuedRecords().size());
+    const auto& record = getQueuedRecords()[index];
     if (satellite && satellite->isDuplicate(record))
         return {index, ServiceDisposition::DROP_DUPLICATE, std::nullopt, simTime()};
     auto sat = satellite ? satellite->getNextTime(record) : std::nullopt;
@@ -332,10 +331,10 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
         selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
                 selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
         if (selected && par("diversifyCopies").boolValue()) {
-            auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+            const auto& header = record.header;
             auto prior = attempts.find({header->getSourceId(), header->getSequence()});
             if (prior != attempts.end() && prior->second.bearer == *selected && prior->second.wire &&
-                simTime() < prior->second.timeout && prior->second.wire->getBytes() == staticPtrCast<const BytesChunk>(record.data)->getBytes()) {
+                simTime() < prior->second.timeout && prior->second.wire->getBytes() == record.data->getBytes()) {
                 // Preserve service on the original path if every alternative would miss the deadline.
                 for (auto& estimate : estimates)
                     if (estimate.id == *selected)
@@ -370,18 +369,15 @@ void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision
         emitBearerHandoff(traceRecord, marineobservation::BearerId::UDP, std::nullopt, decision.readyMask);
     }
     else if (*decision.bearer == marineobservation::BearerId::SAT) {
-        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
-            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        advanceOldestFirstInterval();
         satellite->submit(record, decision.readyMask);
     }
     else {
-        auto data = staticPtrCast<const BytesChunk>(record.data);
-        outstanding = terSocket->sendShortData(shoreStationId, data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
+        outstanding = terSocket->sendShortData(shoreStationId, record.data->getBytes(), VDE_SHORT_ACKNOWLEDGED,
                 record.deadline.value_or(SIMTIME_ZERO));
-        const auto header = record.data->peek<MarineObservationHeader>(Chunk::ForwardIterator(B(0)), B(MarineObservationCodec::HEADER_BYTES));
+        const auto& header = record.header;
         outstandingTrace = PendingTrace{header->getSourceId(), header->getSequence()};
-        if (udpOldestFirstInterval != 0 && --submissionsUntilOldestFirst == 0)
-            submissionsUntilOldestFirst = udpOldestFirstInterval;
+        advanceOldestFirstInterval();
         vdeSubmitted++;
         emitBearerHandoff(record, marineobservation::BearerId::TER, outstanding, decision.readyMask);
         emit(vdeSubmittedSignal, 1L);

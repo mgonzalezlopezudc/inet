@@ -1,0 +1,3 @@
+MarineObservationGateway subclasses use queue operations
+
+The observation gateway now manages its queue and byte count privately. C++ subclasses that access these members directly must use the queue operations described in the migration guide. Queued records retain the validated observation header alongside the serialized bytes. Existing NED and INI configurations are unchanged.

@@ -18,22 +18,38 @@ class MarineGatewayQueueSelectionProbe : public MarineObservationGateway
         MarineObservationGateway::initialize(stage);
         if (stage != INITSTAGE_LOCAL)
             return;
-        auto item = makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3});
-        queue.push_back({item, SimTime(1), SimTime(10)});
-        queue.push_back({item, SimTime(2), SimTime(5)});
-        queue.push_back({item, SimTime(3), SimTime(5)});
-        queuedBytes = 9;
+        auto header = makeShared<MarineObservationHeader>();
+        header->setSourceId(42);
+        header->setCreationTimeNs(12);
+        Packet packet("observation", header);
+        auto item = packet.peekDataAsBytes();
+        auto enqueue = [&](int arrival, int deadline) {
+            return tryEnqueueRecord({item, header, SimTime(arrival), SimTime(deadline)});
+        };
+        bool accepted = enqueue(1, 10);
+        REQUIRE(accepted);
+        accepted = enqueue(2, 5);
+        REQUIRE(accepted);
+        accepted = enqueue(3, 5);
+        REQUIRE(accepted);
+        accepted = enqueue(4, 4);
+        REQUIRE(!accepted && getQueuedBytes() == 69);
+        const auto& queue = getQueuedRecords();
+        REQUIRE(queue[0].getFreshnessGainNs({{43, 20}}) == 12);
+        REQUIRE(queue[0].getFreshnessGainNs({{42, 7}}) == 5);
+        REQUIRE(queue[0].getFreshnessGainNs({{42, 12}}) == 0);
+        REQUIRE(queue[0].getFreshnessGainNs({{42, 13}}) == 0);
         submissionsUntilOldestFirst = 2;
         REQUIRE(selectQueuedRecord() == 1);
         auto selected = takeQueuedRecord(1);
-        REQUIRE(selected.enqueuedAt == SimTime(2) && queue.size() == 2 && queuedBytes == 6);
+        REQUIRE(selected.enqueuedAt == SimTime(2) && queue.size() == 2 && getQueuedBytes() == 46);
         REQUIRE(selectQueuedRecord() == 1);
         submissionsUntilOldestFirst = 1;
         REQUIRE(selectQueuedRecord() == 0);
         selected = takeQueuedRecord(0);
-        REQUIRE(selected.enqueuedAt == SimTime(1) && queue.size() == 1 && queuedBytes == 3);
-        queue.clear();
-        queuedBytes = 0;
+        REQUIRE(selected.enqueuedAt == SimTime(1) && queue.size() == 1 && getQueuedBytes() == 23);
+        selected = takeQueuedRecord(0);
+        REQUIRE(selected.enqueuedAt == SimTime(3) && queue.empty() && getQueuedBytes() == 0);
         submissionsUntilOldestFirst = 0;
         EV << "Marine gateway queue selection verified\n";
     }
@@ -82,6 +98,7 @@ network = MarineGatewayQueueSelectionFixture
 sim-time-limit = 0s
 *.gateway.localAddress = "10.1.0.2"
 *.gateway.localPort = 2000
+*.gateway.queueByteCapacity = 69B
 *.gateway.outputAddress = "10.2.0.1"
 *.gateway.outputPort = 2001
 *.gateway.destAddress = "10.2.0.2"
