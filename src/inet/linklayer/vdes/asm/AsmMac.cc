@@ -100,7 +100,7 @@ void AsmMac::initialize(int stage)
         transmitter = check_and_cast<IRadio *>(tx);
         tx->subscribe(transmissionEndedSignal, this);
         for (int channel = 0; channel < 2; channel++)
-            receivers[channel] = check_and_cast<IRadio *>(port->getSubmodule("receiver", channel));
+            receivers[channel] = check_and_cast<IRadio *>(gate("receiveIn", channel)->getPathStartGate()->getOwnerModule());
         detectionPower = W(std::pow(10, (port->par("sensitivity").doubleValueInUnit("dBm") - 30) / 10));
         scheduler = new cMessage("ASM access");
         scheduler->setSchedulingPriority(20);

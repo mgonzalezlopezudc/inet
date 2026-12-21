@@ -28,6 +28,6 @@ simple AsmMac extends SimpleModule
     gates:
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.
-        input receiveIn[2]; // Incoming frames from the listening radios.
+        input receiveIn[2]; // Paths from the ASM 1 and ASM 2 radios, respectively. Also used for occupancy sensing.
         output transmitOut; // Encoded ASM frames for the transmitter.
 }

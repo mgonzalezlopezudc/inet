@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first nine changes cover AIS station data and reporting cadence, DTN scheduled forwarding, submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The changes below cover AIS station data and reporting cadence, DTN scheduled forwarding, submission statistics and replication settings, underwater relay suppression and VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C9](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C10](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -132,6 +132,10 @@ The [unit test](../../tests/unit/VbfForwarderHistory_1.test) covers repeated sen
 [BundleProtocolAgent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L172) returns a scheduled routing snapshot only for an eligible, unexpired bundle with no prior UDP attempt. A temporary store outage suspends scheduling without clearing the adapter’s contact markers. [BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) retains contact selection, pacing and peer size checks. The ordinary UDP path can still submit a bundle on a different contact. TCP forwarding is unchanged.
 
 The [scheduled probe](../../tests/protocol/dtn/BundleScheduledTestSupport.h#L245) checks at submission that the agent still holds the bundle and no longer offers it for scheduled forwarding. It also checks the wire bytes, selected contact and forecast times. All 20 DTN protocol tests passed before and after C9 in debug and release. In each mode all 10,650 scalar records from modules named `agent` or `cla` matched.
+
+### C10. VDES — map ASM occupancy by receive path
+
+[AsmMac](../../src/inet/linklayer/vdes/asm/AsmMac.cc#L102) identifies radios through the input gates used for frame delivery. In the [occupancy test](../../tests/protocol/vdes/asm-mitdma.md), exchanging receiver indices on `76077bebe5` hid occupancy on ASM 1 when the ASM 2 radio was off. The announcement, ordinary occupancy and both isolated receiver cases now pass in debug and release.
 
 ## Acceptance criteria
 

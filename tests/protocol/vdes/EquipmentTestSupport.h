@@ -163,8 +163,13 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
             scheduleAt(clock.atSlot(first), step);
         }
         else if (index == 1) {
-            if (!par("announce").boolValue())
+            if (!par("announce").boolValue()) {
+                if (getParentModule()->par("isolateChannel").boolValue()) {
+                    auto second = firstAsm->gate("receiveIn", 1)->getPathStartGate()->getOwnerModule();
+                    check_and_cast<IRadio *>(second)->setRadioMode(IRadio::RADIO_MODE_OFF);
+                }
                 submitExternalAsm();
+            }
             scheduleAt(simTime() + SimTime(1, SIMTIME_MS), step);
         }
         else {
@@ -172,17 +177,21 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
             const auto end = clock.atSlot(first + 1);
             if (par("announce").boolValue()) {
                 for (auto slot = first; slot < first + 3; slot++) {
-                    ASSERT(firstAsm->isMitdmaExcluded(slot));
+                    if (!firstAsm->isMitdmaExcluded(slot))
+                        throw cRuntimeError("Missing MITDMA exclusion");
                     for (int channel = 0; channel < 2; channel++)
-                        ASSERT(firstAsm->getEquipmentSlotState(channel, clock.atSlot(slot), clock.atSlot(slot + 1)) == State::UNAVAILABLE);
+                        if (firstAsm->getEquipmentSlotState(channel, clock.atSlot(slot), clock.atSlot(slot + 1)) != State::UNAVAILABLE)
+                            throw cRuntimeError("Reserved slot available on ASM channel %d", channel);
                 }
-                ASSERT(!firstAsm->isMitdmaExcluded(first - 1) && !firstAsm->isMitdmaExcluded(first + 3));
+                if (firstAsm->isMitdmaExcluded(first - 1) || firstAsm->isMitdmaExcluded(first + 3))
+                    throw cRuntimeError("MITDMA exclusion extends beyond the reservation");
             }
             else {
-                ASSERT(!firstAsm->isMitdmaExcluded(first));
-                ASSERT(firstAsm->getEquipmentSlotState(0, start, end) == State::AVAILABLE);
-                ASSERT(firstAsm->getEquipmentSlotState(1, start, end) == State::FREE);
-                ASSERT(coordinator->getAsmCandidateTier(start, end, false) == 3);
+                if (firstAsm->isMitdmaExcluded(first) || firstAsm->getEquipmentSlotState(0, start, end) != State::AVAILABLE ||
+                    firstAsm->getEquipmentSlotState(1, start, end) != State::FREE)
+                    throw cRuntimeError("Expected ordinary occupancy on the first ASM channel only");
+                if (coordinator->getAsmCandidateTier(start, end, false) != 3)
+                    throw cRuntimeError("Expected tier 3 on the free ASM channel");
             }
         }
     }
@@ -601,8 +610,10 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
             ASSERT(!hasBurst("first", lateStart, recoveryStart));
             ASSERT(hasBurst("first", recoveryStart, recoveryStart + SimTime::fromRaw(1)));
         }
-        else if (scenario == "mitdmaTier")
-            ASSERT(stepIndex == 3);
+        else if (scenario == "mitdmaTier") {
+            if (stepIndex != 3)
+                throw cRuntimeError("Incomplete MITDMA tier test");
+        }
         else if (scenario == "migration") {
             const auto impaired = par("announce").boolValue();
             ASSERT(lateConflicts == (impaired ? 1 : 0) && migrationRecovered && retirementSent != impaired);

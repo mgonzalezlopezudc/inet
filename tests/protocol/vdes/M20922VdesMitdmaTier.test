@@ -1,22 +1,53 @@
 %description:
 Compare an off-channel MITDMA reservation with ordinary off-channel RF occupancy.
+Isolate the first receive path and repeat with exchanged receiver indices.
 
 %includes:
 #include "EquipmentTestSupport.h"
 
+%global:
+class AsmReceiverLayout : public cModule
+{
+    void initialize() override
+    {
+        if (!par("swapReceivers").boolValue())
+            return;
+        // Exchange storage indices without moving connections or changing tuning.
+        auto port = getSubmodule("first")->getSubmodule("asmRadio");
+        auto first = port->getSubmodule("receiver", 0);
+        auto second = port->getSubmodule("receiver", 1);
+        first->setNameAndIndex("temporaryReceiver");
+        second->setIndex(0);
+        first->setNameAndIndex("receiver", 1);
+    }
+};
+
+Define_Module(AsmReceiverLayout);
+
 %activity:
 EV << "Equipment probe compiled\n";
+
+%file: layout.ned
+network AsmReceiverLayout extends VdesEquipmentFixture
+{
+    parameters:
+        bool swapReceivers;
+        bool isolateChannel;
+        @class(AsmReceiverLayout);
+}
 
 %inifile: omnetpp.ini
 
 [General]
-network = VdesEquipmentFixture
+network = AsmReceiverLayout
 ned-path = ../../fixture
 sim-time-limit = 3s
 cmdenv-event-banners = false
 seed-set = 0
 *.probe.scenario = "mitdmaTier"
-*.probe.announce = ${announce=true,false}
+*.probe.announce = ${announce=true,false,false,false}
+*.isolateChannel = ${false,false,true,true ! announce}
+*.swapReceivers = ${false,false,false,true ! announce}
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m
@@ -26,5 +57,7 @@ seed-set = 0
 *.scriptedMobility.initialY = 0m
 *.scriptedMobility.initialZ = 0m
 
+%contains: stdout
+Run statistics: total 4, successful 4
 %contains: stdout
 VDES equipment observations passed
