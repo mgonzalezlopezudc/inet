@@ -189,6 +189,51 @@ The [agent](../../src/inet/applications/dtn/BundleProtocolAgent.h#L212) checks w
 
 The [geometry test](../../tests/unit/VbfHop_1.test) covers range and pipe boundaries, sender position, the target’s exclusion from relaying and both scores. All 13 underwater routing tests passed in debug and release. In each mode, 32 submissions and three HH-VBF sink observations matched `8a08deb32d` in raw simulation ticks and all 67 wire bytes. All 27,413 scalar records also matched.
 
+## Follow-up to the review of 9e75d0f5c9
+
+Fix feature isolation first. Preserve existing wire images and public result codes before changing representation. C20–C24 follow C19 and can be verified independently. C25 extends C24's inspection test. These changes cover build configuration, representation, composition and inspection. They introduce no new protocol semantics. C22 adds a protocol fixture and a reviewer guide because the existing integrated fixture cannot establish the smaller configuration.
+
+### C20. visualizer — load maritime OSG without the ranging exchange
+
+An OSG build can exclude the ranging exchange while retaining its headers. The header-presence checks in [MaritimeOsgVisualizer.cc](../../src/inet/visualizer/osg/scene/MaritimeOsgVisualizer.cc) then compile a reference to the missing estimator. A release relink without the exchange and its dependents failed to load with unresolved estimator type information. Have [the owning feature](../../.oppfeatures) define the compiler flag and use it at the include and the signal handler. Reject an unavailable overlay before creating the scene. Check library loading with the feature off and estimator references with it on. This change concerns visualization only.
+
+### C21. maritime — preserve the numeric codes used in packets, configuration and signals
+
+Assign existing values explicitly in UnderwaterForwarder.h, IVdesOwnTransmissionState.h, JanusMac.h, SyntheticRangingEndpoint.h, UnderwaterWaypointController.cc and CooperativePeerApps.cc. Compare every value with the parent declaration order. Check that the four underwater routing codes still occupy byte 1 with values 0 through 3 and the VDES services still map to 0 through 3. No new numeric code or protocol transition is introduced.
+
+### C22. maritimedbr — allow a UDP-only observation gateway
+
+The [adapter](../../src/inet/applications/maritimedbr/MarineDbrObservationAdapter.cc) delivers to MarineObservationGateway over local UDP. The feature graph previously required the DTN gateway and hence VDES and AIS. Move that requirement to ScheduledObservationShowcase in .oppfeatures. Keep the integrated MarineDbrObservationHandoff test with MaritimeDtnGateway enabled.
+
+Add MarineDbrUdpHandoff.test and marine-dbr-udp-handoff.md under tests/protocol/underwaterrouting. Send one five-byte observation over the actual acoustic link and delay UDP service until the record is either eligible or exactly expired. Verify adapter handoff, gateway admission and expiry, and unique sink delivery without the extra features. Document the two paths and the integrated control.
+
+### C23. janus — share the baseline and packet-error node topology
+
+Make [JanusNode](../../src/inet/node/janus/JanusNode.ned) own the common wiring and default PacketQueue. Select the compatible radio through IRadio and retain [JanusPerNode](../../src/inet/node/janusper/JanusPerNode.ned) as the optional preset. Keep all module names, the unlimited FIFO default, antenna mobility and MAC timing. Run JanusIdleAccess and JanusPerReception, and load baseline JANUS with JanusPer excluded. These existing tests exercise both presets.
+
+### C24. acousticfama — expose the FAMA frame and encapsulated protocol to packet tools
+
+Register AcousticFamaProtocolDissector and AcousticFamaProtocolPrinter beside [the existing codec](../../src/inet/linklayer/acousticfama/AcousticFamaFrameCodec.cc). Validate the whole frame before visiting the header, protected identity check, payload and final frame check. Dispatch DATA by EtherType. In [MaritimePacketInspection_1.test](../../tests/unit/MaritimePacketInspection_1.test), compare typed and serialized RTS and protected DATA, check the nested IPv4 unit, verify printed exchange numbers and reject truncated input. The MAC's acceptance and timing rules stay unchanged.
+
+### C25. vdes — inspect satellite frames and local deliveries
+
+Register VdeSatProtocolDissector and VdeSatProtocolPrinter in linklayer/vdes/sat. In VdeSatFrameCodec.cc and its header, keep reception tied to the specified Link ID. Let inspection of an untagged block try the supported modes with full length, type, CRC and padding validation. Preserve the local short-data and segment indications. Extend C24's unit test with tagged and untagged uplinks, conflicting metadata, damaged and marked blocks, printed endpoints and a local delivery. Exercise the existing satellite broadcast fixture.
+
+### Verification of C20–C25
+
+Both debug and release passed 21 distinct test files per mode, counting each fixture once regardless of scenario count or reruns. The selection comprised all eight JANUS protocol fixtures, both ranging and both FAMA protocol fixtures, MarineDbrUdpHandoff, MarineDbrObservationHandoff, HhVbf, M20922VdeSatBroadcast, JanusNode_1, JanusNodeInvalidApplication_1, VbfHop_1, AcousticFamaFrame_1 and MaritimePacketInspection_1.
+
+* **Feature isolation.** A separate release build kept VisualizationOsg, Janus and MaritimeDbrHandoff enabled and disabled SyntheticAcousticRangingExchange, JanusPer, BundleProtocolResearch, Vdes and Ais with their dependents. The library loaded and JanusIdleAccess and MarineDbrUdpHandoff passed. A fake-GUI smoke run accepted the default OSG view and rejected an explicit unavailable overlay. With ranging enabled, [MobileLocalized3d](../../showcases/maritimecapstone/omnetpp.ini) ran to 22 s in both modes with seed set 0. No rendered image was assessed.
+* **Numeric assignments.** All 38 assigned values matched their original declaration positions in the seven enums at 9e75d0f5c9. This was a source comparison. No complete wire capture comparison was performed.
+* **JANUS topology.** Using the same candidate library in each mode, compare the NED tree from 9e75d0f5c9 with the new tree. Across 40 JanusIdleAccess and seven JanusPerReception scenarios, all 2,135 scalar lines and 9,628 vector declaration and data lines per mode matched exactly. This isolates the NED change from the C++ changes.
+
+## Next architectural decisions
+
+* **Underwater packet representation.** Preserve the UDP overlay, 30-byte depth header and 62-byte coordinate header when introducing typed chunks and serializers. Compare raw timestamps, signed coordinates and MTU boundaries. Keep eligibility, suppression and relay timing with the forwarder.
+* **Gateway ownership.** Continue A4 from C16. Keep admission, expiry and the selected record with one queue owner. Calculate freshness rankings over eligible records independently of transport binding. Preserve the distinction between local handoff, bundle admission and final delivery. Compare ready masks, identity, time and accounting under simultaneous readiness, a blocked head, duplicates, shutdown and crash.
+* **Service boundaries.** Keep UDP contact and peer validation in the adapter and put agent-owned forwarding restrictions behind the existing agent API. Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
+* **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
+
 ## Acceptance criteria
 
 Use the [project checks](../../doc/project/guide/run-the-gates.md) for each affected feature. Run matching parent and candidate cases in debug and release with identical configurations and seeds. Compare within each build mode.
