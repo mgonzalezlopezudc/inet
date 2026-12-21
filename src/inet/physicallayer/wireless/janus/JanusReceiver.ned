@@ -13,4 +13,5 @@ module JanusReceiver extends SnirReceiverBase like IReceiver
         snirThreshold = default(3dB);
         snirThresholdMode = "min";
         @class(GenericReceiver);
+        @display("i=maritime/acoustic_rx");
 }

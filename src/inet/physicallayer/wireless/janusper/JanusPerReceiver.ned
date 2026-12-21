@@ -14,4 +14,5 @@ module JanusPerReceiver extends AcousticPerReceiver
         payloadLength = 64b;
         profileBitrate = 0bps; // The phased profile supplies explicit timing.
         @class(JanusPerReceiver);
+        @display("i=maritime/acoustic_rx");
 }

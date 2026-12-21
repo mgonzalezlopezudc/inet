@@ -16,7 +16,7 @@ simple MarineDbrObservationAdapter extends SimpleModule like IApp
         double stopOperationTimeout @unit(s) = default(2s); // Maximum wait for a graceful application stop.
         @class(MarineDbrObservationAdapter);
         @lifecycleSupport;
-        @display("i=block/app");
+        @display("i=maritime/protocol_adapter");
         @signal[observationHandoff](type=inet::Packet); // Observation passed from local underwater delivery to the gateway path.
     gates:
         input observationIn; // Local delivery indications from the depth-based routing sink.

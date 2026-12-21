@@ -9,4 +9,5 @@ module FixedAcousticModemReceiver extends AcousticReceiver
 {
     parameters:
         @class(FixedAcousticModemReceiver);
+        @display("i=maritime/acoustic_rx");
 }

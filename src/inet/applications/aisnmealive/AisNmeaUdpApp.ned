@@ -14,7 +14,7 @@ simple AisNmeaUdpApp extends SimpleModule
         int destinationPort = default(0); // UDP port of the loopback sentence consumer.
         double stopTime @unit(s) = default(0s); // Exclusive end of sentence export. Must precede the simulation time limit.
         @class(AisNmeaUdpApp);
-        @display("i=block/app");
+        @display("i=maritime/nmea_stream");
     gates:
         input socketIn; // Incoming UDP data and service indications.
         output socketOut; // Data and control requests to the UDP service.

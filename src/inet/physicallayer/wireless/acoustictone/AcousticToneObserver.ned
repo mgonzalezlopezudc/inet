@@ -18,7 +18,7 @@ simple AcousticToneObserver
         double pilotSpacing @unit(Hz) = default(400Hz); // Frequency spacing between adjacent pilot bins.
         double pilotBandwidth @unit(Hz) = default(200Hz); // Listening bandwidth per pilot bin.
         @class(AcousticToneObserver);
-        @display("i=block/control");
+        @display("i=maritime/tone_detector");
     gates:
         input roundIn; // Start a tone contention round.
         output roundOut; // Report the outcome of tone contention.

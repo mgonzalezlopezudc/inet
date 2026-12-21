@@ -13,4 +13,5 @@ module AcousticRateReceiver extends AcousticReceiver
         snirThresholdMode = "min";
         ignoreInterference = false;
         @class(AcousticRateReceiver);
+        @display("i=maritime/acoustic_rx");
 }

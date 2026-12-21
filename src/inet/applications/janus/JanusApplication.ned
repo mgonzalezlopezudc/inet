@@ -19,7 +19,7 @@ simple JanusApplication extends SimpleModule
         double startTime @unit(s) = default(0s); // Simulation time for the first submission.
         double sendInterval @unit(s) = default(5s); // Time between successive application submissions.
         @class(::inet::janus::JanusApplication);
-        @display("i=block/source");
+        @display("i=maritime/telemetry_source");
         @signal[baselineReceived](type=inet::Packet); // Baseline JANUS packet presented to the application.
         @signal[experimentAnnouncement](type=long); // Transaction identifier in a received private announcement.
         @signal[experimentDelivery](type=long); // Value delivered within the announced reservation.

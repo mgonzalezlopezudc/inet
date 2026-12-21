@@ -23,7 +23,7 @@ module AcousticTonePort
         double pilotBaseFrequency @unit(Hz) = default(10000Hz); // Center frequency of pilot bin 0.
         double pilotSpacing @unit(Hz) = default(400Hz); // Frequency spacing between adjacent pilot bins.
         double pilotBandwidth @unit(Hz) = default(200Hz); // Bandwidth of each pilot bin.
-        @display("bgb=320,300;i=block/wrxtx");
+        @display("bgb=320,300;i=maritime/acoustic_radio");
     gates:
         input roundIn @directIn; // Start a tone contention round.
         output roundOut; // Report the outcome of tone contention.
@@ -37,7 +37,7 @@ module AcousticTonePort
             pilotBaseFrequency = parent.pilotBaseFrequency;
             pilotSpacing = parent.pilotSpacing;
             pilotBandwidth = parent.pilotBandwidth;
-            @display("p=160,90;i=block/control");
+            @display("p=160,90");
         }
         radio: GenericRadio {
             antenna.mobilityModule = parent.mobilityModule;

@@ -25,4 +25,5 @@ module AcousticAdaptiveTransmitter extends GenericTransmitter
         @statistic[decoded](source=decoded; record=vector);
         @signal[feedbackAccepted](type=bool);
         @statistic[feedbackAccepted](source=feedbackAccepted; record=vector);
+        @display("i=maritime/acoustic_tx");
 }

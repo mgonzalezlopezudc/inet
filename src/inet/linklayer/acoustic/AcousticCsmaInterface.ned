@@ -38,5 +38,5 @@ module AcousticCsmaInterface extends WirelessInterface
         radio.receiver.analogModel.defaultCenterFrequency = this.centerFrequency;
         radio.receiver.analogModel.defaultBandwidth = this.bandwidth;
         radio.receiver.analogModel.defaultSensitivity = default(-120dBm);
-        @display("i=block/ifcard,cyan,35");
+        @display("i=maritime/acoustic_nic");
 }

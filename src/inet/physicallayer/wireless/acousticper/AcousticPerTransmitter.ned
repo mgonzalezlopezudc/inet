@@ -16,4 +16,5 @@ module AcousticPerTransmitter extends GenericTransmitter
         double profileBitrate @unit(bps); // Bit rate assumed by the packet error profile.
         string metadataFile; // Profile metadata specifying the frame, channel and timing assumed by the table.
         @class(AcousticPerTransmitter);
+        @display("i=maritime/acoustic_tx");
 }

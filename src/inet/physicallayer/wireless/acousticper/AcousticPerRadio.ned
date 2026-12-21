@@ -31,4 +31,5 @@ module AcousticPerRadio extends GenericRadio
         receiver.metadataFile = this.metadataFile;
         receiver.snirStatistic = this.snirStatistic;
         @class(AcousticPerRadio);
+        @display("i=maritime/acoustic_radio");
 }

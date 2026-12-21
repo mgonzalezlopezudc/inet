@@ -14,7 +14,7 @@ simple MarineVdeUdpEgress extends SimpleModule like IApp
         string destAddress; // Address of the next UDP endpoint.
         int destPort; // UDP port of the next endpoint.
         @class(MarineVdeUdpEgress);
-        @display("i=block/app");
+        @display("i=maritime/protocol_adapter");
         @signal[packetSent](type=inet::Packet); // Packet submitted locally, before confirmation of delivery at the destination.
     gates:
         input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.

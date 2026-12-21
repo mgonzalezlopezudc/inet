@@ -13,7 +13,7 @@ simple MarineVdeUdpIngress extends SimpleModule like IApp
         int localPort; // Local UDP port to bind.
         string terGatewayModule; // Path to the local terrestrial gateway accepting UDP ingress records.
         @class(MarineVdeUdpIngress);
-        @display("i=block/app");
+        @display("i=maritime/protocol_adapter");
         @signal[packetReceived](type=inet::Packet); // Packet observed at the receiving application or gateway.
     gates:
         input socketIn @labels(UdpCommand/up); // Incoming UDP data and service indications.

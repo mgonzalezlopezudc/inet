@@ -21,4 +21,5 @@ module AcousticPerReceiver extends SnirReceiverBase like IReceiver
         string metadataFile; // Profile metadata specifying the frame, channel and timing assumed by the table.
         string snirStatistic @enum("min", "mean"); // Use minimum or mean SNIR as specified by the table profile.
         @class(AcousticPerReceiver);
+        @display("i=maritime/acoustic_rx");
 }

@@ -35,4 +35,5 @@ simple AcousticFamaMac extends MacProtocolBase like IMacProtocol
         @signal[backoffSlots](type=long); // Number of slots selected for the next contention delay.
         @statistic[reservationSucceeded](source=count(reservationSucceeded); record=last); // Frame for which the reservation exchange completed successfully.
         @statistic[reservationFailed](source=count(reservationFailed); record=last); // Frame discarded after exchange expiry or retry exhaustion.
+        @display("i=maritime/acoustic_mac");
 }

@@ -22,4 +22,5 @@ simple MaritimeVisualizerBase extends VisualizerBase
         double depth @unit(m) = default(120m);
         int trailLength = default(500); // Maximum position samples per track, zero disables trails
         double animationSpeed = default(1); // Simulation seconds per animation second, zero leaves speed unchanged
+        @display("i=maritime/canvas_visualizer");
 }

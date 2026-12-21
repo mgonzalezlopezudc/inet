@@ -11,7 +11,7 @@ simple MarineJanusEventMapper extends SimpleModule
         int sourceId; // Source identifier carried in the observation header.
         string forwarderModule; // Relative path to the collocated MarineJanusUdpForwarder.
         @class(::inet::maritimejanus::MarineJanusEventMapper);
-        @display("i=block/process");
+        @display("i=maritime/protocol_adapter");
         @signal[baselineReceived](type=inet::Packet); // Baseline JANUS packet presented to the application.
         @signal[unsupportedEvent](type=long); // JANUS messages outside the supported observation mapping.
         @signal[unrepresentableTime](type=long); // Events whose timestamp cannot be encoded in whole nanoseconds.

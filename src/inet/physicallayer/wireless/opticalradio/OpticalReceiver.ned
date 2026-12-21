@@ -13,4 +13,5 @@ module OpticalReceiver extends GenericReceiver
     parameters:
         double sensitivity @unit(W); // Minimum received signal power for decoding.
         @class(OpticalReceiver);
+        @display("i=maritime/optical_rx");
 }

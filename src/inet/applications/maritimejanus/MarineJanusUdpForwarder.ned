@@ -14,7 +14,7 @@ simple MarineJanusUdpForwarder extends SimpleModule like IApp
         string destAddress; // Address of the next UDP endpoint.
         int destPort; // UDP port of the next endpoint.
         @class(::inet::maritimejanus::MarineJanusUdpForwarder);
-        @display("i=block/app");
+        @display("i=maritime/protocol_adapter");
         @signal[localSubmitted](type=long); // Local observations passed to UDP for delivery to the gateway.
         @signal[socketError](type=long); // Error indication returned by the UDP socket.
         @statistic[localSubmitted](source=localSubmitted; record=sum); // Local observations passed to UDP for delivery to the gateway.

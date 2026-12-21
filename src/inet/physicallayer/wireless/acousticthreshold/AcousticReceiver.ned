@@ -15,4 +15,5 @@ module AcousticReceiver extends SnirReceiverBase like IReceiver
         double energyDetection @unit(dBm) = default(-85dBm); // Received power threshold for declaring the listening band busy.
         snirThreshold = default(3dB);
         @class(GenericReceiver);
+        @display("i=maritime/acoustic_rx");
 }

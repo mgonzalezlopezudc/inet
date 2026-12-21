@@ -18,4 +18,5 @@ module AcousticTdmaMac extends AckingMac
         fullDuplex = false;
         useAck = false;
         @class(AcousticTdmaMac);
+        @display("i=maritime/tdma_mac");
 }

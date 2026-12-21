@@ -18,4 +18,5 @@ simple UnderwaterProbeApp extends UdpBasicApp
         @statistic[opticalSelected](source=opticalSelected; record=vector);
         @signal[bearerSelected](type=long);
         @statistic[bearerSelected](source=bearerSelected; record=vector);
+        @display("i=maritime/telemetry_source");
 }

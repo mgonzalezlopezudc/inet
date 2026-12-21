@@ -14,5 +14,5 @@ simple AdaptiveAcousticAccess extends SimpleModule
         double minimumDelivery = default(0.9);
         int holdDownEpochs = default(0); // Keep the secondary for this many successful observation epochs before probing primary.
         @class(AdaptiveAcousticAccess);
-        @display("i=block/control");
+        @display("i=maritime/adaptive_access");
 }

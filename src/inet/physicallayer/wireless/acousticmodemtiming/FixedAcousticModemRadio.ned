@@ -13,4 +13,5 @@ module FixedAcousticModemRadio extends Radio
         separateReceptionParts = false;
         transmitter.typename = "FixedAcousticModemTransmitter";
         receiver.typename = "FixedAcousticModemReceiver";
+        @display("i=maritime/acoustic_radio");
 }

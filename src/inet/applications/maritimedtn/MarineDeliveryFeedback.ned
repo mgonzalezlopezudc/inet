@@ -12,7 +12,7 @@ simple MarineDeliveryFeedback
         int secondSourceId = default(202); // Relay output 1
         double maxAge @unit(s) = default(150s);
         @class(MarineDeliveryFeedback);
-        @display("i=block/app");
+        @display("i=maritime/delivery_feedback");
     gates:
         input in @loose;
         output out[] @loose;

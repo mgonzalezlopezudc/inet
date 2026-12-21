@@ -49,7 +49,7 @@ module DtnCollectionApp like IApp
         endpoint: BundleExampleEndpoint {
             role = parent.role;
             lifetimeMs = parent.lifetimeMs;
-            @display("p=120,150;i=block/app");
+            @display("p=120,150");
         }
     connections:
         socketIn --> cla.socketIn;

@@ -18,6 +18,8 @@ module AcousticToneAccessMac extends AcousticSlottedAlohaMac
         @statistic[toneOutcome](record=vector); // Result code for the completed tone contention round.
         @statistic[detectedContenders](record=vector); // Number of distinct remote pilot contenders detected in the round.
         @statistic[backoffSlots](record=vector); // Number of slots selected for the next contention delay.
+        @display("i=maritime/acoustic_mac");
+
     gates:
         input toneIn @directIn; // Receive contention results from the dedicated tone observer.
 }
