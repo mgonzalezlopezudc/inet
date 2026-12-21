@@ -275,6 +275,12 @@ Fourteen existing fixtures also passed on both trees in both modes. The selectio
 
 Temporary logging in the Class A, Class B SO, Class B CS, shore reservation and shore assignment fixtures captured 821 transmitted and 818 received reports per mode. Each observation matched in station, direction, raw event tick, frame start and end ticks, frequency and all AIS message bits. This comparison covers the logical reports before VHF framing.
 
+### C31. AIS and VDES — distinguish shore stations from the shared AIS base
+
+The concrete shore role and the reusable AIS station base have nearly identical names. Use `AisShoreStation` and `VdesShoreStation` for the two concrete nodes. Keep `AisStationBase` for shared wiring. Preserve the AIS base station report message, observation signal, submodule names, station profiles and all gate paths.
+
+Provide a migration script for external models. For each protocol, move the NED file without editing it, then replace the exact type name in active models, fixtures and documentation. Ship the migration guide and release note with each public rename. Compare the node definitions after reversing the name substitution. Run the station, radio and gateway fixtures in debug and release on both NED trees. Check the script on qualified names, longer identifiers and already migrated files.
+
 ## Acceptance criteria
 
 Use the [project checks](../../doc/project/guide/run-the-gates.md) for each affected feature. Run matching parent and candidate cases in debug and release with identical configurations and seeds. Compare within each build mode.
