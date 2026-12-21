@@ -166,6 +166,10 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     void finish() override;
 
   public:
+    /** The agent validates the full configured credit count before narrowing it to 16 bits. */
+    intval_t getConfiguredSprayCopies() const;
+    /** Available during agent initialization, before the adapter starts. */
+    bool isBlindReplicationConfigured() const;
     /** Predict a paced batch over a single static contact, assuming no competing traffic. */
     std::vector<simtime_t> forecastArrivals(const std::string& destination, const std::vector<simtime_t>& ready,
                                            simtime_t delay, simtime_t expiry) const;

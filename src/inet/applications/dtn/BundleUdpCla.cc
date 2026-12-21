@@ -89,6 +89,16 @@ void BundleUdpCla::initialize(int stage)
     }
 }
 
+intval_t BundleUdpCla::getConfiguredSprayCopies() const
+{
+    return par("sprayCopies").intValue();
+}
+
+bool BundleUdpCla::isBlindReplicationConfigured() const
+{
+    return par("blindReplication").boolValue();
+}
+
 void BundleUdpCla::loadConfiguration()
 {
     deleteOnNoKnownRoute = agent->par("deleteOnNoKnownRoute");
@@ -100,8 +110,8 @@ void BundleUdpCla::loadConfiguration()
         throw cRuntimeError("Invalid UDP convergence-layer configuration");
     localPort = port;
     maxBundleBytes = bytes;
-    blindReplication = par("blindReplication");
-    spray = par("sprayCopies").intValue() != 0;
+    blindReplication = isBlindReplicationConfigured();
+    spray = getConfiguredSprayCopies() != 0;
     const bool requestedScheduled = par("scheduledRouting").boolValue();
     if (started && requestedScheduled != scheduledRouting)
         throw cRuntimeError("Cannot change scheduled routing on restart");

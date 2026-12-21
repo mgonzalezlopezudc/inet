@@ -91,7 +91,7 @@ void BundleProtocolAgent::initialize(int stage)
         if (*claPath != 0)
             udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
         if (udpCla) {
-            const auto copies = udpCla->par("sprayCopies").intValue();
+            const auto copies = udpCla->getConfiguredSprayCopies();
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
                 throw cRuntimeError("Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks");
             initialCredits = copies;
@@ -100,9 +100,9 @@ void BundleProtocolAgent::initialize(int stage)
         }
         if (persistentStore && initialCredits)
             throw cRuntimeError("Persistent bundle storage cannot restore volatile Spray-and-Wait credits");
-        if (forwardHopCount && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue())))
+        if (forwardHopCount && (security || initialCredits || (udpCla && udpCla->isBlindReplicationConfigured())))
             throw cRuntimeError("Hop Count forwarding requires unprotected bundles and static routes");
-        if (attachPreviousNode && (security || initialCredits || (udpCla && udpCla->par("blindReplication").boolValue()) ||
+        if (attachPreviousNode && (security || initialCredits || (udpCla && udpCla->isBlindReplicationConfigured()) ||
                                    !BundleEncoding::normalizeAdministrativeEndpoint(sourceEid)))
             throw cRuntimeError("Previous Node attachment requires a node ID, unprotected bundles and static routes");
         bpsecWaypoint = par("bpsecWaypoint");
@@ -118,11 +118,11 @@ void BundleProtocolAgent::initialize(int stage)
         if ((deleteOnNoKnownRoute || deleteOnNoTimelyContact) &&
             (!udpCla || gate("bundleIn")->getPathStartGate() != udpCla->gate("bundleOut") ||
              security || bpsecWaypoint || acceptBpsecWaypointHopCount || initialCredits ||
-             udpCla->par("blindReplication").boolValue() || fragmentPayloadBytes || forwardFragments || maxReassemblyBytes))
+             udpCla->isBlindReplicationConfigured() || fragmentPayloadBytes || forwardFragments || maxReassemblyBytes))
             throw cRuntimeError("Routing deletion requires the owning static UDP layer and unprotected whole bundles");
         if ((bpsecWaypoint || acceptBpsecWaypointHopCount) &&
             (!udpCla || gate("bundleIn")->getPathStartGate() != udpCla->gate("bundleOut") ||
-             initialCredits || udpCla->par("blindReplication").boolValue()))
+             initialCredits || udpCla->isBlindReplicationConfigured()))
             throw cRuntimeError("The BPSec waypoint profile requires the owning static UDP convergence layer");
         if (bpsecWaypoint) {
             const auto source = BundleEncoding::normalizeAdministrativeEndpoint(par("bpsecWaypointSource").stringValue());
@@ -731,7 +731,7 @@ BundleStore::Admission BundleProtocolAgent::admitIncomingWire(std::vector<uint8_
     if (decoded.status != BundleDecodeStatus::ACCEPTED || !isRepresentableExpiry(decoded.expiryMs) ||
         !acceptsDestination(decoded) ||
         (decoded.previousNodeBlock && !services.count(decoded.primary.destination) &&
-         udpCla && udpCla->par("blindReplication").boolValue())) {
+         udpCla && udpCla->isBlindReplicationConfigured())) {
         ++refused;
         return BundleStore::Admission::INVALID;
     }

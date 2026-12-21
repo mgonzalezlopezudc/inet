@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first four changes cover AIS station data, DTN submission statistics, Class B reporting cadence and underwater relay suppression. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The first five changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, and underwater relay suppression. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C4](#implementation-sequence) address parts of A6, A2, A1 and A3 respectively.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C5](#implementation-sequence) address parts of A1, A2, A3 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -16,9 +16,9 @@ When a profile change affects several mechanisms, isolate the smallest rule that
 
 ### A2. Separate bundle state from transport operations
 
-The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) reads UDP configuration. The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L129) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves one calculation to the agent while retaining existing friend access.
+The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L139) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves one calculation to the agent while retaining existing friend access.
 
-When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L386) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L405) checks session state, peer compatibility and transfer limits.
+When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L405) checks session state, peer compatibility and transfer limits.
 
 Preserve the distinction between UDP submission, confirmed TCP transfer and final application delivery. Check that the affected adapter can report attempts, interruptions and outcomes without reading another adapter's settings or mutating agent internals. Keep transport-specific compatibility rules local.
 
@@ -81,7 +81,7 @@ C1 and C2 are independent. In both debug and release, all 60 [AIS](../../tests/p
 
 ### C2. DTN — count attempted UDP records in the bundle agent
 
-For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L706) now calls the agent's private [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L476). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L401) could hide those records, purge expired bundles or reschedule expiry. The adapter retains friend access and still reads `udpAttempted` during [ordinary](../../src/inet/applications/dtn/BundleUdpCla.cc#L356) and [scheduled](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) candidate selection.
+For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L716) now calls the agent's private [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L476). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L401) could hide those records, purge expired bundles or reschedule expiry. The adapter retains friend access and still reads `udpAttempted` during [ordinary](../../src/inet/applications/dtn/BundleUdpCla.cc#L366) and [scheduled](../../src/inet/applications/dtn/BundleUdpCla.cc#L406) candidate selection.
 
 [Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1298) before the adapter in both cases on both implementations. The following values matched in both build modes.
 
@@ -102,6 +102,12 @@ The [unit test](../../tests/unit/AisClassBSoCadence_1.test) covers 28 combinatio
 Each pending relay owns a [sender history](../../src/inet/applications/underwaterrouting/VbfForwarderHistory.h). It counts a sender once, tracks the lowest score and decides whether to forward at the original deadline. The forwarder still checks geometry and owns the packet, timer and cancellation accounting. HH-VBF uses the initial sender identity and retains its separate immediate cancellation rule.
 
 The [capacity controls](../../tests/protocol/underwaterrouting/vbf.md) reproduced the parent’s cancellation with one sender slot and transmission with two. The [history unit test](../../tests/unit/VbfForwarderHistory_1.test) and all 13 underwater routing protocol files passed in debug and release. Temporary observers compared 17 fixed-pipe, 10 HH-VBF fixture and 5 runtime-estimate submissions per mode against `e762e8c803`. Sender, raw submission tick and all 67 record bytes matched for each observation.
+
+### C5. DTN — read replication settings through the UDP adapter
+
+[BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L733).
+
+All 20 DTN protocol tests passed on parent `1d0ca54d8e` and the revised code in debug and release. In each mode the [Spray-and-Wait](../../tests/protocol/dtn/bundle-spray-wait.md) and [blind replication](../../tests/protocol/dtn/bundle-blind-replication.md) fixtures matched all 1,032 agent and adapter scalar records. The five intentional configuration errors produced identical diagnostics.
 
 ## Acceptance criteria
 

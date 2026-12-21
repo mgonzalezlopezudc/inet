@@ -1,6 +1,7 @@
 %description:
 Exercise native Spray-and-Wait credits over routed UDP contact datagrams.
 Drop, delay and alter real offers and acknowledgments at the application socket gates.
+Check the 16-bit credit limit and reject incompatible replication settings.
 
 %file: fault.cc
 #include "inet/common/packet/Packet.h"
@@ -104,7 +105,6 @@ module CreditApp like IApp
         }
         cla: BundleUdpCla {
             agentModule = "^.agent";
-            sprayCopies = 4;
         }
         endpoint: BundleExampleEndpoint {
             role = parent.role;
@@ -150,10 +150,11 @@ network BundleCreditFixture
 network = BundleCreditFixture
 sim-time-limit = 5s
 simtime-resolution = ns
+cmdenv-stop-batch-on-error = false
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
 **.app[0].typename = "CreditApp"
-**.app[0].mode = ${case=0..7}
+**.app[0].mode = ${case=0..13}
 *.sensor.app[0].role = "produce"
 *.relay.app[0].role = "idle"
 *.receiver.app[0].role = "consume"
@@ -172,10 +173,24 @@ output-scalar-file = "case-${case}.sca"
 *.sensor.app[0].cla.contacts = "0 1 4"
 *.relay.app[0].cla.contacts = "1 1.4 4"
 *.relay.app[0].agent.maxStoredBytes = ${case} == 5 ? 1B : 1000B
+*.sensor.app[0].cla.sprayCopies = ${case} == 8 ? 65535 : ${case} == 9 ? -1 : ${case} == 10 ? 65536 : ${case} == 13 ? 0 : 4
+**.cla.sprayCopies = ${case} == 8 ? 65535 : 4
+*.sensor.app[0].agent.persistentStore = ${case} == 11
+*.sensor.app[0].cla.blindReplication = ${case} == 12 || ${case} == 13
+*.sensor.app[0].agent.forwardHopCount = ${case} == 13
 
-%extraargs: -r 0..7
+%extraargs: -r 0..13
+%exitcode: 1
 %contains: stdout
-Run statistics: total 8, successful 8
+Run statistics: total 14, successful 9, errors 5
+%contains-regex: stderr
+(Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks.*){2}Persistent bundle storage cannot restore volatile Spray-and-Wait credits.*Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers.*Hop Count forwarding requires unprotected bundles and static routes
+%contains: case-8.sca
+scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 32767
+%contains: case-8.sca
+scalar BundleCreditFixture.relay.app[0].cla creditsGranted 32767
+%contains: case-8.sca
+scalar BundleCreditFixture.receiver.app[0].agent delivered 1
 %contains: case-0.sca
 scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 2
 %contains: case-0.sca
