@@ -152,7 +152,7 @@ EV << "Broadcast receiver compiled\n";
 %file: test.ned
 import inet.applications.contract.IApp;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
@@ -190,7 +190,7 @@ network AisTestNet
         csDefault: AisVessel { mmsi = 244001003; hasApp = true; profile = "classBCs"; }
         csEnabled: AisVessel { mmsi = 244001004; hasApp = true; profile = "classBCs"; }
         noApp: AisVessel { mmsi = 244001005; }
-        shore: AisBaseStation { mmsi = 1234500; hasApp = true; }
+        shore: AisShoreStation { mmsi = 1234500; hasApp = true; }
         scriptedRadio: AisRadioPort {
             parameters:
                 mobilityModule = "^.^.^.shore.mobility";

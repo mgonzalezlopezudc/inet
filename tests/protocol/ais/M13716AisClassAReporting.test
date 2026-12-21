@@ -42,7 +42,7 @@ EV << "Observer compiled\n";
 %file: test.ned
 
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -59,7 +59,7 @@ network AisTestNet
                 sceneLongitude = 4.5deg;
         }
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation { mmsi = 1234500; }
+        shore: AisShoreStation { mmsi = 1234500; }
         ship: AisVessel { mmsi = 244001001; profile = "classA"; }
         observer: Observer;
 }

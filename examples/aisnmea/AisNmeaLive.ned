@@ -4,7 +4,7 @@ import inet.applications.ais.AisNmeaRecorder;
 import inet.applications.aisnmealive.AisNmeaUdpApp;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.emulation.transportlayer.udp.ExtLowerUdp;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -16,7 +16,7 @@ network AisNmeaLive
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem;
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation {
+        shore: AisShoreStation {
             mmsi = 1234500;
             @display("i=maritime/coaststation");
         }

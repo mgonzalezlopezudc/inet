@@ -6,7 +6,7 @@ package inet.node.ais;
 // channels. Configure a unique MMSI and coordinate fixed slots across shore stations.
 // The tracker and application are optional.
 //
-module AisBaseStation extends AisStationBase
+module AisShoreStation extends AisStationBase
 {
     parameters:
         mobility.typename = "inet.mobility.static.StationaryMobility";

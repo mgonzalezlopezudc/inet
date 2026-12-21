@@ -265,7 +265,7 @@ The two vessel tracker module fixtures and four satellite PHY fixtures using the
 
 ### C30. AIS — share the vessel and shore station wiring
 
-[AisStationBase](../../src/inet/node/ais/AisStationBase.ned) declares the common modules and connections once. [AisVessel](../../src/inet/node/ais/AisVessel.ned) keeps its three profiles and selects carrier sensing for Class B CS. [AisBaseStation](../../src/inet/node/ais/AisBaseStation.ned) fixes the MAC profile to shore and pins the mobility type to StationaryMobility. Both keep the original submodule order, two receive paths and single optional application binding. A second simultaneous client would need a service dispatch policy.
+[AisStationBase](../../src/inet/node/ais/AisStationBase.ned) declares the common modules and connections once. [AisVessel](../../src/inet/node/ais/AisVessel.ned) keeps its three profiles and selects carrier sensing for Class B CS. [AisShoreStation](../../src/inet/node/ais/AisShoreStation.ned) fixes the MAC profile to shore and pins the mobility type to StationaryMobility. Both keep the original submodule order, two receive paths and single optional application binding. A second simultaneous client would need a service dispatch policy.
 
 [NodeBase](../../src/inet/node/base/NodeBase.ned) makes status and mobility optional and supplies wildcard paths for mobility, clocks and energy. Its [initialization](../../src/inet/node/base/NodeBase.cc) also repositions submodules without gates, including an enabled tracker. These AIS stations require status and mobility, use radio-relative antenna paths and place the tracker in the application layer. The AIS base keeps those constraints without adding optional services or changing the fixed layout.
 

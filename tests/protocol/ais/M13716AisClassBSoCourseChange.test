@@ -143,7 +143,7 @@ EV << "Turn observer compiled\n";
 %file: test.ned
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -160,7 +160,7 @@ network ClassBSoTurn
         }
         radioMedium: AisRadioMedium;
         ship: AisVessel { mmsi = 244001001; profile = "classBSo"; }
-        shore: AisBaseStation if variant == 2 {
+        shore: AisShoreStation if variant == 2 {
             mmsi = 1234500;
             mobility.initFromDisplayString = false;
             mobility.initialX = 0m;

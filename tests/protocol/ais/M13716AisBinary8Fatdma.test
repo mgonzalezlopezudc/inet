@@ -316,7 +316,7 @@ EV << "FATDMA probe compiled\n";
 import inet.applications.contract.IApp;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
@@ -346,7 +346,7 @@ network AisTestNet
                 sceneLongitude = 4.5deg;
         }
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation { mmsi = 250000001; hasApp = true; }
+        shore: AisShoreStation { mmsi = 250000001; hasApp = true; }
         vessel: AisVessel { mmsi = 250000002; profile = "classA"; hasApp = true; }
         scenarioManager: ScenarioManager;
         scriptedRadio: AisRadioPort {

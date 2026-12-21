@@ -252,7 +252,7 @@ import inet.applications.ais.AisReporting;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.linklayer.ais.AisMac;
 import inet.mobility.static.StationaryMobility;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
@@ -303,7 +303,7 @@ network AisTestNet
                 sceneLongitude = 4.5deg;
         }
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation if !twoSlot { mmsi = 1234500; }
+        shore: AisShoreStation if !twoSlot { mmsi = 1234500; }
         vessel: AisVessel if twoSlot { mmsi = 244001001; }
         peer: ScriptedPeer;
         observer: RatdmaProbe { twoSlot = parent.twoSlot; }

@@ -99,7 +99,7 @@ INET provides three core NED building blocks for assembling an AIS network:
   (``classBSo``), or **Class B carrier-sense TDMA** (``classBCs``, which
   listens briefly before transmitting in free slots without reserving future
   ones). Give each vessel a unique MMSI and a mobility module.
-* :ned:`AisBaseStation` models a coastal shore station capable of emitting UTC
+* :ned:`AisShoreStation` models a coastal shore station capable of emitting UTC
   time reports, shore commands, and FATDMA slot reservations.
 * :ned:`AisRadioMedium` connects all stations over a shared VHF medium
   anchored to a geographic coordinate system so latitude, longitude, course,

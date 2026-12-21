@@ -3,7 +3,7 @@
 package inet.showcases.ais.vesselmobility;
 
 import inet.common.geometry.common.IGeographicCoordinateSystem;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.visualizer.canvas.ais.AisVesselTooltipVisualizer;
@@ -27,7 +27,7 @@ network AisVesselMobilityShowcase
             parameters:
                 @display("p=100,30");
         }
-        shore: AisBaseStation {
+        shore: AisShoreStation {
             parameters:
                 mmsi = 1234500;
                 @display("i=maritime/coaststation");

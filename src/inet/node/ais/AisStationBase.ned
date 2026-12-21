@@ -10,7 +10,7 @@ import inet.linklayer.ais.AisMac;
 import inet.mobility.contract.IMobility;
 import inet.physicallayer.wireless.ais.AisRadioPort;
 
-// Shared two-channel wiring for ~AisVessel and ~AisBaseStation. The concrete
+// Shared two-channel wiring for ~AisVessel and ~AisShoreStation. The concrete
 // station selects the MAC profile and mobility restrictions. The optional
 // application is the sole client of the MAC service.
 //

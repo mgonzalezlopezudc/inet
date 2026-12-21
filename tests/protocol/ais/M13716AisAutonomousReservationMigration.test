@@ -168,7 +168,7 @@ import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
 import inet.linklayer.ais.AisMac;
 import inet.mobility.static.StationaryMobility;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
@@ -211,7 +211,7 @@ network AutonomousReservationMigration
             sceneLongitude = 4.5deg;
         }
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation if congestionCase {
+        shore: AisShoreStation if congestionCase {
             mmsi = 1234500;
             mobility.initFromDisplayString = false;
             mobility.initialX = 0m;

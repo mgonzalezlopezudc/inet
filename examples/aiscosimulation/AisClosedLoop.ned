@@ -3,7 +3,7 @@ package inet.examples.aiscosimulation;
 import inet.applications.ais.measurement.AisMeasurementObserver;
 import inet.applications.aiscosimulation.MaritimeCoSimulationCoordinator;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -17,7 +17,7 @@ network AisClosedLoop
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem;
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation {
+        shore: AisShoreStation {
             parameters:
                 mmsi = 1234500;
                 @display("i=maritime/coaststation");

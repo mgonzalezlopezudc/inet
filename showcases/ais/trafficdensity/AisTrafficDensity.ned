@@ -5,7 +5,7 @@ package inet.showcases.ais.trafficdensity;
 import inet.applications.ais.measurement.AisMeasurementObserver;
 import inet.common.geometry.common.IGeographicCoordinateSystem;
 import inet.mobility.contract.IMobility;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
@@ -28,7 +28,7 @@ module TrafficVessel extends AisVessel
 // Allows the receiving antenna position to differ from the position reported by the shore
 // station.
 //
-module TrafficShore extends AisBaseStation
+module TrafficShore extends AisShoreStation
 {
     parameters:
         bool independentAntenna = default(false); // Add a separate mobility model for the antenna.

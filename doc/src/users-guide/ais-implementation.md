@@ -16,7 +16,7 @@ their protocol tests.
 ## Architecture
 
 A simulation places one or more `AisVessel` nodes and, optionally, an
-`AisBaseStation` on a shared `AisRadioMedium`. Each node has a unique MMSI,
+`AisShoreStation` on a shared `AisRadioMedium`. Each node has a unique MMSI,
 mobility, a reporting module, a MAC, and a radio port. In the shipped scenarios,
 a WGS84 coordinate system anchored at 52° N, 4.5° E converts positions from
 scene meters to latitude and longitude.
@@ -46,7 +46,7 @@ classDiagram
     class AisVessel {
         <<NED>>
     }
-    class AisBaseStation {
+    class AisShoreStation {
         <<NED>>
     }
     class AisRadioPort {
@@ -77,9 +77,9 @@ classDiagram
     AisVessel *-- AisReporting
     AisVessel *-- AisMac
     AisVessel *-- AisRadioPort
-    AisBaseStation *-- AisReporting
-    AisBaseStation *-- AisMac
-    AisBaseStation *-- AisRadioPort
+    AisShoreStation *-- AisReporting
+    AisShoreStation *-- AisMac
+    AisShoreStation *-- AisRadioPort
     AisMac --> AisReporting : requests and delivers reports
     AisMac *-- AisSlotMap
     AisMac ..> AisRadioPort : exchanges frames
@@ -147,7 +147,7 @@ channel. [Shore command configuration](../../../examples/ais/omnetpp.ini)
 
 ## Binary broadcast applications
 
-Set `hasApp = true` on an `AisVessel` or `AisBaseStation` and select
+Set `hasApp = true` on an `AisVessel` or `AisShoreStation` and select
 an `IApp` through `app.typename`. Use `AisSocket` to bind, wait for
 confirmation and submit DAC, FI and application octets. The local outcome
 identifies the request and reports whether the MAC submitted it to the radio.

@@ -2,14 +2,14 @@
 Reject a configured six-slot AIS FATDMA reservation during initialization.
 
 %file: test.ned
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
 network InvalidShoreReservation
 {
     submodules:
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation { mmsi = 1234500; }
+        shore: AisShoreStation { mmsi = 1234500; }
 }
 
 %inifile: omnetpp.ini

@@ -41,7 +41,7 @@ their protocol tests.
 ### Architecture
 
 A simulation places one or more `AisVessel` nodes and, optionally, an
-`AisBaseStation` on a shared `AisRadioMedium`. Each node has a unique MMSI,
+`AisShoreStation` on a shared `AisRadioMedium`. Each node has a unique MMSI,
 mobility, a reporting module, a MAC, and a radio port. In the shipped scenarios,
 a WGS84 coordinate system anchored at 52° N, 4.5° E converts positions from
 scene meters to latitude and longitude.
@@ -71,7 +71,7 @@ classDiagram
     class AisVessel {
         <<NED>>
     }
-    class AisBaseStation {
+    class AisShoreStation {
         <<NED>>
     }
     class AisRadioPort {
@@ -102,9 +102,9 @@ classDiagram
     AisVessel *-- AisReporting
     AisVessel *-- AisMac
     AisVessel *-- AisRadioPort
-    AisBaseStation *-- AisReporting
-    AisBaseStation *-- AisMac
-    AisBaseStation *-- AisRadioPort
+    AisShoreStation *-- AisReporting
+    AisShoreStation *-- AisMac
+    AisShoreStation *-- AisRadioPort
     AisMac --> AisReporting : requests and delivers reports
     AisMac *-- AisSlotMap
     AisMac ..> AisRadioPort : exchanges frames

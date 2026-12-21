@@ -267,7 +267,7 @@ import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
 import inet.mobility.static.StationaryMobility;
 import inet.node.ais.AisVessel;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
 
@@ -298,7 +298,7 @@ network AisTestNet
         }
         radioMedium: AisRadioMedium;
         vessel: AisVessel if !shoreCase { mmsi = 244001001; hasApp = true; }
-        shore: AisBaseStation if shoreCase { mmsi = 1234500; hasApp = true; }
+        shore: AisShoreStation if shoreCase { mmsi = 1234500; hasApp = true; }
         scenarioManager: ScenarioManager;
         sourceMobility: StationaryMobility;
         scriptedRadio: AisRadioPort {

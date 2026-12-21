@@ -47,7 +47,7 @@ class StationProbe : public cSimpleModule
 Define_Module(StationProbe);
 
 %file: fixture.ned
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -64,7 +64,7 @@ network StationComposition
         vessel: AisVessel { mmsi = 244001001; }
         so: AisVessel { mmsi = 244001002; profile = "classBSo"; }
         cs: AisVessel { mmsi = 244001003; profile = "classBCs"; }
-        shore: AisBaseStation { mmsi = 1234500; enableTracker = true; }
+        shore: AisShoreStation { mmsi = 1234500; enableTracker = true; }
         probe: StationProbe;
 }
 

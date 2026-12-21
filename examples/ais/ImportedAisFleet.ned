@@ -3,7 +3,7 @@ package inet.examples.ais;
 
 import inet.applications.ais.measurement.AisMeasurementObserver;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -18,7 +18,7 @@ network ImportedAisFleet
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem;
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation;
+        shore: AisShoreStation;
         ship[fleetSize]: AisVessel;
         measurement: AisMeasurementObserver if recordObservations;
 }

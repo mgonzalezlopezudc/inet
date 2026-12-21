@@ -76,7 +76,7 @@ EV << "Observer compiled\n";
 
 import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 
@@ -91,7 +91,7 @@ network GroupAssignmentNetwork
     submodules:
         geographicCoordinateSystem: Wgs84EcefGeographicCoordinateSystem;
         radioMedium: AisRadioMedium;
-        shore: AisBaseStation { mmsi = 1234500; }
+        shore: AisShoreStation { mmsi = 1234500; }
         alpha: AisVessel { mmsi = 244001001; profile = "classA"; }
         bravo: AisVessel { mmsi = 244001002; profile = "classBSo"; }
         charlie: AisVessel { mmsi = 244001003; profile = "classBSo"; }

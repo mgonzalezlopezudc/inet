@@ -6,7 +6,7 @@ import inet.applications.ais.AisReporting;
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.linklayer.ais.AisMac;
 import inet.mobility.static.StationaryMobility;
-import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisShoreStation;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
 import inet.physicallayer.wireless.ais.AisRadioPort;
 import inet.visualizer.canvas.common.StatisticCanvasVisualizer;
@@ -111,12 +111,12 @@ network AisPhyShowcase
             parameters:
                 @display("p=107,215;is=vs");
         }
-        source: AisBaseStation {
+        source: AisShoreStation {
             parameters:
                 mmsi = 1234500;
                 @display("i=maritime/coaststation,#8ae0fc,35");
         }
-        interferer: AisBaseStation if hasInterferer {
+        interferer: AisShoreStation if hasInterferer {
             parameters:
                 mmsi = 1234501;
                 @display("i=maritime/coaststation,#ffb362,35");
