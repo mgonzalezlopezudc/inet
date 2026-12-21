@@ -48,7 +48,7 @@
         labels = "applications wireless"
         nedPackages = "inet.applications.ranging.exchange"
         extraSourceFolders = ""
-        compileFlags = ""
+        compileFlags = "-DINET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE"
         linkerFlags = ""
         />
     <feature

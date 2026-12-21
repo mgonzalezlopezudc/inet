@@ -1,0 +1,3 @@
+Maritime OSG scenes work with acoustic ranging disabled
+
+You can load the OSG visualizer without building the synthetic acoustic ranging exchange. Enable SyntheticAcousticRangingExchange to show estimated positions with displayRanging.

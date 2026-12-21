@@ -13,7 +13,7 @@
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
-#if defined(INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE) || __has_include("inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h")
+#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
 #include "inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h"
 #endif
 #include "inet/mobility/contract/IMobility.h"
@@ -793,6 +793,10 @@ void MaritimeOsgVisualizer::initialize(int stage)
     if (!hasGUI() || stage != INITSTAGE_LOCAL)
         return;
 
+#ifndef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
+    if (par("displayRanging").boolValue())
+        throw cRuntimeError("displayRanging requires the SyntheticAcousticRangingExchange feature");
+#endif
     auto canvas = visualizationTargetModule->getOsgCanvas();
     if (canvas->getScene())
         throw cRuntimeError("MaritimeOsgVisualizer needs a dedicated OSG scene");
@@ -1095,7 +1099,7 @@ void MaritimeOsgVisualizer::receiveSignal(cComponent *source, simsignal_t signal
         }
         return;
     }
-#if defined(INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE) || __has_include("inet/applications/ranging/exchange/RuntimeRangePositionEstimator.h")
+#ifdef INET_WITH_SYNTHETICACOUSTICRANGINGEXCHANGE
     if (displayRanging && signal == positionEstimateChangedSig) {
         Enter_Method_Silent();
         auto estimator = dynamic_cast<const RuntimeRangePositionEstimator *>(source);
