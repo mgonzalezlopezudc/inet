@@ -103,13 +103,13 @@ void AsmMac::initialize(int stage)
             receivers[channel] = check_and_cast<IRadio *>(gate("receiveIn", channel)->getPathStartGate()->getOwnerModule());
         detectionPower = W(std::pow(10, (port->par("sensitivity").doubleValueInUnit("dBm") - 30) / 10));
         scheduler = new cMessage("ASM access");
-        scheduler->setSchedulingPriority(20);
+        scheduler->setSchedulingPriority(VdesTransmissionCoordinator::ASM_ACCESS_PRIORITY);
         fixedScheduler = new cMessage("ASM fixed access");
-        fixedScheduler->setSchedulingPriority(20);
+        fixedScheduler->setSchedulingPriority(VdesTransmissionCoordinator::ASM_ACCESS_PRIORITY);
         mitdmaScheduler = new cMessage("ASM MITDMA access");
-        mitdmaScheduler->setSchedulingPriority(20);
+        mitdmaScheduler->setSchedulingPriority(VdesTransmissionCoordinator::ASM_ACCESS_PRIORITY);
         ackScheduler = new cMessage("ASM acknowledgment access");
-        ackScheduler->setSchedulingPriority(20);
+        ackScheduler->setSchedulingPriority(VdesTransmissionCoordinator::ASM_ACCESS_PRIORITY);
     }
     else if (stage == INITSTAGE_LINK_LAYER)
         check_and_cast<cComponent *>(const_cast<IRadioMedium *>(transmitter->getMedium()))->subscribe(IRadioMedium::signalArrivalStartedSignal, this);

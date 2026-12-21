@@ -37,6 +37,14 @@ class INET_API VdesTransmissionCoordinator : public SimpleModule, public ais::IA
     public physicallayer::IVdesOwnTransmissionState
 {
   public:
+    // At equal times lower numbers run first, following AIS access (10). TER and satellite
+    // bulletin events tie and run in insertion order. Service rank diagnoses a late conflict
+    // but never displaces a transmission already admitted by the coordinator.
+    static constexpr short ASM_ACCESS_PRIORITY = 20;
+    static constexpr short TER_ACCESS_PRIORITY = 30;
+    static constexpr short SAT_BULLETIN_PRIORITY = 30;
+    static constexpr short SAT_SERVICE_PRIORITY = 40;
+
     /** Records transmitter occupancy. Intervals that only touch at an endpoint do not overlap. */
     struct TransmissionInterval
     {

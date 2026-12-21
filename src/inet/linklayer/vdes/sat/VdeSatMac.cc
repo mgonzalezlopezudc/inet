@@ -113,9 +113,9 @@ void VdeSatMac::initialize(int stage)
         bulletinTimer = new cMessage("VDE-SAT bulletin transmit");
         boardTimer = new cMessage("VDE-SAT bulletin activation or expiry");
         serviceTimer = new cMessage("VDE-SAT resource access");
-        bulletinTimer->setSchedulingPriority(30);
-        boardTimer->setSchedulingPriority(30);
-        serviceTimer->setSchedulingPriority(40);
+        bulletinTimer->setSchedulingPriority(VdesTransmissionCoordinator::SAT_BULLETIN_PRIORITY);
+        boardTimer->setSchedulingPriority(VdesTransmissionCoordinator::SAT_BULLETIN_PRIORITY);
+        serviceTimer->setSchedulingPriority(VdesTransmissionCoordinator::SAT_SERVICE_PRIORITY);
         defaults = makeShared<VdeSatMacControl>();
         auto port = getModuleByPath(par("radioPortModule"));
         if (port == nullptr)

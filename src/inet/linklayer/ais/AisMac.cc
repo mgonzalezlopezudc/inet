@@ -22,6 +22,10 @@ Define_Module(AisMac);
 
 namespace {
 
+// Resume reception before ordinary events. AIS access precedes shared-equipment ASM access.
+constexpr short RADIO_RELEASE_PRIORITY = -1;
+constexpr short AIS_ACCESS_PRIORITY = 10;
+
 constexpr int NOMINAL_CHANNEL_A = 161975000;
 constexpr int NOMINAL_CHANNEL_B = 162025000;
 constexpr int FRAME_SECONDS = 60;
@@ -105,9 +109,9 @@ void AisMac::initialize(int stage)
         directUtc = par("directUtc") && !isCarrierSense();
         preferReservedBroadcastAccess = par("preferReservedBroadcastAccess").boolValue();
         scheduler = new cMessage("AIS access", PLAN);
-        scheduler->setSchedulingPriority(10);
+        scheduler->setSchedulingPriority(AIS_ACCESS_PRIORITY);
         radioRelease = new cMessage("AIS receive resume");
-        radioRelease->setSchedulingPriority(-1);
+        radioRelease->setSchedulingPriority(RADIO_RELEASE_PRIORITY);
         sensing = new cMessage("AIS receive power sample");
         reportTransmittedSignal = registerSignal("reportTransmitted");
         frameRejectedSignal = registerSignal("frameRejected");

@@ -6,13 +6,13 @@ The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C14](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C15](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
 [AisMac](../../src/inet/linklayer/ais/AisMac.cc) selects slots, maintains reservations, schedules reports, processes assignments, arbitrates application traffic and controls the radio. C1 addresses the dependency described in A6 by moving three parameter lookups behind the existing reporting API. It leaves access decisions in the MAC.
 
-When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2054) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
+When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2058) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
 
 ### A2. Separate bundle state from transport operations
 
@@ -117,7 +117,7 @@ In the [broadcast test](../../tests/protocol/vdes/vde-ter-autonomous.md#receiver
 
 ### C7. AIS — separate Class A interval selection from anchor history
 
-[AisClassACadence](../../src/inet/linklayer/ais/AisClassACadence.h) selects the base interval from navigation status, speed and the MAC’s anchor-drag qualification. [AisMac](../../src/inet/linklayer/ais/AisMac.cc#L2036) still samples courses, qualifies dragging and applies synchronization, assignment and slowdown rules. The existing high-speed branch above 23 knots retains anchor history. The ordinary underway branch clears it.
+[AisClassACadence](../../src/inet/linklayer/ais/AisClassACadence.h) selects the base interval from navigation status, speed and the MAC’s anchor-drag qualification. [AisMac](../../src/inet/linklayer/ais/AisMac.cc#L2040) still samples courses, qualifies dragging and applies synchronization, assignment and slowdown rules. The existing high-speed branch above 23 knots retains anchor history. The ordinary underway branch clears it.
 
 The [unit test](../../tests/unit/AisClassACadence_1.test) covers unavailable speed and the boundaries at 3, 14 and 23 knots. In the [anchor and speed tests](../../tests/protocol/ais/class-a-reporting.md#course-changes-and-anchor-drag), all 19 anchor and mooring reports and 282 speed-test reports matched parent `3bd3cdac82` in observed transmission ticks, frequency and message ID in each build mode. The comparison used the same three anchor and mooring scenarios on both revisions.
 
@@ -139,11 +139,11 @@ The [scheduled probe](../../tests/protocol/dtn/BundleScheduledTestSupport.h#L245
 
 ### C11. AIS — use the connected listening radios
 
-[AisMac](../../src/inet/linklayer/ais/AisMac.cc#L96) follows the A and B input paths for operational stations. Scripted stations follow the radio port outputs so a test can inject a frame at the MAC. On `76077bebe5`, the [region test](../../tests/protocol/ais/shore-control.md) with exchanged indices failed its band check at 4 s. All three region runs and the [direct injection case](../../tests/protocol/ais/AisDecodedBandFallback.test) now pass in debug and release.
+[AisMac](../../src/inet/linklayer/ais/AisMac.cc#L100) follows the A and B input paths for operational stations. Scripted stations follow the radio port outputs so a test can inject a frame at the MAC. On `76077bebe5`, the [region test](../../tests/protocol/ais/shore-control.md) with exchanged indices failed its band check at 4 s. All three region runs and the [direct injection case](../../tests/protocol/ais/AisDecodedBandFallback.test) now pass in debug and release.
 
 ### C12. AIS — separate candidate construction from slot selection
 
-[Candidate construction](../../src/inet/linklayer/ais/AisMac.cc#L315) preserves free-slot order and adds reusable slots by priority and distance until there are four candidates or no more qualify. For random access, the MAC passes slot numbers in chronological order to RATDMA without drawing a slot. For immediate selection, it draws from the original candidate order and updates reuse history where applicable.
+[Candidate construction](../../src/inet/linklayer/ais/AisMac.cc#L319) preserves free-slot order and adds reusable slots by priority and distance until there are four candidates or no more qualify. For random access, the MAC passes slot numbers in chronological order to RATDMA without drawing a slot. For immediate selection, it draws from the original candidate order and updates reuse history where applicable.
 
 In each build mode, 85 candidate observations across [RATDMA maintenance](../../tests/protocol/ais/ratdma-candidate-maintenance.md), [mobile reuse](../../tests/protocol/ais/intentional-mobile-slot-reuse.md) and [Class B SO access](../../tests/protocol/ais/binary8-class-b-so-access.md) matched `76077bebe5` in tick, purpose, frequency, window, span, slot priorities and selected slot.
 
@@ -158,6 +158,12 @@ The [conflict test](../../tests/protocol/dtn/BundleScheduledTcpConflict.test) ge
 [VdeTerMac](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L461) combines bulletin and reply protection. The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L38) still applies the AIS exception and checks other commitments separately. The existing individual queries remain available to callers.
 
 The [priority, short-data and reply-window tests](../../tests/protocol/vdes/vde-ter-rac.md) passed in both modes. All 34 RF transmissions per mode matched `76077bebe5` in start and end ticks, transmitter ID and path, packet name and bit length.
+
+### C15. VDES — make simultaneous access order explicit
+
+The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.h#L40) names the scheduling priorities shared by the VDES MACs. [AIS](../../src/inet/linklayer/ais/AisMac.cc#L29) keeps its priorities locally so it can still operate independently. Timer order determines which request runs first. Service rank determines whether an overlapping denial reports a late conflict.
+
+The [scheduling test](../../tests/protocol/vdes/VdesEquipmentScheduling.test) sends synthetic requests in both insertion orders for the terrestrial and satellite bulletin tie. It also checks that terrestrial access precedes satellite service and that an interval can start when its predecessor ends. In the [AIS and ASM fixtures](../../tests/protocol/vdes/ais-asm-coexistence.md), all 25 transmissions matched `a3840b3376` in start and end ticks, transmitter ID, packet name and bit length in each build mode.
 
 ## Acceptance criteria
 

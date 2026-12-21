@@ -1,0 +1,90 @@
+%description:
+Exercise simultaneous requests against the equipment coordinator without MAC reservations.
+Check insertion order for equal priorities and late conflict reporting without preemption.
+
+%includes:
+#include "inet/linklayer/vdes/VdesTransmissionCoordinator.h"
+
+%global:
+using namespace inet;
+
+class EquipmentSchedulingProbe : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    using cListener::receiveSignal;
+    using Coordinator = vdes::VdesTransmissionCoordinator;
+    using Service = Coordinator::Service;
+    Coordinator *coordinator = nullptr;
+    int requests = 0;
+    int conflicts = 0;
+
+    void initialize() override
+    {
+        coordinator = check_and_cast<Coordinator *>(getParentModule()->getSubmodule("coordinator"));
+        coordinator->subscribe("latePriorityConflict", this);
+        auto request = [&](int second, Service service, short priority) {
+            auto message = new cMessage("claim", static_cast<short>(service));
+            message->setSchedulingPriority(priority);
+            scheduleAt(SimTime(second), message);
+        };
+        // Reverse the priority order, then exercise both insertion orders for the tie.
+        request(1, Service::SAT, Coordinator::SAT_SERVICE_PRIORITY);
+        request(1, Service::TER, Coordinator::TER_ACCESS_PRIORITY);
+        request(2, Service::SAT, Coordinator::SAT_BULLETIN_PRIORITY);
+        request(2, Service::TER, Coordinator::TER_ACCESS_PRIORITY);
+        request(3, Service::TER, Coordinator::TER_ACCESS_PRIORITY);
+        request(3, Service::SAT, Coordinator::SAT_BULLETIN_PRIORITY);
+    }
+
+    void handleMessage(cMessage *message) override
+    {
+        auto service = static_cast<Service>(message->getKind());
+        delete message;
+        auto winner = simTime() == SimTime(2) ? Service::SAT : Service::TER;
+        if (coordinator->admit(service, simTime(), simTime() + SimTime(1)) != (service == winner))
+            throw cRuntimeError("Unexpected simultaneous equipment admission");
+        requests++;
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override
+    {
+        auto conflict = check_and_cast<Coordinator::Conflict *>(value);
+        if (simTime() != SimTime(2) || conflict->requested.service != Service::TER ||
+            conflict->active.service != Service::SAT)
+            throw cRuntimeError("Unexpected late priority conflict");
+        conflicts++;
+    }
+
+    void finish() override
+    {
+        if (requests != 6 || conflicts != 1)
+            throw cRuntimeError("Expected six requests and one late conflict");
+        EV << "Equipment scheduling verified\n";
+    }
+};
+
+Define_Module(EquipmentSchedulingProbe);
+
+%activity:
+EV << "Equipment scheduling probe compiled\n";
+
+%file: scheduling.ned
+import inet.linklayer.vdes.VdesTransmissionCoordinator;
+
+simple EquipmentSchedulingProbe {}
+
+network EquipmentScheduling
+{
+    submodules:
+        coordinator: VdesTransmissionCoordinator {
+            aisMacModule = "";
+        }
+        probe: EquipmentSchedulingProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = EquipmentScheduling
+
+%contains: stdout
+Equipment scheduling verified

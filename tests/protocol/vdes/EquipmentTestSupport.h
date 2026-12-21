@@ -139,7 +139,8 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
     void checkAsmAdmission(simtime_t duration, bool expected)
     {
         const bool admitted = coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + duration);
-        ASSERT(admitted == expected);
+        if (admitted != expected)
+            throw cRuntimeError("Unexpected ASM admission at %s", simTime().str().c_str());
     }
 
     void checkMitdmaTier(int index)
@@ -579,8 +580,9 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
         }
         else {
             const auto conflict = check_and_cast<const VdesTransmissionCoordinator::Conflict *>(value);
-            ASSERT(conflict->requested.service == VdesTransmissionCoordinator::Service::AIS &&
-                conflict->active.service == VdesTransmissionCoordinator::Service::ASM);
+            if (conflict->requested.service != VdesTransmissionCoordinator::Service::AIS ||
+                conflict->active.service != VdesTransmissionCoordinator::Service::ASM)
+                throw cRuntimeError("Expected an AIS request blocked by active ASM");
             if (scenario == "migration")
                 ASSERT(conflict->requested.start == migrationTarget && conflict->active.end == originalRfEnd &&
                     migrationTarget < originalRfEnd);
@@ -595,16 +597,21 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
 
     virtual void finish() override
     {
-        if (scenario == "priority")
-            ASSERT(hasBurst("first", SimTime(1.6), SimTime(1.601)) && lateConflicts == 0);
+        if (scenario == "priority") {
+            if (!hasBurst("first", SimTime(1.6), SimTime(1.601)) || lateConflicts != 0)
+                throw cRuntimeError("Expected uncontested AIS transmission at 1.6 s");
+        }
         else if (scenario == "priorityQueued" || scenario == "priorityReversed") {
             const VdesSlotClock clock;
-            ASSERT(hasBurst("first", clock.atSlot(60), clock.atSlot(61)) && lateConflicts == 0);
-            ASSERT(!hasBurst("first", clock.atSlot(60), clock.atSlot(65), "ASM broadcast"));
-            ASSERT(hasBurst("first", clock.atSlot(65), clock.atSlot(66), "ASM broadcast"));
+            if (!hasBurst("first", clock.atSlot(60), clock.atSlot(61)) || lateConflicts != 0 ||
+                hasBurst("first", clock.atSlot(60), clock.atSlot(65), "ASM broadcast") ||
+                !hasBurst("first", clock.atSlot(65), clock.atSlot(66), "ASM broadcast"))
+                throw cRuntimeError("Expected AIS in slot 60 and deferred ASM in slot 65");
         }
-        else if (scenario == "late")
-            ASSERT(!hasBurst("first", SimTime(1.6), SimTime(1.66)) && lateConflicts == 1);
+        else if (scenario == "late") {
+            if (hasBurst("first", SimTime(1.6), SimTime(1.66)) || lateConflicts != 1)
+                throw cRuntimeError("Expected one late AIS conflict and no preemption");
+        }
         else if (scenario == "lateMitdma") {
             ASSERT(lateStart > SimTime(60) && lateConflicts == 1);
             ASSERT(!hasBurst("first", lateStart, recoveryStart));

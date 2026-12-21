@@ -114,13 +114,13 @@ void VdeTerMac::initialize(int stage)
             detectionPower = W(std::pow(10, (port->par("sensitivity").doubleValueInUnit("dBm") - 30) / 10));
         }
         transmission = new cMessage("VDE-TER bulletin transmission");
-        transmission->setSchedulingPriority(30);
+        transmission->setSchedulingPriority(VdesTransmissionCoordinator::TER_ACCESS_PRIORITY);
         boardCheck = new cMessage("VDE-TER bulletin update");
-        boardCheck->setSchedulingPriority(30);
+        boardCheck->setSchedulingPriority(VdesTransmissionCoordinator::TER_ACCESS_PRIORITY);
         shortAccess = new cMessage("VDE-TER short access");
-        shortAccess->setSchedulingPriority(30);
+        shortAccess->setSchedulingPriority(VdesTransmissionCoordinator::TER_ACCESS_PRIORITY);
         dataSession = new cMessage("VDE-TER data session");
-        dataSession->setSchedulingPriority(30);
+        dataSession->setSchedulingPriority(VdesTransmissionCoordinator::TER_ACCESS_PRIORITY);
     }
     else if (stage == INITSTAGE_LINK_LAYER && dataReceivers[0] != nullptr) {
         auto medium = check_and_cast<cComponent *>(const_cast<physicallayer::IRadioMedium *>(dataReceivers[0]->getMedium()));
