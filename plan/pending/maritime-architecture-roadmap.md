@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first three changes cover AIS station data, DTN submission statistics and Class B reporting cadence. All three keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The first four changes cover AIS station data, DTN submission statistics, Class B reporting cadence and underwater relay suppression. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C3](#implementation-sequence) address parts of A6, A2 and A1 respectively. Each addresses one dependency within a larger objective.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C4](#implementation-sequence) address parts of A6, A2, A1 and A3 respectively.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -26,7 +26,7 @@ Preserve the distinction between UDP submission, confirmed TCP transfer and fina
 
 The [four NED presets](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.ned) select one UDP overlay. When a new policy would require edits to existing algorithms, separate eligibility, progress, holding time or suppression at the decision that varies. Keep socket handling, packet ownership, pending records, duplicate history, timers and delivery in the forwarder. A new policy should leave the decisions of existing algorithms intact. Separate the wire codec only when another consumer or repeated encoding logic justifies it.
 
-The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L757) illustrates why the decision boundary matters. Hop-by-hop vector-based forwarding (HH-VBF) can cancel a pending relay before the pipe check. VBF updates suitability history after the check. Both use the same hop geometry. Extracting only the arithmetic would leave the suppression rules intertwined.
+The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L750) illustrates why the decision boundary matters. Hop-by-hop vector-based forwarding (HH-VBF) can cancel a pending relay before the pipe check. VBF updates suitability history after the check. Both use the same hop geometry. Extracting only the arithmetic would leave the suppression rules intertwined.
 
 ### A4. Limit gateway subclasses for combinations of services
 
@@ -96,6 +96,12 @@ For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/
 [AisClassBSoCadence](../../src/inet/linklayer/ais/AisClassBSoCadence.h) computes nominal and effective intervals from speed in knots, congestion and course-change state. At 23 knots without congestion a turn shortens the effective interval from 15 s to 5 s. The nominal interval remains 15 s, which lets the MAC distinguish the turn from a speed change. The MAC still maintains course history, qualifies congestion, applies assignments and schedules transmissions.
 
 The [unit test](../../tests/unit/AisClassBSoCadence_1.test) covers 28 combinations, including unavailable speed and speeds at and immediately above each threshold. The [congestion fixture](../../tests/protocol/ais/class-b-so.md) exercises the MAC through congestion and recovery. All 37 Message 18 transmission ticks and frequencies matched parent `51ec9e7f9b` in debug and release. The unit test and all 60 AIS protocol tests passed in both modes.
+
+### C4. Underwater routing — isolate fixed-pipe VBF suppression
+
+Each pending relay owns a [sender history](../../src/inet/applications/underwaterrouting/VbfForwarderHistory.h). It counts a sender once, tracks the lowest score and decides whether to forward at the original deadline. The forwarder still checks geometry and owns the packet, timer and cancellation accounting. HH-VBF uses the initial sender identity and retains its separate immediate cancellation rule.
+
+The [capacity controls](../../tests/protocol/underwaterrouting/vbf.md) reproduced the parent’s cancellation with one sender slot and transmission with two. The [history unit test](../../tests/unit/VbfForwarderHistory_1.test) and all 13 underwater routing protocol files passed in debug and release. Temporary observers compared 17 fixed-pipe, 10 HH-VBF fixture and 5 runtime-estimate submissions per mode against `e762e8c803`. Sender, raw submission tick and all 67 record bytes matched for each observation.
 
 ## Acceptance criteria
 

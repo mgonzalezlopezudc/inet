@@ -9,7 +9,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string_view>
 #include <tuple>
 
@@ -635,16 +634,10 @@ void UnderwaterForwarder::handleMessageWhenUp(cMessage *message)
             break;
         auto candidate = std::move(next->second);
         pending.erase(next);
-        if (algorithm == VBF) {
-            auto additional = std::min(candidate.forwarders.size() - 1, static_cast<size_t>(std::numeric_limits<int>::max()));
-            auto threshold = std::ldexp(vbfThreshold, -static_cast<int>(additional));
-            // An exact zero stays below any positive threshold even if scaling underflows.
-            bool belowThreshold = candidate.minimumSuitability == 0 ? vbfThreshold > 0 : candidate.minimumSuitability < threshold;
-            if (candidate.vbfHistoryFull || !belowThreshold) {
-                rememberForwardingDecision(candidate.record);
-                cancelled++;
-                continue;
-            }
+        if (algorithm == VBF && !candidate.vbfHistory.shouldForward(vbfThreshold)) {
+            rememberForwardingDecision(candidate.record);
+            cancelled++;
+            continue;
         }
         submit(candidate.record, candidate.record.remainingHops - 1, candidate.localDepthMm, candidate.localPositionMm);
         relaySubmitted++;
@@ -759,7 +752,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         const auto hopSquared = dot(hop, hop);
         if (algorithm == HH_VBF && pendingEntry != pending.end()) {
             // An alternate forwarder may be closer to the target than this listener.
-            if (!pendingEntry->second.forwarders.count(vbfPeer) &&
+            if (!pendingEntry->second.vbfHistory.contains(vbfPeer) &&
                 hopSquared <= vbfRangeMm * vbfRangeMm &&
                 crossNormSquared(hop, toward) <=
                     static_cast<__int128_t>(hhVbfRedundancyRadiusMm * hhVbfRedundancyRadiusMm) * dot(toward, toward)) {
@@ -787,15 +780,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
         distanceMm = std::sqrt(static_cast<long double>(hopSquared));
         if (pendingEntry != pending.end()) {
-            auto& candidate = pendingEntry->second;
-            if (!candidate.forwarders.count(vbfPeer)) {
-                if (candidate.forwarders.size() == historyCapacity)
-                    candidate.vbfHistoryFull = true;
-                else {
-                    candidate.forwarders.insert(vbfPeer);
-                    candidate.minimumSuitability = std::min(candidate.minimumSuitability, suitability);
-                }
-            }
+            pendingEntry->second.vbfHistory.observe(vbfPeer, suitability, historyCapacity);
             duplicate++;
             return;
         }
@@ -862,7 +847,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         return;
     }
     auto id = record->id;
-    Pending candidate{std::move(*record), due, suitability, {}, false, localDepthMm, localPositionMm, std::nullopt, std::nullopt};
+    Pending candidate{std::move(*record), due, {}, localDepthMm, localPositionMm, std::nullopt, std::nullopt};
     if ((useLiveDepth || useLivePosition) && estimateErrorLimit >= 0)
         candidate.estimateDelivered = estimateDelivered;
     if (activeDepthEstimate)
@@ -870,7 +855,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     else if (activePositionEstimate)
         candidate.estimateExpiry = activePositionEstimate->expiry;
     if (usesCoordinates())
-        candidate.forwarders.insert(vbfPeer);
+        candidate.vbfHistory.observe(vbfPeer, suitability, historyCapacity);
     pending.emplace(id, std::move(candidate));
     scheduleNext();
 }

@@ -1,0 +1,45 @@
+%description:
+Check distinct VBF senders, bounded history and strict suppression thresholds.
+
+%includes:
+#include <limits>
+#include "inet/applications/underwaterrouting/VbfForwarderHistory.h"
+
+#define REQUIRE(expression) do { if (!(expression)) throw cRuntimeError("Failed at line %d: %s", __LINE__, #expression); } while (false)
+
+%activity:
+using namespace inet;
+const Ipv4Address first(10, 0, 0, 1);
+const Ipv4Address second(10, 0, 0, 2);
+const Ipv4Address third(10, 0, 0, 3);
+
+VbfForwarderHistory history;
+history.observe(first, 0.5L, 2);
+REQUIRE(history.contains(first) && !history.contains(second));
+REQUIRE(!history.shouldForward(0.5L));
+REQUIRE(history.shouldForward(0.75L));
+history.observe(first, 0, 2);
+REQUIRE(!history.shouldForward(0.5L));
+REQUIRE(history.shouldForward(0.75L));
+
+// A distinct sender halves the threshold and can improve the minimum score.
+history.observe(second, 0.125L, 2);
+REQUIRE(history.contains(second));
+REQUIRE(!history.shouldForward(0.25L));
+REQUIRE(history.shouldForward(0.375L));
+history.observe(second, 0, 2);
+REQUIRE(!history.shouldForward(0.25L));
+REQUIRE(history.shouldForward(0.375L));
+history.observe(third, 0, 2);
+REQUIRE(!history.contains(third));
+REQUIRE(!history.shouldForward(3));
+
+VbfForwarderHistory exact;
+exact.observe(first, 0, 2);
+exact.observe(second, 1, 2);
+REQUIRE(!exact.shouldForward(0));
+REQUIRE(exact.shouldForward(std::numeric_limits<long double>::denorm_min()));
+EV << "VBF forwarder history verified\n";
+
+%contains: stdout
+VBF forwarder history verified

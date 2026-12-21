@@ -68,13 +68,17 @@ class UnderwaterVbfObserver : public cSimpleModule, public cListener
         const auto scenario = par("scenario").intValue();
         checkTime(0, 1000000000);
         require(submissions[3].empty(), "The target must not relay");
-        if (scenario <= 1) {
-            checkTime(1, scenario == 0 ? 1241447216 : 1291447216);
-            if (scenario == 0) {
+        if (scenario <= 1 || scenario >= 8) {
+            checkTime(1, scenario == 1 ? 1291447216 : 1241447216);
+            if (scenario == 0 || scenario == 8) {
                 require(submissions[2].empty() && deliveries == 1, "Short frames must suppress the weaker relay and reach the target");
             }
-            else
+            else if (scenario == 1)
                 checkTime(2, 1356940131);
+            else {
+                checkTime(2, 1306940131);
+                require(deliveries == 1, "The sink must deliver the record only once");
+            }
         }
         else {
             require(submissions[1].empty() && deliveries == (scenario == 5 ? 1 : 0), "Unexpected disabled-relay or target behavior");
@@ -119,7 +123,8 @@ simtime-resolution = ns
 sim-time-limit = 3s
 seed-set = 0
 cmdenv-stop-batch-on-error = false
-*.observer.scenario = ${case=0..7}
+output-scalar-file = "case-${case}.sca"
+*.observer.scenario = ${case=0..9}
 *.configurator.addDefaultRoutes = false
 *.configurator.addStaticRoutes = false
 *.station[*].numWlanInterfaces = 1
@@ -139,11 +144,12 @@ cmdenv-stop-batch-on-error = false
 *.station[2].app[0].vbfY = ${case} == 2 ? -10m : ${case} == 3 ? -10.001m : 0m
 *.station[3].app[0].vbfX = 90m
 *.station[*].app[0].vbfTargetX = ${case} == 7 ? 0m : 90m
-*.station[*].app[0].vbfThreshold = ${case} <= 1 ? 0.3 : ${case} == 4 ? 0.5 : 2
+*.station[2].app[0].historyCapacity = ${case} == 8 ? 1 : ${case} == 9 ? 2 : 1024
+*.station[*].app[0].vbfThreshold = ${case} <= 1 ? 0.3 : ${case} == 4 ? 0.5 : ${case} >= 8 ? 0.6 : 2
 *.station[0].app[0].recordCount = 1
 *.station[0].app[0].initialHopBudget = 1
 *.station[0].app[0].payload = "water"
-*.station[1].app[0].relay = ${case} <= 1
+*.station[1].app[0].relay = ${case} <= 1 || ${case} >= 8
 *.station[2].app[0].relay = true
 *.station[3].app[0].sink = true
 *.station[*].wlan[0].typename = "AcousticInterface"
@@ -157,10 +163,10 @@ cmdenv-stop-batch-on-error = false
 **.arp.typename = "GlobalArp"
 **.checksumMode = "computed"
 
-%extraargs: -r 0..7
+%extraargs: -r 0..9
 %exitcode: 1
 %contains: stdout
-Run statistics: total 8, successful 7, errors 1
+Run statistics: total 10, successful 9, errors 1
 %contains: stdout
 VBF acoustic boundary case 0 passed
 %contains: stdout
@@ -175,5 +181,17 @@ VBF acoustic boundary case 4 passed
 VBF acoustic boundary case 5 passed
 %contains: stdout
 VBF acoustic boundary case 6 passed
+%contains: stdout
+VBF acoustic boundary case 8 passed
+%contains: stdout
+VBF acoustic boundary case 9 passed
+%contains: case-8.sca
+scalar VbfFixture.station[2].app[0] duplicate 1
+%contains: case-8.sca
+scalar VbfFixture.station[2].app[0] cancelled 1
+%contains: case-9.sca
+scalar VbfFixture.station[2].app[0] duplicate 1
+%contains: case-9.sca
+scalar VbfFixture.station[2].app[0] cancelled 0
 %contains: stderr
 VBF source and target positions must differ

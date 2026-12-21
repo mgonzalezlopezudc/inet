@@ -42,15 +42,27 @@ estimate one millimetre outside the pipe suppresses forwarding. Further
 cases check equality at the score threshold, the 50 m last-hop limit, one
 millimetre beyond it, and refusal of a degenerate source configuration.
 The fixture uses seed zero and 1 ns ticks. Its wire assertions cover signed
-coordinates and the relay budget. The parent lacks the `UnderwaterVbf` NED type.
+coordinates and the relay budget.
+
+Cases 8 and 9 isolate the sender history limit at relay B. Both use the
+50 ms frame and a threshold of 0.6. B hears the source and then A. Its
+minimum score of 0.2 is below the reduced threshold of 0.3. With space
+for one sender, the second distinct sender overflows the history and B
+cancels. With space for two, B submits at tick 1306940131. Both cases
+record one duplicate at B and one delivery at the sink.
+
+The [history unit test](../../unit/VbfForwarderHistory_1.test) also checks
+that a repeat from a known peer cannot improve the score or exhaust
+capacity. A score equal to the threshold suppresses forwarding. A score
+of zero qualifies for any positive threshold, even if halving it rounds
+to zero.
 
 Run `Vbf.test` with the same native protocol runner as `Dbr.test`,
 `DbrAdmission.test`, `Flooding.test` and `FloodingQueue.test`. The two frame
 durations come from 130 B at 26 kbps with 10 ms and 60 ms preambles.
 
-Native debug and release each passed the seven behavior cases and the
-expected refusal. All four flooding and DBR control files passed in both
-modes. Run and build logs are under `/tmp/inet-vbf-queue.B7zXCd`.
+The [fixture](Vbf.test) expects nine successful runs and one configuration
+error in case 7, where source and target coincide.
 
 ## Runtime position adapter lifecycle
 

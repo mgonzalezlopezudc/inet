@@ -8,10 +8,10 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/underwaterrouting/VbfForwarderHistory.h"
 #include "inet/networklayer/common/NetworkInterface.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 
@@ -66,9 +66,7 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     struct Pending {
         Record record;
         simtime_t due;
-        long double minimumSuitability = 0;
-        std::set<Ipv4Address> forwarders;
-        bool vbfHistoryFull = false;
+        VbfForwarderHistory vbfHistory;
         uint32_t localDepthMm = 0;
         std::array<int64_t, 3> localPositionMm = {};
         std::optional<simtime_t> estimateExpiry;
