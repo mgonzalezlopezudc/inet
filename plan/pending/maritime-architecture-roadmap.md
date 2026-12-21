@@ -279,7 +279,9 @@ Temporary logging in the Class A, Class B SO, Class B CS, shore reservation and 
 
 The concrete shore role and the reusable AIS station base have nearly identical names. Use `AisShoreStation` and `VdesShoreStation` for the two concrete nodes. Keep `AisStationBase` for shared wiring. Preserve the AIS base station report message, observation signal, submodule names, station profiles and all gate paths.
 
-Provide a migration script for external models. For each protocol, move the NED file without editing it, then replace the exact type name in active models, fixtures and documentation. Ship the migration guide and release note with each public rename. Compare the node definitions after reversing the name substitution. Run the station, radio and gateway fixtures in debug and release on both NED trees. Check the script on qualified names, longer identifiers and already migrated files.
+The [migration script](../../_scripts/migrate/rename_shore_stations.py) updates explicitly selected files in place. Each NED file moved without content changes before the type rename. The [AIS](../../doc/src/migration-guide/development/ais-shore-station.rst) and [VDES](../../doc/src/migration-guide/development/vdes-shore-station.rst) instructions cover external models. The script changed qualified and short type names, preserved longer identifiers and line endings, and left the already migrated sample untouched on a second pass.
+
+An independent substitution check reproduced all 105 AIS replacements in 50 files and 40 VDES replacements in 22 files. Against `2d8b814414`, 14 AIS, seven VDES and six maritime gateway fixtures passed on both NED trees in debug and release. In each mode 44,983 scalar records and 409,604 vector declaration and data lines matched exactly. The six expected errors matched after normalizing the temporary working directories.
 
 ## Acceptance criteria
 
