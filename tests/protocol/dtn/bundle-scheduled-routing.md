@@ -60,6 +60,12 @@ expiry. Run 41 stays offline and retains one submission marker. Run 42
 restarts at 1.75 s and sends only the waiting bundle at 2 s, leaving two
 markers. The fixture checks the wire bytes and deliveries as well as counts.
 
+Run 43 points the origin agent's `udpClaModule` at the relay's UDP
+adapter. The origin adapter still sends incoming bundles to its local
+agent. Scheduled routing requires the agent to point back to that same
+adapter, so startup must reject the configuration. The full batch has
+27 successful runs and 17 expected configuration errors.
+
 The mixed TCPCL fixture initializes TCPCL before both the agent and UDP in one run and after both in the other. Both CLAs point to the same BPA, and the BPA points back to scheduled UDP. Each run must produce the dedicated TCPCL incompatibility diagnostic at initialization. A simulation setup failure with a different diagnostic fails the test. The existing [TCPCL Previous Node fixture](BundleTcpPreviousNode.test) exercises normal behavior without scheduling.
 
 ```mermaid

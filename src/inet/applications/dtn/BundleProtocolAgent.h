@@ -208,6 +208,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
     void deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason);
     bool usesCreditTransfers() const { return initialCredits != 0; }
+    /** Check the reverse binding when a UDP adapter starts or restarts. */
+    bool isConfiguredUdpCla(const BundleUdpCla& adapter) const { return getConfiguredUdpCla() == &adapter; }
     /** Available during local initialization, even before this agent initializes. */
     bool isScheduledUdpRoutingConfigured() const;
     BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);

@@ -144,9 +144,8 @@ void BundleUdpCla::loadConfiguration()
     if (scheduledRouting) {
         const auto nodes = cStringTokenizer(configuredNodes.c_str()).asVector();
         const auto own = BundleContactRouting::nodeForEndpoint(agent->par("sourceEid").stdstringValue());
-        const char *agentCla = agent->par("udpClaModule").stringValue();
         if (planFile.empty() || par("contactPlanVersion").intValue() != 1 || !own ||
-            nodes.size() != peers.size() || !*agentCla || agent->getModuleByPath(agentCla) != this ||
+            nodes.size() != peers.size() || !agent->isConfiguredUdpCla(*this) ||
             blindReplication || spray || !routeFields.empty() || !contactFields.empty() ||
             *par("sprayPeerNodes").stringValue() || deleteOnNoKnownRoute || deleteOnNoTimelyContact ||
             agent->par("maxDataBundleResidence").intValue() != 0 ||
@@ -206,8 +205,7 @@ void BundleUdpCla::loadConfiguration()
         const auto attempts = par("sprayAttempts").intValue();
         const auto nodes = cStringTokenizer(par("sprayPeerNodes").stringValue()).asVector();
         if (blindReplication || !routeFields.empty() || capacity <= 0 || attempts <= 0 ||
-            nodes.size() != peers.size() || agent->par("udpClaModule").stdstringValue().empty() ||
-            agent->getModuleByPath(agent->par("udpClaModule").stringValue()) != this)
+            nodes.size() != peers.size() || !agent->isConfiguredUdpCla(*this))
             throw cRuntimeError("Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers");
         sprayCapacity = capacity;
         sprayAttempts = attempts;

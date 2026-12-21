@@ -49,7 +49,7 @@ module BundleScheduledFixtureApp like IApp
             epochOffsetMs = 1000;
             producerIds = "observation";
             localServiceEids = parent.serviceEid;
-            udpClaModule = "^.cla";
+            udpClaModule = default("^.cla");
         }
         cla: BundleScheduledFixtureCla {
             agentModule = "^.agent";

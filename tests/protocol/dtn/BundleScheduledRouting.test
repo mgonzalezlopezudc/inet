@@ -215,7 +215,8 @@ cmdenv-stop-batch-on-error = false
 **.forwarding = false
 **.numApps = 1
 **.app[0].typename = "BundleScheduledFixtureApp"
-*.origin.app[0].scenario = ${case=0..42}
+*.origin.app[0].scenario = ${case=0..43}
+*.origin.app[0].agent.udpClaModule = ${case} == 43 ? "^.^.^.relay.app[0].cla" : "^.cla"
 *.origin.app[0].agent.persistentStore = ${case} >= 39
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
@@ -267,7 +268,7 @@ cmdenv-stop-batch-on-error = false
 *.origin.app[0].cla.contactPlanVersion = ${case} == 36 ? 2 : 1
 *.origin.app[0].cla.sprayPeerNodes = ${case} == 26 ? "ipn:3.0" : ""
 
-%extraargs: -r 0..42
+%extraargs: -r 0..43
 %exitcode: 1
 
 %contains-regex: stdout
@@ -325,9 +326,9 @@ Scheduled checks passed for scenario 41
 .*
 Scheduled checks passed for scenario 42
 .*
-Run statistics: total 43, successful 27, errors 16
+Run statistics: total 44, successful 27, errors 17
 %contains-regex: stderr
-(Invalid scheduled UDP routing configuration.*){14}Invalid scheduled UDP peer node.*Scheduled contact plan and local peer bindings disagree
+(Invalid scheduled UDP routing configuration.*){14}Invalid scheduled UDP peer node.*Scheduled contact plan and local peer bindings disagree.*Invalid scheduled UDP routing configuration
 %contains: results/case-1.sca
 scalar BundleScheduledFixture.origin.app[0].agent expired 2
 %contains: results/case-8.sca

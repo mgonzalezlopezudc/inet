@@ -101,7 +101,7 @@ module CreditApp like IApp
             epochOffsetMs = 1000;
             producerIds = "sample";
             localServiceEids = "dtn://" + parent.nodeName + "/app";
-            udpClaModule = "^.cla";
+            udpClaModule = default("^.cla");
         }
         cla: BundleUdpCla {
             agentModule = "^.agent";
@@ -154,7 +154,8 @@ cmdenv-stop-batch-on-error = false
 output-scalar-file = "case-${case}.sca"
 **.numApps = 1
 **.app[0].typename = "CreditApp"
-**.app[0].mode = ${case=0..13}
+**.app[0].mode = ${case=0..14}
+*.sensor.app[0].agent.udpClaModule = ${case} == 14 ? "" : "^.cla"
 *.sensor.app[0].role = "produce"
 *.relay.app[0].role = "idle"
 *.receiver.app[0].role = "consume"
@@ -179,12 +180,12 @@ output-scalar-file = "case-${case}.sca"
 *.sensor.app[0].cla.blindReplication = ${case} == 12 || ${case} == 13
 *.sensor.app[0].agent.forwardHopCount = ${case} == 13
 
-%extraargs: -r 0..13
+%extraargs: -r 0..14
 %exitcode: 1
 %contains: stdout
-Run statistics: total 14, successful 9, errors 5
+Run statistics: total 15, successful 9, errors 6
 %contains-regex: stderr
-(Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks.*){2}Persistent bundle storage cannot restore volatile Spray-and-Wait credits.*Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers.*Hop Count forwarding requires unprotected bundles and static routes
+(Spray-and-Wait requires a 16-bit credit budget and nanosecond simulation ticks.*){2}Persistent bundle storage cannot restore volatile Spray-and-Wait credits.*Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers.*Hop Count forwarding requires unprotected bundles and static routes.*Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers
 %contains: case-8.sca
 scalar BundleCreditFixture.sensor.app[0].cla creditsDebited 32767
 %contains: case-8.sca

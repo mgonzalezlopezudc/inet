@@ -16,8 +16,8 @@ socket gates.
 | 7 | Drop the receiver's first acceptance | The receiver grants one credit, recognizes the replay and delivers once. |
 | 8 | Configure 65,535 credits on all three nodes | The sensor debits 32,767 credits, the relay grants 32,767 and the receiver delivers once. |
 
-Cases 9–13 deliberately fail during initialization. The runner must report
-nine successes and five errors in the same batch.
+Cases 9–14 deliberately fail during initialization. The runner must report
+nine successes and six errors in the same batch.
 
 | Case | Sensor configuration | Expected rejection |
 |---|---|---|
@@ -25,6 +25,7 @@ nine successes and five errors in the same batch.
 | 11 | Four credits with persistent storage | The agent cannot restore volatile credits. |
 | 12 | Four credits with blind replication | The UDP adapter requires dedicated Spray-and-Wait bindings. |
 | 13 | Zero credits with blind replication and Hop Count forwarding | The agent requires static routes for Hop Count forwarding. |
+| 14 | Four credits with an empty `udpClaModule` on the agent | The adapter requires the agent to point back to it before starting credit transfers. |
 
 Case 13 isolates the initialization order. Zero disables Spray-and-Wait,
 so only blind replication conflicts with Hop Count forwarding. The agent
