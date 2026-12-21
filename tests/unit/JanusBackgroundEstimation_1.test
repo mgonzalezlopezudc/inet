@@ -12,9 +12,12 @@ using namespace inet;
 using namespace inet::janus;
 
 JanusBackgroundEstimator estimator;
-for (int i = 0; i < 21; i++)
-    ASSERT(!estimator.addInitialSample(1));
-ASSERT(estimator.addInitialSample(1));
+for (int i = 0; i < 21; i++) {
+    const bool ready = estimator.addInitialSample(1);
+    ASSERT(!ready);
+}
+bool ready = estimator.addInitialSample(1);
+ASSERT(ready);
 ASSERT(estimator.getEstimate() == 1);
 double boundary = std::pow(10, 0.3);
 ASSERT(!estimator.isBusy(std::nextafter(boundary, 0)));
@@ -36,7 +39,8 @@ ASSERT(estimator.getEstimate() == 1.0625);
 estimator.update(3, true);
 ASSERT(estimator.getEstimate() == 1.123046875);
 estimator.reset();
-ASSERT(!estimator.addInitialSample(0));
+ready = estimator.addInitialSample(0);
+ASSERT(!ready);
 ASSERT(estimator.getEstimate() == 0);
 for (int i = 1; i < 22; i++)
     estimator.addInitialSample(0);
@@ -45,14 +49,17 @@ ASSERT(estimator.isBusy(1));
 estimator.reset();
 for (int i = 0; i < 21; i++)
     estimator.addInitialSample(1);
-ASSERT(estimator.addInitialSample(2));
+ready = estimator.addInitialSample(2);
+ASSERT(ready);
 ASSERT(std::abs(estimator.getEstimate() - 23.0 / 22) < 1e-14);
 ASSERT(!estimator.isBusy(2));
 estimator.reset();
 for (int i = 0; i < 20; i++)
     estimator.addInitialSample(1);
-ASSERT(!estimator.addInitialSample(3));
-ASSERT(estimator.addInitialSample(1));
+ready = estimator.addInitialSample(3);
+ASSERT(!ready);
+ready = estimator.addInitialSample(1);
+ASSERT(ready);
 ASSERT(std::abs(estimator.getEstimate() - 24.0 / 22) < 1e-14);
 ASSERT(estimator.isBusy(3) && !estimator.isBusy(1));
 bool rejected = false;

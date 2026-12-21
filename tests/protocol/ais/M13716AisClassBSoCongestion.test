@@ -43,7 +43,8 @@ class Observer : public inet::aistest::ObservationProbe
         if (signal == frameSignal)
             frames.push_back({value});
         else if (signal == occupiedSignal) {
-            ASSERT(!frames.empty() && frames.back().occupied == -1);
+            if (frames.empty() || frames.back().occupied != -1)
+                throw cRuntimeError("Expected one occupancy observation per completed frame");
             frames.back().occupied = value;
         }
     }
@@ -51,7 +52,8 @@ class Observer : public inet::aistest::ObservationProbe
     void receiveSignal(cComponent *, simsignal_t signal, bool value, cObject *) override
     {
         ASSERT(signal == congestionSignal);
-        ASSERT(!frames.empty() && frames.back().occupied >= 0 && !frames.back().transition.has_value());
+        if (frames.empty() || frames.back().occupied < 0 || frames.back().transition.has_value())
+            throw cRuntimeError("Expected one congestion transition following a frame occupancy observation");
         frames.back().transition = value;
     }
 
@@ -62,8 +64,8 @@ class Observer : public inet::aistest::ObservationProbe
         std::vector<bool> transitions;
         for (size_t i = 0; i < frames.size(); ++i) {
             const auto& frame = frames[i];
-            ASSERT(i == 0 || frame.number == frames[i - 1].number + 1);
-            ASSERT(frame.occupied >= 0 && frame.occupied <= slotsOnBothChannels);
+            if ((i > 0 && frame.number != frames[i - 1].number + 1) || frame.occupied < 0 || frame.occupied > slotsOnBothChannels)
+                throw cRuntimeError("Missing or invalid frame observation at frame %lld", (long long)frame.number);
             const auto free = slotsOnBothChannels - frame.occupied;
             busyStreak = free * 2 < slotsOnBothChannels ? busyStreak + 1 : 0;
             quietStreak = free * 100 >= 65 * slotsOnBothChannels ? quietStreak + 1 : 0;
@@ -71,16 +73,17 @@ class Observer : public inet::aistest::ObservationProbe
                     << " busy streak=" << busyStreak << " quiet streak=" << quietStreak << "\n";
             if (frame.transition.has_value())
                 transitions.push_back(*frame.transition);
+            std::optional<bool> expectedTransition;
             if (busyStreak == 4)
-                ASSERT(frame.transition == true);
+                expectedTransition = true;
             else if (quietStreak == 4 && !transitions.empty())
-                ASSERT(frame.transition == false);
-            else
-                ASSERT(!frame.transition.has_value());
+                expectedTransition = false;
+            if (frame.transition != expectedTransition)
+                throw cRuntimeError("Unexpected congestion state change at frame %lld", (long long)frame.number);
         }
         const std::vector<bool> expectedTransitions{true, false};
-        ASSERT(transitions == expectedTransitions);
-        ASSERT(!select("ship", false, 20, 20).empty());
+        if (transitions != expectedTransitions || select("ship", false, 20, 20).empty())
+            throw cRuntimeError("Expected decoded Message 20 reservations, congestion and recovery");
 
         const auto tx = select("ship", true, 18, 18);
         for (const auto& report : tx)

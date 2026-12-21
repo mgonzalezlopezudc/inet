@@ -42,7 +42,8 @@ phyHeader->setPayloadProtocol(&acousticFamaProtocol);
 Packet phyFrame(rts);
 phyFrame.insertAtFront(phyHeader);
 Packet receivePhyFrame("PHY wire bytes", phyFrame.peekDataAsBytes());
-ASSERT(receivePhyFrame.popAtFront<GenericPhyHeader>(B(12))->getPayloadProtocol() == &acousticFamaProtocol);
+const auto receivedPhyHeader = receivePhyFrame.popAtFront<GenericPhyHeader>(B(12));
+ASSERT(receivedPhyHeader->getPayloadProtocol() == &acousticFamaProtocol);
 ASSERT(receivePhyFrame.peekDataAsBytes()->getBytes() == rtsBytes);
 ASSERT(readAcousticFamaFrame(receivePhyFrame) != nullptr);
 

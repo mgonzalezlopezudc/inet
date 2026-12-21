@@ -299,7 +299,8 @@ class ItdmaProbe : public cSimpleModule, public cListener, public AisSocket::Cal
             reboundCompleted = true;
             return;
         }
-        ASSERT(id == requestId && ++outcomes == 1);
+        ++outcomes;
+        ASSERT(id == requestId && outcomes == 1);
         EV_INFO << "ITDMA request outcome=" << int(result) << " at=" << simTime() << " carrier=" << carrierTime << "\n";
         if (variant() == 4 || variant() == 7) {
             ASSERT(result == AIS_INTERRUPTED);

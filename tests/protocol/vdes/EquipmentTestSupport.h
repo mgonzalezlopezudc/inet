@@ -136,6 +136,12 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
         submitExternalAsm(encodeAsmFrame(msg));
     }
 
+    void checkAsmAdmission(simtime_t duration, bool expected)
+    {
+        const bool admitted = coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + duration);
+        ASSERT(admitted == expected);
+    }
+
     void checkMitdmaTier(int index)
     {
         const VdesSlotClock clock;
@@ -262,7 +268,8 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
         else if (index == 3) {
             if (crash) {
                 ASSERT(simTime() < originalRfEnd);
-                ASSERT(!coordinator->admitAis(simTime(), simTime() + SimTime(1, SIMTIME_MS)));
+                const bool admitted = coordinator->admitAis(simTime(), simTime() + SimTime(1, SIMTIME_MS));
+                ASSERT(!admitted);
             }
             else
                 ASSERT(asmApp->outcomes == std::vector<AsmServiceResult>{ASM_INTERRUPTED});
@@ -387,7 +394,7 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
             // A fixture-controlled RF commitment models the case where ASM did not
             // know the Class A reservation before committing the burst.
             ASSERT(firstMac->hasEquipmentCommitment(migrationTarget, migrationTarget + SimTime(1, SIMTIME_MS)));
-            ASSERT(coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + getVdesPhyMode(3).getDuration()));
+            checkAsmAdmission(getVdesPhyMode(3).getDuration(), true);
             auto message = makeShared<AsmMitdmaMessage>();
             message->setSessionId(7);
             message->setSourceId(244001001);
@@ -421,16 +428,16 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
         else if (scenario == "priority" || scenario == "late") {
             if (index == 0) {
                 if (scenario == "late")
-                    ASSERT(coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + SimTime(0.06)));
+                    checkAsmAdmission(SimTime(0.06), true);
                 submitAis(firstMac);
                 scheduleAt(SimTime(1.61), step);
             }
             else if (index == 1) {
-                ASSERT(!coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + SimTime(0.01)));
+                checkAsmAdmission(SimTime(0.01), false);
                 scheduleAt(SimTime(1.71), step);
             }
             else
-                ASSERT(coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + SimTime(0.01)));
+                checkAsmAdmission(SimTime(0.01), true);
         }
         else if (scenario == "cosite") {
             if (index == 0) {
@@ -482,11 +489,11 @@ class EquipmentProbe : public cSimpleModule, public cListener, public LifecycleC
                 scheduleAt(SimTime(1.612), step);
             }
             else if (index == 1) {
-                ASSERT(!coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + SimTime(0.005)));
+                checkAsmAdmission(SimTime(0.005), false);
                 scheduleAt(SimTime(1.75), step);
             }
             else
-                ASSERT(coordinator->admit(VdesTransmissionCoordinator::Service::ASM, simTime(), simTime() + SimTime(0.005)));
+                checkAsmAdmission(SimTime(0.005), true);
         }
         else if (scenario == "lateMitdma") {
             submitAis(firstMac);

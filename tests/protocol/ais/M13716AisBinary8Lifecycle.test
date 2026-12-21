@@ -189,7 +189,8 @@ class BroadcastLifecycle : public cSimpleModule, public cListener, public AisSoc
         ASSERT(outcomes < expectedOutcomes.size());
         ASSERT((expectedOutcomes[outcomes] == std::pair<uint64_t, AisServiceResult>{id, result}));
         if (result == AIS_SUCCESS) {
-            ASSERT(rfStarts.size() == ++successes && rfStarts.back() == simTime());
+            ++successes;
+            ASSERT(rfStarts.size() == successes && rfStarts.back() == simTime());
             if (legacyCase())
                 ASSERT(legacyTransmission > SIMTIME_ZERO && legacyTransmission < simTime());
         }
@@ -238,7 +239,8 @@ class BroadcastLifecycle : public cSimpleModule, public cListener, public AisSoc
             if (evaluation->purpose != AisMac::SelectionPurpose::RANDOM_ACCESS)
                 return;
             if (legacyCase() && evaluation->span == 2) {
-                ASSERT(++legacyCandidateSets == 1 && simTime() == SimTime(132));
+                ++legacyCandidateSets;
+                ASSERT(legacyCandidateSets == 1 && simTime() == SimTime(132));
                 ASSERT(evaluation->frequency == 161975000 && evaluation->first == 4951 && evaluation->last == 5100);
                 ASSERT(evaluation->priorities.size() == 150);
                 for (const auto& entry : evaluation->priorities)
@@ -252,11 +254,13 @@ class BroadcastLifecycle : public cSimpleModule, public cListener, public AisSoc
                 scheduleAfter(SimTime::fromRaw(1), timer);
             }
             if (variant() == 10 && simTime() == SimTime(19840, SIMTIME_MS)) {
-                ASSERT(++legacyCandidateSets == 1 && evaluation->span == 1 && evaluation->priorities.size() == 3);
+                ++legacyCandidateSets;
+                ASSERT(legacyCandidateSets == 1 && evaluation->span == 1 && evaluation->priorities.size() == 3);
                 ASSERT(evaluation->priorities.count(745) && evaluation->priorities.count(746) && evaluation->priorities.count(747));
             }
             if (variant() == 12 && simTime() == SimTime(132990, SIMTIME_MS)) {
-                ASSERT(++legacyCandidateSets == 1 && evaluation->first == 4988 && evaluation->priorities.size() >= 4);
+                ++legacyCandidateSets;
+                ASSERT(legacyCandidateSets == 1 && evaluation->first == 4988 && evaluation->priorities.size() >= 4);
             }
         }
         else if (signal == transmissionSignal) {

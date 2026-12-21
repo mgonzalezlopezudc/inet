@@ -46,7 +46,8 @@ class MarineDtnObservationProbe : public cSimpleModule, public LifecycleControll
     {
         LifecycleOperation::StringMap parameters;
         operation->initialize(getParentModule()->getSubmodule("sink"), parameters);
-        ASSERT(initiateOperation(operation) == synchronous);
+        const bool completed = initiateOperation(operation);
+        ASSERT(completed == synchronous);
     }
 
     virtual void activity() override
@@ -84,9 +85,12 @@ class MarineDtnObservationProbe : public cSimpleModule, public LifecycleControll
         submit("dtn://sink/observation", 0, 10, 3500);
         const auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
         wait(exactDeadline - SimTime(1, SIMTIME_NS) - simTime());
-        ASSERT(agent->getForwardingRecords().size() == 2);
+        // Reading the records also purges expired bundles and schedules expiry.
+        const auto beforeExpiry = agent->getForwardingRecords().size();
+        ASSERT(beforeExpiry == 2);
         wait(SimTime(1, SIMTIME_NS));
-        ASSERT(agent->getForwardingRecords().empty());
+        const auto atExpiry = agent->getForwardingRecords().size();
+        ASSERT(atExpiry == 0);
         EV << "DTN observation admission and deadline checks passed\n";
     }
 

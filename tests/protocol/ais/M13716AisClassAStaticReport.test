@@ -22,9 +22,10 @@ class Observer : public inet::aistest::ObservationProbe
             throw cRuntimeError("Expected three voyage reports starting at or after 360 s");
         ASSERT(reports.front().report->getChunkLength() == b(424));
         ASSERT(std::string(dynamicPtrCast<const AisStaticVoyageReport>(reports.front().report)->getVesselName()) == "TEST VESSEL");
-        ASSERT(reports[1].frameStart >= SimTime(380) && reports[1].frameStart < SimTime(400));
+        if (reports[1].frameStart < SimTime(380) || reports[1].frameStart >= SimTime(400))
+            throw cRuntimeError("Expected the updated voyage report between 380 s and 400 s");
         if (par("changeShipType").boolValue()) {
-            if (reports.front().frameStart >= SimTime(380) || reports[1].frameStart < SimTime(380))
+            if (reports.front().frameStart >= SimTime(380))
                 throw cRuntimeError("Voyage reports must straddle the ship type change");
             for (size_t i = 0; i < reports.size(); ++i) {
                 const auto report = dynamicPtrCast<const AisStaticVoyageReport>(reports[i].report);
@@ -33,10 +34,14 @@ class Observer : public inet::aistest::ObservationProbe
                 EV_INFO << "Voyage report " << reports[i].frameStart.raw() << " " << int(report->getShipType()) << endl;
             }
         }
-        else
-            ASSERT(std::string(dynamicPtrCast<const AisStaticVoyageReport>(reports[1].report)->getDestination()) == "PORT");
+        else {
+            const auto report = dynamicPtrCast<const AisStaticVoyageReport>(reports[1].report);
+            if (!report || std::string(report->getDestination()) != "PORT")
+                throw cRuntimeError("Expected the updated destination PORT in the second voyage report");
+        }
         const auto staticInterval = reports[2].frameStart - reports[1].frameStart;
-        ASSERT(staticInterval >= SimTime(360) && staticInterval <= SimTime(365));
+        if (staticInterval < SimTime(360) || staticInterval > SimTime(365))
+            throw cRuntimeError("Unexpected voyage report interval %s", staticInterval.str().c_str());
 
         const auto sent = select("ship", true, 24, 24);
         const auto received = select("shore", false, 24, 24);

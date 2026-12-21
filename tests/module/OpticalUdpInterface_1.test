@@ -50,10 +50,12 @@ class OpticalUdpListener : public cListener
     {
         if (id == transmissionStartedSignal) {
             const auto packet = check_and_cast<const ITransmission *>(value)->getPacket();
-            ASSERT(transmittedLengths.emplace(packet->getName(), packet->getDataLength().get<B>()).second);
+            const bool transmittedLengthsInserted = transmittedLengths.emplace(packet->getName(), packet->getDataLength().get<B>()).second;
+            ASSERT(transmittedLengthsInserted);
             const auto header = packet->peekAt<Ipv4Header>(B(35), B(20));
             ASSERT(header->getDontFragment());
-            ASSERT(ipv4Lengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second);
+            const bool ipv4LengthsInserted = ipv4Lengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second;
+            ASSERT(ipv4LengthsInserted);
         }
         else if (id == packetDroppedSignal) {
             const auto packet = check_and_cast<const Packet *>(value);
@@ -61,19 +63,22 @@ class OpticalUdpListener : public cListener
             if (drop->getReason() == PACKET_TOO_BIG) {
                 const auto header = packet->peekAtFront<Ipv4Header>();
                 ASSERT(header->getDontFragment());
-                ASSERT(droppedLengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second);
+                const bool droppedLengthsInserted = droppedLengths.emplace(packet->getName(), header->getTotalLengthField().get<B>()).second;
+                ASSERT(droppedLengthsInserted);
             }
         }
         else if (id == packetSentSignal) {
             const auto packet = check_and_cast<const Packet *>(value);
-            ASSERT(offered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second);
+            const bool offeredInserted = offered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second;
+            ASSERT(offeredInserted);
         }
         else if (id == packetReceivedSignal) {
             if (source == misalignedApp)
                 misalignedDeliveries++;
             else {
                 const auto packet = check_and_cast<const Packet *>(value);
-                ASSERT(delivered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second);
+                const bool deliveredInserted = delivered.emplace(packet->getName(), packet->peekDataAsBytes()->getBytes()).second;
+                ASSERT(deliveredInserted);
             }
         }
     }
