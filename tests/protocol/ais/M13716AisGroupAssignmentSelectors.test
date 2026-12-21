@@ -2,7 +2,7 @@
 Observe Message 23 geographic, range, station-type and ship-type selectors
 for the supported terrestrial profiles.
 
-%extraargs: -r 0..6
+%extraargs: -r 0..7
 
 %includes:
 #include <set>
@@ -19,13 +19,14 @@ class Observer : public inet::aistest::ObservationProbe
         const std::set<std::string> matchingByVariant[] = {
             {"bravo"}, {"alpha", "bravo", "charlie", "delta"}, {"alpha"},
             {"bravo", "charlie", "delta"}, {"bravo", "charlie"}, {"delta"},
-            {"alpha", "bravo", "charlie", "delta"}
+            {"alpha", "bravo", "charlie", "delta"}, {"bravo", "charlie"}
         };
         const auto variant = par("variant").intValue();
         const auto& matching = matchingByVariant[variant];
         for (const auto name : {"alpha", "bravo", "charlie", "delta", "echo"}) {
             const auto commands = select(name, false, 23, 23);
-            ASSERT(commands.size() == 1);
+            if (commands.size() != 1)
+                throw cRuntimeError("Expected one group command at %s", name);
             const auto clocks = select(name, false, 4, 4);
             ASSERT(!clocks.empty() && clocks.front().time < commands.front().time);
             const auto reports = select(name, true, name == std::string("alpha") ? 1 : 18,
@@ -55,10 +56,13 @@ class Observer : public inet::aistest::ObservationProbe
                 frequencies.insert(event.frequency);
                 const auto classB = dynamicPtrCast<const AisClassBPositionReport>(event.report);
                 const bool assigned = classB ? classB->getAssigned() : event.report->getMessageId() == 2;
-                ASSERT(assigned == matching.count(name));
+                if (assigned != matching.count(name))
+                    throw cRuntimeError("Unexpected assignment at %s in variant %lld", name, (long long)variant);
+                if (variant == 7)
+                    EV_INFO << "Assignment " << name << " " << event.frameStart.raw() << " " << assigned << endl;
             }
-            ASSERT(frequencies.count(161975000));
-            ASSERT(frequencies.count(162025000) == !matching.count(name));
+            if (!frequencies.count(161975000) || frequencies.count(162025000) != !matching.count(name))
+                throw cRuntimeError("Unexpected reporting channels at %s", name);
         }
     }
 };
@@ -71,6 +75,7 @@ EV << "Observer compiled\n";
 %file: test.ned
 
 import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
+import inet.common.scenario.ScenarioManager;
 import inet.node.ais.AisBaseStation;
 import inet.node.ais.AisVessel;
 import inet.physicallayer.wireless.ais.AisRadioMedium;
@@ -93,6 +98,7 @@ network GroupAssignmentNetwork
         delta: AisVessel { mmsi = 244001004; profile = "classBCs"; }
         echo: AisVessel { mmsi = 244001005; profile = "classBSo"; }
         observer: Observer;
+        scenarioManager: ScenarioManager;
 }
 
 %inifile: omnetpp.ini
@@ -120,8 +126,11 @@ rng-grouping = "node"
 *.echo.mobility.trackData = ${variant} == 6 ? "54.2,4.5,0,0\n54.21799,4.5,0,250" : "52,4.6,0,0\n52.01799,4.6,0,250"
 *.charlie.reporting.shipType = 80
 **.reporting.shipType = 70
-*.observer.variant = ${variant=0..6}
-*.shore.mac.shoreCommands = xml("<commands><command time='100s' channel='A' payload='${command=5c004b591002aa8f3fc05371e709118000004000,5c004b591002aa8f3fc05371e708000000004000,5c004b591002aa8f3fc05371e708400000004000,5c004b591002aa8f3fc05371e708800000004000,5c004b591002aa8f3fc05371e709000000004000,5c004b591002aa8f3fc05371e709400000004000,5c004b591002aa8ff0005371e708000000004000 ! variant}'/></commands>")
+*.observer.variant = ${variant=0..7}
+*.scenarioManager.script = ${variant} == 7 ? xml("<scenario><set-param t='90s' module='charlie.reporting' par='shipType' value='70'/></scenario>") : xml("<scenario/>")
+*.shore.mac.shoreCommands = xml("<commands><command time='100s' channel='A' payload='${command=5c004b591002aa8f3fc05371e709118000004000,5c004b591002aa8f3fc05371e708000000004000,5c004b591002aa8f3fc05371e708400000004000,5c004b591002aa8f3fc05371e708800000004000,5c004b591002aa8f3fc05371e709000000004000,5c004b591002aa8f3fc05371e709400000004000,5c004b591002aa8ff0005371e708000000004000,5c004b591002aa8f3fc05371e709118000004000 ! variant}'/></commands>")
 
 %contains: stdout
 AIS protocol observations passed
+%contains: stdout
+Assignment charlie

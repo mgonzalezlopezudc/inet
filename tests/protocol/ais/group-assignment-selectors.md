@@ -6,13 +6,17 @@ the Message 23 command. The first variant addresses Class B SO cargo
 stations in 51.95–52.05° N and 4.45–4.55° E. Four trajectories stay inside
 that region during command reception. Echo remains at 4.6° E.
 
-| Station | Class | Ship type | Selected by Class B SO cargo command |
-| --- | --- | --- | --- |
-| Alpha | A | 70 | No |
-| Bravo | B SO | 70 | Yes |
-| Charlie | B SO | 80 | No |
-| Delta | B CS | 70 | No |
-| Echo | B SO | 70 | No |
+Variant 7 repeats variant 0's command at 100 s. Only Charlie changes ship
+type, from 80 to 70 at 90 s. The receiver must use its current type when
+it processes the command. Caching the initial value would exclude Charlie.
+
+| Station | Class | Initial ship type | Selected in variant 0 | Selected in variant 7 |
+| --- | --- | --- | --- | --- |
+| Alpha | A | 70 | No | No |
+| Bravo | B SO | 70 | Yes | Yes |
+| Charlie | B SO | 80 | No | Yes |
+| Delta | B CS | 70 | No | No |
+| Echo | B SO | 70 | No | No |
 
 The Message 23 bounds are encoded as NE (2730, 31230) and SW (2670, 31170)
 in units of 1/600 degree. Mode 1 selects AIS 1. The first command uses

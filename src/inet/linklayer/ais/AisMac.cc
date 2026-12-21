@@ -1176,7 +1176,7 @@ void AisMac::submitBroadcast(const AisServiceRequest& request)
     }
 
     auto payload = makeShared<AisBinaryBroadcast>();
-    payload->setMmsi(reporting->par("mmsi").intValue());
+    payload->setMmsi(reporting->getMmsi());
     payload->setDac(request.getDac());
     payload->setFi(request.getFi());
     payload->setChunkLength(b(56 + 8 * count));
@@ -1815,7 +1815,7 @@ void AisMac::observe(const Ptr<const AisMessage>& message, int channel, simtime_
                     report->getChannelA(), report->getChannelB(), report->getLowPower());
         }
         else if (const auto report = dynamicPtrCast<const AisAddressedChannelManagement>(message)) {
-            const auto mmsi = reporting->par("mmsi").intValue();
+            const auto mmsi = reporting->getMmsi();
             if (report->getMode() == 0 && (report->getDestination1() == mmsi || report->getDestination2() == mmsi)) {
                 const auto own = reporting->getMotion();
                 if (const auto region = findRegion(own.longitude, own.latitude))
@@ -2049,7 +2049,7 @@ simtime_t AisMac::getReportingInterval(bool assignmentExpired, simtime_t *unturn
 
     simtime_t interval;
     if (profile == CLASS_A) {
-        const auto status = reporting->par("navigationStatus").intValue();
+        const auto status = reporting->getNavigationStatus();
         if ((status == 1 || status == 5) && (!std::isfinite(speed) || speed <= 3)) {
             const auto separation = std::abs(std::remainder(motion.heading - motion.course, 360));
             while (!courseSamples.empty() && courseSamples.front().first < now - SimTime(10))
@@ -2085,7 +2085,7 @@ simtime_t AisMac::getReportingInterval(bool assignmentExpired, simtime_t *unturn
     }
 
     if (profile == CLASS_A && (synchronization == 1 || synchronization == 3)) {
-        const auto mmsi = reporting->par("mmsi").intValue();
+        const auto mmsi = reporting->getMmsi();
         const auto heard = getReceivedStationCount();
         const auto callsForSemaphore = std::any_of(peers.begin(), peers.end(), [&](const auto& entry) {
             return entry.first != synchronizationPeer && !entry.second.carrierSense &&
@@ -2331,7 +2331,7 @@ Ptr<AisDataLinkManagement> AisMac::makeShoreReservation(int channel, int64_t slo
     const auto toReport = (phase - slot % 125 + 125) % 125;
     const auto toRefresh = (phase + 4 + channel * 2 - slot % 125 + 125) % 125;
     auto message = makeShared<AisDataLinkManagement>();
-    message->setMmsi(reporting->par("mmsi").intValue());
+    message->setMmsi(reporting->getMmsi());
     const auto count = shoreReservations[channel].size() + 2;
     message->setChunkLength(b(((40 + 30 * count + 7) / 8) * 8));
     message->setReservationsArraySize(count);
@@ -2410,7 +2410,7 @@ void AisMac::loadCommands()
         Packet packet("AIS shore command", makeShared<BytesChunk>(bytes));
         auto payload = decodeAisPayload(packet);
         if (!payload || (payload->getMessageId() != 16 && payload->getMessageId() != 22 && payload->getMessageId() != 23) ||
-            payload->getMmsi() != reporting->par("mmsi").intValue())
+            payload->getMmsi() != reporting->getMmsi())
             throw cRuntimeError("Invalid AIS shore command type or sender MMSI");
         if (due >= simTime())
             commands.push_back({due, channel, payload});
@@ -2447,7 +2447,7 @@ int AisMac::getCommandChannel(const Command& command) const
 
 void AisMac::applyAssignment(const AisAssignment& assignment, int channel, int64_t slot)
 {
-    const auto mmsi = reporting->par("mmsi").intValue();
+    const auto mmsi = reporting->getMmsi();
     static constexpr int increments[] = {0, 1125, 375, 225, 125, 75, 45};
     for (size_t i = 0; i < assignment.getAssignmentsArraySize(); ++i) {
         const auto& group = assignment.getAssignments(i);
@@ -2507,7 +2507,7 @@ void AisMac::applyGroupAssignment(const AisGroupAssignment& report)
     if (type != 0 && !((type == 1 && profile == CLASS_A) || (type == 2 && profile != CLASS_A) ||
             (type == 4 && profile == CLASS_B_SO) || (type == 5 && isCarrierSense())))
         return;
-    if (report.getShipType() != 0 && report.getShipType() != reporting->par("shipType").intValue())
+    if (report.getShipType() != 0 && report.getShipType() != reporting->getShipType())
         return;
     const auto now = simTime();
     const auto code = report.getReportingInterval();

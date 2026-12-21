@@ -44,6 +44,10 @@ class INET_API AisReporting : public SimpleModule
     virtual void handleParameterChange(const char *parameterName) override;
 
   public:
+    intval_t getMmsi() const;
+    intval_t getNavigationStatus() const;
+    intval_t getShipType() const;
+
     /**
      * Sample station motion using the configured coordinate system. Unavailable components
      * retain their sentinel values.

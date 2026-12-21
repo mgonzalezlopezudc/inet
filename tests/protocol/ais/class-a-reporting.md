@@ -8,9 +8,13 @@ channel starts at the announced slot. The static case receives a complete
 424-bit Message 5 and verifies the configured vessel name. Both drive the
 vessel and production radio configuration.
 
-The static case changes the destination between reports, then observes the
-next periodic Message 5 roughly six minutes after the field-triggered
-transmission. It also runs across the first daily manufacturer report. The
+The two static variants change one field at 380 s. The control changes
+the destination to `PORT`. The second variant changes ship type from 70 to
+80. Shore must decode 70 before the change, then 80 in the triggered
+Message 5 and again in the periodic report roughly six minutes later.
+This checks both the change notification and the value read during encoding.
+
+Both variants run across the first daily manufacturer report. The
 shore decodes two Class A Message 24 Part B reports with the vessel MMSI and
 configured 42-bit manufacturer identifier. The first is transmitted within
 12 minutes of startup. The second follows the first by 24 hours plus the

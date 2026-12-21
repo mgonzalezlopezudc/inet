@@ -41,7 +41,7 @@ void AisReporting::initialize(int stage)
         coordinates = dynamic_cast<IGeographicCoordinateSystem *>(findModuleByPath(par("geographicCoordinateSystemModule")));
         reportReceivedSignal = registerSignal("reportReceived");
         staticDataChangedSignal = registerSignal("staticDataChanged");
-        const auto mmsi = par("mmsi").intValue();
+        const auto mmsi = getMmsi();
         if (mmsi <= 0 || mmsi > 999999999)
             throw cRuntimeError("MMSI must be between 1 and 999999999");
     }
@@ -63,6 +63,21 @@ void AisReporting::handleParameterChange(const char *parameterName)
         emit(staticDataChangedSignal, intval_t(2));
     else if (name == "vesselName" || name == "callSign" || name == "destination" || name == "shipType")
         emit(staticDataChangedSignal, intval_t(1));
+}
+
+intval_t AisReporting::getMmsi() const
+{
+    return par("mmsi").intValue();
+}
+
+intval_t AisReporting::getNavigationStatus() const
+{
+    return par("navigationStatus").intValue();
+}
+
+intval_t AisReporting::getShipType() const
+{
+    return par("shipType").intValue();
 }
 
 AisReporting::Motion AisReporting::getMotion() const
@@ -104,7 +119,7 @@ Ptr<AisMessage> AisReporting::makeReport(int messageId, int part, uint32_t commu
     if (messageId >= 1 && messageId <= 3) {
         auto report = makeShared<AisClassAPositionReport>();
         setPosition(*report, getMotion(), utc.tm_sec);
-        report->setNavigationStatus(par("navigationStatus").intValue());
+        report->setNavigationStatus(getNavigationStatus());
         report->setRateOfTurn(par("rateOfTurn").intValue());
         report->setCommunicationState(communicationState);
         report->setLowPower(lowPower);
@@ -130,7 +145,7 @@ Ptr<AisMessage> AisReporting::makeReport(int messageId, int part, uint32_t commu
         report->setVesselName(par("vesselName").stringValue());
         report->setCallSign(par("callSign").stringValue());
         report->setDestination(par("destination").stringValue());
-        report->setShipType(par("shipType").intValue());
+        report->setShipType(getShipType());
         report->setDimensions(par("dimensions").intValue());
         report->setPositionFixingDevice(par("positionFixingDevice").intValue());
         message = report;
@@ -156,7 +171,7 @@ Ptr<AisMessage> AisReporting::makeReport(int messageId, int part, uint32_t commu
         report->setManufacturerId(par("manufacturerId").intValue());
         if (!classA) {
             report->setCallSign(par("callSign").stringValue());
-            report->setShipType(par("shipType").intValue());
+            report->setShipType(getShipType());
             report->setDimensions(par("dimensions").intValue());
             report->setPositionFixingDevice(par("positionFixingDevice").intValue());
         }
@@ -165,7 +180,7 @@ Ptr<AisMessage> AisReporting::makeReport(int messageId, int part, uint32_t commu
     else
         throw cRuntimeError("Unsupported generated AIS message %d", messageId);
     message->setMessageId(messageId);
-    message->setMmsi(par("mmsi").intValue());
+    message->setMmsi(getMmsi());
     return message;
 }
 
