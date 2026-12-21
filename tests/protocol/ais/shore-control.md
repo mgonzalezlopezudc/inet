@@ -24,7 +24,9 @@ the first autonomous report gaps after expiry return to the 10 s cadence.
 
 The [Message 22 region case](M13716AisMessage22Regions.test) sends a base
 station position and tagged AIS bursts through the scalar radio. It checks
-both receive bands after each change. An addressed command outside all
+both receive bands after each change. The short run repeats with the two
+receiver indices exchanged. The probe follows the MAC input connections
+to check which radio actually changed frequency. An addressed command outside all
 regions and a geographic command with a reserved mode leave tuning alone.
 A newer region takes precedence at a shared boundary. An addressed update
 there must change that newer region and leave its neighbor intact. The

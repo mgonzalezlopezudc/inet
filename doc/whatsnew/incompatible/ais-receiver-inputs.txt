@@ -1,0 +1,3 @@
+AIS follows receiver connections for tuning and sensing
+
+Connect tunable AIS radios A and B to AisMac.receiveIn[0] and receiveIn[1] respectively. Scripted stations use the radio port outputs so direct frame injection remains possible.

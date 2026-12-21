@@ -93,9 +93,12 @@ void AisMac::initialize(int stage)
             const auto mobility = reporting->getModuleByPath(reporting->par("mobilityModule"));
             mobility->subscribe(IMobility::mobilityStateChangedSignal, this);
         }
-        const auto port = getModuleByPath(par("radioPortModule"));
-        for (int channel = 0; channel < 2; ++channel)
-            receivers[channel] = check_and_cast<AisTunableRadio *>(port->getSubmodule("receiver", channel));
+        // Scripted stations may inject frames directly into receiveIn, bypassing a listening radio.
+        auto port = profile == SCRIPTED ? getModuleByPath(par("radioPortModule")) : nullptr;
+        for (int channel = 0; channel < 2; ++channel) {
+            auto path = port ? port->gate("receiveOut", channel) : gate("receiveIn", channel);
+            receivers[channel] = check_and_cast<AisTunableRadio *>(path->getPathStartGate()->getOwnerModule());
+        }
         const auto coordinatorPath = par("transmissionCoordinatorModule").stdstringValue();
         if (!coordinatorPath.empty())
             transmissionCoordinator = check_and_cast<IAisTransmissionCoordinator *>(getModuleByPath(coordinatorPath.c_str()));

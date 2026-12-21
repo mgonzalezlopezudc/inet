@@ -1,7 +1,7 @@
 %description:
 Apply Message 22 over the air and verify region precedence, replacement, and expiry.
 
-%extraargs: -r 0..1
+%extraargs: -r 0..2
 
 %includes:
 #include "AisGmskTestSupport.h"
@@ -15,6 +15,24 @@ Apply Message 22 over the air and verify region precedence, replacement, and exp
 using namespace inet;
 using namespace inet::aistest;
 using namespace inet::physicallayer;
+
+class AisReceiverLayout : public cModule
+{
+    void initialize() override
+    {
+        if (!par("swapReceivers").boolValue())
+            return;
+        // Exchange storage indices without moving connections or changing tuning.
+        auto port = getSubmodule("ship")->getSubmodule("radio");
+        auto first = port->getSubmodule("receiver", 0);
+        auto second = port->getSubmodule("receiver", 1);
+        first->setNameAndIndex("temporaryReceiver");
+        second->setIndex(0);
+        first->setNameAndIndex("receiver", 1);
+    }
+};
+
+Define_Module(AisReceiverLayout);
 
 class TestMobility : public StationaryMobility
 {
@@ -50,7 +68,8 @@ class Observer : public GmskObservationProbe
 
     int listeningFrequency(int channel) const
     {
-        const auto rx = radio("ship", channel);
+        const auto input = station("ship")->getSubmodule("mac")->gate("receiveIn", channel);
+        const auto rx = check_and_cast<const IRadio *>(input->getPathStartGate()->getOwnerModule());
         std::unique_ptr<const IListening> listening(rx->getReceiver()->createListening(rx, simTime(),
             simTime() + SimTime(1), Coord::ZERO, Coord::ZERO));
         return check_and_cast<const BandListening *>(listening.get())->getCenterFrequency().get();
@@ -58,7 +77,8 @@ class Observer : public GmskObservationProbe
 
     void expectBands(int first, int second) const
     {
-        ASSERT(listeningFrequency(0) == first && listeningFrequency(1) == second);
+        if (listeningFrequency(0) != first || listeningFrequency(1) != second)
+            throw cRuntimeError("Expected AIS receive paths tuned to %d and %d Hz", first, second);
     }
 
     void moveTo(int longitude, int latitude = 31200)
@@ -242,6 +262,9 @@ module ScriptedShore
 
 network AisMessage22RegionsTest
 {
+    parameters:
+        bool swapReceivers;
+        @class(AisReceiverLayout);
     submodules:
         geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
             sceneLatitude = 52deg;
@@ -257,8 +280,9 @@ network AisMessage22RegionsTest
 
 [General]
 network = AisMessage22RegionsTest
-sim-time-limit = ${limit=28s,86409s}
-*.observer.timeExpiry = ${false,true ! limit}
+sim-time-limit = ${limit=28s,86409s,28s}
+*.swapReceivers = ${false,false,true ! limit}
+*.observer.timeExpiry = ${false,true,false ! limit}
 seed-set = 0
 cmdenv-express-mode = true
 cmdenv-log-finalization = true

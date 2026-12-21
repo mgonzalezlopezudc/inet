@@ -14,7 +14,7 @@ module AisRadioPort
     parameters:
         string radioMediumModule; // Path to the shared medium as resolved by the radio.
         string mobilityModule; // Path to the mobility model providing position and orientation.
-        string receiverRadioType = default("AisTunableRadio"); // NED radio type instantiated for each receive path.
+        string receiverRadioType = default("AisTunableRadio"); // AisMac requires an AisTunableRadio implementation for regional retuning.
         bool carrierSense = default(false); // Enable carrier sensing for Class B CS operation.
         string receptionModel @enum("threshold","gmsk") = default("threshold"); // Use a threshold decision or the GMSK reception probability model.
         *.radioMediumModule = this.radioMediumModule;

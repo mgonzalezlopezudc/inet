@@ -14,7 +14,7 @@ simple AisMac extends SimpleModule
     parameters:
         string profile @enum("scripted","classA","classBSo","classBCs","shore"); // Station access profile controlling report scheduling and channel use.
         string reportingModule = default("^.reporting"); // Path to the local AIS reporting module.
-        string radioPortModule = default("^.radio"); // Path to the service's transmitter and receiver assembly.
+        string radioPortModule = default("^.radio"); // Scripted stations resolve listening radios through this port's receiveOut gates.
         string transmissionCoordinatorModule = default(""); // Optional path to the coordinator. Empty selects standalone AIS operation.
         bool directUtc = default(true); // Derive slot boundaries from UTC except in the carrier-sense Class B profile.
         bool receiveBinaryBroadcasts = default(false); // Enable optional Message 8 delivery for Class B CS.
@@ -59,7 +59,7 @@ simple AisMac extends SimpleModule
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.
         input scriptedIn; // Inject transmissions from a scenario driver.
-        input receiveIn[2]; // Incoming frames from the listening radios.
+        input receiveIn[2]; // Paths from tunable AIS radios A and B, respectively. Scripted stations also accept injected frames.
         output radioOut; // Packets submitted for radio transmission.
         output reportOut; // Decoded reports for the local AIS reporting module.
 }
