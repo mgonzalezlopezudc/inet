@@ -12,6 +12,7 @@
 
 #include "inet/applications/ais/AisReporting.h"
 #include "inet/applications/ais/AisVesselTracker.h"
+#include "inet/common/packet/Packet.h"
 
 namespace inet::visualizer {
 

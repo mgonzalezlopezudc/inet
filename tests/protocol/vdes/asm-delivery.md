@@ -14,7 +14,7 @@ sequenceDiagram
 
 In the scheduled path, receiver state extends through the original attempt's fourth UTC frame. Each ACK describes its attempt. The sender retains confirmations from earlier attempts and checks the whole retry against the separate 22-slot rolling allowance. An individual retry follows an unfulfilled ACK window and can deliver a duplicate indication. A scheduled broadcast with a repeat sends a second full chain on the same channel and session and delivers the assembled payload once. The receiver can assemble bytes from either pass.
 
-Message 6 positions are signed tenths of arcminutes with inclusive bounds. A western longitude greater than the eastern longitude defines a rectangle crossing the antimeridian. The geographic predicate uses the current position from the node's reporting module.
+Message 6 positions are signed tenths of arcminutes with inclusive bounds. A western longitude greater than the eastern longitude defines a rectangle crossing the antimeridian. The geographic predicate queries the motion provider at reception. By default the local AIS reporting module supplies the position.
 
 | Fixture | Observed behavior |
 |---|---|
@@ -23,6 +23,7 @@ Message 6 positions are signed tenths of arcminutes with inclusive bounds. A wes
 | `M20922AsmRetryAllowance.test` | A received NACK demands more than 22 slots. The sender produces no retry RF and ends the request. |
 | `M20922AsmScheduledMessages.test` | Both passes keep the same session and channel. One receiver reconstructs missing bytes from the repeat. Another first receives data on the repeat. |
 | `M20922AsmGeographicalMulticast.test` | Inside, outside and inclusive-boundary reception for a local rectangle, with a second scenario crossing the antimeridian. |
+| `AsmMotionProvider.test` | Station 1 is physically outside but reports the eastern boundary and receives the message. Station 3 is physically on that boundary but has unavailable coordinates and receives nothing. Station 2 uses the default provider inside the rectangle. |
 | `M20922AsmFrameEncoding.test` | Independent Message 5 vector using the A3-8 example's identifiers, quality and session. |
 
 Receiver history rollover with ID wrap, stale ACK injection and simultaneous saturation of both allowance counters remain open fixture variants.

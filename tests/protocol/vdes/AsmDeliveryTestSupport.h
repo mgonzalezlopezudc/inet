@@ -213,7 +213,8 @@ class AsmDeliveryProbe : public cSimpleModule, public cListener
         if (scenario == "geographic") {
             ASSERT(otherBursts.size() == 1 && acknowledgments.empty());
             ASSERT(outcomes.size() == 1 && outcomes.front().second == ASM_SUCCESS);
-            ASSERT(deliveries.size() == 1 && endpoints[2].deliveries.size() == 1 && endpoints[3].deliveries.empty());
+            if (deliveries.size() != 1 || endpoints[2].deliveries.size() != 1 || !endpoints[3].deliveries.empty())
+                throw cRuntimeError("Expected geographic delivery only to stations 1 and 2");
             const auto delivered = dynamicPtrCast<const AsmGeographicMessage>(deliveries.front());
             ASSERT(delivered);
             verifyPayload(*delivered, 0x2700, {0xa5});

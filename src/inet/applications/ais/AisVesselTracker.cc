@@ -4,6 +4,7 @@
 
 #include "inet/applications/ais/AisReporting.h"
 #include "inet/common/geometry/common/Wgs84.h"
+#include "inet/common/packet/Packet.h"
 
 namespace inet::ais {
 

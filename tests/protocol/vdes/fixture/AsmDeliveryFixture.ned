@@ -45,7 +45,7 @@ module AsmDeliveryStation
         mac: DeliveryFixtureMac {
             sourceId = parent.sourceId;
             radioPortModule = "^.radioPort";
-            reportingModule = "^.reporting";
+            reportingModule = default("^.reporting");
         }
         radioPort: AsmRadioPort {
             mobilityModule = "^.^.^.mobility";

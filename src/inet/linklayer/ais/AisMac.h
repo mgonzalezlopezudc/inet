@@ -10,17 +10,19 @@
 #include <set>
 #include <vector>
 
-#include "inet/applications/ais/AisReporting.h"
 #include "inet/common/lifecycle/OperationalBase.h"
 #include "inet/linklayer/ais/AisFrameCodec.h"
 #include "inet/linklayer/ais/AisRatdmaState.h"
 #include "inet/linklayer/ais/AisServiceRequest_m.h"
 #include "inet/linklayer/ais/AisSlotMap.h"
+#include "inet/linklayer/ais/IAisMotionProvider.h"
 #include "inet/linklayer/ais/IAisTransmissionCoordinator.h"
 #include "inet/physicallayer/wireless/ais/AisTunableRadio.h"
 #include "inet/physicallayer/wireless/common/analogmodel/scalar/ScalarNoise.h"
 
 namespace inet::ais {
+
+class AisReporting;
 
 /**
  * @ingroup maritime_ais
@@ -334,7 +336,7 @@ class INET_API AisMac : public OperationalBase, public cListener
     std::optional<PositionMigration> preparePositionMigration(bool& itdma, uint32_t& state);
     void commitPositionMigration(PositionMigration migration, bool itdma);
     int getReceivedStationCount() const;
-    bool updateAnchorDragging(const AisReporting::Motion& motion, bool atAnchor, simtime_t now);
+    bool updateAnchorDragging(const AisStationMotion& motion, bool atAnchor, simtime_t now);
     simtime_t getReportingInterval(bool assignmentExpired = false, simtime_t *unturnedClassBSoInterval = nullptr);
     int64_t getFixedShoreSlot(int message, int channel, simtime_t now, simtime_t due) const;
     void updateCongestion(int64_t slot);
@@ -349,7 +351,7 @@ class INET_API AisMac : public OperationalBase, public cListener
         double distance = INFINITY;
         std::vector<std::pair<uint32_t, int64_t>> peers;
     };
-    Candidate classifyCandidate(int channel, int64_t slot, int span, const AisReporting::Motion& own, bool randomAccess,
+    Candidate classifyCandidate(int channel, int64_t slot, int span, const AisStationMotion& own, bool randomAccess,
                                 bool useOwnBroadcast = false) const;
     void commitReuse(const std::vector<std::pair<uint32_t, int64_t>>& reusedPeers);
     bool isFree(int channel, int64_t slot, int span) const;

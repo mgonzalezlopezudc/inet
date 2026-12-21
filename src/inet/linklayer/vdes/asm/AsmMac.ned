@@ -15,7 +15,7 @@ simple AsmMac extends SimpleModule
         int utcEpochSeconds = default(0); // Unix seconds at simulation time zero. Use a common value across stations.
         string radioPortModule; // Path to the service's transmitter and receiver assembly.
         string transmissionCoordinatorModule = default(""); // Path to the station coordinator that arbitrates shared radio equipment.
-        string reportingModule = default(""); // Path to the local AIS reporting module.
+        string reportingModule = default(""); // Path to the local IAisMotionProvider, normally AisReporting.
         double maximumArrivalMargin @unit(s) = default(1ms); // Allowance for propagation and reception timing beyond a scheduled transmission.
         bool asm1Enabled = default(true); // Allow use of the first ASM channel.
         bool asm2Enabled = default(true); // Allow use of the second ASM channel.

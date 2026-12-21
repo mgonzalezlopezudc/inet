@@ -22,5 +22,6 @@ The service-area coordinates are signed tenths of arcminutes with inclusive boun
 | `M20922VdeTerTbbEncoding.test` | Independent 117-byte vector with a custom selection interval, short-data limit, service area and authentication bytes. An unsupported frame size and logical-channel repeat are rejected. |
 | `M20922VdeTerTbbReception.test` | Cross-frame reception, each missing intermediate considered separately, malformed fragment count and length, unsupported map, and recovery with a new start of the same version. Real received versions exercise delayed eligibility, priority, mobile Tx disabled, immediate expiry and subsequent predecessor fallback. |
 | `M20922VdeTerServiceArea.test` | Motion across the defined service edge revokes eligibility. Actual AIS RF at a scheduled shore BBSC opportunity prevents the overlapping bulletin burst. A ship's first configured ASM slot overlaps a BBSC receive window, and the broadcast uses the later disjoint slot. |
+| `VdeTerMotionProvider.test` | A stationary ship uses a separate position provider for terrestrial VDE. The provider reports the eastern boundary at 4.9 s and loses its fix at 5 s. At 5.5 s the ship has no active bulletin or mobile transmit permission. |
 
 The three C9 PHY and slot-map fixtures also passed in the same debug build.

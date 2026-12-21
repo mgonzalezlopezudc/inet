@@ -1,0 +1,3 @@
+VDES geographic checks can use a separate station motion provider
+
+VdesVessel now allows asmMac.reportingModule and terMac.reportingModule to point to a module implementing inet::ais::IAisMotionProvider. Both default to the local AisReporting module. A scenario can supply a separate position fix for ASM geographic delivery or terrestrial bulletin coverage without changing AIS reports or radio mobility.

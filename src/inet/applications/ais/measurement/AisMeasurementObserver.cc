@@ -8,6 +8,7 @@
 
 #include "inet/applications/ais/AisReporting.h"
 #include "inet/applications/ais/AisVesselTracker.h"
+#include "inet/common/packet/Packet.h"
 #include "inet/linklayer/ais/AisMac.h"
 #include "inet/physicallayer/wireless/common/analogmodel/scalar/ScalarReceptionAnalogModel.h"
 #include "inet/physicallayer/wireless/common/analogmodel/scalar/ScalarTransmissionAnalogModel.h"

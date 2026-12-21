@@ -81,7 +81,7 @@ void AsmMac::initialize(int stage)
         periodicInterval = period;
         const auto reportingPath = par("reportingModule").stdstringValue();
         if (!reportingPath.empty())
-            reporting = check_and_cast<ais::AisReporting *>(getModuleByPath(reportingPath.c_str()));
+            motionProvider = check_and_cast<ais::IAisMotionProvider *>(getModuleByPath(reportingPath.c_str()));
         maximumArrivalMargin = par("maximumArrivalMargin");
         if (maximumArrivalMargin < SIMTIME_ZERO)
             throw cRuntimeError("ASM maximumArrivalMargin cannot be negative");

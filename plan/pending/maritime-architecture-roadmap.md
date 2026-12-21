@@ -251,9 +251,20 @@ Against `1335a657f0`, all 19 maritime protocol fixtures, five module fixtures an
 * The module fixtures produced 248 scalar records and 146 vector declaration and data lines.
 * The feedback configurations produced 62 selection log entries, 3,970 scalar records and 2,467 vector declaration and data lines.
 
+### C29. VDES — query station motion independently of AIS report construction
+
+Continue C1 and A6 with [IAisMotionProvider](../../src/inet/linklayer/ais/IAisMotionProvider.h). ASM geographic delivery and terrestrial VDE bulletin selection need a current position. Both MACs query the configured provider at the existing decision points. [VdesVessel](../../src/inet/node/vdes/VdesVessel.ned) defaults both paths to its local AisReporting module and allows each path to be overridden independently. The motion value preserves coordinates in 1/600000 degree, speed in knots, angles in degrees and the existing unavailable values. The name `AisReporting::Motion` remains usable.
+
+The AIS MAC still needs report construction, mutable station fields and change notifications. Its implementation retains that application dependency. Its header only forward declares the reporting class. AisReporting includes the generated AIS message declarations and leaves serialization to the registered serializer.
+
+Fourteen existing fixtures passed on `d7158e6435` and the candidate in debug and release. These cover motion conversion, antenna and imported tracks, Class A and B course changes, anchor dragging, static and group assignment updates, geographic delivery, shared radio access and terrestrial bulletin coverage. Per mode 2,651 scalar records, 574,921 vector declaration and data lines and 239,241 event banners matched by file and order. The event comparison excludes wall-clock progress output.
+
+Two new fixtures exercise alternative providers. [ASM](../../tests/protocol/vdes/AsmMotionProvider.test) accepts a reported boundary position for a physically outside receiver and excludes a receiver with no fix. [Terrestrial VDE](../../tests/protocol/vdes/VdeTerMotionProvider.test) withdraws a stationary ship's position at 5 s. The active bulletin is absent at 5.5 s. Restoring each of the three provider paths individually to local AIS reporting failed the corresponding check in both modes.
+
+The two vessel tracker module fixtures and four satellite PHY fixtures using the reporting header also passed on the candidate. Including the two new fixtures gives 22 distinct passing test files per mode.
+
 ## Next architectural decisions
 
-* **Service boundaries.** Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
 * **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
 
 ## Acceptance criteria

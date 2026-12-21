@@ -1,0 +1,65 @@
+%description:
+Check ASM geographic delivery with station positions supplied independently
+of both radio mobility and AIS report construction.
+
+%includes:
+#include "inet/linklayer/ais/IAisMotionProvider.h"
+#include "AsmDeliveryTestSupport.h"
+
+%global:
+class FixtureMotion : public cSimpleModule, public inet::ais::IAisMotionProvider
+{
+  public:
+    virtual inet::ais::AisStationMotion getMotion() const override
+    {
+        inet::ais::AisStationMotion motion;
+        if (par("located").boolValue()) {
+            motion.longitude = 2700000;
+            motion.latitude = 31200000;
+        }
+        return motion;
+    }
+};
+
+Define_Module(FixtureMotion);
+
+%activity:
+EV << "ASM independent motion provider compiled\n";
+
+%file: MotionFixture.ned
+simple FixtureMotion
+{
+    parameters:
+        bool located;
+}
+
+network MotionFixture extends VdesAsmDeliveryFixture
+{
+    submodules:
+        boundary: FixtureMotion { located = true; }
+        unavailable: FixtureMotion { located = false; }
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MotionFixture
+ned-path = ../../fixture
+sim-time-limit = 65s
+cmdenv-event-banners = false
+seed-set = 0
+*.probe.scenario = "geographic"
+**.mac.drop = ""
+**.mac.variant = 0
+**.mac.asm2Enabled = false
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.station[0].mobility.initialX = -100m
+*.station[1].mobility.initialX = 250m
+*.station[1].mac.reportingModule = "^.^.boundary"
+*.station[2].mobility.initialX = -50m
+*.station[3].mobility.initialX = 0m
+*.station[3].mac.reportingModule = "^.^.unavailable"
+
+%contains: stdout
+ASM delivery observations passed

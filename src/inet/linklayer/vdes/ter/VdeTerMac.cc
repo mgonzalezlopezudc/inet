@@ -4,10 +4,10 @@
 
 #include <algorithm>
 
-#include "inet/applications/ais/AisReporting.h"
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
 #include "inet/common/socket/SocketTag_m.h"
+#include "inet/linklayer/ais/IAisMotionProvider.h"
 #include "inet/linklayer/vdes/VdesTransmissionCoordinator.h"
 #include "inet/linklayer/vdes/ter/VdeTerFrameCodec.h"
 #include "inet/linklayer/vdes/ter/VdeTerDataFragment_m.h"
@@ -98,7 +98,7 @@ void VdeTerMac::initialize(int stage)
             throw cRuntimeError("VDE-TER maximumArrivalMargin cannot be negative");
         if (role != Role::FIXTURE) {
             coordinator = check_and_cast<VdesTransmissionCoordinator *>(getModuleByPath(par("transmissionCoordinatorModule")));
-            reporting = check_and_cast<ais::AisReporting *>(getModuleByPath(par("reportingModule")));
+            motionProvider = check_and_cast<ais::IAisMotionProvider *>(getModuleByPath(par("reportingModule")));
             const auto id = par("stationId").intValue();
             if (id <= 0 || static_cast<uint64_t>(id) > UINT32_MAX)
                 throw cRuntimeError("VDE-TER stationId must fit the nonzero 32-bit wire identifier");
@@ -536,7 +536,7 @@ void VdeTerMac::processBulletin(const VdeTerMessage& message, VdeTerLeg leg, int
 
 bool VdeTerMac::isApplicable(const Board& board) const
 {
-    const auto motion = reporting->getMotion();
+    const auto motion = motionProvider->getMotion();
     return board.value.contains(motion.longitude, motion.latitude);
 }
 
@@ -549,7 +549,7 @@ bool VdeTerMac::isShoreAsc(int64_t slot) const
 
 void VdeTerMac::updateOverlap(int64_t frame)
 {
-    const auto motion = reporting->getMotion();
+    const auto motion = motionProvider->getMotion();
     const auto contains = [&](const VdeTerBulletin& value) { return value.contains(motion.longitude, motion.latitude); };
     if (overlap && std::none_of(overlap->coverage.begin(), overlap->coverage.end(), [&](const auto& pair) {
             return contains(pair.first) && contains(pair.second);

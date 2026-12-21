@@ -1,0 +1,59 @@
+%description:
+Withdraw a stationary ship's position independently of its AIS reports and
+check that the terrestrial bulletin no longer permits mobile transmission.
+
+%includes:
+#include "inet/linklayer/ais/IAisMotionProvider.h"
+#include "VdeTerBulletinTestSupport.h"
+
+%global:
+class IntermittentFix : public cSimpleModule, public inet::ais::IAisMotionProvider
+{
+  public:
+    virtual inet::ais::AisStationMotion getMotion() const override
+    {
+        inet::ais::AisStationMotion motion;
+        if (simTime() < SimTime(5)) {
+            motion.longitude = 2700000;
+            motion.latitude = 31200000;
+        }
+        return motion;
+    }
+};
+
+Define_Module(IntermittentFix);
+
+%activity:
+EV << "VDE-TER independent motion provider compiled\n";
+
+%file: IntermittentFix.ned
+simple IntermittentFix
+{
+}
+
+network StationaryBulletinFixture extends VdeTerBulletinFixture
+{
+    submodules:
+        fix: IntermittentFix;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = StationaryBulletinFixture
+ned-path = ../../fixture
+sim-time-limit = 6s
+cmdenv-event-banners = false
+*.shoreBroadcast = true
+*.probe.scenario = "area"
+*.shore.terMac.bulletinEast = 2700
+*.ship.terMac.reportingModule = "^.^.fix"
+*.ship.mobility.typename = "StationaryMobility"
+*.ship.mobility.initialX = -500m
+*.shore.mobility.initialX = 0m
+*.scriptedMobility.initialX = 100m
+**.initFromDisplayString = false
+**.initialY = 0m
+**.initialZ = 0m
+
+%contains: stdout
+VDE-TER bulletin observations passed

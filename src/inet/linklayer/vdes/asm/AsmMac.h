@@ -10,10 +10,10 @@
 #include <set>
 #include <tuple>
 
-#include "inet/applications/ais/AisReporting.h"
 #include "inet/common/Protocol.h"
 #include "inet/common/lifecycle/OperationalBase.h"
 #include "inet/common/packet/Packet.h"
+#include "inet/linklayer/ais/IAisMotionProvider.h"
 #include "inet/linklayer/vdes/VdesSlotClock.h"
 #include "inet/linklayer/vdes/asm/AsmDeliveryMessage_m.h"
 #include "inet/linklayer/vdes/asm/AsmMessage_m.h"
@@ -165,7 +165,7 @@ class INET_API AsmMac : public OperationalBase, public cListener
     cMessage *mitdmaScheduler = nullptr;
     cMessage *ackScheduler = nullptr;
     VdesTransmissionCoordinator *coordinator = nullptr;
-    const ais::AisReporting *reporting = nullptr;
+    const ais::IAisMotionProvider *motionProvider = nullptr;
     const physicallayer::IRadio *transmitter = nullptr;
     std::array<const physicallayer::IRadio *, 2> receivers{};
     std::array<bool, 2> channelEnabled{};

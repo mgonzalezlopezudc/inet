@@ -28,7 +28,7 @@ void setApplicationData(Message& frame, const AsmServiceRequest& request, int he
         frame.setPayloadBits(i, request.getApplicationData(i / 8) & (0x80 >> (i % 8)));
 }
 
-bool contains(const AsmGeographicArea& area, const ais::AisReporting::Motion& position)
+bool contains(const AsmGeographicArea& area, const ais::AisStationMotion& position)
 {
     constexpr int units = 1000;
     constexpr int antimeridian = 108000 * units;
@@ -111,7 +111,7 @@ void AsmMac::receiveDelivery(const Ptr<const AsmDeliveryMessage>& frame, int cha
             receiveAcknowledgment(*acknowledgment, channel, arrivalStart);
     }
     else if (const auto geographic = dynamicPtrCast<const AsmGeographicMessage>(frame)) {
-        if (reporting != nullptr && contains(geographic->getArea(), reporting->getMotion()))
+        if (motionProvider != nullptr && contains(geographic->getArea(), motionProvider->getMotion()))
             deliverFrame("ASM Message 6", geographic, asmProtocol, channel);
     }
 }

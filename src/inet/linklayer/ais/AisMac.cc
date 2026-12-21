@@ -2,6 +2,7 @@
 
 #include "inet/linklayer/ais/AisMac.h"
 
+#include "inet/applications/ais/AisReporting.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/ProtocolTag_m.h"
@@ -266,7 +267,7 @@ bool AisMac::isFree(int channel, int64_t slot, int span) const
     return true;
 }
 
-AisMac::Candidate AisMac::classifyCandidate(int channel, int64_t slot, int span, const AisReporting::Motion& own, bool randomAccess,
+AisMac::Candidate AisMac::classifyCandidate(int channel, int64_t slot, int span, const AisStationMotion& own, bool randomAccess,
                                             bool useOwnBroadcast) const
 {
     enum Use { FREE, AVAILABLE, UNAVAILABLE };
@@ -1343,7 +1344,7 @@ bool AisMac::hasNearbyEquipmentBase(uint32_t mmsi) const
 
 AisMac::EquipmentSlotState AisMac::getEquipmentSlotState(int channel, simtime_t start, simtime_t end) const
 {
-    const auto own = reporting == nullptr ? AisReporting::Motion{} : reporting->getMotion();
+    const auto own = reporting == nullptr ? AisStationMotion{} : reporting->getMotion();
     const auto frequency = frequencies.at(channel);
     auto state = EquipmentSlotState::FREE;
     const auto first = slotAt(start);
@@ -2037,7 +2038,7 @@ int AisMac::getReceivedStationCount() const
     }));
 }
 
-bool AisMac::updateAnchorDragging(const AisReporting::Motion& motion, bool atAnchor, simtime_t now)
+bool AisMac::updateAnchorDragging(const AisStationMotion& motion, bool atAnchor, simtime_t now)
 {
     const auto separation = std::abs(std::remainder(motion.heading - motion.course, 360));
     while (!courseSamples.empty() && courseSamples.front().first < now - SimTime(10))

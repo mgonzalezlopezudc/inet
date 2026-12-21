@@ -5,6 +5,8 @@
 #include <ctime>
 #include <string_view>
 
+#include "inet/common/packet/Packet.h"
+
 namespace inet::ais {
 
 Define_Module(AisReporting);

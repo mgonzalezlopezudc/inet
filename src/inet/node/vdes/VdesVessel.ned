@@ -102,7 +102,7 @@ module VdesVessel
             shore = parent.aisProfile == "shore";
             utcEpochSeconds = parent.utcEpochSeconds;
             radioPortModule = "^.asmRadio";
-            reportingModule = "^.reporting";
+            reportingModule = default("^.reporting");
             transmissionCoordinatorModule = "^.coordinator";
             @display("p=580,260");
         }
@@ -111,7 +111,7 @@ module VdesVessel
                 role = parent.aisProfile == "shore" ? "shore" : "ship";
                 stationId = parent.mmsi;
                 utcEpochSeconds = parent.utcEpochSeconds;
-                reportingModule = "^.reporting";
+                reportingModule = default("^.reporting");
                 transmissionCoordinatorModule = "^.coordinator";
                 radioPortModule = "^.terRadio";
                 monitorForSatelliteSharing = parent.enableSatSharing;

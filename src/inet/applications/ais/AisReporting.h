@@ -5,7 +5,8 @@
 
 #include "inet/common/SimpleModule.h"
 #include "inet/common/geometry/common/GeographicCoordinateSystem.h"
-#include "inet/linklayer/ais/AisMessageSerializer.h"
+#include "inet/linklayer/ais/AisMessage_m.h"
+#include "inet/linklayer/ais/IAisMotionProvider.h"
 #include "inet/mobility/contract/IMobility.h"
 
 namespace inet::ais {
@@ -16,20 +17,10 @@ namespace inet::ais {
  * Builds AIS reports from station identity and motion for AisMac. Its observations also feed local
  * vessel tracking.
  */
-class INET_API AisReporting : public SimpleModule
+class INET_API AisReporting : public SimpleModule, public IAisMotionProvider
 {
   public:
-    /**
-     * Supplies coordinates in units of 1/600000 degree, speed in knots and course and heading in
-     * degrees. Default values denote unavailable data.
-     */
-    struct Motion {
-        int longitude = 108600000;
-        int latitude = 54600000;
-        double speedKnots = NaN;
-        double course = NaN;
-        double heading = NaN;
-    };
+    using Motion = AisStationMotion;
 
   private:
     IMobility *mobility = nullptr;
@@ -52,7 +43,7 @@ class INET_API AisReporting : public SimpleModule
      * Sample station motion using the configured coordinate system. Unavailable components
      * retain their sentinel values.
      */
-    Motion getMotion() const;
+    virtual Motion getMotion() const override;
     Ptr<AisMessage> makeReport(int messageId, int part, uint32_t communicationState, bool itdma, bool carrierSense,
         bool assigned, bool lowPower, bool classA = false) const;
 };

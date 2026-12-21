@@ -14,7 +14,7 @@ simple VdeTerMac extends SimpleModule
         string role @enum("fixture", "ship", "shore") = default("fixture"); // Select scripted test operation, vessel access or shore control.
         int utcEpochSeconds = default(0); // Unix seconds at simulation time zero. Use a common value across stations.
         int stationId = default(0); // Local station identifier used in VDE exchanges.
-        string reportingModule = default(""); // Path to the local AIS reporting module.
+        string reportingModule = default(""); // Path to the local IAisMotionProvider, normally AisReporting.
         string transmissionCoordinatorModule = default(""); // Path to the station coordinator that arbitrates shared radio equipment.
         string radioPortModule = default(""); // Path to the service's transmitter and receiver assembly.
         double maximumArrivalMargin @unit(s) = default(1ms); // Allowance for propagation and reception timing beyond a scheduled transmission.

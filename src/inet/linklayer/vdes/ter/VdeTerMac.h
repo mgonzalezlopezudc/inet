@@ -19,7 +19,7 @@
 #include "inet/linklayer/vdes/ter/VdeTerSlotMap.h"
 
 namespace inet::ais {
-class AisReporting;
+class IAisMotionProvider;
 }
 
 namespace inet::physicallayer {
@@ -148,7 +148,7 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
     };
 
     Role role = Role::FIXTURE;
-    const ais::AisReporting *reporting = nullptr;
+    const ais::IAisMotionProvider *motionProvider = nullptr;
     VdesTransmissionCoordinator *coordinator = nullptr;
     VdesSlotClock clock;
     int64_t epochSeconds = 0;
