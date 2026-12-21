@@ -1,0 +1,121 @@
+# INET-Maritime architecture roadmap
+
+Keep protocol decisions with the components that own their state. C1 and C2 are implemented and verified in the working tree. They change how C++ components read station data and count retained records. Both preserve the production NED configuration and event schedule by design.
+
+The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
+
+## Architectural objectives
+
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. Only [C1 and C2](#implementation-sequence) have been implemented so far. Each addresses one dependency within a larger objective.
+
+### A1. Separate AIS access decisions from event scheduling
+
+[AisMac](../../src/inet/linklayer/ais/AisMac.cc) selects slots, maintains reservations, schedules reports, processes assignments, arbitrates application traffic and controls the radio. C1 addresses the dependency described in A6 by moving three parameter lookups behind the existing reporting API. It leaves access decisions in the MAC.
+
+When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2014) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
+
+### A2. Separate bundle state from transport operations
+
+The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) reads UDP configuration. The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L129) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves one calculation to the agent while retaining existing friend access.
+
+When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L386) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L405) checks session state, peer compatibility and transfer limits.
+
+Preserve the distinction between UDP submission, confirmed TCP transfer and final application delivery. Check that the affected adapter can report attempts, interruptions and outcomes without reading another adapter's settings or mutating agent internals. Keep transport-specific compatibility rules local.
+
+### A3. Make underwater forwarding decisions independently testable
+
+The [four NED presets](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.ned) select one UDP overlay. When a new policy would require edits to existing algorithms, separate eligibility, progress, holding time or suppression at the decision that varies. Keep socket handling, packet ownership, pending records, duplicate history, timers and delivery in the forwarder. A new policy should leave the decisions of existing algorithms intact. Separate the wire codec only when another consumer or repeated encoding logic justifies it.
+
+The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L757) illustrates why the decision boundary matters. Hop-by-hop vector-based forwarding (HH-VBF) can cancel a pending relay before the pipe check. VBF updates suitability history after the check. Both use the same hop geometry. Extracting only the arithmetic would leave the suppression rules intertwined.
+
+### A4. Limit gateway subclasses for combinations of services
+
+The [gateway hierarchy](../../src/inet/applications/maritimedtnvde/MarineDtnMultiBearerGateway.cc#L77) combines transport choices with queue and selection policies. When a new bearer or a repeated defect forces changes in multiple classes, trace admission, queuing, availability, [selection](../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc#L316), submission, completion and feedback. Isolate the responsibility causing the duplication. The [satellite service](../../src/inet/applications/maritimevde/MarineSatMultiBearerGateway.cc) is a precedent for socket lifecycle.
+
+Where existing admission and selection rules suffice, integrating another service should require no combination-specific gateway subclass. Keep observation admission, bundle retention and final delivery receipts distinct.
+
+### A5. Encapsulate VDES radio layout and equipment commitments
+
+Two changes expose different dependencies.
+
+- **Receiver layout.** The [radio port](../../src/inet/physicallayer/wireless/vdes/VdeTerRadioPort.ned#L30), [vessel wiring](../../src/inet/node/vdes/VdesVessel.ned#L178) and [terrestrial MAC](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L109) all encode receiver ordering. When that layout changes, resolve channel roles at the port so reordering receivers leaves MAC decision code unchanged.
+- **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) calls protocol-specific protection queries. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
+
+Keep shared VDE service messages in the terrestrial package until a separate build or external consumer justifies migrating generated names and consumers.
+
+### A6. Make dependencies visible in NED and C++
+
+[UDP ingress](../../src/inet/applications/maritimevde/MarineVdeUdpIngress.cc#L40) and [terrestrial reception](../../src/inet/applications/maritimevde/MarineVdeTerReceiver.cc#L50) resolve a named gate and send directly. When replacing an endpoint or changing a node topology, trace the affected gates, module paths, parameter reads, concrete casts and private access. Classify each dependency as packet transfer, local control, query or notification.
+
+Prefer visible gate connections for stable packet paths, typed calls for synchronous decisions and signals for independent observations. Retain direct delivery where the topology requires it and document how to resolve the target. Trace the original endpoint through the revised boundary and verify unchanged packet ownership, delivery order and timing. For a replacement, verify the shared contract and test any intentional timing differences against the replacement's declared behavior.
+
+### A7. Keep package ownership aligned with optional features
+
+[Feature definitions](../../.oppfeatures#L374) separate observation services, transport integrations and recorders. Before adding another combination package, identify which feature requires each dependency. Keep shared observation formats and gateway policy independent of optional adapters. Keep recording code with its optional consumers. Retain optional integration packages where they isolate dependencies. Compile and load the affected NED types under each previously supported minimal feature combination and the integrated configuration. Preserve existing imports unless a migration has a concrete consumer.
+
+### A8. Separate cooperative decisions from vehicle motion
+
+[Fleet formation](../../src/inet/applications/underwatercooperation/CooperativeFleetFormationApp.cc#L48) and [peer applications](../../src/inet/applications/underwatercooperation/CooperativePeerApps.cc#L47) resolve a specific mobility implementation. When a second vehicle model needs the same commands, define the smallest motion-control role both support. Applications own peer communication and mission decisions. Mobility owns the trajectory. Verify that changing the vehicle implementation requires no changes to peer message processing. With the original vehicle, compare commands, trajectory and energy before and after refactoring. Check an alternative vehicle against its own motion and propulsion assumptions. Different acceleration limits can legitimately change both travel time and energy use.
+
+Split a module out of the shared source file only for independent maintenance or reuse. A position probe that needs a separate build is one candidate.
+
+### A9. Preserve physical model composition and feature isolation
+
+[Acoustic FAMA](../../src/inet/linklayer/acousticfama/AcousticFamaInterface.ned) composes a queue, MAC and radio. Preserve the distinct timing, attenuation and reception rules of acoustic, optical and induction models. When the same topology change is needed in [JanusNode](../../src/inet/node/janus/JanusNode.ned) and [JanusPerNode](../../src/inet/node/janusper/JanusPerNode.ned), consider sharing the topology with a selectable compatible radio. Verify that baseline JANUS still builds and runs without the optional packet-error model and that each preset retains its original reception behavior.
+
+## Choosing a NED module or a C++ component
+
+Follow the [INET architecture rules](../../doc/project/rule/architecture.md#ar-org-contracts). Choose a NED module when a role needs independent configuration, replacement, lifecycle, connections or observation in the simulation. Keep internal decisions, encoding and local state in ordinary C++ when the existing module owns their lifetime. For example, a radio has a visible position in the node topology. Calculating a slot candidate needs no separate event or module. Introduce a new contract only for an identified substitution that existing roles cannot support.
+
+## Implementation sequence
+
+C1 and C2 are independent. In both debug and release, all 60 [AIS](../../tests/protocol/ais/) and 20 [DTN](../../tests/protocol/dtn/) test files passed on the baseline and the updated implementation. The comparisons used incremental builds. The results below cover the observed fields, timing and statistics. Random-number consumption and packet bytes were not independently compared.
+
+### C1. AIS — put station parameter reads behind typed accessors
+
+[AisMac](../../src/inet/linklayer/ais/AisMac.cc) and report construction now read station identity (MMSI), navigation status and ship type through [AisReporting](../../src/inet/applications/ais/AisReporting.cc). The accessors preserve the parameter integer range before validation and read on demand because [ship type and navigation status are mutable](../../src/inet/applications/ais/AisReporting.ned#L20). The MAC still depends on the concrete reporting class and subscribes to mobility changes.
+
+- In [group assignment variant 7](../../tests/protocol/ais/M13716AisGroupAssignmentSelectors.test), Charlie changed ship type from 80 to 70 at 90 s. The cargo command at 100 s assigned Bravo and Charlie. Only Bravo was assigned in [control variant 0](../../tests/protocol/ais/group-assignment-selectors.md). All 58 observed assignment flags and frame ticks in variant 7 matched the baseline.
+- In the [static report test](../../tests/protocol/ais/M13716AisClassAStaticReport.test), changing only ship type at 380 s produced [three Message 5 reports](../../tests/protocol/ais/class-a-reporting.md) with types 70, 80 and 80 at the same ticks as the baseline. The separate destination-change control still passed.
+- Both 121 s `Joint` runs of the [VDES coexistence showcase](../../showcases/vdes/aiscoexistence/omnetpp.ini#L35) matched every baseline CSV field except the run ID. [The observer](../../showcases/vdes/aiscoexistence/VdesAisReception.ned#L19) at `ship[0]` recorded 24 deliveries with shared equipment and 25 with isolated equipment. The CSV cannot establish every internal arbitration decision.
+
+### C2. DTN — count attempted UDP records in the bundle agent
+
+For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L706) now calls the agent's private [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L476). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L401) could hide those records, purge expired bundles or reschedule expiry. The adapter retains friend access and still reads `udpAttempted` during [ordinary](../../src/inet/applications/dtn/BundleUdpCla.cc#L356) and [scheduled](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) candidate selection.
+
+[Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1298) before the adapter in both cases on both implementations. The following values matched in both build modes.
+
+| Origin statistic | Case 39 at 1.500999999 s | Case 40 at 1.501000001 s |
+|---|---:|---:|
+| `cla.submissionMarkers` | 1 | 0 |
+| `agent.storedRecords` | 1 | 0 |
+| `agent.expiredOffline` | 0 | 1 |
+
+## Acceptance criteria
+
+Use the [project checks](../../doc/project/guide/run-the-gates.md) for each affected feature. Run matching parent and candidate cases in debug and release with identical configurations and seeds. Compare within each build mode.
+
+- **Source inspection.** Confirm that the production changes preserve NED names, parameter paths, defaults, packet formats and lifecycle handling. Check that they add or reorder no random draws, timers or scheduled events. The new test scenarios deliberately introduce parameter changes and shutdown events.
+- **Runtime comparison.** Compare affected transmission times in raw simulation ticks, decoded AIS fields, assignment decisions, captured packet bytes where available, DTN finish order and the listed scalars. A tolerance-based assertion alone cannot establish identical timing. Preserve existing per-case expectations and account separately for added cases and changed run totals.
+- **Coverage limits.** Identify which properties were inspected, measured or left unverified. Matching packets and times cannot establish identical random-number consumption. Investigate unexplained differences before accepting a refactoring. Handle protocol defects or new capabilities separately under [TR-PLAN-PROTOCOL](../../doc/project/rule/testing.md#tr-plan-protocol).
+
+## Regression checks by subsystem
+
+For later refactorings, select the rows reached by the changed behavior. Compare against the same configuration on the parent. These are proposed checks, with coverage to confirm for each change.
+
+| Subsystem and starting evidence | Compare |
+|---|---|
+| [AIS](../../tests/protocol/ais/) | Selected slots, reservation migration, channel assignments, report cadence and encoded fields |
+| [VDES](../../tests/protocol/vdes/) | Receiver tuning, occupancy, equipment priorities, resource allocations and satellite sharing |
+| [JANUS](../../tests/protocol/janus/) | Access timing, reception, wake transitions and decoder energy where enabled |
+| [Acoustic PHY](../../tests/protocol/acoustic/) and [FAMA](../../tests/protocol/acousticfama/) | Arrival and decode results, exchange order, reservations and retransmission timing |
+| [Underwater routing](../../tests/protocol/underwaterrouting/) | Relay identities, saved positions, [VBF hold ticks](../../tests/protocol/underwaterrouting/Vbf.test#L63) despite the fixture's one-tick tolerance, [HH-VBF cancellation](../../tests/protocol/underwaterrouting/HhVbf.test), [estimate withdrawal](../../tests/protocol/underwaterrouting/RuntimeVbfEstimate.test) and wire bytes |
+| [DTN](../../tests/protocol/dtn/) | Admission, retention, expiry, credits, interrupted transfers and confirmations |
+| [Gateways](../../showcases/maritimegatewayvde/unified/) | Record and bearer selection, deadlines, handoffs, receipts and terminal accounting |
+| [Cooperation](../../showcases/maritimecooperation/) | Commands, trajectories, mission outcomes, power and battery consumption |
+
+## Separate research directions
+
+General network-layer depth-based routing (DBR) or VBF would forward traffic beyond the current observation overlay. Mission command arbitration would decide which controller wins when docking and avoidance issue conflicting commands. Both change simulated behavior and need separate requirements and protocol or scenario tests.
+
+Revisit a station information provider when a second navigation source needs to replace the existing reporting implementation. Consider separating [JANUS wake control](../../src/inet/linklayer/janus/JanusMac.cc#L77) when comparing receiver designs.
