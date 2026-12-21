@@ -1,0 +1,3 @@
+Inspect satellite VDE packets
+
+Packet inspection decodes satellite message fields and shows local short-data and segment deliveries. Invalid radio blocks are marked incorrect.

@@ -2,6 +2,8 @@
 
 #include "inet/linklayer/vdes/sat/VdeSatFrameCodec.h"
 
+#include <algorithm>
+
 #include "inet/common/checksum/Checksum.h"
 #include "inet/linklayer/vdes/sat/VdeSatMessageSerializer.h"
 #include "inet/physicallayer/wireless/vdes/VdesPhyMode.h"
@@ -13,6 +15,7 @@ const Protocol vdeSatProtocol("vdeSat", "VDES Satellite VHF Data Exchange");
 namespace {
 
 constexpr auto padding = 35;
+constexpr uint8_t satelliteLinkIds[] = {20, 21, 25, 28, 32};
 
 uint16_t satelliteCrc16(const std::vector<uint8_t>& bytes)
 {
@@ -82,7 +85,7 @@ Ptr<BytesChunk> encodeVdeSatFrame(uint8_t linkId, const Ptr<const VdeSatMessage>
 
 Ptr<const VdeSatMessage> decodeVdeSatFrame(uint8_t linkId, const Packet& packet)
 {
-    if (linkId != 20 && linkId != 21 && linkId != 25 && linkId != 28 && linkId != 32)
+    if (std::find(std::begin(satelliteLinkIds), std::end(satelliteLinkIds), linkId) == std::end(satelliteLinkIds))
         return nullptr;
     const auto& mode = physicallayer::getVdesPhyMode(linkId);
     if (packet.hasBitError() || packet.getDataLength() != B(mode.informationBytes))
@@ -99,6 +102,14 @@ Ptr<const VdeSatMessage> decodeVdeSatFrame(uint8_t linkId, const Packet& packet)
     if (!message->isCorrect() || !stream.readByteRepeatedly(padding, stream.getRemainingLength().get<B>()))
         return nullptr;
     return message;
+}
+
+Ptr<const VdeSatMessage> decodeVdeSatFrame(const Packet& packet)
+{
+    for (auto linkId : satelliteLinkIds)
+        if (auto message = decodeVdeSatFrame(linkId, packet))
+            return message;
+    return nullptr;
 }
 
 } // namespace inet::vdes::sat

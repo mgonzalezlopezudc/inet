@@ -8,6 +8,10 @@ Check registered FAMA and satellite VDE packet inspection, including corrupt fra
 #ifdef INET_WITH_ACOUSTICRESERVATIONMAC
 #include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
 #endif
+#ifdef INET_WITH_VDES
+#include "inet/linklayer/vdes/sat/VdeSatFrameCodec.h"
+#include "inet/physicallayer/wireless/vdes/VdesModeReq_m.h"
+#endif
 
 %activity:
 using namespace inet;
@@ -65,6 +69,44 @@ for (int version : {1, 2}) {
 }
 #endif
 
+#ifdef INET_WITH_VDES
+using namespace inet::vdes::sat;
+auto uplink = makeShared<VdeSatShortUplink>();
+uplink->setSourceId(100);
+uplink->setDestinationId(200);
+uplink->setData(42);
+Packet block("SAT uplink", encodeVdeSatFrame(20, uplink));
+const auto satPrinter = ProtocolPrinterRegistry::getInstance().getProtocolPrinter(&vdeSatProtocol);
+for (bool tagged : {false, true}) {
+    if (tagged)
+        block.addTag<physicallayer::VdesModeReq>()->setLinkId(20);
+    const auto pdu = inspect(block, &vdeSatProtocol, true);
+    if (pdu->getChunks().size() != 2 || !dynamicPtrCast<const VdeSatShortUplink>(pdu->getChunks().front()))
+        throw cRuntimeError("Missing SAT uplink fields or CRC");
+    ProtocolPrinter::Context context;
+    satPrinter->print(pdu->getChunks().front(), &vdeSatProtocol, nullptr, context);
+    if (context.typeColumn.str() != "Short uplink" || context.infoColumn.str() != "Message 23" ||
+        context.sourceColumn.str() != "100" || context.destinationColumn.str() != "200")
+        throw cRuntimeError("Unexpected SAT summary");
+}
+block.getTagForUpdate<physicallayer::VdesModeReq>()->setLinkId(32);
+inspect(block, &vdeSatProtocol, false);
+auto bytes = block.peekDataAsBytes()->getBytes();
+bytes.back() ^= 1;
+Packet damaged("bad SAT CRC", makeShared<BytesChunk>(bytes));
+inspect(damaged, &vdeSatProtocol, false);
+auto invalid = makeShared<BytesChunk>(bytes);
+invalid->markIncorrect();
+Packet marked("incorrect SAT chunk", invalid);
+inspect(marked, &vdeSatProtocol, false);
+auto delivery = makeShared<VdeSatShortDelivery>();
+delivery->setChunkLength(B(10));
+delivery->setPayloadArraySize(1);
+Packet indication("SAT local delivery", delivery);
+const auto delivered = inspect(indication, &vdeSatProtocol, true);
+if (delivered->getChunks().front() != delivery)
+    throw cRuntimeError("Local SAT delivery was reinterpreted as a radio block");
+#endif
 EV << "Maritime packet inspection complete\n";
 
 %contains: stdout

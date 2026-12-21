@@ -25,6 +25,9 @@ INET_API Ptr<BytesChunk> encodeVdeSatFrame(uint8_t linkId, const Ptr<const VdeSa
  */
 INET_API Ptr<const VdeSatMessage> decodeVdeSatFrame(uint8_t linkId, const Packet& packet);
 
+/** Inspect a block without PHY metadata. Reception decisions must supply the actual Link ID. */
+INET_API Ptr<const VdeSatMessage> decodeVdeSatFrame(const Packet& packet);
+
 } // namespace inet::vdes::sat
 
 #endif
