@@ -327,6 +327,8 @@ class INET_API VdeTerMac : public OperationalBase, public cListener
 
   public:
     virtual ~VdeTerMac();
+    /** Whether a local transmission would overlap a protected terrestrial receive window. */
+    bool protectsReception(simtime_t start, simtime_t end) const;
     bool protectsBbsc(simtime_t start, simtime_t end) const;
     bool protectsReply(simtime_t start, simtime_t end) const;
     /** Borrow the selected bulletin if applicable to this station, or return null. */

@@ -39,8 +39,7 @@ bool VdesTransmissionCoordinator::canAccess(Service service, simtime_t start, si
 {
     if (!history.empty() && history.back().overlaps(start, end))
         return false;
-    if (service != Service::AIS && terMac != nullptr &&
-        (terMac->protectsBbsc(start, end) || terMac->protectsReply(start, end)))
+    if (service != Service::AIS && terMac != nullptr && terMac->protectsReception(start, end))
         return false;
     if (service != Service::AIS && satMac != nullptr && satMac->protectsBulletin(start, end))
         return false;

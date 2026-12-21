@@ -458,6 +458,11 @@ bool VdeTerMac::sendFrames(const std::vector<Ptr<const VdeTerMessage>>& messages
     return true;
 }
 
+bool VdeTerMac::protectsReception(simtime_t start, simtime_t end) const
+{
+    return protectsBbsc(start, end) || protectsReply(start, end);
+}
+
 bool VdeTerMac::protectsBbsc(simtime_t start, simtime_t end) const
 {
     if (!isUp() || role != Role::SHIP || !protectBbsc || start >= end)

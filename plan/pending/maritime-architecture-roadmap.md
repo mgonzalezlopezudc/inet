@@ -6,7 +6,7 @@ The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C13](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C14](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -39,7 +39,7 @@ Where existing admission and selection rules suffice, integrating another servic
 Two changes expose different dependencies.
 
 - **Receiver layout.** C6 separates receiver storage order from channel roles. The [radio port](../../src/inet/physicallayer/wireless/vdes/VdeTerRadioPort.ned) maps its receivers to outputs. The [vessel](../../src/inet/node/vdes/VdesVessel.ned#L182) connects those outputs to the [MAC inputs](../../src/inet/linklayer/vdes/ter/VdeTerMac.ned#L59). Keep these gate roles stable when changing the port layout.
-- **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) calls protocol-specific protection queries. The [short-data test](../../tests/protocol/vdes/vde-ter-rac.md) checks AIS and ASM access at the terrestrial bulletin boundary and at the first and last reply opportunities. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
+- **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) delegates terrestrial receive protection to the MAC (C14). The [short-data test](../../tests/protocol/vdes/vde-ter-rac.md) checks AIS and ASM access at the terrestrial bulletin boundary and at the first and last reply opportunities. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
 
 Keep shared VDE service messages in the terrestrial package until a separate build or external consumer justifies migrating generated names and consumers.
 
@@ -105,7 +105,7 @@ The [capacity controls](../../tests/protocol/underwaterrouting/vbf.md) reproduce
 
 ### C5. DTN — read replication settings through the UDP adapter
 
-[BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L743).
+[BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L748).
 
 All 20 DTN protocol tests passed on parent `1d0ca54d8e` and the revised code in debug and release. In each mode the [Spray-and-Wait](../../tests/protocol/dtn/bundle-spray-wait.md) and [blind replication](../../tests/protocol/dtn/bundle-blind-replication.md) fixtures matched all 1,032 agent and adapter scalar records. The five intentional configuration errors produced identical diagnostics.
 
@@ -149,9 +149,15 @@ In each build mode, 85 candidate observations across [RATDMA maintenance](../../
 
 ### C13. DTN — ask the agent whether scheduled UDP routing is configured
 
-[TCPCL](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L156) checks the [agent’s configuration](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L180) without traversing the UDP adapter path or interpreting its parameters. The agent resolves the configured adapter on demand because local initialization can reach TCPCL first.
+[TCPCL](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L156) checks the [agent’s configuration](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L176) without traversing the UDP adapter path or interpreting its parameters. The agent resolves the configured adapter on demand because local initialization can reach TCPCL first.
 
 The [conflict test](../../tests/protocol/dtn/BundleScheduledTcpConflict.test) gets the same incompatibility diagnostic with TCPCL initialized before both other modules and after both. All 20 DTN tests passed in debug and release. The agent and adapter scalar records matched the baseline in each mode.
+
+### C14. VDES — keep terrestrial receive protection in the MAC
+
+[VdeTerMac](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L461) combines bulletin and reply protection. The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L38) still applies the AIS exception and checks other commitments separately. The existing individual queries remain available to callers.
+
+The [priority, short-data and reply-window tests](../../tests/protocol/vdes/vde-ter-rac.md) passed in both modes. All 34 RF transmissions per mode matched `76077bebe5` in start and end ticks, transmitter ID and path, packet name and bit length.
 
 ## Acceptance criteria
 
