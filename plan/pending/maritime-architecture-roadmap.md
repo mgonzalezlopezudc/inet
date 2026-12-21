@@ -6,7 +6,7 @@ The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C15](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C16](#implementation-sequence) address parts of A1–A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -30,7 +30,7 @@ The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterFo
 
 ### A4. Limit gateway subclasses for combinations of services
 
-The [gateway hierarchy](../../src/inet/applications/maritimedtnvde/MarineDtnMultiBearerGateway.cc#L77) combines transport choices with queue and selection policies. When a new bearer or a repeated defect forces changes in multiple classes, trace admission, queuing, availability, [selection](../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc#L316), submission, completion and feedback. Isolate the responsibility causing the duplication. The [satellite service](../../src/inet/applications/maritimevde/MarineSatMultiBearerGateway.cc) is a precedent for socket lifecycle.
+The [gateway hierarchy](../../src/inet/applications/maritimedtnvde/MarineDtnMultiBearerGateway.cc#L78) combines transport choices with queue and selection policies. When a new bearer or a repeated defect forces changes in multiple classes, trace admission, queuing, availability, [selection](../../src/inet/applications/maritimevde/MarineMultiBearerGateway.cc#L315), submission, completion and feedback. C16 shares readiness and static preference across paths. Isolate any further duplication at the step that causes it. The [satellite service](../../src/inet/applications/maritimevde/MarineSatMultiBearerGateway.cc) is a precedent for socket lifecycle.
 
 Where existing admission and selection rules suffice, integrating another service should require no combination-specific gateway subclass. Keep observation admission, bundle retention and final delivery receipts distinct.
 
@@ -164,6 +164,12 @@ The [priority, short-data and reply-window tests](../../tests/protocol/vdes/vde-
 The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.h#L40) names the scheduling priorities shared by the VDES MACs. [AIS](../../src/inet/linklayer/ais/AisMac.cc#L29) keeps its priorities locally so it can still operate independently. Timer order determines which request runs first. Service rank determines whether an overlapping denial reports a late conflict.
 
 The [scheduling test](../../tests/protocol/vdes/VdesEquipmentScheduling.test) sends synthetic requests in both insertion orders for the terrestrial and satellite bulletin tie. It also checks that terrestrial access precedes satellite service and that an interval can start when its predecessor ends. In the [AIS and ASM fixtures](../../tests/protocol/vdes/ais-asm-coexistence.md), all 25 transmissions matched `a3840b3376` in start and end ticks, transmitter ID, packet name and bit length in each build mode.
+
+### C16. Maritime gateways — share backhaul readiness and static selection
+
+[MarineBearerReadiness](../../src/inet/applications/maritimevde/MarineBearerReadiness.h) maps the service times for one record to the handoff mask and the earliest strictly future opportunity. For example, if UDP is ready now and terrestrial VDE opens in two seconds, adaptive scoring may reject UDP. The gateway can then wake at the terrestrial opening without retrying immediately. Static selection uses the same readiness information. The gateways still check sockets, handle duplicates and commit submissions. The legacy DTN path retains its separate precedence check.
+
+The [unit test](../../tests/unit/MarineBearerReadiness_1.test) covers all 16 masks under four preference combinations. In each build mode, 63 handoff and completion events from the [adaptive](../../tests/protocol/maritime/MarineAdaptiveBackhaul.test) and [unified](../../tests/protocol/maritime/MarineUnifiedGateway.test) fixtures matched `a3840b3376` in tick, bearer, observation identity, ready mask, request ID and result. The seven gateway fixtures producing scalars matched across 45,593 records per mode.
 
 ## Acceptance criteria
 

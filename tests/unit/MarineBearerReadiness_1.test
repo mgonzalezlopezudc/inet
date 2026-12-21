@@ -1,0 +1,50 @@
+%description:
+Check handoff mask bits, static backhaul preference and strictly future retry times.
+
+%includes:
+#include "inet/applications/maritimevde/MarineBearerReadiness.h"
+
+#define REQUIRE(...) do { if (!(__VA_ARGS__)) throw omnetpp::cRuntimeError("Check failed at line %d: %s", __LINE__, #__VA_ARGS__); } while (false)
+
+%activity:
+using namespace inet;
+using marineobservation::BearerId;
+using maritimevde::MarineBearerReadiness;
+const SimTime now(10);
+const BearerId bearers[] = {BearerId::UDP, BearerId::TER, BearerId::SAT, BearerId::DTN};
+for (int mask = 0; mask < 16; ++mask) {
+    auto timeFor = [&](int bit) -> std::optional<simtime_t> {
+        if (mask & bit)
+            return now;
+        return std::nullopt;
+    };
+    MarineBearerReadiness readiness(now, timeFor(1), timeFor(2), timeFor(4), timeFor(8));
+    REQUIRE(readiness.mask == mask);
+    REQUIRE(!readiness.next);
+    for (int i = 0; i < 4; ++i)
+        REQUIRE(readiness.isReady(bearers[i]) == bool(mask & (1 << i)));
+    REQUIRE(!readiness.isReady(BearerId::ACOUSTIC));
+    REQUIRE(!readiness.isReady(BearerId::OPTICAL));
+    for (bool preferVde : {false, true}) {
+        for (bool preferDtn : {false, true}) {
+            std::optional<BearerId> expected;
+            if ((mask & 8) && preferDtn)
+                expected = BearerId::DTN;
+            else if (mask & 3)
+                expected = (mask & 1) && (!(mask & 2) || !preferVde) ? BearerId::UDP : BearerId::TER;
+            else if (mask & 4)
+                expected = BearerId::SAT;
+            else if (mask & 8)
+                expected = BearerId::DTN;
+            REQUIRE(readiness.preferred(preferVde, preferDtn) == expected);
+        }
+    }
+}
+MarineBearerReadiness mixed(now, SimTime(14), now, SimTime(12), SimTime(13));
+REQUIRE(mixed.mask == 2 && mixed.next == SimTime(12));
+MarineBearerReadiness waiting(now, std::nullopt, SimTime(9), SimTime(15), SimTime(11));
+REQUIRE(waiting.mask == 0 && waiting.next == SimTime(11));
+EV << "Marine bearer readiness verified\n";
+
+%contains: stdout
+Marine bearer readiness verified

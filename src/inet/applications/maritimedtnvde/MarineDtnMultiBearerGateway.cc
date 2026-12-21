@@ -7,6 +7,7 @@
 #include "inet/applications/dtn/BundleRequest_m.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/applications/maritimedtn/MarineDtnLifetime.h"
+#include "inet/applications/maritimevde/MarineBearerReadiness.h"
 #include "inet/applications/maritimevde/MarineMultiBearerGateway.h"
 
 namespace inet {
@@ -194,7 +195,7 @@ void MarineDtnMultiBearerGateway::submitHead()
     const auto& head = queue.front();
     const auto dtnReady = getNextDtnTime(head) == simTime();
     if (!dtnReady || (!preferDtn && MarineMultiBearerGateway::getNextServiceTime() == simTime())) {
-        submitLegacyHead(dtnReady ? 8 : 0);
+        submitLegacyHead(dtnReady ? maritimevde::MarineBearerReadiness::DTN_READY : 0);
         return;
     }
     const auto lifetime = marineobservation::computeDtnLifetimeMillis(simTime(), *head.deadline);
@@ -237,10 +238,9 @@ void MarineDtnMultiBearerGateway::submitDtnHead(uint64_t lifetimeMs)
 {
     const auto& head = queue.front();
     const auto bytes = head.data->getChunkLength().get<B>();
-    const auto readyMask = static_cast<uint8_t>(8 |
-        (getNextUdpTime(bytes) == simTime() ? 1 : 0) |
-        (getNextTerTime(bytes) == simTime() ? 2 : 0));
-    submitDtnRecord(takeHeadForSubmission(), lifetimeMs, readyMask, false);
+    const maritimevde::MarineBearerReadiness readiness(simTime(), getNextUdpTime(bytes), getNextTerTime(bytes),
+            std::nullopt, simTime());
+    submitDtnRecord(takeHeadForSubmission(), lifetimeMs, readiness.mask, false);
 }
 
 bool MarineDtnMultiBearerGateway::canFinishStop() const

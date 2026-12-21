@@ -2,6 +2,7 @@
 
 #include "inet/applications/maritimevde/MarineMultiBearerGateway.h"
 
+#include "inet/applications/maritimevde/MarineBearerReadiness.h"
 #include "inet/applications/maritimevde/MarineVdeTerProfile.h"
 #include "inet/applications/maritime/MarineObservationCodec.h"
 #include "inet/applications/maritime/MarineObservationAck.h"
@@ -273,24 +274,22 @@ void MarineMultiBearerGateway::submitHead()
 void MarineMultiBearerGateway::submitLegacyHead(uint8_t extraReadyMask)
 {
     auto bytes = queue.front().data->getChunkLength().get<B>();
-    bool udpReady = getNextUdpTime(bytes) == simTime();
-    bool vdeReady = getNextTerTime(bytes) == simTime();
-    uint8_t readyMask = extraReadyMask | (udpReady ? 1 : 0) | (vdeReady ? 2 : 0);
-    if (satellite) {
-        if (satellite->isDuplicate(queue.front())) {
-            satellite->discardDuplicate(0);
-            return;
-        }
-        if (satellite->getNextTime(queue.front()) == simTime()) {
-            readyMask |= 4;
-            if (!udpReady && !vdeReady) {
-                satellite->submit(takeHeadForSubmission(), readyMask);
-                return;
-            }
-        }
+    auto udp = getNextUdpTime(bytes);
+    auto ter = getNextTerTime(bytes);
+    if (satellite && satellite->isDuplicate(queue.front())) {
+        satellite->discardDuplicate(0);
+        return;
     }
-    ASSERT(udpReady || vdeReady);
-    if (udpReady && (!vdeReady || !preferVde)) {
+    auto sat = satellite ? satellite->getNextTime(queue.front()) : std::nullopt;
+    const maritimevde::MarineBearerReadiness readiness(simTime(), udp, ter, sat, std::nullopt);
+    const uint8_t readyMask = extraReadyMask | readiness.mask;
+    auto selected = readiness.preferred(preferVde, false);
+    ASSERT(selected);
+    if (selected == marineobservation::BearerId::SAT) {
+        satellite->submit(takeHeadForSubmission(), readyMask);
+        return;
+    }
+    if (selected == marineobservation::BearerId::UDP) {
         auto record = queue.front();
         MarineObservationGateway::submitHead();
         emitBearerHandoff(record, marineobservation::BearerId::UDP, std::nullopt, readyMask);
@@ -324,24 +323,12 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
     auto bytes = record.data->getChunkLength().get<B>();
     auto udp = getNextUdpTime(bytes);
     auto ter = getNextTerTime(bytes);
-    bool udpReady = udp == simTime();
-    bool terReady = ter == simTime();
-    bool satReady = sat == simTime();
-    bool dtnReady = dtn == simTime();
-    uint8_t readyMask = (udpReady ? 1 : 0) | (terReady ? 2 : 0) | (satReady ? 4 : 0) | (dtnReady ? 8 : 0);
+    const maritimevde::MarineBearerReadiness readiness(simTime(), udp, ter, sat, dtn);
     std::optional<marineobservation::BearerId> selected;
     if (selectionConfig.adaptive) {
         auto estimates = bearerEstimates;
-        for (auto& estimate : estimates) {
-            if (estimate.id == marineobservation::BearerId::UDP)
-                estimate.ready = udpReady;
-            else if (estimate.id == marineobservation::BearerId::TER)
-                estimate.ready = terReady;
-            else if (estimate.id == marineobservation::BearerId::SAT)
-                estimate.ready = satReady;
-            else if (estimate.id == marineobservation::BearerId::DTN)
-                estimate.ready = dtnReady;
-        }
+        for (auto& estimate : estimates)
+            estimate.ready = readiness.isReady(estimate.id);
         selected = marineobservation::selectBearer(estimates, simTime(), record.deadline,
                 selectionConfig.metric, selectionConfig.energyFloor, selectionConfig.margin, previousBearer);
         if (selected && par("diversifyCopies").boolValue()) {
@@ -360,21 +347,11 @@ MarineMultiBearerGateway::ServiceDecision MarineMultiBearerGateway::previewExact
             }
         }
     }
-    else if (dtnReady && preferDtn)
-        selected = marineobservation::BearerId::DTN;
-    else if (udpReady || terReady)
-        selected = udpReady && (!terReady || !preferVde) ? marineobservation::BearerId::UDP : marineobservation::BearerId::TER;
-    else if (satReady)
-        selected = marineobservation::BearerId::SAT;
-    else if (dtnReady)
-        selected = marineobservation::BearerId::DTN;
+    else
+        selected = readiness.preferred(preferVde, preferDtn);
     if (selected)
-        return {index, ServiceDisposition::SUBMIT, selected, simTime(), readyMask};
-    std::optional<simtime_t> next;
-    for (auto candidate : {udp, ter, sat, dtn})
-        if (candidate && *candidate > simTime() && (!next || *candidate < *next))
-            next = candidate;
-    return {index, ServiceDisposition::WAIT, std::nullopt, next, readyMask};
+        return {index, ServiceDisposition::SUBMIT, selected, simTime(), readiness.mask};
+    return {index, ServiceDisposition::WAIT, std::nullopt, readiness.next, readiness.mask};
 }
 
 void MarineMultiBearerGateway::submitExactRecord(const ServiceDecision& decision)
