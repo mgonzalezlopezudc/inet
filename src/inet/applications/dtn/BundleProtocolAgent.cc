@@ -179,6 +179,14 @@ bool BundleProtocolAgent::isScheduledUdpRoutingConfigured() const
     return adapter && adapter->isScheduledRoutingConfigured();
 }
 
+bool BundleProtocolAgent::supportsScheduledUdpRouting() const
+{
+    return !deleteOnNoKnownRoute && !deleteOnNoTimelyContact && !maxDataBundleResidenceMs &&
+           !attachPreviousNode && !forwardHopCount && !forwardFragments && !bpsecWaypoint &&
+           !acceptBpsecWaypointHopCount && !security && !fragmentPayloadBytes &&
+           !refragmentPayloadBytes && !maxReassemblyBytes;
+}
+
 std::optional<BundleProtocolAgent::ScheduledSnapshot> BundleProtocolAgent::getScheduledSnapshot(const BundleIdentity& identity) const
 {
     Enter_Method_Silent();
@@ -437,20 +445,24 @@ std::optional<simtime_t> BundleProtocolAgent::getForwardingExpiry(const BundleId
     return BundleContactRouting::deadline(entry->second.expiryMs, epochOffsetMs, ticksPerMs);
 }
 
+bool BundleProtocolAgent::deletesOnRoutingFailure(BundleStatusReason reason) const
+{
+    return (reason == BundleStatusReason::NO_KNOWN_ROUTE && deleteOnNoKnownRoute) ||
+           (reason == BundleStatusReason::NO_TIMELY_CONTACT && deleteOnNoTimelyContact);
+}
+
 void BundleProtocolAgent::deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason)
 {
     Enter_Method_Silent();
     const auto record = forwardingRecords.find(identity);
-    const bool noRoute = reason == BundleStatusReason::NO_KNOWN_ROUTE && deleteOnNoKnownRoute;
-    const bool noContact = reason == BundleStatusReason::NO_TIMELY_CONTACT && deleteOnNoTimelyContact;
-    if ((!noRoute && !noContact) || record == forwardingRecords.end() || !record->second.routingDeletionExpiry)
+    if (!deletesOnRoutingFailure(reason) || record == forwardingRecords.end() || !record->second.routingDeletionExpiry)
         throw cRuntimeError("Invalid terminal bundle routing disposition");
     const auto nowMs = getCurrentDtnTime();
     const auto wire = store->release(identity, nowMs, BundleStore::ReleaseDisposition::ROUTING_DELETED);
     if (!wire)
         throw cRuntimeError("A terminal bundle is missing from the store");
     forwardingRecords.erase(record);
-    ++(noRoute ? deletedNoKnownRoute : deletedNoTimelyContact);
+    ++(reason == BundleStatusReason::NO_KNOWN_ROUTE ? deletedNoKnownRoute : deletedNoTimelyContact);
     if (enableDeletionReports) {
         const auto subject = BundleEncoding::decode(*wire, nowMs);
         ASSERT(subject.status == BundleDecodeStatus::ACCEPTED && !subject.primary.administrative);

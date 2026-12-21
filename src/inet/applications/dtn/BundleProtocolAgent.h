@@ -206,12 +206,18 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     const std::map<BundleIdentity, ForwardingRecord>& getForwardingRecords();
     std::optional<simtime_t> getForwardingExpiry(const BundleIdentity& identity) const;
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
+    bool deletesOnRoutingFailure(BundleStatusReason reason) const;
     void deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason);
+    const std::string& getSourceEid() const { return sourceEid; }
+    /** The normalized destination is empty unless this agent is a waypoint. */
+    const std::string& getBpsecWaypointDestination() const { return bpsecWaypointDestination; }
     bool usesCreditTransfers() const { return initialCredits != 0; }
     /** Check the reverse binding when a UDP adapter starts or restarts. */
     bool isConfiguredUdpCla(const BundleUdpCla& adapter) const { return getConfiguredUdpCla() == &adapter; }
     /** Available during local initialization, even before this agent initializes. */
     bool isScheduledUdpRoutingConfigured() const;
+    /** Check the agent's validated forwarding policies after local initialization. */
+    bool supportsScheduledUdpRouting() const;
     BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
     void debitCredits(const BundleIdentity& identity, uint16_t credits);

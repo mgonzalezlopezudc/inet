@@ -106,8 +106,6 @@ bool BundleUdpCla::isScheduledRoutingConfigured() const
 
 void BundleUdpCla::loadConfiguration()
 {
-    deleteOnNoKnownRoute = agent->par("deleteOnNoKnownRoute");
-    deleteOnNoTimelyContact = agent->par("deleteOnNoTimelyContact");
     const auto port = par("localPort").intValue();
     const auto bytes = par("maxBundleBytes").intValue();
     pacing = parseSeconds(par("pacingSeconds").stringValue());
@@ -143,17 +141,11 @@ void BundleUdpCla::loadConfiguration()
         throw cRuntimeError("Contact plan inputs require scheduled routing");
     if (scheduledRouting) {
         const auto nodes = cStringTokenizer(configuredNodes.c_str()).asVector();
-        const auto own = BundleContactRouting::nodeForEndpoint(agent->par("sourceEid").stdstringValue());
+        const auto own = BundleContactRouting::nodeForEndpoint(agent->getSourceEid());
         if (planFile.empty() || par("contactPlanVersion").intValue() != 1 || !own ||
             nodes.size() != peers.size() || !agent->isConfiguredUdpCla(*this) ||
             blindReplication || spray || !routeFields.empty() || !contactFields.empty() ||
-            *par("sprayPeerNodes").stringValue() || deleteOnNoKnownRoute || deleteOnNoTimelyContact ||
-            agent->par("maxDataBundleResidence").intValue() != 0 ||
-            agent->par("attachPreviousNode").boolValue() || agent->par("forwardHopCount").boolValue() ||
-            agent->par("forwardFragments").boolValue() || agent->par("bpsecWaypoint").boolValue() ||
-            agent->par("acceptBpsecWaypointHopCount").boolValue() || *agent->par("securityModule").stringValue() ||
-            agent->par("fragmentPayloadBytes").intValue() != 0 || agent->par("refragmentPayloadBytes").intValue() != 0 ||
-            agent->par("maxReassemblyBytes").intValue() != 0)
+            *par("sprayPeerNodes").stringValue() || !agent->supportsScheduledUdpRouting())
             throw cRuntimeError("Invalid scheduled UDP routing configuration");
         std::set<std::string> configured;
         for (size_t i = 0; i < nodes.size(); ++i) {
@@ -209,10 +201,9 @@ void BundleUdpCla::loadConfiguration()
             throw cRuntimeError("Spray-and-Wait needs dedicated peer bindings, an owning agent and bounded ledgers");
         sprayCapacity = capacity;
         sprayAttempts = attempts;
-        const auto ownNode = BundleEncoding::normalizeEndpoint(agent->par("sourceEid").stringValue(), true);
         for (size_t i = 0; i < nodes.size(); ++i) {
             const auto node = BundleEncoding::normalizeEndpoint(nodes[i], true);
-            if (!node || !ownNode || BundleEncoding::isSameNode(*node, *ownNode) ||
+            if (!node || BundleEncoding::isSameNode(*node, agent->getSourceEid()) ||
                 std::any_of(peers.begin(), peers.begin() + i, [&](const Peer& peer) {
                     return BundleEncoding::isSameNode(peer.node, *node);
                 }))
@@ -243,9 +234,8 @@ void BundleUdpCla::loadConfiguration()
         contacts.push_back({static_cast<size_t>(peerIndex), open, close});
     }
     waypointNextPeer.reset();
-    if (agent->par("bpsecWaypoint").boolValue()) {
-        const auto destination = BundleEncoding::normalizeEndpoint(agent->par("bpsecWaypointDestination").stringValue(), false);
-        if (!destination || peers.size() != 2 || routes.size() != 1 || routes.begin()->first != *destination ||
+    if (const auto& destination = agent->getBpsecWaypointDestination(); !destination.empty()) {
+        if (peers.size() != 2 || routes.size() != 1 || routes.begin()->first != destination ||
             std::any_of(contacts.begin(), contacts.end(), [&](const Contact& contact) {
                 return contact.peerIndex != routes.begin()->second;
             }))
@@ -361,12 +351,13 @@ std::optional<BundleUdpCla::Candidate> BundleUdpCla::findCandidate()
     for (const auto& [identity, record] : records) {
         auto route = routes.find(record.destination);
         if (!spray && !blindReplication && route == routes.end()) {
-            if (deleteOnNoKnownRoute && record.routingDeletionExpiry)
+            if (agent->deletesOnRoutingFailure(BundleStatusReason::NO_KNOWN_ROUTE) && record.routingDeletionExpiry)
                 return Candidate{identity, record.admissionTime, 0, simTime(), false, BundleStatusReason::NO_KNOWN_ROUTE};
             continue;
         }
         // A UDP submission leaves the transfer outcome unknown. A local size or age refusal has a different cause.
-        if (deleteOnNoTimelyContact && record.routingDeletionExpiry && !record.udpAttempted && route != routes.end() &&
+        if (agent->deletesOnRoutingFailure(BundleStatusReason::NO_TIMELY_CONTACT) && record.routingDeletionExpiry &&
+            !record.udpAttempted && route != routes.end() &&
             !hasTimelyContact(route->second, *record.routingDeletionExpiry))
             return Candidate{identity, record.admissionTime, 0, simTime(), false, BundleStatusReason::NO_TIMELY_CONTACT};
         if (!nextAllowed)
@@ -477,7 +468,7 @@ void BundleUdpCla::serviceContact()
             continue;
         }
         const auto& peer = peers[contacts[candidate->contactIndex].peerIndex];
-        if (deleteOnNoTimelyContact)
+        if (agent->deletesOnRoutingFailure(BundleStatusReason::NO_TIMELY_CONTACT))
             agent->markUdpAttempt(candidate->identity);
         const auto data = agent->prepareForwardingData(candidate->identity);
         const auto limit = std::min(maxBundleBytes, peer.pathMtu - IPV4_UDP_HEADER_BYTES);

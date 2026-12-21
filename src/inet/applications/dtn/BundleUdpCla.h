@@ -129,8 +129,6 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     simtime_t pacing;
     size_t maxBundleBytes = 0;
     bool blindReplication = false;
-    bool deleteOnNoKnownRoute = false;
-    bool deleteOnNoTimelyContact = false;
     int localPort = 0;
     size_t submitted = 0;
     size_t refusedSize = 0;

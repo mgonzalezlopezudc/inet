@@ -16,7 +16,7 @@ When a profile change affects several mechanisms, isolate the smallest rule that
 
 ### A2. Separate bundle state from transport operations
 
-The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L144) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves submission counting to the agent. C9 removes the UDP adapter’s friend access and puts scheduled bundle eligibility in the agent. C18 gives the agent sole responsibility for resolving its UDP adapter path.
+The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). C2 moves submission counting to the agent. C9 removes the UDP adapter’s friend access and puts scheduled bundle eligibility in the agent. C18 gives the agent sole responsibility for resolving its UDP adapter path. C26 lets the [UDP adapter](../../src/inet/applications/dtn/BundleUdpCla.cc#L142) query the agent’s forwarding policy after local initialization. The [TCP adapter](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) can check for a conflicting scheduled UDP configuration before the agent initializes.
 
 When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L399) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L401) checks session state, peer compatibility and transfer limits.
 
@@ -227,11 +227,17 @@ Both debug and release passed 21 distinct test files per mode, counting each fix
 * **Numeric assignments.** All 38 assigned values matched their original declaration positions in the seven enums at 9e75d0f5c9. This was a source comparison. No complete wire capture comparison was performed.
 * **JANUS topology.** Using the same candidate library in each mode, compare the NED tree from 9e75d0f5c9 with the new tree. Across 40 JanusIdleAccess and seven JanusPerReception scenarios, all 2,135 scalar lines and 9,628 vector declaration and data lines per mode matched exactly. This isolates the NED change from the C++ changes.
 
+### C26. DTN — keep UDP forwarding policy in the bundle agent
+
+Continue C18 by removing direct reads of agent parameters from BundleUdpCla. Use the source and waypoint endpoints already normalized by BundleProtocolAgent. Let the agent check whether its policies support scheduled routing. Use the same deletion rule when the adapter selects a bundle and when the agent releases it. For example, an absent route permits deletion only when the agent enables deletion for that reason. The adapter still checks the record’s eligibility, peers, routes, contact windows and reverse binding at the appropriate stage.
+
+All 20 DTN protocol test files passed on `0f509c02cb` and the candidate in debug and release. Within each mode, 47,336 scalar records, 106,236 vector declaration and data lines, 14,091 Cmdenv event lines, 181 finish notices and 25 error lines matched exactly by file and order. The errors include 23 expected diagnostics from scheduled routing and Spray-and-Wait. This comparison covers the emitted event lines and recorded results, without a separate wire capture.
+
 ## Next architectural decisions
 
 * **Underwater packet representation.** Preserve the UDP overlay, 30-byte depth header and 62-byte coordinate header when introducing typed chunks and serializers. Compare raw timestamps, signed coordinates and MTU boundaries. Keep eligibility, suppression and relay timing with the forwarder.
 * **Gateway ownership.** Continue A4 from C16. Keep admission, expiry and the selected record with one queue owner. Calculate freshness rankings over eligible records independently of transport binding. Preserve the distinction between local handoff, bundle admission and final delivery. Compare ready masks, identity, time and accounting under simultaneous readiness, a blocked head, duplicates, shutdown and crash.
-* **Service boundaries.** Keep UDP contact and peer validation in the adapter and put agent-owned forwarding restrictions behind the existing agent API. Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
+* **Service boundaries.** Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
 * **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
 
 ## Acceptance criteria
