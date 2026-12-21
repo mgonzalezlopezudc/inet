@@ -40,6 +40,19 @@ sequenceDiagram
 | 33–36 | Enable blind replication, static routes, static contacts or plan version 2. | Each configuration fails the scheduled UDP compatibility check. |
 | 37–38 | Bind the source as its own peer or omit the required first hop. | Initialization reports an invalid peer or a disagreement between the plan and the peer bindings, respectively. |
 
+Runs 39 and 40 repeat the single handoff from runs 15 and 16. At 0.4 s
+the persistent origin BPA stops while the UDP CLA stays up. The BPA keeps
+the record and cancels its expiry timer. In this fixture, the BPA finishes
+before its CLA and purges any expired records. The CLA then counts the
+retained records marked as attempted. A query that hides offline records
+would incorrectly return zero in run 39.
+
+| Origin scalar | Run 39 at 1.500999999 s | Run 40 at 1.501000001 s |
+|---|---:|---:|
+| `agent.storedRecords` | 1 | 0 |
+| `agent.expiredOffline` | 0 | 1 |
+| `cla.submissionMarkers` | 1 | 0 |
+
 The mixed TCPCL fixture declares the TCPCL module before or after UDP in separate runs. Both CLAs point to the same BPA, and the BPA points back to scheduled UDP. Each run must produce the dedicated TCPCL incompatibility diagnostic at initialization. A simulation setup failure with a different diagnostic fails the test. The existing [TCPCL Previous Node fixture](BundleTcpPreviousNode.test) exercises normal behavior without scheduling.
 
 ```mermaid
@@ -52,7 +65,7 @@ sequenceDiagram
     T->>T: Reject before socket or session setup
 ```
 
-Select the protocol suite from the checkout root and run each applicable build mode. The primary fixture uses the `BundleProtocolResearch Ppp Queueing` feature closure. Add `BundleTcpcl` for the TCPCL fixture and legacy TCPCL control. Use the actual matching INET library and feature exclusions. The expected-error expansion is 23 successful and 16 diagnostic cases in the primary fixture, and two diagnostic cases in the mixed fixture.
+Select the protocol suite from the checkout root and run each applicable build mode. The primary fixture uses the `BundleProtocolResearch Ppp Queueing` feature closure. Add `BundleTcpcl` for the TCPCL fixture and legacy TCPCL control. Use the actual matching INET library and feature exclusions. The expected-error expansion is 25 successful and 16 diagnostic cases in the primary fixture, and two diagnostic cases in the mixed fixture.
 
 ```sh
 opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m "$mode" \
@@ -61,7 +74,7 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m "$mode" \
     -w '^tests/protocol/dtn$' -f '(^|/)Bundle(ScheduledTcpConflict|TcpPreviousNode)\.test$'
 ```
 
-The debug and release builds completed all 23 positive routing cases, rejected
+The original debug and release builds completed the first 23 positive routing cases, rejected
 the 16 invalid configurations and rejected both TCPCL initialization
 orders with the required diagnosis. In the full enabled build these cases used
 the checkout's NED exclusion list and simulator seed set zero. This also

@@ -473,6 +473,15 @@ void BundleProtocolAgent::markUdpAttempt(const BundleIdentity& identity)
     forwardingRecords.at(identity).udpAttempted = true;
 }
 
+size_t BundleProtocolAgent::countUdpAttemptedRecords() const
+{
+    Enter_Method_Silent();
+    // At finish, count retained markers even offline. getForwardingRecords() can hide or expire them.
+    return std::count_if(forwardingRecords.begin(), forwardingRecords.end(), [](const auto& entry) {
+        return entry.second.udpAttempted;
+    });
+}
+
 void BundleProtocolAgent::recordUdpDisposition(bool submitted)
 {
     Enter_Method_Silent();

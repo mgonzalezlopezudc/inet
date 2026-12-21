@@ -702,12 +702,8 @@ void BundleUdpCla::finish()
     recordScalar("refusedIngressSize", refusedIngressSize);
     recordScalar("received", received);
     recordScalar("socketErrors", socketErrors);
-    if (scheduledRouting) {
-        size_t count = 0;
-        for (const auto& entry : agent->forwardingRecords)
-            count += entry.second.udpAttempted;
-        recordScalar("submissionMarkers", count);
-    }
+    if (scheduledRouting)
+        recordScalar("submissionMarkers", agent->countUdpAttemptedRecords());
     else
         recordScalar("submissionMarkers", submissions.size());
     recordScalar("refusalMarkers", refusals.size());

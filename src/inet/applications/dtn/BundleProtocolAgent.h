@@ -157,6 +157,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     bool isUnknownLocalService(const std::string& destination) const;
     bool supportsHopCount(const BundleDecodeResult& decoded) const;
     void markUdpAttempt(const BundleIdentity& identity);
+    size_t countUdpAttemptedRecords() const;
     bool acceptsDestination(const BundleDecodeResult& decoded) const;
     void purgeExpired(uint64_t nowMs, bool reportDeletions = true);
     bool statusReportsEnabled() const;
