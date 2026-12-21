@@ -223,7 +223,16 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
             ship->submit(controller, 219, false);
         }
         else if (scenario == "shortAckWindow") {
+            using Service = IVdesOwnTransmissionState::Service;
+            const auto coordinator = check_and_cast<VdesTransmissionCoordinator *>(
+                getParentModule()->getSubmodule("ship")->getSubmodule("coordinator"));
+            const auto tick = SimTime::fromRaw(1);
             if (current == 0) {
+                const auto bulletin = clock.atSlot(VdeTerSlot::toAbsoluteSlot(3, 0, 0));
+                require(coordinator->canAccess(Service::ASM, bulletin - tick, bulletin) &&
+                    !coordinator->canAccess(Service::ASM, bulletin, bulletin + tick) &&
+                    coordinator->canAccess(Service::AIS, bulletin, bulletin + tick),
+                    "Incorrect equipment priority at the start of a terrestrial bulletin slot");
                 auto mac = getParentModule()->getSubmodule("shore")->getSubmodule("terMac");
                 auto receiver = check_and_cast<IRadio *>(mac->gate("radioIn", 0)->getPathStartGate()->getOwnerModule());
                 receiver->setRadioMode(IRadio::RADIO_MODE_OFF);
@@ -231,6 +240,9 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
                 return;
             }
             require(ship->outcomes.empty(), "Wrong-peer ACK completed the short-data request");
+            require(!coordinator->canAccess(Service::ASM, simTime(), simTime() + tick) &&
+                coordinator->canAccess(Service::AIS, simTime(), simTime() + tick),
+                "Incorrect equipment priority during the pending short-data reply");
             auto ack = makeShared<VdeTerAcknowledgment>();
             ack->setSourceId(current == 1 ? controller + 5 : controller);
             ack->setDestinationId(shipMmsi);

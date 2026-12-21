@@ -25,7 +25,7 @@ An accepted #0 comes from the current bulletin's controller on its ASC. A nonzer
 | `M20922VdeTerShortData.test` | Two acknowledged sends to one peer and an unacknowledged send use actual RAC and ASC. Both maximum payloads reach the shore application and both oversized submissions fail. |
 | `M20922VdeTerRacRetry.test` | Four insufficient searches end in a single no-access result. An authorized update enables a later legal opportunity in a separate run. |
 | `M20922VdeTerMacOverride.test` | The matching override sets a one-burst quota while retaining the advertised interval. A foreign override leaves the result unchanged. After the maximum override lifetime, multiple actual short-data bursts in a frame confirm restoration of the bulletin quota. |
-| `M20922VdeTerShortAckWindow.test` | A wrong-peer #13 arrives at the first ASC opportunity and leaves the request pending. The matching peer's #13 at the final ASC opportunity completes it. |
+| `M20922VdeTerShortAckWindow.test` | ASM access ends at the bulletin slot boundary. AIS retains access during the bulletin and at both reply opportunities, while ASM is blocked. A wrong-peer #13 arrives at the first ASC opportunity and leaves the request pending. The matching peer's #13 at the final ASC opportunity completes it. |
 | `M20922VdeTerPriority.test` | Actual AIS prevents an overlapping fixed ASM transmission. ASM later uses its disjoint slot, and the same equipment completes a RAC transmission without overlap. |
 
 The controlled tests cover the selected simplex request direction. The tier fixture checks classification at a known slot. The separate selection fixture exercises the eight-opportunity cutoff.

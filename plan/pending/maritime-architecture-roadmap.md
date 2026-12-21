@@ -39,7 +39,7 @@ Where existing admission and selection rules suffice, integrating another servic
 Two changes expose different dependencies.
 
 - **Receiver layout.** C6 separates receiver storage order from channel roles. The [radio port](../../src/inet/physicallayer/wireless/vdes/VdeTerRadioPort.ned) maps its receivers to outputs. The [vessel](../../src/inet/node/vdes/VdesVessel.ned#L182) connects those outputs to the [MAC inputs](../../src/inet/linklayer/vdes/ter/VdeTerMac.ned#L59). Keep these gate roles stable when changing the port layout.
-- **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) calls protocol-specific protection queries. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
+- **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) calls protocol-specific protection queries. The [short-data test](../../tests/protocol/vdes/vde-ter-rac.md) checks AIS and ASM access at the terrestrial bulletin boundary and at the first and last reply opportunities. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
 
 Keep shared VDE service messages in the terrestrial package until a separate build or external consumer justifies migrating generated names and consumers.
 
