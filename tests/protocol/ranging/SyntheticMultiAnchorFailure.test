@@ -1,0 +1,176 @@
+%description:
+Anchor b is absent. During anchor a's outage, replay its first reply while
+request 3 is pending and its correctly numbered reply after timeout. Both
+must reach the requester without producing an extra or valid observation.
+The next acquisition of a must recover.
+
+%file: probe.cc
+#include "inet/common/ProtocolTag_m.h"
+#include "inet/applications/ranging/SyntheticRangeObservationGroup.h"
+#include "inet/common/Simsignals.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class MultiAnchorProbe : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    int requests = 0;
+    int receptions = 0;
+    int observations = 0;
+    std::vector<uint8_t> reply;
+    cMessage *replay = nullptr;
+    simsignal_t observationSignal;
+
+    void initialize() override
+    {
+        auto radio = getParentModule()->getSubmodule("firstRadio");
+        radio->subscribe(transmissionStartedSignal, this);
+        radio->subscribe(packetSentToUpperSignal, this);
+        observationSignal = registerSignal("observationGroup");
+        getParentModule()->getSubmodule("requester")->subscribe(observationSignal, this);
+        replay = new cMessage("replay reply");
+        scheduleAt(SimTime(2600, SIMTIME_MS), replay);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (reply.empty())
+            throw cRuntimeError("Missing first reply");
+        if (simTime() == SimTime(2600, SIMTIME_MS))
+            scheduleAt(SimTime(2950, SIMTIME_MS), msg);
+        else
+            reply[13] = 3; // Low byte of the big-endian sequence number.
+        auto packet = new Packet("replayed reply", makeShared<BytesChunk>(reply));
+        packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::unknown);
+        send(packet, "out");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *value, cObject *) override
+    {
+        if (signal == observationSignal) {
+            const auto group = check_and_cast<const SyntheticRangeObservationGroup *>(value);
+            const int stamps[] = {372, 1416, 2516, 3616, 4716};
+            const int ends[] = {744, 1844, 2944, 4044, 5088};
+            const bool valid = observations == 0 || observations == 4;
+            if (observations >= 5 || group->getObservations().size() != 1 ||
+                group->getObservationTime() != SimTime(stamps[observations], SIMTIME_MS) ||
+                simTime() != SimTime(ends[observations], SIMTIME_MS))
+                throw cRuntimeError("Unexpected observation %d at %s", observations + 1, simTime().str().c_str());
+            const auto& item = group->getObservations().front();
+            if (item.referenceId != (observations % 2 ? "b" : "a") || item.valid != valid ||
+                (valid && !(std::abs(item.valueM - 30) < 1e-6)))
+                throw cRuntimeError("Wrong anchor, validity or range for observation %d", observations + 1);
+            ++observations;
+        }
+        else if (signal == packetSentToUpperSignal) {
+            const auto bytes = check_and_cast<const Packet *>(value)->peekData<BytesChunk>()->getBytes();
+            const int arrivals[] = {744, 2892, 3242, 5088};
+            const int sequences[] = {1, 1, 3, 5};
+            if (receptions >= 4 || simTime() != SimTime(arrivals[receptions], SIMTIME_MS) ||
+                bytes.size() != 22 || bytes[1] != 2 || bytes[13] != sequences[receptions])
+                throw cRuntimeError("Unexpected reply at %s", simTime().str().c_str());
+            if (receptions++ == 0)
+                reply = bytes;
+        }
+        else {
+            const auto transmission = check_and_cast<const ITransmission *>(value);
+            const auto bytes = transmission->getPacket()->peekDataAt<BytesChunk>(B(12), B(22))->getBytes();
+            const int starts[] = {100, 1144, 2244, 3344, 4444};
+            if (requests >= 5 || simTime() != SimTime(starts[requests], SIMTIME_MS) ||
+                bytes[1] != 1 || bytes[5] != 2 + requests % 2 || bytes[13] != requests + 1)
+                throw cRuntimeError("Unexpected request key or time");
+            ++requests;
+        }
+    }
+
+    void finish() override
+    {
+        if (requests != 5 || receptions != 4 || observations != 5)
+            throw cRuntimeError("Unexpected acquisition count");
+        EV << "Sequential ranging recovery verified" << endl;
+    }
+
+  public:
+    ~MultiAnchorProbe() override { cancelAndDelete(replay); unsubscribeAll(); }
+};
+
+Define_Module(MultiAnchorProbe);
+
+%file: test.ned
+import inet.applications.ranging.exchange.SyntheticRangingEndpoint;
+import inet.clock.model.SettableClock;
+import inet.common.scenario.ScenarioManager;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+import inet.physicallayer.wireless.generic.GenericRadio;
+
+simple MultiAnchorProbe { @class(::MultiAnchorProbe); gates: output out; }
+network MultiAnchorFixture
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        scenarioManager: ScenarioManager;
+        firstPosition: StationaryMobility;
+        secondPosition: StationaryMobility;
+        firstClock: SettableClock;
+        secondClock: SettableClock;
+        firstRadio: GenericRadio { antenna.mobilityModule = "^.^.firstPosition"; }
+        secondRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
+        replayRadio: GenericRadio { antenna.mobilityModule = "^.^.secondPosition"; }
+        requester: SyntheticRangingEndpoint { initiator = true; clockModule = "^.firstClock"; }
+        responder: SyntheticRangingEndpoint { clockModule = "^.secondClock"; }
+        probe: MultiAnchorProbe;
+    connections allowunconnected:
+        probe.out --> replayRadio.upperLayerIn;
+        requester.radioOut --> firstRadio.upperLayerIn;
+        firstRadio.upperLayerOut --> requester.radioIn;
+        responder.radioOut --> secondRadio.upperLayerIn;
+        secondRadio.upperLayerOut --> responder.radioIn;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MultiAnchorFixture
+simtime-resolution = ns
+sim-time-limit = 5100ms
+*.scenarioManager.script = xml("<scenario><shutdown t='2s' module='responder'/><startup t='3.25s' module='responder'/></scenario>")
+*.requester.requesterId = 1
+*.requester.responderId = 1
+*.requester.referenceId = ""
+*.requester.acquisitionMode = "sequential"
+*.requester.anchorList = "2,a,1\n3,b,1"
+*.requester.interAnchorInterval = 400ms
+*.requester.acquisitionStartTime = 100ms
+*.responder.requesterId = 1
+*.responder.responderId = 2
+**.oscillator.nominalTickLength = 1ms
+**.initFromDisplayString = false
+**.subjectModule = ""
+*.secondPosition.initialX = 30m
+**.initialX = 0m
+**.initialY = 0m
+**.initialZ = 0m
+*.replayRadio.initialRadioMode = "transmitter"
+**.initialRadioMode = "transceiver"
+**.signalAnalogRepresentation = "dimensional"
+**.transmitter.bitrate = 1000bps
+**.transmitter.headerLength = 96b
+**.transmitter.analogModel.power = 1uW
+**.transmitter.analogModel.centerFrequency = 11520Hz
+**.transmitter.analogModel.bandwidth = 4160Hz
+**.receiver.typename = "AcousticReceiver"
+**.receiver.analogModel.defaultCenterFrequency = 11520Hz
+**.receiver.analogModel.defaultBandwidth = 4160Hz
+**.receiver.analogModel.defaultSensitivity = -140dBm
+*.radioMedium.propagation.propagationSpeed = 1500mps
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1s
+*.radioMedium.backgroundNoise.power = -120dBm
+
+%contains: stdout
+Sequential ranging recovery verified
+%not-contains: stderr
+undisposed object:

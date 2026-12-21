@@ -22,9 +22,29 @@ sequenceDiagram
 The fixture checks the transmitted private wire keys, radio start times and
 both observations. The previous endpoint required an external trigger and did
 not provide this automatic sequence. The assertion does not establish field
-accuracy. The restart case passed in debug and release. Run from the INET root in the active simulation environment.
+accuracy. The restart case passed in debug and release.
+
+## Missing and replayed replies
+
+[SyntheticMultiAnchorFailure.test](SyntheticMultiAnchorFailure.test) leaves
+anchor b absent and stops anchor a from 2 to 3.25 s. A third radio at a’s
+position replays the first reply. The requester radio must pass both replays
+up to the endpoint, so radio loss cannot hide an incorrect acceptance.
+
+| Request | Anchor | Reply at the requester | Expected observation |
+|---|---|---|---|
+| 1 | a | 744 ms | 30 m |
+| 2 | b | None | Invalid at 1844 ms |
+| 3 | a | Sequence 1 at 2892 ms, then sequence 3 at 3242 ms | Invalid once at 2944 ms |
+| 4 | b | None | Invalid at 4044 ms |
+| 5 | a | 5088 ms | 30 m |
+
+The first replay has the wrong sequence. The second has the correct sequence
+but arrives after timeout. Both must leave the acquisition schedule intact.
+
+Run from the INET root in the active simulation environment.
 
 ```sh
 opp_run_protocol_tests --load ./inet.opp -p inet --no-build -m debug \
-    -w '^tests/protocol/ranging$' -f '(^|/)SyntheticMultiAnchorExchange\.test$'
+    -w '^tests/protocol/ranging$' -f '(^|/)SyntheticMultiAnchor(Exchange|Failure)\.test$'
 ```

@@ -53,6 +53,13 @@ would incorrectly return zero in run 39.
 | `agent.expiredOffline` | 0 | 1 |
 | `cla.submissionMarkers` | 1 | 0 |
 
+Runs 41 and 42 stop the persistent agent at 0.4 s with one submitted
+bundle, a second waiting for UDP pacing and an inbound bundle that expires
+at 1.501 s. Both runs end at 3 s with two stored records and one offline
+expiry. Run 41 stays offline and retains one submission marker. Run 42
+restarts at 1.75 s and sends only the waiting bundle at 2 s, leaving two
+markers. The fixture checks the wire bytes and deliveries as well as counts.
+
 The mixed TCPCL fixture declares the TCPCL module before or after UDP in separate runs. Both CLAs point to the same BPA, and the BPA points back to scheduled UDP. Each run must produce the dedicated TCPCL incompatibility diagnostic at initialization. A simulation setup failure with a different diagnostic fails the test. The existing [TCPCL Previous Node fixture](BundleTcpPreviousNode.test) exercises normal behavior without scheduling.
 
 ```mermaid

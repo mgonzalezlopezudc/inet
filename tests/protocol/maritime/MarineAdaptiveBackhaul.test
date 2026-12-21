@@ -121,7 +121,7 @@ class AllocatedBackhaulProbe : public cSimpleModule, public cListener
                     throw cRuntimeError("Service result does not match a live request key");
                 completions.emplace_back(simTime(), bearer, request->second, result->getResult());
                 pending.erase(request);
-                if (scenario == 12 && bearer == SAT && result->getResult() == VDE_INTERRUPTED) {
+                if ((scenario == 12 || scenario == 21) && bearer == SAT && result->getResult() == VDE_INTERRUPTED) {
                     sendDelayed(result->dup(), tick("73s") - simTime(), "satResultOut");
                     staleReplays++;
                 }
@@ -224,7 +224,8 @@ void AllocatedBackhaulProbe::finish()
             expectedDrops = {tick("106.00000709s")};
             break;
         case 12:
-            expected = {{64, 42, SAT}, {tick("76.00000709s"), 43, UDP}};
+        case 21:
+            expected = {{64, 42, SAT}, {tick("76.00000709s"), 43, scenario == 12 ? UDP : TER}};
             expectedReceipts = {43};
             expectedDrops = {tick("75.00000709s")};
             break;
@@ -273,13 +274,17 @@ void AllocatedBackhaulProbe::finish()
         throw cRuntimeError("Unbound shore port changed the local service completion");
     if (scenario == 20 && completions != std::vector<Completion>{{tick("64.01s"), TER, 42, VDE_EXPIRED}})
         throw cRuntimeError("Short TER lifetime did not produce the expected terminal expiry");
-    if (scenario == 12) {
+    if (scenario == 12 || scenario == 21) {
         if (sockets[SAT].size() != 2 || sockets[TER].size() != 2 ||
             closes[SAT] != 1 || closes[TER] != 1 ||
-            completions != std::vector<Completion>{{70, SAT, 42, VDE_INTERRUPTED}})
+            completions.size() != (scenario == 12 ? 1 : 2) ||
+            completions.front() != Completion(70, SAT, 42, VDE_INTERRUPTED))
             throw cRuntimeError("SAT or TER did not close and rebind after graceful shutdown in scenario %d", scenario);
     }
-    if (staleReplays != (scenario == 12 ? 1 : 0))
+    if (scenario == 21 && (std::get<1>(completions.back()) != TER || std::get<2>(completions.back()) != 43 ||
+                           std::get<3>(completions.back()) != VDE_SUCCESS))
+        throw cRuntimeError("Expected one successful terrestrial transfer after the interrupted satellite handoff");
+    if (staleReplays != (scenario == 12 || scenario == 21 ? 1 : 0))
         throw cRuntimeError("Wrong number of old indications replayed after restart");
     if (scenario == 15 || scenario == 16) {
         if (pending.size() != 1 || sockets[SAT].size() != 1 || closes[SAT] != 0 || !completions.empty())
@@ -468,8 +473,8 @@ cmdenv-stop-batch-on-error = false
   <interface hosts='terBridge' names='eth0' address='10.4.0.1' netmask='255.255.255.0'/> \
   <interface hosts='shore' names='eth2' address='10.4.0.2' netmask='255.255.255.0'/> \
 </config>")
-*.probe.scenario = ${case=0..20 ! test}
-*.scenarioManager.script = xmldoc(${script="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","steady.xml","steady.xml","gateway-first.xml","vessel-first.xml","steady.xml","crash.xml","steady.xml","steady.xml" ! test})
+*.probe.scenario = ${case=0..21 ! test}
+*.scenarioManager.script = xmldoc(${script="steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","steady.xml","restart.xml","steady.xml","steady.xml","gateway-first.xml","vessel-first.xml","steady.xml","crash.xml","steady.xml","steady.xml","restart.xml" ! test})
 *.sensor.numApps = 6
 *.sensor.app[*].typename = "AllocatedBackhaulSource"
 *.sensor.app[0].sourceId = 42
@@ -477,15 +482,15 @@ cmdenv-stop-batch-on-error = false
 *.sensor.app[0].createdAt = ${case} == 17 ? 60s : 63s
 *.sensor.app[0].recordCount = 1
 *.sensor.app[0].localPort = 1000
-*.sensor.app[1].sourceId = ${case} >= 11 && ${case} <= 13 ? 42 : 43
-*.sensor.app[1].startTime = ${case} == 11 ? 106s : (${case} == 12 ? 75s : (${case} == 13 ? 112.99999291s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 63.2s : 63.5s))))
-*.sensor.app[1].createdAt = ${case} >= 11 && ${case} <= 13 ? 63s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 55s : 63.5s))
-*.sensor.app[1].recordCount = ${case} >= 6 && ${case} <= 13 || ${case} == 17 ? 1 : 0
+*.sensor.app[1].sourceId = (${case} >= 11 && ${case} <= 13 || ${case} == 21) ? 42 : 43
+*.sensor.app[1].startTime = ${case} == 11 ? 106s : (${case} == 12 || ${case} == 21 ? 75s : (${case} == 13 ? 112.99999291s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 63.2s : 63.5s))))
+*.sensor.app[1].createdAt = (${case} >= 11 && ${case} <= 13 || ${case} == 21) ? 63s : (${case} >= 8 && ${case} <= 10 ? 105s : (${case} == 17 ? 55s : 63.5s))
+*.sensor.app[1].recordCount = ${case} >= 6 && ${case} <= 13 || ${case} == 17 || ${case} == 21 ? 1 : 0
 *.sensor.app[1].localPort = 1001
 *.sensor.app[2].sourceId = ${case} == 17 ? 44 : 43
 *.sensor.app[2].startTime = ${case} == 11 ? 105s : (${case} == 17 ? 63.4s : 76s)
 *.sensor.app[2].createdAt = ${case} == 11 ? 105s : (${case} == 17 ? 50s : 76s)
-*.sensor.app[2].recordCount = ${case} == 11 || ${case} == 12 || ${case} >= 15 && ${case} <= 17 ? 1 : 0
+*.sensor.app[2].recordCount = ${case} == 11 || ${case} == 12 || ${case} == 21 || ${case} >= 15 && ${case} <= 17 ? 1 : 0
 *.sensor.app[2].localPort = 1002
 *.sensor.app[3].sourceId = 45
 *.sensor.app[3].startTime = 63.6s
@@ -518,10 +523,10 @@ cmdenv-stop-batch-on-error = false
 *.gateway.app[0].serviceInterval = 1s
 *.gateway.app[0].exactRecordSelection = true
 *.gateway.app[0].udpOldestFirstInterval = 3
-*.gateway.app[0].maxRecordAge = ${maxAge=50s,50s,50s,30s,30s,30s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,30s,1.01s ! test}
-*.gateway.app[0].availability = ${udp="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","105s 115s","107s 110s","74s 80s","111s 115s","119s 120s","74s 80s","74s 80s","64s 65s 69s 72s","119s 120s","64s 94s","119s 120s" ! test}
-*.gateway.app[0].vdeAvailability = ${ter="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","66s 67s","119s 120s","64s 94s","64s 65s" ! test}
-*.gateway.app[0].satAvailability = ${sat="64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65.000000000001s","64s 115s","64s 115s","64s 115s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","68s 69s","64s 65s","64s 94s","119s 120s" ! test}
+*.gateway.app[0].maxRecordAge = ${maxAge=50s,50s,50s,30s,30s,30s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,50s,30s,1.01s,50s ! test}
+*.gateway.app[0].availability = ${udp="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","105s 115s","107s 110s","74s 80s","111s 115s","119s 120s","74s 80s","74s 80s","64s 65s 69s 72s","119s 120s","64s 94s","119s 120s","119s 120s" ! test}
+*.gateway.app[0].vdeAvailability = ${ter="64s 65s","64s 65s","119s 120s","64s 65s","64s 65s","64s 65s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","119s 120s","66s 67s","119s 120s","64s 94s","64s 65s","74s 80s" ! test}
+*.gateway.app[0].satAvailability = ${sat="64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65.000000000001s","64s 115s","64s 115s","64s 115s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","64s 65s","68s 69s","64s 65s","64s 94s","119s 120s","64s 65s" ! test}
 *.gateway.app[0].preferVde = ${case} == 1
 *.gateway.app[0].shoreStationId = 244000001
 *.gateway.app[0].satDestinationId = 270544960
@@ -562,13 +567,13 @@ cmdenv-stop-batch-on-error = false
 *.shore.app[0].typename = "MarineDeadlineObservationSink"
 *.shore.app[0].localPort = 3000
 *.shore.app[0].maximumAge = ${maxAge}
-description = "${test=StaticUdp,StaticTer,StaticSat,Earliest,WeightedDelay,WeightedEnergy,WindowClosed,WindowOneTick,HistoryFullWait,HistoryCapacityTwo,HistoryAlternatesUdp,DuplicateNonHead,DuplicateRestart,ReplayAtExpiry,SatUnboundPort,GatewayStopFirst,VesselStopFirst,SharedCounter,CrashRestart,AllPredictedLate,TerExpires}"
+description = "${test=StaticUdp,StaticTer,StaticSat,Earliest,WeightedDelay,WeightedEnergy,WindowClosed,WindowOneTick,HistoryFullWait,HistoryCapacityTwo,HistoryAlternatesUdp,DuplicateNonHead,DuplicateRestart,ReplayAtExpiry,SatUnboundPort,GatewayStopFirst,VesselStopFirst,SharedCounter,CrashRestart,AllPredictedLate,TerExpires,RestartTer}"
 
-%extraargs: -r 0..20
+%extraargs: -r 0..21
 %exitcode: 1
 
 %contains: stdout
-Run statistics: total 21, successful 20, errors 1
+Run statistics: total 22, successful 21, errors 1
 
 %contains: stderr
 Cannot restart the selector without confirmation that its previous SAT binding closed
@@ -581,3 +586,9 @@ scalar AdaptiveBackhaulFixture.gateway.app[0] submissionsAttempted 5
 
 %contains: DuplicateNonHead.sca
 scalar AdaptiveBackhaulFixture.gateway.app[0] satDuplicate 1
+%contains: RestartTer.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] satStaleIndication 1
+%contains: RestartTer.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] satDuplicate 1
+%contains: RestartTer.sca
+scalar AdaptiveBackhaulFixture.gateway.app[0] submissionsAttempted 2

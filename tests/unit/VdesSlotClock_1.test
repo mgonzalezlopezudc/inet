@@ -1,0 +1,42 @@
+%description:
+Check UTC slot boundaries and their immediate neighbors against independently
+rounded offsets, including negative slots and an odd POSIX epoch.
+
+%includes:
+#include "inet/linklayer/vdes/VdesSlotClock.h"
+
+%activity:
+using namespace inet::vdes;
+const auto ticks = SimTime::getScale();
+for (int64_t epoch : {0, 946684801}) {
+    const VdesSlotClock clock(epoch);
+    // Anchor on a whole UTC minute and round each signed offset once.
+    // Keep the numerator small even for slots far from the epoch.
+    const int64_t minute = epoch / 60;
+    for (int day : {-1, 0, 1}) {
+        const auto anchor = minute + 1440 * day;
+        for (int offset = -2250; offset <= 2250; ++offset) {
+            const auto slot = anchor * 2250 + offset;
+            const auto numerator = int64_t(offset) * 60 * ticks;
+            const auto rounded = (numerator + (offset < 0 ? -1125 : 1125)) / 2250;
+            const auto boundary = SimTime::fromRaw((anchor * 60 - epoch) * ticks + rounded);
+            if (clock.atSlot(slot) != boundary)
+                throw cRuntimeError("Wrong boundary for slot %lld at epoch %lld", (long long)slot, (long long)epoch);
+            for (int delta : {-1, 0, 1}) {
+                const auto time = boundary + SimTime::fromRaw(delta);
+                if (clock.slotAt(time) != slot - (delta < 0))
+                    throw cRuntimeError("Wrong slot at %s, offset %d ticks from slot %lld", time.str().c_str(), delta, (long long)slot);
+            }
+        }
+    }
+}
+EV << "UTC slot boundaries verified at scale " << SimTime::getScaleExp() << "\n";
+
+%inifile: omnetpp.ini
+[General]
+network = Test
+simtime-resolution = ns
+cmdenv-express-mode = false
+
+%contains: stdout
+UTC slot boundaries verified

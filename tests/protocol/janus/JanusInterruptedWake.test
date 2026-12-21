@@ -1,0 +1,133 @@
+%description:
+Interrupt reception of the wake marker, reservation announcement or cargo
+by powering off the sink radio. Require a complete exchange after power returns.
+
+%extraargs: -r 0..2 --check-signals=true
+
+%file: observer.cc
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class InterruptedWakeProbe : public cSimpleModule, public cListener
+{
+    using cListener::finish;
+    IRadio *radio = nullptr;
+    cMessage *power = nullptr;
+    int wakes = 0, announcements = 0, deliveries = 0;
+
+    void initialize() override
+    {
+        auto sink = getParentModule()->getSubmodule("sink");
+        radio = check_and_cast<IRadio *>(sink->getSubmodule("radio"));
+        power = new cMessage("toggle receiver");
+        scheduleAt(SimTime(3 + 3 * par("interrupted").intValue()), power);
+        for (auto signal : {"experimentWake", "experimentAnnouncement", "experimentDelivery"})
+            sink->subscribe(signal, this);
+    }
+
+    void handleMessage(cMessage *msg) override
+    {
+        if (simTime() < SimTime(11)) {
+            radio->setRadioMode(IRadio::RADIO_MODE_OFF);
+            scheduleAt(SimTime(11), msg);
+        }
+        else {
+            const int interrupted = par("interrupted");
+            if (wakes != (interrupted > 0) || announcements != (interrupted > 1) || deliveries != 0)
+                throw cRuntimeError("Interrupted stage %d produced %d wakes, %d announcements and %d deliveries",
+                        interrupted, wakes, announcements, deliveries);
+            wakes = announcements = 0;
+            radio->setRadioMode(IRadio::RADIO_MODE_RECEIVER);
+        }
+    }
+
+    void receiveSignal(cComponent *, simsignal_t id, intval_t value, cObject *) override
+    {
+        const bool second = simTime() >= SimTime(15);
+        const auto elapsed = simTime() - (second ? SimTime(15) : SIMTIME_ZERO);
+        if (id == registerSignal("experimentWake")) {
+            if (value != 1 || elapsed != SimTime(3400, SIMTIME_MS))
+                throw cRuntimeError("Unexpected wake detection at %s", simTime().str().c_str());
+            ++wakes;
+        }
+        else if (id == registerSignal("experimentAnnouncement")) {
+            if (value != (second ? 22 : 11) || elapsed != SimTime(6700, SIMTIME_MS))
+                throw cRuntimeError("Unexpected JANUS announcement at %s", simTime().str().c_str());
+            ++announcements;
+        }
+        else {
+            if (value != 222 || simTime() != SimTime(25))
+                throw cRuntimeError("Unexpected JANUS cargo %lld at %s", (long long)value, simTime().str().c_str());
+            ++deliveries;
+        }
+    }
+
+    void finish() override
+    {
+        if (wakes != 1 || announcements != 1 || deliveries != 1)
+            throw cRuntimeError("Expected one complete exchange after restoring receiver power");
+    }
+
+  public:
+    ~InterruptedWakeProbe() override { cancelAndDelete(power); unsubscribeAll(); }
+};
+
+Define_Module(InterruptedWakeProbe);
+
+%file: test.ned
+import inet.node.janus.JanusNode;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+simple InterruptedWakeProbe
+{
+    parameters:
+        @class(::InterruptedWakeProbe);
+        int interrupted;
+}
+
+network InterruptedWake
+{
+    submodules:
+        radioMedium: AcousticRadioMedium;
+        first: JanusNode;
+        second: JanusNode;
+        sink: JanusNode;
+        probe: InterruptedWakeProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = InterruptedWake
+simtime-resolution = ns
+sim-time-limit = 26s
+seed-set = 0
+*.probe.interrupted = ${stage=0..2}
+*.first.app.applicationData = 11
+*.first.app.experimentCargo = 111
+*.second.app.startTime = 15s
+*.second.app.applicationData = 22
+*.second.app.experimentCargo = 222
+*.sink.app.experimentRole = "sink"
+**.app.experimentRole = "sender"
+**.app.sendInterval = 30s
+*.sink.mac.experimentWakeReceiver = true
+*.sink.mac.wakeProbability = 1
+*.sink.mac.awakeDuration = 7s
+*.radioMedium.mediumLimitCache.maxTransmissionDuration = 1.1s
+*.radioMedium.backgroundNoise.powerSpectralDensity = -66.19093330626742dBmWpMHz
+**.radio.transmitter.analogModel.power = 1uW
+**.radio.receiver.analogModel.defaultSensitivity = -90dBm
+**.radio.receiver.snirThreshold = 3dB
+*.first.mobility.initialX = 150m
+*.second.mobility.initialX = -150m
+*.sink.mobility.initialX = 0m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+**.mobility.initFromDisplayString = false
+
+%contains: stdout
+Run statistics: total 3, successful 3
+%not-contains: stderr
+undisposed object:

@@ -46,9 +46,21 @@ start until the next wake occurs strictly after the previous end fixes it.
 The [showcase checker](../../../showcases/janus/check-wake.py) separately
 verifies the modeled receiver energy, including the union of overlapping windows.
 
+## Receiver power interruption
+
+[JanusInterruptedWake.test](JanusInterruptedWake.test) switches off the
+receiver radio at 3, 6 or 9 s. These times interrupt the marker, announcement
+or cargo respectively. Only stages completed before the interruption may
+reach the sink. None of the three runs may deliver the first cargo.
+
+At 11 s the probe restores receive mode and checks the first exchange
+separately. A second sender starts at 15 s. The sink must detect the marker
+at 18.4 s, announce 22 at 21.7 s and deliver cargo 222 exactly once at 25 s.
+The application and MAC remain active throughout.
+
 ## Verification
 
-The native OMNeT++ test runner passed all nine runs in debug and release
+The native OMNeT++ test runner passed all nine original runs in debug and release
 with signal validation enabled. The six other JANUS fixtures also passed in
 both builds. The checks use a synthetic 150 m geometry, two deterministic
 detector probabilities (0 and 1), and an injected false alarm. They give no

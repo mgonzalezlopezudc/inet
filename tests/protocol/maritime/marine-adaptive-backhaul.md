@@ -35,6 +35,7 @@ sequenceDiagram
 | 17 | With interval three, deadline order sends 44 by UDP at 64 s and 43 by TER at 66 s, then FIFO sends 42 by SAT at 68 s ahead of earlier-deadline 45. Record 45 goes by UDP at 69 s. A duplicate drops at 69.50000709 s and record 46 still uses UDP at 70.20000709 s. |
 | 18 | Crash with a live SAT binding prevents restart. |
 | 19–20 | All predictions equal to the deadline leave one queue expiry with no send. Separately, TER accepts a request and reports terminal expiry at 64.01 s. |
+| 21 | As in case 12, SAT reports one interruption for record 42 at 70 s. The stale callback counts once and the replayed record drops once. With UDP unavailable, record 43 uses TER at 76.00000709 s and completes successfully. |
 
 Exploratory debug runs starting the gateway at 72 s after simultaneous gateway and vessel shutdown failed because shutdown was still in progress. The production MAC had dropped the close message when down. The app-only control demonstrates restart after actual socket close confirmations. The simultaneous stop cases establish the existing limit on recovery.
 
@@ -45,7 +46,7 @@ opp_run_protocol_tests --load ./inet.opp -p inet --no-build --keep-output all -m
 
 Use the VDES gateway feature profile, repeat in release, and retain the separate mixed build for [MarineDtnGateway.test](MarineDtnGateway.test). The expected error in the allocated fixture is the active-binding crash restart. The two superseded SAT initialization guards now verify successful binding and the original UDP/TER selection with the SAT window closed at their service ticks.
 
-The matched full-feature debug and release tests each completed all twenty positive cases and emitted the expected crash-restart diagnostic. The updated exact-record and adaptive TER fixtures passed in both modes. The full-feature release selection also passed the legacy UDP/TER, allocated SAT, terrestrial VDE and mixed DTN gateway controls.
+The matched full-feature debug and release tests each completed all 21 positive cases and emitted the expected crash-restart diagnostic. The updated exact-record and adaptive TER fixtures passed in both modes. The full-feature release selection also passed the legacy UDP/TER, allocated SAT, terrestrial VDE and mixed DTN gateway controls.
 
 The probe also listens to the gateway's passive handoff and completion
 signals. It checks the selected readiness bit, offered bytes, source and

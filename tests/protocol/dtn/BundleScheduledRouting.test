@@ -17,7 +17,7 @@ enum Scenario {
     DOWN_BEFORE_EXPIRY, DOWN_AFTER_EXPIRY, NO_TIMELY_ROUTE, PREVIOUS_NODE,
     ALLOCATOR_SOURCE, ALLOCATOR_REPORT_TO, ZERO_CREATION, EXPIRY_OVERFLOW,
     // Scenarios 23 through 38 exercise rejected configurations.
-    OFFLINE_BEFORE_EXPIRY = 39, OFFLINE_AFTER_EXPIRY
+    OFFLINE_BEFORE_EXPIRY = 39, OFFLINE_AFTER_EXPIRY, MIXED_OFFLINE, MIXED_RESTART
 };
 
 std::vector<uint8_t> observation(uint64_t creation, uint64_t lifetime = 12000, const char *source = "ipn:1.0")
@@ -118,6 +118,22 @@ NodePlan makeNodePlan(int scenario, int role)
                 deliver(2 * SECOND + PPP, replacement, 1000, "ipn:4.0");
         }
     }
+    else if (scenario == MIXED_OFFLINE || scenario == MIXED_RESTART) {
+        // The first local bundle has a UDP marker. The second waits for
+        // pacing, and the shorter-lived inbound bundle expires offline.
+        if (role == 0) {
+            plan.offers = {{0, 1000, 0}, {100000000, 1100, 0}};
+            remote(200000000, observation(1000, 1500, "ipn:4.0"));
+            direct(0, initialWire);
+            if (scenario == MIXED_RESTART)
+                direct(2 * SECOND, observation(1100));
+        }
+        else if (role == 2) {
+            deliver(PPP, initialWire, 1000);
+            if (scenario == MIXED_RESTART)
+                deliver(2 * SECOND + PPP, observation(1100), 1100);
+        }
+    }
     else if (role == 0 && scenario >= PREVIOUS_NODE && scenario <= EXPIRY_OVERFLOW) {
         auto wire = observation(1000, 12000, "ipn:4.0");
         if (scenario == PREVIOUS_NODE) {
@@ -189,7 +205,7 @@ ad,ipn:1.0,ipn:3.0,0,12,696,0
 [General]
 network = BundleScheduledFixture
 simtime-resolution = ns
-sim-time-limit = (${case} == 15 || ${case} == 39) ? 1.500999999s : ((${case} == 16 || ${case} == 40) ? 1.501000001s : 13s)
+sim-time-limit = (${case} == 15 || ${case} == 39) ? 1.500999999s : ((${case} == 16 || ${case} == 40) ? 1.501000001s : (${case} >= 41 ? 3s : 13s))
 output-scalar-file = "results/case-${case}.sca"
 cmdenv-express-mode = false
 cmdenv-stop-batch-on-error = false
@@ -199,8 +215,8 @@ cmdenv-stop-batch-on-error = false
 **.forwarding = false
 **.numApps = 1
 **.app[0].typename = "BundleScheduledFixtureApp"
-*.origin.app[0].scenario = ${case=0..40}
-*.origin.app[0].agent.persistentStore = ${case} == 39 || ${case} == 40
+*.origin.app[0].scenario = ${case=0..42}
+*.origin.app[0].agent.persistentStore = ${case} >= 39
 *.relay.app[0].scenario = ${case}
 *.receiver.app[0].scenario = ${case}
 *.origin.app[0].role = 0
@@ -228,7 +244,13 @@ cmdenv-stop-batch-on-error = false
 *.relay.app[0].cla.contactPlanFile = ${case} == 0 ? "two-hop.csv" : ${case} == 11 ? "mtu-alternative.csv" : ""
 **.cla.contactPlanFile = ${case} == 0 ? "two-hop.csv" : ${case} == 1 || ${case} == 10 || (${case} >= 23 && ${case} <= 38) ? "capacity.csv" : ${case} <= 4 ? "cursor.csv" : ${case} <= 6 ? "pace.csv" : ${case} <= 8 ? "marker.csv" : ${case} == 9 ? "outage.csv" : ${case} == 11 ? "mtu-alternative.csv" : (${case} <= 16 || ${case} >= 39) ? "replacement.csv" : ${case} == 17 ? "not-timely.csv" : "eligibility.csv"
 *.origin.app[0].cla.pacingSeconds = ${case} == 5 || ${case} == 6 || ((${case} >= 12 && ${case} <= 16) || ${case} >= 39) ? "2" : "0.25"
-*.scenarioManager.script = ${case} == 3 || ${case} == 5 || ${case} == 7 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='0.5s' module='origin.app[0].cla'/></scenario>") : ${case} == 4 || ${case} == 6 || ${case} == 8 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/><startup t='0.5s' module='origin.app[0].agent'/></scenario>") : ${case} == 9 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='1.25s' module='origin.app[0].cla'/></scenario>") : ${case} == 15 || ${case} == 16 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/></scenario>") : ${case} >= 39 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/></scenario>") : xml("<scenario/>")
+*.scenarioManager.script = ${case} == 42 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/><startup t='1.75s' module='origin.app[0].agent'/></scenario>") : \
+    ${case} == 3 || ${case} == 5 || ${case} == 7 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='0.5s' module='origin.app[0].cla'/></scenario>") : \
+    ${case} == 4 || ${case} == 6 || ${case} == 8 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/><startup t='0.5s' module='origin.app[0].agent'/></scenario>") : \
+    ${case} == 9 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/><startup t='1.25s' module='origin.app[0].cla'/></scenario>") : \
+    ${case} == 15 || ${case} == 16 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].cla'/></scenario>") : \
+    ${case} >= 39 ? xml("<scenario><shutdown t='0.4s' module='origin.app[0].agent'/></scenario>") : \
+    xml("<scenario/>")
 *.origin.app[0].agent.deleteOnNoKnownRoute = ${case} == 23
 *.origin.app[0].agent.deleteOnNoTimelyContact = ${case} == 24
 *.origin.app[0].agent.maxDataBundleResidence = ${case} == 25 ? 100ms : 0ms
@@ -245,7 +267,7 @@ cmdenv-stop-batch-on-error = false
 *.origin.app[0].cla.contactPlanVersion = ${case} == 36 ? 2 : 1
 *.origin.app[0].cla.sprayPeerNodes = ${case} == 26 ? "ipn:3.0" : ""
 
-%extraargs: -r 0..40
+%extraargs: -r 0..42
 %exitcode: 1
 
 %contains-regex: stdout
@@ -299,7 +321,11 @@ Scheduled checks passed for scenario 39
 .*
 Scheduled checks passed for scenario 40
 .*
-Run statistics: total 41, successful 25, errors 16
+Scheduled checks passed for scenario 41
+.*
+Scheduled checks passed for scenario 42
+.*
+Run statistics: total 43, successful 27, errors 16
 %contains-regex: stderr
 (Invalid scheduled UDP routing configuration.*){14}Invalid scheduled UDP peer node.*Scheduled contact plan and local peer bindings disagree
 %contains: results/case-1.sca
@@ -339,4 +365,16 @@ scalar BundleScheduledFixture.origin.app[0].cla submissionMarkers 0
 %contains: results/case-40.sca
 scalar BundleScheduledFixture.origin.app[0].agent storedRecords 0
 %contains: results/case-40.sca
+scalar BundleScheduledFixture.origin.app[0].agent expiredOffline 1
+%contains: results/case-41.sca
+scalar BundleScheduledFixture.origin.app[0].cla submissionMarkers 1
+%contains: results/case-41.sca
+scalar BundleScheduledFixture.origin.app[0].agent storedRecords 2
+%contains: results/case-41.sca
+scalar BundleScheduledFixture.origin.app[0].agent expiredOffline 1
+%contains: results/case-42.sca
+scalar BundleScheduledFixture.origin.app[0].cla submissionMarkers 2
+%contains: results/case-42.sca
+scalar BundleScheduledFixture.origin.app[0].agent storedRecords 2
+%contains: results/case-42.sca
 scalar BundleScheduledFixture.origin.app[0].agent expiredOffline 1

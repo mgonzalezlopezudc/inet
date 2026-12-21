@@ -1,0 +1,200 @@
+%description:
+Compare straight travel, a turn alone, and a speed increase during the turn
+followed by congestion and recovery. Decode Class B SO Message 18 bursts.
+
+%extraargs: -r 0..2
+
+%includes:
+#include "AisTestSupport.h"
+#include "inet/linklayer/ais/AisFrameCodec.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+
+%global:
+using namespace inet;
+using namespace inet::ais;
+
+class TurnObserver : public inet::aistest::ObservationProbe
+{
+    std::vector<std::pair<simtime_t, Ptr<const AisClassBPositionReport>>> positions;
+    std::vector<std::pair<simtime_t, bool>> changes;
+    simsignal_t started;
+
+    using ObservationProbe::receiveSignal;
+
+    void initialize() override
+    {
+        ObservationProbe::initialize();
+        auto ship = getParentModule()->getSubmodule("ship");
+        started = registerSignal("transmissionStarted");
+        ship->getSubmodule("radio")->getSubmodule("transmitter")->subscribe(started, this);
+        ship->getSubmodule("mac")->subscribe("congestionStateChanged", this);
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *details) override
+    {
+        if (signal != started)
+            return ObservationProbe::receiveSignal(source, signal, value, details);
+        const auto tx = check_and_cast<const physicallayer::ITransmission *>(value);
+        const auto message = decodeAisFrame(*tx->getPacket());
+        if (!message || message->getMmsi() != 244001001)
+            throw cRuntimeError("Invalid vessel transmission");
+        if (auto report = dynamicPtrCast<const AisClassBPositionReport>(message))
+            positions.emplace_back(tx->getStartTime(), report);
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, bool congested, cObject *) override
+    {
+        changes.emplace_back(simTime(), congested);
+    }
+
+    void checkCadence(int from, int until, int seconds, size_t minimumReports) const
+    {
+        simtime_t previous;
+        size_t count = 0;
+        for (const auto& [time, report] : positions) {
+            if (time < SimTime(from) || time >= SimTime(until))
+                continue;
+            // Each endpoint may move by one tenth of the nominal interval.
+            if (count && std::abs((time - previous).dbl() - seconds) > seconds * 0.2)
+                throw cRuntimeError("Expected %d s cadence between %s and %s", seconds, previous.str().c_str(), time.str().c_str());
+            previous = time;
+            ++count;
+        }
+        if (count < minimumReports)
+            throw cRuntimeError("Too few Message 18 reports in [%d, %d) s", from, until);
+    }
+
+    void verify() const override
+    {
+        const auto variant = getParentModule()->par("variant").intValue();
+        const bool combined = variant == 2;
+        const auto transmissions = select("ship", true, 18, 18);
+        if (transmissions.size() != positions.size())
+            throw cRuntimeError("Message 18 transmissions disagree with decoded bursts");
+        bool busyKeep = false, recoveryKeep = false, released = false;
+        for (size_t i = 0; i < positions.size(); ++i) {
+            const auto& [time, report] = positions[i];
+            if (time < SimTime(125))
+                continue; // Ignore network entry, which also uses ITDMA keep.
+            ASSERT(!report->getCarrierSense() && !report->getAssigned());
+            const unsigned heading = variant != 0 && time >= SimTime(270) ? 120 : 90;
+            const unsigned speed = combined && time >= SimTime(285) ? 253 : 156;
+            if (report->getTrueHeading() != heading || report->getSpeedOverGround() != speed || transmissions[i].time != time)
+                throw cRuntimeError("Unexpected autonomous Message 18 at %s", time.str().c_str());
+            const auto state = report->getCommunicationState();
+            // An ITDMA announcement for static data has keep clear.
+            const bool keep = report->getItdma() && (state & 1);
+            const bool release = !report->getItdma() && (state & 0x1FFFF) == 0;
+            if (!combined || time < SimTime(300)) {
+                if (keep || release)
+                    throw cRuntimeError("Unexpected reservation migration at %s", time.str().c_str());
+                continue;
+            }
+            released |= release && time < SimTime(360);
+            if (keep) {
+                // Both bands alternate. A kept slot on the same band is two intervals away.
+                const int increment = (state >> 4) & 0x1FFF;
+                const int target = time < SimTime(600) ? 1125 : 375;
+                if (std::abs(increment - target) > target / 10)
+                    throw cRuntimeError("Unexpected migration increment %d", increment);
+                const auto announced = time + SimTime(increment * 2.0 / 75);
+                bool used = false;
+                for (size_t j = i + 1; j < positions.size(); ++j) {
+                    if (transmissions[j].frequency == transmissions[i].frequency &&
+                        std::abs((positions[j].first - announced).raw()) <= 1) {
+                        used = true;
+                        break;
+                    }
+                }
+                if (!used)
+                    throw cRuntimeError("Missing Message 18 in slot announced at %s", time.str().c_str());
+                busyKeep |= time < SimTime(600);
+                recoveryKeep |= time >= SimTime(600);
+            }
+        }
+        checkCadence(125, 270, 15, 8);
+        if (!combined && !changes.empty())
+            throw cRuntimeError("Unexpected congestion without shore reservations");
+        if (variant == 0)
+            checkCadence(270, 720, 15, 27);
+        else if (variant == 1) {
+            // The slower-rate hold starts only after the turn has cleared.
+            checkCadence(270, 495, 5, 40);
+            checkCadence(510, 720, 15, 12);
+        }
+        else {
+            const std::vector<std::pair<simtime_t, bool>> expected{{SimTime(300), true}, {SimTime(600), false}};
+            if (changes != expected || select("ship", false, 20, 20).empty())
+                throw cRuntimeError("Expected decoded reservations, congestion at 300 s and recovery at 600 s");
+            if (!busyKeep || !recoveryKeep || !released)
+                throw cRuntimeError("Expected both migrations to use announced slots and congestion to retire old slots");
+            checkCadence(270, 300, 5, 5);
+            checkCadence(365, 600, 15, 14);
+            checkCadence(665, 720, 5, 10);
+        }
+    }
+};
+
+Define_Module(TurnObserver);
+
+%activity:
+EV << "Turn observer compiled\n";
+
+%file: test.ned
+import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.common.scenario.ScenarioManager;
+import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisVessel;
+import inet.physicallayer.wireless.ais.AisRadioMedium;
+
+simple TurnObserver {}
+
+network ClassBSoTurn
+{
+    parameters:
+        int variant;
+    submodules:
+        geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
+            sceneLatitude = 52deg;
+            sceneLongitude = 4.5deg;
+        }
+        radioMedium: AisRadioMedium;
+        ship: AisVessel { mmsi = 244001001; profile = "classBSo"; }
+        shore: AisBaseStation if variant == 2 {
+            mmsi = 1234500;
+            mobility.initFromDisplayString = false;
+            mobility.initialX = 0m;
+            mobility.initialY = 0m;
+            mobility.initialZ = 0m;
+            mac.shoreReservations = xml("<reservations><block channel='A' slot='0' count='3' increment='5' lifetime='1'/><block channel='B' slot='0' count='3' increment='5' lifetime='1'/></reservations>");
+        }
+        scenarioManager: ScenarioManager if variant == 2 {
+            script = xml("<scenario><shutdown t='300s' module='shore'/></scenario>");
+        }
+        observer: TurnObserver;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = ClassBSoTurn
+sim-time-limit = 720s
+seed-set = 0
+cmdenv-express-mode = true
+cmdenv-log-finalization = true
+*.observer.cmdenv-log-level = info
+**.cmdenv-log-level = warn
+*.variant = ${variant=0..2}
+*.ship.mobility.typename = "TurtleMobility"
+*.ship.mobility.updateInterval = 1s
+*.ship.mobility.constraintAreaMinX = -12000m
+*.ship.mobility.constraintAreaMaxX = 12000m
+*.ship.mobility.constraintAreaMinY = -12000m
+*.ship.mobility.constraintAreaMaxY = 12000m
+*.ship.mobility.constraintAreaMinZ = 0m
+*.ship.mobility.constraintAreaMaxZ = 0m
+*.ship.mobility.turtleScript = xml("<movement><set x='1500' y='0' speed='8' heading='0'/><forward t='270'/><turn heading='" + (${variant} == 0 ? "0" : "30") + "'/><forward t='15'/><set speed='" + (${variant} == 2 ? "13" : "8") + "'/><forward t='450'/></movement>")
+
+%contains: stdout
+AIS protocol observations passed
+%contains: stdout
+Run statistics: total 3, successful 3

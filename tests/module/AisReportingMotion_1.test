@@ -1,0 +1,116 @@
+%description:
+Sample independent velocity and heading at a known geographic anchor. Check
+the motion supplied to the MAC and the fields of Messages 1 and 18.
+
+%file: MotionProbe.cc
+#include "inet/applications/ais/AisReporting.h"
+#include "inet/mobility/static/StationaryMobility.h"
+
+using namespace inet;
+using namespace inet::ais;
+
+class MotionSource : public StationaryMobility
+{
+  public:
+    Coord velocity = Coord::ZERO;
+    Quaternion heading = Quaternion::IDENTITY;
+    const Coord& getCurrentVelocity() override { return velocity; }
+    const Quaternion& getCurrentAngularPosition() override { return heading; }
+};
+
+Define_Module(MotionSource);
+
+class MotionProbe : public cSimpleModule
+{
+    void initialize() override { scheduleAt(SIMTIME_ZERO, new cMessage("sample")); }
+
+    void handleMessage(cMessage *message) override
+    {
+        delete message;
+        auto source = check_and_cast<MotionSource *>(getParentModule()->getSubmodule("mobility"));
+        auto reporting = check_and_cast<AisReporting *>(getParentModule()->getSubmodule("reporting"));
+        auto unlocated = check_and_cast<AisReporting *>(getParentModule()->getSubmodule("unlocated"));
+        auto check = [](AisReporting *station, int longitude, int latitude, int speed, int course, int heading) {
+            auto checkFields = [&](const auto& report) {
+                if (!report || report->getLongitude() != longitude || report->getLatitude() != latitude ||
+                    report->getSpeedOverGround() != speed || report->getCourseOverGround() != course || report->getTrueHeading() != heading)
+                    throw cRuntimeError("Unexpected AIS motion fields at %s, expected speed %d, course %d and heading %d",
+                            station->getFullName(), speed, course, heading);
+            };
+            checkFields(dynamicPtrCast<const AisClassAPositionReport>(station->makeReport(1, 0, 0, false, false, false, false)));
+            checkFields(dynamicPtrCast<const AisClassBPositionReport>(station->makeReport(18, 0, 0, false, false, false, false)));
+        };
+
+        // At rest the bow still points east, but there is no course over ground.
+        check(reporting, -2700000, 31200000, 0, 3600, 90);
+        source->velocity = Coord(-10, 0, 0);
+        const auto motion = reporting->getMotion();
+        if (!(std::abs(motion.speedKnots - 19.438444) < 1e-6 && std::abs(motion.course - 270) < 0.001 &&
+              std::abs(motion.heading - 90) < 0.001))
+            throw cRuntimeError("Expected westward movement at 10 m/s with an eastward heading");
+        check(reporting, -2700000, 31200000, 194, 2700, 90);
+        check(unlocated, 108600000, 54600000, 194, 3600, 511);
+
+        source->heading = Quaternion::NIL;
+        source->velocity = Coord(0, -60, 0);
+        check(reporting, -2700000, 31200000, 1022, 0, 511);
+        source->velocity = Coord::NIL;
+        check(reporting, -2700000, 31200000, 1023, 3600, 511);
+        EV << "AIS motion fields verified\n";
+    }
+};
+
+Define_Module(MotionProbe);
+
+%file: test.ned
+import inet.applications.ais.AisReporting;
+import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
+import inet.mobility.static.StationaryMobility;
+
+simple MotionSource extends StationaryMobility
+{
+    parameters:
+        @class(::MotionSource);
+}
+
+simple MotionProbe
+{
+    parameters:
+        @class(::MotionProbe);
+}
+
+network MotionFixture
+{
+    submodules:
+        geographicCoordinateSystem: Wgs84AnchoredGeographicCoordinateSystem {
+            sceneLatitude = 52deg;
+            sceneLongitude = -4.5deg;
+        }
+        mobility: MotionSource {
+            subjectModule = "";
+            initFromDisplayString = false;
+            initialX = 0m;
+            initialY = 0m;
+            initialZ = 0m;
+        }
+        reporting: AisReporting {
+            mmsi = 244001001;
+            mobilityModule = "^.mobility";
+            geographicCoordinateSystemModule = "^.geographicCoordinateSystem";
+        }
+        unlocated: AisReporting {
+            mmsi = 244001002;
+            mobilityModule = "^.mobility";
+            geographicCoordinateSystemModule = "";
+        }
+        probe: MotionProbe;
+    connections allowunconnected:
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MotionFixture
+cmdenv-express-mode = false
+
+%contains: stdout
+AIS motion fields verified

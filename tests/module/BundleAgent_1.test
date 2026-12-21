@@ -1,5 +1,8 @@
 %description:
 Verify local bundle admission, registration, duplicate handling, expiry and lifecycle through connected gates.
+Isolate the live record, serialized byte and retained identity limits.
+
+%extraargs: -r 0..3
 
 %file: BundleAgentProbe.cc
 #include "inet/applications/dtn/BundleRequest_m.h"
@@ -32,7 +35,8 @@ class BundleAgentProbe : public cSimpleModule, public LifecycleController
     void expectResult(uint64_t id, BundleRequestOutcome outcome, uint64_t creation = 0, uint64_t sequence = 0)
     {
         std::unique_ptr<BundleRequestResult> result(check_and_cast<BundleRequestResult *>(receive()));
-        ASSERT(result->getRequestId() == id && result->getOutcome() == outcome);
+        if (result->getRequestId() != id || result->getOutcome() != outcome)
+            throw cRuntimeError("Request %llu returned outcome %d, expected %d", (unsigned long long)id, int(result->getOutcome()), int(outcome));
         ASSERT(result->getCreationMs() == creation && result->getSequence() == sequence);
         ASSERT(std::string(result->getSource()) == (outcome == BUNDLE_ACCEPTED ? "dtn://node/" : ""));
     }
@@ -70,9 +74,40 @@ class BundleAgentProbe : public cSimpleModule, public LifecycleController
         ASSERT(completed);
     }
 
+    void checkCapacity(int limit)
+    {
+        // The serialized bundle occupies 61 bytes. Delivery frees its bytes
+        // and record, but its identity remains until the first expired ms.
+        const char *service = "dtn://node/service";
+        submit(0, service, 2000);
+        expectResult(1, BUNDLE_ACCEPTED, 1000, 0);
+        submit(1, service, 2000);
+        expectResult(2, BUNDLE_FULL);
+        registerService(true, true);
+        expectDelivery(1000, 0);
+        wait(SimTime(2));
+        submit(1, service, 2000);
+        if (limit == 3)
+            expectResult(3, BUNDLE_FULL);
+        else {
+            expectResult(3, BUNDLE_ACCEPTED, 3000, 0);
+            expectDelivery(3000, 0);
+        }
+        wait(SimTime(1, SIMTIME_MS));
+        submit(1, service, 2000);
+        expectResult(4, BUNDLE_ACCEPTED, 3001, 0);
+        expectDelivery(3001, 0);
+        EV << "Capacity check passed " << limit << endl;
+    }
+
   protected:
     void activity() override
     {
+        const int limit = par("limit");
+        if (limit != 0) {
+            checkCapacity(limit);
+            return;
+        }
         registerService(true, true);
         registerService(true, false);
         registerService(false, true);
@@ -137,6 +172,7 @@ simple BundleAgentProbe
 {
     parameters:
         @class(::BundleAgentProbe);
+        int limit;
     gates:
         output requests[2];
         input results[2];
@@ -153,8 +189,6 @@ network BundleAgentFixture
             epochOffsetMs = 1000;
             producerIds = "alpha bravo";
             localServiceEids = "dtn://node/service";
-            maxRecords = 2;
-            maxTombstones = 2;
         }
         peer: BundleAgentProbe;
     connections:
@@ -173,12 +207,27 @@ network = BundleAgentFixture
 sim-time-limit = 5s
 simtime-resolution = ns
 cmdenv-express-mode = false
-output-scalar-file = evidence.sca
+*.peer.limit = ${limit=0..3}
+*.agent.maxRecords = ${limit} == 1 ? 1 : 2
+*.agent.maxTombstones = ${limit} == 3 ? 1 : 2
+*.agent.maxStoredBytes = ${limit} == 2 ? 61B : 1MiB
+output-scalar-file = "evidence-${limit}.sca"
 
 %contains: stdout
 Bundle agent lifecycle checks passed
 
-%contains-regex: evidence.sca
+%contains: stdout
+Capacity check passed 1
+%contains: stdout
+Capacity check passed 2
+%contains: stdout
+Capacity check passed 3
+%contains: stdout
+Run statistics: total 4, successful 4
+%contains: evidence-2.sca
+scalar BundleAgentFixture.agent peakStoredBytes 61
+
+%contains-regex: evidence-0.sca
 scalar\s+BundleAgentFixture\.agent\s+accepted\s+6
 scalar\s+BundleAgentFixture\.agent\s+refused\s+6
 scalar\s+BundleAgentFixture\.agent\s+duplicates\s+2

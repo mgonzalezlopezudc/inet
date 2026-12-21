@@ -14,6 +14,46 @@ intervals are already 5 s. Under congestion those two rates become 30 s
 and 15 s. The test covers all combinations of congestion and turning at
 and immediately above 2, 14 and 23 knots, plus unavailable speed.
 
+## Turning and reservation changes
+
+The [course-change fixture](M13716AisClassBSoCourseChange.test) decodes
+Message 18 at the vessel's radio transmitter and matches each burst to
+the MAC transmission time and frequency. The three runs use seed set 0,
+720 s of simulation time and an initial speed of 8 m/s (15.6 knots in
+the report). The table gives nominal intervals. The observer allows 20%
+variation between successive bursts in each steady interval to account
+for slot selection at both endpoints.
+
+| Run | Vessel and shore activity | Expected Message 18 behavior |
+|---|---|---|
+| 0 | Travel east at constant speed | Report every 15 s throughout autonomous operation. |
+| 1 | Turn from 90° to 120° at 270 s | Report every 5 s during the turn and the slower-rate hold, then every 15 s again. |
+| 2 | Make the same turn, accelerate to 13 m/s at 285 s and receive shore reservations | Keep the 5 s cadence through acceleration. Migrate to 15 s under congestion and back to 5 s on recovery. |
+
+Runs 0 and 1 exclude both explicit slot releases and ITDMA keep
+announcements after network entry. A static data announcement with keep
+clear is allowed. Run 1 checks fast reporting through 495 s and restored
+reporting from 510 s. These windows allow the heading history to settle
+before the MAC applies its three-minute hold.
+
+In run 2, the speed increase changes the nominal interval while the
+effective interval stays at 5 s. Decoded Message 20 reservations on both
+channels lead to congestion at 300 s. The shore station stops at 300 s
+and the ship recovers at 600 s. The observer requires a release of an
+obsolete reservation and follows each ITDMA keep announcement to a
+decoded transmission on the same frequency within one simulation tick.
+Alternating channels give same-channel increments near 1,125 slots
+(30 s) and 375 slots (10 s). The steady cadence checks start 65 s after
+each transition to allow the old reservations to drain.
+
+The track starts at x = 1,500 m. In a separate run starting at 1,200 m,
+the MAC rejected Message 18 at 424.426667 s. The resulting gap from
+410.64 s to 438.533333 s failed the 15 s cadence check. The fixture
+tests scheduling on the 1,500 m track and does not establish why the
+other frame was rejected.
+
+## Congestion thresholds
+
 The congestion fixture fills more than half of the two channels with
 renewed shore reservations carried by decoded Message 20. It checks every
 completed frame's free-slot count and requires the congestion transition on
