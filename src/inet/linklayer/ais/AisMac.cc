@@ -312,8 +312,8 @@ AisMac::Candidate AisMac::classifyCandidate(int channel, int64_t slot, int span,
     return candidate;
 }
 
-int64_t AisMac::selectSlot(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span,
-                           std::vector<int64_t> *candidateSlots, bool protectOwn)
+std::vector<AisMac::Candidate> AisMac::buildCandidates(SelectionPurpose purpose, int channel, int64_t first, int64_t last,
+                                                      int span, bool protectOwn) const
 {
     const auto own = reporting->getMotion();
     std::vector<Candidate> free, reuse;
@@ -336,15 +336,28 @@ int64_t AisMac::selectSlot(SelectionPurpose purpose, int channel, int64_t first,
             free.push_back(std::move(candidate));
         }
     }
+    return free;
+}
+
+std::vector<int64_t> AisMac::getRandomAccessSlots(int channel, int64_t first, int64_t last, int span, bool protectOwn)
+{
+    const auto candidates = buildCandidates(SelectionPurpose::RANDOM_ACCESS, channel, first, last, span, protectOwn);
+    // RATDMA visits candidates chronologically and draws only when evaluating a slot.
+    std::vector<int64_t> eligible;
+    eligible.reserve(candidates.size());
+    for (const auto& candidate : candidates)
+        eligible.push_back(candidate.slot);
+    std::sort(eligible.begin(), eligible.end());
+    emitCandidateSet(SelectionPurpose::RANDOM_ACCESS, channel, first, last, span, candidates, nullptr);
+    return eligible;
+}
+
+int64_t AisMac::selectSlot(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span, bool protectOwn)
+{
+    const auto candidates = buildCandidates(purpose, channel, first, last, span, protectOwn);
     const Candidate *selected = nullptr;
-    if (!free.empty() && candidateSlots) {
-        candidateSlots->reserve(free.size());
-        for (const auto& candidate : free)
-            candidateSlots->push_back(candidate.slot);
-        std::sort(candidateSlots->begin(), candidateSlots->end());
-    }
-    else if (!free.empty()) {
-        selected = &free[intuniform(0, free.size() - 1)];
+    if (!candidates.empty()) {
+        selected = &candidates[intuniform(0, candidates.size() - 1)];
         if (!protectOwn)
             for (const auto& peer : selected->peers)
                 reusedUntil.insert_or_assign(peer.first, selected->slot + AIS_SLOTS_PER_FRAME);
@@ -352,17 +365,23 @@ int64_t AisMac::selectSlot(SelectionPurpose purpose, int channel, int64_t first,
         emit(selectedReusePrioritySignal, intval_t(selected->priority));
         emit(selectedFrequencyOccupiedSignal, !isFree(channel, selected->slot, span));
     }
+    emitCandidateSet(purpose, channel, first, last, span, candidates, selected);
+    return selected ? selected->slot : -1;
+}
+
+void AisMac::emitCandidateSet(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span,
+                              const std::vector<Candidate>& candidates, const Candidate *selected)
+{
     emit(evaluatedFrequencySignal, intval_t(frequencies[channel]));
-    emit(candidateCountSignal, intval_t(free.size()));
+    emit(candidateCountSignal, intval_t(candidates.size()));
     if (mayHaveListeners(candidateSetEvaluatedSignal)) {
         std::map<int64_t, int> priorities;
-        for (const auto& candidate : free)
+        for (const auto& candidate : candidates)
             priorities.emplace(candidate.slot, candidate.priority);
         CandidateSetObservation observation(purpose, frequencies[channel], first, last, span, std::move(priorities),
                                             selected ? std::optional<int64_t>(selected->slot) : std::nullopt);
         emit(candidateSetEvaluatedSignal, &observation);
     }
-    return free.empty() ? -1 : candidateSlots ? candidateSlots->front() : selected->slot;
 }
 
 int64_t AisMac::getFixedShoreSlot(int message, int channel, simtime_t now, simtime_t due) const
@@ -634,9 +653,8 @@ void AisMac::scheduleReport()
         }
         if (pendingMessage == 24 && pendingPart == 1 && partBPending && !pendingUpdate)
             randomAccessEnd = std::min(randomAccessEnd, slotAt(partBDeadline));
-        std::vector<int64_t> eligible;
-        pendingSlot = selectSlot(SelectionPurpose::RANDOM_ACCESS, pendingChannel, first, randomAccessEnd, span,
-            &eligible, protectPosition);
+        auto eligible = getRandomAccessSlots(pendingChannel, first, randomAccessEnd, span, protectPosition);
+        pendingSlot = eligible.empty() ? -1 : eligible.front();
         if (pendingSlot >= 0) {
             ratdma.start(std::move(eligible), randomAccessEnd);
             scheduleRandomAccess();
@@ -656,7 +674,7 @@ void AisMac::scheduleReport()
             const bool protectPosition = positionMigration || useMigratedReservations;
             const bool supplemental = protectPosition && pendingMessage == 3 && plan.positionDue > now;
             const auto last = supplemental ? std::min(first + window, slotAt(plan.positionDue) - 2) : first + window;
-            pendingSlot = selectSlot(SelectionPurpose::CURRENT_REPORT, pendingChannel, first, last, span, nullptr, protectPosition);
+            pendingSlot = selectSlot(SelectionPurpose::CURRENT_REPORT, pendingChannel, first, last, span, protectPosition);
             if (supplemental && pendingSlot < 0) {
                 supplementalPosition = plan.positionDue + aisBitTime(2 * AIS_BITS_PER_SLOT);
                 schedulePlan(now);
@@ -915,7 +933,7 @@ void AisMac::transmitReport(const std::vector<std::pair<uint32_t, int64_t>>& reu
             const auto last = useMigratedReservations ?
                 std::min(first + 149, slotAt(getReportPlan(now, nextPosition).positionDue) - span - 1) : first + 149;
             const auto staticSlot = selectSlot(SelectionPurpose::STATIC_ANNOUNCEMENT, pendingChannel, first, last, span,
-                nullptr, useMigratedReservations);
+                useMigratedReservations);
             if (staticSlot != -1) {
                 communicationUpdate.announcedStatic = staticSlot;
                 communicationState = (uint32_t(synchronization) << 17) |
@@ -1516,8 +1534,7 @@ bool AisMac::tryPlanApplication(simtime_t boundary)
         pendingSpan = request.span;
         applicationAccess = BROADCAST_RATDMA;
         applicationBoundary = boundary;
-        std::vector<int64_t> eligible;
-        selectSlot(SelectionPurpose::RANDOM_ACCESS, pendingChannel, first, last, pendingSpan, &eligible);
+        auto eligible = getRandomAccessSlots(pendingChannel, first, last, pendingSpan);
         if (eligible.size() >= 4) {
             ratdma.start(std::move(eligible), last);
             scheduleRandomAccess();
@@ -2185,7 +2202,7 @@ AisMac::MigrationSlot AisMac::selectMigrationSlot(int channel, int64_t nominal, 
             (otherTarget < 0 || std::abs(it->first - otherTarget) > 1))
             return {nominal, it->first};
     }
-    return {nominal, selectSlot(SelectionPurpose::FUTURE_RESERVATION, channel, first, last, 1, nullptr, true)};
+    return {nominal, selectSlot(SelectionPurpose::FUTURE_RESERVATION, channel, first, last, 1, true)};
 }
 
 std::optional<AisMac::PositionMigration> AisMac::preparePositionMigration(bool& itdma, uint32_t& state)
@@ -2309,7 +2326,7 @@ uint32_t AisMac::makeCommunicationState(int64_t slot, int channel, bool itdma, C
         const auto first = useMigratedReservations ? nextNominal - margin : slot + AIS_SLOTS_PER_FRAME;
         const auto last = useMigratedReservations ? nextNominal + margin : slot + AIS_SLOTS_PER_FRAME + 8;
         const auto candidate = selectSlot(SelectionPurpose::FUTURE_RESERVATION, channel, first, last, 1,
-            nullptr, useMigratedReservations);
+            useMigratedReservations);
         if (candidate >= 0)
             update.allocation.emplace(candidate, PositionAllocation{intuniform(3, 7), nextNominal});
         return sync | (candidate < 0 ? 0 : candidate - slot);

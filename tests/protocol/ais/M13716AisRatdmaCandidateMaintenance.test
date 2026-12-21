@@ -149,6 +149,8 @@ class RatdmaProbe : public inet::aistest::ObservationProbe
         }
         const auto observation = check_and_cast<const AisMac::CandidateSetObservation *>(value);
         if (observation->purpose == AisMac::SelectionPurpose::RANDOM_ACCESS) {
+            if (observation->selectedSlot)
+                throw cRuntimeError("RATDMA candidate construction selected a slot before the probability trial");
             if (simTime() > SimTime(132))
                 replanned = true;
             const auto slot = std::llround(simTime().dbl() * 37.5);

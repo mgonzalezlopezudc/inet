@@ -338,8 +338,11 @@ class INET_API AisMac : public OperationalBase, public cListener
     simtime_t getReportingInterval(bool assignmentExpired = false, simtime_t *unturnedClassBSoInterval = nullptr);
     int64_t getFixedShoreSlot(int message, int channel, simtime_t now, simtime_t due) const;
     void updateCongestion(int64_t slot);
-    int64_t selectSlot(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span,
-                       std::vector<int64_t> *candidateSlots = nullptr, bool protectOwn = false);
+    std::vector<Candidate> buildCandidates(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span, bool protectOwn) const;
+    std::vector<int64_t> getRandomAccessSlots(int channel, int64_t first, int64_t last, int span, bool protectOwn = false);
+    int64_t selectSlot(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span, bool protectOwn = false);
+    void emitCandidateSet(SelectionPurpose purpose, int channel, int64_t first, int64_t last, int span,
+                          const std::vector<Candidate>& candidates, const Candidate *selected);
     struct Candidate {
         int64_t slot;
         int priority = -1;

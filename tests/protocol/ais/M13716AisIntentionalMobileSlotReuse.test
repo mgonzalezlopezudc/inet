@@ -106,7 +106,8 @@ class Observer : public inet::aistest::ObservationProbe
             observation->purpose == AisMac::SelectionPurpose::FUTURE_RESERVATION) {
             ASSERT(observation->frequency == 161975000);
             ASSERT(observation->last == observation->first + 8);
-            ASSERT(observation->priorities.empty() && !observation->selectedSlot);
+            if (!observation->priorities.empty() || observation->selectedSlot)
+                throw cRuntimeError("A recently reused peer remained eligible for the future reservation");
             recentlyReused = true;
         }
         if (observed || observation->purpose != AisMac::SelectionPurpose::CURRENT_REPORT)
@@ -126,21 +127,19 @@ class Observer : public inet::aistest::ObservationProbe
             {{2251, 0}, {2252, 0}, {2254, 2}, {2255, 3}},
             {{2251, 0}, {2252, 0}, {2255, 3}, {2256, 4}},
             {{2251, 0}, {2252, 0}, {2257, 5}},
-            {{2251, 0}, {2252, 0}, {2253, 0}, {2255, 2}}
+            {{2251, 0}, {2252, 0}, {2253, 0}, {2255, 2}},
+            {{2251, 2}, {2252, 2}, {2253, 2}, {2254, 2}}
         };
-        ASSERT(select("ship", false, 3, 3).size() == reservations.size());
+        if (select("ship", false, 3, 3).size() != reservations.size())
+            throw cRuntimeError("Missing reservation announcements");
         const int variant = par("variant");
-        ASSERT(observed);
-        if (variant == 5) {
-            ASSERT((firstCandidates == std::map<int64_t, int>{{2251, 2}, {2252, 2}, {2253, 2}, {2254, 2}}));
-            ASSERT(recentlyReused);
-        }
-        else
-            ASSERT(firstCandidates == expected[variant]);
-        ASSERT(firstSelected && firstCandidates.count(*firstSelected));
+        if (!observed || firstCandidates != expected[variant] || !firstSelected || !firstCandidates.count(*firstSelected))
+            throw cRuntimeError("Incorrect AIS candidate set or selected slot in variant %d", variant);
+        if (variant == 5 && !recentlyReused)
+            throw cRuntimeError("Missing reuse exclusion check");
         const auto transmissions = select("ship", true, 1, 3);
-        ASSERT(!transmissions.empty());
-        ASSERT(std::llround(transmissions.front().time.dbl() * 37.5) == *firstSelected);
+        if (transmissions.empty() || std::llround(transmissions.front().time.dbl() * 37.5) != *firstSelected)
+            throw cRuntimeError("First report did not use the selected slot");
     }
 
   public:
