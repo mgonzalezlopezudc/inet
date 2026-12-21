@@ -1,0 +1,3 @@
+JANUS nodes support configurable queues and radios
+
+Select queue.typename and radio.typename on JanusNode or JanusPerNode. The defaults retain the unbounded FIFO and each node's original radio. Check wildcard settings that assign queue capacities or radio types to multiple interfaces.

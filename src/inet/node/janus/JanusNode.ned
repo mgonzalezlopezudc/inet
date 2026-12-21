@@ -5,10 +5,12 @@ package inet.node.janus;
 import inet.applications.janus.JanusApplication;
 import inet.linklayer.janus.JanusMac;
 import inet.mobility.contract.IMobility;
-import inet.physicallayer.wireless.janus.JanusRadio;
-import inet.queueing.queue.PacketQueue;
+import inet.physicallayer.wireless.common.contract.packetlevel.IRadio;
+import inet.queueing.contract.IPacketQueue;
 
-// Reusable half-duplex JANUS node with an unbounded FIFO and replaceable mobility.
+// Half-duplex JANUS node with an unbounded FIFO by default. A replacement radio
+// must support JANUS framing, bandwidth-based timing and immediate mode changes.
+// The application pushes packets without checking for backpressure.
 module JanusNode
 {
     parameters:
@@ -28,16 +30,14 @@ module JanusNode
         app: JanusApplication {
             @display("p=355,85");
         }
-        queue: PacketQueue {
+        queue: <default("PacketQueue")> like IPacketQueue {
             parameters:
-                packetCapacity = -1;
-                dataCapacity = -1b;
                 @display("p=275,235;q=l2queue");
         }
         mac: JanusMac {
             @display("p=415,235");
         }
-        radio: JanusRadio {
+        radio: <default("JanusRadio")> like IRadio {
             parameters:
                 radioMediumModule = parent.radioMediumModule;
                 antenna.mobilityModule = "^.^.mobility";
