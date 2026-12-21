@@ -263,9 +263,17 @@ Two new fixtures exercise alternative providers. [ASM](../../tests/protocol/vdes
 
 The two vessel tracker module fixtures and four satellite PHY fixtures using the reporting header also passed on the candidate. Including the two new fixtures gives 22 distinct passing test files per mode.
 
-## Next architectural decisions
+### C30. AIS — share the vessel and shore station wiring
 
-* **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
+[AisStationBase](../../src/inet/node/ais/AisStationBase.ned) declares the common modules and connections once. [AisVessel](../../src/inet/node/ais/AisVessel.ned) keeps its three profiles and selects carrier sensing for Class B CS. [AisBaseStation](../../src/inet/node/ais/AisBaseStation.ned) fixes the MAC profile to shore and pins the mobility type to StationaryMobility. Both keep the original submodule order, two receive paths and single optional application binding. A second simultaneous client would need a service dispatch policy.
+
+[NodeBase](../../src/inet/node/base/NodeBase.ned) makes status and mobility optional and supplies wildcard paths for mobility, clocks and energy. Its [initialization](../../src/inet/node/base/NodeBase.cc) also repositions submodules without gates, including an enabled tracker. These AIS stations require status and mobility, use radio-relative antenna paths and place the tracker in the application layer. The AIS base keeps those constraints without adding optional services or changing the fixed layout.
+
+The [composition probe](../../tests/module/AisStationComposition_1.test) gives shore and a Class B SO vessel the same mobility wildcard. Only the vessel selects LinearMobility. The probe checks the default Class A and Class B CS stations, transmitter ramp-up, optional tracker, report path and both receiver indices. It passed against the NED tree from `3a5c9e6bbb` and the candidate. Temporary variants that relaxed shore mobility, disabled carrier sensing or swapped receiver paths each failed the corresponding check in debug and release.
+
+Fourteen existing fixtures also passed on both trees in both modes. The selection covered invalid shore reservations, socket association, tracking, antenna mobility, three vessel reporting profiles, shore reservations and assignments, group assignment selectors, station restart, Class B CS sensing and Message 8 application delivery and lifecycle. Using the same test executables for the two NED trees, each mode matched on 2,040 scalar records, 94,626 vector declaration and data lines, 218,092 event banners excluding elapsed-time progress and 11 station, delivery and tracking rows.
+
+Temporary logging in the Class A, Class B SO, Class B CS, shore reservation and shore assignment fixtures captured 821 transmitted and 818 received reports per mode. Each observation matched in station, direction, raw event tick, frame start and end ticks, frequency and all AIS message bits. This comparison covers the logical reports before VHF framing.
 
 ## Acceptance criteria
 

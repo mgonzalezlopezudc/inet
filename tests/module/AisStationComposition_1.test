@@ -1,0 +1,82 @@
+%description:
+Check both AIS receive paths, the station profiles and carrier sensing.
+The same mobility wildcard must select a moving vessel and leave shore fixed.
+
+%file: probe.cc
+#include <string_view>
+
+#include "inet/common/INETDefs.h"
+
+using namespace inet;
+
+class StationProbe : public cSimpleModule
+{
+    void check(const char *name, const char *profile, const char *mobilityType, bool tracker)
+    {
+        auto station = getParentModule()->getSubmodule(name);
+        auto mac = station->getSubmodule("mac");
+        auto radio = station->getSubmodule("radio");
+        auto reporting = station->getSubmodule("reporting");
+        bool carrierSense = std::string_view(profile) == "classBCs";
+        if (mac->par("profile").stdstringValue() != profile || radio->par("carrierSense").boolValue() != carrierSense ||
+            radio->getSubmodule("transmitter")->getSubmodule("transmitter")->par("rampUpBits").intValue() != (carrierSense ? 3 : 8))
+            throw cRuntimeError("Wrong AIS access profile at %s", name);
+        if (!station->getSubmodule("status") || station->getSubmodule("app") ||
+            (station->getSubmodule("tracker") != nullptr) != tracker ||
+            std::string_view(station->getSubmodule("mobility")->getNedTypeName()) != mobilityType)
+            throw cRuntimeError("Wrong AIS station composition at %s", name);
+        if (mac->gate("reportOut")->getNextGate() != reporting->gate("receiveIn") ||
+            mac->gate("radioOut")->getNextGate() != radio->gate("transmitIn") ||
+            radio->gateSize("receiveOut") != 2 || mac->gateSize("receiveIn") != 2)
+            throw cRuntimeError("Wrong AIS report or radio connection at %s", name);
+        for (int i = 0; i < 2; ++i)
+            if (radio->gate("receiveOut", i)->getNextGate() != mac->gate("receiveIn", i))
+                throw cRuntimeError("Wrong AIS receiver on channel %d at %s", i, name);
+    }
+
+    virtual void initialize() override
+    {
+        check("vessel", "classA", "inet.mobility.static.StationaryMobility", false);
+        check("so", "classBSo", "inet.mobility.single.LinearMobility", false);
+        check("cs", "classBCs", "inet.mobility.static.StationaryMobility", false);
+        check("shore", "shore", "inet.mobility.static.StationaryMobility", true);
+        EV << "AIS station composition verified\n";
+    }
+};
+
+Define_Module(StationProbe);
+
+%file: fixture.ned
+import inet.node.ais.AisBaseStation;
+import inet.node.ais.AisVessel;
+import inet.physicallayer.wireless.ais.AisRadioMedium;
+
+simple StationProbe
+{
+    parameters:
+        @class(::StationProbe);
+}
+
+network StationComposition
+{
+    submodules:
+        radioMedium: AisRadioMedium;
+        vessel: AisVessel { mmsi = 244001001; }
+        so: AisVessel { mmsi = 244001002; profile = "classBSo"; }
+        cs: AisVessel { mmsi = 244001003; profile = "classBCs"; }
+        shore: AisBaseStation { mmsi = 1234500; enableTracker = true; }
+        probe: StationProbe;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = StationComposition
+sim-time-limit = 0s
+*.s*.mobility.typename = "LinearMobility"
+**.mobility.initFromDisplayString = false
+**.mobility.initialX = 0m
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+
+%contains: stdout
+AIS station composition verified
