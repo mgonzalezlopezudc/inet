@@ -1,18 +1,18 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first six changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The first seven changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C6](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C7](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
 [AisMac](../../src/inet/linklayer/ais/AisMac.cc) selects slots, maintains reservations, schedules reports, processes assignments, arbitrates application traffic and controls the radio. C1 addresses the dependency described in A6 by moving three parameter lookups behind the existing reporting API. It leaves access decisions in the MAC.
 
-When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2015) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
+When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2034) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
 
 ### A2. Separate bundle state from transport operations
 
@@ -114,6 +114,12 @@ All 20 DTN protocol tests passed on parent `1d0ca54d8e` and the revised code in 
 [VdeTerMac](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L110) follows the lower and upper data inputs to the radios at initialization. Ship and shore layouts must wire these paths to `radioIn[0]` and `radioIn[1]` respectively. The MAC still uses the configured port for transmitter notifications and sensitivity.
 
 In the [broadcast test](../../tests/protocol/vdes/vde-ter-autonomous.md#receiver-wiring), swapping the two data receivers on one ship prevented delivery on parent `518d7b6312`. Both layouts now deliver the segment exactly once to each receiving ship. Across the original broadcast, coverage transition, duplex mapping and duplex transfer runs, all 457 RF transmissions per build mode matched the parent in start and end ticks, transmitter ID, frequency, packet name and bit length. The reordered broadcast reproduced the same 50 transmissions as its control.
+
+### C7. AIS — separate Class A interval selection from anchor history
+
+[AisClassACadence](../../src/inet/linklayer/ais/AisClassACadence.h) selects the base interval from navigation status, speed and the MAC’s anchor-drag qualification. [AisMac](../../src/inet/linklayer/ais/AisMac.cc#L2016) still samples courses, qualifies dragging and applies synchronization, assignment and slowdown rules. The existing high-speed branch above 23 knots retains anchor history. The ordinary underway branch clears it.
+
+The [unit test](../../tests/unit/AisClassACadence_1.test) covers unavailable speed and the boundaries at 3, 14 and 23 knots. In the [anchor and speed tests](../../tests/protocol/ais/class-a-reporting.md#course-changes-and-anchor-drag), all 19 anchor and mooring reports and 282 speed-test reports matched parent `3bd3cdac82` in observed transmission ticks, frequency and message ID in each build mode. The comparison used the same three anchor and mooring scenarios on both revisions.
 
 ## Acceptance criteria
 

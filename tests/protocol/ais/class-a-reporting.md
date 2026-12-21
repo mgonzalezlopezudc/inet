@@ -85,9 +85,10 @@ two supplemental Message 3 reports between consecutive Message 2 reports
 during the turn. All three runs use seed set 0 and stop at 250 s.
 
 The anchor-drag test holds the ship's heading east and begins movement at
-80 s at about 1.2 knots. Westward travel qualifies as anchor drag after ten
-seconds and brings the reports to a ten-second cadence. Eastward travel at
-the same speed retains the three-minute cadence. Both runs use seed set 0
-and stop at 245 s.
+80 s at about 1.2 knots. At anchor, westward travel qualifies as anchor
+drag after ten seconds and brings the reports to a ten-second cadence.
+Eastward travel at anchor and the same westward drift while moored both
+retain the three-minute cadence. All three runs use seed set 0 and stop
+at 245 s.
 
 [Course change](M13716AisClassACourseChange.test) · [Anchor drag](M13716AisClassAAnchorDrag.test)

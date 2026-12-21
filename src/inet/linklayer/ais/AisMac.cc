@@ -7,6 +7,7 @@
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/common/socket/SocketTag_m.h"
+#include "inet/linklayer/ais/AisClassACadence.h"
 #include "inet/linklayer/ais/AisClassBSoCadence.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IInterference.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INoise.h"
@@ -2012,6 +2013,24 @@ int AisMac::getReceivedStationCount() const
     }));
 }
 
+bool AisMac::updateAnchorDragging(const AisReporting::Motion& motion, bool atAnchor, simtime_t now)
+{
+    const auto separation = std::abs(std::remainder(motion.heading - motion.course, 360));
+    while (!courseSamples.empty() && courseSamples.front().first < now - SimTime(10))
+        courseSamples.pop_front();
+    const auto stableCourse = std::all_of(courseSamples.begin(), courseSamples.end(), [&](const auto& sample) {
+        return std::abs(std::remainder(sample.second - motion.course, 360)) <= 10;
+    });
+    if (std::isfinite(motion.course) && (courseSamples.empty() || courseSamples.back().first < now))
+        courseSamples.emplace_back(now, motion.course);
+    const bool dragging = atAnchor && motion.speedKnots > 0.2 && separation > 90 && stableCourse;
+    if (dragging && anchorDraggingSince == SIMTIME_ZERO)
+        anchorDraggingSince = now;
+    else if (!dragging)
+        anchorDraggingSince = SIMTIME_ZERO;
+    return dragging && now - anchorDraggingSince >= SimTime(10);
+}
+
 simtime_t AisMac::getReportingInterval(bool assignmentExpired, simtime_t *unturnedClassBSoInterval)
 {
     const auto now = simTime();
@@ -2050,30 +2069,16 @@ simtime_t AisMac::getReportingInterval(bool assignmentExpired, simtime_t *unturn
 
     simtime_t interval;
     if (profile == CLASS_A) {
-        const auto status = reporting->getNavigationStatus();
-        if ((status == 1 || status == 5) && (!std::isfinite(speed) || speed <= 3)) {
-            const auto separation = std::abs(std::remainder(motion.heading - motion.course, 360));
-            while (!courseSamples.empty() && courseSamples.front().first < now - SimTime(10))
-                courseSamples.pop_front();
-            const auto stableCourse = std::all_of(courseSamples.begin(), courseSamples.end(), [&](const auto& sample) {
-                return std::abs(std::remainder(sample.second - motion.course, 360)) <= 10;
-            });
-            if (std::isfinite(motion.course) && (courseSamples.empty() || courseSamples.back().first < now))
-                courseSamples.emplace_back(now, motion.course);
-            const bool dragging = status == 1 && speed > 0.2 && separation > 90 && stableCourse;
-            if (dragging && anchorDraggingSince == SIMTIME_ZERO)
-                anchorDraggingSince = now;
-            else if (!dragging)
-                anchorDraggingSince = SIMTIME_ZERO;
-            interval = SimTime(dragging && now - anchorDraggingSince >= SimTime(10) ? 10 : 180);
-        }
-        else if (speed > 23)
-            interval = SimTime(2);
-        else {
+        const AisClassACadence cadence{reporting->getNavigationStatus(), speed};
+        bool draggingQualified = false;
+        if (cadence.monitorsAnchor())
+            draggingQualified = updateAnchorDragging(motion, cadence.atAnchor(), now);
+        else if (!cadence.isHighSpeed()) {
+            // Preserve the existing anchor history above 23 knots.
             courseSamples.clear();
             anchorDraggingSince = SIMTIME_ZERO;
-            interval = SimTime(speed > 14 ? 6 : 10);
         }
+        interval = cadence.interval(draggingQualified);
     }
     else if (isCarrierSense())
         interval = SimTime(speed > 14 ? 15 : speed > 2 ? 30 : 180);

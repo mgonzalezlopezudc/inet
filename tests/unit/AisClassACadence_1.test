@@ -1,0 +1,42 @@
+%description:
+Check Class A base intervals at the speed boundaries and with unavailable speed.
+
+%includes:
+#include <cmath>
+#include <limits>
+#include "inet/linklayer/ais/AisClassACadence.h"
+
+%activity:
+using namespace inet;
+using namespace inet::ais;
+
+struct Case {
+    int status;
+    double speedKnots;
+    int seconds;
+    int secondsIfDragging;
+};
+const auto unavailable = std::numeric_limits<double>::quiet_NaN();
+const Case cases[] = {
+    {0, unavailable, 10, 10},
+    {1, unavailable, 180, 10},
+    {5, unavailable, 180, 180},
+    {0, 3, 10, 10},
+    {1, 3, 180, 10},
+    {5, 3, 180, 180},
+    {1, std::nextafter(3.0, 4.0), 10, 10},
+    {5, std::nextafter(3.0, 4.0), 10, 10},
+    {0, 14, 10, 10},
+    {0, std::nextafter(14.0, 15.0), 6, 6},
+    {0, 23, 6, 6},
+    {0, std::nextafter(23.0, 24.0), 2, 2},
+};
+for (const auto& test : cases) {
+    const AisClassACadence cadence{test.status, test.speedKnots};
+    if (cadence.interval(false) != SimTime(test.seconds) || cadence.interval(true) != SimTime(test.secondsIfDragging))
+        throw cRuntimeError("Unexpected Class A cadence at %.17g knots, status=%d", test.speedKnots, test.status);
+}
+EV << "Class A cadence verified\n";
+
+%contains: stdout
+Class A cadence verified

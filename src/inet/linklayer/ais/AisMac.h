@@ -334,6 +334,7 @@ class INET_API AisMac : public OperationalBase, public cListener
     std::optional<PositionMigration> preparePositionMigration(bool& itdma, uint32_t& state);
     void commitPositionMigration(PositionMigration migration, bool itdma);
     int getReceivedStationCount() const;
+    bool updateAnchorDragging(const AisReporting::Motion& motion, bool atAnchor, simtime_t now);
     simtime_t getReportingInterval(bool assignmentExpired = false, simtime_t *unturnedClassBSoInterval = nullptr);
     int64_t getFixedShoreSlot(int message, int channel, simtime_t now, simtime_t due) const;
     void updateCongestion(int64_t slot);
