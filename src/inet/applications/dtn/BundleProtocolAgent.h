@@ -148,6 +148,7 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     size_t udpRefused = 0;
     size_t tcpInterrupted = 0;
 
+    BundleUdpCla *getConfiguredUdpCla() const;
     uint64_t getCurrentDtnTime() const;
     bool isRepresentableExpiry(uint64_t expiryMs) const;
     BundleStore::AdmissionResult admitWithResidenceLimit(std::vector<uint8_t>&& wire, const BundleDecodeResult& decoded,
@@ -207,6 +208,8 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     Ptr<const BytesChunk> prepareForwardingData(const BundleIdentity& identity) const;
     void deleteRoutingFailure(const BundleIdentity& identity, BundleStatusReason reason);
     bool usesCreditTransfers() const { return initialCredits != 0; }
+    /** Available during local initialization, even before this agent initializes. */
+    bool isScheduledUdpRoutingConfigured() const;
     BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
     void debitCredits(const BundleIdentity& identity, uint16_t credits);

@@ -99,6 +99,11 @@ bool BundleUdpCla::isBlindReplicationConfigured() const
     return par("blindReplication").boolValue();
 }
 
+bool BundleUdpCla::isScheduledRoutingConfigured() const
+{
+    return par("scheduledRouting").boolValue();
+}
+
 void BundleUdpCla::loadConfiguration()
 {
     deleteOnNoKnownRoute = agent->par("deleteOnNoKnownRoute");
@@ -112,7 +117,7 @@ void BundleUdpCla::loadConfiguration()
     maxBundleBytes = bytes;
     blindReplication = isBlindReplicationConfigured();
     spray = getConfiguredSprayCopies() != 0;
-    const bool requestedScheduled = par("scheduledRouting").boolValue();
+    const bool requestedScheduled = isScheduledRoutingConfigured();
     if (started && requestedScheduled != scheduledRouting)
         throw cRuntimeError("Cannot change scheduled routing on restart");
     scheduledRouting = requestedScheduled;

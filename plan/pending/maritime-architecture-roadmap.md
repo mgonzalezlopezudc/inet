@@ -6,7 +6,7 @@ The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C12](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C13](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -16,9 +16,9 @@ When a profile change affects several mechanisms, isolate the smallest rule that
 
 ### A2. Separate bundle state from transport operations
 
-The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L139) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves submission counting to the agent. C9 removes the UDP adapter’s friend access and puts scheduled bundle eligibility in the agent.
+The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L144) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves submission counting to the agent. C9 removes the UDP adapter’s friend access and puts scheduled bundle eligibility in the agent.
 
-When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L405) checks session state, peer compatibility and transfer limits.
+When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L401) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L401) checks session state, peer compatibility and transfer limits.
 
 Preserve the distinction between UDP submission, confirmed TCP transfer and final application delivery. Check that the affected adapter can report attempts, interruptions and outcomes without reading another adapter's settings or mutating agent internals. Keep transport-specific compatibility rules local.
 
@@ -81,9 +81,9 @@ C1 and C2 are independent. In both debug and release, all 60 [AIS](../../tests/p
 
 ### C2. DTN — count attempted UDP records in the bundle agent
 
-For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L714) calls the agent's [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L480). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L405) could hide those records, purge expired bundles or reschedule expiry. [Ordinary UDP routing](../../src/inet/applications/dtn/BundleUdpCla.cc#L366) still checks the attempt marker before declaring a terminal contact failure.
+For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L719) calls the agent's [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L490). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L415) could hide those records, purge expired bundles or reschedule expiry. [Ordinary UDP routing](../../src/inet/applications/dtn/BundleUdpCla.cc#L371) still checks the attempt marker before declaring a terminal contact failure.
 
-[Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1302) before the adapter in both cases on both implementations. The following values matched in both build modes.
+[Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1312) before the adapter in both cases on both implementations. The following values matched in both build modes.
 
 | Origin statistic | Case 39 at 1.500999999 s | Case 40 at 1.501000001 s |
 |---|---:|---:|
@@ -105,7 +105,7 @@ The [capacity controls](../../tests/protocol/underwaterrouting/vbf.md) reproduce
 
 ### C5. DTN — read replication settings through the UDP adapter
 
-[BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L733).
+[BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L743).
 
 All 20 DTN protocol tests passed on parent `1d0ca54d8e` and the revised code in debug and release. In each mode the [Spray-and-Wait](../../tests/protocol/dtn/bundle-spray-wait.md) and [blind replication](../../tests/protocol/dtn/bundle-blind-replication.md) fixtures matched all 1,032 agent and adapter scalar records. The five intentional configuration errors produced identical diagnostics.
 
@@ -129,7 +129,7 @@ The [unit test](../../tests/unit/VbfForwarderHistory_1.test) covers repeated sen
 
 ### C9. DTN — let the agent determine scheduled forwarding eligibility
 
-[BundleProtocolAgent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L172) returns a scheduled routing snapshot only for an eligible, unexpired bundle with no prior UDP attempt. A temporary store outage suspends scheduling without clearing the adapter’s contact markers. [BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) retains contact selection, pacing and peer size checks. The ordinary UDP path can still submit a bundle on a different contact. TCP forwarding is unchanged.
+[BundleProtocolAgent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L182) returns a scheduled routing snapshot only for an eligible, unexpired bundle with no prior UDP attempt. A temporary store outage suspends scheduling without clearing the adapter’s contact markers. [BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L401) retains contact selection, pacing and peer size checks. The ordinary UDP path can still submit a bundle on a different contact. TCP forwarding is unchanged.
 
 The [scheduled probe](../../tests/protocol/dtn/BundleScheduledTestSupport.h#L245) checks at submission that the agent still holds the bundle and no longer offers it for scheduled forwarding. It also checks the wire bytes, selected contact and forecast times. All 20 DTN protocol tests passed before and after C9 in debug and release. In each mode all 10,650 scalar records from modules named `agent` or `cla` matched.
 
@@ -146,6 +146,12 @@ The [scheduled probe](../../tests/protocol/dtn/BundleScheduledTestSupport.h#L245
 [Candidate construction](../../src/inet/linklayer/ais/AisMac.cc#L315) preserves free-slot order and adds reusable slots by priority and distance until there are four candidates or no more qualify. For random access, the MAC passes slot numbers in chronological order to RATDMA without drawing a slot. For immediate selection, it draws from the original candidate order and updates reuse history where applicable.
 
 In each build mode, 85 candidate observations across [RATDMA maintenance](../../tests/protocol/ais/ratdma-candidate-maintenance.md), [mobile reuse](../../tests/protocol/ais/intentional-mobile-slot-reuse.md) and [Class B SO access](../../tests/protocol/ais/binary8-class-b-so-access.md) matched `76077bebe5` in tick, purpose, frequency, window, span, slot priorities and selected slot.
+
+### C13. DTN — ask the agent whether scheduled UDP routing is configured
+
+[TCPCL](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L156) checks the [agent’s configuration](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L180) without traversing the UDP adapter path or interpreting its parameters. The agent resolves the configured adapter on demand because local initialization can reach TCPCL first.
+
+The [conflict test](../../tests/protocol/dtn/BundleScheduledTcpConflict.test) gets the same incompatibility diagnostic with TCPCL initialized before both other modules and after both. All 20 DTN tests passed in debug and release. The agent and adapter scalar records matched the baseline in each mode.
 
 ## Acceptance criteria
 

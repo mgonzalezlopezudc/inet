@@ -1,6 +1,6 @@
 %description:
 Check that a bundle agent cannot run scheduled UDP and TCPCL forwarding
-concurrently. Both convergence-layer initialization orders are exercised.
+concurrently. TCP initializes either before the agent and UDP adapter or after both.
 
 %file: fixture.ned
 import inet.applications.contract.IApp;
@@ -18,14 +18,14 @@ module BundleScheduledTcpConflictApp like IApp
         input socketIn;
         output socketOut;
     submodules:
+        earlyTcp: BundleTcpCla if tcpFirst {
+            agentModule = "^.agent";
+            peerNodeId = "ipn:3.0";
+        }
         agent: BundleProtocolAgent {
             sourceEid = "ipn:1.0";
             epochOffsetMs = 1000;
             udpClaModule = "^.udp";
-        }
-        earlyTcp: BundleTcpCla if tcpFirst {
-            agentModule = "^.agent";
-            peerNodeId = "ipn:3.0";
         }
         udp: BundleUdpCla {
             agentModule = "^.agent";

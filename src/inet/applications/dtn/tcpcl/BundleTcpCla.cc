@@ -153,12 +153,8 @@ void BundleTcpCla::initialize(int stage)
     agent = check_and_cast<BundleProtocolAgent *>(getModuleByPath(par("agentModule").stringValue()));
     if (*agent->par("exportQueueFile").stringValue() || *agent->par("importQueueFile").stringValue())
         throw cRuntimeError("TCP session state cannot be transferred with a bundle queue");
-    const char *udpPath = agent->par("udpClaModule").stringValue();
-    if (*udpPath) {
-        auto udp = agent->getModuleByPath(udpPath);
-        if (udp && udp->par("scheduledRouting").boolValue())
-            throw cRuntimeError("Scheduled UDP routing cannot be combined with TCPCL");
-    }
+    if (agent->isScheduledUdpRoutingConfigured())
+        throw cRuntimeError("Scheduled UDP routing cannot be combined with TCPCL");
     if (agent->par("bpsecWaypoint").boolValue() || agent->par("acceptBpsecWaypointHopCount").boolValue())
         throw cRuntimeError("The BPSec waypoint profile requires a UDP convergence layer");
     if (agent->par("deleteOnNoKnownRoute").boolValue() || agent->par("deleteOnNoTimelyContact").boolValue())

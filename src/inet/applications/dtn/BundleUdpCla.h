@@ -170,6 +170,7 @@ class INET_API BundleUdpCla : public ApplicationBase, public UdpSocket::ICallbac
     intval_t getConfiguredSprayCopies() const;
     /** Available during agent initialization, before the adapter starts. */
     bool isBlindReplicationConfigured() const;
+    bool isScheduledRoutingConfigured() const;
     /** Predict a paced batch over a single static contact, assuming no competing traffic. */
     std::vector<simtime_t> forecastArrivals(const std::string& destination, const std::vector<simtime_t>& ready,
                                            simtime_t delay, simtime_t expiry) const;

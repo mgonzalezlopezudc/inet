@@ -87,9 +87,7 @@ void BundleProtocolAgent::initialize(int stage)
         bool importing = *par("importQueueFile").stringValue();
         if ((exporting || importing) && (!persistentStore || exporting == importing))
             throw cRuntimeError("Queue transfer requires persistentStore and exactly one import or export file");
-        const char *claPath = par("udpClaModule").stringValue();
-        if (*claPath != 0)
-            udpCla = check_and_cast<BundleUdpCla *>(getModuleByPath(claPath));
+        udpCla = getConfiguredUdpCla();
         if (udpCla) {
             const auto copies = udpCla->getConfiguredSprayCopies();
             if (copies < 0 || copies > UINT16_MAX || (copies != 0 && SimTime::getScaleExp() != -9))
@@ -167,6 +165,18 @@ uint64_t BundleProtocolAgent::getCurrentDtnTime() const
 bool BundleProtocolAgent::isRepresentableExpiry(uint64_t expiryMs) const
 {
     return expiryMs >= epochOffsetMs && expiryMs - epochOffsetMs <= SimTime::getMaxTime().raw() / ticksPerMs;
+}
+
+BundleUdpCla *BundleProtocolAgent::getConfiguredUdpCla() const
+{
+    const char *path = par("udpClaModule").stringValue();
+    return *path ? check_and_cast<BundleUdpCla *>(getModuleByPath(path)) : nullptr;
+}
+
+bool BundleProtocolAgent::isScheduledUdpRoutingConfigured() const
+{
+    const auto adapter = getConfiguredUdpCla();
+    return adapter && adapter->isScheduledRoutingConfigured();
 }
 
 std::optional<BundleProtocolAgent::ScheduledSnapshot> BundleProtocolAgent::getScheduledSnapshot(const BundleIdentity& identity) const
