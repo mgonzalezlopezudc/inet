@@ -86,6 +86,14 @@ T readDepthTraceNumber(const cXMLElement& element, const char *name)
 
 } // namespace
 
+bool VbfForwarderHistory::shouldCancelHhVbf(Ipv4Address peer, const Position& hopMm, const Position& towardTargetMm,
+        int64_t rangeMm, int64_t redundancyRadiusMm) const
+{
+    // A sender ahead of the listener can suppress it. Use the infinite line, not the finite pipe segment.
+    return !contains(peer) && dot(hopMm, hopMm) <= rangeMm * rangeMm &&
+           crossNormSquared(hopMm, towardTargetMm) <=
+               static_cast<__int128_t>(redundancyRadiusMm * redundancyRadiusMm) * dot(towardTargetMm, towardTargetMm);
+}
 
 Define_Module(UnderwaterForwarder);
 
@@ -749,13 +757,8 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         }
         const auto hop = difference(localPositionMm, record->forwarder);
         const auto toward = difference(record->target, record->forwarder);
-        const auto hopSquared = dot(hop, hop);
         if (algorithm == HH_VBF && pendingEntry != pending.end()) {
-            // An alternate forwarder may be closer to the target than this listener.
-            if (!pendingEntry->second.vbfHistory.contains(vbfPeer) &&
-                hopSquared <= vbfRangeMm * vbfRangeMm &&
-                crossNormSquared(hop, toward) <=
-                    static_cast<__int128_t>(hhVbfRedundancyRadiusMm * hhVbfRedundancyRadiusMm) * dot(toward, toward)) {
+            if (pendingEntry->second.vbfHistory.shouldCancelHhVbf(vbfPeer, hop, toward, vbfRangeMm, hhVbfRedundancyRadiusMm)) {
                 rememberForwardingDecision(pendingEntry->second.record);
                 pending.erase(pendingEntry);
                 cancelled++;
@@ -764,6 +767,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
             duplicate++;
             return;
         }
+        const auto hopSquared = dot(hop, hop);
         const auto& pipeStart = algorithm == HH_VBF ? record->forwarder : record->source;
         const auto axis = difference(record->target, pipeStart);
         const auto offset = difference(localPositionMm, pipeStart);

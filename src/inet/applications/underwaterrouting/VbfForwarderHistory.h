@@ -4,6 +4,7 @@
 #define __INET_VBFFORWARDERHISTORY_H
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -19,7 +20,7 @@ namespace inet {
  * HH-VBF only checks the initial sender. Fixed-pipe VBF also scores later
  * copies inside the pipe and decides whether to relay at the original deadline.
  */
-class VbfForwarderHistory
+class INET_API VbfForwarderHistory
 {
   private:
     std::set<Ipv4Address> forwarders;
@@ -28,6 +29,10 @@ class VbfForwarderHistory
 
   public:
     bool contains(Ipv4Address peer) const { return forwarders.count(peer) != 0; }
+
+    // Both vectors originate at the sender of the duplicate.
+    bool shouldCancelHhVbf(Ipv4Address peer, const std::array<int64_t, 3>& hopMm, const std::array<int64_t, 3>& towardTargetMm,
+            int64_t rangeMm, int64_t redundancyRadiusMm) const;
 
     void observe(Ipv4Address peer, long double suitability, size_t capacity)
     {
