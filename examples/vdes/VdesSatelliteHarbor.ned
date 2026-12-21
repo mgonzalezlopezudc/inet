@@ -4,7 +4,7 @@ package inet.examples.vdes;
 
 import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
 import inet.common.scenario.ScenarioManager;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesSatellite;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
@@ -28,7 +28,7 @@ network VdesSatelliteHarbor
             mobility.trajectory = default(xml("<trajectory><sample time='0' x='6978137' y='0' z='0'/><sample time='240' x='6978137' y='20000' z='0'/></trajectory>"));
             @display("i=maritime/satellite");
         }
-        shore: VdesBaseStation if hasShore {
+        shore: VdesShoreStation if hasShore {
             mmsi = 244000001;
             utcEpochSeconds = parent.utcEpochSeconds;
             enableTer = true;

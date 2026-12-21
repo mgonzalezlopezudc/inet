@@ -4,7 +4,7 @@ package inet.examples.vdes;
 
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.node.ais.AisVessel;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.vdes.VdesRadioMedium;
 
@@ -26,7 +26,7 @@ network VdesHarbor
         radioMedium: VdesRadioMedium {
             @display("p=150,35");
         }
-        shore: VdesBaseStation {
+        shore: VdesShoreStation {
             mmsi = 244000001;
             @display("p=240,140;i=maritime/coaststation");
         }

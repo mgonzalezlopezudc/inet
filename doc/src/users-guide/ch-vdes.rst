@@ -19,7 +19,7 @@ extending the maritime VHF band into a unified, four-service architecture:
 
 INET's VDES model brings all four services together on a shared packet-level
 radio medium. Use :ned:`VdesVessel` for direct-UTC ships and
-:ned:`VdesBaseStation` for coastal stations, assigning each station a unique
+:ned:`VdesShoreStation` for coastal stations, assigning each station a unique
 Maritime Mobile Service Identity (MMSI), a mobility module, and a common UTC
 epoch. Connect them through a :ned:`VdesRadioMedium` anchored to a geographic
 coordinate system. Because VDES is backward-compatible, legacy AIS stations can

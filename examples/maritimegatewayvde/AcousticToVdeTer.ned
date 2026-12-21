@@ -6,7 +6,7 @@ import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.EthernetLink;
 import inet.node.inet.StandardHost;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
 import inet.physicallayer.wireless.vdes.VdesRadioMedium;
@@ -56,7 +56,7 @@ network AcousticToVdeTer
             hasTerApp = true;
             @display("p=295,122;i=maritime/cargo");
         }
-        baseStation: VdesBaseStation {
+        baseStation: VdesShoreStation {
             mmsi = 244000001;
             utcEpochSeconds = 946684800;
             enableTer = true;

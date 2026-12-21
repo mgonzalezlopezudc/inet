@@ -13,5 +13,5 @@ input 1. Connect the bulletin paths to inputs 2 and 3. If you use
 ``receiveOut`` gates in the order 2, 3, 0, 1. Each data path must start
 at the radio itself.
 
-The supplied ``VdesVessel`` and ``VdesBaseStation`` need no changes.
+The supplied ``VdesVessel`` and ``VdesShoreStation`` need no changes.
 The fixture role does not resolve data radios.

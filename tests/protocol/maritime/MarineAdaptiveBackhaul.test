@@ -302,7 +302,7 @@ import inet.common.scenario.ScenarioManager;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.EthernetLink;
 import inet.node.inet.StandardHost;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesSatellite;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
@@ -394,7 +394,7 @@ network AdaptiveBackhaulFixture
             hasSatApp = true;
             mobility.initialX = 6978137m;
         }
-        baseStation: VdesBaseStation {
+        baseStation: VdesShoreStation {
             mmsi = 244000001;
             enableTer = true;
             hasTerApp = true;

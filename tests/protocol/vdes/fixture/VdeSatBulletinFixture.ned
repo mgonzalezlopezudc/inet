@@ -1,7 +1,7 @@
 import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
 import inet.node.vdes.VdesSatellite;
 import inet.node.vdes.VdesVessel;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.physicallayer.wireless.vdes.VdeSatRadioPort;
 import inet.physicallayer.wireless.vdes.VdesRadio;
 import inet.physicallayer.wireless.vdes.VdesSatelliteRadioMedium;
@@ -52,7 +52,7 @@ network VdeSatBulletinFixture
             mobility.initialY = 0m;
             mobility.initialZ = 0m;
         }
-        shore[shoreCount]: VdesBaseStation {
+        shore[shoreCount]: VdesShoreStation {
             mmsi = 244000001 + index;
             utcEpochSeconds = 946684800;
             enableTer = true;

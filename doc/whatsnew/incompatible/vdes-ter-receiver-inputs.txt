@@ -1,3 +1,3 @@
 Terrestrial VDES selects data receivers through MAC connections
 
-Custom ship and shore stations must connect the lower and upper data radios to VdeTerMac.radioIn[0] and radioIn[1], respectively. The MAC now follows those connections when switching bands, so the data radios can occupy different positions inside the port. VdesVessel and VdesBaseStation already use this input order.
+Custom ship and shore stations must connect the lower and upper data radios to VdeTerMac.radioIn[0] and radioIn[1], respectively. The MAC now follows those connections when switching bands, so the data radios can occupy different positions inside the port. VdesVessel and VdesShoreStation already use this input order.

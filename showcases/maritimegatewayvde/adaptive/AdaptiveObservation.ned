@@ -9,7 +9,7 @@ import inet.common.geometry.common.Wgs84EcefGeographicCoordinateSystem;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.EthernetLink;
 import inet.node.inet.StandardHost;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesSatellite;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
@@ -129,7 +129,7 @@ network AdaptiveObservation
             mobility.initialX = 6978137m;
             @display("p=435,72;i=maritime/satellite");
         }
-        baseStation: VdesBaseStation {
+        baseStation: VdesShoreStation {
             mmsi = 244000001;
             enableTer = true;
             hasTerApp = true;

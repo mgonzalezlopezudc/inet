@@ -1,6 +1,6 @@
 import inet.common.geometry.common.Wgs84AnchoredGeographicCoordinateSystem;
 import inet.mobility.static.StationaryMobility;
-import inet.node.vdes.VdesBaseStation;
+import inet.node.vdes.VdesShoreStation;
 import inet.node.vdes.VdesVessel;
 import inet.physicallayer.wireless.vdes.VdesRadio;
 import inet.physicallayer.wireless.vdes.VdesRadioMedium;
@@ -25,7 +25,7 @@ network VdeTerBulletinFixture
             sceneLongitude = 4.5deg;
         }
         radioMedium: VdesRadioMedium;
-        shore: VdesBaseStation {
+        shore: VdesShoreStation {
             mmsi = 244000001;
             utcEpochSeconds = 946684800;
             enableTer = parent.shoreBroadcast;

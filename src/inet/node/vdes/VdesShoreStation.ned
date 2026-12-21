@@ -6,7 +6,7 @@ package inet.node.vdes;
 // behavior for AIS and ASM and for terrestrial VDE when enabled. Configure the bulletin
 // on terMac.
 //
-module VdesBaseStation extends VdesVessel
+module VdesShoreStation extends VdesVessel
 {
     parameters:
         aisProfile = "shore";

@@ -1,0 +1,3 @@
+VDES shore stations use the VdesShoreStation type
+
+Replace VdesBaseStation with VdesShoreStation in NED imports, module declarations and configuration strings. The node stays in inet.node.vdes and retains its behavior and submodule paths.
