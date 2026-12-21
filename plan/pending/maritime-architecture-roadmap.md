@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The changes below cover AIS station data and reporting cadence, DTN scheduled forwarding, submission statistics and replication settings, underwater relay suppression and VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The changes below cover AIS station data and reporting cadence, DTN scheduled forwarding, submission statistics and replication settings, underwater relay suppression, VDES receiver wiring and access priorities, and maritime gateway selection and packet handoffs. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C16](#implementation-sequence) address parts of A1–A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C17](#implementation-sequence) address parts of A1–A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -45,7 +45,7 @@ Keep shared VDE service messages in the terrestrial package until a separate bui
 
 ### A6. Make dependencies visible in NED and C++
 
-[UDP ingress](../../src/inet/applications/maritimevde/MarineVdeUdpIngress.cc#L40) and [terrestrial reception](../../src/inet/applications/maritimevde/MarineVdeTerReceiver.cc#L50) resolve a named gate and send directly. When replacing an endpoint or changing a node topology, trace the affected gates, module paths, parameter reads, concrete casts and private access. Classify each dependency as packet transfer, local control, query or notification.
+[UDP ingress](../../src/inet/applications/maritimevde/MarineVdeUdpIngress.cc#L40) and [terrestrial reception](../../src/inet/applications/maritimevde/MarineVdeTerReceiver.cc#L50) resolve a named gate and send directly. C17 documents and tests both handoffs. When replacing an endpoint or changing a node topology, trace the affected gates, module paths, parameter reads, concrete casts and private access. Classify each dependency as packet transfer, local control, query or notification.
 
 Prefer visible gate connections for stable packet paths, typed calls for synchronous decisions and signals for independent observations. Retain direct delivery where the topology requires it and document how to resolve the target. Trace the original endpoint through the revised boundary and verify unchanged packet ownership, delivery order and timing. For a replacement, verify the shared contract and test any intentional timing differences against the replacement's declared behavior.
 
@@ -170,6 +170,12 @@ The [scheduling test](../../tests/protocol/vdes/VdesEquipmentScheduling.test) se
 [MarineBearerReadiness](../../src/inet/applications/maritimevde/MarineBearerReadiness.h) maps the service times for one record to the handoff mask and the earliest strictly future opportunity. For example, if UDP is ready now and terrestrial VDE opens in two seconds, adaptive scoring may reject UDP. The gateway can then wake at the terrestrial opening without retrying immediately. Static selection uses the same readiness information. The gateways still check sockets, handle duplicates and commit submissions. The legacy DTN path retains its separate precedence check.
 
 The [unit test](../../tests/unit/MarineBearerReadiness_1.test) covers all 16 masks under four preference combinations. In each build mode, 63 handoff and completion events from the [adaptive](../../tests/protocol/maritime/MarineAdaptiveBackhaul.test) and [unified](../../tests/protocol/maritime/MarineUnifiedGateway.test) fixtures matched `a3840b3376` in tick, bearer, observation identity, ready mask, request ID and result. The seven gateway fixtures producing scalars matched across 45,593 records per mode.
+
+### C17. Maritime gateways — verify direct packet ownership and timing
+
+The [stationary gateway](../../tests/protocol/maritime/vde-ter-gateway.md) uses separate IP hosts and VDES stations. The vessel connects its TER application to its MAC and has no UDP dispatcher. Keep the two existing direct handoffs and their module path parameters. The [fixture](../../tests/protocol/maritime/MarineVdeTerGateway.test) checks packet identity, sender, receiving gate, ownership and simulation time for admitted ingress packets and every validated shore packet. The radio path carries serialized bytes between these handoffs.
+
+All seven scenarios passed in debug and release, including four shore copies after acknowledgment loss. All 3,122 scalar records per mode matched `e8625d57a6`. This step changes test coverage and documentation only.
 
 ## Acceptance criteria
 

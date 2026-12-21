@@ -55,11 +55,10 @@ their own deterministic coverage.
 `terApp.socketOut --> terMac.appIn` and
 `terMac.appOut --> terApp.socketIn`. Its TER radio, AIS radio and
 coordinator all remain inside the same vessel. The existing type has no IP
-dispatcher or ordinary UDP gate. The candidate uses a collocated stationary
+dispatcher or ordinary UDP gate. The gateway uses a collocated stationary
 ordinary IP host as the local ingress endpoint and an opt-in VDE service
-application in the vessel's TER slot. A typed, explicitly connected local
-message path transfers a newly owned packet from the UDP endpoint to that
-application. Moving-node use remains pending a shared-mobility composition.
+application in the vessel's TER slot. Moving-node use remains pending a
+shared-mobility composition.
 
 The UDP endpoint is an `IApp` in the ordinary host. It binds its ingress
 socket, receives each datagram, and transfers the owned packet through

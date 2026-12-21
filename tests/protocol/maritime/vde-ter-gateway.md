@@ -3,27 +3,49 @@
 > **Kind:** report · **Status:** current · **Seal:** none · **Owns:** — · **Stands on:** [approved service handoff](../../../doc/project/evidence/model/acoustic/vde-gateway-design.md)
 
 [MarineVdeTerGateway.test](MarineVdeTerGateway.test) exercises the opt-in
-stationary gateway. The parent branch has UDP observation forwarding.
-The adapter adds a TER owner that submits acknowledged short data through
-a bound socket. The source and sink use the existing observation format.
+stationary gateway. The terrestrial VDE (TER) application submits
+acknowledged short data through a bound socket. The source and sink use
+the same observation format.
 
 ```mermaid
 sequenceDiagram
     participant S as Underwater sensor
-    participant G as Buoy TER gateway
+    participant I as Buoy UDP ingress
+    participant G as Ship TER gateway
     participant M as Ship TER MAC
     participant B as Shore TER station
+    participant E as Shore UDP egress
     participant D as Shore UDP sink
     G->>M: Bind
     M-->>G: Bind success
     B-->>M: Bulletin
-    S->>G: Acoustic UDP and local gate
+    S->>I: Acoustic UDP
+    I->>G: sendDirect to localIn
     G->>M: Acknowledged request with original deadline
     M->>B: Message 92 on RAC
-    B->>D: Validated record via local gate and wired UDP
+    B->>E: sendDirect to localIn
+    E->>D: Wired UDP
     B-->>M: Message 13 on ASC
     M-->>G: Terminal completion for request ID
 ```
+
+The IP hosts and VDES stations are separate modules. The vessel connects
+its TER application to the MAC and has no UDP dispatcher. Each bridge
+resolves a module path relative to the sending application at initialization
+and sends directly to the target's dedicated `localIn` input.
+
+| Sending application | Parameter | Fixture value |
+|---|---|---|
+| `buoy.app[0]` | `terGatewayModule` | `^.^.ship.terApp` |
+| `baseStation.terApp` | `udpEgressModule` | `^.^.shoreBridge.app[0]` |
+
+For admitted records, the observer follows the original packet from UDP
+ingress to gateway admission. The shore receiver constructs a new packet
+from the validated radio payload. The observer follows each such packet
+to UDP egress, including repeated copies after ACK loss. On each local
+path it checks packet identity, sender, receiving gate, ownership and
+equal simulation times. Rejected ingress records produce no admission
+signal and are checked by outcome counts.
 
 The fixture places the sensor 150 m below the stationary buoy and the
 ship's TER station 200 m from the base station. It uses picosecond

@@ -28,11 +28,18 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
     cModule *ingress = nullptr;
     cModule *gateway = nullptr;
     cModule *receiver = nullptr;
+    cModule *egress = nullptr;
     cModule *sink = nullptr;
     IRadio *shipAckRadio = nullptr;
     cMessage *action = nullptr;
     int scenario = 0;
-    int incoming = 0;
+    struct Handoff {
+        msgid_t id;
+        simtime_t time;
+    };
+    std::vector<Handoff> ingressPackets;
+    std::vector<Handoff> shorePackets;
+    size_t forwarded = 0;
     int malformed = 0;
     int overflow = 0;
     int expiredOnArrival = 0;
@@ -58,6 +65,14 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
             throw cRuntimeError("Scenario %d: %s", scenario, description);
     }
 
+    void checkHandoff(Packet *packet, const Handoff& original, cModule *from, cModule *to)
+    {
+        require(packet->getId() == original.id && packet->getOwner() == to &&
+            packet->getSenderModule() == from && packet->getArrivalGate() == to->gate("localIn"),
+            "Direct handoff did not transfer the original packet to the expected local input");
+        require(original.time == simTime(), "Direct handoff added delay");
+    }
+
     int identify(const std::vector<uint8_t>& bytes)
     {
         auto match = std::find(sentBytes.begin(), sentBytes.end(), bytes);
@@ -80,6 +95,7 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
         auto ship = network->getSubmodule("ship");
         gateway = ship->getSubmodule("terApp");
         receiver = network->getSubmodule("baseStation")->getSubmodule("terApp");
+        egress = network->getSubmodule("shoreBridge")->getSubmodule("app", 0);
         sink = network->getSubmodule("shore")->getSubmodule("app", 0);
         auto mac = ship->getSubmodule("terMac");
         shipAckRadio = check_and_cast<IRadio *>(mac->gate("radioIn", 0)->getPathStartGate()->getOwnerModule());
@@ -89,6 +105,7 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
         gateway->subscribe(packetReceivedSignal, this);
         gateway->subscribe(packetSentSignal, this);
         receiver->subscribe(packetReceivedSignal, this);
+        egress->subscribe(packetSentSignal, this);
         sink->subscribe(packetReceivedSignal, this);
         sink->subscribe("unique", this);
         for (auto signal : {"malformed", "overflow", "expiredOnArrival", "expiredInQueue", "outstanding", "completionResult"})
@@ -155,11 +172,11 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
             sentBytes.push_back(bytes);
         }
         else if (component == ingress) {
-            require(identify(bytes) == incoming, "UDP datagrams reached the bridge out of order");
-            incoming++;
+            require(identify(bytes) == static_cast<int>(ingressPackets.size()), "UDP datagrams reached the bridge out of order");
+            ingressPackets.push_back({packet->getId(), simTime()});
         }
         else if (component == gateway && signal == packetReceivedSignal) {
-            identify(bytes);
+            checkHandoff(packet, ingressPackets.at(identify(bytes)), ingress, gateway);
             admissionTimes.push_back(simTime());
         }
         else if (component == gateway && signal == packetSentSignal) {
@@ -167,8 +184,16 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
             submitted.push_back(identify(bytes));
             submissionTimes.push_back(simTime());
         }
-        else if (component == receiver)
+        else if (component == receiver) {
             shoreReceives.push_back(identify(bytes));
+            shorePackets.push_back({packet->getId(), simTime()});
+        }
+        else if (component == egress) {
+            require(forwarded < shorePackets.size() && identify(bytes) == shoreReceives[forwarded],
+                "Unexpected or reordered UDP egress record");
+            checkHandoff(packet, shorePackets[forwarded], receiver, egress);
+            forwarded++;
+        }
         else if (component == sink)
             delivered.push_back(identify(bytes));
     }
@@ -203,7 +228,8 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
         const std::vector<int> success{VDE_SUCCESS};
         require(boardTraffic > 0 && outstanding == 0, "Missing bulletin or unfinished VDE service");
         require(sentBytes.size() == (scenario == 0 ? 3 : scenario == 2 ? 2 : 1) &&
-            incoming == sentBytes.size(), "Missing real acoustic UDP ingress");
+            ingressPackets.size() == sentBytes.size(), "Missing real acoustic UDP ingress");
+        require(forwarded == shorePackets.size(), "Missing local handoff to UDP egress");
         require(malformed == (scenario == 1 ? 1 : 0) && overflow == (scenario == 0 ? 1 : 0) &&
             expiredOnArrival == (scenario == 5 ? 1 : 0) && expiredInQueue == (scenario == 3 ? 1 : 0),
             "Wrong mutually exclusive ingress or queue outcome");
