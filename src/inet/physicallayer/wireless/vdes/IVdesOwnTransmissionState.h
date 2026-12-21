@@ -16,7 +16,7 @@ namespace inet::physicallayer {
 class INET_API IVdesOwnTransmissionState
 {
   public:
-    enum class Service { AIS, ASM, TER, SAT };
+    enum class Service { AIS = 0, ASM = 1, TER = 2, SAT = 3 };
 
     virtual ~IVdesOwnTransmissionState() = default;
     /**

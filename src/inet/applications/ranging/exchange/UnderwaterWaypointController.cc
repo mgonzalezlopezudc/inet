@@ -17,7 +17,7 @@ namespace inet {
 class UnderwaterWaypointController : public ApplicationBase, public cListener
 {
   private:
-    enum State { WAITING_ESTIMATE, HOLD_UNCERTAINTY, NAVIGATING, COMPLETE, STOPPED };
+    enum State { WAITING_ESTIMATE = 0, HOLD_UNCERTAINTY = 1, NAVIGATING = 2, COMPLETE = 3, STOPPED = 4 };
     CooperativeWaypointMobility *mobility = nullptr;
     cMessage *expiryTimer = nullptr;
     std::vector<Coord> waypoints;

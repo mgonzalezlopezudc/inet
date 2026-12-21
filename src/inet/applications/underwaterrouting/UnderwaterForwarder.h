@@ -49,7 +49,7 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
 {
   private:
     using Identity = std::pair<uint32_t, uint64_t>;
-    enum Algorithm : uint8_t { FLOODING, DBR, VBF, HH_VBF };
+    enum Algorithm : uint8_t { FLOODING = 0, DBR = 1, VBF = 2, HH_VBF = 3 };
 
     struct Record {
         Identity id;

@@ -43,7 +43,7 @@ class INET_API SyntheticRangingEndpoint : public ApplicationBase, public cListen
         simtime_t retryAfter;
         double informationGain = 0;
     };
-    enum AnchorSelectionReason { ROUND_ROBIN, REVISIT, INFORMATION_GAIN };
+    enum AnchorSelectionReason { ROUND_ROBIN = 0, REVISIT = 1, INFORMATION_GAIN = 2 };
 
     static const simsignal_t observationGroupSignal;
     bool initiator = false;

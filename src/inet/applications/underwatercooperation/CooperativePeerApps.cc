@@ -758,7 +758,7 @@ class DockingPeerApp : public CooperativePeerApp
 class CooperativeDockApp : public DockingPeerApp
 {
   protected:
-    enum State { AVAILABLE, RESERVED, OCCUPIED };
+    enum State { AVAILABLE = 0, RESERVED = 1, OCCUPIED = 2 };
     struct PendingRequest {
         DockMessage message;
         simtime_t received;
@@ -1038,8 +1038,11 @@ Define_Module(CooperativeDockApp);
 class CooperativeDockingVehicleApp : public DockingPeerApp, public power::IEpEnergyGenerator, public power::IEpEnergyConsumer
 {
   protected:
-    enum State { IDLE, REQUESTED, APPROACHING, ALIGNING, AWAITING_CONFIRMATION, CHARGING, DEPARTING, COMPLETE,
-                 TIMED_OUT, CLEARING, MISSION_OUTBOUND, MISSION_RETURN, MISSION_COMPLETE, MISSION_REFUSED };
+    enum State {
+        IDLE = 0, REQUESTED = 1, APPROACHING = 2, ALIGNING = 3, AWAITING_CONFIRMATION = 4,
+        CHARGING = 5, DEPARTING = 6, COMPLETE = 7, TIMED_OUT = 8, CLEARING = 9,
+        MISSION_OUTBOUND = 10, MISSION_RETURN = 11, MISSION_COMPLETE = 12, MISSION_REFUSED = 13
+    };
     State state = IDLE;
     simtime_t leaseDuration, chargeDuration, token, deadline;
     Coord berth, approach;

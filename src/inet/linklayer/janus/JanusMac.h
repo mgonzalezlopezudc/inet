@@ -26,7 +26,9 @@ namespace inet::janus {
 class INET_API JanusMac : public SimpleModule, public queueing::IActivePacketSink, public cListener
 {
   public:
-    enum SingleRepeatOutcome { REPEAT_SENT, REPEAT_EMERGENCY, REPEAT_UNAVAILABLE, REPEAT_BUSY, REPEAT_MISSING };
+    enum SingleRepeatOutcome {
+        REPEAT_SENT = 0, REPEAT_EMERGENCY = 1, REPEAT_UNAVAILABLE = 2, REPEAT_BUSY = 3, REPEAT_MISSING = 4
+    };
 
   protected:
     using cListener::finish;
