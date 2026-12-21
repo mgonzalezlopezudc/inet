@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first eight changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The first nine changes cover AIS station data and reporting cadence, DTN scheduled forwarding, submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C8](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C9](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -16,7 +16,7 @@ When a profile change affects several mechanisms, isolate the smallest rule that
 
 ### A2. Separate bundle state from transport operations
 
-The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L139) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves one calculation to the agent while retaining existing friend access.
+The [bundle protocol agent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L92) queries the UDP adapter for its replication settings through typed accessors (C5). The [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L139) and [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L153) convergence layer adapters inspect agent settings. C2 moves submission counting to the agent. C9 removes the UDP adapter’s friend access and puts scheduled bundle eligibility in the agent.
 
 When a transport change requires editing another adapter or duplicating a compatibility rule, identify the operation they share. The agent determines whether a retained bundle is available for forwarding and owns admission, data preparation, expiry and credit accounting. Each adapter determines whether it can transmit that bundle now. [UDP](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) checks contact windows, pacing and peer MTU. [TCP](../../src/inet/applications/dtn/tcpcl/BundleTcpCla.cc#L405) checks session state, peer compatibility and transfer limits.
 
@@ -81,9 +81,9 @@ C1 and C2 are independent. In both debug and release, all 60 [AIS](../../tests/p
 
 ### C2. DTN — count attempted UDP records in the bundle agent
 
-For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L716) now calls the agent's private [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L476). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L401) could hide those records, purge expired bundles or reschedule expiry. The adapter retains friend access and still reads `udpAttempted` during [ordinary](../../src/inet/applications/dtn/BundleUdpCla.cc#L366) and [scheduled](../../src/inet/applications/dtn/BundleUdpCla.cc#L406) candidate selection.
+For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/BundleUdpCla.cc#L714) calls the agent's [countUdpAttemptedRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L480). It counts retained records with `udpAttempted` set, including offline records. Using [getForwardingRecords()](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L405) could hide those records, purge expired bundles or reschedule expiry. [Ordinary UDP routing](../../src/inet/applications/dtn/BundleUdpCla.cc#L366) still checks the attempt marker before declaring a terminal contact failure.
 
-[Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1298) before the adapter in both cases on both implementations. The following values matched in both build modes.
+[Scheduled routing](../../tests/protocol/dtn/BundleScheduledRouting.test#L248) passed with 25 successful scenarios and 16 expected configuration errors. Cases 15 and 16 shut down the adapter. [Cases 39 and 40](../../tests/protocol/dtn/bundle-scheduled-routing.md) instead shut down the persistent origin agent at 0.4 s after one submission, leaving the adapter running. The end times bracket [expiry](../../src/inet/applications/dtn/BundleEncoding.cc#L743) by one tick. Debug traces confirmed that the offline [agent finished](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L1302) before the adapter in both cases on both implementations. The following values matched in both build modes.
 
 | Origin statistic | Case 39 at 1.500999999 s | Case 40 at 1.501000001 s |
 |---|---:|---:|
@@ -126,6 +126,12 @@ The [unit test](../../tests/unit/AisClassACadence_1.test) covers unavailable spe
 [Sender history](../../src/inet/applications/underwaterrouting/VbfForwarderHistory.h) decides whether a duplicate cancels a pending HH-VBF relay. A distinct sender ahead of the listener can suppress it because the test measures distance to the target line, including behind the sender. The [forwarder](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L758) applies this decision before checking the finite pipe and still owns the timer and cancellation count.
 
 The [unit test](../../tests/unit/VbfForwarderHistory_1.test) covers repeated senders, the inclusive range and redundancy radius, and one millimetre beyond each. All 13 underwater routing tests passed in debug and release. In each mode the 17 VBF, 10 HH-VBF and 5 runtime-estimate submissions matched parent `cba896617a` in sender, raw simulation tick and all 67 bytes.
+
+### C9. DTN — let the agent determine scheduled forwarding eligibility
+
+[BundleProtocolAgent](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L172) returns a scheduled routing snapshot only for an eligible, unexpired bundle with no prior UDP attempt. A temporary store outage suspends scheduling without clearing the adapter’s contact markers. [BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L396) retains contact selection, pacing and peer size checks. The ordinary UDP path can still submit a bundle on a different contact. TCP forwarding is unchanged.
+
+The [scheduled probe](../../tests/protocol/dtn/BundleScheduledTestSupport.h#L245) checks at submission that the agent still holds the bundle and no longer offers it for scheduled forwarding. It also checks the wire bytes, selected contact and forecast times. All 20 DTN protocol tests passed before and after C9 in debug and release. In each mode all 10,650 scalar records from modules named `agent` or `cla` matched.
 
 ## Acceptance criteria
 

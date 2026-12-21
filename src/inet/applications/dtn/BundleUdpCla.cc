@@ -403,8 +403,6 @@ std::optional<BundleUdpCla::ScheduledCandidate> BundleUdpCla::findScheduledCandi
     const auto& records = agent->getForwardingRecords();
     std::optional<ScheduledCandidate> best;
     for (const auto& [identity, record] : records) {
-        if (record.udpAttempted)
-            continue;
         const auto snapshot = agent->getScheduledSnapshot(identity);
         if (!snapshot || snapshot->wireBytes > maxBundleBytes)
             continue;
@@ -440,7 +438,7 @@ void BundleUdpCla::scheduleContact()
 {
     // A temporary BPA outage must not erase the CLA's per-contact
     // submission markers, or restart could replay an entire open contact.
-    if (agent->storeOffline) {
+    if (agent->isStoreOffline()) {
         cancelEvent(contactTimer);
         return;
     }

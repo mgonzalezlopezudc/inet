@@ -171,10 +171,14 @@ bool BundleProtocolAgent::isRepresentableExpiry(uint64_t expiryMs) const
 
 std::optional<BundleProtocolAgent::ScheduledSnapshot> BundleProtocolAgent::getScheduledSnapshot(const BundleIdentity& identity) const
 {
+    Enter_Method_Silent();
+    if (!store || storeOffline)
+        return std::nullopt;
     const auto record = forwardingRecords.find(identity);
+    if (record == forwardingRecords.end() || record->second.udpAttempted)
+        return std::nullopt;
     const auto entry = store->entries.find(identity);
-    if (record == forwardingRecords.end() || entry == store->entries.end() || !entry->second.wire ||
-        entry->second.expiryMs <= getCurrentDtnTime())
+    if (entry == store->entries.end() || !entry->second.wire || entry->second.expiryMs <= getCurrentDtnTime())
         return std::nullopt;
     const auto decoded = BundleEncoding::decode(*entry->second.wire, getCurrentDtnTime());
     if (!BundleContactRouting::eligible(decoded, record->second.ageBlock || record->second.hopCountBlock ||

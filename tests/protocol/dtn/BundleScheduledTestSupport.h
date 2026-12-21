@@ -5,6 +5,7 @@
 #ifndef __INET_TEST_BUNDLESCHEDULEDTESTSUPPORT_H
 #define __INET_TEST_BUNDLESCHEDULEDTESTSUPPORT_H
 
+#include "inet/applications/dtn/BundleProtocolAgent.h"
 #include "inet/applications/dtn/BundleRequest_m.h"
 #include "inet/applications/dtn/BundleUdpCla.h"
 #include "inet/common/Simsignals.h"
@@ -242,6 +243,12 @@ class BundleScheduledFixtureProbe : public cSimpleModule, public cListener
             if (submitted >= plan.submissions.size())
                 throw cRuntimeError("Unexpected scheduled submission");
             const auto& expected = plan.submissions[submitted++];
+            // Submission retains the bundle, but consumes its one scheduled UDP attempt.
+            const auto agent = check_and_cast<BundleProtocolAgent *>(getParentModule()->getSubmodule("agent"));
+            const auto nowMs = agent->par("epochOffsetMs").intValue() + simTime().inUnit(SIMTIME_MS);
+            const auto identity = BundleIdentity::fromDecoded(BundleEncoding::decode(expected.wire, nowMs));
+            if (!agent->getForwardingExpiry(identity) || agent->getScheduledSnapshot(identity))
+                throw cRuntimeError("Expected a retained bundle ineligible for another scheduled submission");
             const auto forecast = check_and_cast<const BundleScheduledSubmission *>(details);
             const auto fragmentation = packet->findTag<FragmentationReq>();
             if (simTime().raw() != expected.tick || packet->peekDataAsBytes()->getBytes() != expected.wire ||

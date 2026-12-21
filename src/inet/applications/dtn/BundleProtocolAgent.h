@@ -45,17 +45,15 @@ class INET_API BundleProtocolAgent : public ApplicationBase
         bool udpAttempted = false;
     };
 
-  private:
-    friend class BundleUdpCla;
-
+    /** Retained bundle properties needed to compute a scheduled UDP route. */
     struct ScheduledSnapshot
     {
         size_t wireBytes;
         std::string destination;
         simtime_t expiry;
     };
-    std::optional<ScheduledSnapshot> getScheduledSnapshot(const BundleIdentity& identity) const;
 
+  private:
     struct Service
     {
         int gateIndex;
@@ -156,8 +154,6 @@ class INET_API BundleProtocolAgent : public ApplicationBase
                                                         uint64_t nowMs);
     bool isUnknownLocalService(const std::string& destination) const;
     bool supportsHopCount(const BundleDecodeResult& decoded) const;
-    void markUdpAttempt(const BundleIdentity& identity);
-    size_t countUdpAttemptedRecords() const;
     bool acceptsDestination(const BundleDecodeResult& decoded) const;
     void purgeExpired(uint64_t nowMs, bool reportDeletions = true);
     bool statusReportsEnabled() const;
@@ -214,6 +210,12 @@ class INET_API BundleProtocolAgent : public ApplicationBase
     BundleStore::Admission admitTcpBundle(std::vector<uint8_t>&& wire, bool allowFragments = false);
     std::optional<simtime_t> admitCreditOffer(const std::vector<uint8_t>& wire, uint16_t credits, simtime_t expires);
     void debitCredits(const BundleIdentity& identity, uint16_t credits);
+    /** During a store outage the adapter must retain its per-contact markers. */
+    bool isStoreOffline() const { return storeOffline; }
+    /** Only unattempted bundles eligible for scheduled UDP forwarding have a snapshot. */
+    std::optional<ScheduledSnapshot> getScheduledSnapshot(const BundleIdentity& identity) const;
+    void markUdpAttempt(const BundleIdentity& identity);
+    size_t countUdpAttemptedRecords() const;
     void recordUdpDisposition(bool submitted);
     void recordTcpForwarding(const BundleIdentity& identity);
     void recordTcpInterrupted(const BundleIdentity& identity);
