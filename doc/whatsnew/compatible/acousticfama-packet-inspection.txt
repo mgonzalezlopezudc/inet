@@ -1,0 +1,3 @@
+Inspect acoustic FAMA exchanges
+
+Packet inspection shows the frame type, addresses and exchange sequence. For protected DATA it separates the identity check from the encapsulated packet and the final frame check.

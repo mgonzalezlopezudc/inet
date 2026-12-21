@@ -1,0 +1,71 @@
+%description:
+Check registered FAMA and satellite VDE packet inspection, including corrupt frames.
+
+%includes:
+#include "inet/common/packet/dissector/PacketDissector.h"
+#include "inet/common/packet/dissector/ProtocolDissectorRegistry.h"
+#include "inet/common/packet/printer/ProtocolPrinterRegistry.h"
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+#include "inet/linklayer/acousticfama/AcousticFamaFrameCodec.h"
+#endif
+
+%activity:
+using namespace inet;
+auto inspect = [](Packet& packet, const Protocol *protocol, bool correct) {
+    const auto length = packet.getDataLength();
+    PacketDissector::PduTreeBuilder builder;
+    PacketDissector(ProtocolDissectorRegistry::getInstance(), builder).dissectPacket(&packet, protocol);
+    auto pdu = builder.getTopLevelPdu();
+    if (!pdu || pdu->getProtocol() != protocol || pdu->isCorrect() != correct ||
+        pdu->getChunkLength() != length || packet.getDataLength() != length || builder.getRemainingJunk())
+        throw cRuntimeError("Invalid dissection of %s", packet.getName());
+    return pdu;
+};
+
+#ifdef INET_WITH_ACOUSTICRESERVATIONMAC
+const auto famaPrinter = ProtocolPrinterRegistry::getInstance().getProtocolPrinter(&acousticFamaProtocol);
+for (int version : {1, 2}) {
+    auto header = makeShared<AcousticFamaHeader>();
+    header->setSourceAddress(MacAddress("02:00:00:00:00:01"));
+    header->setDestinationAddress(MacAddress("02:00:00:00:00:02"));
+    header->setExchangeSequence(9);
+    header->setVersion(version);
+    Packet frame("FAMA");
+    if (version == 2) {
+        header->setFrameType(ACOUSTIC_FAMA_DATA);
+        header->setEtherType(0x0800);
+        // IPv4 with a UDP datagram carrying one payload byte.
+        const std::vector<uint8_t> ipv4 = {
+            0x45, 0, 0, 29, 0, 0, 0, 0, 64, 17, 0x66, 0xce, 10, 0, 0, 1, 10, 0, 0, 2,
+            0x27, 0x10, 0x27, 0x11, 0, 9, 0, 0, 42
+        };
+        header->setPayloadLength(ipv4.size());
+        frame.insertAtBack(makeShared<BytesChunk>(ipv4));
+    }
+    frame.insertAtFront(header);
+    appendAcousticFamaFcs(frame);
+    Packet raw("serialized FAMA", frame.peekDataAsBytes());
+    for (auto packet : {&frame, &raw}) {
+        const auto pdu = inspect(*packet, &acousticFamaProtocol, true);
+        const auto& chunks = pdu->getChunks();
+        if (chunks.size() != (version == 1 ? 2 : 4) || !dynamicPtrCast<const AcousticFamaTrailer>(chunks.back()))
+            throw cRuntimeError("Missing FAMA frame boundaries");
+        if (version == 2) {
+            const auto payload = dynamicPtrCast<const PacketDissector::ProtocolDataUnit>(chunks[2]);
+            if (!dynamicPtrCast<const AcousticFamaTrailer>(chunks[1]) || !payload || payload->getProtocol() != &Protocol::ipv4)
+                throw cRuntimeError("Protected DATA did not dispatch IPv4 after the identity FCS");
+        }
+        ProtocolPrinter::Context context;
+        famaPrinter->print(chunks.front(), &acousticFamaProtocol, nullptr, context);
+        if (context.typeColumn.str() != (version == 1 ? "RTS" : "DATA") || context.infoColumn.str() != "Exchange 9")
+            throw cRuntimeError("Unexpected FAMA summary");
+    }
+    raw.popAtBack(B(1));
+    inspect(raw, &acousticFamaProtocol, false);
+}
+#endif
+
+EV << "Maritime packet inspection complete\n";
+
+%contains: stdout
+Maritime packet inspection complete
