@@ -1,18 +1,18 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. C1 and C2 are implemented and verified in the working tree. They change how C++ components read station data and count retained records. Both preserve the production NED configuration and event schedule by design.
+Keep protocol decisions with the components that own their state. The first three changes cover AIS station data, DTN submission statistics and Class B reporting cadence. All three keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. Only [C1 and C2](#implementation-sequence) have been implemented so far. Each addresses one dependency within a larger objective.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C3](#implementation-sequence) address parts of A6, A2 and A1 respectively. Each addresses one dependency within a larger objective.
 
 ### A1. Separate AIS access decisions from event scheduling
 
 [AisMac](../../src/inet/linklayer/ais/AisMac.cc) selects slots, maintains reservations, schedules reports, processes assignments, arbitrates application traffic and controls the radio. C1 addresses the dependency described in A6 by moving three parameter lookups behind the existing reporting API. It leaves access decisions in the MAC.
 
-When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2014) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
+When a profile change affects several mechanisms, isolate the smallest rule that can be tested independently. For example, [reporting cadence](../../src/inet/linklayer/ais/AisMac.cc#L2015) depends on heading and course history, anchor dragging, congestion, synchronization and assignment state. Two stations moving at the same speed can report at different intervals. Test a single interval-selection rule with explicit inputs. Keep history updates, qualification timers and transition order in the MAC until a separate state owner is justified. Reuse [AisSlotMap](../../src/inet/linklayer/ais/AisSlotMap.h) for slot state. Verify unchanged random draws and transmission order on unrelated access paths.
 
 ### A2. Separate bundle state from transport operations
 
@@ -90,6 +90,12 @@ For scheduled routing, [BundleUdpCla::finish()](../../src/inet/applications/dtn/
 | `cla.submissionMarkers` | 1 | 0 |
 | `agent.storedRecords` | 1 | 0 |
 | `agent.expiredOffline` | 0 | 1 |
+
+### C3. AIS — separate Class B self-organizing interval selection
+
+[AisClassBSoCadence](../../src/inet/linklayer/ais/AisClassBSoCadence.h) computes nominal and effective intervals from speed in knots, congestion and course-change state. At 23 knots without congestion a turn shortens the effective interval from 15 s to 5 s. The nominal interval remains 15 s, which lets the MAC distinguish the turn from a speed change. The MAC still maintains course history, qualifies congestion, applies assignments and schedules transmissions.
+
+The [unit test](../../tests/unit/AisClassBSoCadence_1.test) covers 28 combinations, including unavailable speed and speeds at and immediately above each threshold. The [congestion fixture](../../tests/protocol/ais/class-b-so.md) exercises the MAC through congestion and recovery. All 37 Message 18 transmission ticks and frequencies matched parent `51ec9e7f9b` in debug and release. The unit test and all 60 AIS protocol tests passed in both modes.
 
 ## Acceptance criteria
 

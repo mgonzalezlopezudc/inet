@@ -83,6 +83,8 @@ class Observer : public inet::aistest::ObservationProbe
         ASSERT(!select("ship", false, 20, 20).empty());
 
         const auto tx = select("ship", true, 18, 18);
+        for (const auto& report : tx)
+            EV_INFO << "Message 18 tick=" << report.frameStart.raw() << " frequency=" << report.frequency << "\n";
         int early = 0, congested = 0, recovered = 0;
         for (size_t i = 1; i < tx.size(); ++i) {
             const auto interval = (tx[i].time - tx[i - 1].time).dbl();
@@ -93,7 +95,8 @@ class Observer : public inet::aistest::ObservationProbe
             if (tx[i].time > SimTime(620) && std::abs(interval - 15) < 3)
                 ++recovered;
         }
-        ASSERT(early >= 3 && congested >= 2 && recovered >= 2);
+        if (early < 3 || congested < 2 || recovered < 2)
+            throw cRuntimeError("Too few matching Message 18 intervals before, during and after congestion (%d, %d, %d)", early, congested, recovered);
     }
 };
 

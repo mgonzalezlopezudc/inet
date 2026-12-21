@@ -6,6 +6,14 @@ starts in a harbor beside an active shore station. Observe the first Message
 static report parts and the interval between them. The case covers the
 nominal reporting path on the production MAC.
 
+The [cadence unit test](../../unit/AisClassBSoCadence_1.test) checks the
+nominal and effective intervals before the MAC applies scheduling rules.
+At 23 knots in clear conditions, a turn shortens the interval from 15 s
+to 5 s while the nominal interval remains 15 s. Just above 23 knots both
+intervals are already 5 s. Under congestion those two rates become 30 s
+and 15 s. The test covers all combinations of congestion and turning at
+and immediately above 2, 14 and 23 knots, plus unavailable speed.
+
 The congestion fixture fills more than half of the two channels with
 renewed shore reservations carried by decoded Message 20. It checks every
 completed frame's free-slot count and requires the congestion transition on

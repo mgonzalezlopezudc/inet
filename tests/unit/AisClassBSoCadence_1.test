@@ -1,0 +1,44 @@
+%description:
+Check nominal and effective Class B SO reporting intervals at speed boundaries.
+
+%includes:
+#include <cmath>
+#include <limits>
+#include "inet/linklayer/ais/AisClassBSoCadence.h"
+
+%activity:
+using namespace inet;
+using namespace inet::ais;
+
+struct Case {
+    double speedKnots;
+    int nominal;
+    int turning;
+    int congestedNominal;
+    int congestedTurning;
+};
+const Case cases[] = {
+    {std::numeric_limits<double>::quiet_NaN(), 180, 180, 180, 180},
+    {2, 180, 180, 180, 180},
+    {std::nextafter(2.0, 3.0), 30, 30, 30, 30},
+    {14, 30, 30, 30, 30},
+    {std::nextafter(14.0, 15.0), 15, 5, 30, 15},
+    {23, 15, 5, 30, 15},
+    {std::nextafter(23.0, 24.0), 5, 5, 15, 15},
+};
+for (const auto& test : cases) {
+    for (bool congested : {false, true}) {
+        const int nominal = congested ? test.congestedNominal : test.nominal;
+        const int turning = congested ? test.congestedTurning : test.turning;
+        for (bool changingCourse : {false, true}) {
+            const auto cadence = AisClassBSoCadence::select(test.speedKnots, congested, changingCourse);
+            if (cadence.nominal != SimTime(nominal) || cadence.effective != SimTime(changingCourse ? turning : nominal))
+                throw cRuntimeError("Unexpected Class B SO cadence at %.17g knots, congested=%d, changingCourse=%d",
+                        test.speedKnots, congested, changingCourse);
+        }
+    }
+}
+EV << "Class B SO cadence verified\n";
+
+%contains: stdout
+Class B SO cadence verified

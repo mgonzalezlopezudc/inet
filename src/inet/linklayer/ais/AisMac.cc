@@ -7,6 +7,7 @@
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/common/socket/SocketTag_m.h"
+#include "inet/linklayer/ais/AisClassBSoCadence.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IInterference.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INoise.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IPropagation.h"
@@ -2077,11 +2078,10 @@ simtime_t AisMac::getReportingInterval(bool assignmentExpired, simtime_t *unturn
     else if (isCarrierSense())
         interval = SimTime(speed > 14 ? 15 : speed > 2 ? 30 : 180);
     else {
-        const auto fast = SimTime(congested ? 15 : 5);
-        const auto nominal = speed > 23 ? fast : speed > 14 ? SimTime(congested ? 30 : 15) : SimTime(speed > 2 ? 30 : 180);
+        const auto cadence = AisClassBSoCadence::select(speed, congested, changingCourse);
         if (unturnedClassBSoInterval)
-            *unturnedClassBSoInterval = nominal;
-        interval = speed > 14 && changingCourse ? fast : nominal;
+            *unturnedClassBSoInterval = cadence.nominal;
+        interval = cadence.effective;
     }
 
     if (profile == CLASS_A && (synchronization == 1 || synchronization == 3)) {
