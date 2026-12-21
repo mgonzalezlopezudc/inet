@@ -1,0 +1,71 @@
+%description:
+Check both underwater observation header layouts against network-order bytes,
+including signed coordinates, raw creation ticks and a truncated length field.
+
+%includes:
+#include "inet/applications/underwaterrouting/UnderwaterRoutingHeader_m.h"
+#include "inet/common/packet/Packet.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
+
+#define REQUIRE(expression) do { if (!(expression)) throw cRuntimeError("Failed at line %d: %s", __LINE__, #expression); } while (false)
+
+%activity:
+using namespace inet;
+for (uint8_t code = 0; code < 4; ++code) {
+    std::vector<uint8_t> wire = {
+        1, code, 0x12, 0x34, 1, 2, 3, 4,
+        0x80, 1, 2, 3, 4, 5, 6, 7,
+        1, 2, 3, 4, 5, 6, 7, 8
+    };
+    auto header = makeShared<UnderwaterRoutingHeader>();
+    header->setAlgorithm(code);
+    header->setChunkLength(B(UnderwaterRoutingHeader::headerBytes(code)));
+    header->setRemainingHops(0x1234);
+    header->setOriginId(0x01020304);
+    header->setSequence(0x8001020304050607ULL);
+    header->setCreationTimeTicks(0x0102030405060708ULL);
+    if (code < 2) {
+        header->setPreviousDepthMm(0xfedcba98);
+        wire.insert(wire.end(), {0xfe, 0xdc, 0xba, 0x98});
+    }
+    else {
+        header->setSourceMm(0, -100000000);
+        header->setTargetMm(1, 100000000);
+        header->setForwarderMm(2, -1);
+        wire.insert(wire.end(), {
+            0xfa, 0x0a, 0x1f, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0x05, 0xf5, 0xe1, 0x00, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff
+        });
+    }
+    header->setPayloadBytes(1);
+    wire.insert(wire.end(), {0, 1, 0xab});
+    Packet typed("typed", header);
+    typed.insertAtBack(makeShared<BytesChunk>(std::vector<uint8_t>{0xab}));
+    REQUIRE(typed.peekDataAsBytes()->getBytes() == wire);
+
+    Packet raw("raw", makeShared<BytesChunk>(wire));
+    auto decoded = raw.popAtFront<UnderwaterRoutingHeader>();
+    REQUIRE(decoded->getChunkLength() == B(code < 2 ? 30 : 62));
+    REQUIRE(decoded->getVersion() == 1 && decoded->getAlgorithm() == code);
+    REQUIRE(decoded->getRemainingHops() == 0x1234 && decoded->getOriginId() == 0x01020304);
+    REQUIRE(decoded->getSequence() == 0x8001020304050607ULL);
+    REQUIRE(decoded->getCreationTimeTicks() == 0x0102030405060708ULL);
+    if (code < 2)
+        REQUIRE(decoded->getPreviousDepthMm() == 0xfedcba98);
+    else {
+        REQUIRE(decoded->getSourceMm(0) == -100000000);
+        REQUIRE(decoded->getTargetMm(1) == 100000000);
+        REQUIRE(decoded->getForwarderMm(2) == -1);
+    }
+    REQUIRE(decoded->getPayloadBytes() == 1 && raw.getDataLength() == B(1));
+    REQUIRE(raw.peekDataAsBytes()->getBytes().at(0) == 0xab);
+
+    wire.resize(wire.size() - 2);
+    Packet truncated("truncated", makeShared<BytesChunk>(wire));
+    REQUIRE(truncated.peekAtFront<UnderwaterRoutingHeader>(b(-1), Chunk::PF_ALLOW_INCOMPLETE)->isIncomplete());
+}
+EV << "Underwater observation wire layouts verified\n";
+
+%contains: stdout
+Underwater observation wire layouts verified

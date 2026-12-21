@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "inet/applications/base/ApplicationBase.h"
+#include "inet/applications/underwaterrouting/UnderwaterRoutingHeader_m.h"
 #include "inet/applications/underwaterrouting/VbfForwarderHistory.h"
 #include "inet/networklayer/common/NetworkInterface.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
@@ -49,7 +50,6 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
 {
   private:
     using Identity = std::pair<uint32_t, uint64_t>;
-    enum Algorithm : uint8_t { FLOODING = 0, DBR = 1, VBF = 2, HH_VBF = 3 };
 
     struct Record {
         Identity id;
@@ -88,8 +88,6 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
         std::optional<DepthEstimate> estimate;
     };
 
-    static constexpr int HEADER_BYTES = 30;
-    static constexpr int VBF_HEADER_BYTES = 62;
     static constexpr int IPV4_UDP_BYTES = 28;
     static constexpr int IPV4_MIN_MTU = 68;
     static constexpr int UDP_MAX_BYTES = 65507;
@@ -101,7 +99,7 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     bool accepting = false;
     bool relay = false;
     bool sink = false;
-    Algorithm algorithm = FLOODING;
+    UnderwaterRoutingAlgorithm algorithm = UNDERWATER_FLOODING;
     int64_t dbrRangeMm = 0;
     int64_t dbrDeltaMm = 0;
     long double dbrSoundSpeed = 0;
@@ -168,12 +166,10 @@ class INET_API UnderwaterForwarder : public ApplicationBase, public UdpSocket::I
     int64_t estimateUnavailable = 0;
     int64_t estimateDiscards = 0;
 
-    static uint64_t readUnsigned(const std::vector<uint8_t>& bytes, size_t offset, size_t length);
-    static void appendUnsigned(std::vector<uint8_t>& bytes, uint64_t value, size_t length);
     static bool sameContent(const Record& first, const Record& second);
     static long double roundToEven(long double value);
-    bool usesCoordinates() const { return algorithm == VBF || algorithm == HH_VBF; }
-    int headerBytes() const { return usesCoordinates() ? VBF_HEADER_BYTES : HEADER_BYTES; }
+    bool usesCoordinates() const { return UnderwaterRoutingHeader::usesCoordinates(algorithm); }
+    int headerBytes() const { return UnderwaterRoutingHeader::headerBytes(algorithm); }
     std::optional<Record> decode(const Packet& packet);
     simtime_t computeDbrHold(int64_t progressMm) const;
     simtime_t computeVbfHold(long double suitability, long double distanceMm) const;

@@ -24,9 +24,9 @@ Preserve the distinction between UDP submission, confirmed TCP transfer and fina
 
 ### A3. Make underwater forwarding decisions independently testable
 
-The [four NED presets](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.ned) select one UDP overlay. When a new policy would require edits to existing algorithms, separate eligibility, progress, holding time or suppression at the decision that varies. Keep socket handling, packet ownership, pending records, duplicate history, timers and delivery in the forwarder. A new policy should leave the decisions of existing algorithms intact. Separate the wire codec only when another consumer or repeated encoding logic justifies it.
+The [four NED presets](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.ned) select one UDP overlay. When a new policy would require edits to existing algorithms, separate eligibility, progress, holding time or suppression at the decision that varies. Keep socket handling, packet ownership, pending records, duplicate history, timers and delivery in the forwarder. A new policy should leave the decisions of existing algorithms intact. C27 uses INET’s serializer registry to serve both field-based forwarding and raw-byte acoustic transmission.
 
-The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L780) illustrates why the decision boundary matters. Hop-by-hop vector-based forwarding (HH-VBF) can cancel a pending relay before the pipe check. VBF updates suitability history after the check. C4 and C8 isolate the suppression decisions. C19 shares the range, pipe and progress checks for new arrivals while preserving that order.
+The [receive handler](../../src/inet/applications/underwaterrouting/UnderwaterForwarder.cc#L766) illustrates why the decision boundary matters. Hop-by-hop vector-based forwarding (HH-VBF) can cancel a pending relay before the pipe check. VBF updates suitability history after the check. C4 and C8 isolate the suppression decisions. C19 shares the range, pipe and progress checks for new arrivals while preserving that order.
 
 ### A4. Limit gateway subclasses for combinations of services
 
@@ -233,9 +233,13 @@ Continue C18 by removing direct reads of agent parameters from BundleUdpCla. Use
 
 All 20 DTN protocol test files passed on `0f509c02cb` and the candidate in debug and release. Within each mode, 47,336 scalar records, 106,236 vector declaration and data lines, 14,091 Cmdenv event lines, 181 finish notices and 25 error lines matched exactly by file and order. The errors include 23 expected diagnostics from scheduled routing and Spray-and-Wait. This comparison covers the emitted event lines and recorded results, without a separate wire capture.
 
-## Next architectural decisions
+### C27. Underwater routing — expose observation fields through the INET packet API
 
-* **Underwater packet representation.** Preserve the UDP overlay, 30-byte depth header and 62-byte coordinate header when introducing typed chunks and serializers. Compare raw timestamps, signed coordinates and MTU boundaries. Keep eligibility, suppression and relay timing with the forwarder.
+Continue C19 and C21 by moving the four algorithm codes and both wire layouts into [UnderwaterRoutingHeader](../../src/inet/applications/underwaterrouting/UnderwaterRoutingHeader.msg) and its [registered serializer](../../src/inet/applications/underwaterrouting/UnderwaterRoutingHeaderSerializer.cc). This applies [AR-PKT-CHUNKS and AR-PKT-DUAL](../../doc/project/rule/architecture.md#ar-pkt-chunks). The UDP overlay retains one header followed by the observation payload. Flooding and DBR use 30 bytes. VBF and HH-VBF replace depth with three signed Cartesian positions for a total of 62 bytes. UnderwaterForwarder still validates the configured algorithm, time, geometry, payload size and MTU before making relay decisions.
+
+The [unit test](../../tests/unit/UnderwaterRoutingHeader_1.test) checks all four codes against independent byte sequences in both directions and checks truncation. All 14 underwater protocol fixtures passed in debug and release on the candidate. Temporary fixture copies logged 113 packet observations at nine fixtures per mode, including local handoffs and repeat receptions. Raw simulation ticks and complete bytes matched `1c12c45df0` in order. All 27,823 scalar records and 41,707 vector declaration and data lines per mode matched. With a 68-byte MTU, flooding accepted zero and ten payload bytes and rejected eleven in both modes. The ten-byte case also passed with radio byte conversion disabled.
+
+## Next architectural decisions
 * **Gateway ownership.** Continue A4 from C16. Keep admission, expiry and the selected record with one queue owner. Calculate freshness rankings over eligible records independently of transport binding. Preserve the distinction between local handoff, bundle admission and final delivery. Compare ready masks, identity, time and accounting under simultaneous readiness, a blocked head, duplicates, shutdown and crash.
 * **Service boundaries.** Separate the station motion value needed by ASM and terrestrial VDE from AIS report construction. Preserve mutable station inputs and unavailable values.
 * **Node composition.** Factor common AIS station wiring with explicit shore and Class B restrictions. Check optional status, energy and mobility defaults against NodeBase before changing inheritance. Preserve one-client service bindings unless a second client requires a dispatch policy.
