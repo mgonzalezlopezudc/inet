@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate circular-orbit Keplerian ECEF trajectories, VdeSatMac bulletins, and DTN contacts.
 
-Bridges Tab 4 of the Interactive Maritime Physics Explorer directly to runnable
+Bridges Section 4 of the Interactive Maritime Physics Explorer directly to runnable
 INET omnetpp.ini snippets for multi-satellite LEO VDE-SAT constellations.
 """
 

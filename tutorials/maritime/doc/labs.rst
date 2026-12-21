@@ -38,7 +38,8 @@ Lab 1: Underwater Acoustic & Optical Link Budgets (60 min)
 
 **Preparation (10 min)**
 
-Open Tabs 1 & 2 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
+Open the :ref:`acoustic <maritime-explorer-acoustic>` and
+:ref:`optical <maritime-explorer-optical>` link budgets in the explorer:
 
 1. Compute the acoustic propagation delay and transmission loss at
    :math:`d = 25\text{ m}` vs. :math:`d = 3000\text{ m}` (:math:`12\text{ kHz}`,
@@ -86,7 +87,7 @@ Enable ``AcousticNetworking``, ``OpticalNetworking``, ``Power`` and
   6.33 J used), explaining why optical offload cuts sensor drain by >55%.
 - **Check 3 (30%):** Increase ``opticalMedium.pathLoss.extinctionCoefficient``
   from 0.32 to 0.34 per metre. Explain why three deliveries become one.
-  Check the 10 µW detection threshold in Tab 2 at 10 m. A cutoff run
+  Check the 10 µW detection threshold in the optical calculator at 10 m. A cutoff run
   with zero receptions has no mean delivery delay.
 
 ---
@@ -104,7 +105,7 @@ Lab 2: Contention MACs & Mobile 3D Localization (60 min)
 
 **Preparation (10 min)**
 
-Open Tabs 3 & 5 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
+Open :ref:`maritime-explorer-dbr` and :ref:`maritime-explorer-mac` in the explorer:
 
 1. For :math:`N = 5` competing nodes, compare Pure ALOHA collision probability
    against T-Lohi pilot-bank bandwidth and contention-round duration.
@@ -163,7 +164,7 @@ Lab 3: DTN Storage & Multi-Satellite LEO Handover (60 min)
 
 **Preparation (10 min)**
 
-Open Tab 4 of the :doc:`Interactive Maritime Physics Explorer <explorer>`:
+Open :ref:`maritime-explorer-vdesat` in the explorer:
 
 1. For a 600 km LEO orbit at 10° minimum elevation, compare the overhead pass
    duration and in-plane revisit gap for :math:`N = 2` vs. :math:`N = 4`

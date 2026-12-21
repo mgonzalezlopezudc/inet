@@ -6,173 +6,125 @@ acoustic, optical, and routing/ranging models before editing ``omnetpp.ini``.
 Each calculator isolates part of a model. Check the assumptions in its
 panel before applying the result to a simulation.
 
-- **Acoustic Link Budget:** ``AcousticPathLoss.cc`` (Thorp absorption +
-  geometric spreading) and ``AcousticBackgroundNoise.cc`` (Stojanovic/Wenz
-  ambient noise integrated in 10 Hz bins across 1–50 kHz).
-- **Underwater Optical Link Budget:** ``OpticalPathLoss.cc`` (3D beam-cone
-  solid angle, projected aperture ratio, near-field check, and Beer-Lambert
-  extinction).
-- **DBR Holding Time & Mobile AUV Ranging:** ``UnderwaterForwarder.cc``
-  (``computeDbrHold``) and ``RuntimeRangePositionEstimator`` sequential
-  ranging drift.
-- **LEO VDE-SAT Pass & DTN Contacts:** Circular-orbit slant range, one-way RF
-  delay, overhead pass duration, revisit gap, and the submission limit for
-  ``BundleUdpCla``. Compare the gap with ``maxRecordAge``.
-- **MAC Contention & Airtime:** Frame airtime, propagation-to-airtime ratio,
-  ALOHA collision probability, Slotted FAMA slot sizing, and T-Lohi orthogonal
-  pilot-bank sizing.
-- **Ocean SSP, Current Drift & Doppler:** Linear thermocline and Munk SOFAR
-  sound speeds (``AcousticSspPropagation``), depth-stratified Ekman current
-  (``OceanCurrentMobility``), and radial-velocity Doppler shift & SNR penalty
-  (``AcousticPathLoss``).
-
 .. raw:: html
 
    <style>
-     .mpe-wrap {
-       font-family: inherit;
-       margin: 1.5rem 0;
-     }
-     .mpe-tabs {
-       display: flex;
-       flex-wrap: wrap;
-       gap: 0.5rem;
-       margin-bottom: 1rem;
-     }
-     .mpe-tab {
-       padding: 0.5rem 1rem;
-       border: 1px solid rgba(128, 128, 128, 0.35);
-       border-radius: 6px;
-       background: rgba(128, 128, 128, 0.08);
-       color: inherit;
-       cursor: pointer;
-       font-weight: 600;
-       font-size: 0.92rem;
-       transition: background 0.15s, border-color 0.15s;
-     }
-     .mpe-tab:hover {
-       background: rgba(20, 91, 145, 0.14);
-     }
-     .mpe-tab.active {
-       background: #145b91;
-       color: #ffffff;
-       border-color: #145b91;
-     }
      .mpe-panel {
-       display: none;
+       overflow-wrap: anywhere;
        border: 1px solid rgba(128, 128, 128, 0.3);
        border-radius: 8px;
-       padding: 1.25rem;
+       padding: 0.75em;
+       line-height: 1.35;
        background: rgba(128, 128, 128, 0.04);
-     }
-     .mpe-panel.active {
-       display: block;
      }
      .mpe-grid {
        display: grid;
-       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-       gap: 0.9rem 1.25rem;
-       margin-bottom: 1.25rem;
+       grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
+       gap: 0.6em 1em;
+       margin-bottom: 0.75em;
      }
      .mpe-control label {
        display: flex;
        justify-content: space-between;
-       font-size: 0.86rem;
+       gap: 0 0.5em;
+       flex-wrap: wrap;
+       font-size: 0.9em;
        font-weight: 600;
-       margin-bottom: 0.25rem;
      }
      .mpe-control input[type="range"] {
        width: 100%;
+       display: block;
+       margin: 0.2em 0 0;
        accent-color: #145b91;
      }
      .mpe-val {
        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
        color: #145b91;
+       white-space: nowrap;
      }
      .mpe-results {
        display: grid;
-       grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-       gap: 0.75rem;
-       padding-top: 1rem;
-       border-top: 1px solid rgba(128, 128, 128, 0.25);
+       grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+       gap: 0.4em;
      }
      .mpe-card {
-       padding: 0.75rem 0.9rem;
+       padding: 0.35em 0.5em;
        border-radius: 6px;
        border: 1px solid rgba(128, 128, 128, 0.25);
        background: rgba(128, 128, 128, 0.06);
      }
      .mpe-card-label {
-       font-size: 0.78rem;
+       font-size: 0.9em;
        opacity: 0.82;
-       margin-bottom: 0.25rem;
      }
      .mpe-card-value {
        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-       font-size: 1.1rem;
        font-weight: 700;
      }
      .mpe-badge-ok { color: #007669; }
      .mpe-badge-warn { color: #d98218; }
      .mpe-badge-bad { color: #c84b31; }
      .mpe-note {
-       margin-top: 0.85rem;
-       font-size: 0.84rem;
+       margin-top: 0.6em;
+       font-size: 0.9em;
        opacity: 0.85;
      }
      .mpe-ini-box {
-       margin-top: 1.1rem;
-       border: 1px solid rgba(128, 128, 128, 0.3);
-       border-radius: 8px;
-       overflow: hidden;
-       background: rgba(128, 128, 128, 0.05);
+       margin-top: 0.6em;
      }
      .mpe-ini-head {
        display: flex;
+       flex-wrap: wrap;
+       gap: 0.5em;
        justify-content: space-between;
        align-items: center;
-       padding: 0.5rem 0.9rem;
-       border-bottom: 1px solid rgba(128, 128, 128, 0.25);
-       font-size: 0.84rem;
+       padding-top: 0.5em;
+       border-top: 1px solid rgba(128, 128, 128, 0.25);
+       font-size: 0.9em;
        font-weight: 600;
      }
-     .mpe-copy-btn {
-       padding: 0.28rem 0.7rem;
+     .mpe-ini-head button {
+       padding: 0.25em 0.6em;
        border: 1px solid rgba(20, 91, 145, 0.5);
        border-radius: 5px;
        background: rgba(20, 91, 145, 0.12);
        color: inherit;
        cursor: pointer;
-       font-size: 0.8rem;
+       font-size: inherit;
        font-weight: 600;
      }
-     .mpe-copy-btn:hover {
+     .mpe-ini-head button:hover {
        background: #145b91;
        color: #ffffff;
      }
-     .mpe-ini-pre {
-       margin: 0;
-       padding: 0.85rem 1rem;
+     .mpe-panel .mpe-ini-pre[hidden] {
+       display: none;
+     }
+     .mpe-panel .mpe-ini-pre {
+       margin: 0.5em 0 0;
+       padding: 0.6em;
+       background: rgba(128, 128, 128, 0.05);
        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-       font-size: 0.82rem;
-       line-height: 1.45;
+       font-size: min(0.8em, 13px);
+       line-height: 1.35;
        overflow-x: auto;
        white-space: pre;
      }
    </style>
 
-   <div class="mpe-wrap" id="maritime-physics-explorer">
-     <div class="mpe-tabs" role="tablist">
-       <button class="mpe-tab active" data-tab="acoustic" type="button">1. Acoustic Link Budget</button>
-       <button class="mpe-tab" data-tab="optical" type="button">2. Underwater Optical Budget</button>
-       <button class="mpe-tab" data-tab="dbr" type="button">3. DBR Holding Time &amp; AUV Ranging</button>
-       <button class="mpe-tab" data-tab="vdesat" type="button">4. LEO VDE-SAT Pass &amp; DTN Contacts</button>
-       <button class="mpe-tab" data-tab="mac" type="button">5. MAC Contention &amp; Airtime</button>
-       <button class="mpe-tab" data-tab="ocean" type="button">6. Ocean SSP, Current &amp; Doppler</button>
-     </div>
+.. _maritime-explorer-acoustic:
 
-     <!-- Panel 1: Acoustic Link Budget -->
-     <div class="mpe-panel active" id="mpe-panel-acoustic">
+1. Acoustic Link Budget
+-----------------------
+
+Estimate transmission loss from geometric spreading and Thorp absorption
+(``AcousticPathLoss.cc``). ``AcousticBackgroundNoise.cc`` integrates
+Stojanovic/Wenz ambient noise in 10 Hz bins across the selected band
+within 1–50 kHz.
+
+.. raw:: html
+
+     <div class="mpe-panel" id="mpe-panel-acoustic">
        <div class="mpe-grid">
          <div class="mpe-control">
            <label>Center frequency <span class="mpe-val" id="ac-freq-val">12.0 kHz</span></label>
@@ -235,7 +187,16 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Panel 2: Underwater Optical Budget -->
+.. _maritime-explorer-optical:
+
+2. Underwater Optical Budget
+----------------------------
+
+Explore how beam solid angle, projected aperture, the near-field check,
+and Beer-Lambert extinction affect received power in ``OpticalPathLoss.cc``.
+
+.. raw:: html
+
      <div class="mpe-panel" id="mpe-panel-optical">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -295,7 +256,16 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Panel 3: DBR Holding Time & Mobile AUV Ranging -->
+.. _maritime-explorer-dbr:
+
+3. DBR Holding Time & AUV Ranging
+---------------------------------
+
+Compare the holding time from ``UnderwaterForwarder::computeDbrHold`` with
+position drift during sequential ranging in ``RuntimeRangePositionEstimator``.
+
+.. raw:: html
+
      <div class="mpe-panel" id="mpe-panel-dbr">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -348,7 +318,17 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Panel 4: LEO VDE-SAT Pass & DTN Contacts -->
+.. _maritime-explorer-vdesat:
+
+4. LEO VDE-SAT Pass & DTN Contacts
+----------------------------------
+
+Estimate circular-orbit slant range, one-way RF delay, overhead pass duration,
+revisit gap, and the submission limit for ``BundleUdpCla``. Compare the gap
+with ``maxRecordAge``.
+
+.. raw:: html
+
      <div class="mpe-panel" id="mpe-panel-vdesat">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -409,7 +389,16 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Panel 5: MAC Contention & Airtime -->
+.. _maritime-explorer-mac:
+
+5. MAC Contention & Airtime
+---------------------------
+
+Compare frame airtime with propagation delay. Estimate ALOHA collision
+probability, Slotted FAMA slot duration, and T-Lohi orthogonal pilot-bank size.
+
+.. raw:: html
+
      <div class="mpe-panel" id="mpe-panel-mac">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -470,7 +459,17 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Panel 6: Ocean SSP, Current Drift & Doppler -->
+.. _maritime-explorer-ocean:
+
+6. Ocean SSP, Current & Doppler
+-------------------------------
+
+Compare linear thermocline and Munk SOFAR sound speeds (``AcousticSspPropagation``).
+Explore depth-dependent Ekman current (``OceanCurrentMobility``) and the effect
+of radial velocity on Doppler shift and SNR (``AcousticPathLoss``).
+
+.. raw:: html
+
      <div class="mpe-panel" id="mpe-panel-ocean">
        <div class="mpe-grid">
          <div class="mpe-control">
@@ -531,65 +530,46 @@ panel before applying the result to a simulation.
        </div>
      </div>
 
-     <!-- Live omnetpp.ini snippet generator -->
+.. raw:: html
+
+   <template id="mpe-snippet">
      <div class="mpe-ini-box">
        <div class="mpe-ini-head">
-         <span id="mpe-ini-title">Generated omnetpp.ini snippet (Acoustic Link Budget)</span>
-         <button class="mpe-copy-btn" id="mpe-copy-btn" type="button">Copy snippet</button>
+         <button class="mpe-toggle" type="button" aria-expanded="false">Show omnetpp.ini</button>
+         <button class="mpe-copy-btn" type="button">Copy snippet</button>
        </div>
-       <pre class="mpe-ini-pre" id="mpe-ini-code"></pre>
+       <pre class="mpe-ini-pre" hidden></pre>
      </div>
-   </div>
+   </template>
 
    <script>
    (function() {
-     const root = document.getElementById("maritime-physics-explorer");
-     if (!root) return;
-
-     let activeTab = "acoustic";
-     const snippets = { acoustic: "", optical: "", dbr: "", vdesat: "", mac: "", ocean: "" };
-     const titles = {
-       acoustic: "Generated omnetpp.ini snippet (Acoustic Link Budget)",
-       optical: "Generated omnetpp.ini snippet (Underwater Optical Budget)",
-       dbr: "Generated omnetpp.ini snippet (DBR Holding Time & Mobile AUV Ranging)",
-       vdesat: "Generated omnetpp.ini snippet (LEO VDE-SAT Pass & DTN Contacts)",
-       mac: "Generated omnetpp.ini snippet (T-Lohi Orthogonal-Pilot Reservation MAC)",
-       ocean: "Generated omnetpp.ini snippet (Ocean SSP, Current Drift & Doppler)"
-     };
-
-     function renderSnippet() {
-       const titleEl = document.getElementById("mpe-ini-title");
-       const codeEl = document.getElementById("mpe-ini-code");
-       if (titleEl) titleEl.textContent = titles[activeTab] || "Generated omnetpp.ini snippet";
-       if (codeEl) codeEl.textContent = snippets[activeTab] || "";
-     }
-
-     const copyBtn = document.getElementById("mpe-copy-btn");
-     if (copyBtn) {
-       copyBtn.addEventListener("click", () => {
-         const text = snippets[activeTab] || "";
-         if (navigator.clipboard && navigator.clipboard.writeText) {
-           navigator.clipboard.writeText(text).then(() => {
-             copyBtn.textContent = "Copied!";
-             setTimeout(() => { copyBtn.textContent = "Copy snippet"; }, 1400);
-           }).catch(() => {});
-         }
-       });
-     }
-
-     root.querySelectorAll(".mpe-tab").forEach(btn => {
-       btn.addEventListener("click", () => {
-         root.querySelectorAll(".mpe-tab").forEach(b => b.classList.remove("active"));
-         root.querySelectorAll(".mpe-panel").forEach(p => p.classList.remove("active"));
-         btn.classList.add("active");
-         activeTab = btn.dataset.tab;
-         const panel = document.getElementById("mpe-panel-" + activeTab);
-         if (panel) panel.classList.add("active");
-         renderSnippet();
-       });
-     });
-
      const $ = id => document.getElementById(id);
+     const snippets = {};
+     document.querySelectorAll(".mpe-panel").forEach(panel => {
+       const box = $("mpe-snippet").content.cloneNode(true);
+       const code = box.querySelector("pre");
+       const toggle = box.querySelector(".mpe-toggle");
+       const button = box.querySelector(".mpe-copy-btn");
+       code.id = panel.id + "-ini";
+       toggle.setAttribute("aria-controls", code.id);
+       toggle.addEventListener("click", () => {
+         code.hidden = !code.hidden;
+         toggle.setAttribute("aria-expanded", String(!code.hidden));
+         toggle.textContent = code.hidden ? "Show omnetpp.ini" : "Hide omnetpp.ini";
+       });
+       snippets[panel.id.slice("mpe-panel-".length)] = code;
+       button.addEventListener("click", async () => {
+         try {
+           await navigator.clipboard.writeText(code.textContent);
+           button.textContent = "Copied!";
+         } catch {
+           button.textContent = "Copy failed";
+         }
+         setTimeout(() => { button.textContent = "Copy snippet"; }, 1400);
+       });
+       panel.appendChild(box);
+     });
 
      // 1. Acoustic calculator (AcousticPathLoss.cc + AcousticBackgroundNoise.cc)
      const REF_POWER = 1e-12 / (1025 * 1500);
@@ -646,7 +626,7 @@ panel before applying the result to a simulation.
        snrEl.className = "mpe-card-value " + (snrDb >= 10 ? "mpe-badge-ok" : (snrDb >= 0 ? "mpe-badge-warn" : "mpe-badge-bad"));
        $("ac-out-delay").textContent = delayMs >= 1000 ? (delayMs / 1000).toFixed(2) + " s" : delayMs.toFixed(1) + " ms";
 
-       snippets.acoustic = [
+       snippets.acoustic.textContent = [
          "# Analytical underwater acoustic link (AcousticPathLoss + AcousticBackgroundNoise)",
          "*.acousticMedium.pathLoss.typename = \"AcousticPathLoss\"",
          "*.acousticMedium.pathLoss.spreadingFactor = " + k.toFixed(2),
@@ -658,7 +638,6 @@ panel before applying the result to a simulation.
          "**.wlan[0].radio.transmitter.analogModel.bandwidth = " + bw.toFixed(0) + "Hz",
          "# At d = " + dist.toFixed(0) + " m: TL = " + tlDb.toFixed(1) + " dB, Prx = " + prxDbm.toFixed(1) + " dBm, SNR = " + snrDb.toFixed(1) + " dB"
        ].join("\n");
-       if (activeTab === "acoustic") renderSnippet();
      }
 
      // 2. Optical calculator (OpticalPathLoss.cc)
@@ -706,7 +685,7 @@ panel before applying the result to a simulation.
          stEl.className = "mpe-card-value mpe-badge-bad";
        }
 
-       snippets.optical = [
+       snippets.optical.textContent = [
          "# Underwater blue-green optical link (OpticalInterface + OpticalPathLoss)",
          "*.opticalMedium.pathLoss.beamHalfAngle = " + beamDeg.toFixed(0) + "deg",
          "*.opticalMedium.pathLoss.fieldOfViewHalfAngle = " + beamDeg.toFixed(0) + "deg",
@@ -718,7 +697,6 @@ panel before applying the result to a simulation.
          "**.wlan[0].sensitivity = " + sensUw.toFixed(0) + "uW",
          "# At d = " + dist.toFixed(1) + " m: status = " + stEl.textContent + ", Prx = " + $("op-out-prx").textContent
        ].join("\n");
-       if (activeTab === "optical") renderSnippet();
      }
 
      // 3. DBR & Mobile AUV ranging
@@ -752,7 +730,7 @@ panel before applying the result to a simulation.
        driftEl.textContent = "±" + midpointDrift.toFixed(2) + " m";
        driftEl.className = "mpe-card-value " + (midpointDrift <= 1.0 ? "mpe-badge-ok" : (midpointDrift <= 5.0 ? "mpe-badge-warn" : "mpe-badge-bad"));
 
-       snippets.dbr = [
+       snippets.dbr.textContent = [
          "# U8 UnderwaterDbr forwarding & mobile AUV ranging parameters",
          "**.app[0].typename = \"UnderwaterDbr\"",
          "**.app[0].dbrRangeMm = " + Math.round(r * 1000),
@@ -761,7 +739,6 @@ panel before applying the result to a simulation.
          "*.auv.mobility.speed = " + v.toFixed(1) + "mps",
          "# For Δd = " + prog.toFixed(0) + " m: hold = " + $("dbr-out-hold").textContent + ", uncompensated drift = " + driftEl.textContent
        ].join("\n");
-       if (activeTab === "dbr") renderSnippet();
      }
 
      // 4. LEO VDE-SAT Pass & DTN Contacts
@@ -808,7 +785,7 @@ panel before applying the result to a simulation.
        freshEl.textContent = remaining > 0 ? remaining.toFixed(2) + " s left" : "Expired by next pass";
        freshEl.className = "mpe-card-value " + (remaining > 0 ? "mpe-badge-ok" : "mpe-badge-bad");
 
-       snippets.vdesat = [
+       snippets.vdesat.textContent = [
          "# BPv7 DTN contact pacing & freshness sized for LEO pass geometry",
          "*.buoy.app[1].typename = \"BundleUdpCla\"",
          "*.buoy.app[1].pacingSeconds = \"" + pace.toFixed(1) + "\"",
@@ -817,7 +794,6 @@ panel before applying the result to a simulation.
          "*.shore.app[1].maxRecordAge = " + maxAge.toFixed(0) + "s",
          "# h = " + h.toFixed(0) + " km, el >= " + elDeg.toFixed(0) + " deg: contact " + contactSec + " s (" + maxBundles + " submissions max), gap ~ " + gapSec.toFixed(0) + " s"
        ].join("\n");
-       if (activeTab === "vdesat") renderSnippet();
      }
 
      // 5. MAC Contention & Airtime
@@ -855,7 +831,7 @@ panel before applying the result to a simulation.
        $("mac-out-pilots").textContent = n + " pilots (" + (totalPilotBwHz / 1000).toFixed(1) + " kHz)";
        $("mac-out-cr").textContent = crMs >= 1000 ? (crMs / 1000).toFixed(2) + " s" : crMs.toFixed(0) + " ms";
 
-       snippets.mac = [
+       snippets.mac.textContent = [
          "# T-Lohi orthogonal-pilot reservation MAC sized for N = " + n + " nodes",
          "**.wlan[0].typename = \"AcousticToneAccessInterface\"",
          "**.wlan[0].bitrate = " + Math.round(rateKbps * 1000) + "bps",
@@ -868,7 +844,6 @@ panel before applying the result to a simulation.
          "**.wlan[0].tone.pilotBandwidth = 200Hz",
          "# Pure ALOHA P_coll = " + (pColl * 100).toFixed(1) + "%, FAMA min slot = " + famaSlotMs.toFixed(0) + " ms"
        ].join("\n");
-       if (activeTab === "mac") renderSnippet();
      }
 
      // 6. Ocean SSP, Current Drift & Doppler
@@ -905,7 +880,7 @@ panel before applying the result to a simulation.
        penEl.textContent = "-" + penDb.toFixed(2) + " dB";
        penEl.className = "mpe-card-value " + (penDb < 1.0 ? "mpe-badge-ok" : (penDb <= 3.5 ? "mpe-badge-warn" : "mpe-badge-bad"));
 
-       snippets.ocean = [
+       snippets.ocean.textContent = [
          "# Depth-dependent SSP, Ekman ocean current drift, and opt-in Doppler SNR penalty",
          "*.acousticMedium.propagation.typename = \"AcousticSspPropagation\"",
          "*.acousticMedium.propagation.profile = \"linear\"",
@@ -918,7 +893,6 @@ panel before applying the result to a simulation.
          "*.auv.mobility.currentDecayDepth = " + decayD.toFixed(0) + "m",
          "# At d = " + d.toFixed(0) + " m: c_lin = " + cLin.toFixed(1) + " m/s, u(d) = " + uDepth.toFixed(3) + " m/s, Δf = " + dfHz.toFixed(1) + " Hz (-" + penDb.toFixed(2) + " dB)"
        ].join("\n");
-       if (activeTab === "ocean") renderSnippet();
      }
 
      ["ac-freq", "ac-dist", "ac-k", "ac-ptx", "ac-bw", "ac-ship", "ac-wind"].forEach(id => {

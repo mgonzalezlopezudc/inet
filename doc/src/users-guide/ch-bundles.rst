@@ -237,7 +237,7 @@ reject a bundle that fit on ingress!
    has already aged by the revisit gap when the next contact opens.
    ``MarineDtnObservationSink`` rejects it if its age at arrival reaches
    ``maxRecordAge``. Allow time for queueing and delivery as well as the gap.
-   Bundle lifetime can also limit delivery. Explore both bounds in Tab 4 of
+   Bundle lifetime can also limit delivery. Explore both bounds in Section 4 of
    the :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`.
 
 Review the :docs:`waypoint protection

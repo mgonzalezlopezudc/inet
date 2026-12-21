@@ -235,7 +235,7 @@ satellite's bulletin, emitting ``satelliteHandover`` and recording
    See :docs:`VDE-SAT LEO Constellation Pass Handover <showcases/vdes/constellation/doc/index.html>`
    for a runnable two-satellite handover with 3D ``VdesOsgVisualizer`` sky arcs
    and a BPv7 DTN ground relay. Use ``showcases/vdes/constellation/generate_leo_pass.py``
-   (or Tab 4 of the :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`)
+   (or Section 4 of the :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`)
    to compute circular-orbit Keplerian ECEF trajectories and matching
    ``VdeSatMac`` / ``BundleUdpCla`` contact schedules from altitude,
    inclination, satellite count, and minimum elevation angle.

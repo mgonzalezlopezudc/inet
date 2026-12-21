@@ -320,7 +320,7 @@ environmental refinements for mobile underwater missions:
    (B) depth-stratified Ekman ocean current decay, and (C) acoustic Doppler
    SNR penalty versus radial closing speed at 12 kHz and 25 kHz.
 
-Explore these formulas interactively in Tab 6 of the
+Explore these formulas interactively in Section 6 of the
 :docs:`Interactive Maritime Physics Explorer <tutorials/maritime/doc/explorer.html>`
 or run the :docs:`AUV Data-Mule Swarm showcase <showcases/maritimeswarm/doc/index.html>`.
 
