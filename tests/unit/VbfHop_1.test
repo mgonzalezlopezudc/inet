@@ -1,0 +1,56 @@
+%description:
+Check fixed and hop-by-hop VBF pipe membership, relay eligibility and suitability.
+
+%includes:
+#include <cmath>
+#include "inet/applications/underwaterrouting/VbfHop.h"
+
+#define REQUIRE(expression) do { if (!(expression)) throw cRuntimeError("Failed at line %d: %s", __LINE__, #expression); } while (false)
+
+%activity:
+using namespace inet;
+using Position = VbfHop::Position;
+const Position source = {0, 0, 0};
+const Position target = {100000, 0, 0};
+const Position sender = {40000, 0, 0};
+auto evaluate = [&](Position local, bool hopByHop) {
+    return VbfHop::evaluate(source, sender, target, local, 50000, 30000, hopByHop);
+};
+
+// A 40 m advance and a 30 m transverse displacement meet both inclusive bounds.
+// Only fixed-pipe VBF adds the normalized transverse displacement to the score.
+for (bool hopByHop : {false, true}) {
+    auto edge = evaluate({80000, 0, -30000}, hopByHop);
+    REQUIRE(edge && edge->canRelay && edge->distanceMm == 50000);
+    REQUIRE(std::abs(edge->suitability - (hopByHop ? 0.2L : 1.2L)) < 1e-15L);
+    REQUIRE(!evaluate({80001, 0, -30000}, hopByHop));
+    REQUIRE(!evaluate({40000, 0, -30001}, hopByHop));
+    auto fullRange = evaluate({90000, 0, 0}, hopByHop);
+    REQUIRE(fullRange && fullRange->canRelay && fullRange->suitability == 0);
+    auto lateral = evaluate({40000, 1000, 0}, hopByHop);
+    REQUIRE(lateral && !lateral->canRelay);
+    // The target is 40 m ahead and 30 m below the sender. A 10 m horizontal
+    // hop advances 8 m along that direction, even with a horizontal fixed pipe.
+    auto tilted = VbfHop::evaluate(source, {60000, 30000, 0}, target, {70000, 30000, 0}, 50000, 30000, hopByHop);
+    REQUIRE(tilted && tilted->canRelay && tilted->distanceMm == 10000);
+    REQUIRE(std::abs(tilted->suitability - (hopByHop ? 0.84L : 1.84L)) < 1e-15L);
+    auto destination = VbfHop::evaluate(source, {60000, 0, 0}, target, target, 50000, 30000, hopByHop);
+    REQUIRE(destination && !destination->canRelay);
+    REQUIRE(!VbfHop::evaluate(source, {60000, 0, 0}, target, {100001, 0, 0}, 50000, 30000, hopByHop));
+}
+
+// Behind the last sender, a fixed-pipe duplicate can still update suppression history.
+auto behind = evaluate({30000, 0, 0}, false);
+REQUIRE(behind && !behind->canRelay && std::abs(behind->suitability - 1.2L) < 1e-15L);
+REQUIRE(!evaluate({30000, 0, 0}, true));
+
+// An off-axis sender changes the direction of the hop-by-hop pipe.
+const Position offAxis = {40000, 8000, 0};
+const Position listener = {60000, 10000, 0};
+REQUIRE(!VbfHop::evaluate(source, offAxis, target, listener, 50000, 8000, false));
+auto rotated = VbfHop::evaluate(source, offAxis, target, listener, 50000, 8000, true);
+REQUIRE(rotated && rotated->canRelay);
+EV << "VBF hop geometry verified\n";
+
+%contains: stdout
+VBF hop geometry verified

@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "inet/applications/underwaterrouting/UnderwaterForwarder.h"
+#include "inet/applications/underwaterrouting/VbfHop.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/Simsignals.h"
 #include "inet/common/packet/Packet.h"
@@ -28,7 +29,7 @@ namespace inet {
 
 namespace {
 
-using Position = std::array<int64_t, 3>;
+using Position = VbfHop::Position;
 constexpr int64_t MAX_VBF_COORDINATE_MM = 100000000;
 
 Position difference(const Position& a, const Position& b)
@@ -85,6 +86,29 @@ T readDepthTraceNumber(const cXMLElement& element, const char *name)
 }
 
 } // namespace
+
+std::optional<VbfHop> VbfHop::evaluate(const Position& source, const Position& forwarder, const Position& target,
+        const Position& local, int64_t rangeMm, int64_t pipeRadiusMm, bool hopByHop)
+{
+    const auto hop = difference(local, forwarder);
+    const auto hopSquared = dot(hop, hop);
+    const auto& pipeStart = hopByHop ? forwarder : source;
+    const auto axis = difference(target, pipeStart);
+    const auto offset = difference(local, pipeStart);
+    if (hopSquared > rangeMm * rangeMm || !inVbfPipe(offset, axis, pipeRadiusMm))
+        return std::nullopt;
+
+    // Both variants measure progress from the last sender, even in a source-anchored pipe.
+    const auto toward = difference(target, forwarder);
+    const auto projectedProgress = dot(hop, toward);
+    const auto progress = projectedProgress / std::sqrt(static_cast<long double>(dot(toward, toward)));
+    auto suitability = std::max(0.L, (rangeMm - progress) / rangeMm);
+    if (!hopByHop) {
+        const auto transverse = std::sqrt(static_cast<long double>(crossNormSquared(offset, axis)) / dot(axis, axis));
+        suitability = transverse / pipeRadiusMm + suitability;
+    }
+    return VbfHop{projectedProgress > 0 && local != target, suitability, std::sqrt(static_cast<long double>(hopSquared))};
+}
 
 bool VbfForwarderHistory::shouldCancelHhVbf(Ipv4Address peer, const Position& hopMm, const Position& towardTargetMm,
         int64_t rangeMm, int64_t redundancyRadiusMm) const
@@ -733,9 +757,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         conflict++;
         return;
     }
-    long double suitability = 0;
-    long double distanceMm = 0;
-    int64_t projectedProgress = 0;
+    std::optional<VbfHop> vbfHop;
     Ipv4Address vbfPeer;
     Position localPositionMm = vbfPosition;
     if (usesCoordinates()) {
@@ -755,9 +777,9 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
                 return;
             }
         }
-        const auto hop = difference(localPositionMm, record->forwarder);
-        const auto toward = difference(record->target, record->forwarder);
         if (algorithm == HH_VBF && pendingEntry != pending.end()) {
+            const auto hop = difference(localPositionMm, record->forwarder);
+            const auto toward = difference(record->target, record->forwarder);
             if (pendingEntry->second.vbfHistory.shouldCancelHhVbf(vbfPeer, hop, toward, vbfRangeMm, hhVbfRedundancyRadiusMm)) {
                 rememberForwardingDecision(pendingEntry->second.record);
                 pending.erase(pendingEntry);
@@ -767,24 +789,14 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
             duplicate++;
             return;
         }
-        const auto hopSquared = dot(hop, hop);
-        const auto& pipeStart = algorithm == HH_VBF ? record->forwarder : record->source;
-        const auto axis = difference(record->target, pipeStart);
-        const auto offset = difference(localPositionMm, pipeStart);
-        if (hopSquared > vbfRangeMm * vbfRangeMm || !inVbfPipe(offset, axis, vbfPipeRadiusMm)) {
+        vbfHop = VbfHop::evaluate(record->source, record->forwarder, record->target, localPositionMm,
+                vbfRangeMm, vbfPipeRadiusMm, algorithm == HH_VBF);
+        if (!vbfHop) {
             outOfRange++;
             return;
         }
-        projectedProgress = dot(hop, toward);
-        const auto progress = projectedProgress / std::sqrt(static_cast<long double>(dot(toward, toward)));
-        suitability = std::max(0.L, (vbfRangeMm - progress) / vbfRangeMm);
-        if (algorithm == VBF) {
-            const auto transverse = std::sqrt(static_cast<long double>(crossNormSquared(offset, axis)) / dot(axis, axis));
-            suitability = transverse / vbfPipeRadiusMm + suitability;
-        }
-        distanceMm = std::sqrt(static_cast<long double>(hopSquared));
         if (pendingEntry != pending.end()) {
-            pendingEntry->second.vbfHistory.observe(vbfPeer, suitability, historyCapacity);
+            pendingEntry->second.vbfHistory.observe(vbfPeer, vbfHop->suitability, historyCapacity);
             duplicate++;
             return;
         }
@@ -817,7 +829,7 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     }
     if (!relay)
         return;
-    if (usesCoordinates() && (projectedProgress <= 0 || localPositionMm == record->target))
+    if (vbfHop && !vbfHop->canRelay)
         return;
     if (record->remainingHops == 0) {
         zeroBudget++;
@@ -831,8 +843,8 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
     auto delay = SIMTIME_ZERO;
     if (algorithm == DBR)
         delay = computeDbrHold(progressMm);
-    else if (usesCoordinates())
-        delay = computeVbfHold(suitability, distanceMm);
+    else if (vbfHop)
+        delay = computeVbfHold(vbfHop->suitability, vbfHop->distanceMm);
     else if (jitterNs != 0) {
         if (jitterNs > static_cast<uint64_t>(SimTime::getMaxTime().raw() - now.raw()))
             throw cRuntimeError("Flooding jitter exceeds remaining simulation time");
@@ -858,8 +870,8 @@ void UnderwaterForwarder::socketDataArrived(UdpSocket *, Packet *packet)
         candidate.estimateExpiry = activeDepthEstimate->expiry;
     else if (activePositionEstimate)
         candidate.estimateExpiry = activePositionEstimate->expiry;
-    if (usesCoordinates())
-        candidate.vbfHistory.observe(vbfPeer, suitability, historyCapacity);
+    if (vbfHop)
+        candidate.vbfHistory.observe(vbfPeer, vbfHop->suitability, historyCapacity);
     pending.emplace(id, std::move(candidate));
     scheduleNext();
 }
