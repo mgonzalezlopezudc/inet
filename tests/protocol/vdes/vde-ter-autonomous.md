@@ -17,6 +17,25 @@ In the broadcast path, the sender selects the lane and emits Messages 90 and 4 t
 
 The default autonomous selection interval is 235 physical slots. The ship is allowed one short-data RF burst per absolute frame. An addressed short acknowledgment must use the upper leg and an eligible RAC opportunity within the request's snapshot of the response window.
 
+## Receiver wiring
+
+The [vessel](../../../src/inet/node/vdes/VdesVessel.ned) connects the port's
+lower and upper data outputs to `terMac.radioIn[0]` and `terMac.radioIn[1]`.
+Inputs 2 and 3 carry bulletins. For a custom ship or shore station, each
+data path must start at the corresponding radio. The MAC follows the
+connections during initialization and retains those radio references.
+
+The [broadcast fixture](M20922VdeTerAutonomousBroadcast.test) repeats the
+same transmission after exchanging the two data receivers' vector positions
+on ship 1 before MAC initialization. Their tuning and gate connections stay
+intact. A MAC that selects receivers by vector index puts the upper radio to
+sleep on that ship, even though the sender transmits on the upper leg.
+Both runs require ships 1 and 2 to reassemble the same 500-byte segment
+exactly once. This checks a different initial layout. It does not exercise
+runtime rewiring.
+
+## Coverage
+
 | Fixture | What it checks |
 |---|---|
 | `M20922VdeTerAutonomousBroadcast.test` | Compound RAC signaling, one assigned frame, byte-exact delivery at two vessels, and rejection above the one-frame maximum. |

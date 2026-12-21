@@ -224,8 +224,8 @@ class VdeTerShortProbe : public cSimpleModule, public cListener
         }
         else if (scenario == "shortAckWindow") {
             if (current == 0) {
-                auto receiver = check_and_cast<IRadio *>(getParentModule()->getSubmodule("shore")->
-                    getSubmodule("terRadio")->getSubmodule("receiver", 2));
+                auto mac = getParentModule()->getSubmodule("shore")->getSubmodule("terMac");
+                auto receiver = check_and_cast<IRadio *>(mac->gate("radioIn", 0)->getPathStartGate()->getOwnerModule());
                 receiver->setRadioMode(IRadio::RADIO_MODE_OFF);
                 ship->submit(controller, 6, true);
                 return;

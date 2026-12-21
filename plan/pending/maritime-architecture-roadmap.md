@@ -1,12 +1,12 @@
 # INET-Maritime architecture roadmap
 
-Keep protocol decisions with the components that own their state. The first five changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, and underwater relay suppression. They keep production NED configuration and event scheduling in the existing modules.
+Keep protocol decisions with the components that own their state. The first six changes cover AIS station data and reporting cadence, DTN submission statistics and replication settings, underwater relay suppression and terrestrial VDES receiver wiring. They keep production NED configuration and event scheduling in the existing modules.
 
 The review baseline is `ec540bbcea37824f557f8571b168f7f5a70fcd21`. The [previous ownership review](../evidence/maritime-architecture.md) and [completed extractions](../evidence/maritime-model-refactoring.md) cover shared estimate-adapter lifecycle and binary64 encoding. Keep those changes and the existing layer and feature boundaries.
 
 ## Architectural objectives
 
-A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C5](#implementation-sequence) address parts of A1, A2, A3 and A6.
+A1–A6 are the high-priority coupling problems. A7–A9 guide maintenance as new models and integrations arrive. The priority reflects architectural impact. [C1–C6](#implementation-sequence) address parts of A1, A2, A3, A5 and A6.
 
 ### A1. Separate AIS access decisions from event scheduling
 
@@ -38,7 +38,7 @@ Where existing admission and selection rules suffice, integrating another servic
 
 Two changes expose different dependencies.
 
-- **Receiver layout.** The [radio port](../../src/inet/physicallayer/wireless/vdes/VdeTerRadioPort.ned#L30), [vessel wiring](../../src/inet/node/vdes/VdesVessel.ned#L178) and [terrestrial MAC](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L109) all encode receiver ordering. When that layout changes, resolve channel roles at the port so reordering receivers leaves MAC decision code unchanged.
+- **Receiver layout.** C6 separates receiver storage order from channel roles. The [radio port](../../src/inet/physicallayer/wireless/vdes/VdeTerRadioPort.ned) maps its receivers to outputs. The [vessel](../../src/inet/node/vdes/VdesVessel.ned#L182) connects those outputs to the [MAC inputs](../../src/inet/linklayer/vdes/ter/VdeTerMac.ned#L59). Keep these gate roles stable when changing the port layout.
 - **Reservations.** The [coordinator](../../src/inet/linklayer/vdes/VdesTransmissionCoordinator.cc#L42) calls protocol-specific protection queries. When adding a reservation, let the MAC interpret its own commitments. Preserve synchronous queries and equipment-wide priority decisions in the coordinator. A reservation covered by an existing priority rule should require no new coordinator branch.
 
 Keep shared VDE service messages in the terrestrial package until a separate build or external consumer justifies migrating generated names and consumers.
@@ -108,6 +108,12 @@ The [capacity controls](../../tests/protocol/underwaterrouting/vbf.md) reproduce
 [BundleUdpCla](../../src/inet/applications/dtn/BundleUdpCla.cc#L92) reads `sprayCopies` and `blindReplication` on demand. The agent checks compatibility during local initialization, before the adapter loads its runtime flags. Returning the full configured integer lets the agent reject values outside 0–65,535 before conversion. The agent retains credit accounting and the [incoming Previous Node check](../../src/inet/applications/dtn/BundleProtocolAgent.cc#L733).
 
 All 20 DTN protocol tests passed on parent `1d0ca54d8e` and the revised code in debug and release. In each mode the [Spray-and-Wait](../../tests/protocol/dtn/bundle-spray-wait.md) and [blind replication](../../tests/protocol/dtn/bundle-blind-replication.md) fixtures matched all 1,032 agent and adapter scalar records. The five intentional configuration errors produced identical diagnostics.
+
+### C6. VDES — resolve terrestrial data receivers through their connections
+
+[VdeTerMac](../../src/inet/linklayer/vdes/ter/VdeTerMac.cc#L110) follows the lower and upper data inputs to the radios at initialization. Ship and shore layouts must wire these paths to `radioIn[0]` and `radioIn[1]` respectively. The MAC still uses the configured port for transmitter notifications and sensitivity.
+
+In the [broadcast test](../../tests/protocol/vdes/vde-ter-autonomous.md#receiver-wiring), swapping the two data receivers on one ship prevented delivery on parent `518d7b6312`. Both layouts now deliver the segment exactly once to each receiving ship. Across the original broadcast, coverage transition, duplex mapping and duplex transfer runs, all 457 RF transmissions per build mode matched the parent in start and end ticks, transmitter ID, frequency, packet name and bit length. The reordered broadcast reproduced the same 50 transmissions as its control.
 
 ## Acceptance criteria
 

@@ -107,8 +107,10 @@ void VdeTerMac::initialize(int stage)
             if (port == nullptr)
                 throw cRuntimeError("VDE-TER requires a radio port");
             port->getSubmodule("transmitter")->subscribe("transmissionEnded", this);
-            for (size_t i = 0; i < dataReceivers.size(); i++)
-                dataReceivers[i] = check_and_cast<physicallayer::IRadio *>(port->getSubmodule("receiver", 2 + i));
+            for (size_t i = 0; i < dataReceivers.size(); i++) {
+                auto radio = gate("radioIn", i)->getPathStartGate()->getOwnerModule();
+                dataReceivers[i] = check_and_cast<physicallayer::IRadio *>(radio);
+            }
             detectionPower = W(std::pow(10, (port->par("sensitivity").doubleValueInUnit("dBm") - 30) / 10));
         }
         transmission = new cMessage("VDE-TER bulletin transmission");

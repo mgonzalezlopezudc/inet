@@ -56,7 +56,7 @@ simple VdeTerMac extends SimpleModule
         input appIn; // Local application binding and transmission requests.
         output appOut; // Return service results and incoming application data.
         input scriptedIn; // Inject transmissions from a scenario driver.
-        input radioIn[]; // Incoming packets from the radio.
+        input radioIn[]; // Ship and shore stations connect lower and upper data radios at 0 and 1, followed by bulletin radios.
         output radioOut; // Packets submitted for radio transmission.
         output decodedOut; // Decoded terrestrial messages for external observation.
 }

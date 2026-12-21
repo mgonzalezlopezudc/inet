@@ -81,7 +81,8 @@ class MarineVdeTerObserver : public cSimpleModule, public cListener
         gateway = ship->getSubmodule("terApp");
         receiver = network->getSubmodule("baseStation")->getSubmodule("terApp");
         sink = network->getSubmodule("shore")->getSubmodule("app", 0);
-        shipAckRadio = check_and_cast<IRadio *>(ship->getSubmodule("terRadio")->getSubmodule("receiver", 2));
+        auto mac = ship->getSubmodule("terMac");
+        shipAckRadio = check_and_cast<IRadio *>(mac->gate("radioIn", 0)->getPathStartGate()->getOwnerModule());
         network->getSubmodule("radioMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
         source->subscribe(packetSentSignal, this);
         ingress->subscribe(packetReceivedSignal, this);

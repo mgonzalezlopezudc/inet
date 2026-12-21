@@ -1,23 +1,53 @@
 %description:
 Exercise broadcast on the production terrestrial VDES access and packet-level radio paths.
+Repeat with the receiving ship's data radios exchanged in the submodule vector.
 
 %includes:
 #include "VdeTerAutonomousTestSupport.h"
 
+%global:
+class BroadcastLayout : public cModule
+{
+    void initialize() override
+    {
+        if (!par("swapReceivers").boolValue())
+            return;
+        // Keep the tuned radios and connections intact. Only their storage order changes.
+        auto port = getSubmodule("ship", 1)->getSubmodule("terRadio");
+        auto lower = port->gate("receiveOut", 2)->getPathStartGate()->getOwnerModule();
+        auto upper = port->gate("receiveOut", 3)->getPathStartGate()->getOwnerModule();
+        const int lowerIndex = lower->getIndex();
+        const int upperIndex = upper->getIndex();
+        lower->setNameAndIndex("temporaryLower");
+        upper->setIndex(lowerIndex);
+        lower->setNameAndIndex("receiver", upperIndex);
+    }
+};
+
+Define_Module(BroadcastLayout);
+
 %activity:
 EV << "VDE-TER autonomous fixture compiled\n";
+
+%file: layout.ned
+network BroadcastLayout extends VdeTerAutonomousFixture
+{
+    parameters:
+        bool swapReceivers;
+        @class(BroadcastLayout);
+}
 
 %inifile: omnetpp.ini
 
 [General]
-network = VdeTerAutonomousFixture
+network = BroadcastLayout
 ned-path = ../../fixture
 sim-time-limit = 140s
 cmdenv-event-banners = false
 seed-set = 0
 *.controlled = false
 *.probe.scenario = "broadcast"
-*.probe.variant = ${case=0}
+*.swapReceivers = ${swap=false,true}
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m
 **.mobility.initialZ = 0m
@@ -30,5 +60,8 @@ seed-set = 0
 *.scriptedMobility.initialY = 0m
 *.scriptedMobility.initialZ = 0m
 
+%extraargs: -r 0..1
+%contains: stdout
+Run statistics: total 2, successful 2
 %contains: stdout
 VDE-TER autonomous observations passed

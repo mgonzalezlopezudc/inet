@@ -19,7 +19,7 @@ module VdeTerRadioPort
         @display("bgb=660,240;i=block/wrxtx");
     gates:
         input transmitIn; // Frames from the MAC for transmission.
-        output receiveOut[4]; // Frames from each listening path to the MAC.
+        output receiveOut[4]; // Lower and upper bulletin paths at 0 and 1, lower and upper data paths at 2 and 3.
     submodules:
         transmitter: VdesRadio {
             initialRadioMode = "transmitter";

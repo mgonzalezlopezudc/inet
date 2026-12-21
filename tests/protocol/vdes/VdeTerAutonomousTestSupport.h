@@ -166,7 +166,7 @@ class VdeTerAutonomousProbe : public cSimpleModule, public cListener
         }
         if (scenario == "transition" && variant == 1) {
             macs[0]->gate("decodedOut")->connectTo(gate("decodedIn"));
-            network->getSubmodule("ship", 0)->getSubmodule("terRadio")->getSubmodule("receiver", 2)->subscribe("receptionStateChanged", this);
+            macs[0]->gate("radioIn", 0)->getPathStartGate()->getOwnerModule()->subscribe("receptionStateChanged", this);
             scheduleAt(SimTime(60) - SimTime(10, SIMTIME_MS), bandProbe);
         }
         else if (scenario == "modeError") {

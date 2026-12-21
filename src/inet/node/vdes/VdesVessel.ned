@@ -107,14 +107,17 @@ module VdesVessel
             @display("p=580,260");
         }
         terMac: VdeTerMac if enableTer {
-            role = parent.aisProfile == "shore" ? "shore" : "ship";
-            stationId = parent.mmsi;
-            utcEpochSeconds = parent.utcEpochSeconds;
-            reportingModule = "^.reporting";
-            transmissionCoordinatorModule = "^.coordinator";
-            radioPortModule = "^.terRadio";
-            monitorForSatelliteSharing = parent.enableSatSharing;
-            @display("p=770,260");
+            parameters:
+                role = parent.aisProfile == "shore" ? "shore" : "ship";
+                stationId = parent.mmsi;
+                utcEpochSeconds = parent.utcEpochSeconds;
+                reportingModule = "^.reporting";
+                transmissionCoordinatorModule = "^.coordinator";
+                radioPortModule = "^.terRadio";
+                monitorForSatelliteSharing = parent.enableSatSharing;
+                @display("p=770,260");
+            gates:
+                radioIn[4];
         }
         radio: AisRadioPort {
             mobilityModule = "^.^.^.mobility";
@@ -175,11 +178,12 @@ module VdesVessel
         satMac.radioOut --> satRadio.transmitIn if enableSat;
         satRadio.receiveOut --> satMac.radioIn if enableSat;
         satRadio.sharedReceiveOut --> satMac.sharedRadioIn if enableSat && enableSatSharing;
-        terRadio.receiveOut[2] --> terMac.radioIn++ if enableTer;
-        terRadio.receiveOut[3] --> terMac.radioIn++ if enableTer;
+        // The MAC controls the lower and upper data radios through inputs 0 and 1.
+        terRadio.receiveOut[2] --> terMac.radioIn[0] if enableTer;
+        terRadio.receiveOut[3] --> terMac.radioIn[1] if enableTer;
         for i=0..1 {
             radio.receiveOut[i] --> aisMac.receiveIn[i];
             asmRadio.receiveOut[i] --> asmMac.receiveIn[i];
-            terRadio.receiveOut[i] --> terMac.radioIn++ if enableTer;
+            terRadio.receiveOut[i] --> terMac.radioIn[2 + i] if enableTer;
         }
 }
