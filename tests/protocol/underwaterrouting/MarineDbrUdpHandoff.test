@@ -1,0 +1,109 @@
+%description:
+Check a DBR observation through local UDP without a bundle agent or VDE radio.
+At the exact expiry tick, the gateway must discard the queued observation.
+
+%file: fixture.ned
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.inet.StandardHost;
+import inet.physicallayer.wireless.acoustic.AcousticRadioMedium;
+
+module MarineDbrUdpBuoy extends StandardHost
+{
+    parameters:
+        numApps = 4;
+    connections allowunconnected:
+        app[0].observationOut --> app[1].observationIn;
+}
+
+network MarineDbrUdpFixture
+{
+    submodules:
+        configurator: Ipv4NetworkConfigurator;
+        acousticMedium: AcousticRadioMedium;
+        source: StandardHost;
+        buoy: MarineDbrUdpBuoy;
+}
+
+%inifile: omnetpp.ini
+[General]
+network = MarineDbrUdpFixture
+sim-time-limit = 3s
+simtime-resolution = ns
+output-scalar-file = "case-${age=1,2}.sca"
+*.configurator.addDefaultRoutes = false
+*.configurator.addStaticRoutes = false
+*.source.numApps = 1
+*.*.numWlanInterfaces = 1
+*.*.mobility.typename = "StationaryMobility"
+*.*.mobility.initFromDisplayString = false
+*.*.mobility.initialX = 0m
+*.*.mobility.initialY = 0m
+*.source.mobility.initialZ = -120m
+*.buoy.mobility.initialZ = -90m
+*.source.app[0].typename = "MarineDbrObservationForwarder"
+*.source.app[0].originId = 42
+*.source.app[0].depth = 120m
+*.source.app[0].initialHopBudget = 1
+*.source.app[0].payload = "water"
+*.source.app[0].recordCount = 1
+*.source.app[0].startTime = 1s
+*.buoy.app[0].typename = "UnderwaterDbr"
+*.buoy.app[0].originId = 43
+*.buoy.app[0].depth = 90m
+*.buoy.app[0].sink = true
+*.*.app[0].maxAge = ${age}s
+*.buoy.app[1].typename = "MarineDbrObservationAdapter"
+*.buoy.app[1].gatewayModule = "^.app[2]"
+*.buoy.app[2].typename = "MarineObservationGateway"
+*.buoy.app[2].localAddress = "127.0.0.1"
+*.buoy.app[2].localPort = 2000
+*.buoy.app[2].outputAddress = "127.0.0.1"
+*.buoy.app[2].outputPort = 2001
+*.buoy.app[2].destAddress = "127.0.0.1"
+*.buoy.app[2].destPort = 3000
+*.buoy.app[2].availability = "2s 3s"
+*.buoy.app[2].maxRecordAge = ${age}s
+*.buoy.app[3].typename = "MarineObservationSink"
+*.buoy.app[3].localPort = 3000
+*.*.wlan[0].typename = "AcousticInterface"
+*.*.wlan[0].bitrate = 19600bps
+*.*.wlan[0].radio.transmitter.preambleDuration = 0.01s
+*.*.wlan[0].radio.radioMediumModule = "acousticMedium"
+*.*.wlan[0].radio.sendRawBytes = true
+*.*.wlan[0].radio.receiver.analogModel.defaultSensitivity = -55dBm
+*.acousticMedium.backgroundNoise.power = -100dBm
+*.acousticMedium.mediumLimitCache.maxTransmissionDuration = 1s
+**.arp.typename = "GlobalArp"
+**.checksumMode = "computed"
+
+%extraargs: -r 0..1
+
+%contains: case-1.sca
+scalar MarineDbrUdpFixture.buoy.app[1] handedOff 1
+
+%contains: case-1.sca
+scalar MarineDbrUdpFixture.buoy.app[2] accepted 1
+
+%contains: case-1.sca
+scalar MarineDbrUdpFixture.buoy.app[2] expiredInQueue 1
+
+%contains: case-1.sca
+scalar MarineDbrUdpFixture.buoy.app[2] submitted 0
+
+%contains: case-1.sca
+scalar MarineDbrUdpFixture.buoy.app[3] unique 0
+
+%contains: case-2.sca
+scalar MarineDbrUdpFixture.buoy.app[1] handedOff 1
+
+%contains: case-2.sca
+scalar MarineDbrUdpFixture.buoy.app[2] accepted 1
+
+%contains: case-2.sca
+scalar MarineDbrUdpFixture.buoy.app[2] submitted 1
+
+%contains: case-2.sca
+scalar MarineDbrUdpFixture.buoy.app[3] unique 1
+
+%contains: case-2.sca
+scalar MarineDbrUdpFixture.buoy.app[3] uniquePayloadBytes 5

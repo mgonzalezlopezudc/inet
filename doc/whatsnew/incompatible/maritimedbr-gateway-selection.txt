@@ -1,0 +1,3 @@
+Depth-based observation forwarding can use a UDP-only gateway
+
+MaritimeDbrHandoff now enables the base observation gateway. If your buoy uses a delay-tolerant gateway, enable MaritimeDtnGateway explicitly. ScheduledObservationShowcase already selects both features.

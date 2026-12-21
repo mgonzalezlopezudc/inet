@@ -378,10 +378,10 @@
         />
     <feature
         id = "MaritimeDbrHandoff"
-        name = "Observation handoff from DBR to a DTN gateway"
+        name = "Observation handoff from DBR to a local gateway"
         description = "Carry a serialized observation through DBR and submit its original bytes to the local observation gateway."
         initiallyEnabled = "true"
-        requires = "UnderwaterForwarding MaritimeDtnGateway"
+        requires = "UnderwaterForwarding MaritimeObservationGateway"
         recommended = ""
         labels = "wireless applications"
         nedPackages = "inet.applications.maritimedbr"
@@ -394,7 +394,7 @@
         name = "Scheduled observation delivery to shore"
         description = "Combine runtime ranging, depth forwarding and scheduled UDP bundle delivery."
         initiallyEnabled = "true"
-        requires = "RuntimeUnderwaterRanging AcousticChannelImport MaritimeDbrHandoff Ppp Queueing"
+        requires = "RuntimeUnderwaterRanging AcousticChannelImport MaritimeDbrHandoff MaritimeDtnGateway Ppp Queueing"
         recommended = ""
         labels = "wireless applications"
         nedPackages = "inet.applications.maritimedbrrecording inet.showcases.scheduledobservation"

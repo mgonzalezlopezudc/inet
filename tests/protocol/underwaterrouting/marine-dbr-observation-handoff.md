@@ -1,5 +1,8 @@
 # DBR delivery to a DTN observation gateway
 
+Enable both MaritimeDbrHandoff and MaritimeDtnGateway for this integrated test.
+The [UDP-only case](marine-dbr-udp-handoff.md) exercises the base gateway independently.
+
 The handoff carries the original serialized maritime observation from a DBR
 source to a local DTN gateway. The source's DBR origin and sequence become the
 observation source and sequence. Its creation tick becomes the observation
