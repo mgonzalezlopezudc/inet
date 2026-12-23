@@ -1,12 +1,15 @@
 %description:
 Check the one-entry Find and Offer, request and response bytes, timeout,
 instance mismatch, and withdrawal at the advertised TTL followed by bounded rediscovery.
+The Find is directed to one host; multicast delivery and discovery phases are
+not exercised.
 
 %extraargs: -r 0..4
 
 %file: SomeIpDiscovery.cc
 #include "ProtocolTest.h"
 #include "inet/networklayer/common/L3AddressTag_m.h"
+#include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/common/L4PortTag_m.h"
 
 namespace inet::protocoltest {
@@ -99,7 +102,9 @@ Define_ProtocolTest(someip_discovery)
         }).within(0.02));
     // Compare the same Find at the same provider arrival time in runs 0 and 2.
     test.once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
-        return c.event.time == SimTime(10019510, SIMTIME_NS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
+        const auto destination = c.event.packet->getTag<L3AddressInd>()->getDestAddress();
+        return destination.isUnicast() && destination == L3AddressResolver().resolve("server") &&
+                c.event.time == SimTime(10019510, SIMTIME_NS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
     }).within(0.01));
     if (run == 2) {
         return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
