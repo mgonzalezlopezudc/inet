@@ -1,6 +1,7 @@
 %description:
 A short pulse restarts the quiet interval. On a second attempt, a long pulse
-keeps the only channel busy through the noise timeout.
+keeps the only channel busy through the noise timeout. The 100 us listen
+timeout accelerates this model regression.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -21,12 +22,20 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(110e-6)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(198225, SIMTIME_NS); }))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(340e-6).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(550e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[0].size() != 14)
+                throw cRuntimeError("First attempt must transmit a complete wakeup pattern");
+        }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(600, SIMTIME_US), FLEXRAY_WAKEUP))
         .act(action().at(620e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(230, SIMTIME_US));
         }))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(250e-6)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(851225, SIMTIME_NS); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(851225, SIMTIME_NS); }))
+        .act(action().at(860e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[0].size() != 15)
+                throw cRuntimeError("Second attempt must start its wakeup pattern after idle");
+        }));
 }
 
 %activity:

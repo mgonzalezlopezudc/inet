@@ -2,6 +2,8 @@
 A dual-channel coldstarter waits for its noise timeout while A is busy. It
 emits a collision avoidance symbol on idle B at the timeout.
 
+The short 100 us listen timeout accelerates this model regression.
+
 %includes:
 #include "FlexRayTestSupport.h"
 

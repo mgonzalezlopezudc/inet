@@ -32,6 +32,7 @@ Define_ProtocolTestProgram()
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(2).within(0.00002))
         .once(on("node[2].flexray.controller").signal("cycleStarted").within(0.00001)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10013825, SIMTIME_NS); }))
+        .meanwhile(exactlyTimes(1, on("node[2].flexray.controller").signal("offsetCorrectionStatus").within(0.0051).assertValue(0)))
         .act(action().at(10017.85e-6).run<FlexRayPhy>("node[0].flexray.phyB", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true);
         }))

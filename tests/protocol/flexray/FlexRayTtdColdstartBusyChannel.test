@@ -1,6 +1,8 @@
 %description:
 One A-only and one B-only coldstarter listen to their respective buses. Noise
 outlasts both listen timers. Each ECU must wait for its own bus to go idle.
+The 100 us listen timeout accelerates this model regression; use the companion
+FlexRayTtdColdstartBusyChannelLongListen test for a profile-length timeout.
 
 %includes:
 #include "FlexRayTestSupport.h"

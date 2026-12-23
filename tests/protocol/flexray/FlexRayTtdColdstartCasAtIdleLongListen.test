@@ -1,0 +1,45 @@
+%description:
+An incoming CAS spans the noise deadline. The coldstarter must finish a
+fresh quiet interval before transmitting its own CAS.
+
+The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("coldstart_cas_at_idle_long_listen")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(19996, SIMTIME_US));
+        }))
+        .act(action().at(20017e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
+        }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.0101)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30030325, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "coldstart_cas_at_idle_long_listen compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 31ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST coldstart_cas_at_idle_long_listen: PASS

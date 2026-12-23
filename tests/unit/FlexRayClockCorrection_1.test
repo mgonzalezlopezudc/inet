@@ -8,13 +8,23 @@ even/odd pairs, missing-term retention, damping, and Figure 8-25 distribution.
 using namespace inet;
 using namespace inet::flexray;
 
+%global:
+class InspectableCorrection : public FlexRayClockCorrection
+{
+  public:
+    bool hasSample(int id, int cycle, int channel) const {
+        auto it = measurements.find(id);
+        return it != measurements.end() && it->second[cycle % 2][channel].has_value();
+    }
+};
+
 %activity:
 using Correction = FlexRayClockCorrection;
 if (Correction::midpoint({-9, 0}) != -4 || Correction::midpoint({100, -500, 7}) != 7 ||
     Correction::midpoint({-93, -20, -8, -3, 0, 3, 14, 53}) != -2)
     throw cRuntimeError("Fault-tolerant midpoint differs from PS10 Figure 8-16");
 
-Correction correction;
+InspectableCorrection correction;
 correction.beginCycle(2, 1, 0, true, {true, false});
 if (correction.getOffset(0, 153).status != Correction::MISSING_TERM)
     throw cRuntimeError("Local sync identifier alone must give a missing term");
@@ -28,6 +38,8 @@ if (correction.getRate(8, 2, 121).value != 8 || correction.getRate(8, 2, 121).st
 
 // Channel B-only SYNC local initialization places the zero reference on channel B.
 correction.beginCycle(2, 1, 0, true, {false, true});
+if (correction.hasSample(1, 0, 0) || !correction.hasSample(1, 0, 1))
+    throw cRuntimeError("Local reference must be present on B only");
 correction.measure(2, 1, 0, 10);
 if (correction.getOffset(0, 153).value != 5 || correction.getOffset(0, 153).status != Correction::VALID)
     throw cRuntimeError("Channel B-only SYNC local entry must contribute to offset");
@@ -58,7 +70,9 @@ auto offset = correction.getOffset(1, 153);
 if (offset.value != 153 || offset.status != Correction::EXCEEDS_BOUNDS)
     throw cRuntimeError("Unexpected correction bound");
 
-// Active-even / passive-odd retains even local zero, omits odd local zero, and ignores own ID.
+// Model API regression: active-even / passive-odd retains the local ID and
+// suppresses a later measurement for that ID. PS10 Fig. 8-14 stores an existing
+// received ID; frame qualification is outside this arithmetic-level test.
 correction.beginCycle(3, 1, 0, true, {true, false});
 correction.measure(2, 0, 0, 8);
 if (correction.getOffset(0, 3).value != 3 || correction.getOffset(0, 3).status != Correction::EXCEEDS_BOUNDS)
@@ -72,7 +86,8 @@ if (correction.getOffset(1, 153).value != 2 || correction.getOffset(1, 153).stat
 if (correction.getRate(0, 2, 121).value != -4 || correction.getRate(0, 2, 121).status != Correction::VALID)
     throw cRuntimeError("Active-even/passive-odd must not pair even local zero");
 
-// Passive-even followed by active-odd must not allocate a local ID mid-pair.
+// Synthetic API sequence: recovery cannot normally switch to active immediately
+// after an even cycle. This checks storage behavior only, not POC recovery.
 correction.beginCycle(2, 1, 0, false, {true, false});
 correction.measure(2, 0, 0, 4);
 correction.beginCycle(2, 1, 1, true, {true, false});

@@ -29,13 +29,21 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
         .act(action().at(76000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (std::find(host.starts[0].begin(), host.starts[0].end(), SimTime(35048050, SIMTIME_NS)) != host.starts[0].end() ||
+            if (std::any_of(host.starts[0].begin(), host.starts[0].end(), [](simtime_t t) { return t >= SimTime(35, SIMTIME_MS) && t < SimTime(40, SIMTIME_MS); }) ||
                 std::find(host.starts[0].begin(), host.starts[0].end(), SimTime(40048050, SIMTIME_NS)) == host.starts[0].end())
                 throw cRuntimeError("Expected no startup frame in cycle 5 and a retry in cycle 6");
+            auto retry = std::find_if(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
+                return frame.time == SimTime(40048050, SIMTIME_NS);
+            });
+            if (retry == host.transmittedFrames.end() || retry->channel != 0 || retry->frameId != 1 || retry->cycle != 6 || !retry->startup)
+                throw cRuntimeError("Cycle 6 retry must carry the leader startup header");
         }))
         .act(action().at(76001e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.starts[0].empty() || host.starts[0].front() != SimTime(60083050, SIMTIME_NS))
                 throw cRuntimeError("The follower must first transmit in cycle 10");
+            if (host.transmittedFrames.empty() || host.transmittedFrames.front().channel != 0 ||
+                host.transmittedFrames.front().frameId != 2 || host.transmittedFrames.front().cycle != 10 || !host.transmittedFrames.front().startup)
+                throw cRuntimeError("First follower frame must carry its cycle 10 startup header");
         }));
 }
 

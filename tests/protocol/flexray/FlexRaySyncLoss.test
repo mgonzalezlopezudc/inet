@@ -24,7 +24,7 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(3).within(0.01)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); }))
         .act(action().at(0.0201).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.starts[0].size() != 2)
+            if (host.starts[0] != std::vector<simtime_t>{SimTime(14, SIMTIME_US), SimTime(5014, SIMTIME_US)})
                 throw cRuntimeError("The passive ECU must not transmit in scheduled slots");
         }));
 }

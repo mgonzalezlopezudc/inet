@@ -27,8 +27,8 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::write("node[2].host", SimTime(90, SIMTIME_US), 87, 1, {5, 6}))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.042)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}); }))
-        .act(action().at(0.044).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
-            if (!host.starts[1].empty())
+        .act(action().at(0.044999999999999).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            if (!host.starts[1].empty() || !host.lowStarts[1].empty())
                 throw cRuntimeError("The sleeping B driver started a transmission");
         }))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(45, SIMTIME_MS), FLEXRAY_ENABLE_DRIVER, 1))

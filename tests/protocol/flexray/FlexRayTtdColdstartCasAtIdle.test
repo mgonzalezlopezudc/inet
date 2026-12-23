@@ -2,6 +2,8 @@
 An incoming CAS spans the noise deadline. The coldstarter must finish a
 fresh quiet interval before transmitting its own CAS.
 
+The short 100 us listen timeout accelerates this model regression.
+
 %includes:
 #include "FlexRayTestSupport.h"
 

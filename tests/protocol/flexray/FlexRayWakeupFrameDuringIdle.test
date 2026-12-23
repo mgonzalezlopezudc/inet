@@ -1,6 +1,8 @@
 %description:
 Interrupt the second wakeup idle phase with the TSS of a correctly encoded frame.
 Verify that a fresh, uninterrupted pattern still qualifies on that channel.
+The interruption expectation uses this model’s 4 us idle threshold; EPL 3.0.1
+Table 8-39 permits detector thresholds from 1 to 4 us.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -13,6 +15,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("wakeup_frame_during_idle")
+        // Observe from before the second low through the interrupted idle.
+        .meanwhile(exactlyTimes(0, on("node[1].flexray.phyA").signal("remoteWakeup").within(82e-6)))
         .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
@@ -22,7 +26,6 @@ Define_ProtocolTestProgram()
         .act(action().at(42e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
         }))
-        .never(on("node[1].flexray.phyA").signal("remoteWakeup").within(40e-6))
         .act(action().at(90e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))

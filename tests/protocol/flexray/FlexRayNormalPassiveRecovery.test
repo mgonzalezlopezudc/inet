@@ -69,6 +69,14 @@ Define_ProtocolTestProgram()
 
     // Concurrent state and TX observers armed at t=0
     program
+        .meanwhile(exactlyTimes(0, on("disabled.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.0305)))
+        .meanwhile(exactlyTimes(0, on("redundant.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.025)))
+        .meanwhile(exactlyTimes(0, on("mismatch.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.025)))
+        .meanwhile(exactlyTimes(0, on("syncOnly.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.025)))
+        .meanwhile(atLeastTimes(4, on("disabled.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
+        .meanwhile(atLeastTimes(2, on("redundant.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
+        .meanwhile(atLeastTimes(2, on("mismatch.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
+        .meanwhile(atLeastTimes(4, on("syncOnly.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
         .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
@@ -82,6 +90,10 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("missReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.051)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(50010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.041)))
+        .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("offsetCorrectionStatus")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(24996, SIMTIME_US); }).within(0.026).assertValue(2)))
+        .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("rateCorrectionStatus")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(29996, SIMTIME_US); }).within(0.031).assertValue(0)))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.041)
@@ -89,7 +101,7 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("wrap.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("startupRangeOk.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010100, SIMTIME_NS); })));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010725, SIMTIME_NS); })));
 
     std::vector<TimedAction> actions;
 
@@ -107,7 +119,7 @@ Define_ProtocolTestProgram()
     for (int c = 2; c <= 3; c++)
         pushBothIds(actions, "ord1", c);
     actions.push_back({0.021, action().at(0.021).run<FlexRayTestHost>("ord1.node[1].host", [](FlexRayTestHost& h) {
-        if (h.starts[0].size() != 3 || h.starts[0].back() != SimTime(20084, SIMTIME_US))
+        if (h.starts[0] != std::vector<simtime_t>{SimTime(84, SIMTIME_US), SimTime(5084, SIMTIME_US), SimTime(20084, SIMTIME_US)})
             throw cRuntimeError("ord1 expected active TX in cycles 0, 1, and recovered cycle 4 at 20.084 ms");
     })});
 
@@ -115,7 +127,7 @@ Define_ProtocolTestProgram()
     for (int c = 2; c <= 5; c++)
         pushBothIds(actions, "ord2", c);
     actions.push_back({0.031, action().at(0.031).run<FlexRayTestHost>("ord2.node[1].host", [](FlexRayTestHost& h) {
-        if (h.starts[0].size() != 3 || h.starts[0].back() != SimTime(30084, SIMTIME_US))
+        if (h.starts[0] != std::vector<simtime_t>{SimTime(84, SIMTIME_US), SimTime(5084, SIMTIME_US), SimTime(30084, SIMTIME_US)})
             throw cRuntimeError("ord2 expected active TX in cycles 0, 1, and recovered cycle 6 at 30.084 ms");
     })});
 
@@ -165,7 +177,7 @@ Define_ProtocolTestProgram()
 
     // Fatal missing: omit 0..7 -> HALT at 40.010 ms, verify no TX after passive entry
     actions.push_back({0.041, action().at(0.041).run<FlexRayTestHost>("fatalMissing.node[1].host", [](FlexRayTestHost& h) {
-        if (h.starts[0].size() != 2)
+        if (h.starts[0] != std::vector<simtime_t>{SimTime(84, SIMTIME_US), SimTime(5084, SIMTIME_US)})
             throw cRuntimeError("fatalMissing must not transmit after entering NORMAL_PASSIVE/HALT");
     })});
 
@@ -180,10 +192,10 @@ Define_ProtocolTestProgram()
             throw cRuntimeError("Counter wrap recovery failed");
     })});
 
-    // Startup-range qualification (pdAcceptedStartupRange=4): +100 ns (+4 ticks) qualifies, +125 ns (+5 ticks) rejected
+    // Startup-range qualification at the profile minimum: +725 ns (29 ticks) qualifies, +750 ns (30 ticks) is rejected.
     for (int c = 2; c <= 3; c++) {
-        pushBothIds(actions, "startupRangeOk", c, 0, SimTime(100, SIMTIME_NS));
-        pushBothIds(actions, "startupRangeBad", c, 0, SimTime(125, SIMTIME_NS));
+        pushBothIds(actions, "startupRangeOk", c, 0, SimTime(725, SIMTIME_NS));
+        pushBothIds(actions, "startupRangeBad", c, 0, SimTime(750, SIMTIME_NS));
     }
     pushStateCheck(actions, "startupRangeBad", 0.025, 2, "Deviations above pdAcceptedStartupRange must not qualify for recovery");
 
@@ -307,8 +319,8 @@ seed-set = 0
 *.evenBoundsReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.fatalMissing.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='true' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.wrap.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
-*.startupRangeOk.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='4' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
-*.startupRangeBad.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='4' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.startupRangeOk.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='29' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.startupRangeBad.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='29' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.syncOnly.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.lifecycle.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 

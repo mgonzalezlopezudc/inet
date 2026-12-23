@@ -2,6 +2,7 @@
 Two coldstart ECUs and an ordinary integrator start without a shared epoch.
 The leader sends CAS and startup frames, the follower joins, and the third
 ECU integrates before any ordinary host payload can be delivered to it.
+The shortened leader and follower listen timeouts accelerate this regression.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -14,6 +15,11 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_ttd_coldstart")
+        .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto *controller = check_and_cast<FlexRayController *>(c.event.node->getSubmodule("flexray")->getSubmodule("controller"));
+                return FlexRayTestSupport::state(*controller) != 1;
+            }).within(0.041)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
@@ -30,7 +36,18 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
-            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }));
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
+        .act(action().at(0.041).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
+                return frame.frameId == 1 && frame.startup;
+            }))
+                throw cRuntimeError("Leader must transmit a startup frame");
+        }).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
+                return frame.frameId == 2 && frame.startup;
+            }))
+                throw cRuntimeError("Follower must transmit its startup frame");
+        }));
 }
 
 %activity:

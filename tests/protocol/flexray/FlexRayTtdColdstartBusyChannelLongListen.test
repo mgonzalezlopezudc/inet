@@ -1,0 +1,63 @@
+%description:
+One A-only and one B-only coldstarter listen to their respective buses. Noise
+outlasts both listen timers. Each ECU must wait for its own bus to go idle.
+The 400320-microtick timeout is 10.008 ms at 25 ns per microtick; it exceeds
+twice the sum of the 200000-microtick cycle and 121-microtick rate limit
+(PS10 3.0.1, Appendix B.4.24, Constraint 37, PDF p. 314).
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_coldstart_busy_channel_long_listen")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[2].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(25000, SIMTIME_US));
+        }))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[2].flexray.phyB", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(26000, SIMTIME_US));
+        }))
+        .act(action().at(0.024)
+            .run<FlexRayController>("node[0].flexray.controller", [](FlexRayController& controller) {
+                if (FlexRayTestSupport::state(controller) != 8)
+                    throw cRuntimeError("The A-only controller left COLDSTART_LISTEN while A was busy");
+            })
+            .run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& controller) {
+                if (FlexRayTestSupport::state(controller) != 8)
+                    throw cRuntimeError("The B-only controller left COLDSTART_LISTEN while B was busy");
+            }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.00102).assertValue(0)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(25011350, SIMTIME_NS); }))
+        .once(on("node[1].flexray.controller").signal("casSent").within(0.00101).assertValue(1)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(26011350, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "flexray_ttd_coldstart_busy_channel_long_listen compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 27ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.numNodes = 3
+*.dualChannel = true
+*.node[0].hasChannelB = false
+*.node[1].hasChannelA = false
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='B' pKeySlotID='2' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_coldstart_busy_channel_long_listen: PASS

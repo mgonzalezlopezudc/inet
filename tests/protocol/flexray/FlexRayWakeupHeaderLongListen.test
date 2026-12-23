@@ -1,0 +1,85 @@
+%description:
+A valid header on A ends B listening before a truncated payload ends.
+Invalid header CRC and following BSS controls produce no header result.
+During B wakeup send, compare a collision header on B with activity on A.
+The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_wakeup_header_long_listen")
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(20e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_RECEIVED_HEADER)
+            .assertEvent([](const MatchContext& c) { return c.event.time < SimTime(29, SIMTIME_US); }))
+        .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00002))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(50, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(70e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, true, false); }))
+        .act(action().at(85e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_RECEIVED_HEADER}})
+                throw cRuntimeError("CRC-corrupted header produced a wakeup result");
+        }))
+        .act(action().at(90e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, true); }))
+        .act(action().at(105e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_RECEIVED_HEADER}})
+                throw cRuntimeError("BSS-corrupted header produced a wakeup result");
+        }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.011).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(10500e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 14)
+                throw cRuntimeError("Invalid headers must not shorten the first pattern");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(11000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(21023e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER))
+        .act(action().at(21060e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 15)
+                throw cRuntimeError("Selected-channel header must interrupt the second pattern");
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(21100, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(31123e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.011).assertValue(FLEXRAY_TRANSMITTED))
+        .act(action().at(31500e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 29)
+                throw cRuntimeError("Only the selected-channel collision may shorten the pattern");
+        }))
+        .act(action().at(36000e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(36200e-6).run<FlexRayPhy>("node[1].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .act(action().at(36215e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_RECEIVED_HEADER}, {1, FLEXRAY_TRANSMITTED}, {1, FLEXRAY_COLLISION_HEADER}, {1, FLEXRAY_TRANSMITTED}})
+                throw cRuntimeError("A repeated header one cycle later must leave the completed wakeup results intact");
+        }));
+}
+
+%activity:
+EV << "flexray_wakeup_header_long_listen compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 37ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pdListenTimeout='400320' pRateCorrectionOut='121'/><node name='node[1]' channels='AB' /></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_wakeup_header_long_listen: PASS

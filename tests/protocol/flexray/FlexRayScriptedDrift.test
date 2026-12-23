@@ -41,11 +41,13 @@ Define_ProtocolTestProgram()
     auto cycle0 = std::make_shared<CycleListener>();
     auto cycle1 = std::make_shared<CycleListener>();
     auto txRxCounter = std::make_shared<ZeroCounter>();
+    auto positiveTx = std::make_shared<ZeroCounter>();
     auto clockSamples = std::make_shared<std::vector<clocktime_t>>();
 
     auto driftSig = cComponent::registerSignal("driftRateChanged");
     auto cycleSig = cComponent::registerSignal("cycleStarted");
-    auto txSig = cComponent::registerSignal("frameTransmissionStarted");
+    auto txSig = cComponent::registerSignal("wireTransmissionStarted");
+    auto wireRxSig = cComponent::registerSignal("wireReceptionStarted");
     auto rxSig = cComponent::registerSignal("packetReceivedFromLower");
 
     // Independent piecewise rate integral of clock time from epoch tEpoch = 10us with segments:
@@ -74,30 +76,41 @@ Define_ProtocolTestProgram()
     };
 
     auto sampleClock = [&clockSamples](double tSec) {
-        return action().at(tSec).run<cModule>("node[0].clock", [clockSamples](cModule& mod) {
+        return action().at(tSec).run<cModule>("timing.node[0].clock", [clockSamples](cModule& mod) {
             auto *clk = check_and_cast<IClock *>(&mod);
             clockSamples->push_back(clk->getClockTime());
         });
     };
 
     return ProtocolTest("flexray_scripted_drift")
-        .act(action().at(0).run<cModule>("node[0].clock.oscillator", [driftListener, driftSig](cModule& osc) {
+        .act(action().at(0).run<cModule>("timing.node[0].clock.oscillator", [driftListener, driftSig](cModule& osc) {
             osc.subscribe(driftSig, driftListener.get());
         }))
-        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [cycle0, cycleSig](FlexRayController& cc) {
+        .act(action().at(0).run<FlexRayController>("timing.node[0].flexray.controller", [cycle0, cycleSig](FlexRayController& cc) {
             cc.subscribe(cycleSig, cycle0.get());
         }))
-        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [cycle1, cycleSig](FlexRayController& cc) {
+        .act(action().at(0).run<FlexRayController>("timing.node[1].flexray.controller", [cycle1, cycleSig](FlexRayController& cc) {
             cc.subscribe(cycleSig, cycle1.get());
         }))
-        .act(action().at(0).run<cModule>("node[0].flexray.phyA", [txRxCounter, txSig](cModule& phy) {
+        .act(action().at(0).run<cModule>("timing.node[0].flexray.phyA", [txRxCounter, txSig, wireRxSig](cModule& phy) {
             phy.subscribe(txSig, txRxCounter.get());
+            phy.subscribe(wireRxSig, txRxCounter.get());
         }))
-        .act(action().at(0).run<cModule>("node[1].host", [txRxCounter, rxSig](cModule& host) {
+        .act(action().at(0).run<cModule>("timing.node[1].host", [txRxCounter, rxSig](cModule& host) {
             host.subscribe(rxSig, txRxCounter.get());
         }))
-        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
-        .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
+        .act(action().at(0).run<cModule>("timing.node[1].flexray.phyA", [txRxCounter, txSig, wireRxSig](cModule& phy) {
+            phy.subscribe(txSig, txRxCounter.get());
+            phy.subscribe(wireRxSig, txRxCounter.get());
+        }))
+        .act(action().at(0).run<cModule>("timing.node[0].host", [txRxCounter, rxSig](cModule& host) {
+            host.subscribe(rxSig, txRxCounter.get());
+        }))
+        .act(action().at(0).run<cModule>("control.node[0].flexray.phyA", [positiveTx, txSig](cModule& phy) {
+            phy.subscribe(txSig, positiveTx.get());
+        }))
+        .act(FlexRayTestSupport::epoch("timing.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
+        .act(FlexRayTestSupport::epoch("timing.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), false))
 
         // Step 1 at 2.010ms: check clock around step - 25ns, step, step + 25ns
         .act(sampleClock(2.010e-3 - 25e-9))
@@ -109,14 +122,12 @@ Define_ProtocolTestProgram()
         .act(sampleClock(12.010e-3))
         .act(sampleClock(12.010e-3 + 25e-9))
 
-        .act(action().at(21e-3).run<cModule>("node[0].clock.oscillator",
-            [driftListener, cycle0, cycle1, txRxCounter, clockSamples, driftSig, cycleSig, txSig, rxSig, clockAdvanceFrom](cModule& osc) {
+        .act(action().at(21e-3).run<cModule>("timing.node[0].clock.oscillator",
+            [driftListener, cycle0, cycle1, txRxCounter, clockSamples, driftSig, cycleSig, clockAdvanceFrom](cModule& osc) {
                 osc.unsubscribe(driftSig, driftListener.get());
                 osc.getParentModule()->getParentModule()->getSubmodule("flexray")->getSubmodule("controller")->unsubscribe(cycleSig, cycle0.get());
                 auto *net = osc.getParentModule()->getParentModule()->getParentModule();
                 net->getSubmodule("node", 1)->getSubmodule("flexray")->getSubmodule("controller")->unsubscribe(cycleSig, cycle1.get());
-                osc.getParentModule()->getParentModule()->getSubmodule("flexray")->getSubmodule("phyA")->unsubscribe(txSig, txRxCounter.get());
-                net->getSubmodule("node", 1)->getSubmodule("host")->unsubscribe(rxSig, txRxCounter.get());
 
                 if (txRxCounter->count != 0)
                     throw cRuntimeError("Expected zero TX/RX events, got %d", txRxCounter->count);
@@ -148,14 +159,14 @@ Define_ProtocolTestProgram()
                         throw cRuntimeError("Unexpected cycle index %ld at pos %d", cycle0->events[c].second, c);
                     double measClock = clockAdvanceFrom(cycle0->events[c].first.dbl());
                     double expectedClock = c * 5e-3;
-                    if (std::abs(measClock - expectedClock) > 26e-9)
+                    if (std::abs(measClock - expectedClock) > 25e-9)
                         throw cRuntimeError("Cycle %d deviates from piecewise rate integral: t=%s err=%g",
                                 c, cycle0->events[c].first.str().c_str(), measClock - expectedClock);
                 }
                 // Check cycle 1 explicit analytical boundary ~5.009700030ms (within 25ns)
                 double errC1 = std::abs(cycle0->events[1].first.dbl() - (2.010e-3 + 3e-3 / 1.0001));
-                if (errC1 > 26e-9)
-                    throw cRuntimeError("Cycle 1 boundary error %g > 26ns", errC1);
+                if (errC1 > 25e-9)
+                    throw cRuntimeError("Cycle 1 boundary error %g > 25ns", errC1);
 
                 // Unchanged control node[1] stays on exact nominal grid 10us + c * 5ms
                 if (cycle1->events.size() < 5)
@@ -166,22 +177,51 @@ Define_ProtocolTestProgram()
                         throw cRuntimeError("Control node[1] cycle %d shifted: %s != %s",
                                 c, cycle1->events[c].first.str().c_str(), nom.str().c_str());
                 }
-            }));
+            }))
+        // A separate post-window pulse proves that the wire reception observer is connected.
+        .act(action().at(22e-3).run<FlexRayPhy>("timing.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
+        }))
+        .act(FlexRayTestSupport::epochAt("control.node[0].flexray.controller", SimTime(22, SIMTIME_MS), 0, SimTime(25, SIMTIME_MS), false))
+        .act(FlexRayTestSupport::write("control.node[0].host", SimTime(22100, SIMTIME_US), 3, 0, {1, 2}))
+        .act(action().at(26e-3).run<cModule>("timing.node[0].clock.oscillator", [txRxCounter, positiveTx, txSig, wireRxSig, rxSig](cModule& osc) {
+            auto *net = osc.getParentModule()->getParentModule()->getParentModule();
+            for (int i = 0; i < 2; i++) {
+                net->getSubmodule("node", i)->getSubmodule("flexray")->getSubmodule("phyA")->unsubscribe(txSig, txRxCounter.get());
+                net->getSubmodule("node", i)->getSubmodule("flexray")->getSubmodule("phyA")->unsubscribe(wireRxSig, txRxCounter.get());
+                net->getSubmodule("node", i)->getSubmodule("host")->unsubscribe(rxSig, txRxCounter.get());
+            }
+            auto *control = net->getParentModule()->getSubmodule("control");
+            control->getSubmodule("node", 0)->getSubmodule("flexray")->getSubmodule("phyA")->unsubscribe(txSig, positiveTx.get());
+            if (txRxCounter->count != 1 || positiveTx->count != 1)
+                throw cRuntimeError("Expected a post-window pulse and a real transmit, got %d and %d", txRxCounter->count, positiveTx->count);
+        }));
 }
 
 %activity:
 EV << "flexray_scripted_drift compiled\n";
 
+%file: test.ned
+import inet.tests.flexray.FlexRayPassiveTestNetwork;
+network ScriptedDriftComparison
+{
+    submodules:
+        timing: FlexRayPassiveTestNetwork;
+        control: FlexRayPassiveTestNetwork;
+}
+
 %inifile: omnetpp.ini
 [General]
-network = inet.tests.flexray.FlexRayPassiveTestNetwork
+network = ScriptedDriftComparison
 simtime-resolution = fs
-sim-time-limit = 25ms
+sim-time-limit = 27ms
 seed-set = 0
-*.hasScenarioManager = true
-*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.scenarioManager.script = xml("<scenario><at t='2.010ms'><set-oscillator module='node[0].clock.oscillator' drift-rate='100'/></at><at t='12.010ms'><set-oscillator module='node[0].clock.oscillator' drift-rate='0'/></at></scenario>")
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+*.timing.hasScenarioManager = true
+*.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.timing.scenarioManager.script = xml("<scenario><at t='2.010ms'><set-oscillator module='timing.node[0].clock.oscillator' drift-rate='100'/></at><at t='12.010ms'><set-oscillator module='timing.node[0].clock.oscillator' drift-rate='0'/></at></scenario>")
+*.timing.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
+
+*.control.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='singleShot'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_scripted_drift: PASS

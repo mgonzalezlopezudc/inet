@@ -17,8 +17,10 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
         .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))
         .act(action().at(5014e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))
         .once(on("node[1].flexray.controller").signal("rateCorrectionStatus").within(0.005).assertValue(1))
         .act(action().at(10013.85e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true); }))
@@ -32,6 +34,7 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("rateCorrection").within(0.0051).assertValue(8))
         .act(action().at(30014.225e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 6, 0, true, true, true); }))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrectionStatus").within(0.010).assertValue(1)))
         .once(on("node[1].flexray.controller").signal("rateCorrection").within(0.010).assertValue(8));
 }
 

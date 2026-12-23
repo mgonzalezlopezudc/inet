@@ -1,7 +1,8 @@
 %description:
 A single low phase and two widely separated phases never wake a driver.
 A pair within its recognition window does. Repeat for an awake controller
-during wakeup listen.
+during wakeup listen. The separated pair and exact indication time check the
+configured detector window and idle threshold, not all EPL-permitted detectors.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -14,6 +15,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_wakeup_rejection")
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("wakeupResult").within(460e-6)))
         .act(action().at(20e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(70e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
@@ -43,7 +45,6 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(410e-6).run<FlexRayPhy>("node[1].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
-        .never(on("node[0].flexray.controller").signal("wakeupResult").within(0.00005))
         .act(action().at(480e-6).run<FlexRayPhy>("node[1].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(504e-6).run<FlexRayPhy>("node[1].flexray.phyA",

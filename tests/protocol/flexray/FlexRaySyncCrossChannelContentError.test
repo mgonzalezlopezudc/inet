@@ -15,14 +15,14 @@ Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_sync_cross_channel_content_error")
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
-        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012)))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012).assertValue(4)))
         .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true); }))
         .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true); }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 1, 0, 0, {}); }))
-        .act(action().at(49e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+        .act(action().at(49.1e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true); }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {}); }))

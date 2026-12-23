@@ -35,6 +35,7 @@ network = inet.tests.flexray.FlexRayPassiveTestNetwork
 simtime-resolution = fs
 sim-time-limit = 150us
 seed-set = 0
+*.node[1].host.typename = ""
 *.node[1].initiallyAwake = false
 *.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'/><node name='node[1]' channels='A'/></cluster>")
 

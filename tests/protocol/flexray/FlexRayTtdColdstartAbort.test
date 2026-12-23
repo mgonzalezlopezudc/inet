@@ -1,6 +1,7 @@
 %description:
 A valid header with a truncated payload aborts a leading attempt before
-the wire goes idle. A valid CAS aborts the next leading attempt.
+the wire goes idle. A valid CAS aborts the next leading attempt. The 100 us
+listen timeout accelerates this model regression.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -13,6 +14,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_ttd_coldstart_abort")
+        .meanwhile(exactlyTimes(0, on("node[0].host").signal("packetReceivedFromLower").within(0.0004)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
@@ -21,7 +23,7 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true, false, false, false, 90);
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00002)
-            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time < SimTime(199, SIMTIME_US); }))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(195, SIMTIME_US) && c.event.time < SimTime(199, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.00012))
         .act(action().at(400e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));

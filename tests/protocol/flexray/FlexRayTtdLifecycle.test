@@ -29,11 +29,19 @@ Define_ProtocolTestProgram()
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.041)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}); }))
         .act(action().at(0.045).stopNode("node[2]"))
-        .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.034)))
+        .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto *controller = check_and_cast<FlexRayController *>(c.event.node->getSubmodule("flexray")->getSubmodule("controller"));
+                return FlexRayTestSupport::state(*controller) != 1;
+            }).within(0.037)))
         .act(action().at(0.0453).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) {
             *id = FlexRayTestSupport::sendFrame(phy, 6, 9, 0);
         }))
         .act(action().at(0.045305).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) { FlexRayTestSupport::shorten(phy, *id); }))
+        .act(action().at(0.0459).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.updates[0].empty())
+                throw cRuntimeError("Awake peer must observe the shortened wire signal");
+        }))
         .act(action().at(0.046).run<ProtocolTester>("protocolTester", [](ProtocolTester& tester) {
             LifecycleOperation::StringMap parameters;
             auto operation = new ModuleStartOperation();

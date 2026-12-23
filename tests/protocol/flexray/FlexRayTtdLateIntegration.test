@@ -24,6 +24,7 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true, false, false, false, -1, false, 4); }))
         .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(16).within(0.00005))
         .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true, false, false, false, -1, false, 4); }))
         .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
@@ -38,6 +39,7 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 1, true, true, true, false, false, false, -1, false, 4); }))
         .act(action().at(20146.05e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(282))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051))
         .act(action().at(30104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 6, 0, true, true, true, false, false, false, -1, false, 4); }))

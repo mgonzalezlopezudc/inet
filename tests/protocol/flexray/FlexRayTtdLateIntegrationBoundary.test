@@ -1,0 +1,63 @@
+%description:
+Two A/B copies represent one startup identity. A second identity measured
+at the configured 281-tick startup boundary keeps the integration check active.
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("flexray_ttd_late_integration_boundary")
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(16).within(0.00005))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(15104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(15104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 1, true, true, true, false, false, false, -1, false, 4); }))
+        .act(action().at(20146.025e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(281))
+        .never(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051))
+        .act(action().at(0.0253).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& cc) {
+            if (FlexRayTestSupport::state(cc) != 16)
+                throw cRuntimeError("An in-range second identity must keep the integration check active");
+        }));
+}
+
+%activity:
+EV << "flexray_ttd_late_integration_boundary compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 26ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.dualChannel = true
+*.configuration.schedule = xml("<cluster gPayloadLengthStatic='4'><node name='node[0]' channels='AB' ></node><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pdAcceptedStartupRange='281'></node></cluster>")
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_late_integration_boundary: PASS
