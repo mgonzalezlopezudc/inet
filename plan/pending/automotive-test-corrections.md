@@ -2,7 +2,70 @@
 
 The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. The correction pass covered 203 checks with a demonstrated gap and six unresolved claims. The scope is executable tests, their fixtures, test helpers and explanations. Keep production and recorded simulation baselines unchanged.
 
-## Verification at `ed26188949`
+## Second review at `002cf1b9d9`
+
+The strongest remaining limitation is attribution. For example, a CAN sender can succeed when just one receiver acknowledges a frame. A test that observes delivery at a second receiver still cannot tell whether that receiver also acknowledged it. Treat the results below as evidence for individual claims.
+
+The second pass revisited all 62 findings from the first re-audit. It strengthened 21 checks, added partial evidence for 20, retained seven as model behavior and left 14 open without a decisive new observation. These are actions on the earlier findings. A separate review of all 219 files grouped related assertions afresh and included 76 files beyond the previous selection. Its counts cannot be subtracted from the earlier counts to measure progress.
+
+| Independent assessment | Assertion groups |
+|---|---:|
+| Supported standards claim | 172 |
+| Correct model regression | 276 |
+| Insufficient observation | 68 |
+| Incorrect model regression | 45 |
+| Unresolved interpretation or evidence | 14 |
+| Invalid fixture for the stated standard | 1 |
+| Wrong standards expectation | 0 |
+
+The 128 open groups span 99 files. For example, [the runtime parser test](../../python/inet/automotive/test_runtime.py) uses a LIN description without the required `Node_attributes` section. A complete-file parser could reject the original before reaching any of the intended mutations. This limits the standards claim. Packing and parsing the model's subset can still be tested separately.
+
+### Execution at the second review
+
+| Selection | Debug passed | Release passed |
+|---|---:|---:|
+| Protocol | 133 | 133 |
+| Module | 20 | 20 |
+| Unit | 12 | 12 |
+| SUMO | 26 | 26 |
+| Python | 28 | 28 |
+
+Both INET builds completed. The 191 compiled tests used the rebuilt libraries with explicit suite and file selectors. The debug selection started at `310910907b`. Four subsequently changed CAN files passed a separate rerun at `002cf1b9d9`. The release selection ran at that revision. The second pass also recorded 42 expected failures across 37 test files in disposable copies. Some controls change a comparison value and others change the stimulus. They establish sensitivity only to the changes made.
+
+The Python files were unchanged from `6a9e8cf281` and ran from isolated copies. In each mode 17 files launched 234 simulations and 11 used Python alone. These campaigns used the available binaries while the builds ran. Runner traces and library load probes distinguish modes. The platform campaign records a debug identity even when the runner is redirected to release. Use the actual invocation for that campaign. Two timed-out debug checks resumed their remaining configurations and rechecked the combined results. Other interrupted checks were rerun.
+
+Passing both modes establishes execution. Assertions compiled out in release still reduce its coverage. A test can pass in both modes while missing the observation needed for a conformance claim.
+
+### What the controls distinguish
+
+- **CAN.** The recovery tests now check the full transmit error counter sequence and both reset notifications. Requiring a different reset instant fails both tests. An extra receive counter change at the same instant could still pass. The XL exception test fails if the clean retry goes unreported.
+- **FlexRay.** A threshold of two separates loss of recovery credit from saturation. A separate short noise pulse challenges the coldstart interpretation at idle. A restart still needs a controlled test that withholds the second synchronization source.
+- **ITS-G5 and SUMO.** The checks follow packet identities, transmission times and repeated content. A corrupted FCS could hide the effect of an edited OCB header, so the fixture recomputes and verifies it. A measured 30.064 ms of occupancy at ACK completion records an overrun. The test does not establish a standards exemption.
+- **SOME/IP.** Matching and mismatched instances receive identical Find messages at 10.019510 ms. The availability signal must fall at the advertised lifetime. Changing the expected withdrawal time fails even if the client keeps searching.
+
+### Eight questions from the first re-audit
+
+| Question | Evidence and decision |
+|---|---|
+| CAN arbitration error counter | ISO 11898-1:2024 §8.1.4.2(c), exception 2 depends on the values sent and monitored. The fixture edits an arbitration bid. Counter changes alone cannot establish those values. |
+| FlexRay dynamic cutoff | PS10 3.0.1 Figures 3-21 and 5-22 leave the priority of simultaneous events unresolved. Preserve the observed equality case as a model choice. |
+| FlexRay static timing | The [fixture](../../tests/protocol/flexray/FlexRayStaticActionPoint.test) sets the action point four 1 µs macroticks into slot 2. At 10 Mbit/s, 254 bits take 25.4 µs. A 49 µs start and 125 ns propagation give 74.525 µs at reception. |
+| ISO-TP address, escape and padding | A reverse transfer checks destination 0x33 independently of forward destination 0x55. The available ISO 15765-2:2024 preview does not establish the full encoding rules. |
+| ISO-TP flow status | Retain WAIT, CTS and overflow as model examples until the controlling clauses are available. |
+| SUMO CAM timestamp | TS 103 900 V2.3.1 §6.1.4.2 ties the vehicle timestamp to position determination. The coupled test now compares the last SUMO sample with generation time. The determination instant is still uncertain. |
+| ISO-TP segmentation | The length and sequence bytes are checked for the chosen transfers. Primary evidence for the long-length encoding and sequence rules is incomplete. |
+| GeoBroadcast distance B | The source and relay both carry 40 m and 20 m. TS 103 836-4-1 V2.2.1 Table 36 maps the second field from distance A. Tables 14 and 38 distinguish the fields. Preserve the model interpretation pending clarification. |
+
+### Implementation follow-up outside the black-box review
+
+The following source traces explain observed behavior. They were kept separate from the independent verdicts. No production change follows from these traces alone.
+
+- [ISO-TP](../../src/inet/transportlayer/isotp/IsoTp.cc) schedules the separation timer within a block and sends immediately on renewed CTS. The [measured completion-to-start gaps](../../tests/protocol/isotp/isotp-transport.md) are 4770, 242 and 4768 µs. The configured 5 ms is visible between submissions within each block. The applicable interval across a renewed grant still requires primary text.
+- [FlexRay clock correction](../../src/inet/linklayer/flexray/FlexRayClockCorrection.cc) resets the local identifier on an even cycle and retains it through the passive odd cycle. The arithmetic test injects a measurement directly. Establish whether the controller could admit that measurement before changing qualification.
+- [MAPEM](../../src/inet/applications/its/MapemService.cc) limits a topology to 1394 bytes so the four-byte BTP header fits within 1398 bytes. The rejection protects a single-message profile. Fragmentation under TS 103 301 V2.3.1 §6.4.1 would require separate feature work.
+- [CAM generation](../../src/inet/applications/its/CamService.cc) uses a position held between SUMO updates. The model timestamps a newly generated CAM even when the most recent mobility sample is older.
+
+## First verification at `ed26188949`
 
 All 133 original files with findings changed. Eight new FlexRay tests exercise the listen timeout and two probe late integration. The independent re-audit covers these 143 files. The 209 original findings and the new review groups differ in granularity. A passing run establishes that a fixture executes and meets its assertions. It cannot show that the assertions distinguish every nonconforming behavior.
 
@@ -26,7 +89,7 @@ The [SHB test](../../tests/protocol/itsg5/GeoNetworkingShb.test) checks the life
 
 Three release-mode unit files passed. Deliberately changing the expected CAN payload length and stuffing count in disposable copies failed even with debug assertions off. Both restored files passed. Other negative controls included an extra MAPEM submission, a shortened FlexRay collision avoidance symbol, a disabled CAN FD bit rate switch, a wrong SOME/IP endpoint, a duplicate SUMO observation and a constant CAM age across timestamp wrap. The final guards also rejected a second SHB at 210 ms and a repeated fault index of 9999 in place of 8888. These are selected counterexamples. They do not measure mutation coverage.
 
-## Remaining decisions and evidence limits
+## First review decisions and evidence limits
 
 | Original question | Disposition |
 |---|---|
@@ -37,7 +100,7 @@ Three release-mode unit files passed. Deliberately changing the expected CAN pay
 | SPATEM time mark | The [ETSI ASN.1 definition](https://forge.etsi.org/rep/ITS/asn1/is_ts103301/-/raw/release2_v2.3.1/DSRC.asn) reserves 36000 for more than an hour and 36001 for unknown. Exactly one hour remains a model policy in the [test](../../tests/protocol/itsg5/SpatemDissemination.test). |
 | Malformed OCB frame | The [receive filter](../../tests/protocol/wifi/itsg5/OcbReceiveFiltering.test) checks suppression of delivery and ACK with To DS set. No receiver rule was established for that specific malformed combination. |
 
-## Separate investigation candidates
+## Initial investigation candidates
 
 - **ISO-TP.** The 30-byte run submits consecutive frames to the sender's CAN queue at 3.452, 8.452, 8.910 and 13.910 ms. The two gaps within a block are 5 ms. The gap across renewed permission is 458 µs. The available ISO-TP reference was the Linux documentation. Check the exact separation rule against ISO 15765-2:2024 before interpreting the queue times as a conformance result.
 - **CAM timestamp.** The inside vehicle uses the 1.0 s SUMO snapshot at about 1.060 s. Its timestamp follows generation. The fixture does not establish the reference position determination time independently.
