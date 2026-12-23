@@ -41,7 +41,7 @@ Define_ProtocolTestProgram()
     auto reintegrated = std::make_shared<bool>(false);
     auto id = std::make_shared<long>(-1);
     const bool resetPeers = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
-    ProtocolTest test("flexray_ttd_lifecycle");
+    ProtocolTest test(resetPeers ? "flexray_ttd_shifted_epoch" : "flexray_ttd_lifecycle");
     test
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
@@ -146,3 +146,6 @@ seed-set = ${0,1}
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_lifecycle: PASS
+
+%contains: stdout
+PROTOCOLTEST flexray_ttd_shifted_epoch: PASS
