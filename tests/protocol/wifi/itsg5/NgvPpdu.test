@@ -55,6 +55,7 @@ class NgvPpduAudit : public cSimpleModule, public cListener
     cModule *senderRadio = nullptr;
     cModule *peerRadio = nullptr;
     cModule *receiverEndpoint = nullptr;
+    simtime_t senderStart = -1;
     simtime_t senderEnd = -1;
     int peerAttempts = 0;
     bool peerBusy = false;
@@ -122,6 +123,7 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                         !repeats || decoded->getLegacyLength() != legacyLength || decoded->getMcs() != input->mcs)
                         throw cRuntimeError("Unexpected NGV-SIG or legacy L-SIG fields");
                 }
+                senderStart = tx->getStartTime();
                 senderEnd = tx->getEndTime();
             }
             else {
@@ -157,6 +159,16 @@ class NgvPpduAudit : public cSimpleModule, public cListener
         }
     }
 
+  public:
+    void checkInjection()
+    {
+        auto state = check_and_cast<IRadio *>(peerRadio)->getReceptionState();
+        if (!(senderStart < simTime() && simTime() < senderEnd) || !peerBusy ||
+            (state != IRadio::RECEPTION_STATE_RECEIVING && state != IRadio::RECEPTION_STATE_BUSY))
+            throw cRuntimeError("Injection must occur while the original PPDU keeps the peer busy");
+    }
+
+  protected:
     void finish() override
     {
         if (receiverDeliveries != 1 || peerDeliveries != (input->mcs < 0 ? 1 : 0) || peerAttempts != 1)
@@ -174,6 +186,7 @@ Define_ProtocolTest(ngv_ppdu)
         .meanwhile(exactlyTimes(1, on("peer.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame).within(0.01)))
         .act(sendPayloadAt(0.001, 1, MacAddress::BROADCAST_ADDRESS, -1, input.payloadBytes))
         .act(action().at(0.00128).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
+            check_and_cast<NgvPpduAudit *>(endpoint.getParentModule()->getParentModule()->getSubmodule("audit"))->checkInjection();
             endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS);
         }));
 }

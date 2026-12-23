@@ -88,7 +88,7 @@ Define_ProtocolTest(someip_discovery)
     if (run == 1)
         test.meanwhile(never(EventPattern(complete).within(0.11)));
     if (run == 3)
-        test.meanwhile(never(on("client.app[0]").signal("rpcTimeout").within(0.11)));
+        test.meanwhile(exactlyTimes(1, on("client.app[0]").signal("rpcTimeout").within(0.17)));
     test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == find;
         }).within(0.02));
@@ -135,8 +135,10 @@ Define_ProtocolTest(someip_discovery)
                 auto restarted = request;
                 restarted[11] = 2;
                 return c.event.packet->peekDataAsBytes()->getBytes() == restarted;
-            }).within(0.01))
-            .once(on("client.app[0]").signal("rpcTimeout").assertValue(2).within(0.06));
+            }).capture("restartTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
+            .once(on("client.app[0]").signal("rpcTimeout").assertValue(2).assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(c.get("restartTime").doubleValue()) + SimTime(50, SIMTIME_MS);
+            }).within(0.06));
     }
     if (run == 4) {
         test.once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {

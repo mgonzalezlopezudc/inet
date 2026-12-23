@@ -25,9 +25,10 @@ Define_ProtocolTest(lin_schedules)
     };
     test.meanwhile(never(on("master").signal("linMissingResponse").within(0.096)));
     test.meanwhile(never(on("master").signal("linInvalidResponse").within(0.096)));
+    // Account for every delivery, including the tails of the silent slots.
+    test.meanwhile(exactlyTimes(9, on("monitor").signal("linFrameReceived").within(0.09225)));
     header(0, 0x20);
     test.once(on("master").signal("linCollision").assertValue(0x20).within(0.002));
-    test.meanwhile(never(on("monitor").signal("linFrameReceived").within(0.004)));
     header(6000, 0x92);
     frame(6, {0x55, 0x92, 0x92, 0x10, 0xca});
     header(11000, 0xa3);
@@ -37,7 +38,6 @@ Define_ProtocolTest(lin_schedules)
     header(24000, 0x47);
     frame(24, {0x55, 0x47, 1, 0xfe});
     header(32000, 0x20);
-    test.meanwhile(never(on("monitor").signal("linFrameReceived").within(0.0059)));
     header(38000, 0x42);
     frame(38, {0x55, 0x42, 0x22, 0x9b});
     header(44000, 0x47);

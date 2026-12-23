@@ -1,6 +1,7 @@
 %description:
 IEEE Std 802.11-2024, 6.5.27 and 31.6, and ETSI EN 303 797 V2.1.1, 4.6.2.
-Check the whole-percent radio environment report, then admit a repetition
+Check the modeled truncation of the whole-percent radio environment report,
+then admit a repetition
 burst against the rolling airtime budget and time the next initiated attempt.
 
 %extraargs: -r 0..1
@@ -16,14 +17,23 @@ namespace inet::protocoltest {
 class Profile2AirtimeObserver : public cSimpleModule, public cListener
 {
     std::vector<std::pair<simtime_t, simtime_t>> intervals;
+    bool receiving = false, transmitting = false;
+    simtime_t busyStart = -1;
+    simtime_t windowBusy[2] = {SIMTIME_ZERO, SIMTIME_ZERO};
   protected:
     using cListener::finish;
     void initialize() override {
-        getModuleByPath("^.sender.wlan.radio")->subscribe(transmissionStartedSignal, this);
+        auto radio = getModuleByPath("^.sender.wlan.radio");
+        radio->subscribe(transmissionStartedSignal, this);
+        radio->subscribe(IRadio::receptionStateChangedSignal, this);
+        radio->subscribe(IRadio::transmissionStateChangedSignal, this);
     }
     void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
         auto tx = check_and_cast<const Ieee80211Transmission *>(value);
         if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1) {
+            const auto index = intervals.size();
+            if (index >= 7 && index < 11 && tx->getDuration() != SimTime(936, SIMTIME_US))
+                throw cRuntimeError("Each burst PPDU must occupy 936 us");
             // The rolling sum is piecewise linear. Its extrema occur at
             // transmission edges and those edges shifted by one second.
             std::vector<simtime_t> points = {tx->getStartTime(), tx->getEndTime()};
@@ -44,7 +54,29 @@ class Profile2AirtimeObserver : public cSimpleModule, public cListener
         }
         intervals.emplace_back(tx->getStartTime(), tx->getEndTime());
     }
+    void receiveSignal(cComponent *, simsignal_t id, intval_t state, cObject *) override {
+        if (getEnvir()->getConfigEx()->getActiveRunNumber() != 0)
+            return;
+        bool wasBusy = receiving || transmitting;
+        if (id == IRadio::receptionStateChangedSignal)
+            receiving = state == IRadio::RECEPTION_STATE_BUSY || state == IRadio::RECEPTION_STATE_RECEIVING;
+        else if (id == IRadio::transmissionStateChangedSignal)
+            transmitting = state == IRadio::TRANSMISSION_STATE_TRANSMITTING;
+        bool busy = receiving || transmitting;
+        if (!wasBusy && busy)
+            busyStart = simTime();
+        else if (wasBusy && !busy) {
+            for (int i = 0; i < 2; ++i) {
+                auto start = std::max(busyStart, SimTime(100 * i, SIMTIME_MS));
+                auto end = std::min(simTime(), SimTime(100 * (i + 1), SIMTIME_MS));
+                if (end > start) windowBusy[i] += end - start;
+            }
+        }
+    }
     void finish() override {
+        if (getEnvir()->getConfigEx()->getActiveRunNumber() == 0 &&
+            (windowBusy[0] != SimTime(8572, SIMTIME_US) || windowBusy[1] != SimTime(2032, SIMTIME_US)))
+            throw cRuntimeError("Unexpected measured CCA/TX intervals: %s and %s", windowBusy[0].str().c_str(), windowBusy[1].str().c_str());
         if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1 && intervals.size() != 12)
             throw cRuntimeError("Expected seven initial PPDUs, four repetitions and one follow-up");
     }
@@ -67,24 +99,24 @@ static ProtocolTest checkMeasurement()
     const auto measurement = "sender.wlan.radioEnvironmentMeasurement";
     // Local legacy TX: 3832 us. The other profile 2 node's NGV PPDU
     // contributes 2040 us plus 900 us of a shifted, overlapping arrival.
-    // The profile 1 PPDU starts at 98.5 ms, so 1500 us falls in the first
-    // window and 2332 us in the next. Whole percentages are 8 and 2.
+    // The profile 1 PPDU starts at 98.2 ms, so 1800 us falls in the first
+    // window and 2032 us in the next. Whole percentages are 8 and 2.
     return ProtocolTest("itsg5_profile2_congestion")
         .intercept(tap("radioMedium").from("receiver").to("sender").nth(1).duplicate(0.0009))
         .act(sendLegacyAt(0.010, 1, 1360))
         .act(action().at(0.020).run<OcbTestEndpoint>("receiver.endpoint", [](OcbTestEndpoint& endpoint) {
             endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS, 3, 1360);
         }))
-        .act(action().at(0.0985).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
+        .act(action().at(0.0982).run<OcbTestEndpoint>("peer.endpoint", [](OcbTestEndpoint& endpoint) {
             endpoint.sendPayload(3, MacAddress::BROADCAST_ADDRESS, 3, 1360);
         }))
         .unordered({
-            on(measurement).signal("channelBusyPercentage").assertValue(8).within(0.002),
-            on(measurement).signal("localChannelBusyRatio").assertValue(0.08).within(0.002)
+            on(measurement).signal("channelBusyPercentage").assertValue(8).assertEvent([](const MatchContext& c) { return c.event.time == SimTime(100, SIMTIME_MS); }).within(0.002),
+            on(measurement).signal("localChannelBusyRatio").assertValue(0.08).assertEvent([](const MatchContext& c) { return c.event.time == SimTime(100, SIMTIME_MS); }).within(0.002)
         })
         .unordered({
-            on(measurement).signal("channelBusyPercentage").assertValue(2).within(0.101),
-            on(measurement).signal("localChannelBusyRatio").assertValue(0.02).within(0.101)
+            on(measurement).signal("channelBusyPercentage").assertValue(2).assertEvent([](const MatchContext& c) { return c.event.time == SimTime(200, SIMTIME_MS); }).within(0.101),
+            on(measurement).signal("localChannelBusyRatio").assertValue(0.02).assertEvent([](const MatchContext& c) { return c.event.time == SimTime(200, SIMTIME_MS); }).within(0.101)
         });
 }
 

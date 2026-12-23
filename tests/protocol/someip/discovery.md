@@ -17,3 +17,7 @@ opp_run_protocol_tests --load ./inet.opp -p inet -m debug -w '^tests/protocol/so
 This checks one concrete service and one client. It cannot establish full discovery behavior or interoperability with a third-party implementation.
 
 Runs 0 and 2 require the same Find bytes at the provider at 10.019510 ms, with a matching and mismatched instance respectively. This controls for arrival time in this unicast model. It does not expose a provider phase state machine. In runs 0, 1 and 4 the availability signal must rise on receipt of the initial offer and fall exactly one second later. A periodic Find alone cannot satisfy that check.
+
+The wire checks use [AUTOSAR Foundation R24-11 SOME/IP-SD](https://www.autosar.org/fileadmin/standards/R24-11/FO/AUTOSAR_FO_PRS_SOMEIPServiceDiscoveryProtocol.pdf). Requirements PRS_SOMEIPSD_00351 and 00356 distinguish the Find and Offer entry types, instance and version fields. PRS_SOMEIPSD_00540 requires the unicast capability bit. A single peer pair cannot exercise separate multicast and unicast session histories (00256 and 00631).
+
+Run 3 follows the second request by session ID through the end of observation at 170 ms. [SOME/IP R24-11](https://www.autosar.org/fileadmin/standards/R24-11/FO/AUTOSAR_FO_PRS_SOMEIPProtocol.pdf) PRS_SOMEIP_00533 requires request/response session handling. The 50 ms deadline and single timeout indication are INET configuration and behavior.

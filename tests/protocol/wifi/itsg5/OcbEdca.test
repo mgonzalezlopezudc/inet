@@ -34,6 +34,10 @@ Define_ProtocolTest(ocb_edca)
                header->getRetry() == retry && payload->getBytes().at(0) == id;
     };
 
+    auto ack = [] { return on("receiver.wlan.mac").signal("packetSentToLower").filterEvent([](const MatchContext& c) {
+        return c.event.packet && c.event.packet->peekAtFront<Ieee80211MacHeader>()->getType() == ST_ACK &&
+               c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == senderAddress;
+    }); };
     ProtocolTest test("ocb_edca");
     test.intercept(tap("radioMedium").from("receiver").to("sender")
         .within(0.1).drop().describe("drop ACKs for the first unicast"))
@@ -55,14 +59,22 @@ Define_ProtocolTest(ocb_edca)
             return slots == (priority == 7 ? 3 : 15) &&
                    c.event.time == SimTime(c.get("idle").doubleValue()) + aifs + slot * slots &&
                    verifyAttempt(c, cwMin, false, 1);
-        }).describe("first grant at CWmin after the OCB AIFS and the observed backoff").within(0.002));
+        }).describe("first grant at CWmin after the OCB AIFS and the observed backoff").within(0.002))
+        .once(ack().describe("receiver sends ACK for the first attempt").within(0.002));
 
     int cw = cwMin;
     for (int attempt = 1; attempt <= 8; ++attempt) {
         cw = std::min(cwMax, 2 * cw + 1);
         test.once(data().assertEvent([=](const MatchContext& c) { return verifyAttempt(c, cw, true, 1); })
-            .describe("a retry in a fresh grant with the expected contention window").within(0.018));
+            .describe("a retry in a fresh grant with the expected contention window").within(0.018))
+            .once(ack().describe("receiver sends ACK for this retry").within(0.002));
     }
+    test.once(on((edcafPath + ".recoveryProcedure").c_str()).signal("retryLimitReached").filterEvent(isDataFrame)
+        .describe("the first frame reaches the retry limit").within(0.002))
+        .once(on("sender.wlan.mac.hcf").signal("packetDropped").filterEvent(isDataFrame).assertEvent([](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+            return c.event.packet->peekDataAt<BytesChunk>(h->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH, B(1))->getBytes().at(0) == 1;
+        }).describe("the first MSDU is discarded").within(0.001));
     return test.once(data().assertEvent([=](const MatchContext& c) { return verifyAttempt(c, cwMax, false, 2); })
         .describe("the second queued MSDU in its own zero-limit TXOP after the first reaches its retry limit").within(0.018));
 }

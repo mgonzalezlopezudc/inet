@@ -18,8 +18,9 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
     IRadio *weak = nullptr;
     IRadio *strong = nullptr;
     IRadio *sender = nullptr;
+    IRadio *peer = nullptr;
     simtime_t txStart, txEnd;
-    bool sawWeak = false, sawStrong = false;
+    bool sawWeak = false, sawStrong = false, sawPeer = false;
     std::vector<simtime_t> senderArrivals;
   protected:
     using cListener::finish;
@@ -29,11 +30,14 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
         weak = check_and_cast<IRadio *>(getModuleByPath("^.weak.wlan.radio"));
         strong = check_and_cast<IRadio *>(getModuleByPath("^.strong.wlan.radio"));
         sender = check_and_cast<IRadio *>(getModuleByPath("^.sender.wlan.radio"));
+        peer = check_and_cast<IRadio *>(getModuleByPath("^.peer.wlan.radio"));
         getModuleByPath("^.radioMedium")->subscribe(IRadioMedium::signalAddedSignal, this);
     }
     void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
         auto tx = check_and_cast<const ITransmission *>(value);
         auto radio = tx->getTransmitterRadio();
+        if (radio == peer)
+            sawPeer = true;
         if (radio == receiver) {
             txStart = tx->getStartTime();
             txEnd = tx->getEndTime();
@@ -62,7 +66,7 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
         }
     }
     void finish() override {
-        if (!sawWeak || !sawStrong || senderArrivals.size() != 4 ||
+        if (!sawWeak || !sawStrong || !sawPeer || senderArrivals.size() != 4 ||
             !(txStart < senderArrivals[3] && senderArrivals[3] < txEnd) ||
             senderArrivals[2] - senderArrivals[1] != SimTime(100, SIMTIME_US))
             throw cRuntimeError("Missing threshold stimuli or the overlapping duplicate arrival");
