@@ -117,7 +117,8 @@ Define_ProtocolTest(geonetworking_shb)
     }
     else if (run == 2) {
         const MacAddress first("02-00-00-00-00-01");
-        test.intercept(tap("radioMedium").from("first").to("middle").nth(1).duplicate(0.065))
+        test.meanwhile(exactlyTimes(2, outgoing(GEO_NETWORKING_BEACON).within(0.15)))
+            .intercept(tap("radioMedium").from("first").to("middle").nth(1).duplicate(0.065))
             .intercept(tap("radioMedium").from("first").to("middle").copiesOnly().mutate([](Packet *packet) {
                 const auto phy = physicallayer::Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
                 const auto prefix = packet->popAtFront<Chunk>(phy->getChunkLength());
@@ -196,7 +197,8 @@ Define_ProtocolTest(geonetworking_shb)
     }
     else if (run == 4) {
         const auto beacon = outgoing(GEO_NETWORKING_BEACON, "middle.wlan.mac");
-        test.once(EventPattern(beacon).within(0.003))
+        test.meanwhile(exactlyTimes(2, EventPattern(beacon).within(0.085)))
+            .once(EventPattern(beacon).within(0.003))
             .act(submitGbcAt(0.050, 3))
             .once(outgoing(GEO_NETWORKING_GEOBROADCAST, "middle.wlan.mac").assertEvent([](const MatchContext& c) {
                 return c.event.packet->peekAt<GeoNetworkingGbcHeader>(getGeoNetworkingOffset(c.event.packet) + B(12))->getSourcePosition().address == MacAddress("02-00-00-00-00-01");

@@ -56,8 +56,11 @@ static ProtocolTest checkAdmission()
                 return c.event.time < SimTime(0.225);
             }).within(0.015));
     return ProtocolTest("geonetworking_dcc_net")
+        .meanwhile(exactlyTimes(2, EventPattern(global).filterEvent([](const MatchContext& c) {
+            return std::isfinite(c.event.value) && c.event.time < SimTime(0.3);
+        }).capture("lastHighTrigger", [](const PacketEvent& e) { return static_cast<intval_t>(e.time.raw()); }).within(0.3)))
         .meanwhile(never(EventPattern(global).filterEvent([](const MatchContext& c) {
-            return c.event.time < SimTime(0.3) && c.event.value < 0.9;
+            return c.event.time < SimTime(0.3) && std::isfinite(c.event.value) && !near(c.event.value, 0.9);
         }).within(0.3)))
         .meanwhile(never(EventPattern(global).filterEvent([](const MatchContext& c) {
             return std::isfinite(c.event.value);
@@ -81,7 +84,7 @@ static ProtocolTest checkAdmission()
         .once(EventPattern(global).filterEvent([](const MatchContext& c) {
             return c.event.value < 0.9;
         }).assertValue(0.1).assertEvent([](const MatchContext& c) {
-            return c.event.time >= SimTime(0.3);
+            return c.event.time.raw() - c.get("lastHighTrigger").intValue() == SimTime(0.1).raw();
         }).within(0.20));
 }
 
@@ -112,7 +115,7 @@ Define_ProtocolTest(geonetworking_dcc_net)
             auto router = check_and_cast<GeoNetworking *>(c.event.node->getSubmodule("router"));
             const auto report = router->findCongestionReport(last);
             const auto power = c.event.packet->findTag<SignalPowerInd>();
-            return report && power && report->sourceTimestamp == 130 && report->updateTimestamp >= 132 &&
+            return report && power && report->sourceTimestamp == 130 && report->updateTimestamp == c.event.time.inUnit(SIMTIME_MS) &&
                 report->localBusyRatio == 229 && report->oneHopBusyRatio == 0 && report->eirpDbm == 1 &&
                 near(report->rssiDbm, math::mW2dBmW(power->getPower().get<mW>()));
         }).within(0.010))

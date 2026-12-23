@@ -69,7 +69,7 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
         }).assertEvent([=](const MatchContext& c) {
             const auto mac = c.event.packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
             const auto gbc = c.event.packet->peekAt<GeoNetworkingGbcHeader>(mac->getChunkLength() + B(20));
-            return mac->getReceiverAddress() == receiver && gbc->getDistanceA() == 40 && gbc->getDistanceB() == 20 &&
+            return mac->getReceiverAddress() == receiver && gbc->getDistanceA() == 40 && gbc->getDistanceB() == 20 && gbc->getAngle() == 45 &&
                 c.event.packet->peekAt<GeoNetworkingCommonHeader>(mac->getChunkLength() + B(12))->getHeaderSubtype() == shape;
         });
     };
