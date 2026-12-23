@@ -34,6 +34,7 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("rateCorrection").within(0.0051).assertValue(8))
         .act(action().at(30014.225e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 6, 0, true, true, true); }))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrectionStatus").within(0.010)))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrectionStatus").within(0.010).assertValue(1)))
         .once(on("node[1].flexray.controller").signal("rateCorrection").within(0.010).assertValue(8));
 }

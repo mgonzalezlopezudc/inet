@@ -21,9 +21,10 @@ Define_ProtocolTestProgram()
         }))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(110e-6)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(198225, SIMTIME_NS); }))
-        .once(on("node[0].flexray.controller").signal("wakeupResult").within(340e-6).assertValue(FLEXRAY_TRANSMITTED))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(340e-6).assertValue(FLEXRAY_TRANSMITTED)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(534225, SIMTIME_NS); }))
         .act(action().at(550e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[0].size() != 14)
+            if (host.lowStarts[0].size() != 14 || host.lowStarts[0].front() != SimTime(198225, SIMTIME_NS))
                 throw cRuntimeError("First attempt must transmit a complete wakeup pattern");
             for (size_t i = 0; i < 14; ++i)
                 if (host.lowDurations[0][i] != SimTime(6, SIMTIME_US) ||

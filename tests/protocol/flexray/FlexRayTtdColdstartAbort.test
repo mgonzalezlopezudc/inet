@@ -26,7 +26,7 @@ Define_ProtocolTestProgram()
             .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(196525, SIMTIME_NS) && c.event.time < SimTime(199, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.00012))
         .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("startupAborted")
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(380000, SIMTIME_NS) && c.event.time < SimTime(404125, SIMTIME_NS); }).within(404126e-9)))
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(380000, SIMTIME_NS) && c.event.time < SimTime(404225, SIMTIME_NS); }).within(404226e-9)))
         .act(action().at(380e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(1, SIMTIME_US));
         }))
@@ -34,7 +34,7 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00001)
-            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(404125, SIMTIME_NS); }))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(404225, SIMTIME_NS); }))
         .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00005));
 }
 

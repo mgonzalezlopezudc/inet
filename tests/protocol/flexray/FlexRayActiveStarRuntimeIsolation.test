@@ -51,6 +51,11 @@ Define_ProtocolTestProgram()
         .once(on("node[0].host").signal("packetReceivedFromLower").within(0.001)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 3, {3, 4}); }))
 
+        // The isolated branch still attempts its scheduled transmissions in both cycles.
+        .act(action().at(0.016).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& h) {
+            if (h.sentIds != std::vector<int>{3, 3, 3, 3} || h.sentCycles != std::vector<int>{0, 1, 2, 3})
+                throw cRuntimeError("Expected slot 3 transmissions in cycles 0 through 3");
+        }))
         // Final delivery count verification across nodes.
         .act(action().at(0.016).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& h) {
             if (h.receivedStarts[0].size() != 2)

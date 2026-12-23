@@ -14,7 +14,7 @@ Define_ProtocolTestProgram()
 {
     return ProtocolTest("star_frame_during_wakeup_idle")
         // The star configures 4 us low and 4 us idle qualification.
-        .meanwhile(never(on("star").signal("starWakeupDetected").within(90e-6)))
+        .meanwhile(never(on("star").signal("starWakeupDetected").within(124e-6)))
         .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
@@ -30,7 +30,7 @@ Define_ProtocolTestProgram()
         .act(action().at(114e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
-        .once(on("star").signal("starWakeupDetected").within(20e-6)
+        .once(on("star").signal("starWakeupDetected").within(20e-6).assertValue(0)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(124075, SIMTIME_NS); }));
 }
 

@@ -21,8 +21,11 @@ Define_ProtocolTestProgram()
 {
     struct ReceivedStartup : cListener {
         std::vector<std::pair<int, int>> starts, completed;
+        std::vector<simtime_t> wireStarts;
         void receiveSignal(cComponent *, simsignal_t signal, cObject *object, cObject *) override {
             bool start = std::string(cComponent::getSignalName(signal)) == "wireReceptionStarted";
+            if (start)
+                wireStarts.push_back(simTime());
             const Packet *packet;
             if (start) {
                 auto *wire = check_and_cast<FlexRayWireSignal *>(object);
@@ -54,6 +57,7 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::write("node[0].host", SimTime(90, SIMTIME_US), 3, 0, {1, 2}))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.041)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}); }))
+        .act(action().at(0.044).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", received.get()); }))
         .act(action().at(0.045).stopNode("node[2]"))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.001)))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower")
@@ -79,7 +83,12 @@ Define_ProtocolTestProgram()
             operation->initialize(tester.getParentModule()->getSubmodule("node", 2), parameters);
             tester.initiateOperation(operation);
         }))
-        .act(action().at(0.046001).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", received.get()); phy.subscribe("packetReceivedFromLower", received.get()); }))
+        .act(action().at(0.046001).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) {
+            if (std::find(received->wireStarts.begin(), received->wireStarts.end(), SimTime(45300125, SIMTIME_NS)) != received->wireStarts.end())
+                throw cRuntimeError("Observed a wire start while the node was down");
+            received->starts.clear();
+            phy.subscribe("packetReceivedFromLower", received.get());
+        }))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46001, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN));
     if (resetPeers) {
@@ -112,7 +121,9 @@ Define_ProtocolTestProgram()
             .assertEvent([reintegrated, received](const MatchContext&) {
                 for (const auto& first : received->completed)
                     for (const auto& second : received->completed)
-                        if (first.first == second.first && first.second % 2 == 0 && second.second == first.second + 1) {
+                        if (first.first == second.first && first.second % 2 == 0 && second.second == first.second + 1 &&
+                            std::find(received->completed.begin(), received->completed.end(), std::make_pair(first.first, first.second + 2)) != received->completed.end() &&
+                            std::find(received->completed.begin(), received->completed.end(), std::make_pair(first.first, first.second + 3)) != received->completed.end()) {
                             *reintegrated = true;
                             return true;
                         }

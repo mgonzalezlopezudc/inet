@@ -1,6 +1,9 @@
 %description:
 Two A/B copies represent one startup identity. A second identity measured
 at the configured 281-tick startup boundary keeps the integration check active.
+A second run places the identity one tick outside the boundary.
+
+%extraargs: -r 0..1
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -12,7 +15,9 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
-    return ProtocolTest("flexray_ttd_late_integration_boundary")
+    const bool outside = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    ProtocolTest test("flexray_ttd_late_integration_boundary");
+    test
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
         .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -36,10 +41,13 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
         .act(action().at(20104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 4, 1, true, true, true, false, false, false, -1, false, 4); }))
-        .act(action().at(20146.025e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+        .act(action().at(outside ? 20146.05e-6 : 20146.025e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
-        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(281))
-        .once(on("node[1].flexray.controller").signal("startupIdentityEligible").within(0.000001).assertValue(1))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(outside ? 282 : 281))
+        .once(on("node[1].flexray.controller").signal("startupIdentityEligible").within(0.000001).assertValue(outside ? 0 : 1));
+    if (outside)
+        return test.once(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051));
+    return test
         .never(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051))
         .act(action().at(0.0253).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& cc) {
             if (FlexRayTestSupport::state(cc) != 16)
@@ -55,7 +63,7 @@ EV << "flexray_ttd_late_integration_boundary compiled\n";
 network = inet.tests.flexray.FlexRayPassiveTestNetwork
 simtime-resolution = fs
 sim-time-limit = 26ms
-seed-set = 0
+seed-set = ${0,1}
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true
 *.configuration.schedule = xml("<cluster gPayloadLengthStatic='4'><node name='node[0]' channels='AB' ></node><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pdAcceptedStartupRange='281'></node></cluster>")

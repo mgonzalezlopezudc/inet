@@ -49,7 +49,8 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(504e-6).run<FlexRayPhy>("node[1].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
-        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_RECEIVED_WUP));
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_RECEIVED_WUP)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(514125, SIMTIME_NS); }));
 }
 
 %activity:

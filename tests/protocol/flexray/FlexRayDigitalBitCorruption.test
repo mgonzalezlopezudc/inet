@@ -50,6 +50,9 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::write("omitArmPair.node[0].host", SimTime(1, SIMTIME_US), 2, 0, {5, 6}))
 
         // Monitor frameCorrupted emissions and rejection/delivery outcomes.
+        .meanwhile(exactlyTimes(1, on("abPair.node[1].host").signal("packetReceivedFromLower").within(0.001)))
+        .meanwhile(exactlyTimes(1, on("omitArmPair.faultLinkA").signal("frameCorrupted").within(0.006)))
+        .meanwhile(exactlyTimes(1, on("omitArmPair.node[1].host").signal("packetReceivedFromLower").within(0.012)))
         .meanwhile(exactlyTimes(1, on("bssPair.faultLinkA").signal("frameCorrupted").filterValue(12).within(0.001)))
         .meanwhile(never(on("bssPair.node[1].host").signal("packetReceivedFromLower").within(0.001)))
         .meanwhile(exactlyTimes(1, on("crcPair.faultLinkA").signal("frameCorrupted").filterValue(64).within(0.001)))

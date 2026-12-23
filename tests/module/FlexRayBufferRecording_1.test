@@ -5,6 +5,7 @@ and records buffer sources in manifest.json.
 
 %file: BufferRecordingTest.cc
 #include <filesystem>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -40,10 +41,19 @@ class VerifyBufferRecording : public cSimpleModule
         std::istringstream rows(text);
         std::string row;
         std::getline(rows, row);
+        double previousTime = -1;
         auto expect = [&](const std::string& event, const std::string& fields) {
             std::string expected = "\tBufferRecordingNetwork.node[0].flexray.controller\t" + event + "\t3\tA\t1\t0\t" + fields;
             if (!std::getline(rows, row) || row.find('\t') == std::string::npos || row.substr(row.find('\t')) != expected)
                 throw cRuntimeError("Expected buffer event '%s', got '%s'", expected.c_str(), row.c_str());
+            auto timeField = row.substr(0, row.find('\t'));
+            size_t parsed = 0;
+            double time;
+            try { time = std::stod(timeField, &parsed); }
+            catch (const std::exception&) { throw cRuntimeError("Invalid buffer event timestamp: %s", timeField.c_str()); }
+            if (parsed != timeField.size() || !std::isfinite(time) || time < 0 || time < previousTime)
+                throw cRuntimeError("Invalid or out-of-order buffer event timestamp: %s", timeField.c_str());
+            previousTime = time;
         };
         for (int i = 1; i <= 9; ++i) {
             std::string version = std::to_string(i);

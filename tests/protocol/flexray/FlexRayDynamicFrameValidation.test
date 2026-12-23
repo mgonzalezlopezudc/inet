@@ -13,6 +13,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_dynamic_frame_validation")
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0182)))
         .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0182)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 0, {}, 1); })))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))

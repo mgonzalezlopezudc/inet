@@ -40,7 +40,9 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 2, 1, true, true, true, false, false, false, -1, false, 8); }))
         .act(action().at(15103e-6).run<FlexRayPhy>("node[0].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 3, 1, true, true, true, false, false, false, -1, false, 8); }))
-        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.00004));
+        .once(on("node[1].flexray.controller").signal("startupGrid").filterValue(channelB).within(0.00001))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.00004)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(15109775, SIMTIME_NS); }));
 }
 
 %activity:

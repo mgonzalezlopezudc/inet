@@ -13,7 +13,20 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct MeasurementObserver : cListener {
+        std::vector<std::tuple<int, int, int, long>> measurements;
+        void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *details) override {
+            auto *identity = check_and_cast<FlexRaySyncMeasurement *>(details);
+            measurements.emplace_back(identity->frameId, identity->channel, identity->cycle, value);
+        }
+    };
+    auto observer = std::make_shared<MeasurementObserver>();
     return ProtocolTest("flexray_sync_cross_channel_content_error")
+        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) {
+            cc.subscribe("syncMeasured", observer.get());
+        }))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrection").within(0.0101)))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012)))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrection").within(0.0101).assertValue(-2)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012).assertValue(4)))
@@ -27,6 +40,11 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true); }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {}); }))
+        .act(action().at(120e-6).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) {
+            cc.unsubscribe("syncMeasured", observer.get());
+            if (observer->measurements != std::vector<std::tuple<int, int, int, long>>{{2, 0, 0, 4}})
+                throw cRuntimeError("Expected only frame ID 2 on A in cycle 0 with deviation +4");
+        }))
         .act(action().at(5014e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true); }))
         .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))

@@ -19,11 +19,16 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))
-        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(439, SIMTIME_US); }))
         .act(action().at(441e-6).run<FlexRayTestHost>("zero.node[0].host", [](FlexRayTestHost& host) {
             if (!host.lowStarts[0].empty() || host.lowStarts[1].size() != 14 ||
                 host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_TRANSMITTED}})
                 throw cRuntimeError("Expected a complete B-only pattern and the B host result");
+            for (size_t i = 0; i < 14; ++i)
+                if (host.lowDurations[1][i] != SimTime(6, SIMTIME_US) ||
+                    host.lowStarts[1][i] != SimTime(103 + 24 * i, SIMTIME_US))
+                    throw cRuntimeError("Unexpected wakeup symbol width or spacing");
         }))
         .act(action().at(442e-6).run<FlexRayTestHost>("zero.node[1].host", [](FlexRayTestHost& host) {
             if (!host.remoteWakeups[0].empty() ||
@@ -40,7 +45,8 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(544e-6).run<FlexRayPhy>("zero.node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
-        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.00005).assertValue(FLEXRAY_RECEIVED_WUP))
+        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.00005).assertValue(FLEXRAY_RECEIVED_WUP)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(554250, SIMTIME_NS); }))
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(700, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         // Arrive at the start of the local low phase on both attempts.
         .act(action().at(799.75e-6).run<FlexRayPhy>("zero.node[1].flexray.phyB",
@@ -54,7 +60,8 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::command("seven.node[0].host", SimTime(1000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         .act(action().at(1099.75e-6).run<FlexRayPhy>("seven.node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
-        .once(on("seven.node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .once(on("seven.node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(1436, SIMTIME_US); }))
         .act(action().at(1440e-6).run<FlexRayTestHost>("zero.node[0].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[1].size() != 15 || host.lowStarts[1].back() != SimTime(800, SIMTIME_US) ||
                 host.lowDurations[1].back() != SimTime(6, SIMTIME_US))
@@ -64,6 +71,10 @@ Define_ProtocolTestProgram()
             if (host.lowStarts[1].size() != 14 || host.lowStarts[1].front() != SimTime(1100, SIMTIME_US) ||
                 host.lowDurations[1].front() != SimTime(6, SIMTIME_US))
                 throw cRuntimeError("Seven bits of blanking must preserve all symbols");
+            for (size_t i = 0; i < 14; ++i)
+                if (host.lowDurations[1][i] != SimTime(6, SIMTIME_US) ||
+                    host.lowStarts[1][i] != SimTime(1100 + 24 * i, SIMTIME_US))
+                    throw cRuntimeError("Unexpected wakeup symbol width or spacing");
         }))
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(1600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         // The two lows reach the initiator at 1710 and 1734 us, after its first low ends at 1706 us.
