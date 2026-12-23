@@ -125,6 +125,11 @@ def measure(folder, case, run, data):
         assert re.search(r"ECU event=send .*kind=foreground .*data=01[0-9a-f]{14} ", text), case
     can_rx = trace("Platform CAN ") if zonal else arrived
     forwarded = trace("Gateway event=forward ") if domain else sent
+    if has_job:
+        if zonal:
+            assert accepted <= can_rx <= arrived, case
+        if domain and forwarded is not None:
+            assert sent <= forwarded, case
     submitted = trace("SUMO set speed rear ")
     speeds = data["rear.response", "vehicleSpeed:vector"]
     response = next((time for time, speed in speeds if speed < 15 - 1e-8), None)
@@ -142,7 +147,10 @@ def measure(folder, case, run, data):
     rear = positions["rear"]
     # Mobility notifications may omit unchanged positions while the car stands still.
     step = speeds[0][0]
-    expected_ticks = {round(i * step, 9) for i in range(1, round(max(rear) / step) + 1)}
+    # All selected Stop scenarios run for 5 s; the others run for 2 s.
+    # Use the configured horizon, so truncating all three traces cannot pass.
+    end = 5 if case.endswith("Stop") else 2
+    expected_ticks = {round(i * step, 9) for i in range(1, round(end / step) + 1)}
     assert {round(t, 9) for t in rear} == expected_ticks and all(t in rear for t, _ in speeds), case
     assert positions["middle"].keys() == rear.keys() == positions["front"].keys(), case
     gap = min(positions["middle"][t] - rear[t] for t in rear if t >= incident)

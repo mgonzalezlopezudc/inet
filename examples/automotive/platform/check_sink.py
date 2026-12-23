@@ -33,6 +33,9 @@ def check(results):
             assert 1.2 < float(commands[-1].split("|")[0]) < 1.3
             assert any(".rear.denm|Accepted DENM " in line and "action=10/0 " in line and
                        "cancellation" in line and 0.95 < float(line.split("|")[0]) < 1.1 for line in lines)
+        else:
+            assert any(".rear.denm|Accepted DENM " in line and "action=10/0 " in line and
+                       ", active," in line and 0.7 < float(line.split("|")[0]) < 1.1 for line in lines), case
         assert "action=11/0 " in commands[-1] and f"expiresMs={expiry} " in commands[-1], case
         assert commands[-1].endswith(f"active={expected_count}"), case
         releases = [float(line.split("|")[0]) for line in lines if "|BrakeRelease " in line]

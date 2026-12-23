@@ -6,9 +6,62 @@ import subprocess
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from check import HERE
+
+
+def check_warning_transmissions(folder):
+    """Match every submitted warning to the sender radio event and airtime."""
+    log = (folder / "trial.log").read_text()
+    submitted = re.findall(r"front\.denm\|Submitted DENM treeId=(\d+) action=10/0 ", log)
+    if len(submitted) != 3 or len(set(submitted)) != 3:
+        raise AssertionError("Expected three distinct submitted warnings")
+    eventlog = (folder / "trial.elog").read_text()
+    scalar_run = (folder / "Study-#0.sca").read_text().splitlines()[1].removeprefix("run ")
+    if not eventlog.splitlines()[0].endswith(" rid " + scalar_run) or f"Assigned runID={scalar_run}\n" not in log:
+        raise AssertionError("Event log, scalar file and log must come from the same run")
+    # The radio module is a child of front.wlan. Its event must carry the
+    # submitted packet's tree ID, and must call transmitPacket on the medium.
+    parents = {int(i): (int(parent), name) for i, parent, name in
+               re.findall(r"^MC id (\d+) .*? pid (\d+) n (\S+)", eventlog, re.M)}
+    def path(module):
+        names = []
+        while module in parents:
+            module, name = parents[module]
+            names.append(name)
+        return ".".join(reversed(names))
+    radios = [module for module in parents if path(module) == "front.wlan.radio"]
+    if len(radios) != 1:
+        raise AssertionError("Sender radio missing from event log")
+    radio = radios[0]
+    media = [module for module in parents if path(module) == "radioMedium"]
+    if len(media) != 1:
+        raise AssertionError("Radio medium missing from event log")
+    medium = media[0]
+    vectors = (folder / "Study-#0.vec").read_text().splitlines()
+    if vectors[1] != "run " + scalar_run:
+        raise AssertionError("Transmission vector belongs to a different run")
+    headers = [line.split()[1] for line in vectors if line.startswith("vector ") and
+               "AdaptiveBraking.front.wlan.radio transmissionState:vector ETV" in line]
+    if len(headers) != 1:
+        raise AssertionError("Expected one sender transmission-state vector")
+    states = [(float(f[2]), int(float(f[3]))) for line in vectors
+              if (f := line.split()) and f[0] == headers[0]]
+    spans = [(start, stop) for (start, state), (stop, _) in zip(states, states[1:]) if state == 2]
+    found = {tree: [] for tree in submitted}
+    for block in re.split(r"(?=^E # )", eventlog, flags=re.M):
+        event = re.match(r"E # \d+ t ([\d.]+) m (\d+) .*? msg (\d+)\n", block)
+        if not event or int(event[2]) != radio or f"CMB sm {radio} tm {medium} m transmitPacket\n" not in block:
+            continue
+        for tree in set(re.findall(rf"^CL id \d+ tid (\d+) .*? m {radio} .*? cid {event[3]}$", block, re.M)):
+            if tree in found:
+                found[tree].append(float(event[1]))
+    for tree, starts in found.items():
+        if len(starts) != 1 or not any(abs(start - starts[0]) < 1e-12 and
+                                       abs(stop - start - .000248) < 1e-12 for start, stop in spans):
+            raise AssertionError(f"Warning {tree} lacks its own 248 us sender transmission")
 
 
 class EmergencyRepetition(unittest.TestCase):
@@ -150,7 +203,18 @@ class EmergencyRepetition(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for policy, expected in (("measured", 30), ("local", 15)):
                 folder = Path(tmp) / policy
-                localbusy.simulate(folder, trial, policy, calibration)
+                original = localbusy.base.simulate
+                def traced(*args, **kwargs):
+                    # Enable event logging only for the sender radio. Keep the
+                    # specific option ahead of the general OMNeT++ wildcard.
+                    kwargs["extra"] = kwargs.get("extra", "") + (
+                        f'\nrecord-eventlog = true\neventlog-file = "{folder / "trial.elog"}"\n'
+                        '*.front.wlan.radio.module-eventlog-recording = true\n'
+                        '**.module-eventlog-recording = false\n')
+                    return original(*args, **kwargs)
+                with patch.object(localbusy.base, "simulate", side_effect=traced):
+                    localbusy.simulate(folder, trial, policy, calibration)
+                check_warning_transmissions(folder)
                 row = localbusy.measure(folder, trial, policy, calibration)
                 self.assertLess(row["effective_cbr"], .2)
                 self.assertGreaterEqual(row["local_cbr"], .2)
