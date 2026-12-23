@@ -81,7 +81,15 @@ Define_ProtocolTestProgram()
                 return false;
             }))
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03)
-            .assertEvent([reintegrated](const MatchContext&) { *reintegrated = true; return true; }))
+            .assertEvent([reintegrated, received](const MatchContext&) {
+                for (const auto& first : received->completed)
+                    for (const auto& second : received->completed)
+                        if (first.first == second.first && first.second % 2 == 0 && second.second == first.second + 1) {
+                            *reintegrated = true;
+                            return true;
+                        }
+                return false;
+            }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2}); }))
         .act(action().at(0.081).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", received.get()); phy.unsubscribe("packetReceivedFromLower", received.get()); }))

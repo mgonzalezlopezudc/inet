@@ -16,6 +16,7 @@ Define_ProtocolTestProgram()
     // The startupGrid signal reports channel indices: A = 0, B = 1.
     constexpr int channelB = 1;
     return ProtocolTest("flexray_ttd_startup_channel_selection")
+        .meanwhile(never(on("node[1].flexray.controller").signal("startupGrid").filterValue(0).within(0.010104)))
         .meanwhile(exactlyTimes(0, on("node[1].flexray.controller").signal("controllerState")
             .filterEvent([](const MatchContext& c) {
                 return c.event.time < SimTime(10104, SIMTIME_US) &&

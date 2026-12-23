@@ -63,6 +63,12 @@ Define_ProtocolTestProgram()
                     throw cRuntimeError("Unwritten null frame must not select or resolve a snapshot");
         }))
 
+        .act(action().at(0.0002).run<FlexRayController>("node[0].flexray.controller", [log](FlexRayController&) {
+            for (const auto& event : *log)
+                if (event.rfind("2:3:", 0) == 0 || event.rfind("3:3:", 0) == 0)
+                    throw cRuntimeError("Invalidated slot 3 selected or resolved a snapshot");
+        }))
+
         // Dynamic cutoff overrun on slot 269 after slot 268 consumes dynamic time:
         // write valid 254B to 268 (1ms) and 269 (1.001ms) -> 268 sends & consumes, 269 is selected, aborted at cutoff -> snapshotResolved(frameSent=0)!
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_MS), 268, 0, std::vector<uint8_t>(254, 7)))

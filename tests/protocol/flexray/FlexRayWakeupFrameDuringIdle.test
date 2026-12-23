@@ -16,7 +16,7 @@ Define_ProtocolTestProgram()
 {
     return ProtocolTest("wakeup_frame_during_idle")
         // Observe from before the second low through the interrupted idle.
-        .meanwhile(exactlyTimes(0, on("node[1].flexray.phyA").signal("remoteWakeup").within(82e-6)))
+        .meanwhile(exactlyTimes(0, on("node[1].flexray.phyA").signal("remoteWakeup").within(124e-6)))
         .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))

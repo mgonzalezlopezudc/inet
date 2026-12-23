@@ -30,27 +30,27 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("seededBounds.node[1].flexray.controller").signal("offsetCorrectionStatus")
             .filterValue(2).within(0.015)))
         .meanwhile(exactlyTimes(1, on("mixedHaltFalse.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010075, SIMTIME_NS); })))
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010375, SIMTIME_NS); })))
         .meanwhile(exactlyTimes(1, on("controlMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("controlMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.021)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("mixedHaltTrue.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.011)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010075, SIMTIME_NS); })))
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010375, SIMTIME_NS); })))
         .meanwhile(exactlyTimes(1, on("evenBounds.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.006)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(5010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("passiveSat.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
 
-        // 4. Even-only bounds error (halting=false): cycle 0 at 14.200 us (+8 clipped to +3).
-        .act(action().at(14.200e-6).run<FlexRayPhy>("evenBounds.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        // 4. Even-only bounds error (halting=false): cycle 0 at 14.400 us (+16 clipped to +15, PS Table B-32).
+        .act(action().at(14.400e-6).run<FlexRayPhy>("evenBounds.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true);
         }))
-        // 1 & 3. Mixed odd error (cycle 0 omitted; cycle 1 at 5014.200 us -> EXCEEDS_BOUNDS + rate MISSING_TERM).
-        .act(action().at(5014.200e-6).run<FlexRayPhy>("mixedHaltFalse.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        // 1 & 3. Mixed odd error (cycle 0 omitted; cycle 1 at 5014.400 us -> EXCEEDS_BOUNDS + rate MISSING_TERM).
+        .act(action().at(5014.400e-6).run<FlexRayPhy>("mixedHaltFalse.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true);
         }))
-        .act(action().at(5014.200e-6).run<FlexRayPhy>("mixedHaltTrue.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        .act(action().at(5014.400e-6).run<FlexRayPhy>("mixedHaltTrue.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true);
         }))
         // Verify evenBounds missingDoubleCycles == 0 after even EXCEEDS_BOUNDS.
@@ -71,7 +71,7 @@ Define_ProtocolTestProgram()
             if (FlexRayTestSupport::missingDoubleCycles(cc) != 1)
                 throw cRuntimeError("Missing cycles must seed the odd true counter to one");
         }))
-        .act(action().at(10014.200e-6).run<FlexRayPhy>("seededBounds.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        .act(action().at(10014.400e-6).run<FlexRayPhy>("seededBounds.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true);
         }))
         // Verify mixed odd errors leave missingDoubleCycles == 0 while controlMissing reaches 1.
@@ -87,10 +87,10 @@ Define_ProtocolTestProgram()
             if (FlexRayTestSupport::missingDoubleCycles(cc) != 1)
                 throw cRuntimeError("Control must have missingDoubleCycles == 1 after cycles 0/1 omitted");
         }))
-        .act(action().at(15014.200e-6).run<FlexRayPhy>("seededOddFalse.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        .act(action().at(15014.400e-6).run<FlexRayPhy>("seededOddFalse.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 3, 0, true, true, true);
         }))
-        .act(action().at(15014.200e-6).run<FlexRayPhy>("seededOddTrue.node[0].flexray.phyA", [](FlexRayPhy& phy) {
+        .act(action().at(15014.400e-6).run<FlexRayPhy>("seededOddTrue.node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 1, 3, 0, true, true, true);
         }))
         .act(action().at(15.020e-3).run<FlexRayController>("seededBounds.node[1].flexray.controller", [](FlexRayController& cc) {
@@ -179,13 +179,13 @@ simtime-resolution = fs
 sim-time-limit = 45ms
 seed-set = 0
 *.*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.mixedHaltFalse.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
+*.mixedHaltFalse.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='false'/></cluster>")
 *.controlMissing.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='true'/></cluster>")
-*.mixedHaltTrue.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='true'/></cluster>")
-*.evenBounds.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
-*.seededOddFalse.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
-*.seededOddTrue.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='true'/></cluster>")
-*.seededBounds.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false'/></cluster>")
+*.mixedHaltTrue.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='true'/></cluster>")
+*.evenBounds.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='false'/></cluster>")
+*.seededOddFalse.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='false'/></cluster>")
+*.seededOddTrue.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='true'/></cluster>")
+*.seededBounds.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='2' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='15' pAllowHaltDueToClock='false'/></cluster>")
 *.passiveSat.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='2'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='false'/></cluster>")
 
 %contains: stdout
