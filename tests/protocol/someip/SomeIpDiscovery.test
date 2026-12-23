@@ -156,8 +156,11 @@ Define_ProtocolTest(someip_discovery)
                 response[14] = 0x80;
                 return c.event.packet->getTag<L4PortInd>()->getSrcPort() == 30501 &&
                         c.event.packet->peekDataAsBytes()->getBytes() == response;
-            }).within(0.01))
-            .once(EventPattern(complete).assertValueBetween(1e-6, 0.01).within(0.001));
+            }).capture("responseTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
+            .once(EventPattern(complete).assertEvent([](const MatchContext& c) {
+                auto elapsed = SimTime(c.get("responseTime").doubleValue()) - SimTime(c.get("requestTime").doubleValue());
+                return elapsed > SIMTIME_ZERO && elapsed <= SimTime(10, SIMTIME_MS) && c.event.value == elapsed.dbl();
+            }).within(0.001));
     }
     return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
         auto next = find;

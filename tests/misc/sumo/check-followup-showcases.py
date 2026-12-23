@@ -474,8 +474,8 @@ def check_pedestrian_lights(run, output):
     crossing.set("linkIndex", "999")
     geometry.write(overlay)
     run(directory, "crossings-bad-index", overrides=visible, error="traffic light 'B1' linkIndex 999 is out of range")
-    # This trace checks selection and index validation, not canvas contents.
-    # SumoTrafficLightOsgVisualization.test inspects a separate synthetic 3D scene.
+    # This trace checks selection and index validation. It cannot expose canvas
+    # contents. SumoTrafficLightOsgVisualization.test inspects a synthetic 3D scene.
     print("The selected controller kept its traffic trace and rejected an invalid pedestrian link index")
 
 

@@ -78,7 +78,7 @@ def check(folder):
             declarations = [line for line in raw_expired if line.startswith("vector ") and line.endswith(suffix)]
             assert len(declarations) == 1, f"Missing or duplicate {metric} declaration"
             vector_id = declarations[0].split()[1]
-            assert not any(line.startswith(vector_id + " ") for line in raw_expired), metric
+            assert not any(line.split(maxsplit=1)[:1] == [vector_id] for line in raw_expired), metric
             data[key] = ([], [])
     for case, (counts, serials, deadlines) in CASES.items():
         assert data[case, SENDER, "brakeActionCount"][1] == counts, case
