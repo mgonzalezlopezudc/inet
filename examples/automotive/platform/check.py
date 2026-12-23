@@ -152,6 +152,7 @@ def measure(folder, case, run, data):
     end = 5 if case.endswith("Stop") else 2
     expected_ticks = {round(i * step, 9) for i in range(1, round(end / step) + 1)}
     assert {round(t, 9) for t in rear} == expected_ticks and all(t in rear for t, _ in speeds), case
+    assert speeds[-1][0] == end or case.endswith("Stop") and speeds[-1][1] == 0, case
     assert positions["middle"].keys() == rear.keys() == positions["front"].keys(), case
     gap = min(positions["middle"][t] - rear[t] for t in rear if t >= incident)
     front_gap = min(positions["front"][t] - positions["middle"][t] for t in rear if t >= incident)
@@ -188,7 +189,7 @@ def measure(folder, case, run, data):
                 actuator_ms=delta(incident, applied), submission_ms=delta(incident, submitted),
                 reaction_ms=delta(incident, response), min_speed_mps=round(min(v for _, v in speeds), 5),
                 min_rear_spacing_m=round(gap, 4), min_front_spacing_m=round(front_gap, 4), stop_distance_m=distance,
-                can_busy_pct=round(100 * busy / speeds[-1][0], 5), cpu_busy_pct=round(100 * data[ecu, "ecuBusy:timeavg"], 5),
+                can_busy_pct=round(100 * busy / end, 5), cpu_busy_pct=round(100 * data[ecu, "ecuBusy:timeavg"], 5),
                 cpu_misses=misses, preemptions=int(data[ecu, "ecuPreempted:count"]))
 
 
