@@ -71,8 +71,12 @@ class ExchangeProbe : public cSimpleModule, public cListener
             if (arrow && arrow->isVisible()) {
                 arrows++;
                 std::string tooltip = arrow->getTooltip();
-                vehicle += tooltip.find("→ vehicle") != std::string::npos;
-                receiver += tooltip.find("→ receiver") != std::string::npos;
+                bool toVehicle = tooltip.find("→ vehicle") != std::string::npos;
+                bool toReceiver = tooltip.find("→ receiver") != std::string::npos;
+                if (toVehicle == toReceiver)
+                    throw cRuntimeError("Expected one recipient per arrow");
+                vehicle += toVehicle;
+                receiver += toReceiver;
             }
         }
         if (arrows != (accepted ? 2 : 0) || vehicle != accepted || receiver != accepted)
