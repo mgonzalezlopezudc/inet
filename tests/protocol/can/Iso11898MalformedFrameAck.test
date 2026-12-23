@@ -3,14 +3,15 @@
 ISO 11898-1:2024 Clauses 6.6.13–6.6.15 and 6.6.21.2. A two-node
 bus corrupts a dynamic stuff bit in a Classical frame, the leading fixed
 CRC stuff bit in an FD frame, and the final FCP bit in an XL frame.
-The sole receiver must withhold ACK and delivery for each malformed
-frame. Each transmitter retry crosses the same bus without corruption
-and is delivered once.
+Check the receiver error indication before completion and the sender's
+successful retry. These indications cannot establish the sampled ACK level.
+Each retry crosses the same bus without corruption and is delivered once.
 
 %includes:
 #include <set>
 
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/physicallayer/wired/can/CanBus.h"
 
@@ -36,7 +37,8 @@ class CanMalformedFrameBus : public CanBus
                 case CAN_CBFF: bit = 5; break; // complement after SOF and four dominant ID bits
                 case CAN_FBFF: bit = 30; break; // leading fixed CRC stuff bit of the 0x123 / 0x20 vector
                 case CAN_XL:
-                    ASSERT(signal->getWireBitsArraySize() > 0);
+                    if (signal->getWireBitsArraySize() == 0)
+                        throw cRuntimeError("Missing XL wire bits");
                     bit = signal->getWireBitsArraySize() - 1; // FCP low bit
                     break;
                 default: throw cRuntimeError("Unexpected CAN frame format in the corruption fixture");
@@ -60,7 +62,16 @@ Define_ProtocolTestProgram()
     auto tec = [](long value) {
         return on("sender.can[0].mac").signal("canTecChanged").filterValue(value);
     };
+    auto error = [](int type, simtime_t time) {
+        return on("receiver.can[0].phy").signal("observedErrorType").filterValue(type)
+            .filterEvent([=](const MatchContext& c) { return c.event.time == time; });
+    };
     return ProtocolTest("iso11898_malformed_frame_ack")
+        .meanwhile(exactlyTimes(3, on("receiver.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.009)))
+        .meanwhile(exactlyTimes(3, on("sender.can[0].mac").signal("canPayloadBytesSent").within(0.009)))
+        .meanwhile(exactlyTimes(1, error(CAN_ERR_STUFF, SimTime(1012, SIMTIME_US)).within(0.009)))
+        .meanwhile(exactlyTimes(1, error(CAN_ERR_FORM, SimTime(3040625, SIMTIME_NS)).within(0.009)))
+        .meanwhile(exactlyTimes(1, error(CAN_ERR_CRC, SimTime(5065400, SIMTIME_NS)).within(0.009)))
         .meanwhile(exactlyTimes(1, reception(0x10).within(0.009)))
         .meanwhile(exactlyTimes(1, reception(0x123).within(0.009)))
         .meanwhile(exactlyTimes(1, reception(0).within(0.009)))
@@ -82,6 +93,13 @@ EV << "iso11898_malformed_frame_ack compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 simple CanMalformedFrameBus extends CanBus
 {
@@ -105,6 +123,7 @@ network CanMalformedFrameAckNet
 [General]
 network = CanMalformedFrameAckNet
 seed-set = 0
+*.*.can[0].phy.typename = "CanObservedPhy"
 sim-time-limit = 10ms
 
 *.sender.numApps = 3
