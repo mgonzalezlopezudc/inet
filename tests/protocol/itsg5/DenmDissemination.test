@@ -297,6 +297,7 @@ Define_ProtocolTest(denm_dissemination)
             transport.replay(false, 150, 150);
         })).once(EventPattern(received).assertEvent(checkMessage(150, 0, false)).within(0.02));
     }
+    auto repeatBytes = std::make_shared<std::vector<uint8_t>>();
     test.act(action().at(0.060).run<DenmService>("first.denm", [=](DenmService& service) {
             auto requested = event();
             // Run 11 records INET's policy for an overlong request separately
@@ -311,6 +312,11 @@ Define_ProtocolTest(denm_dissemination)
                     c.event.packet->getTag<GeoNetworkingInd>()->getGeoBroadcast();
             }).within(0.02))
         .once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false))
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(0.12); })
+            .capture("repeatLength", [=](const PacketEvent& e) {
+                *repeatBytes = e.packet->peekDataAsBytes()->getBytes();
+                return static_cast<intval_t>(repeatBytes->size());
+            })
             .assertEvent([](const MatchContext& c) {
                 const auto pdu = dynamicPtrCast<const its::DenmPacket>(c.event.packet->peekData());
                 return pdu && pdu->getDenm().approachingPath.size() == 1 &&
@@ -320,9 +326,11 @@ Define_ProtocolTest(denm_dissemination)
         for (int repeat = 2; repeat <= 16; ++repeat)
             test.once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false))
                 .assertEvent([=](const MatchContext& c) {
-                    return c.event.time == SimTime(0.06) + repeat * SimTime(0.06);
+                    return c.event.time == SimTime(0.06) + repeat * SimTime(0.06) &&
+                        c.event.packet->peekDataAsBytes()->getBytes() == *repeatBytes;
                 }).within(0.061));
-        return test.once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
+        return test.meanwhile(never(EventPattern(submitted).within(0.04)))
+            .once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
                     return c.event.time == SimTime(1.06);
                 }).within(0.945))
             .meanwhile(never(EventPattern(submitted).within(0.07)));

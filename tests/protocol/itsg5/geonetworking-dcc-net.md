@@ -41,3 +41,5 @@ defers the next packet. After a decrease in the local input, the global
 value uses the preceding trigger's snapshot for one more calculation.
 These checks use ETSI TS 103 836-4-2
 V2.1.1, §5.3, §§6.2–6.3, and Annex A.
+
+The test rejects a finite global value before 99 ms and counts three outgoing test payloads through 400 ms. These observations constrain the update timing and offered traffic.

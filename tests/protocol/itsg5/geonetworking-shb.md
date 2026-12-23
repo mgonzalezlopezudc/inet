@@ -24,3 +24,5 @@ With an 80 ms beacon interval and zero jitter, an SHB at 50 ms moves the periodi
 | 5–6 | First submits a 50 ms SHB at 1 ms, before the first DCC sample, using access profiles 1 and 2. | HCF drops the queued SHB at 51 ms. The later unexpired SHB is the only one transmitted by the MAC and delivered to the middle station in the 250 ms observation window. |
 
 These runs use seed set 0. Runs 3 and 4 cover ETSI TS 103 836-4-1 V2.2.1 §§10.3.10.3 and 10.3.6.1, respectively. Runs 5 and 6 observe the local access deadline through the HCF drop signal and receiver delivery.
+
+The positive deliveries also exclude an SHB transmission by the middle station. The wrap case checks the initial stored position, preservation of the newer SHB position through delayed ingress, and replacement by a fresh beacon. Run 3 compares the two transmitted timestamps. Run 4 distinguishes the original source in the relayed frame from the owner of the subsequent beacon.

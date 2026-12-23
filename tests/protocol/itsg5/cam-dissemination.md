@@ -48,3 +48,5 @@ hashes. The C++ bindings implement ETSI's selected UPER containers over
 INET bit streams. They require no codec library at simulation time.
 The [codec experiment](vanetza/codec-experiment.md) records the Vanetza
 revision, generator comparison, and roadside fixture.
+
+The sender MAC must carry a single-hop broadcast with traffic class 2. A correct CAM payload alone cannot satisfy that condition.

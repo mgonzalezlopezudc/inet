@@ -51,3 +51,5 @@ payload 1 exactly once. Run 11 delivers payload 2 exactly once because the
 relay evicts the oldest PDU under ETSI TS 103 836-4-1 V2.2.1 §8.6.3. Before
 the correction, run 11 delivered payload 1. Both runs use seed set 0.
 [ETSI §8.6.3](https://www.etsi.org/deliver/etsi_ts/103800_103899/1038360401/02.02.01_60/ts_1038360401v020201p.pdf#page=20)
+
+The relay checks include an ingress packet identity and a longer silence window for deferred expiry. A named drop narrows the possible cause but does not independently establish the rate estimator's arithmetic.

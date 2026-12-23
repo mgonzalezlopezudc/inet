@@ -34,8 +34,14 @@ static bool near(double a, double b)
 static ProtocolTest checkAdmission()
 {
     const auto global = on("first.router").signal("globalChannelBusyRatio");
-    const auto outgoing = on("first.wlan.mac").signal("packetSentToLower");
+    const auto outgoing = on("first.wlan.mac").signal("packetSentToLower").filterEvent([](const MatchContext& c) {
+        return !strcmp(c.event.packet->getName(), "testPayload");
+    });
     return ProtocolTest("geonetworking_dcc_net")
+        .meanwhile(never(EventPattern(global).filterEvent([](const MatchContext& c) {
+            return std::isfinite(c.event.value);
+        }).within(0.099)))
+        .meanwhile(exactlyTimes(3, EventPattern(outgoing).within(0.4)))
         .act(reportAt(0, "first.endpoint", 0.9))
         .act(reportAt(0.005, "first.wlan.localBusyRatio", 0.1))
         .act(sendAt(0.020, "first.endpoint"))

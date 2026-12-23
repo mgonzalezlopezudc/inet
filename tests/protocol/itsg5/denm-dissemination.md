@@ -85,3 +85,5 @@ reach the last station's MAC without producing a facilities notification.
 A subsequent in-range DENM with the same action ID is accepted. The
 receiver checks elapsed validity in ITS milliseconds and discards a DENM
 whose future deadline cannot be scheduled on the simulation clock.
+
+The repeat sequence compares the encoded DENM bytes at every scheduled repeat. The expiry check also guards the preceding interval against a new submission. This cannot by itself attribute a missing delivery to duplicate filtering.

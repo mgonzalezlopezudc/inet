@@ -93,11 +93,11 @@ Define_ProtocolTest(geonetworking_gbc)
             on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
                 return !strcmp(c.event.packet->getName(), "testPayload");
             }).within(0.13)));
-        test.meanwhile(never(EventPattern(relay).within(run == 13 ? 0.574 : 0.130)))
+        test.meanwhile(never(EventPattern(relay).within(run == 13 ? 0.64 : 0.130)))
             .act(submitBufferedGbcAt(0.080, 1, run >= 12));
         if (run == 13)
             return test.once(on("relay.router").signal("packetDropped").assertEvent([](const MatchContext& c) {
-                return c.event.time >= SimTime(0.58);
+                return c.event.time >= SimTime(0.58) && !strcmp(c.event.packet->getName(), "testPayload");
             }).within(0.52));
         if (run == 11)
             test.act(submitBufferedGbcAt(0.105, 2));
@@ -136,6 +136,7 @@ Define_ProtocolTest(geonetworking_gbc)
             }).within(0.2)));
     }
     if (run >= 8) {
+        test.meanwhile(exactlyTimes(2, EventPattern(relay).within(0.20)));
         auto submit = [](uint8_t identifier) {
             return [=](GeoNetworkingTestEndpoint& endpoint) {
                 endpoint.submit(identifier, 1, [](GeoNetworkingReq& request) {
@@ -207,6 +208,9 @@ Define_ProtocolTest(geonetworking_gbc)
                 .meanwhile(never(deliveredBroadcast("inside.endpoint").within(0.15)));
     }
     if (run == 5 || run == 6) {
+        test.meanwhile(exactlyTimes(1, on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+            return c.event.treeId == c.get("gbcTree").intValue();
+        }).within(0.015)));
         test.meanwhile(never(EventPattern(relay).within(0.060)))
             .act(action().at(0.140).run<GeoNetworkingTestEndpoint>("inside.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
                 endpoint.submit(10, 0);
