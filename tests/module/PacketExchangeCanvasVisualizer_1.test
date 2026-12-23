@@ -21,16 +21,32 @@ network CheckExchanges extends ItsG5Road
 
 %file: ExchangeProbe.cc
 #include <omnetpp.h>
+#include "inet/common/packet/Packet.h"
 
 using namespace omnetpp;
 
 namespace PacketExchangeCanvasVisualizer_1 {
 
-class ExchangeProbe : public cSimpleModule
+class ExchangeProbe : public cSimpleModule, public cListener
 {
   protected:
+    using cListener::finish;
+    std::vector<uint8_t> first;
+    int submissions = 0;
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    {
+        auto bytes = check_and_cast<inet::Packet *>(object)->peekDataAsBytes()->getBytes();
+        if (submissions == 0)
+            first = bytes;
+        if (bytes.empty() || bytes != first || simTime() != SimTime(750 + 250 * submissions, SIMTIME_MS))
+            throw cRuntimeError("Expected the same DENM at 750 and 1000 ms");
+        ++submissions;
+    }
+
     void initialize() override
     {
+        getModuleByPath("^.roadside.denm")->subscribe("denmSubmitted", this);
         scheduleAt(SimTime(700, SIMTIME_MS), new cMessage("before"));
         scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("accepted"));
         scheduleAt(SimTime(1100, SIMTIME_MS), new cMessage("repeated"));
@@ -39,6 +55,8 @@ class ExchangeProbe : public cSimpleModule
     void handleMessage(cMessage *message) override
     {
         bool accepted = message->isName("accepted");
+        if (message->isName("repeated") && submissions != 2)
+            throw cRuntimeError("Missing DENM repeat before checking expired arrows");
         delete message;
         auto network = getParentModule();
         auto layer = network->getCanvas()->getFigure("denm");
