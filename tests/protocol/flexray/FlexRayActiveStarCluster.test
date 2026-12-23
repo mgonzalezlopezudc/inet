@@ -1,11 +1,13 @@
 %description:
 Start a live TT-D cluster with A on a passive trunk and B on an active
 star. Observe static A and dynamic B delivery only after normal entry.
-The ID and state observations are a scenario regression, not a complete
-startup frame-pair or correction conformance check.
+Observe both startup IDs on A in each of cycles 4 to 7 before integration.
+The two coldstarters listen for 2 * (200000 + 121) microticks (PS10 B.4.24).
+These observations do not measure the receiver's correction terms.
 
 %includes:
 #include "FlexRayTestSupport.h"
+#include <map>
 #include <set>
 
 %global:
@@ -16,7 +18,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     struct StartupObserver : cListener {
-        std::set<int> startupIds;
+        std::map<int, std::set<int>> startupIds;
         bool leaderNormal = false;
         bool followerNormal = false;
         bool integratorNormal = false;
@@ -31,8 +33,11 @@ Define_ProtocolTestProgram()
                     integratorNormal = false;
                     return;
                 }
-                if (!leaderNormal || !followerNormal || startupIds != std::set<int>{1, 2})
-                    throw cRuntimeError("Integrator entered normal state before both startup IDs and coldstarters");
+                if (!leaderNormal || !followerNormal)
+                    throw cRuntimeError("Integrator entered normal state before both coldstarters");
+                for (int cycle = 4; cycle <= 7; ++cycle)
+                    if (startupIds[cycle] != std::set<int>{1, 2})
+                        throw cRuntimeError("Missing startup pair on A in cycle %d", cycle);
                 integratorNormal = true;
             }
         }
@@ -41,7 +46,7 @@ Define_ProtocolTestProgram()
             if (std::string(source->getFullPath()).find("phyA") != std::string::npos) {
                 const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
                 if (header->getStartup() && header->getSync())
-                    startupIds.insert(header->getFrameId());
+                    startupIds[header->getCycleCount()].insert(header->getFrameId());
             }
             else if (!integratorNormal)
                 throw cRuntimeError("Integrator delivered host traffic before normal state");
@@ -89,7 +94,7 @@ seed-set = 0
 *.mixed = true
 *.node[0].clock.oscillator.driftRate = -100ppm
 *.node[1].clock.oscillator.driftRate = 100ppm
-*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='1000000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous' /><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous' /><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous' /><transmit slotId='86' channel='B' headerCrc='0x7f7' mode='continuous' payloadWords='1'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='1100000' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous' /><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous' /></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='10'></node></cluster>")
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous' /><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous' /><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous' /><transmit slotId='86' channel='B' headerCrc='0x7f7' mode='continuous' payloadWords='1'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous' /><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous' /></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='10'></node></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_active_star_cluster: PASS
