@@ -52,7 +52,11 @@ class ApproachProbe : public cSimpleModule, public cListener {
         else if (par("enabled").boolValue()) {
             auto straight = samples.find("lead");
             if (straight != samples.end() && straight->second.approach && straight->second.approach->edgeId == "straight") {
-                ASSERT(lead->getApproach() && !lead->getApproach()->signal);
+                const auto& expected = *straight->second.approach;
+                auto bound = lead->getApproach();
+                if (!bound || bound->edgeId != expected.edgeId || bound->laneId != expected.laneId ||
+                    bound->lanePosition != expected.lanePosition || expected.signal || bound->signal)
+                    throw cRuntimeError("Stale vehicle approach after crossing");
                 observedAfterSignal = true;
             }
         }

@@ -19,7 +19,7 @@ using namespace inet;
 
 namespace SumoSignalAdvisory {
 
-enum Case { EXPIRE, STOP, CRASH, INVALID };
+enum Case { EXPIRE, STOP, CRASH, STALE, FUTURE, WRONG_CONTROLLER, WRONG_MOVEMENT, ENDING };
 
 class AdvisorySession : public SumoSession {
     int step = 0;
@@ -102,16 +102,16 @@ class AdvisoryProbe : public cSimpleModule, public LifecycleController {
 
     void handleMessage(cMessage *message) override {
         if (message->isName("send")) {
-            if (testCase == INVALID) {
-                sendAdvisory(0, "crossing", "Gr");
-                sendAdvisory(0.2, "crossing", "Gr");
-                sendAdvisory(0.1, "elsewhere", "Gr");
-                sendAdvisory(0.1, "crossing", "rG");
-                sendAdvisory(0.1, "crossing", "Gr", 0.2);
-            }
-            else {
-                sendAdvisory(0.1, "crossing", "Gr");
-                sendAdvisory(0.1, "crossing", "Gr");
+            // Run one invalid input at a time so no later packet can mask its effect.
+            switch (testCase) {
+                case STALE: sendAdvisory(0, "crossing", "Gr"); break;
+                case FUTURE: sendAdvisory(0.2, "crossing", "Gr"); break;
+                case WRONG_CONTROLLER: sendAdvisory(0.1, "elsewhere", "Gr"); break;
+                case WRONG_MOVEMENT: sendAdvisory(0.1, "crossing", "rG"); break;
+                case ENDING: sendAdvisory(0.1, "crossing", "Gr", 0.2); break;
+                default:
+                    sendAdvisory(0.1, "crossing", "Gr");
+                    sendAdvisory(0.1, "crossing", "Gr");
             }
         }
         else {
@@ -125,8 +125,10 @@ class AdvisoryProbe : public cSimpleModule, public LifecycleController {
 
     void finish() override {
         auto manager = check_and_cast<AdvisoryManager *>(getParentModule()->getSubmodule("manager"));
-        if (testCase == INVALID)
-            ASSERT(manager->commands.empty());
+        if (testCase >= STALE) {
+            if (!manager->commands.empty())
+                throw cRuntimeError("Invalid advisory %d triggered a speed command", testCase);
+        }
         else {
             const std::vector<std::pair<simtime_t, std::optional<double>>> expected{
                 {SimTime(200, SIMTIME_MS), 8}, {SimTime(testCase == EXPIRE ? 600 : 300, SIMTIME_MS), std::nullopt}};
@@ -176,7 +178,7 @@ network = AdvisoryNetwork
 sim-time-limit = 800ms
 *.manager.sumoConfiguration = "unused.sumocfg"
 *.manager.observeVehicleLanes = true
-*.probe.testCase = ${caseNumber=0..3}
+*.probe.testCase = ${caseNumber=0..7}
 *.host.hasStatus = true
 *.host.mobility.typename = "SumoMobility"
 *.host.mobility.vehicleId = "car"
@@ -191,7 +193,7 @@ sim-time-limit = 800ms
 *.host.app[0].maximumAge = 100ms
 *.host.app[0].holdTime = 400ms
 
-%extraargs: -r 0..3
+%extraargs: -r 0..7
 
 %contains: stdout
 SUMO signal advisory receiver checks passed

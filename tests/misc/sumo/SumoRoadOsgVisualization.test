@@ -3,6 +3,7 @@ Check planar SUMO road geometry and depth bias in the actual OSG scene.
 Exercise an existing scene, the display switch, and an ordinary Cmdenv run.
 
 %file: RoadProbe.cc
+#include <set>
 #include <osg/Geode>
 #include <osg/Geometry>
 #include <osg/Group>
@@ -16,8 +17,28 @@ namespace SumoRoadOsgVisualization {
 
 struct JunctionArea {
     double area = 0;
+    // Internal edges of consistently oriented triangles cancel in pairs.
+    std::set<std::pair<osg::Vec3, osg::Vec3>> edges;
+    void addEdge(const osg::Vec3& a, const osg::Vec3& b) {
+        if (!edges.erase({b, a}) && !edges.insert({a, b}).second)
+            throw cRuntimeError("Repeated oriented triangle edge");
+    }
+    void checkBoundary() {
+        const osg::Vec3 vertices[] = {{0, 10, 0}, {3, 10, 0}, {3, 11, 0}, {1, 11, 0}, {1, 13, 0}, {0, 13, 0}};
+        for (int i = 0; i < 6; ++i)
+            if (!edges.erase({vertices[i], vertices[(i + 1) % 6]}))
+                throw cRuntimeError("Missing junction boundary segment");
+        if (!edges.empty() || !(std::abs(area - 5) <= 1e-6))
+            throw cRuntimeError("Unexpected junction boundary or area");
+    }
     void operator()(const osg::Vec3& a, const osg::Vec3& b, const osg::Vec3& c) {
-        area += std::abs(((b - a) ^ (c - a)).z()) / 2;
+        double cross = ((b - a) ^ (c - a)).z();
+        area += std::abs(cross) / 2;
+        if (cross != 0) {
+            addEdge(a, cross > 0 ? b : c);
+            addEdge(cross > 0 ? b : c, cross > 0 ? c : b);
+            addEdge(cross > 0 ? c : b, a);
+        }
         auto center = (a + b + c) / 3;
         ASSERT(center.x() < 1 || center.y() < 11);
     }
@@ -76,7 +97,7 @@ class RoadProbe : public cSimpleModule
                         foundConcave = true;
                         osg::TriangleFunctor<JunctionArea> triangles;
                         drawable->accept(triangles);
-                        ASSERT(std::abs(triangles.area - 5) < 1e-6);
+                        triangles.checkBoundary();
                     }
                 }
             }

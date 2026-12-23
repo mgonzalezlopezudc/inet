@@ -84,7 +84,18 @@ class ScriptedManager : public inet::SumoScenarioManager {
             ASSERT(testCase >= WRONG_TIME && testCase <= BACKEND_ERROR);
             ASSERT(std::string(error.what()).find(stepErrors[testCase - WRONG_TIME]) != std::string::npos);
             ASSERT(closed && getSnapshot().time == (testCase == DISAPPEAR ? 0.2 : 0.1));
-            ASSERT(getSnapshot().vehicles.size() == (testCase == DISAPPEAR ? 1 : 0));
+            const auto& retained = getSnapshot();
+            bool departed = testCase == DISAPPEAR;
+            if (retained.vehicles.size() != (departed ? 1 : 0) ||
+                retained.departed != (departed ? std::vector<std::string>{"car"} : std::vector<std::string>{}) ||
+                !retained.arrived.empty() || !retained.laneAreaCounts.empty() || !retained.trafficLightTiming.empty() ||
+                retained.trafficLights.size() != 1 || retained.trafficLights.at("crossing") != "Gr")
+                throw cRuntimeError("Rejected step partially changed the last snapshot");
+            if (departed) {
+                const auto& car = retained.vehicles.at("car");
+                if (car.position != Coord(20, 10, 0) || car.heading != 90 || car.speed != 2 || car.acceleration != 0)
+                    throw cRuntimeError("Rejected step changed the vehicle sample");
+            }
             rejected = true;
         }
     }

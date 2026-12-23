@@ -126,6 +126,10 @@ class MobilityProbe : public cSimpleModule, public cListener {
         ASSERT(unsampled->getCurrentVelocity() == Coord::ZERO);
         auto testCase = par("testCase").stdstringValue();
         if (simTime() < 0.1 || testCase == "highSpeed") {
+            if (second->getCurrentPosition() != Coord(2, 5, 0) || second->getCurrentVelocity() != Coord::ZERO ||
+                second->getCurrentAcceleration() != Coord::ZERO ||
+                !(second->getCurrentAngularPosition().rotate(Coord::X_AXIS).distance(Coord::Y_AXIS) < 1e-12))
+                throw cRuntimeError("Second host changed before the first valid tick");
             ASSERT(first->getCurrentPosition() == Coord(1, 5, 0));
             ASSERT(first->getCurrentAngularPosition().rotate(Coord::X_AXIS).distance(Coord::Y_AXIS) < 1e-12);
             ASSERT(first->getCurrentVelocity() == Coord::ZERO && first->getCurrentAcceleration() == Coord::ZERO);

@@ -3,7 +3,7 @@ Join decoded intersection geometry and signal phases from a live SUMO junction.
 Check revision mismatch, old observations, expiry and recovery with a scripted publisher.
 Check the west vehicle's actual speed and withdrawal of advice on loss of fresh timing.
 
-%extraargs: -c IntersectionVerification -r 0..4
+%extraargs: -c IntersectionVerification -r 0..5
 
 %file: SumoItsG5Intersection.cc
 #include "inet/applications/its/MapemService.h"
@@ -28,6 +28,10 @@ class IntersectionProbe : public cSimpleModule, public cListener
         simtime_t bound = -1;
         int updates = 0;
         int indefiniteUpdates = 0;
+        std::vector<int> revisions;
+        simtime_t mismatch = -1;
+        simtime_t unknown = -1;
+        double cap = -1;
         int unknownBeforeMap = 0;
         bool expired = false;
         bool recovered = false;
@@ -51,6 +55,7 @@ class IntersectionProbe : public cSimpleModule, public cListener
     bool longPhase = false;
     bool speedAdvice = false;
     bool slowed = false;
+    bool controlSpeedChecked = false;
 
     void initialize() override {
         live = par("live");
@@ -65,6 +70,7 @@ class IntersectionProbe : public cSimpleModule, public cListener
         if (!live) {
             network->subscribe("spatemSubmitted", this);
             network->subscribe("spatemReceived", this);
+            network->subscribe("mapemReceived", this);
             stimulus = new cMessage("scriptIntersectionMessages");
             scheduleAt(SimTime(0.30), stimulus);
         }
@@ -127,7 +133,17 @@ class IntersectionProbe : public cSimpleModule, public cListener
         }
         else {
             const auto id = check_and_cast<cModule *>(source)->getParentModule()->par("vehicleId").stdstringValue();
-            vehicles[id].receivedStates.push_back(bytes);
+            auto& observation = vehicles[id];
+            if (signal == registerSignal("mapemReceived")) {
+                if (simTime() < SimTime(0.53)) {
+                    auto map = its::Mapem::decode(bytes);
+                    observation.revisions.push_back(map.geometryRevision);
+                    if (map.geometryRevision == 8)
+                        observation.mismatch = simTime();
+                }
+            }
+            else
+                observation.receivedStates.push_back(bytes);
         }
     }
 
@@ -136,8 +152,10 @@ class IntersectionProbe : public cSimpleModule, public cListener
         auto& observation = vehicles[id];
         observation.phase = value;
         if (!live && value < 0) {
-            if (simTime() < SimTime(0.42))
+            if (simTime() < SimTime(0.42)) {
                 ++observation.unknownBeforeMap;
+                observation.unknown = simTime();
+            }
             if (simTime() == SimTime(0.6))
                 observation.expired = true;
         }
@@ -147,8 +165,20 @@ class IntersectionProbe : public cSimpleModule, public cListener
         if (signal == SumoScenarioManager::stepCompletedSignal) {
             const auto manager = check_and_cast<SumoScenarioManager *>(source);
             const auto& snapshot = manager->getSnapshot();
-            if (speedAdvice && value == SimTime(2))
-                slowed = snapshot.vehicles.at("west").speed < 4.0;
+            if (live && value == SimTime(2)) {
+                double speed = snapshot.vehicles.at("west").speed;
+                auto& west = vehicles["west"];
+                if (speedAdvice) {
+                    if (!west.adviceOutstanding || !(west.cap > 0 && west.cap < 4 && std::abs(speed - west.cap) < 0.1))
+                        throw cRuntimeError("Expected west speed under active advice, got %g m/s with cap %g", speed, west.cap);
+                    slowed = true;
+                }
+                else if (par("control").boolValue()) {
+                    if (!(speed >= 4) || west.advice != 0)
+                        throw cRuntimeError("Unadvised west vehicle slowed at the control time");
+                    controlSpeedChecked = true;
+                }
+            }
             const auto nextSwitch = snapshot.trafficLightTiming.at("crossing").nextSwitch;
             lightSteps.emplace(value, LightObservation{snapshot.trafficLights.at("crossing"), nextSwitch});
             return;
@@ -194,6 +224,7 @@ class IntersectionProbe : public cSimpleModule, public cListener
         auto& observation = vehicles[id];
         if (value >= 0) {
             ASSERT(observation.phase == 3);
+            observation.cap = value;
             ++observation.advice;
             observation.adviceOutstanding = true;
         }
@@ -214,12 +245,19 @@ class IntersectionProbe : public cSimpleModule, public cListener
                 else
                     ASSERT(observation.advice == 0);
             }
+            else if (par("control").boolValue()) {
+                if (!controlSpeedChecked || observation.advice || !observation.updates)
+                    throw cRuntimeError("Missing unadvised intersection control");
+            }
             else if (longPhase)
                 ASSERT(observation.indefiniteUpdates >= 12);
             else if (live)
                 ASSERT(observation.updates >= 12 && observation.phases.size() == 3);
             else {
                 ASSERT(publishedStates.size() == 3 && observation.receivedStates == publishedStates);
+                if (observation.revisions != std::vector<int>{8, 9} || observation.mismatch < SimTime(0.36) ||
+                    observation.unknown != observation.mismatch)
+                    throw cRuntimeError("Missing unknown phase on receipt of mismatched geometry");
                 ASSERT(observation.unknownBeforeMap == 2 && observation.validBeforeExpiry && observation.expired && observation.recovered);
                 if (speedAdvice && !strcmp(id, "south"))
                     ASSERT(observation.advice && observation.releasedOnExpiry && !observation.adviceOutstanding);
@@ -242,6 +280,7 @@ import inet.showcases.wireless.itsg5.sumo.ItsG5Intersection;
 simple IntersectionProbe
 {
     bool live;
+    bool control;
     bool longPhase;
     bool speedAdvice;
     xml road;
@@ -281,15 +320,16 @@ include ../../../../../showcases/wireless/itsg5/sumo/intersection.ini
 [Config IntersectionVerification]
 extends = Intersection
 network = SumoItsG5IntersectionVerification
-*.intersectionProviderEnabled = ${scenario=0..4} != 1 && ${scenario} != 4
+*.intersectionProviderEnabled = ${scenario=0..5} != 1 && ${scenario} != 4
 *.probe.live = ${scenario} != 1 && ${scenario} != 4
 *.probe.longPhase = ${scenario} == 2
-*.probe.speedAdvice = ${scenario} >= 3
-*.sumoManager.sumoConfiguration = ${scenario} == 2 ? absFilePath("longphase.sumocfg") : (${scenario} == 3 ? absFilePath("../../../../../showcases/wireless/itsg5/sumo/advice.sumocfg") : absFilePath("../../../../../showcases/wireless/itsg5/sumo/intersection.sumocfg"))
-sim-time-limit = ${5,5,5,15,5 ! scenario}s
+*.probe.control = ${scenario} == 5
+*.probe.speedAdvice = ${scenario} == 3 || ${scenario} == 4
+*.sumoManager.sumoConfiguration = ${scenario} == 2 ? absFilePath("longphase.sumocfg") : ((${scenario} == 3 || ${scenario} == 5) ? absFilePath("../../../../../showcases/wireless/itsg5/sumo/advice.sumocfg") : absFilePath("../../../../../showcases/wireless/itsg5/sumo/intersection.sumocfg"))
+sim-time-limit = ${5,5,5,15,5,5 ! scenario}s
 *.probe.road = xmldoc("../../../../../showcases/wireless/itsg5/sumo/intersection.net.xml")
 *.sumoManager.observeVehicleLanes = ${scenario} >= 3
-*.vehicle[*].observer.speedAdviceEnabled = ${scenario} >= 3
+*.vehicle[*].observer.speedAdviceEnabled = ${scenario} == 3 || ${scenario} == 4
 *.vehicle[*].observer.approachSpeed = 6mps
 
 %contains: stdout

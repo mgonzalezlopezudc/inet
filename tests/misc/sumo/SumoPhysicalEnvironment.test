@@ -30,7 +30,7 @@ class VolumeProbe : public cSimpleModule, public cListener
         auto mobility = check_and_cast<IMobility *>(station->getSubmodule("mobility"));
         auto antenna = check_and_cast<IAntenna *>(station->getModuleByPath(".wlan.radio.antenna"));
         auto expected = mobility->getCurrentPosition() + mobility->getCurrentAngularPosition().rotate(offset);
-        if (antenna->getMobility()->getCurrentPosition().distance(expected) > 1e-6)
+        if (!(antenna->getMobility()->getCurrentPosition().distance(expected) <= 1e-6))
             throw cRuntimeError("Antenna misplaced on %s", station->getFullName());
     }
 
@@ -59,11 +59,12 @@ class VolumeProbe : public cSimpleModule, public cListener
                 continue;
             checkAntenna(station, Coord(-2.65, 0, 1.57));
             std::string id = station->par("vehicleId").stdstringValue();
-            auto mobility = check_and_cast<IMobility *>(station->getSubmodule("mobility"));
-            auto orientation = mobility->getCurrentAngularPosition();
-            auto front = vehicles.at(id).position;
-            parts[id + "-body"] = front + orientation.rotate(Coord(-2.25, 0, 0.45));
-            parts[id + "-cabin"] = front + orientation.rotate(Coord(-2.65, 0, 1.21));
+            const auto& sample = vehicles.at(id);
+            // SUMO reports clockwise degrees from north.
+            double angle = sample.heading * M_PI / 180;
+            Coord forward(std::sin(angle), std::cos(angle), 0);
+            parts[id + "-body"] = sample.position - forward * 2.25 + Coord(0, 0, 0.45);
+            parts[id + "-cabin"] = sample.position - forward * 2.65 + Coord(0, 0, 1.21);
         }
         std::set<std::string> seenParts;
         module->subscribe(ITracingObstacleLoss::obstaclePenetratedSignal, this);
@@ -71,7 +72,7 @@ class VolumeProbe : public cSimpleModule, public cListener
             auto object = environment->getObject(i);
             auto center = object->getPosition();
             if (i >= fixed) {
-                if (!seenParts.insert(object->getName()).second || parts.at(object->getName()).distance(center) > 1e-6)
+                if (!seenParts.insert(object->getName()).second || !(parts.at(object->getName()).distance(center) <= 1e-6))
                     throw cRuntimeError("Duplicate or stale vehicle geometry for %s", object->getName());
             }
             target = object;

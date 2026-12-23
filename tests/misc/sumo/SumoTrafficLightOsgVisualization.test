@@ -32,7 +32,7 @@ class SignalSession : public SumoSession
         if (variant == "invalid")
             return "r";
         if (variant == "independent")
-            return step == 1 ? "Grr" : "rGG";
+            return step == 1 ? "GrG" : step == 2 ? "rGr" : "GGr";
         const std::array<const char *, 4> states = {"Gr", "gr", "yr", "rg"};
         return states.at(step - 1);
     }
@@ -99,9 +99,11 @@ class SignalProbe : public cSimpleModule
             ASSERT(priorityGreen.g() > priorityGreen.r() && color(0, 2) == inactive);
             ASSERT(color(1, 2).r() > color(1, 2).g());
             wait(tick);
-            ASSERT(color(0, 4) != priorityGreen && color(0, 4) != inactive);
+            if (color(0, 4) != osg::Vec4(0.64, 0.80, 0.19, 1) || color(0, 4) == priorityGreen)
+                throw cRuntimeError("Expected permissive green");
             wait(tick);
-            ASSERT(color(0, 3).r() > color(0, 3).g() && color(0, 4) == inactive);
+            if (color(0, 3) != osg::Vec4(1, 0.64, 0.13, 1) || color(0, 4) != inactive)
+                throw cRuntimeError("Expected yellow and inactive green");
             wait(tick);
             ASSERT(color(1, 4) != inactive && color(1, 2) == inactive);
         }
@@ -112,10 +114,16 @@ class SignalProbe : public cSimpleModule
             ASSERT(label->getText().createUTF8EncodedString() == "-");
             wait(tick);
             ASSERT(color(0, 0).g() > color(0, 0).r() && color(1, 0).r() > color(1, 0).g());
-            ASSERT(label->getText().createUTF8EncodedString() == "WAIT");
+            if (label->getText().createUTF8EncodedString() != "WALK")
+                throw cRuntimeError("Pedestrian signal must follow link 2 on green");
             wait(tick);
             ASSERT(color(0, 0).r() > color(0, 0).g() && color(1, 0).g() > color(1, 0).r());
-            ASSERT(label->getText().createUTF8EncodedString() == "WALK");
+            if (label->getText().createUTF8EncodedString() != "WAIT")
+                throw cRuntimeError("Pedestrian signal must follow link 2 on red");
+            wait(tick);
+            if (color(0, 0).g() <= color(0, 0).r() || color(1, 0).g() <= color(1, 0).r() ||
+                label->getText().createUTF8EncodedString() != "WAIT")
+                throw cRuntimeError("Both vehicles have green while the pedestrian waits");
         }
         else {
             wait(tick);

@@ -28,8 +28,10 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     int leavingId = -1;
     simtime_t sampleTime = -1;
     std::map<std::string, double> sampleX;
+    std::map<int, int64_t> positionTimes;
     int camAfterRemoval = 0;
     int denmReceipts = 0;
+    int insideIndications = 0;
     using Bytes = std::vector<uint8_t>;
     std::map<Bytes, int> origins;
     std::set<Bytes> transmissions;
@@ -42,7 +44,9 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         auto parent = getParentModule();
         parent->subscribe("stepCompleted", this);
         parent->subscribe("camGenerated", this);
+        parent->subscribe("camPositionSampled", this);
         parent->subscribe("packetSentToLower", this);
+        parent->subscribe("packetSentToUpper", this);
         parent->subscribe("packetReceivedFromLower", this);
         parent->subscribe("camReceived", this);
         parent->subscribe("denmReceived", this);
@@ -75,7 +79,27 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             leavingId = nodes->getHostModuleId("leaving");
     }
 
+    void receiveSignal(cComponent *source, simsignal_t, intval_t timestamp, cObject *) override {
+        if (timestamp != 710000001234LL + simTime().inUnit(SIMTIME_MS))
+            throw cRuntimeError("Unexpected time of position determination");
+        positionTimes[source->getId()] = timestamp;
+    }
+
     void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override {
+        if (signal == registerSignal("packetSentToUpper")) {
+            auto gn = dynamic_cast<GeoNetworking *>(source);
+            if (!gn)
+                return;
+            auto packet = check_and_cast<Packet *>(value);
+            const auto& indication = packet->getTag<GeoNetworkingInd>();
+            if (indication->getGeoBroadcast()) {
+                const auto stationId = gn->getParentModule()->getId();
+                if (stationId != nodes->getHostModuleId("inside") || indication->getDestination().distanceA != 35)
+                    throw cRuntimeError("Unexpected GeoBroadcast transport indication");
+                ++insideIndications;
+            }
+            return;
+        }
         if (signal == registerSignal("packetSentToLower") || signal == registerSignal("packetReceivedFromLower")) {
             if (!source->isName("mac"))
                 return;
@@ -95,8 +119,13 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST) {
                 // Compare MAC bytes excluding the four-byte trailer (declared FCS mode).
                 const auto bytes = packet->peekDataAt<BytesChunk>(b(0), packet->getDataLength() - B(4))->getBytes();
-                if (sent && station->isName("roadside"))
+                if (sent && station->isName("roadside")) {
+                    auto area = packet->peekDataAt<GeoNetworkingGbcHeader>(offset + B(12));
+                    if (common->getHeaderSubtype() != 0 || area->getLatitude() != 0 ||
+                        area->getLongitude() != 0 || area->getDistanceA() != 35 || area->getDistanceB() != 0)
+                        throw cRuntimeError("Unexpected DENM destination circle");
                     roadsideFrames.insert(bytes);
+                }
                 else if (!sent && station->getId() == nodes->getHostModuleId("outside") && roadsideFrames.count(bytes)) {
                     const auto& position = manager->getSnapshot().vehicles.at("outside").position;
                     ASSERT(position.x > 35);
@@ -121,6 +150,7 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             // The profile timestamps a current read of the held position at generation.
             const auto stamp = [](simtime_t t) { return static_cast<uint16_t>(710000001234LL + t.inUnit(SIMTIME_MS)); };
             if (std::abs(cam.position.longitude - longitude) > 1 || std::abs(cam.position.latitude) > 1 || cam.heading != 900 ||
+                    cam.generationDeltaTime != static_cast<uint16_t>(positionTimes.at(source->getId())) ||
                     cam.generationDeltaTime != stamp(simTime()) || cam.generationDeltaTime == stamp(sampleTime))
                 throw cRuntimeError("CAM must carry the last completed pose and generation-time stamp");
         }
@@ -146,7 +176,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         if (generators != std::set<std::string>{"inside", "outside"})
             throw cRuntimeError("Expected CAM samples from both vehicles");
         ASSERT(origins.size() == transmissions.size());
-        ASSERT(roadsideFrames.size() == 2 && outsideFrames == roadsideFrames);
+        if (roadsideFrames.size() != 2 || outsideFrames != roadsideFrames || insideIndications != 2)
+            throw cRuntimeError("Expected two roadside frames outside and two indications inside");
         ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);
         ASSERT(camAfterRemoval > 0 && denmReceipts == 2);
         EV << "SUMO ITS-G5 exchanges passed" << endl;

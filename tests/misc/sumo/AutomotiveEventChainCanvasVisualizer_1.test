@@ -17,15 +17,25 @@ network Check extends VisualizedVehiclePlatform
 }
 
 %file: ChainProbe.cc
-#include <cstring>
+#include <string>
 #include <omnetpp.h>
 using namespace omnetpp;
 
 namespace AutomotiveEventChainCanvasVisualizer_1 {
-class ChainProbe : public cSimpleModule
+class ChainProbe : public cSimpleModule, public cListener
 {
+    using cListener::finish;
+    int64_t trigger = -1;
+
+    void receiveSignal(cComponent *, simsignal_t, intval_t serial, cObject *details) override
+    {
+        if (serial == 1)
+            trigger = check_and_cast<cPacket *>(details)->getTreeId();
+    }
+
     void initialize() override
     {
+        getParentModule()->subscribe("brakeCommandSerial", this);
         scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("before"));
         scheduleAt(SimTime(810600, SIMTIME_US), new cMessage("release"));
         scheduleAt(SimTime(813, SIMTIME_MS), new cMessage("after"));
@@ -45,17 +55,21 @@ class ChainProbe : public cSimpleModule
             return;
         auto card = layer->getFigure("observations");
         auto text = [card](const char *name) { return check_and_cast<cTextFigure *>(card->getFigure(name))->getText(); };
-        auto expect = [&](const char *row, const char *part) {
-            if (!strstr(text(row), part))
-                throw cRuntimeError("Row %s missing '%s': %s", row, part, text(row));
+        auto expect = [&](const char *row, const std::string& part) {
+            std::string actual = text(row);
+            auto value = actual.substr(0, actual.find("   ·   "));
+            if (value != std::string(row) + "   " + part)
+                throw cRuntimeError("Row %s expected '%s', got %s", row, part.c_str(), text(row));
         };
         if (before) {
             expect("Front DENM", "awaiting observation");
             expect("FlexRay actuator", "awaiting observation");
         }
         else {
-            expect("Front DENM", "submitted packet tree");
-            expect("Rear DENM", "accepted packet tree");
+            if (trigger < 0)
+                throw cRuntimeError("Missing brake command trigger");
+            expect("Front DENM", "submitted packet tree " + std::to_string(trigger));
+            expect("Rear DENM", "accepted packet tree " + std::to_string(trigger));
             expect("CAN command", "snapshot serial 1");
             if (release)
                 expect("ECU", "released job 1");
