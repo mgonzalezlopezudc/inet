@@ -24,7 +24,8 @@ class Ieee80211NgvHeaderMode : public IIeee80211HeaderMode
     virtual Ptr<Ieee80211PhyHeader> createHeader() const override { return makeShared<Ieee80211NgvPhyHeader>(); }
 };
 
-constexpr int legacySignalRate = 13;
+// R1-R4 are 1101 for 3 Mb/s (IEEE 802.11-2024 Table 17-6).
+constexpr int legacySignalRate = 0b1011;
 constexpr int maxPpduDurationUs = 10968;
 
 } // namespace

@@ -95,10 +95,11 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                     const int legacyLength = (input->durationUs - 40) / 8 * 3 - 3;
                     const int periodCode = input->period == 4 ? 0 : input->period == 8 ? 1 : 2;
                     const auto bytes = packet->peekDataAt<BytesChunk>(b(0), B(14))->getBytes();
-                    // IEEE 802.11-2024 Tables 32-10 and 17-4: pack the
+                    // IEEE 802.11-2024 32.3.8.5, Figure 17-5, and Tables
+                    // 17-6 and 32-10: pack the
                     // uncoded bit fields independently, including L-SIG parity
                     // and reserved and tail bits.
-                    uint32_t legacy = 13 | (legacyLength << 5);
+                    uint32_t legacy = 0b1011 | (legacyLength << 5);
                     unsigned parity = 0;
                     for (int i = 0; i < 17; ++i)
                         parity ^= (legacy >> i) & 1;
@@ -117,7 +118,7 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                             std::equal(bytes.begin() + 6, bytes.begin() + 9, bytes.begin() + 9);
                     Packet serialized("ngvSignals", makeShared<BytesChunk>(bytes));
                     const auto decoded = serialized.peekAtFront<Ieee80211NgvPhyHeader>(B(14));
-                    if (ngv->getLegacyRate() != 13 || ngv->getLegacyLength() != legacyLength ||
+                    if (ngv->getLegacyRate() != 0b1011 || ngv->getLegacyLength() != legacyLength ||
                         ngv->getMcs() != input->mcs || ngv->getMidamblePeriodicity() != periodCode ||
                         ngv->getExtraSymbol() != input->extraSymbol || ngv->getShortLtf() || ngv->getTwoSpatialStreams() ||
                         !repeats || decoded->getLegacyLength() != legacyLength || decoded->getMcs() != input->mcs)
