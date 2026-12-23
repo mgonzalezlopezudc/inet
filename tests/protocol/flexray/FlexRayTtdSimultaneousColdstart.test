@@ -5,6 +5,7 @@ before the following ECU after its startup-frame exchange.
 
 %includes:
 #include "FlexRayTestSupport.h"
+#include <map>
 
 %global:
 using namespace inet;
@@ -24,10 +25,32 @@ Define_ProtocolTestProgram()
         std::vector<int> states;
         void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override { states.push_back(value); }
     };
+    struct SyncObserver : cListener {
+        std::map<int, int> follower, eligible;
+        int cycle = -1;
+        std::map<int, int> offset, rate;
+        void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *details) override {
+            std::string name = cComponent::getSignalName(signal);
+            if (name == "cycleStarted") cycle = value;
+            else if (name == "offsetCorrectionStatus") offset[cycle] = value + 1;
+            else if (name == "rateCorrectionStatus") rate[cycle] = value + 1;
+            else {
+                auto *sample = check_and_cast<FlexRaySyncMeasurement *>(details);
+                if (sample->frameId == 2 && sample->channel == 0) {
+                    if (name == "startupIdentityEligible" && value == 1)
+                        ++eligible[sample->cycle];
+                    else if (name == "syncMeasured" && std::abs(value) <= 281)
+                        ++follower[sample->cycle];
+                }
+            }
+        }
+    };
+    auto sync = std::make_shared<SyncObserver>();
     auto states = std::make_shared<std::array<StateObserver, 2>>();
     auto observer = std::make_shared<AbortObserver>();
     auto leaderCas = std::make_shared<simtime_t>();
     return ProtocolTest("flexray_ttd_simultaneous_coldstart")
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [sync](FlexRayController& cc) { for (const char *name : {"syncMeasured", "startupIdentityEligible", "cycleStarted", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.subscribe(name, sync.get()); }))
         .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [states](FlexRayController& cc) { cc.subscribe("controllerState", &(*states)[0]); }))
         .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [states](FlexRayController& cc) { cc.subscribe("controllerState", &(*states)[1]); }))
         .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.subscribe("startupAborted", observer.get()); }))
@@ -43,7 +66,8 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(11).within(0.026))
         .once(on("node[0].flexray.controller").signal("coldstartAttempts").filterValue(1).within(0.006))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.022))
-        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011)
+            .assertEvent([sync](const MatchContext&) { return sync->follower[10] == 1 && sync->follower[11] == 1 && sync->eligible[10] == 1 && sync->eligible[11] == 1 && sync->offset[10] == 1 && sync->offset[11] == 1 && sync->rate[11] == 1; }))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
         .act(action().at(76000e-6).run<FlexRayTestHost>("node[0].host", [observer, leaderCas, states](FlexRayTestHost& host) {
             if ((*states)[0].states != std::vector<int>{0, 8, 9, 10, 11, 9, 10, 1} ||
@@ -68,6 +92,7 @@ Define_ProtocolTestProgram()
             if (retry == host.transmittedFrames.end() || retry->channel != 0 || retry->frameId != 1 || retry->cycle != 6 || !retry->startup || !retry->sync)
                 throw cRuntimeError("Cycle 6 retry must carry the leader startup header");
         }))
+        .act(action().at(76000e-6).run<FlexRayController>("node[0].flexray.controller", [sync](FlexRayController& cc) { for (const char *name : {"syncMeasured", "startupIdentityEligible", "cycleStarted", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.unsubscribe(name, sync.get()); }))
         .act(action().at(76000e-6).run<FlexRayController>("node[0].flexray.controller", [states](FlexRayController& cc) { cc.unsubscribe("controllerState", &(*states)[0]); }))
         .act(action().at(76000e-6).run<FlexRayController>("node[1].flexray.controller", [states](FlexRayController& cc) { cc.unsubscribe("controllerState", &(*states)[1]); }))
         .act(action().at(76000e-6).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.unsubscribe("startupAborted", observer.get()); }))
@@ -79,6 +104,10 @@ Define_ProtocolTestProgram()
             if (host.transmittedFrames.empty() || host.transmittedFrames.front().channel != 0 ||
                 host.transmittedFrames.front().frameId != 2 || host.transmittedFrames.front().cycle != 10 || !host.transmittedFrames.front().startup || !host.transmittedFrames.front().sync)
                 throw cRuntimeError("First follower frame must carry its cycle 10 startup header");
+            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
+                    return frame.channel == 0 && frame.frameId == 2 && frame.cycle == 11 && frame.startup && frame.sync;
+                }))
+                throw cRuntimeError("Follower must also send the cycle 11 startup frame");
         }));
 }
 

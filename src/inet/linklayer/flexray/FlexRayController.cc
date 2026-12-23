@@ -73,6 +73,7 @@ void FlexRayController::initialize(int stage)
         networkIdleStartedSignal = registerSignal("networkIdleStarted");
         stateSignal = registerSignal("controllerState");
         syncMeasuredSignal = registerSignal("syncMeasured");
+        startupIdentityEligibleSignal = registerSignal("startupIdentityEligible");
         syncOverflowSignal = registerSignal("syncOverflow");
         offsetCorrectionSignal = registerSignal("offsetCorrection");
         offsetStatusSignal = registerSignal("offsetCorrectionStatus");

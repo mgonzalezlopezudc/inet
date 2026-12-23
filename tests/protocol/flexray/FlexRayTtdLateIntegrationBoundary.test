@@ -39,6 +39,7 @@ Define_ProtocolTestProgram()
         .act(action().at(20146.025e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 4, 0, true, true, true, false, false, false, -1, false, 4); }))
         .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(281))
+        .once(on("node[1].flexray.controller").signal("startupIdentityEligible").within(0.000001).assertValue(1))
         .never(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.0051))
         .act(action().at(0.0253).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& cc) {
             if (FlexRayTestSupport::state(cc) != 16)

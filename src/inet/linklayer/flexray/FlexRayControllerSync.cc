@@ -71,8 +71,13 @@ void FlexRayController::measureStaticSlot()
                      << " on channel " << "AB"[channel] << " arrived with deviation " << deviation << " microticks" << endl;
             FlexRaySyncMeasurement measurement(header->getFrameId(), channel, cycleCount);
             emit(syncMeasuredSignal, static_cast<long>(deviation), &measurement);
-            if (header->getStartup() && std::abs(deviation) <= node->acceptedStartupRange)
-                startupIdentities[header->getFrameId()][cycleCount % 2] |= 1U << channel;
+            if (header->getStartup()) {
+                if (std::abs(deviation) <= node->acceptedStartupRange)
+                    startupIdentities[header->getFrameId()][cycleCount % 2] |= 1U << channel;
+                auto identity = startupIdentities.find(header->getFrameId());
+                bool eligible = identity != startupIdentities.end() && (identity->second[cycleCount % 2] & (1U << channel));
+                emit(startupIdentityEligibleSignal, static_cast<long>(eligible), &measurement);
+            }
         }
         else
             emit(syncOverflowSignal, static_cast<long>(header->getFrameId()));

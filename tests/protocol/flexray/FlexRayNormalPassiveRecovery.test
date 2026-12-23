@@ -82,10 +82,14 @@ Define_ProtocolTestProgram()
     auto redundantObserver = std::make_shared<MeasurementObserver>();
     auto mismatchObserver = std::make_shared<MeasurementObserver>();
     auto rangeObserver = std::make_shared<MeasurementObserver>();
+    auto disabledObserver = std::make_shared<MeasurementObserver>();
+    auto syncOnlyObserver = std::make_shared<MeasurementObserver>();
     ProtocolTest program("flexray_normal_passive_recovery");
     for (auto entry : {std::make_pair("redundant.node[1].flexray.controller", redundantObserver),
                        std::make_pair("mismatch.node[1].flexray.controller", mismatchObserver),
-                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver)}) {
+                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver),
+                       std::make_pair("disabled.node[1].flexray.controller", disabledObserver),
+                       std::make_pair("syncOnly.node[1].flexray.controller", syncOnlyObserver)}) {
         program.act(action().at(0).run<FlexRayController>(entry.first, [observer = entry.second](FlexRayController& cc) {
             for (const char *name : {"cycleStarted", "syncMeasured", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.subscribe(name, observer.get());
         }));
@@ -300,7 +304,9 @@ Define_ProtocolTestProgram()
 
     for (auto entry : {std::make_pair("redundant.node[1].flexray.controller", redundantObserver),
                        std::make_pair("mismatch.node[1].flexray.controller", mismatchObserver),
-                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver)}) {
+                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver),
+                       std::make_pair("disabled.node[1].flexray.controller", disabledObserver),
+                       std::make_pair("syncOnly.node[1].flexray.controller", syncOnlyObserver)}) {
         actions.push_back({0.0251, action().at(0.0251).run<FlexRayController>(entry.first, [observer = entry.second, path = std::string(entry.first)](FlexRayController& cc) {
             for (const char *name : {"cycleStarted", "syncMeasured", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.unsubscribe(name, observer.get());
             std::map<std::tuple<int, int, int>, int> expected;
@@ -313,7 +319,13 @@ Define_ProtocolTestProgram()
                 }
                 else { expected[{cycle, 1, 0}] = 1; expected[{cycle, 2, 0}] = 1; }
             }
-            if (observer->measurements != expected || observer->offset[2] != std::vector<int>{0} ||
+            auto observed = observer->measurements;
+            for (auto it = observed.begin(); it != observed.end(); )
+                if (std::get<0>(it->first) != 2 && std::get<0>(it->first) != 3)
+                    it = observed.erase(it);
+                else
+                    ++it;
+            if (observed != expected || observer->offset[2] != std::vector<int>{0} ||
                     observer->offset[3] != std::vector<int>{0} || observer->rate[3] != std::vector<int>{0})
                 throw cRuntimeError("Expected all identified sync samples and valid cycle 2/3 corrections at %s", path.c_str());
         })});

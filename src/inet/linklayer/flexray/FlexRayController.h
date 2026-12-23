@@ -310,7 +310,7 @@ class INET_API FlexRayController : public OperationalBase
     /// Signal emitted with the cycle number when the NIT begins.
     simsignal_t networkIdleStartedSignal;
     /// Signal emitted with the new POC state on state transitions.
-    simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal;
+    simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal, startupIdentityEligibleSignal;
     /** @var syncMeasuredSignal
      * Signal emitted with measured sync frame deviation in microticks and FlexRaySyncMeasurement details.
      */

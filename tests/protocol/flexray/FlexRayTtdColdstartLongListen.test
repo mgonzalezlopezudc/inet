@@ -18,20 +18,36 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     struct CorrectionObserver : cListener {
-        int offset = -1, rate = -1;
+        int offset = -1, rate = -1, cycle = -1, offsetCycle = -1, rateCycle = -1;
+        std::map<int, int> followerMeasurements, followerEligible;
         simtime_t offsetTime = -1, rateTime = -1;
-        void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *) override {
-            if (std::string(cComponent::getSignalName(signal)) == "offsetCorrectionStatus") {
+        void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *details) override {
+            if (std::string(cComponent::getSignalName(signal)) == "cycleStarted")
+                cycle = value;
+            else if (std::string(cComponent::getSignalName(signal)) == "syncMeasured") {
+                auto *sample = check_and_cast<FlexRaySyncMeasurement *>(details);
+                if (sample->frameId == 2 && std::abs(value) <= 281)
+                    followerMeasurements[sample->cycle] |= 1 << sample->channel;
+            }
+            else if (std::string(cComponent::getSignalName(signal)) == "startupIdentityEligible") {
+                auto *sample = check_and_cast<FlexRaySyncMeasurement *>(details);
+                if (sample->frameId == 2 && value == 1)
+                    followerEligible[sample->cycle] |= 1 << sample->channel;
+            }
+            else if (std::string(cComponent::getSignalName(signal)) == "offsetCorrectionStatus") {
                 offset = value;
+                offsetCycle = cycle;
                 offsetTime = simTime();
             }
             else {
                 rate = value;
+                rateCycle = cycle;
                 rateTime = simTime();
             }
         }
         bool validAt(simtime_t time) const {
-            return offset == 0 && rate == 0 && offsetTime >= time - SimTime(1, SIMTIME_MS) &&
+            return cycle >= 0 && offsetCycle == cycle && rateCycle == cycle - (cycle % 2 == 0 ? 1 : 0) &&
+                offset == 0 && rate == 0 && offsetTime >= time - SimTime(1, SIMTIME_MS) &&
                 rateTime >= time - SimTime(6, SIMTIME_MS);
         }
     };
@@ -48,9 +64,9 @@ Define_ProtocolTestProgram()
     auto received = std::make_shared<ReceptionObserver>();
     auto corrections = std::make_shared<std::array<CorrectionObserver, 3>>();
     return ProtocolTest("flexray_ttd_coldstart_long_listen")
-        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("offsetCorrectionStatus", &(*corrections)[0]); cc.subscribe("rateCorrectionStatus", &(*corrections)[0]); }))
-        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("offsetCorrectionStatus", &(*corrections)[1]); cc.subscribe("rateCorrectionStatus", &(*corrections)[1]); }))
-        .act(action().at(0).run<FlexRayController>("node[2].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("offsetCorrectionStatus", &(*corrections)[2]); cc.subscribe("rateCorrectionStatus", &(*corrections)[2]); }))
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("syncMeasured", &(*corrections)[0]); cc.subscribe("startupIdentityEligible", &(*corrections)[0]); cc.subscribe("cycleStarted", &(*corrections)[0]); cc.subscribe("offsetCorrectionStatus", &(*corrections)[0]); cc.subscribe("rateCorrectionStatus", &(*corrections)[0]); }))
+        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("cycleStarted", &(*corrections)[1]); cc.subscribe("offsetCorrectionStatus", &(*corrections)[1]); cc.subscribe("rateCorrectionStatus", &(*corrections)[1]); }))
+        .act(action().at(0).run<FlexRayController>("node[2].flexray.controller", [corrections](FlexRayController& cc) { cc.subscribe("cycleStarted", &(*corrections)[2]); cc.subscribe("offsetCorrectionStatus", &(*corrections)[2]); cc.subscribe("rateCorrectionStatus", &(*corrections)[2]); }))
         .meanwhile(exactlyTimes(1, on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.051)))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.051)))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.051)))
@@ -76,16 +92,16 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.006))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.016))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011)
-            .assertEvent([corrections](const MatchContext& c) { return (*corrections)[0].validAt(c.event.time); }))
+            .assertEvent([corrections](const MatchContext& c) { return (*corrections)[0].validAt(c.event.time) && (*corrections)[0].followerMeasurements[4] == 3 && (*corrections)[0].followerMeasurements[5] == 3 && (*corrections)[0].followerEligible[4] == 3 && (*corrections)[0].followerEligible[5] == 3; }))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006)
             .assertEvent([corrections](const MatchContext& c) { return (*corrections)[1].validAt(c.event.time); }))
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.006)
             .assertEvent([corrections](const MatchContext& c) { return (*corrections)[2].validAt(c.event.time); }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
-        .act(action().at(0.051).run<FlexRayController>("node[0].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[0]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[0]); }))
-        .act(action().at(0.051).run<FlexRayController>("node[1].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[1]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[1]); }))
-        .act(action().at(0.051).run<FlexRayController>("node[2].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[2]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[2]); }))
+        .act(action().at(0.051).run<FlexRayController>("node[0].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("syncMeasured", &(*corrections)[0]); cc.unsubscribe("startupIdentityEligible", &(*corrections)[0]); cc.unsubscribe("cycleStarted", &(*corrections)[0]); cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[0]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[0]); }))
+        .act(action().at(0.051).run<FlexRayController>("node[1].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("cycleStarted", &(*corrections)[1]); cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[1]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[1]); }))
+        .act(action().at(0.051).run<FlexRayController>("node[2].flexray.controller", [corrections](FlexRayController& cc) { cc.unsubscribe("cycleStarted", &(*corrections)[2]); cc.unsubscribe("offsetCorrectionStatus", &(*corrections)[2]); cc.unsubscribe("rateCorrectionStatus", &(*corrections)[2]); }))
         .act(action().at(0.051).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) {
             phy.unsubscribe("packetReceivedFromLower", received.get());
             for (int cycle = 0; cycle <= 7; ++cycle)

@@ -42,6 +42,7 @@ simple FlexRayController extends SimpleModule
         @signal[networkIdleStarted](type=long);
         @signal[controllerState](type=long);
         @signal[syncMeasured](type=long);
+        @signal[startupIdentityEligible](type=long); // Startup identity retained for this cycle and channel.
         @signal[syncOverflow](type=long);
         @signal[offsetCorrection](type=long);
         @signal[offsetCorrectionStatus](type=long);
