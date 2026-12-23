@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="560" viewBox="0 0 1140 560">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">CAN Bit Timing (4-Segment Time Quanta) &amp; Dynamic Bit-Stuffing Jitter</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">Why speed-of-light arbitration caps Classical CAN at ~40 m @ 1 Mbps — and why payload data alters frame length</text>
+  <rect x="16.0" y="68.0" width="1108.0" height="240.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="78.0" width="636.1" height="26" rx="13.0" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="346.1" y="95.2" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" font-weight="bold" fill="#b45309">A. Anatomy of One Nominal CAN Bit Time (Example: 16 Time Quanta @ 500 kbps = 2.0 µs)</text>
+  <rect x="32.0" y="122.0" width="72.0" height="82.0" rx="7" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
+  <text x="68.0" y="147.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#334155" font-weight="bold">SYNC</text>
+  <text x="68.0" y="168.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">1 TQ</text>
+  <text x="68.0" y="188.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#334155">Edge sync</text>
+  <rect x="110.0" y="122.0" width="250.0" height="82.0" rx="7" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.6"/>
+  <text x="235.0" y="147.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#b45309" font-weight="bold">PROP_SEG</text>
+  <text x="235.0" y="168.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">4 TQ (500 ns)</text>
+  <text x="235.0" y="188.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#334155">2 × wire + transceiver delay</text>
+  <rect x="366.0" y="122.0" width="430.0" height="82.0" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
+  <text x="581.0" y="147.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#1d4ed8" font-weight="bold">PHASE_SEG1</text>
+  <text x="581.0" y="168.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">7 TQ (875 ns)</text>
+  <text x="581.0" y="188.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#334155">Absorbs late edges (+SJW)</text>
+  <rect x="802.0" y="122.0" width="314.0" height="82.0" rx="7" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.6"/>
+  <text x="959.0" y="147.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#15803d" font-weight="bold">PHASE_SEG2</text>
+  <text x="959.0" y="168.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">4 TQ (500 ns)</text>
+  <text x="959.0" y="188.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#334155">Absorbs early edges (−SJW)</text>
+  <line x1="799.0" y1="110.0" x2="799.0" y2="226.0" stroke="#ef4444" stroke-width="2.6" stroke-dasharray="5,4"/>
+  <rect x="489.6" y="222.0" width="538.9" height="26" rx="13.0" fill="#fef2f2" stroke="#ef4444" stroke-width="1.2"/>
+  <text x="759.0" y="239.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" font-weight="bold" fill="#b91c1c">Sample Point (75% of bit = 12/16 TQ) — All ECUs read the wired-AND bus here!</text>
+  <image x="49.0" y="251.0" width="34.0" height="34.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/ecu_vl.png"/>
+  <text x="94.0" y="264.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f172a" font-weight="bold">Speed-of-Light Arbitration Limit:</text>
+  <text x="94.0" y="284.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155">Signal travels ~5 ns/m (≈0.67c). Round-trip across 40 m + transceivers ≈ 600 ns → forces 1 Mbps max length ≈ 40 m!</text>
+  <rect x="16.0" y="322.0" width="1108.0" height="224.0" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="332.0" width="673.2" height="26" rx="13.0" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2"/>
+  <text x="364.6" y="349.2" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" font-weight="bold" fill="#b91c1c">B. Dynamic Bit Stuffing (5 Identical Bits → Insert Opposite Bit) Causes Payload-Dependent Jitter</text>
+  <rect x="28.0" y="370.0" width="560.0" height="160.0" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="44.0" y="394.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.2" fill="#0f172a" font-weight="bold">Transmitter inserts a 'stuff bit' after every 5 identical bits:</text>
+  <rect x="44.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="68.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="96.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="120.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="148.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="172.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="200.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="224.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="252.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="276.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="304.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="328.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#b91c1c" font-weight="bold">1*</text>
+  <rect x="356.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="380.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="408.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="432.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="460.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="484.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <rect x="512.0" y="408.0" width="48.0" height="44.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="536.0" y="435.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.0" fill="#1d4ed8" font-weight="bold">0</text>
+  <text x="44.0" y="476.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="44.0" dy="0">• 1* = Inserted opposite stuff bit (creates clock edge for receiver resync!)</tspan><tspan x="44.0" dy="18.5">• Receiver strips 1* automatically; 6 identical bits = Stuff Error Flag!</tspan><tspan x="44.0" dy="18.5">• CAN XL eliminates data-phase jitter using fixed stuff bits every 10 bits.</tspan></text>
+  <rect x="604.0" y="370.0" width="506.0" height="160.0" rx="8" fill="#ffffff" stroke="#fca5a5" stroke-width="1.5"/>
+  <text x="620.0" y="394.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.2" fill="#b91c1c" font-weight="bold">Same 8-Byte Classical CAN Frame @ 500 kbps (ID 0x100):</text>
+  <text x="620.0" y="424.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#15803d" font-weight="bold">Payload 0xAA... (alternating):  0 stuff bits</text>
+  <rect x="620.0" y="432.0" width="340.0" height="24.0" rx="5" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="790.0" y="448.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#15803d" font-weight="bold">111 bits  =  222 µs (best case)</text>
+  <text x="620.0" y="478.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#b91c1c" font-weight="bold">Payload 0x00... (all zeros):  +24 stuff bits!</text>
+  <rect x="620.0" y="486.0" width="442.0" height="24.0" rx="5" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="841.0" y="502.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#b91c1c" font-weight="bold">135 bits  =  270 µs (+21.6% longer!)</text>
+</svg>

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="560" viewBox="0 0 1140 560">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">European 5.9 GHz V2X Spectrum Allocation &amp; IEEE 802.11p EDCA Prioritization</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">How channel separation protects safety beacons on G5-CCH — and how EDCA gives DENM emergency alerts faster access than CAMs</text>
+  <rect x="16.0" y="68.0" width="1108.0" height="224.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="78.0" width="694.4" height="26" rx="13.0" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="375.2" y="95.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#1d4ed8">A. European 5.9 GHz ITS-G5 Channel Plan (10 MHz Channels — Default INET Channel = 180 / G5-CCH)</text>
+  <rect x="28.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="102.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#334155" font-weight="bold">Ch 172</text>
+  <text x="102.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.860 GHz</text>
+  <text x="102.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#334155" font-weight="bold">G5-SCH4</text>
+  <text x="102.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Urban Rail / Coop</text>
+  <rect x="184.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="258.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#1d4ed8" font-weight="bold">Ch 174</text>
+  <text x="258.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.870 GHz</text>
+  <text x="258.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#1d4ed8" font-weight="bold">G5-SCH3</text>
+  <text x="258.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Service / Coop</text>
+  <rect x="340.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.4"/>
+  <text x="414.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#0f766e" font-weight="bold">Ch 176</text>
+  <text x="414.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.880 GHz</text>
+  <text x="414.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f766e" font-weight="bold">G5-SCH1</text>
+  <text x="414.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Multi-hop / CPM</text>
+  <rect x="496.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.4"/>
+  <text x="570.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#0f766e" font-weight="bold">Ch 178</text>
+  <text x="570.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.890 GHz</text>
+  <text x="570.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f766e" font-weight="bold">G5-SCH2</text>
+  <text x="570.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Road Safety</text>
+  <rect x="652.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="2.4"/>
+  <text x="726.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#b91c1c" font-weight="bold">Ch 180</text>
+  <text x="726.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.900 GHz</text>
+  <text x="726.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#b91c1c" font-weight="bold">G5-CCH ★</text>
+  <text x="726.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">CAM / DENM / SPATEM</text>
+  <rect x="808.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="882.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#b45309" font-weight="bold">Ch 182</text>
+  <text x="882.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.910 GHz</text>
+  <text x="882.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#b45309" font-weight="bold">G5-SCH5</text>
+  <text x="882.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Future Safety</text>
+  <rect x="964.0" y="118.0" width="148.0" height="114.0" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="1038.0" y="142.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.6" fill="#334155" font-weight="bold">Ch 184</text>
+  <text x="1038.0" y="162.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#0f172a" font-weight="bold">5.920 GHz</text>
+  <text x="1038.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#334155" font-weight="bold">G5-SCH6</text>
+  <text x="1038.0" y="210.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">Urban Rail / Coop</text>
+  <text x="570.0" y="266.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#b91c1c" font-weight="bold">G5-CCH (5.900 GHz, channelNumber = 4 in band5_9GHz) is the shared safety control channel monitored by every OBU &amp; RSU!</text>
+  <rect x="16.0" y="306.0" width="1108.0" height="238.0" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="316.0" width="670.5" height="26" rx="13.0" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="363.3" y="333.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#b45309">B. IEEE 802.11p EDCA Contention Parameters (13 µs Slot Time): Why DENM Beats CAM on the Air</text>
+  <rect x="28.0" y="356.0" width="240.0" height="38.0" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="40.0" y="380.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#b91c1c" font-weight="bold">AC_VO (Voice — Highest)</text>
+  <rect x="276.0" y="356.0" width="180.0" height="38.0" rx="6" fill="#ffffff" stroke="#ef4444" stroke-width="1.3"/>
+  <text x="366.0" y="380.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">AIFSN = 2 (58 µs)</text>
+  <rect x="464.0" y="356.0" width="206.0" height="38.0" rx="6" fill="#ffffff" stroke="#ef4444" stroke-width="1.3"/>
+  <text x="567.0" y="380.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">CWmin = 3 (0..3 slots)</text>
+  <rect x="678.0" y="356.0" width="434.0" height="38.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="692.0" y="380.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155">High-priority DENM emergency brakes</text>
+  <rect x="28.0" y="400.0" width="240.0" height="38.0" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="40.0" y="424.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#b45309" font-weight="bold">AC_VI (Video — High)</text>
+  <rect x="276.0" y="400.0" width="180.0" height="38.0" rx="6" fill="#ffffff" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="366.0" y="424.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">AIFSN = 3 (71 µs)</text>
+  <rect x="464.0" y="400.0" width="206.0" height="38.0" rx="6" fill="#ffffff" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="567.0" y="424.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">CWmin = 7 (0..7 slots)</text>
+  <rect x="678.0" y="400.0" width="434.0" height="38.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="692.0" y="424.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155">Urgent DENM / Maneuver Coordination</text>
+  <rect x="28.0" y="444.0" width="240.0" height="38.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="40.0" y="468.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#1d4ed8" font-weight="bold">AC_BE (Best Effort)</text>
+  <rect x="276.0" y="444.0" width="180.0" height="38.0" rx="6" fill="#ffffff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text x="366.0" y="468.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">AIFSN = 6 (110 µs)</text>
+  <rect x="464.0" y="444.0" width="206.0" height="38.0" rx="6" fill="#ffffff" stroke="#3b82f6" stroke-width="1.3"/>
+  <text x="567.0" y="468.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">CWmin = 15 (0..15 slots)</text>
+  <rect x="678.0" y="444.0" width="434.0" height="38.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="692.0" y="468.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155">Periodic CAM beacons &amp; MAPEM/SPATEM</text>
+  <rect x="28.0" y="488.0" width="240.0" height="38.0" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="40.0" y="512.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#334155" font-weight="bold">AC_BK (Background)</text>
+  <rect x="276.0" y="488.0" width="180.0" height="38.0" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="366.0" y="512.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">AIFSN = 9 (149 µs)</text>
+  <rect x="464.0" y="488.0" width="206.0" height="38.0" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
+  <text x="567.0" y="512.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a" font-weight="bold">CWmin = 15 (0..15 slots)</text>
+  <rect x="678.0" y="488.0" width="434.0" height="38.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="692.0" y="512.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155">Bulk infotainment / map downloads</text>
+</svg>

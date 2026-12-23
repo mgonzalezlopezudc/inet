@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="520" viewBox="0 0 1140 520">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="520" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">ISO-TP (ISO 15765-2): Transporting Multi-Kilobyte Diagnostics over CAN / CAN FD</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">Single Frame (≤ 7 B) for short sensor reads vs. First/Flow-Control/Consecutive Frames for payloads up to 65,535 B</text>
+  <rect x="18.0" y="70.0" width="396.0" height="434.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="32.0" y="82.0" width="322.1" height="26" rx="13.0" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+  <text x="193.1" y="99.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#15803d">A. Short Payload (≤ 7 B) → Single Frame (SF)</text>
+  <rect x="34.0" y="122.0" width="146.0" height="86.0" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5"/>
+  <image x="89.0" y="132.0" width="36.0" height="36.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/client_vl.png"/>
+  <text x="107.0" y="180.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">OBD-II Tester</text>
+  <text x="107.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#475569">TX 0x7E0 / RX 0x7E8</text>
+  <rect x="250.0" y="122.0" width="146.0" height="86.0" rx="8" fill="#ffffff" stroke="#22c55e" stroke-width="1.5"/>
+  <image x="305.0" y="132.0" width="36.0" height="36.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/ecu_vl.png"/>
+  <text x="323.0" y="180.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">Engine ECU</text>
+  <text x="323.0" y="198.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#475569">RX 0x7E0 / TX 0x7E8</text>
+  <line x1="107.0" y1="208.0" x2="107.0" y2="360.0" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <line x1="323.0" y1="208.0" x2="323.0" y2="360.0" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <line x1="109.0" y1="256.0" x2="319.0" y2="256.0" stroke="#3b82f6" stroke-width="2.6" marker-end="url(#arr-blue)"/>
+  <text x="215.0" y="246.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#1d4ed8" font-weight="bold">SF: PCI=0x03 | UDS 22 F4 0C</text>
+  <text x="215.0" y="274.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">(Read Engine RPM — 3 B request)</text>
+  <line x1="321.0" y1="322.0" x2="111.0" y2="322.0" stroke="#22c55e" stroke-width="2.6" marker-end="url(#arr-green)"/>
+  <text x="215.0" y="312.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#15803d" font-weight="bold">SF: PCI=0x05 | 62 F4 0C 0B B8</text>
+  <text x="215.0" y="340.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#334155">(5 B reply: 750 RPM — fits in 1 SF!)</text>
+  <rect x="34.0" y="374.0" width="364.0" height="116.0" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+  <text x="48.0" y="396.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f172a" font-weight="bold">When does Single Frame (SF) apply?</text>
+  <text x="48.0" y="418.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#334155"><tspan x="48.0" dy="0">• Classical CAN (8 B): payload ≤ 7 B (1-byte PCI)</tspan><tspan x="48.0" dy="18.5">• CAN FD (64 B): payload ≤ 62 B (2-byte PCI)</tspan><tspan x="48.0" dy="18.5">• Longer reads (e.g. 17-byte VIN → 20 B UDS)</tspan><tspan x="48.0" dy="18.5">  automatically switch to Multi-Frame!</tspan></text>
+  <rect x="430.0" y="70.0" width="692.0" height="434.0" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="444.0" y="82.0" width="505.2" height="26" rx="13.0" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="696.6" y="99.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#b45309">B. Large Payload (e.g. 17 B VIN or 512 B Firmware Dump) → Multi-Frame</text>
+  <rect x="488.0" y="120.0" width="174.0" height="84.0" rx="8" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5"/>
+  <image x="557.0" y="128.0" width="36.0" height="36.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/client_vl.png"/>
+  <text x="575.0" y="176.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">Sender (IsoTp TX)</text>
+  <text x="575.0" y="194.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#475569">CAN ID 0x7E0</text>
+  <rect x="890.0" y="120.0" width="174.0" height="84.0" rx="8" fill="#ffffff" stroke="#22c55e" stroke-width="1.5"/>
+  <image x="959.0" y="128.0" width="36.0" height="36.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/ecu_vl.png"/>
+  <text x="977.0" y="176.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#0f172a" font-weight="bold">Receiver (IsoTp RX)</text>
+  <text x="977.0" y="194.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#475569">CAN ID 0x7E8</text>
+  <line x1="575.0" y1="204.0" x2="575.0" y2="488.0" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <line x1="977.0" y1="204.0" x2="977.0" y2="488.0" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <rect x="444.0" y="240.0" width="114.0" height="48.0" rx="6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="501.0" y="260.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#b45309" font-weight="bold"><tspan x="501.0" dy="0">WAIT_FC</tspan><tspan x="501.0" dy="16.0">N_Bs timer</tspan></text>
+  <rect x="996.0" y="336.0" width="114.0" height="48.0" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.3"/>
+  <text x="1053.0" y="356.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#15803d" font-weight="bold"><tspan x="1053.0" dy="0">WAIT_CF</tspan><tspan x="1053.0" dy="16.0">N_Cr watchdog</tspan></text>
+  <line x1="577.0" y1="236.0" x2="973.0" y2="236.0" stroke="#3b82f6" stroke-width="2.5" marker-end="url(#arr-blue)"/>
+  <text x="776.0" y="227.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#1d4ed8" font-weight="bold">1. First Frame (FF): PCI=0x1200 (total 512 B) + first 6 bytes</text>
+  <line x1="975.0" y1="290.0" x2="579.0" y2="290.0" stroke="#f59e0b" stroke-width="2.5" marker-end="url(#arr-amber)"/>
+  <text x="776.0" y="281.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#b45309" font-weight="bold">2. Flow Control (FC): FS=CTS | BS=2 | STmin=1 ms</text>
+  <text x="776.0" y="307.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#475569">(Receiver controls pacing; may also send WAIT or OVFLW)</text>
+  <line x1="577.0" y1="340.0" x2="973.0" y2="340.0" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arr-green)"/>
+  <text x="776.0" y="331.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#15803d" font-weight="bold">3. Consecutive Frame (CF): SN=1 + next 7 B slice</text>
+  <line x1="577.0" y1="382.0" x2="973.0" y2="382.0" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arr-green)"/>
+  <text x="776.0" y="373.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#15803d" font-weight="bold">4. Consecutive Frame (CF): SN=2 (end of block BS=2)</text>
+  <path d="M 562 340 L 552 340 L 552 382 L 562 382" fill="none" stroke="#8b5cf6" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="544.0" y="365.0" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#6d28d9" font-weight="bold">≥ STmin</text>
+  <line x1="975.0" y1="428.0" x2="579.0" y2="428.0" stroke="#f59e0b" stroke-width="2.5" marker-end="url(#arr-amber)"/>
+  <text x="776.0" y="419.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#b45309" font-weight="bold">5. Flow Control (FC): CTS for next block (BS=2, STmin=1 ms)</text>
+  <line x1="577.0" y1="474.0" x2="973.0" y2="474.0" stroke="#14b8a6" stroke-width="2.5" marker-end="url(#arr-teal)"/>
+  <text x="776.0" y="465.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#0f766e" font-weight="bold">6. Final CF (SN 0..15) → 512 B delivered via IsoTpInd!</text>
+</svg>

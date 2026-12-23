@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="560" viewBox="0 0 1140 560">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">LIN 2.2A Physical Signaling, RC-Oscillator Auto-Baud &amp; Checksum Verification</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">How single-wire 12 V signaling and the 0x55 Sync Byte eliminate quartz crystals in low-cost body actuators</text>
+  <rect x="16.0" y="68.0" width="544.0" height="244.0" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="78.0" width="377.5" height="26" rx="13.0" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="216.7" y="95.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#6d28d9">A. Single-Wire 12 V Dominant / Recessive Thresholds</text>
+  <line x1="108.0" y1="114.0" x2="108.0" y2="276.0" stroke="#334155" stroke-width="1.5"/>
+  <line x1="108.0" y1="276.0" x2="540.0" y2="276.0" stroke="#334155" stroke-width="1.5"/>
+  <rect x="109" y="120" width="428" height="56" fill="#f0fdf4"/>
+  <rect x="109" y="176" width="428" height="40" fill="#fffbeb"/>
+  <rect x="109" y="216" width="428" height="60" fill="#fef2f2"/>
+  <line x1="108.0" y1="176.0" x2="540.0" y2="176.0" stroke="#22c55e" stroke-width="1.3" stroke-dasharray="5,4"/>
+  <line x1="108.0" y1="216.0" x2="540.0" y2="216.0" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4"/>
+  <text x="100.0" y="138.0" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#15803d" font-weight="bold">V_bat (~12V)</text>
+  <text x="100.0" y="180.0" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#15803d">0.6 V_bat</text>
+  <text x="100.0" y="220.0" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c">0.4 V_bat</text>
+  <text x="100.0" y="262.0" text-anchor="end" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">0 V (GND)</text>
+  <path d="M 114 134 L 154 134 L 176 258 L 306 258 L 328 134 L 496 134 L 516 258 L 534 258" fill="none" stroke="#6d28d9" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="241.0" y="244.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#b91c1c" font-weight="bold">Dominant '0' (≤ 0.4 V_bat)</text>
+  <text x="412.0" y="160.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.0" fill="#15803d" font-weight="bold">Recessive '1' (≥ 0.6 V_bat)</text>
+  <text x="422.0" y="200.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#b45309" font-weight="bold">Undefined / Hysteresis</text>
+  <text x="288.0" y="298.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#475569">Slew-rate limited (≤ 2 V/µs) so 1 unshielded wire stays EMI-quiet up to 20 kbps.</text>
+  <rect x="576.0" y="68.0" width="548.0" height="244.0" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="588.0" y="78.0" width="360.8" height="26" rx="13.0" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="768.4" y="95.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#1d4ed8">B. Sync Byte (0x55): Zero-Crystal Slave Auto-Baud</text>
+  <image x="603.0" y="119.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/controller_vl.png"/>
+  <text x="650.0" y="134.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#1d4ed8" font-weight="bold">Master (Quartz ±0.5%)</text>
+  <text x="650.0" y="151.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#334155">Sends 5 falling edges (8 bits)</text>
+  <image x="885.0" y="119.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/door_vl.png"/>
+  <text x="934.0" y="134.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f766e" font-weight="bold">Slave (±14% RC Osc)</text>
+  <text x="934.0" y="151.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#334155">Measures ΔT ÷ 8 → locks!</text>
+  <text x="626.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">S</text>
+  <text x="674.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#1d4ed8" font-weight="bold">1</text>
+  <text x="722.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">0</text>
+  <text x="770.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#1d4ed8" font-weight="bold">1</text>
+  <text x="818.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">0</text>
+  <text x="866.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#1d4ed8" font-weight="bold">1</text>
+  <text x="914.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">0</text>
+  <text x="962.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#1d4ed8" font-weight="bold">1</text>
+  <text x="1010.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#b91c1c" font-weight="bold">0</text>
+  <text x="1058.0" y="172.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.8" fill="#1d4ed8" font-weight="bold">P</text>
+  <path d="M 586.0 178.0 L 602.0 178.0 L 602.0 224.0 L 650.0 224.0 L 650.0 178.0 L 698.0 178.0 L 698.0 224.0 L 746.0 224.0 L 746.0 178.0 L 794.0 178.0 L 794.0 224.0 L 842.0 224.0 L 842.0 178.0 L 890.0 178.0 L 890.0 224.0 L 938.0 224.0 L 938.0 178.0 L 986.0 178.0 L 986.0 224.0 L 1034.0 224.0 L 1034.0 178.0 L 1082.0 178.0" fill="none" stroke="#1d4ed8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="602.0" cy="201.0" r="4.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="986.0" cy="201.0" r="4.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/>
+  <line x1="602.0" y1="240.0" x2="986.0" y2="240.0" stroke="#ef4444" stroke-width="2.0" marker-end="url(#arr-red)" marker-start="url(#arr-red)"/>
+  <text x="794.0" y="258.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#b91c1c" font-weight="bold">ΔT = 8 bit times  →  T_bit = ΔT / 8 (re-calibrated every frame!)</text>
+  <text x="850.0" y="298.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" fill="#475569">Saves $0.50–$1.00 quartz crystal per door, mirror, seat, and lamp ECU.</text>
+  <rect x="16.0" y="326.0" width="1108.0" height="218.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="336.0" width="598.6" height="26" rx="13.0" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="327.3" y="353.2" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" font-weight="bold" fill="#0f766e">C. Worked Example: LIN 2.2A Protected ID (PID) &amp; Carry-Folded Enhanced Checksum</text>
+  <rect x="28.0" y="374.0" width="526.0" height="154.0" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="44.0" y="398.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#1d4ed8" font-weight="bold">1. Protected ID (PID) for Frame ID = 0x12 (010010₂):</text>
+  <text x="44.0" y="422.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="44.0" dy="0">• Bits ID0..ID5 = (0, 1, 0, 0, 1, 0)</tspan><tspan x="44.0" dy="19.5">• P0 = ID0 ⊕ ID1 ⊕ ID2 ⊕ ID4 = 0 ⊕ 1 ⊕ 0 ⊕ 1 = 0</tspan><tspan x="44.0" dy="19.5">• P1 = ¬(ID1 ⊕ ID3 ⊕ ID4 ⊕ ID5) = ¬(1 ⊕ 0 ⊕ 1 ⊕ 0) = 1</tspan><tspan x="44.0" dy="19.5">• Transmitted PID = (P1, P0, ID5..ID0) = 10010010₂ = 0x92</tspan><tspan x="44.0" dy="19.5">→ Single-bit header errors are caught before any slave responds!</tspan></text>
+  <rect x="570.0" y="374.0" width="542.0" height="154.0" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.5"/>
+  <text x="586.0" y="398.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#0f766e" font-weight="bold">2. Enhanced Checksum (PID 0x92 + Data [0x11, 0x22]):</text>
+  <text x="586.0" y="422.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="586.0" dy="0">• Add with end-around carry (whenever sum ≥ 0x100, subtract 0xFF):</tspan><tspan x="586.0" dy="19.5">• 0x92 + 0x11 = 0xA3   →   0xA3 + 0x22 = 0xC5  (&lt; 0x100, no carry)</tspan><tspan x="586.0" dy="19.5">• Bitwise invert final 8-bit sum:  ~0xC5 = 0x3A</tspan><tspan x="586.0" dy="19.5">• Classic checksum (IDs 60–61 diag): omits PID (data bytes only)</tspan><tspan x="586.0" dy="19.5">→ Receiver adds PID + Data + 0x3A; valid frame always sums to 0xFF!</tspan></text>
+</svg>

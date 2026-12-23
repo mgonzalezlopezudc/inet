@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="560" viewBox="0 0 1140 560">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">Eclipse SUMO Co-Simulation C++ Class Hierarchy &amp; Ownership Map</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">How SumoScenarioManager decouples TraCI / libsumo backends from Mobility, NodeManager, PhysicalEnvironment, and Visualizers</text>
+  <rect x="300.0" y="70.0" width="540.0" height="128.0" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" filter="url(#shadow)"/>
+  <image x="321.0" y="93.0" width="42.0" height="42.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/gateway_vl.png"/>
+  <text x="376.0" y="104.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.6" fill="#1d4ed8" font-weight="bold">SumoScenarioManager (Coordinator)</text>
+  <text x="376.0" y="126.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="376.0" dy="0">• Single coordinator per OMNeT++ process (priority −1 step timer)</tspan><tspan x="376.0" dy="18.5">• Owns immutable StepSnapshot + queued speed/route/TLS commands</tspan><tspan x="376.0" dy="18.5">• Exposes ISumoBackend interface to isolate transport details!</tspan></text>
+  <rect x="16.0" y="70.0" width="260.0" height="188.0" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="146.0" y="98.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#b45309" font-weight="bold">ISumoBackend</text>
+  <rect x="28.0" y="112.0" width="236.0" height="62.0" rx="7" fill="#ffffff" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="42.0" y="134.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f172a" font-weight="bold">SumoTraCIBackend</text>
+  <text x="42.0" y="155.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#334155">TCP socket + SumoTraCISession</text>
+  <rect x="28.0" y="184.0" width="236.0" height="62.0" rx="7" fill="#ffffff" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="42.0" y="206.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" fill="#0f172a" font-weight="bold">LibsumoBackend</text>
+  <text x="42.0" y="227.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.2" fill="#334155">In-process C++ libsumo (fast!)</text>
+  <line x1="277.0" y1="134.0" x2="298.0" y2="134.0" stroke="#f59e0b" stroke-width="2.2" marker-end="url(#arr-amber)" marker-start="url(#arr-amber)"/>
+  <rect x="864.0" y="70.0" width="260.0" height="188.0" rx="10" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="994.0" y="98.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#0f766e" font-weight="bold">SumoRoadNetwork</text>
+  <text x="878.0" y="124.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="878.0" dy="0">• Parses .net.xml once</tspan><tspan x="878.0" dy="21.0">• Lanes, junctions, crosswalks</tspan><tspan x="878.0" dy="21.0">• TLS linkIndex mappings</tspan><tspan x="878.0" dy="21.0">• Coordinate Y-flip helper</tspan><tspan x="878.0" dy="21.0">• Shared by RSU &amp; Visualizers</tspan></text>
+  <line x1="862.0" y1="134.0" x2="842.0" y2="134.0" stroke="#14b8a6" stroke-width="2.2" marker-end="url(#arr-teal)" marker-start="url(#arr-teal)"/>
+  <rect x="16.0" y="316.0" width="268.0" height="220.0" rx="9" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.6" filter="url(#shadow)"/>
+  <image x="126.0" y="332.0" width="48.0" height="48.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/vehicle_vl.png"/>
+  <text x="150.0" y="398.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#15803d" font-weight="bold">Mobility Modules</text>
+  <text x="150.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="150.0" dy="0">SumoMobility (vehicles)</tspan><tspan x="150.0" dy="21.5">SumoPedestrianMobility</tspan><tspan x="150.0" dy="21.5">isPositionContinuous()=false</tspan></text>
+  <rect x="296.0" y="316.0" width="268.0" height="220.0" rx="9" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6" filter="url(#shadow)"/>
+  <image x="406.0" y="332.0" width="48.0" height="48.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/ecu_vl.png"/>
+  <text x="430.0" y="398.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#1d4ed8" font-weight="bold">SumoNodeManager</text>
+  <text x="430.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="430.0" dy="0">Dynamic create/delete of</tspan><tspan x="430.0" dy="21.5">vehicle[] &amp; pedestrian[]</tspan><tspan x="430.0" dy="21.5">by ID, type, equipmentRate</tspan></text>
+  <rect x="576.0" y="316.0" width="268.0" height="220.0" rx="9" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.6" filter="url(#shadow)"/>
+  <image x="686.0" y="332.0" width="48.0" height="48.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/roadside_vl.png"/>
+  <text x="710.0" y="398.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#6d28d9" font-weight="bold">Environment &amp; RSU</text>
+  <text x="710.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="710.0" dy="0">SumoPhysicalEnvironment</tspan><tspan x="710.0" dy="21.5">(3D vehicle obstacle cuboids)</tspan><tspan x="710.0" dy="21.5">SumoIntersectionStateProvider</tspan></text>
+  <rect x="856.0" y="316.0" width="268.0" height="220.0" rx="9" fill="#fef2f2" stroke="#ef4444" stroke-width="1.6" filter="url(#shadow)"/>
+  <image x="966.0" y="332.0" width="48.0" height="48.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/monitor_vl.png"/>
+  <text x="990.0" y="398.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.8" fill="#b91c1c" font-weight="bold">Canvas &amp; OSG Vis</text>
+  <text x="990.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155"><tspan x="990.0" dy="0">SumoRoadCanvasVisualizer</tspan><tspan x="990.0" dy="21.5">SumoTrafficLightCanvasVis</tspan><tspan x="990.0" dy="21.5">3D OSG road/signal views</tspan></text>
+  <line x1="570.0" y1="198.0" x2="570.0" y2="276.0" stroke="#3b82f6" stroke-width="2.4"/>
+  <line x1="150.0" y1="276.0" x2="990.0" y2="276.0" stroke="#3b82f6" stroke-width="2.4"/>
+  <line x1="150.0" y1="276.0" x2="150.0" y2="312.0" stroke="#3b82f6" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+  <line x1="430.0" y1="276.0" x2="430.0" y2="312.0" stroke="#3b82f6" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+  <line x1="710.0" y1="276.0" x2="710.0" y2="312.0" stroke="#3b82f6" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+  <line x1="990.0" y1="276.0" x2="990.0" y2="312.0" stroke="#3b82f6" stroke-width="2.2" marker-end="url(#arr-blue)"/>
+  <rect x="349.3" y="263.0" width="441.3" height="26" rx="13.0" fill="#ffffff" stroke="#3b82f6" stroke-width="1.2"/>
+  <text x="570.0" y="280.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.4" font-weight="bold" fill="#1d4ed8">Publishes Immutable StepSnapshot on every SUMO step (k · Δt)</text>
+</svg>

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="560" viewBox="0 0 1140 560">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#334155"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#3b82f6"/></marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ef4444"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#22c55e"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#f59e0b"/></marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#ea580c"/></marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#14b8a6"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#8b5cf6"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1140" height="560" fill="#ffffff"/>
+  <rect x="0" y="0" width="1140" height="56" fill="#182436"/>
+  <text x="20" y="26" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="18.5" font-weight="bold" fill="#ffffff">FlexRay Coldstart Handshake &amp; 10-Bit Zero-Jitter Byte Start Sequence (BSS)</text>
+  <text x="20" y="45" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#cbd5e1">How leading &amp; following coldstart nodes establish a synchronous TDMA grid from power-on — and how BSS avoids bit stuffing</text>
+  <rect x="16.0" y="68.0" width="1108.0" height="252.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" filter="url(#shadow)"/>
+  <rect x="28.0" y="78.0" width="629.7" height="26" rx="13.0" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="342.9" y="95.2" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.0" font-weight="bold" fill="#1d4ed8">A. Decentralized Coldstart Sequence (Zero Single Master — Requires ≥ 2 Coldstart ECUs)</text>
+  <rect x="28.0" y="118.0" width="194.0" height="152.0" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <image x="106.0" y="129.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/controller_vl.png"/>
+  <text x="125.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#1d4ed8" font-weight="bold">1. Listen &amp; CAS</text>
+  <text x="125.0" y="206.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="125.0" dy="0">Leading Coldstart</tspan><tspan x="125.0" dy="16.5">listens 2 cycles,</tspan><tspan x="125.0" dy="16.5">sends CAS symbol</tspan></text>
+  <line x1="223.0" y1="194.0" x2="244.0" y2="194.0" stroke="#334155" stroke-width="2.1" marker-end="url(#arr-slate)"/>
+  <rect x="246.0" y="118.0" width="194.0" height="152.0" rx="8" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.5"/>
+  <image x="324.0" y="129.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/controller_vl.png"/>
+  <text x="343.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#0f766e" font-weight="bold">2. First Syncs</text>
+  <text x="343.0" y="206.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="343.0" dy="0">Transmits Slot 1</tspan><tspan x="343.0" dy="16.5">Startup+Sync frames</tspan><tspan x="343.0" dy="16.5">(Cycles 0..3)</tspan></text>
+  <line x1="441.0" y1="194.0" x2="462.0" y2="194.0" stroke="#334155" stroke-width="2.1" marker-end="url(#arr-slate)"/>
+  <rect x="464.0" y="118.0" width="194.0" height="152.0" rx="8" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <image x="542.0" y="129.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/controller_vl.png"/>
+  <text x="561.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#15803d" font-weight="bold">3. Peer Joins</text>
+  <text x="561.0" y="206.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="561.0" dy="0">2nd Coldstart locks</tspan><tspan x="561.0" dy="16.5">clock &amp; sends Slot 2</tspan><tspan x="561.0" dy="16.5">Startup+Sync</tspan></text>
+  <line x1="659.0" y1="194.0" x2="680.0" y2="194.0" stroke="#334155" stroke-width="2.1" marker-end="url(#arr-slate)"/>
+  <rect x="682.0" y="118.0" width="194.0" height="152.0" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <image x="760.0" y="129.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/ecu_vl.png"/>
+  <text x="779.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#b45309" font-weight="bold">4. Integrators</text>
+  <text x="779.0" y="206.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="779.0" dy="0">Regular ECUs lock</tspan><tspan x="779.0" dy="16.5">to ≥ 2 Sync peers</tspan><tspan x="779.0" dy="16.5">→ NORMAL_ACTIVE</tspan></text>
+  <line x1="877.0" y1="194.0" x2="898.0" y2="194.0" stroke="#334155" stroke-width="2.1" marker-end="url(#arr-slate)"/>
+  <rect x="900.0" y="118.0" width="194.0" height="152.0" rx="8" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.5"/>
+  <image x="978.0" y="129.0" width="38.0" height="38.0" preserveAspectRatio="xMidYMid meet" href="../../../../images/automotive/realistic/gateway_vl.png"/>
+  <text x="997.0" y="184.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.4" fill="#6d28d9" font-weight="bold">5. Closed Loop</text>
+  <text x="997.0" y="206.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="997.0" dy="0">Full TDMA Static +</tspan><tspan x="997.0" dy="16.5">FTDMA Dynamic +</tspan><tspan x="997.0" dy="16.5">FTM Clock Sync!</tspan></text>
+  <text x="570.0" y="302.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" fill="#b91c1c" font-weight="bold">Safety rule: One lone node can NEVER start a FlexRay cluster alone — at least 2 independent coldstart ECUs must agree!</text>
+  <rect x="16.0" y="334.0" width="650.0" height="210.0" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="28.0" y="344.0" width="381.3" height="26" rx="13.0" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.2"/>
+  <text x="218.6" y="361.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#1d4ed8">B. 10-Bit BSS Framing: Zero Payload-Dependent Jitter</text>
+  <rect x="32.0" y="384.0" width="68.0" height="58.0" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="66.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#15803d" font-weight="bold">BSS0</text>
+  <text x="66.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">HIGH '1'</text>
+  <rect x="104.0" y="384.0" width="68.0" height="58.0" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="138.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#b91c1c" font-weight="bold">BSS1</text>
+  <text x="138.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">LOW '0'</text>
+  <rect x="178.0" y="384.0" width="224.0" height="58.0" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="290.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#1d4ed8" font-weight="bold">8 Data Bits (Bit 0 .. Bit 7)</text>
+  <text x="290.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">NO bit stuffing ever inserted!</text>
+  <rect x="408.0" y="384.0" width="68.0" height="58.0" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="442.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#15803d" font-weight="bold">BSS0</text>
+  <text x="442.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">HIGH '1'</text>
+  <rect x="480.0" y="384.0" width="68.0" height="58.0" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
+  <text x="514.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#b91c1c" font-weight="bold">BSS1</text>
+  <text x="514.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">LOW '0'</text>
+  <rect x="554.0" y="384.0" width="96.0" height="58.0" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.4"/>
+  <text x="602.0" y="408.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#334155" font-weight="bold">Next Byte</text>
+  <text x="602.0" y="428.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.6" fill="#334155">8 bits...</text>
+  <text x="32.0" y="468.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" fill="#334155"><tspan x="32.0" dy="0">• Guaranteed 1→0 falling edge before EVERY byte resynchronizes the receiver clock.</tspan><tspan x="32.0" dy="19.0">• Fixed 10 bits/byte means an N-byte frame ALWAYS takes exact constant airtime:</tspan><tspan x="32.0" dy="19.0">   5-byte header + N payload + 3-byte CRC  →  deterministic to the microsecond!</tspan></text>
+  <rect x="682.0" y="334.0" width="442.0" height="210.0" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="694.0" y="344.0" width="318.6" height="26" rx="13.0" fill="#ffffff" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="853.3" y="361.1" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.8" font-weight="bold" fill="#b45309">C. Classic Gotcha: Inverted Null-Frame Flag!</text>
+  <text x="698.0" y="396.0" text-anchor="start" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.6" fill="#0f172a"><tspan x="698.0" dy="0">In the 5-byte FlexRay header, bit 3 is the</tspan><tspan x="698.0" dy="18.2">Null Frame Indicator (NFI) — inverted logic:</tspan><tspan x="698.0" dy="18.2"></tspan><tspan x="698.0" dy="18.2">• NFI = 0  →  NULL frame (no fresh payload!)</tspan><tspan x="698.0" dy="18.2">• NFI = 1  →  VALID data frame (real sensor data)</tspan><tspan x="698.0" dy="18.2"></tspan><tspan x="698.0" dy="18.2">Why send Null frames? Keeps slot energy &amp;</tspan><tspan x="698.0" dy="18.2">clock-sync cadence alive even without updates!</tspan></text>
+</svg>
