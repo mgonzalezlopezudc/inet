@@ -45,7 +45,7 @@ class LinkEndpoint : public cSimpleModule
     }
     void handleMessage(cMessage *msg) override { delete msg; }
   public:
-    void sendOmitted()
+    void sendPulse()
     {
         Enter_Method("sendOmitted");
         auto sig = new FlexRayWireSignal("omitted");
@@ -160,6 +160,24 @@ class FaultLinkDriver : public cSimpleModule
             // Probe the original fault before any later command can replace it.
             expectRangeError(link);
             handleMessageForRangeCheck(link);
+            for (int i = 0; i < 6; ++i) {
+                scheduleAt(SimTime(150 + i * 7, SIMTIME_US), new cMessage("beginPulse"));
+                scheduleAt(SimTime(152 + i * 7, SIMTIME_US), new cMessage("interrupt"));
+                scheduleAt(SimTime(156 + i * 7, SIMTIME_US), new cMessage("restore"));
+            }
+            return;
+        }
+        if (msg->isName("beginPulse")) {
+            check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"))->sendPulse();
+            return;
+        }
+        if (msg->isName("interrupt") || msg->isName("restore")) {
+            bool interrupt = msg->isName("interrupt");
+            if (link->txCount() > 1 || (interrupt && link->txCount() != 1))
+                throw cRuntimeError("Unexpected number of retained transmissions during repeated interruptions");
+            IScriptable *scriptable = link;
+            scriptable->processCommand(*getEnvir()->getParsedXMLString(interrupt ?
+                    "<set-link-state module='link' enabled='false'/>" : "<set-link-state module='link' enabled='true'/>"));
             return;
         }
         if (strcmp(msg->getName(), "omitPulse") == 0) {
@@ -238,7 +256,7 @@ class FaultLinkDriver : public cSimpleModule
     void sendNextOmitted(ObservedFaultLink *link)
     {
         auto src = check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"));
-        src->sendOmitted();
+        src->sendPulse();
         if (link->txCount() != 0)
             throw cRuntimeError("Expected empty txList for omitted signals, got %zu", link->txCount());
         omittedSent++;
@@ -247,6 +265,10 @@ class FaultLinkDriver : public cSimpleModule
     void finish() override
     {
         std::vector<long> expected = {0, 1, 0, 1};
+        for (int i = 0; i < 6; ++i) {
+            expected.push_back(0);
+            expected.push_back(1);
+        }
         if (!finished || omittedSent != 20 || recorder.values != expected)
             throw cRuntimeError("Unexpected linkStateChanged sequence (size=%zu, omitted=%d)",
                     recorder.values.size(), omittedSent);

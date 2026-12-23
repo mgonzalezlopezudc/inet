@@ -13,6 +13,7 @@ unexpectedStreamId rejections.
 #include "inet/common/packet/Packet.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/flexray/FlexRayProtocol.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 #include "inet/linklayer/flexray/FlexRayReq_m.h"
 
 using namespace inet;
@@ -80,11 +81,34 @@ class ObservedDemoApp : public FlexRayDemoApp
 
 Define_Module(ObservedDemoApp);
 
-class IdentityDriver : public cSimpleModule, public LifecycleController
+class IdentityDriver : public cSimpleModule, public LifecycleController, public cListener
 {
   protected:
+    using cListener::finish;
+    std::vector<uint32_t> sent[2];
+
+    void receiveSignal(cComponent *source, simsignal_t, cObject *object, cObject *) override
+    {
+        auto wire = check_and_cast<FlexRayWireSignal *>(object);
+        if (!wire->isFrame())
+            return;
+        auto frame = check_and_cast<const Packet *>(wire->getEncapsulatedPacket());
+        auto header = frame->peekAtFront<FlexRayHeader>(B(5));
+        if (header->getFrameId() != 3 || !header->getNonNull())
+            return;
+        auto bytes = frame->peekDataAt<BytesChunk>(B(5), B(16))->getBytes();
+        if (header->getPayloadWords() != 8 || bytes[0] || bytes[1] || bytes[2] || bytes[3] != 1)
+            throw cRuntimeError("Expected stream 1 in a 16-byte static slot");
+        uint32_t sequence = 0;
+        for (int i = 4; i < 8; ++i)
+            sequence = (sequence << 8) | bytes[i];
+        sent[source->isName("phyA") ? 0 : 1].push_back(sequence);
+    }
+
     void initialize() override
     {
+        for (const char *phy : {"^.node[0].flexray.phyA", "^.node[0].flexray.phyB"})
+            getModuleByPath(phy)->subscribe("wireTransmissionStarted", this);
         scheduleAt(SimTime(52, SIMTIME_MS), new cMessage("stopSender"));
         scheduleAt(SimTime(53, SIMTIME_MS), new cMessage("startSender"));
         scheduleAt(SimTime(90, SIMTIME_MS), new cMessage("injectRejects"));
@@ -166,6 +190,15 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
                 else if (d.reason == "unexpectedStreamId" && d.streamId == 999 && d.sequence == 77) rejStream++;
             }
         }
+        for (const char *phy : {"^.node[0].flexray.phyA", "^.node[0].flexray.phyB"})
+            getModuleByPath(phy)->unsubscribe("wireTransmissionStarted", this);
+        // The sender transmits sequences 6 and 7 before the observer integrates.
+        auto matches = [](const auto& wire, const auto& delivered) {
+            return wire.size() == delivered.size() + 2 && wire[0] == 6 && wire[1] == 7 &&
+                    std::equal(delivered.begin(), delivered.end(), wire.begin() + 2);
+        };
+        if (!matches(sent[0], seqsA) || !matches(sent[1], seqsB))
+            throw cRuntimeError("Accepted sequences differ from serialized slot 3 payloads");
         if (!beforeStop || !afterStart || !acceptedReference)
             throw cRuntimeError("Missing live delivery on either side of restart or reference sequence 42");
         if (seqsA.size() < 2 || seqsA != seqsB)
