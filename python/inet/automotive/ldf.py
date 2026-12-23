@@ -2,8 +2,8 @@
 """Import the scalar, unconditional-frame subset of LIN 2.2 LDF.
 
 The grammar follows LIN 2.2A Configuration Language Specification §9.2.
-Only one full-range linear encoding per signal is supported. Unrecognized
-constructs fail instead of silently removing slots or changing wire bytes.
+Only one full-range linear encoding per signal and a subset of LIN 2.2
+node attributes are supported. Unrecognized constructs fail instead of silently removing slots or changing wire bytes.
 """
 
 from dataclasses import dataclass
@@ -101,6 +101,7 @@ def parse(text):
         raise ValueError('duplicate nodes or invalid timing')
     r.take('}', 'Signals', '{')
     signals = {}
+    signal_nodes = {}
     while not r.accept('}'):
         name = r.next(_ID)
         r.take(':')
@@ -113,6 +114,7 @@ def parse(text):
                 or len(set(owners)) != len(owners) or not set(owners) <= set(nodes)):
             raise ValueError(f'invalid scalar signal or node assignment for {name}')
         signals[name] = (length, initial, owners[0])
+        signal_nodes[name] = set(owners)
 
     r.take('Frames', '{')
     frames, publishers, ids = {}, {}, set()
@@ -147,6 +149,53 @@ def parse(text):
         # LIN 2.2A §2.3.3 requires recessive ones in every unassigned bit.
         unused_bits = sum(1 << bit for bit in range(size * 8) if bit not in occupied)
         frames[name] = (identifier, size, fields, unused_bits)
+
+    # Optional for legacy subset files; validate the supported LIN 2.2 node
+    # attributes when present. Diagnostics are not modeled by the generated bus.
+    if r.accept('Node_attributes'):
+        r.take('{')
+        seen_nodes, addresses = set(), set()
+        while not r.accept('}'):
+            node = r.next(_ID)
+            if node not in nodes[1:] or node in seen_nodes:
+                raise ValueError(f'invalid or duplicate LIN slave {node}')
+            seen_nodes.add(node)
+            r.take('{', 'LIN_protocol', '=', '"2.2"', ';', 'configured_NAD', '=')
+            address = r.number()
+            if not 1 <= address <= 0x7d or address in addresses:
+                raise ValueError(f'invalid or duplicate configured NAD for {node}')
+            addresses.add(address)
+            r.take(';')
+            if r.accept('initial_NAD'):
+                r.take('=')
+                initial_nad = r.number()
+                if not 1 <= initial_nad <= 0x7d:
+                    raise ValueError(f'invalid initial NAD for {node}')
+                r.take(';')
+            r.take('product_id', '=')
+            supplier = r.number()
+            r.take(',')
+            function = r.number()
+            variant = r.number() if r.accept(',') else 0
+            if supplier > 0x7fff or function > 0xffff or variant > 0xff:
+                raise ValueError(f'invalid product ID for {node}')
+            r.take(';', 'response_error', '=')
+            error_signal = r.next(_ID)
+            if error_signal not in signals or signals[error_signal][0] != 1 or signals[error_signal][2] != node:
+                raise ValueError(f'invalid response error signal for {node}')
+            r.take(';', 'configurable_frames', '{')
+            configured = []
+            while not r.accept('}'):
+                frame = r.next(_ID)
+                r.take(';')
+                if frame not in frames or frame in configured:
+                    raise ValueError(f'invalid configurable frame {frame}')
+                configured.append(frame)
+            processed = {name for name, (_, _, fields, _) in frames.items()
+                         if any(node in signal_nodes[field] for field in fields)}
+            if set(configured) != processed:
+                raise ValueError(f'incomplete configurable frames for {node}')
+            r.take('}')
 
     r.take('Schedule_tables', '{')
     schedules = {}
