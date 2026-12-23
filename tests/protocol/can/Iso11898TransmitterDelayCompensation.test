@@ -10,10 +10,13 @@ latter still accepts a timed receiver ACK despite a local bit fault.
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -25,6 +28,12 @@ Define_ProtocolTestProgram()
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
     return ProtocolTest("iso11898_transmitter_delay_compensation")
+        .meanwhile(exactlyTimes(1, on("fdUncompensated.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlUncompensated.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlBadOffset.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(never(completion("fdUncompensated.sender.can[0].mac").within(0.014)))
+        .meanwhile(never(completion("xlUncompensated.sender.can[0].mac").within(0.014)))
+        .meanwhile(never(completion("xlBadOffset.sender.can[0].mac").within(0.014)))
         .meanwhile(never(reception("fdUncompensated.receiver.can[0].mac").within(0.014)))
         .meanwhile(never(reception("xlUncompensated.receiver.can[0].mac").within(0.014)))
         .meanwhile(never(reception("xlBadOffset.receiver.can[0].mac").within(0.014)))
@@ -51,6 +60,13 @@ EV << "iso11898_transmitter_delay_compensation compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 module CanTransmitterDelayTestLink
 {
@@ -96,6 +112,7 @@ simtime-resolution = ps
 *.xlNoErrorSignalling.bus.enableAckTiming = true
 *.fdCompensated.sender.can[0].phy.fdSspOffset = 12
 
+*.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
 *.fd*.sender.app[0].frameFormat = "fbff"

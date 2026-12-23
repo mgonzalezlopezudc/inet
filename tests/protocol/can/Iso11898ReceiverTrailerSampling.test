@@ -31,8 +31,9 @@ Define_ProtocolTestProgram()
             .filterEvent([](const MatchContext& c) {
                 return c.event.time > SimTime(9070, SIMTIME_US) && c.event.time < SimTime(9200, SIMTIME_US);
             }).within(0.012)))
-        .once(reception("aggregate.receiver[0].can[0].mac").filterEvent(at(496000)).within(0.001))
-        .once(reception("aggregate.receiver[1].can[0].mac").filterEvent(at(496000)).within(0.001))
+        .unordered({
+            reception("aggregate.receiver[0].can[0].mac").filterEvent(at(496000)).within(0.001),
+            reception("aggregate.receiver[1].can[0].mac").filterEvent(at(496000)).within(0.001)})
         .once(reception("clean.receiver[0].can[0].mac").filterEvent(at(1246100)).within(0.002))
         .once(reception("clean.receiver[1].can[0].mac").filterEvent(at(1246500)).within(0.001))
         .once(reception("fd.receiver[0].can[0].mac").filterEvent(at(2099245)).within(0.002))
@@ -45,6 +46,10 @@ Define_ProtocolTestProgram()
         .once(on("finalBit.bus").signal("canBusOverloadTime").within(0.001))
         .once(reception("xl.receiver[0].can[0].mac").filterEvent(at(9065850)).within(0.003))
         .once(reception("xl.receiver[1].can[0].mac").filterEvent(at(9154325)).within(0.001))
+        .once(reception("xl.receiver[0].can[0].mac")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time > SimTime(9500, SIMTIME_US) && c.event.time < SimTime(9700, SIMTIME_US);
+            }).describe("the receiver accepts a later frame after its protocol exception").within(0.001))
         .once(reception("xlLocalAck.receiver[0].can[0].mac").filterEvent(at(11066355)).within(0.003))
         .once(reception("xlFastClock.receiver[0].can[0].mac")
             .filterEvent([](const MatchContext& c) {
@@ -132,6 +137,14 @@ simtime-resolution = ps
 *.xl*.sender.app[0].fillByte = 0x55
 *.xl.sender.app[0].sendCount = 2
 *.xl.sender.app[0].sendInterval = 88us
+*.xl.sender.numApps = 2
+*.xl.sender.app[1].frameFormat = "xl"
+*.xl.sender.app[1].canId = 0x555
+*.xl.sender.app[1].payloadLength = 8B
+*.xl.sender.app[1].fillByte = 0x55
+*.xl.sender.app[1].startTime = 9500us
+*.xl.sender.app[1].sendCount = 1
+*.xl.sender.app[1].receiveEnabled = false
 
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true

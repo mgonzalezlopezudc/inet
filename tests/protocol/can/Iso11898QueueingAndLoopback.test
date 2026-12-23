@@ -30,13 +30,35 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    static bool selected100 = false;
     return ProtocolTest("iso11898_queueing_and_loopback")
+        .meanwhile(never(on("ecuB.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x300 && !selected100;
+            }).within(0.004)))
+        .meanwhile(exactlyTimes(1, on("rxSink.can[0].mac").signal("canRxBufferOverflow")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(15, SIMTIME_MS) && c.event.time < SimTime(18, SIMTIME_MS);
+            }).within(0.018)))
+        // Observe the entire scenario, including emissions before sequential steps.
+        .meanwhile(exactlyTimes(1, on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x250;
+            }).within(0.009)))
+        .meanwhile(never(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x400;
+            }).within(0.0115)))
         // 1. Priority reselection on retry: 0x050 -> 0x100 -> 0x300
         .once(on("ecuB.can[0].mac").signal("canArbitrationLost")
                   .within(0.004))
         .once(on("ecuB.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                      if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100) {
+                          selected100 = true;
+                          return true;
+                      }
+                      return false;
                   })
                   .describe("reselectOnRetry transmits higher-priority 0x100 before 0x300")
                   .within(0.004))
@@ -87,7 +109,8 @@ Define_ProtocolTestProgram()
         .once(on("rxSink.can[0].mac").signal("packetDropped")
                   .filterEvent([](const MatchContext& c) {
                       auto ind = c.event.packet->findTag<CanInd>();
-                      return ind != nullptr && ind->getCanId() == 0x500;
+                      return ind != nullptr && ind->getCanId() == 0x500 &&
+                             c.event.time >= SimTime(15, SIMTIME_MS) && c.event.time < SimTime(18, SIMTIME_MS);
                   })
                   .describe("rxSink evicts older 0x500 on RX buffer overflow")
                   .within(0.018))

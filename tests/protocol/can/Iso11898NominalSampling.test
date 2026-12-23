@@ -9,10 +9,13 @@ allows a sample slip and the malformed reception cannot be acknowledged.
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -28,6 +31,8 @@ Define_ProtocolTestProgram()
     };
 
     return ProtocolTest("iso11898_nominal_sampling")
+        .meanwhile(exactlyTimes(1, on("slipped.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_STUFF)
+            .filterEvent([](const MatchContext& c) { return c.event.time == errorTime; }).within(0.007)))
         .meanwhile(never(on("matched.sender.can[0].mac").signal("canTecChanged").within(0.007)))
         .meanwhile(never(on("corrected.sender.can[0].mac").signal("canTecChanged").within(0.007)))
         .meanwhile(never(on("corrected.receiver.can[0].mac").signal("canRecChanged").within(0.007)))
@@ -53,6 +58,13 @@ EV << "iso11898_nominal_sampling compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 module CanNominalSamplingLink
 {
@@ -78,6 +90,7 @@ network CanNominalSamplingNet
 [General]
 network = CanNominalSamplingNet
 seed-set = 0
+*.slipped.sender.can[0].phy.typename = "CanObservedPhy"
 sim-time-limit = 8ms
 simtime-resolution = ps
 

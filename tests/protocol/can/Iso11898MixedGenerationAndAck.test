@@ -6,7 +6,7 @@ Bus has ecuA (canXl, oneShotMode=true), ecuB (listenOnlyMode=true), ecuC (canFd)
 and ecuD (canFdTolerant):
 1. t = 1 ms: ecuA sends CAN XL (1 B, 500k/10M, txTime = 31*2us + 134*0.1us = 75.4 us).
    ecuB is listen-only, ecuC (canFd) and ecuD (canFdTolerant) enter Protocol Exception.
-   No eligible ACK receiver -> ACK error at exact ACK slot (71.7 - 14 = 57.7 us).
+   No eligible ACK receiver -> ACK error at the end of the ACK slot (23 nominal and 134 data bit times = 59.4 us).
 2. t = 5 ms: ecuA sends CAN FD (8 B). ecuC (canFd) ACKs; ecuB (listenOnly) receives
    the frame; ecuD (canFdTolerant) enters Protocol Exception (does not receive).
 3. t = 10 ms: ecuA sends CBFF (8 B). ecuD has exited Protocol Exception after 11
@@ -29,7 +29,12 @@ Define_ProtocolTestProgram()
     static simtime_t tTxXl = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_mixed_generation_and_ack")
-        // 1. CAN XL aborted at exact ACK slot (57.7 us after SOF)
+        .meanwhile(never(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;
+            }).within(0.016)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("packetSentToLower").within(0.016)))
+        // 1. CAN XL aborted at end of ACK slot (59.4 us after SOF)
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_XL) {

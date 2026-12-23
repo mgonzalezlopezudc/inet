@@ -7,29 +7,29 @@ receiver ACKs and both co-winners experience an ACK error (TEC = 8).
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso11898_arbitration_tie_no_ack")
-        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
-                  .within(0.01))
-        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
-                  .within(0.01))
-        .once(on("ecuA.can[0].mac").signal("canTecChanged")
-                  .filterValue(8)
-                  .describe("ecuA records ACK error when only co-winners are on the bus")
-                  .within(0.01))
-        .once(on("ecuB.can[0].mac").signal("canTecChanged")
-                  .filterValue(8)
-                  .describe("ecuB records ACK error when only co-winners are on the bus")
-                  .within(0.01))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.01)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.01)))
+        .meanwhile(never(on("ecuA.can[0].mac").signal("packetReceivedFromLower").within(0.01)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("packetReceivedFromLower").within(0.01)))
+        .unordered({
+            on("ecuA.can[0].mac").signal("packetSentToLower").within(0.01),
+            on("ecuB.can[0].mac").signal("packetSentToLower").within(0.01)})
+        .unordered({
+            on("ecuA.can[0].mac").signal("canTecChanged").filterValue(8).within(0.01),
+            on("ecuB.can[0].mac").signal("canTecChanged").filterValue(8).within(0.01)})
         .never(on("ecuA.can[0].mac").signal("packetReceivedFromLower")
                    .within(0.02))
         .never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
@@ -43,6 +43,14 @@ EV << "iso11898_arbitration_tie_no_ack compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 network CanArbitrationTieNoAckNet
 {
@@ -64,6 +72,7 @@ seed-set = 0
 
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
+*.ecu*.can[0].phy.typename = "CanObservedPhy"
 *.ecu*.can[0].mac.oneShotMode = true
 
 *.ecuA.numApps = 1

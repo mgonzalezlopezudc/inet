@@ -8,10 +8,12 @@ aggregate ACK path at the longer distance.
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -23,6 +25,7 @@ Define_ProtocolTestProgram()
         return on(mac).signal("canPayloadBytesSent").filterValue(8);
     };
     return ProtocolTest("iso11898_classical_ack_timing")
+        .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.007)))
         .meanwhile(never(on("aggregate.sender.can[0].mac").signal("canTecChanged").within(0.007)))
         .meanwhile(never(on("onTime.sender.can[0].mac").signal("canTecChanged").within(0.007)))
         .meanwhile(never(reception("late.receiver.can[0].mac").within(0.007)))
@@ -49,6 +52,13 @@ EV << "iso11898_classical_ack_timing compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 module CanClassicalAckTestLink
 {
@@ -85,6 +95,7 @@ simtime-resolution = ps
 *.late.bus.busLength = 151m
 *.*.bus.propagationSpeed = 2e8mps
 
+*.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
 *.*.sender.app[0].frameFormat = "cbff"

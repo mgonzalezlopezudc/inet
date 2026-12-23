@@ -22,6 +22,9 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso11898_acceptance_filter")
+        // Count every upper delivery, including a packet with a missing CanInd.
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetSentToUpper").within(0.01)))
+        .meanwhile(exactlyTimes(2, on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(0.01)))
         .once(on("ecuB.can[0].mac").signal("packetSentToUpper")
                   .filterEvent([](const MatchContext& c) {
                       auto ind = c.event.packet->findTag<CanInd>();

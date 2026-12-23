@@ -7,10 +7,12 @@ ACK samples, but rejects a missing ACK or three dominant samples.
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 
 %global:
 
 using namespace inet;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -22,6 +24,8 @@ Define_ProtocolTestProgram()
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
     return ProtocolTest("iso11898_fd_ack_timing")
+        .meanwhile(exactlyTimes(1, on("miss.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.011)))
         .meanwhile(never(error("first.sender.can[0].mac").within(0.011)))
         .meanwhile(never(error("second.sender.can[0].mac").within(0.011)))
         .meanwhile(never(error("overlap.sender.can[0].mac").within(0.011)))
@@ -46,6 +50,13 @@ EV << "iso11898_fd_ack_timing compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 module CanFdAckTestLink
 {
@@ -87,6 +98,7 @@ simtime-resolution = ps
 *.miss.bus.nodePositions = "0, 351"
 *.tooLong.bus.nodePositions = "0, 10, 170, 360"
 
+*.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
 *.*.sender.app[0].frameFormat = "fbff"

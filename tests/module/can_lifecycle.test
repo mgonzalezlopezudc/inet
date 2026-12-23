@@ -1,6 +1,7 @@
 %description:
 Test CanNode lifecycle stop/start (AR-LIFE-OPERATIONS): stop ecuA via ScenarioManager,
-verify no sends occur while down, then restart ecuA and verify resumed TX/RX.
+verify deliveries before shutdown, none while down, and resumed delivery after startup.
+The receiver capture alone does not establish that no undecodable signal was sent.
 
 %file: test.ned
 
@@ -40,9 +41,47 @@ seed-set = 0
 *.ecuA.app[0].sendInterval = 5ms
 *.ecuA.app[0].sendCount = -1
 
+*.ecuB.recordPcap = true
+*.ecuB.pcapRecorder[0].pcapFile = "lifecycle.pcap"
 *.ecuB.numApps = 1
 *.ecuB.app[0].sendCount = 0
 *.ecuB.app[0].receiveEnabled = true
+
+%file: check_lifecycle.py
+import struct
+
+with open("lifecycle.pcap", "rb") as f:
+    header = f.read(24)
+    magic, _, _, _, _, _, linktype = struct.unpack("<IHHiIII", header)
+    if magic != 0xa1b2c3d4 or linktype != 227:
+        raise ValueError("unexpected PCAP format or link type")
+    times = []
+    while True:
+        record = f.read(16)
+        if not record:
+            break
+        if len(record) != 16:
+            raise ValueError("truncated PCAP record")
+        sec, usec, captured, original = struct.unpack("<IIII", record)
+        data = f.read(captured)
+        if len(data) != captured or captured != original:
+            raise ValueError("truncated CAN frame")
+        if len(data) < 8 or data[:4] != bytes.fromhex("00000100"):
+            raise ValueError("unexpected CAN frame")
+        times.append(sec + usec / 1e6)
+
+if not any(t < 0.015 for t in times):
+    raise ValueError("no delivery before shutdown")
+if any(0.015 <= t < 0.030 for t in times):
+    raise ValueError("delivery while the sender is shut down")
+if not any(t >= 0.030 for t in times):
+    raise ValueError("no delivery after startup")
+print("LIFECYCLE_TRAFFIC_OK")
+
+%postrun-command: python3 ./check_lifecycle.py
+
+%contains: postrun-command(1).out
+LIFECYCLE_TRAFFIC_OK
 
 %contains-regex: stdout
 Calling finish\(\) at end of Run #0

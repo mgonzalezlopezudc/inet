@@ -16,6 +16,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso11898_can_fd_dlc_and_arb")
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("canArbitrationLost").within(0.003)))
         // CBFF 0x100 beats FBFF 0x100 at t=1ms
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
@@ -23,6 +24,11 @@ Define_ProtocolTestProgram()
                       return h->getCanId() == 0x100 && h->getFrameFormat() == CAN_CBFF;
                   })
                   .within(0.01))
+        .once(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                return h->getCanId() == 0x100 && h->getFrameFormat() == CAN_CBFF;
+            }).within(0.003))
         .once(on("ecuB.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       auto h = c.event.packet->peekAtFront<CanFrameHeader>();

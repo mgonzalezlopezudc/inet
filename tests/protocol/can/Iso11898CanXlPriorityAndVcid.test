@@ -17,16 +17,39 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso11898_can_xl_priority_and_vcid")
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("canArbitrationLost").within(0.004)))
+        .meanwhile(exactlyTimes(2, on("ecuC.can[0].mac").signal("canArbitrationLost").within(0.004)))
+        // Every upper delivery counts, even one missing its indication tag.
+        .meanwhile(exactlyTimes(1, on("ecuD.can[0].mac").signal("packetSentToUpper").within(0.010)))
+        // Prove both rejected inputs reached the receiver MAC.
+        .meanwhile(exactlyTimes(1, on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                return h->getFrameFormat() == CAN_XL && h->getVcid() == 0x2B && h->getAf() == 0x11223344;
+            }).within(0.010)))
+        .meanwhile(exactlyTimes(1, on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                return h->getFrameFormat() == CAN_XL && h->getVcid() == 0x2A && h->getAf() == 0x33443344;
+            }).within(0.010)))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_CBFF;
                   })
                   .within(0.01))
+        .once(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_CBFF;
+            }).within(0.004))
         .once(on("ecuB.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_FBFF;
                   })
                   .within(0.01))
+        .once(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_FBFF;
+            }).within(0.004))
         .once(on("ecuC.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getFrameFormat() == CAN_XL;
@@ -91,7 +114,7 @@ seed-set = 0
 *.ecuB.app[0].startTime = 1ms
 *.ecuB.app[0].sendCount = 1
 
-*.ecuC.numApps = 1
+*.ecuC.numApps = 3
 *.ecuC.app[0].frameFormat = "xl"
 *.ecuC.app[0].canId = 0x100
 *.ecuC.app[0].vcid = 0x2A
@@ -100,6 +123,24 @@ seed-set = 0
 *.ecuC.app[0].payloadLength = 256B
 *.ecuC.app[0].startTime = 1ms
 *.ecuC.app[0].sendCount = 1
+
+*.ecuC.app[1].receiveEnabled = false
+*.ecuC.app[1].frameFormat = "xl"
+*.ecuC.app[1].canId = 0x100
+*.ecuC.app[1].vcid = 0x2B
+*.ecuC.app[1].af = 0x11223344
+*.ecuC.app[1].payloadLength = 1B
+*.ecuC.app[1].startTime = 5ms
+*.ecuC.app[1].sendCount = 1
+
+*.ecuC.app[2].receiveEnabled = false
+*.ecuC.app[2].frameFormat = "xl"
+*.ecuC.app[2].canId = 0x100
+*.ecuC.app[2].vcid = 0x2A
+*.ecuC.app[2].af = 0x33443344
+*.ecuC.app[2].payloadLength = 1B
+*.ecuC.app[2].startTime = 7ms
+*.ecuC.app[2].sendCount = 1
 
 *.ecuD.can[0].mac.acceptanceFilter = "0x000/0x000@0x2A/0xFF:0x11220000/0xFFFF0000"
 *.ecuD.numApps = 1

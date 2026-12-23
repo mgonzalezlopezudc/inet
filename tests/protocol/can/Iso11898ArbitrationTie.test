@@ -13,12 +13,14 @@ ISO 11898-1:2024 arbitration tie handling (PR 2):
 %includes:
 #include <cmath>
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -27,19 +29,32 @@ Define_ProtocolTestProgram()
     static simtime_t tCol2 = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_arbitration_tie")
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5042, SIMTIME_US); }).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(10034, SIMTIME_US); }).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x155; }).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(10, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x255; }).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("ecuC.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) { return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100; }).within(0.004)))
+        .meanwhile(never(on("ecuA.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) { return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100; }).within(0.004)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) { return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100; }).within(0.004)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canPayloadBytesSent").filterValue(4).within(0.004)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("canPayloadBytesSent").filterValue(4).within(0.004)))
         // Scenario 1: identical co-winners succeed when ecuC ACKs
-        .once(on("ecuA.can[0].mac").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
-                  })
-                  .describe("ecuA co-wins 0x100")
-                  .within(0.004))
-        .once(on("ecuB.can[0].mac").signal("packetSentToLower")
-                  .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
-                  })
-                  .describe("ecuB co-wins 0x100")
-                  .within(0.004))
+        .unordered({
+            on("ecuA.can[0].mac").signal("packetSentToLower")
+                .filterEvent([](const MatchContext& c) {
+                    return c.event.time == SimTime(1, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                }).within(0.004),
+            on("ecuB.can[0].mac").signal("packetSentToLower")
+                .filterEvent([](const MatchContext& c) {
+                    return c.event.time == SimTime(1, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
+                }).within(0.004)})
         .once(on("ecuC.can[0].mac").signal("packetReceivedFromLower")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x100;
@@ -101,6 +116,13 @@ EV << "iso11898_arbitration_tie compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 network CanArbitrationTieNet
 {
@@ -126,6 +148,7 @@ seed-set = 0
 *.ecu*.can[0].bitrate = 500kbps
 *.ecu*.can[0].phy.fdDataBitrate = 2Mbps
 *.ecuB.can[0].mac.oneShotMode = true
+*.ecuB.can[0].phy.typename = "CanObservedPhy"
 
 *.ecuA.numApps = 3
 *.ecuA.app[0].receiveEnabled = true

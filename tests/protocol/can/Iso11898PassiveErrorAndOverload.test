@@ -3,13 +3,14 @@
 ISO 11898-1:2024 Error Flag and Overload Frame semantics (PR 3):
 1. Passive receiver Error Flag does NOT abort an otherwise valid ongoing frame:
    ecuB reaches ERROR_PASSIVE (TEC=128) via 16 one-shot TX errors, then detects an
-   RX error on ecuA's frame 0x200 (rxErrorFrameSchedule="1") and emits a Passive
-   Error Flag. ecuC validates 0x200 at +214 us while ecuB's REC increments
-   without receiving 0x200.
+   RX error on ecuA's frame 0x200 (rxErrorFrameSchedule="1"). ecuC validates
+   0x200 at +214 us while ecuB's REC increments without receiving 0x200.
+   The local fault indication does not establish a passive flag on the bus.
 2. Overload Frame rules:
    ecuC triggers overloadBurstCount=4 at IFS after 0x200. CanBus accepts at most
-   2 consecutive Overload Frames (2 * 28 us = 56 us) plus 3-bit IFS (6 us), so
-   ecuA's queued frame 0x201 starts transmitting at exactly +278 us.
+   two overload notifications are observed at ecuC and ecuA's queued frame
+   0x201 starts transmitting at +278 us. The notifications and elapsed time
+   do not establish the waveform or durations of individual flags.
 3. Invalid Overload Frame during DATA (at t=30.05ms) is ignored and does not
    abort ecuA's frame 0x300.
 
@@ -18,6 +19,7 @@ ISO 11898-1:2024 Error Flag and Overload Frame semantics (PR 3):
 #include "ProtocolTest.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/physicallayer/wired/can/CanSignal_m.h"
+#include "inet/physicallayer/wired/can/CanPhy.h"
 
 %global:
 
@@ -26,12 +28,30 @@ using namespace inet::can;
 using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
+class PassiveOverloadObserver : public CanPhy {
+    void handleMessage(cMessage *msg) override {
+        if (msg->arrivedOn("phys$i")) {
+            auto signal = check_and_cast<CanSignal *>(msg);
+            if (signal->isErrorDetector() && signal->getSignalType() == CAN_SIG_OVERLOAD_FRAME)
+                emit(registerSignal("observedOverload"), 1L);
+        }
+        CanPhy::handleMessage(msg);
+    }
+};
+Define_Module(PassiveOverloadObserver);
+
 Define_ProtocolTestProgram()
 {
     static simtime_t tTx200 = SIMTIME_ZERO;
     static simtime_t tTx300 = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_passive_error_and_overload")
+        .meanwhile(exactlyTimes(2, on("ecuC.can[0].phy").signal("observedOverload")
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(20, SIMTIME_MS); }).within(0.025)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x200;
+            }).within(0.025)))
         .once(on("ecuB.can[0].mac").signal("canErrorStateChanged")
                   .filterValue(CAN_ERROR_PASSIVE)
                   .describe("ecuB reaches ERROR_PASSIVE before t=20ms")
@@ -55,7 +75,7 @@ Define_ProtocolTestProgram()
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x200
                              && std::fabs(dt - 214e-6) < 1e-9;
                   })
-                  .describe("ecuC receives 0x200 un-aborted despite ecuB Passive Error Flag")
+                  .describe("ecuC receives 0x200 despite ecuB local RX error")
                   .within(0.025))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
@@ -63,7 +83,7 @@ Define_ProtocolTestProgram()
                       return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x201
                              && std::fabs(dt - 278e-6) < 1e-9;
                   })
-                  .describe("ecuA 0x201 starts after exactly 2 Overload Frames (56 us) + 3-bit IFS (6 us)")
+                  .describe("ecuA 0x201 starts at +278 us after two overload notifications")
                   .within(0.025))
         .never(on("ecuB.can[0].mac").signal("packetReceivedFromLower")
                    .filterEvent([](const MatchContext& c) {
@@ -109,6 +129,9 @@ EV << "iso11898_passive_error_and_overload compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple PassiveOverloadObserver extends CanPhy { @class(PassiveOverloadObserver); }
 
 network CanPassiveErrorAndOverloadNet
 {
@@ -132,6 +155,7 @@ seed-set = 0
 
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
+*.ecuC.can[0].phy.typename = "PassiveOverloadObserver"
 *.ecu*.can[0].phy.stuffingMode = "none"
 
 # ecuB reaches ERROR_PASSIVE (TEC=128) before t=20ms via 16 one-shot TX errors

@@ -10,6 +10,7 @@ boundary. Two FD receivers exercise both configured reactions to XL
 stays silent until an explicit restart and 128 idle sequences.
 
 %includes:
+#include "../../CanTestChecks.h"
 #include "ProtocolTest.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/linklayer/can/common/CanTag_m.h"
@@ -69,7 +70,10 @@ Define_ProtocolTestProgram()
         .act(action()
                  .at(0.0031)
                  .run("restricted.receiver.can[0].queue", [](cModule *module) {
-                     ASSERT(check_and_cast<inet::queueing::IPacketQueue *>(module)->getNumPackets() == 1);
+                     auto *queue = check_and_cast<inet::queueing::IPacketQueue *>(module);
+                     CAN_CHECK(queue->getNumPackets() == 1);
+                     const auto request = queue->getPacket(0)->findTag<CanReq>();
+                     CAN_CHECK(request != nullptr && request->getCanId() == 0x101);
                  })
                  .describe("the submitted local frame is still queued in restricted operation"))
         .once(on("xlOnly.sender.can[0].mac").signal("packetDropped")
@@ -109,7 +113,10 @@ Define_ProtocolTestProgram()
         .act(action()
                  .at(0.0121)
                  .run("manualRestart.sender.can[0].queue", [](cModule *module) {
-                     ASSERT(check_and_cast<inet::queueing::IPacketQueue *>(module)->getNumPackets() == 1);
+                     auto *queue = check_and_cast<inet::queueing::IPacketQueue *>(module);
+                     CAN_CHECK(queue->getNumPackets() == 1);
+                     const auto request = queue->getPacket(0)->findTag<CanReq>();
+                     CAN_CHECK(request != nullptr && request->getCanId() == 0x412);
                  })
                  .describe("the local frame stays queued while the sender is bus-off"))
         .once(on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")

@@ -6,7 +6,7 @@ ISO 11898-1:2024 opt-in analytical propagation-delay and bit-timing model (PR 10
 2. reportArbitrationLossAtBitTime=true delays CAN_SIG_ARB_LOST on ecuB (0x154)
    losing to ecuA (0x150) to the exact losing bit (bit 9 -> 18 us at 500 kbps).
 3. sampleAlignedBrs=true on FBFF 8B BRS=1 shifts data-rate switch to BRS sample
-   point (0.2 * (t_nom - t_data) = 0.3 us earlier than 102.0 us -> 101.7 us).
+   point; the receiver validates at 98.5 us, before the final EOF bit.
 
 %includes:
 #include <cmath>
@@ -24,6 +24,11 @@ Define_ProtocolTestProgram()
     static simtime_t tArbStart = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_bit_timing_model")
+        .meanwhile(never(on("ecuA.can[0].mac").signal("canTecChanged").within(0.005)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("canTecChanged").within(0.005)))
+        .meanwhile(never(on("ecuC.can[0].mac").signal("canRecChanged").within(0.005)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("packetSentToLower").within(0.005)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetSentToLower").within(0.005)))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x150) {

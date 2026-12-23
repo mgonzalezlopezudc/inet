@@ -9,17 +9,22 @@ ISO 11898-1:2024 analytical bit-timing constraint violations (PR 10):
 
 %includes:
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("iso11898_bit_timing_violations")
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.010)))
+        .meanwhile(exactlyTimes(1, on("ecuC.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_FORM).within(0.010)))
+        .meanwhile(never(on("ecuD.can[0].mac").signal("packetReceivedFromLower").within(0.010)))
         .once(on("ecuA.can[0].mac").signal("canTecChanged")
                   .filterValue(8)
                   .describe("excessive propagation delay (100m) causes bit error on ecuA")
@@ -44,6 +49,13 @@ EV << "iso11898_bit_timing_violations compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy
+{
+    parameters:
+        @class(::CanObservedPhy);
+}
 
 network CanBitTimingViolationsNet
 {
@@ -68,6 +80,8 @@ network CanBitTimingViolationsNet
 network = CanBitTimingViolationsNet
 sim-time-limit = 0.05s
 seed-set = 0
+*.ecuA.can[0].phy.typename = "CanObservedPhy"
+*.ecuC.can[0].phy.typename = "CanObservedPhy"
 
 # Bus 1: 100m cable exceeds 500 kbps propSeg=5 budget
 *.bus1.nominalBitrate = 500kbps

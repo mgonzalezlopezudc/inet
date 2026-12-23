@@ -4,7 +4,8 @@ Two CAN co-winners transmit identical bits with different local loop delays.
 With compensation, each transmitter completes. Without compensation, the
 second FD transmitter detects a bit error and drives an active error flag.
 In an XL pair an error-passive transmitter detects its own bit error and
-withdraws while the other completes.
+withdraws while the other completes. A compensated XL pair with an excessive
+secondary-sample offset provides a failure control.
 
 %includes:
 #include "ProtocolTest.h"
@@ -59,6 +60,9 @@ Define_ProtocolTestProgram()
         return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
     };
     return ProtocolTest("iso11898_co_winner_transmitter_delay")
+        .meanwhile(never(completion("badOffset.txA.can[0].mac").within(0.009)))
+        .meanwhile(never(completion("badOffset.txB.can[0].mac").within(0.009)))
+        .meanwhile(exactlyTimes(1, on("badOffset.txB.can[0].phy").signal("detectedBitError").filterValue(1).within(0.009)))
         .meanwhile(never(completion("active.txA.can[0].mac").within(0.007)))
         .meanwhile(never(completion("active.txB.can[0].mac").within(0.007)))
         .meanwhile(never(reception("active.receiver.can[0].mac").within(0.007)))
@@ -125,6 +129,7 @@ network CanCoWinnerTransmitterDelayNet
         good: CanCoWinnerDelayTestLink;
         active: CanCoWinnerDelayTestLink;
         passive: CanCoWinnerDelayTestLink;
+        badOffset: CanCoWinnerDelayTestLink;
 }
 
 %inifile: omnetpp.ini
@@ -132,7 +137,7 @@ network CanCoWinnerTransmitterDelayNet
 [General]
 network = CanCoWinnerTransmitterDelayNet
 seed-set = 0
-sim-time-limit = 8ms
+sim-time-limit = 10ms
 simtime-resolution = ps
 
 *.*.bus.enableAckTiming = true
@@ -141,6 +146,9 @@ simtime-resolution = ps
 *.active.txB.can[0].phy.enableTransmitterDelayCompensation = false
 *.passive.txB.can[0].phy.enableTransmitterDelayCompensation = false
 *.*.tx*.can[0].phy.enableTransmitterDelayCompensation = true
+*.badOffset.txA.can[0].phy.transceiverLoopDelay = 75ns
+*.badOffset.txB.can[0].phy.transceiverLoopDelay = 187.5ns
+*.badOffset.txB.can[0].phy.xlSspOffset = 20
 *.passive.txA.can[0].phy.transceiverLoopDelay = 75ns
 *.passive.txB.can[0].phy.transceiverLoopDelay = 187.5ns
 *.*.txA.can[0].phy.transceiverLoopDelay = 125ns
@@ -148,6 +156,7 @@ simtime-resolution = ps
 
 *.*.tx*.can[0].mac.oneShotMode = true
 *.*.tx*.numApps = 1
+*.badOffset.tx*.app[0].frameFormat = "xl"
 *.passive.tx*.app[0].frameFormat = "xl"
 *.*.tx*.app[0].frameFormat = "fbff"
 *.*.tx*.app[0].brs = true
@@ -159,6 +168,7 @@ simtime-resolution = ps
 *.good.tx*.app[0].startTime = 1ms
 *.active.tx*.app[0].startTime = 3ms
 *.passive.tx*.app[0].startTime = 5ms
+*.badOffset.tx*.app[0].startTime = 7ms
 *.*.receiver.numApps = 1
 *.*.receiver.app[0].sendCount = 0
 

@@ -1,18 +1,16 @@
 %description:
 
 ISO 11898-1:2024 Error Passive Suspend Transmission timing (3+8 bits), explicit
-ESI preservation, TX Exception 2, and RX +8 rule (PR 5):
+ESI preservation, and synthetic error-signal response (PR 5):
 1. ecuA incurs 17 one-shot TX errors -> TEC=136 (ERROR_PASSIVE).
 2. At t=20ms, ecuA sends two back-to-back CBFF frames (sendInterval=0.01ms,
    stuffingMode="none", txTime=216us). After frame 1's TX_ACKED (TEC 136->135,
    still ERROR_PASSIVE), frame 2 starts arbitration after 3-bit IFS + 8-bit
    Suspend Transmission = 22 us (exact offset 238 us from frame 1 start).
-3. At t=25ms, ecuA sends a CAN FD frame with explicit esi=true while ERROR_ACTIVE
-   (Wait: ecuB has explicit esi=true via CanReq, and even after retry/error,
-   esi=true is preserved).
-4. At t=30ms, while ecuA transmits, ecuC injects a stuff error with
-   duringArbitration=true (TX Exception 2 -> ecuA TEC unchanged), and ecuC injects
-   a dominantAfterErrorFlag=true error (RX +8 -> ecuB REC jumps by +8).
+3. At t=25ms, ecuB sends an explicit ESI=true CAN FD request; ecuC receives it.
+4. At t=30ms, ecuC injects an error signal with duringArbitration and
+   dominantAfterErrorFlag metadata. This is a regression for the response to
+   those markers; it does not establish a physical stuff error or error flag.
 
 %includes:
 #include <cmath>
@@ -35,8 +33,35 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     static simtime_t tTx1 = SIMTIME_ZERO;
+    static simtime_t rec15 = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_suspend_and_exceptions")
+        .meanwhile(never(on("ecuA.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) {
+                return tTx1 != SIMTIME_ZERO && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x200 &&
+                    c.event.time > tTx1 && c.event.time < tTx1 + SimTime(238, SIMTIME_US);
+            }).within(0.025)))
+        .meanwhile(atLeastTimes(1, on("ecuB.can[0].mac").signal("canRecChanged")
+            .filterEvent([](const MatchContext& c) {
+                if (c.event.value != 15 || c.event.time < SimTime(20, SIMTIME_MS))
+                    return false;
+                rec15 = c.event.time;
+                return true;
+            }).within(0.03001)))
+        .meanwhile(never(on("ecuB.can[0].mac").signal("canRecChanged")
+            .filterEvent([](const MatchContext& c) {
+                return rec15 != SIMTIME_ZERO && c.event.time > rec15 && c.event.time < SimTime(30010, SIMTIME_US);
+            }).within(0.03001)))
+        .meanwhile(never(on("ecuA.can[0].mac").signal("canErrorStateChanged")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.value == CAN_ERROR_ACTIVE && c.event.time >= SimTime(20, SIMTIME_MS) &&
+                    c.event.time <= SimTime(20238, SIMTIME_US);
+            }).within(0.025)))
+        .meanwhile(never(on("ecuA.can[0].mac").signal("canTecChanged")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(30010, SIMTIME_US) &&
+                       c.event.time < SimTime(30510, SIMTIME_US);
+            }).within(0.030510)))
         .once(on("ecuA.can[0].mac").signal("canTecChanged")
                   .filterValue(136)
                   .describe("ecuA reaches TEC=136 (ERROR_PASSIVE)")
@@ -49,6 +74,12 @@ Define_ProtocolTestProgram()
                       }
                       return false;
                   })
+                  .within(0.025))
+        .once(on("ecuA.can[0].mac").signal("canTecChanged")
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.value == 135 && c.event.time - tTx1 == SimTime(216, SIMTIME_US);
+                  })
+                  .describe("first 0x200 completes and decrements TEC while still passive")
                   .within(0.025))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
@@ -111,7 +142,7 @@ Define_ProtocolTestProgram()
                   .describe("ecuB REC jumps by +8 on dominantAfterErrorFlag")
                   .within(0.032))
         .never(on("ecuA.can[0].mac").signal("canTecChanged")
-                   .describe("TX Exception 2: ecuA TEC unchanged on stuff error during arbitration")
+                   .describe("ecuA TEC unchanged following the synthetic arbitration error marker")
                    .within(0.0005));
 }
 

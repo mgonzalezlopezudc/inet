@@ -35,6 +35,7 @@ seed-set = 0
 *.ecuA.numApps = 6
 *.ecuA.app[0].frameFormat = "cbff"
 *.ecuA.app[0].canId = 0x123
+*.ecuA.app[0].fillByte = 0x11
 *.ecuA.app[0].payloadLength = 4B
 *.ecuA.app[0].startTime = 1ms
 *.ecuA.app[0].sendCount = 1
@@ -42,6 +43,7 @@ seed-set = 0
 
 *.ecuA.app[1].frameFormat = "ceff"
 *.ecuA.app[1].canId = 0x1ABCDE01
+*.ecuA.app[1].fillByte = 0x22
 *.ecuA.app[1].payloadLength = 8B
 *.ecuA.app[1].startTime = 3ms
 *.ecuA.app[1].sendCount = 1
@@ -67,6 +69,7 @@ seed-set = 0
 *.ecuA.app[4].frameFormat = "fbff"
 *.ecuA.app[4].canId = 0x300
 *.ecuA.app[4].brs = true
+*.ecuA.app[4].fillByte = 0x44
 *.ecuA.app[4].payloadLength = 64B
 *.ecuA.app[4].startTime = 7ms
 *.ecuA.app[4].sendCount = 1
@@ -77,6 +80,7 @@ seed-set = 0
 *.ecuA.app[5].vcid = 0x2A
 *.ecuA.app[5].sdt = 0x03
 *.ecuA.app[5].af = 0x11223344
+*.ecuA.app[5].fillByte = 0x55
 *.ecuA.app[5].payloadLength = 256B
 *.ecuA.app[5].startTime = 10ms
 *.ecuA.app[5].sendCount = 1
@@ -96,26 +100,54 @@ import subprocess
 with open("can_capture.pcap", "rb") as f:
     ghdr = f.read(24)
     magic, _, _, _, _, _, linktype = struct.unpack("<IHHiIII", ghdr)
-    assert linktype == 227, f"Expected DLT 227, got {linktype}"
+    if magic != 0xa1b2c3d4 or linktype != 227:
+        raise ValueError(f"Unexpected PCAP magic or link type: {magic:#x}, {linktype}")
     records = []
     while True:
         rh = f.read(16)
         if not rh:
             break
-        _, _, incl_len, _ = struct.unpack("<IIII", rh)
-        records.append(f.read(incl_len))
+        if len(rh) != 16:
+            raise ValueError("truncated PCAP record header")
+        _, _, incl_len, orig_len = struct.unpack("<IIII", rh)
+        data = f.read(incl_len)
+        if len(data) != incl_len or incl_len != orig_len:
+            raise ValueError("truncated PCAP record")
+        records.append(data)
 
-assert len(records) == 6, f"Expected 6 PCAP records, got {len(records)}"
-# Record 4 (index 3): Classical CAN RTR 0x201 with len8_dlc=12 -> bytes: 40 00 02 01, len=8, pad=0, res0=0, len8_dlc=12
-rtr8 = records[3]
-assert rtr8[:8] == bytes([0x40, 0x00, 0x02, 0x01, 8, 0, 0, 12]), f"Unexpected RTR len8_dlc header: {rtr8[:8].hex()}"
+if len(records) != 6:
+    raise ValueError(f"Expected 6 PCAP records, got {len(records)}")
+# LINKTYPE_CAN_SOCKETCAN: ID in network byte order; XL length and AF
+# in little-endian order. These headers are specified by the six requests.
+headers = [
+    bytes.fromhex("00000123 04 00 00 00"),
+    bytes.fromhex("9abcde01 08 00 00 00"),
+    bytes.fromhex("40000200 04 00 00 00"),
+    bytes.fromhex("40000201 08 00 00 0c"),
+    bytes.fromhex("00000300 40 05 00 00"),
+    bytes.fromhex("002a0150 80 03 00 01 44 33 22 11"),
+]
+for index, (record, header) in enumerate(zip(records, headers)):
+    if not record.startswith(header):
+        raise ValueError(f"record {index + 1} header: {record[:len(header)].hex()}")
+# Payload lengths for non-remote data frames; remote frames have no payload.
+for index, size in enumerate((16, 16, 16, 16, 72, 268)):
+    if len(records[index]) != size:
+        raise ValueError(f"record {index + 1}: expected {size} bytes, got {len(records[index])}")
+
+payloads = [bytes([0x11]) * 4 + bytes(4), bytes([0x22]) * 8,
+            bytes(8), bytes(8), bytes([0x44]) * 64, bytes([0x55]) * 256]
+for index, (record, header, payload) in enumerate(zip(records, headers, payloads)):
+    if record[len(header):] != payload:
+        raise ValueError(f"record {index + 1}: unexpected payload or padding")
 
 tshark = shutil.which("tshark")
 if tshark:
     with open("can_capture.pcap", "rb") as pcap_f:
         out = subprocess.check_output([tshark, "-r", "-"], stdin=pcap_f, text=True)
     lines = [ln for ln in out.strip().splitlines() if ln.strip()]
-    assert len(lines) == 6, f"tshark decoded {len(lines)} frames instead of 6:\n{out}"
+    if len(lines) != 6:
+        raise ValueError(f"tshark decoded {len(lines)} frames instead of 6:\n{out}")
     print("TSHARK_OK", len(lines))
 print("PCAP_BYTES_OK", len(records))
 

@@ -54,3 +54,5 @@ opp_run_protocol_tests -m debug -w '^tests/protocol/can$' -f '^Iso11898(Arbitrat
 ## Coverage limits
 
 Covers Classical CAN (CBFF/CEFF) nominal-rate arbitration, timing, and acceptance filtering. CAN FD, CAN XL, and ISO 11898-1:2024 error confinement are covered in `C3`–`C5`.
+
+The arbitration checks also require the losing senders to report contention and complete their own frames in order. The acceptance check counts all upper deliveries, including ones missing an indication tag. Sender completion is evidence of the modeled outcome. It does not identify which receiver drove the ACK slot. The XL filter cases vary the virtual channel and acceptance field separately.

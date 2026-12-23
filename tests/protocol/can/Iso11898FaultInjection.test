@@ -5,7 +5,9 @@ INET CAN fault injection, BER scaling, burst errors, and error positions (PR 6):
 2. ecuB (injectedErrorType="ack") aborts at the end of the ACK slot (200 us).
 3. Under faultModel="ber" (BER = 5e-4), 0 B CBFF frames (44 bits) suffer low loss
    while 2048 B CAN XL frames (~18180 bits) suffer near-100% loss.
-4. Under faultModel="burst" (Gilbert-Elliott), burst errors trigger reliably.
+4. Under faultModel="burst" (Gilbert-Elliott), 20 attempts cause multiple counter
+   changes. A control that cannot leave the good state sends three clean frames.
+   These finite observations do not establish the burst error correlation.
 5. A changed XL SDT bit causes a receive-side PCRC error and no delivery.
 6. A dominant final EOF bit permits the first delivery, causes a transmit
    retry and results in a second delivery of the same frame.
@@ -14,12 +16,28 @@ INET CAN fault injection, BER scaling, burst errors, and error positions (PR 6):
 #include <cmath>
 #include "ProtocolTest.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/physicallayer/wired/can/CanPhy.h"
+#include "inet/physicallayer/wired/can/CanSignal_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
 using namespace inet::protocoltest;
+using namespace inet::physicallayer;
+
+class FaultReceiverObserver : public CanPhy {
+    void handleMessage(cMessage *msg) override {
+        if (msg->arrivedOn("phys$i")) {
+            auto signal = check_and_cast<CanSignal *>(msg);
+            if (signal->getSignalType() == CAN_SIG_ERROR_FRAME && signal->isErrorDetector() &&
+                signal->getErrorType() == CAN_ERR_PCRC)
+                emit(registerSignal("observedPcrcError"), 1L);
+        }
+        CanPhy::handleMessage(msg);
+    }
+};
+Define_Module(FaultReceiverObserver);
 
 Define_ProtocolTestProgram()
 {
@@ -28,6 +46,27 @@ Define_ProtocolTestProgram()
     static simtime_t firstEofDelivery = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_fault_injection")
+        .meanwhile(atLeastTimes(1, on("rxSink.can[0].phy").signal("observedPcrcError")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(410, SIMTIME_MS) && c.event.time < SimTime(411, SIMTIME_MS);
+            }).within(0.42)))
+        .meanwhile(exactlyTimes(20, on("ecuE.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x302;
+            }).within(0.4)))
+        .meanwhile(exactlyTimes(3, on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x303;
+            }).within(0.405)))
+        .meanwhile(never(on("ecuF.can[0].mac").signal("canTecChanged").within(0.405)))
+        .meanwhile(exactlyTimes(50, on("ecuD.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x301;
+            }).within(0.35)))
+        .meanwhile(never(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x555;
+            }).within(0.43)))
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
                       tTxA = c.event.time;
@@ -68,8 +107,8 @@ Define_ProtocolTestProgram()
                             .describe("2048 B CAN XL rarely survives BER=5e-4")
                             .within(0.18))
         // 4. Gilbert-Elliott burst model triggers faults (t=350..400ms)
-        .once(on("ecuE.can[0].mac").signal("canTecChanged")
-                  .describe("Gilbert-Elliott burst model triggers frame errors")
+        .nextTimes(2, on("ecuE.can[0].mac").signal("canTecChanged")
+                  .describe("burst configuration produces at least two sender counter changes")
                   .within(0.12))
         .once(on("ecuPcrc.can[0].mac").signal("canTecChanged")
                   .filterValue(8)
@@ -109,6 +148,9 @@ EV << "iso11898_fault_injection compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple FaultReceiverObserver extends CanPhy { @class(FaultReceiverObserver); }
 
 network CanFaultInjectionNet
 {
@@ -119,6 +161,7 @@ network CanFaultInjectionNet
         ecuC: CanNode { @display("p=300,100"); }
         ecuD: CanNode { @display("p=400,100"); }
         ecuE: CanNode { @display("p=500,100"); }
+        ecuF: CanNode { @display("p=550,100"); }
         ecuPcrc: CanNode { @display("p=600,100"); }
         ecuEof: CanNode { @display("p=700,100"); }
         rxSink: CanNode { @display("p=300,350"); }
@@ -128,6 +171,7 @@ network CanFaultInjectionNet
         ecuC.cang[0] <--> bus.port++;
         ecuD.cang[0] <--> bus.port++;
         ecuE.cang[0] <--> bus.port++;
+        ecuF.cang[0] <--> bus.port++;
         ecuPcrc.cang[0] <--> bus.port++;
         ecuEof.cang[0] <--> bus.port++;
         rxSink.cang[0] <--> bus.port++;
@@ -146,6 +190,7 @@ seed-set = 1
 *.ecuEof.can[0].mac.retransmissionLimit = 1
 *.ecuEof.can[0].mac.oneShotMode = false
 *.ecu*.can[0].mac.oneShotMode = true
+*.rxSink.can[0].phy.typename = "FaultReceiverObserver"
 *.rxSink.can[0].bitrate = 500kbps
 *.rxSink.can[0].phy.xlDataBitrate = 10Mbps
 
@@ -204,6 +249,17 @@ seed-set = 1
 *.ecuE.app[0].startTime = 350ms
 *.ecuE.app[0].sendInterval = 2ms
 *.ecuE.app[0].sendCount = 20
+
+# Good-state control: the burst model never leaves its error-free state.
+*.ecuF.can[0].phy.faultModel = "burst"
+*.ecuF.can[0].phy.burstGoodToBadProb = 0
+*.ecuF.can[0].phy.burstBadBitErrorRate = 0.5
+*.ecuF.numApps = 1
+*.ecuF.app[0].canId = 0x303
+*.ecuF.app[0].payloadLength = 8B
+*.ecuF.app[0].startTime = 390ms
+*.ecuF.app[0].sendInterval = 3ms
+*.ecuF.app[0].sendCount = 3
 
 *.ecuPcrc.can[0].phy.errorFrameSchedule = "1"
 *.ecuPcrc.can[0].phy.injectedErrorType = "pcrc"

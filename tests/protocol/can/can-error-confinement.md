@@ -33,3 +33,5 @@ Build with `make -j2 MODE=debug` and run `Iso11898ErrorConfinement`, `Iso11898Bu
 ## Coverage limits
 
 Error injection is at frame/slot granularity rather than per-bit sampling error.
+
+The recovery checks count notifications for recessive sequences and compare state changes and subsequent traffic. The test PHY records the reported error class and whether its node detected the fault. These observations distinguish error causes that produce identical counter changes. They cannot establish the sampled voltage on the bus or independently count bits. Injecting an error indication with stuffing disabled exercises the response to that indication only.

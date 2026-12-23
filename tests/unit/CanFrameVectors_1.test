@@ -5,6 +5,7 @@ bit through FCRC or FCP, check the trailer's bit-time contribution, and
 exercise the receiver's checks with independent valid and malformed inputs.
 
 %includes:
+#include "../../../protocol/can/CanTestChecks.h"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -31,8 +32,8 @@ std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<
     // CRC delimiter, ACK, ACK delimiter, EOF and intermission. XL substitutes
     // the four-bit DAS for the CRC delimiter. Those bits are bus events.
     const std::string trailer = header.getFrameFormat() == CAN_XL ? "1101011111111111" : "1011111111111";
-    ASSERT(expected.wire.size() == size_t(expected.nominalBits + expected.dataBits));
-    ASSERT(expected.wire.substr(expected.wire.size() - trailer.size()) == trailer);
+    CAN_CHECK(expected.wire.size() == size_t(expected.nominalBits + expected.dataBits));
+    CAN_CHECK(expected.wire.substr(expected.wire.size() - trailer.size()) == trailer);
     std::vector<uint8_t> bits;
     for (size_t i = 0; i < expected.wire.size() - trailer.size(); ++i)
         bits.push_back(expected.wire[i] - '0');
@@ -43,22 +44,22 @@ std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<
     const auto mismatch = std::mismatch(bits.begin(), bits.end(), encoded.bits.begin());
     if (mismatch.first != bits.end())
         throw cRuntimeError("%s: wire bit %td differs", expected.name, mismatch.first - bits.begin());
-    ASSERT(encoded.dynamicStuffBits == expected.dynamicStuffBits);
-    ASSERT(encoded.fixedStuffBits == expected.fixedStuffBits);
-    ASSERT(encoded.crc == expected.fcrc);
-    ASSERT(encoded.headerCrc == expected.pcrc);
-    ASSERT(encoded.dataPhaseStart == expected.nominalBits - int(trailer.size()));
-    ASSERT(CanBitTiming::validateFrameBitstream(header, bits).errorType == CAN_ERR_NONE);
+    CAN_CHECK(encoded.dynamicStuffBits == expected.dynamicStuffBits);
+    CAN_CHECK(encoded.fixedStuffBits == expected.fixedStuffBits);
+    CAN_CHECK(encoded.crc == expected.fcrc);
+    CAN_CHECK(encoded.headerCrc == expected.pcrc);
+    CAN_CHECK(encoded.dataPhaseStart == expected.nominalBits - int(trailer.size()));
+    CAN_CHECK(CanBitTiming::validateFrameBitstream(header, bits).errorType == CAN_ERR_NONE);
 
     const auto duration = CanBitTiming::computeFrameDuration(header, payload,
         bps(500000), bps(2000000), bps(10000000), CanStuffingMode::EXACT, true);
-    ASSERT(duration.nominalBits == expected.nominalBits);
-    ASSERT(duration.dataBits == expected.dataBits);
+    CAN_CHECK(duration.nominalBits == expected.nominalBits);
+    CAN_CHECK(duration.dataBits == expected.dataBits);
     // FD uses parts of two bits at each rate on BRS and the CRC delimiter.
     // Combined, the two bits contribute one nominal and one data bit time.
     const int fdSwitch = header.getBrs() ? 1 : 0;
     const int dataBitNs = header.getFrameFormat() == CAN_XL ? 100 : 500;
-    ASSERT(duration.duration == SimTime((expected.nominalBits - fdSwitch) * 2000 +
+    CAN_CHECK(duration.duration == SimTime((expected.nominalBits - fdSwitch) * 2000 +
                                       (expected.dataBits + fdSwitch) * dataBitNs, SIMTIME_NS));
     const auto offset = [&encoded, &header](int index) {
         return CanBitTiming::computeBitOffsetTime(encoded, index,
@@ -68,16 +69,16 @@ std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<
     if (fdSwitch) {
         // 75% nominal + 25% data at BRS, then 75% data + 25% nominal
         // at the CRC delimiter. The following ACK bit is entirely nominal.
-        ASSERT(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(1625, SIMTIME_NS));
-        ASSERT(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(875, SIMTIME_NS));
-        ASSERT(offset(prefixEnd + 2) - offset(prefixEnd + 1) == SimTime(2000, SIMTIME_NS));
+        CAN_CHECK(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(1625, SIMTIME_NS));
+        CAN_CHECK(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(875, SIMTIME_NS));
+        CAN_CHECK(offset(prefixEnd + 2) - offset(prefixEnd + 1) == SimTime(2000, SIMTIME_NS));
     }
     if (header.getXlf()) {
         // XL switches at bit boundaries after ADH and after FCP0.
-        ASSERT(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(2000, SIMTIME_NS));
-        ASSERT(offset(encoded.dataPhaseStart + 1) - offset(encoded.dataPhaseStart) == SimTime(100, SIMTIME_NS));
-        ASSERT(offset(prefixEnd) - offset(prefixEnd - 1) == SimTime(100, SIMTIME_NS));
-        ASSERT(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(2000, SIMTIME_NS));
+        CAN_CHECK(offset(encoded.dataPhaseStart) - offset(encoded.dataPhaseStart - 1) == SimTime(2000, SIMTIME_NS));
+        CAN_CHECK(offset(encoded.dataPhaseStart + 1) - offset(encoded.dataPhaseStart) == SimTime(100, SIMTIME_NS));
+        CAN_CHECK(offset(prefixEnd) - offset(prefixEnd - 1) == SimTime(100, SIMTIME_NS));
+        CAN_CHECK(offset(prefixEnd + 1) - offset(prefixEnd) == SimTime(2000, SIMTIME_NS));
     }
     return bits;
 }
@@ -85,7 +86,7 @@ std::vector<uint8_t> checkFrame(const CanFrameHeader& header, const std::vector<
 void checkError(const CanFrameHeader& header, std::vector<uint8_t> bits, size_t index, CanErrorType error)
 {
     bits.at(index) ^= 1U;
-    ASSERT(CanBitTiming::validateFrameBitstream(header, bits).errorType == error);
+    CAN_CHECK(CanBitTiming::validateFrameBitstream(header, bits).errorType == error);
 }
 
 %activity:
@@ -200,9 +201,9 @@ void checkError(const CanFrameHeader& header, std::vector<uint8_t> bits, size_t 
     checkError(header, bits, bits.size() - 1, CAN_ERR_CRC); // FCP low bit
     bits.at(18) = 1; // resXL follows arbitration and its two dynamic stuff bits
     const auto validation = CanBitTiming::validateFrameBitstream(header, bits);
-    ASSERT(validation.errorType == CAN_ERR_FORM);
-    ASSERT(validation.recessiveResXl);
-    ASSERT(validation.bitIndex == 18);
+    CAN_CHECK(validation.errorType == CAN_ERR_FORM);
+    CAN_CHECK(validation.recessiveResXl);
+    CAN_CHECK(validation.bitIndex == 18);
 }
 {
     CanFrameHeader header;
