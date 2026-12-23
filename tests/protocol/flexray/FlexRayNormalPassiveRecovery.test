@@ -66,7 +66,7 @@ Define_ProtocolTestProgram()
 
     // Epoch starts at t=0
     for (const char *name : {"disabled", "ord1", "ord2", "insuff", "coldstart", "redundant", "mismatch",
-            "missReset", "evenBoundsReset", "fatalMissing", "startupRangeOk", "startupRangeBad", "syncOnly", "lifecycle"})
+            "missReset", "evenBoundsReset", "oddBoundsReset", "fatalMissing", "startupRangeOk", "startupRangeBad", "syncOnly", "lifecycle"})
         program.act(FlexRayTestSupport::epoch((std::string(name) + ".node[1].flexray.controller").c_str(), 0, SimTime(10, SIMTIME_US), true));
     program.act(FlexRayTestSupport::epoch("wrap.node[1].flexray.controller", 60, SimTime(10, SIMTIME_US), true));
 
@@ -90,9 +90,9 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("ord2.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)))
         .meanwhile(exactlyTimes(1, on("ord2.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
-        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)))
-        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.041)))
+        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.041)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(40010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("coldstart.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)))
         .meanwhile(exactlyTimes(1, on("coldstart.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
@@ -104,6 +104,8 @@ Define_ProtocolTestProgram()
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(24996, SIMTIME_US); }).within(0.026).filterValue(2)))
         .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("rateCorrectionStatus")
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(29996, SIMTIME_US); }).within(0.031).filterValue(0)))
+        .meanwhile(exactlyTimes(1, on("oddBoundsReset.node[1].flexray.controller").signal("offsetCorrectionStatus")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(29996, SIMTIME_US); }).within(0.031).filterValue(2)))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
@@ -145,11 +147,11 @@ Define_ProtocolTestProgram()
             throw cRuntimeError("ord2 expected active TX in cycles 0, 1, and recovered cycle 6 at 30.084 ms");
     })});
 
-    // Insufficient then sufficient: ID 1 only in 2/3, both IDs in 4/5 -> stays passive at 25 ms, recovers at 30.010 ms
-    for (int c = 2; c <= 3; c++)
+    // Saturate threshold two with only ID 1, then recover on the next qualifying pair.
+    for (int c = 2; c <= 5; c++)
         pushSend(actions, "insuff.node[0].flexray.phyA", slotAp(c, 1).dbl(), 1, c, 0);
     pushStateCheck(actions, "insuff", 0.025, 2, "One remote startup pair must not recover ordinary ECU");
-    for (int c = 4; c <= 5; c++)
+    for (int c = 6; c <= 7; c++)
         pushBothIds(actions, "insuff", c);
 
     // Coldstart (keySlotId=4): one remote ID (ID 1) in 2/3 -> recovers at 20.010 ms
@@ -188,6 +190,18 @@ Define_ProtocolTestProgram()
     pushBothIds(actions, "evenBoundsReset", 6, 0, SIMTIME_ZERO);
     pushBothIds(actions, "evenBoundsReset", 7, 0, SimTime(-150, SIMTIME_NS));
     pushStateCheck(actions, "evenBoundsReset", 0.041, 1, "evenBoundsReset must recover after full second pair in cycle 6/7");
+
+    // A valid first pair earns one credit. An odd-cycle offset violation must clear it.
+    for (int c = 2; c <= 4; c++)
+        pushBothIds(actions, "oddBoundsReset", c);
+    pushBothIds(actions, "oddBoundsReset", 5, 0, SimTime(200, SIMTIME_NS));
+    pushStateCheck(actions, "oddBoundsReset", 0.0305, 2, "Odd EXCEEDS_BOUNDS must reset passive recovery credit");
+    // Follow the corrected grid (75 ns offset and 150 ns per cycle). One
+    // fresh pair must leave the ECU passive. A second must restore activity.
+    for (int c = 6; c <= 9; c++)
+        pushBothIds(actions, "oddBoundsReset", c, 0, SimTime(75 + (c - 6) * 150, SIMTIME_NS));
+    pushStateCheck(actions, "oddBoundsReset", 0.041, 2, "One pair after an odd violation must not restore activity");
+    pushStateCheck(actions, "oddBoundsReset", 0.051, 1, "Two fresh pairs must restore activity");
 
     // Fatal missing: omit 0..7 -> HALT at 40.010 ms, verify no TX after passive entry
     actions.push_back({0.041, action().at(0.041).run<FlexRayTestHost>("fatalMissing.node[1].host", [](FlexRayTestHost& h) {
@@ -308,6 +322,7 @@ network FlexRayNormalPassiveRecoveryNetwork
         mismatch: PassiveRecoveryTriple { dualChannel = true; }
         missReset: PassiveRecoveryTriple;
         evenBoundsReset: PassiveRecoveryTriple;
+        oddBoundsReset: PassiveRecoveryTriple;
         fatalMissing: PassiveRecoveryTriple;
         wrap: PassiveRecoveryTriple;
         startupRangeOk: PassiveRecoveryTriple;
@@ -326,12 +341,13 @@ seed-set = 0
 *.disabled.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='0'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.ord1.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.ord2.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
-*.insuff.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.insuff.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.coldstart.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pKeySlotID='4' pDelayCompensationA='5' pAllowPassiveToActive='1'><transmit slotId='4' channel='A' headerCrc='0x73a' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.redundant.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='AB'/><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
 *.mismatch.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='AB'/><node name='node[1]' channels='AB' pDelayCompensationA='5' pDelayCompensationB='10' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
 *.missReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.evenBoundsReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
+*.oddBoundsReset.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pOffsetCorrectionOut='3' pAllowHaltDueToClock='false' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.fatalMissing.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowHaltDueToClock='true' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.wrap.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pAllowPassiveToActive='2'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")
 *.startupRangeOk.configuration.schedule = xml("<cluster gMaxWithoutClockCorrectionPassive='1' gMaxWithoutClockCorrectionFatal='4'><node name='node[0]' channels='A'/><node name='node[1]' channels='A' pDelayCompensationA='5' pdAcceptedStartupRange='29' pAllowPassiveToActive='1'><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[2]' channels='A'/></cluster>")

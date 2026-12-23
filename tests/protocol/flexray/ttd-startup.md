@@ -41,3 +41,7 @@ The debug protocol suite used seed 0 and `-w '^tests/protocol/flexray$' -f 'Flex
 Tests ending in `LongListen` use a 5 ms cycle with 200000 microticks of 25 ns. Assuming a 300 ppm design maximum, [PS10 Constraint 29](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=307) gives a rate limit of `ceil(200000 × 2 × 0.0003 × 1.0003) = 121` microticks. [Constraint 37](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=314) then requires exactly `2 × (200000 + 121) = 400242` microticks, or 10.00605 ms. The design maximum is an assumption. The test sets the rate limit and listen timeout directly.
 
 The shorter fixtures exercise state transitions on accelerated timers. Both busy-channel fixtures isolate the two channels with separate single-channel leaders. This synthetic arrangement cannot establish dual-channel cluster startup conformance. The late-integration boundary fixtures exercise reception on A and B separately.
+
+### Noise control at the listen deadline
+
+[The short pulse](FlexRayTtdColdstartNoiseAtIdleLongListen.test) lasts 1 µs and spans the noise deadline. Idle confirmation releases the expired timer at 20.015225 ms. [The corresponding valid CAS](FlexRayTtdColdstartCasAtIdleLongListen.test) restarts the timer. Both cases reject an earlier CAS. The long-listen integration check also examines the receiver's startup headers before and after the second sender joins.

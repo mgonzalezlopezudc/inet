@@ -16,6 +16,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("coldstart_cas_at_idle_long_listen")
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("casSent")
+            .filterEvent([](const MatchContext& c) { return c.event.time < SimTime(30024375, SIMTIME_NS); }).within(0.030025)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))

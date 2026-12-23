@@ -13,3 +13,5 @@ When `pAllowPassiveToActive > 0` (`0..31`), `NORMAL_PASSIVE` nodes follow PS10 F
 
 - Protocol test: [FlexRayNormalPassiveRecovery.test](FlexRayNormalPassiveRecovery.test)
 - Configuration module test: [FlexRayInvalidConfiguration_1.test](../../module/FlexRayInvalidConfiguration_1.test)
+
+With a threshold of two, `insuff` supplies only ID 1 in cycles 2–5. The next pair supplies both IDs and restores activity at 40.010 ms. Clearing all credit whenever an identity is missing would delay recovery. In `oddBoundsReset`, an excessive offset in cycle 5 instead clears the earlier credit. After following the adjusted grid, the node must remain passive at 41 ms and be active at 51 ms.

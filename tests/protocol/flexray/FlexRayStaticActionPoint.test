@@ -56,7 +56,7 @@ Define_ProtocolTestProgram()
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.005)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {0x55, 0x66}); }))
         .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.005)
-            .assertPacket("flexray.cycleCount == 2 && !flexray.nonNull"))
+            .assertPacket("flexray.frameId == 2 && flexray.cycleCount == 2 && !flexray.nonNull"))
         .never(on("node[1].host").signal("packetReceivedFromLower").within(0.0001));
 }
 
@@ -70,7 +70,7 @@ sim-time-limit = 16ms
 simtime-resolution = fs
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A'><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='1' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='0' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster bitRate='10000000' microtickNs='25' macrotickNs='1000' gdActionPointOffset='4' gdTSSTransmitter='11'><node name='node[0]' channels='A'><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='1' headerCrc='0x427' mode='continuous'/><transmit slotId='2' channel='A' cycleRepetition='2' cycleOffset='0' headerCrc='0x427' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_static_action_point: PASS

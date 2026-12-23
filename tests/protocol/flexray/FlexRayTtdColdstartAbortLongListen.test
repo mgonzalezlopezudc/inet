@@ -14,16 +14,21 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_ttd_coldstart_abort_long_listen")
-        .meanwhile(exactlyTimes(0, on("node[0].host").signal("packetReceivedFromLower").within(0.0202)))
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("startupAborted")
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(10080, SIMTIME_US) && c.event.time < SimTime(10098, SIMTIME_US); }).within(0.010098)))
+        .meanwhile(exactlyTimes(0, on("node[0].host").signal("packetReceivedFromLower").within(0.02026)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0101))
+        .act(action().at(10080e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, true, false);
+        }))
         .act(action().at(10098e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true, false, false, false, 90);
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00002)
-            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(10103, SIMTIME_US) && c.event.time < SimTime(10107, SIMTIME_US); }))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(10104400, SIMTIME_NS) && c.event.time < SimTime(10107, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0101))
         .act(action().at(20200e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));

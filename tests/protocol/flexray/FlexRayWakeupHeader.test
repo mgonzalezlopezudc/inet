@@ -16,6 +16,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_wakeup_header")
+        .meanwhile(exactlyTimes(0, on("node[0].host").signal("packetReceivedFromLower").within(0.00005)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))

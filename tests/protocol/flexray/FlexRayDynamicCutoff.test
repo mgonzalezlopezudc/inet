@@ -1,6 +1,9 @@
 %description:
 With a six-bit TSS, dynamic frames reach the end of their first DTS bit
 25, 27 and 29 us after starting. The respective cycle's cutoff is 27 us.
+The equality result records the model's tie handling; PS10 3.0.1 Figures
+3-21 and 5-22 (PDF pp. 93 and 144) do not establish which event wins
+when DTS start and the action-point timeout are simultaneous.
 
 %includes:
 #include "FlexRayTestSupport.h"

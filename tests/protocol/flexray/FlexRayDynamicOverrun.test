@@ -51,7 +51,7 @@ Define_ProtocolTestProgram()
         .act(action().at(9990e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.starts[0] != std::vector<simtime_t>{SimTime(4627, SIMTIME_US), SimTime(4915, SIMTIME_US), SimTime(9636, SIMTIME_US)})
                 throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
-            if (host.sentIds != std::vector<int>{268, 269})
+            if (host.sentIds != std::vector<int>{268, 269} || host.sentCycles != std::vector<int>{0, 1})
                 throw cRuntimeError("The aborted frame should only report FrameSent on its retry");
         }));
 }

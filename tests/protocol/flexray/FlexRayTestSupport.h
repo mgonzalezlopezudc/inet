@@ -30,6 +30,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         int frameId;
         int cycle;
         bool startup;
+        bool sync;
         bool nonNull;
     };
 
@@ -102,7 +103,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
                     throw cRuntimeError("A local tag escaped onto the FlexRay wire");
                 const auto& header = frame->peekAtFront<FlexRayHeader>(B(5));
                 transmittedFrames.push_back({simTime(), channel, header->getFrameId(), header->getCycleCount(),
-                    header->getStartup(), header->getNonNull()});
+                    header->getStartup(), header->getSync(), header->getNonNull()});
                 starts[channel].push_back(simTime());
                 durations[channel].push_back(wire->getDuration());
             }

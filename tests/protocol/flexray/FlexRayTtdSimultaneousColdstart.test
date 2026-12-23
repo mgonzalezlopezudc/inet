@@ -13,7 +13,16 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct AbortObserver : cListener {
+        std::vector<simtime_t> times;
+        void receiveSignal(cComponent *, simsignal_t, intval_t value, cObject *) override {
+            if (value == 9)
+                times.push_back(simTime());
+        }
+    };
+    auto observer = std::make_shared<AbortObserver>();
     return ProtocolTest("flexray_ttd_simultaneous_coldstart")
+        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.subscribe("startupAborted", observer.get()); }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART, 0))
@@ -28,7 +37,14 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(15).within(0.022))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(1).within(0.011))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
-        .act(action().at(76000e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+        .act(action().at(76000e-6).run<FlexRayTestHost>("node[0].host", [observer](FlexRayTestHost& host) {
+            auto first = std::find_if(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
+                return frame.channel == 0 && frame.frameId == 1 && frame.cycle == 0 && frame.startup && frame.sync;
+            });
+            if (first == host.transmittedFrames.end() || observer->times.empty() ||
+                observer->times.front() < first->time + SimTime(6, SIMTIME_US) ||
+                observer->times.front() >= first->time + SimTime(12, SIMTIME_US))
+                throw cRuntimeError("Follower abort must occur after the cycle 0 leader header");
             if (std::any_of(host.starts[0].begin(), host.starts[0].end(), [](simtime_t t) { return t >= SimTime(35, SIMTIME_MS) && t < SimTime(40, SIMTIME_MS); }) ||
                 std::find(host.starts[0].begin(), host.starts[0].end(), SimTime(40048050, SIMTIME_NS)) == host.starts[0].end())
                 throw cRuntimeError("Expected no startup frame in cycle 5 and a retry in cycle 6");
@@ -38,6 +54,7 @@ Define_ProtocolTestProgram()
             if (retry == host.transmittedFrames.end() || retry->channel != 0 || retry->frameId != 1 || retry->cycle != 6 || !retry->startup)
                 throw cRuntimeError("Cycle 6 retry must carry the leader startup header");
         }))
+        .act(action().at(76000e-6).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.unsubscribe("startupAborted", observer.get()); }))
         .act(action().at(76001e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.starts[0].empty() || host.starts[0].front() != SimTime(60083050, SIMTIME_NS))
                 throw cRuntimeError("The follower must first transmit in cycle 10");

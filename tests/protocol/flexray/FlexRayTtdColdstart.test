@@ -38,15 +38,19 @@ Define_ProtocolTestProgram()
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
         .act(action().at(0.041).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
-                return frame.frameId == 1 && frame.startup;
-            }))
-                throw cRuntimeError("Leader must transmit a startup frame");
+            for (int cycle = 4; cycle <= 7; ++cycle)
+                for (int channel = 0; channel < 2; ++channel)
+                    if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [=](const auto& frame) {
+                        return frame.frameId == 1 && frame.cycle == cycle && frame.channel == channel && frame.startup && frame.sync;
+                    }))
+                        throw cRuntimeError("Missing leader startup/sync frame on channel %d cycle %d", channel, cycle);
         }).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
-            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
-                return frame.frameId == 2 && frame.startup;
-            }))
-                throw cRuntimeError("Follower must transmit its startup frame");
+            for (int cycle = 4; cycle <= 7; ++cycle)
+                for (int channel = 0; channel < 2; ++channel)
+                    if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [=](const auto& frame) {
+                        return frame.frameId == 2 && frame.cycle == cycle && frame.channel == channel && frame.startup && frame.sync;
+                    }))
+                        throw cRuntimeError("Missing follower startup/sync frame on channel %d cycle %d", channel, cycle);
         }));
 }
 

@@ -1,0 +1,47 @@
+%description:
+An undecodable short pulse spans the noise deadline. Its idle confirmation
+releases the already expired noise timer, unlike a valid CAS.
+
+The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
+cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
+
+%includes:
+#include "FlexRayTestSupport.h"
+
+%global:
+using namespace inet;
+using namespace inet::flexray;
+using namespace inet::protocoltest;
+
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("coldstart_noise_at_idle_long_listen")
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("casSent")
+            .filterEvent([](const MatchContext& c) { return c.event.time < SimTime(20015225, SIMTIME_NS); }).within(0.020016)))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_RUN))
+        .act(action().at(10e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(19996, SIMTIME_US));
+        }))
+        .act(action().at(20013e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(1000, SIMTIME_NS));
+        }))
+        .once(on("node[0].flexray.controller").signal("casSent").within(0.0101)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20015225, SIMTIME_NS); }));
+}
+
+%activity:
+EV << "coldstart_noise_at_idle_long_listen compiled\n";
+
+%inifile: omnetpp.ini
+[General]
+network = inet.tests.flexray.FlexRayPassiveTestNetwork
+simtime-resolution = fs
+sim-time-limit = 21ms
+seed-set = 0
+*.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+
+%contains: stdout
+PROTOCOLTEST coldstart_noise_at_idle_long_listen: PASS

@@ -34,3 +34,5 @@ sequenceDiagram
 The cutoff compares the oscillator timestamp at the end of the first DTS bit with the MAC action point. Equality meets the deadline. The PHY retains the drive through the selected stop action point so that the receiver can use the recognized DTS to determine the occupied slot's end. [PS10 Figures 3-21 and 5-22](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=144)
 
 The dynamic and static protocol cases use seed 0. Select them with `-w '^tests/protocol/flexray$' -f 'FlexRay(Dynamic|Static|Configured|FrameValidation).*\.test$'`.
+
+The noise control distinguishes the start of potential idle at 8002.125 µs from confirmation across the minislot boundary. The overrun case checks the cycles of the transmissions. At exact equality of DTS qualification and timeout, the observed decision remains a model regression because the simultaneous-event priority has not been established.

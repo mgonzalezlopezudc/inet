@@ -7,6 +7,8 @@ for a 200000-tick cycle and 121-tick rate limit (PS10 3.0.1, PDF p. 314).
 
 %includes:
 #include "FlexRayTestSupport.h"
+#include <map>
+#include <set>
 
 %global:
 using namespace inet;
@@ -15,7 +17,20 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct ReceptionObserver : cListener {
+        std::map<std::pair<int, int>, std::set<int>> ids;
+        void receiveSignal(cComponent *source, simsignal_t, cObject *obj, cObject *) override {
+            auto *packet = check_and_cast<Packet *>(obj);
+            const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
+            int channel = std::string(source->getName()) == "phyA" ? 0 : 1;
+            if (header->getStartup() && header->getSync())
+                ids[{header->getCycleCount(), channel}].insert(header->getFrameId());
+        }
+    };
+    auto received = std::make_shared<ReceptionObserver>();
     return ProtocolTest("flexray_ttd_coldstart_long_listen")
+        .act(action().at(0).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.subscribe("packetReceivedFromLower", received.get()); }))
+        .act(action().at(0).run<FlexRayPhy>("node[2].flexray.phyB", [received](FlexRayPhy& phy) { phy.subscribe("packetReceivedFromLower", received.get()); }))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
                 auto *controller = check_and_cast<FlexRayController *>(c.event.node->getSubmodule("flexray")->getSubmodule("controller"));
@@ -38,16 +53,29 @@ Define_ProtocolTestProgram()
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.006))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
+        .act(action().at(0.051).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) {
+            phy.unsubscribe("packetReceivedFromLower", received.get());
+            for (int cycle = 0; cycle <= 7; ++cycle)
+                for (int channel = 0; channel < 2; ++channel) {
+                    std::set<int> expected = cycle < 4 ? std::set<int>{1} : std::set<int>{1, 2};
+                    if (received->ids[{cycle, channel}] != expected)
+                        throw cRuntimeError("Unexpected startup reception on channel %d cycle %d", channel, cycle);
+                }
+        }).run<FlexRayPhy>("node[2].flexray.phyB", [received](FlexRayPhy& phy) { phy.unsubscribe("packetReceivedFromLower", received.get()); }))
         .act(action().at(0.051).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
-                return frame.frameId == 1 && frame.startup;
-            }))
-                throw cRuntimeError("Leader must transmit a startup frame");
+            for (int cycle = 4; cycle <= 7; ++cycle)
+                for (int channel = 0; channel < 2; ++channel)
+                    if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [=](const auto& frame) {
+                        return frame.frameId == 1 && frame.cycle == cycle && frame.channel == channel && frame.startup && frame.sync;
+                    }))
+                        throw cRuntimeError("Missing leader startup/sync frame on channel %d cycle %d", channel, cycle);
         }).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
-            if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [](const auto& frame) {
-                return frame.frameId == 2 && frame.startup;
-            }))
-                throw cRuntimeError("Follower must transmit its startup frame");
+            for (int cycle = 4; cycle <= 7; ++cycle)
+                for (int channel = 0; channel < 2; ++channel)
+                    if (std::none_of(host.transmittedFrames.begin(), host.transmittedFrames.end(), [=](const auto& frame) {
+                        return frame.frameId == 2 && frame.cycle == cycle && frame.channel == channel && frame.startup && frame.sync;
+                    }))
+                        throw cRuntimeError("Missing follower startup/sync frame on channel %d cycle %d", channel, cycle);
         }));
 }
 

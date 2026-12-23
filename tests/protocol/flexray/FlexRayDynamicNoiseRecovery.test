@@ -14,6 +14,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_dynamic_noise_recovery")
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.phyA").signal("channelIdle")
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(8003225, SIMTIME_NS); }).within(0.00801)))
         .meanwhile(never(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.003003)))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
@@ -26,8 +28,14 @@ Define_ProtocolTestProgram()
             if (host.starts[0] != std::vector<simtime_t>{})
                 throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
         }))
-        .act(action().at(7990e-6).run<FlexRayPhy>("node[0].flexray.phyA",
+        .act(action().at(7992e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(10, SIMTIME_US)); }))
+        .act(action().at(8005e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.receivedStarts[0].size() != 2 || host.receivedDurations[0].size() != 2 ||
+                host.receivedStarts[0][1] != SimTime(7992125, SIMTIME_NS) ||
+                host.receivedDurations[0][1] != SimTime(10, SIMTIME_US))
+                throw cRuntimeError("Expected potential idle at 8002.125 us");
+        }))
         .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.00004)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(8012, SIMTIME_US); }))
         // A clean third cycle proves that the original write remains eligible.

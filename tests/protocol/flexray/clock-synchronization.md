@@ -26,3 +26,5 @@ sequenceDiagram
 Five debug protocol cases passed with seed 0 under `-w '^tests/protocol/flexray$' -f 'FlexRaySync.*\.test$'`. The debug unit test passed under `-f 'FlexRay(ClockCorrection|FrameCodec)_1\.test$'`.
 
 The unit test injects measurements directly. In the active-even to passive-odd transition it records the model's treatment of a measurement with the local identifier. It cannot determine whether such a frame would pass qualification on a live channel. The three-microtick offset bound in the passive recovery fixtures is a synthetic stress setting.
+
+The bounds fixture checks the odd result after the even excursion and observes whether the node remains passive. Cross-channel content errors are checked alongside the corresponding correction outcome.

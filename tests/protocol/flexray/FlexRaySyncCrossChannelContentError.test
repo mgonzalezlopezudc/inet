@@ -14,6 +14,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_sync_cross_channel_content_error")
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("rateCorrection").within(0.0101).assertValue(-2)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US), true))
         .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("syncMeasured").within(0.00012).assertValue(4)))
         .act(action().at(14e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -30,7 +31,9 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true); }))
         .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))
         .act(action().at(5049e-6).run<FlexRayPhy>("node[0].flexray.phyA",
-            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, true, true); }));
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 1, 0, true, true, true); }))
+        .once(on("node[1].flexray.controller").signal("syncMeasured").within(0.00004).assertValue(0))
+        .once(on("node[1].flexray.controller").signal("rateCorrectionStatus").within(0.005).assertValue(0));
 }
 
 %activity:
@@ -40,7 +43,7 @@ EV << "flexray_sync_cross_channel_content_error compiled\n";
 [General]
 network = inet.tests.flexray.FlexRayPassiveTestNetwork
 simtime-resolution = fs
-sim-time-limit = 6ms
+sim-time-limit = 11ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true
