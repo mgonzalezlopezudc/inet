@@ -39,10 +39,25 @@ Define_ProtocolTestProgram()
             .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS) && c.event.time < SimTime(2, SIMTIME_MS); }).within(0.016)))
         .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(4)
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1093400, SIMTIME_NS); }).within(0.016)))
-        .meanwhile(exactlyTimes(2, on("bus").signal("canProtocolException").filterValue(7)
+        // D integrates once per incompatible frame. The FD ACK ends at
+        // 5.0845 ms, followed by 11 nominal recessive bits (22 us).
+        .meanwhile(exactlyTimes(6, on("bus").signal("canProtocolException")
             .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS); }).within(0.016)))
-        .meanwhile(exactlyTimes(2, on("bus").signal("canProtocolException").filterValue(6)
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(7)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(6)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1093400, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(7)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(6)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5106500, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(3, on("bus").signal("canAckContributor").within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(2)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5084500, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time >= SimTime(10, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x130;
+            }).within(0.016)))
         .meanwhile(never(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
                 return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;

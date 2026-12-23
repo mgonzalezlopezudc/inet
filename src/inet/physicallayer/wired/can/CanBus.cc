@@ -281,13 +281,20 @@ bool CanBus::isEligibleAckReceiver(int port) const
         && gate("port$o", port)->isConnected();
 }
 
-bool CanBus::hasEligibleAckReceiver() const
+bool CanBus::hasEligibleAckReceiver()
 {
+    static const simsignal_t contributorSignal = registerSignal("canAckContributor");
+    const bool report = hasListeners(contributorSignal);
+    bool acknowledged = false;
     for (int i = 0; i < (int)portActive.size(); ++i) {
-        if (isEligibleAckReceiver(i))
-            return true;
+        if (isEligibleAckReceiver(i)) {
+            if (!report)
+                return true;
+            acknowledged = true;
+            emit(contributorSignal, static_cast<long>(i));
+        }
     }
-    return false;
+    return acknowledged;
 }
 
 void CanBus::sendControlToPort(int portIdx, CanSignalType type)
@@ -1066,6 +1073,11 @@ void CanBus::resolveArbitration()
     }
 
     const bool detectedWireError = wireValidation.errorType != CAN_ERR_NONE && !wireValidation.recessiveResXl;
+    if (detectedWireError) {
+        static const simsignal_t wireErrorSignal = registerSignal("canWireValidationError");
+        if (hasListeners(wireErrorSignal))
+            emit(wireErrorSignal, static_cast<long>(wireValidation.errorType));
+    }
     const bool injectedError = activeFrame->getBitErrorInjected();
     if (!signalling && (hasCollisionMismatch || detectedWireError ||
                         (injectedError && !activeFrame->getLocalFaultOnly() && activeFrame->getErrorType() != CAN_ERR_ACK))) {
@@ -1167,18 +1179,25 @@ void CanBus::handleRecessiveResXl()
     }
 }
 
-bool CanBus::isAckDominantAt(simtime_t time, int observer) const
+bool CanBus::isAckDominantAt(simtime_t time, int observer, bool reportContributors)
 {
+    static const simsignal_t contributorSignal = registerSignal("canAckContributor");
+    const bool report = reportContributors && hasListeners(contributorSignal);
+    bool acknowledged = false;
     for (int i = 0; i < (int)ackPulses.size(); ++i) {
         const auto& pulse = ackPulses[i];
         if (pulse.start == pulse.end || !isEligibleAckReceiver(i))
             continue;
         const auto delay = i == observer ? SIMTIME_ZERO :
             SimTime(getPairPropagationDistance(i, observer) / propagationSpeed);
-        if (pulse.start <= time - delay && time - delay < pulse.end)
-            return true;
+        if (pulse.start <= time - delay && time - delay < pulse.end) {
+            if (!report)
+                return true;
+            acknowledged = true;
+            emit(contributorSignal, static_cast<long>(i));
+        }
     }
-    return false;
+    return acknowledged;
 }
 
 void CanBus::scheduleNextAckSample()
@@ -1201,7 +1220,7 @@ void CanBus::handleAckSample()
         if (observation.result || !isActiveWinner(port) || observation.sampleTime != simTime())
             continue;
 
-        const bool dominant = isAckDominantAt(simTime(), port);
+        const bool dominant = isAckDominantAt(simTime(), port, true);
         // Encode the observing port and sampled level without changing the decision.
         static const simsignal_t ackSampleSignal = registerSignal("canAckSample");
         if (hasListeners(ackSampleSignal))

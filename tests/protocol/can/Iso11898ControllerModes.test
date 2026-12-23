@@ -33,6 +33,18 @@ Define_ProtocolTestProgram()
 
     static bool manualBusOff = false;
     return ProtocolTest("iso11898_controller_modes")
+        .meanwhile(exactlyTimes(1, on("restricted.bus").signal("canAckContributor").filterValue(1).within(0.004)))
+        .meanwhile(exactlyTimes(1, on("xlOnly.bus").signal("canWireValidationError").filterValue(CAN_ERR_PCRC)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS) && c.event.time < SimTime(7, SIMTIME_MS); }).within(0.009)))
+        .meanwhile(never(on("xlOnly.bus").signal("canAckContributor").filterValue(1)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS) && c.event.time < SimTime(7, SIMTIME_MS); }).within(0.009)))
+        // Port 1 enters and then leaves integration following the invalid preface.
+        .meanwhile(exactlyTimes(1, on("xlOnly.bus").signal("canProtocolException").filterValue(3)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS) && c.event.time < SimTime(7, SIMTIME_MS); }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xlOnly.bus").signal("canProtocolException").filterValue(2)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS) && c.event.time < SimTime(7, SIMTIME_MS); }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xlOnly.bus").signal("canAckContributor").filterValue(1)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(7, SIMTIME_MS) && c.event.time < SimTime(9, SIMTIME_MS); }).within(0.009)))
         .meanwhile(never(on("restricted.receiver.can[0].mac").signal("packetSentToLower").within(0.004)))
         .meanwhile(never(on("restricted.receiver.can[0].mac").signal("canRecChanged").within(0.004)))
         .meanwhile(never(on("xlOnly.sender.can[0].mac").signal("canTecChanged").within(0.009)))

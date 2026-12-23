@@ -47,6 +47,8 @@ simple CanBus extends SimpleModule like ICanBus
         @signal[canAckPulseScheduled](type=long); // Receiver port whose analytical ACK pulse was scheduled
         @signal[canReceiverResync](type=long); // Nonzero correction in time quanta, after the corresponding canReceiverSample
         @signal[canProtocolException](type=long); // 2 * port index + 1 on entry, + 0 after reintegration
+        @signal[canWireValidationError](type=long); // Error type found by the shared wire bitstream validator
+        @signal[canAckContributor](type=long); // Each contributing receiver port at a transmitter sample or untimed ACK decision
         @signal[canAckSample](type=long); // ACK sample: 2 * observing port index + 1 for dominant, + 0 for recessive
         @signal[packetReceived](type=cPacket); // emitted with each delivered CanSignal upon successful frame reception
         @signal[canBusArbitrationTime](type=simtime_t); // emitted with the elapsed duration of each arbitration phase

@@ -324,9 +324,10 @@ class INET_API CanBus : public SimpleModule
      *
      * @param time Observation timestamp.
      * @param observer Observing port index.
+     * @param reportContributors Report contributing ports for a transmitter sample.
      * @return True if at least one dominant ACK pulse covers @p time after propagation delay.
      */
-    bool isAckDominantAt(simtime_t time, int observer) const;
+    bool isAckDominantAt(simtime_t time, int observer, bool reportContributors = false);
 
     /**
      * Evaluates frame acknowledgement at the ACK slot boundary and schedules
@@ -479,7 +480,7 @@ class INET_API CanBus : public SimpleModule
      *
      * @return True if any port satisfies isEligibleAckReceiver().
      */
-    bool hasEligibleAckReceiver() const;
+    bool hasEligibleAckReceiver();
 
     /**
      * Checks whether a controller capability level supports frame format @p fmt.

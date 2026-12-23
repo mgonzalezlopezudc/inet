@@ -21,7 +21,10 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    // Port 1 is ecuB, the only receiver on this bus; the windows identify each ID.
     return ProtocolTest("iso11898_acceptance_filter")
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(1).filterEvent([](const MatchContext& c) { return c.event.time > SimTime(1, SIMTIME_MS) && c.event.time < SimTime(3, SIMTIME_MS); }).within(0.01)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(1).filterEvent([](const MatchContext& c) { return c.event.time > SimTime(3, SIMTIME_MS) && c.event.time < SimTime(5, SIMTIME_MS); }).within(0.01)))
         // Count every upper delivery, including a packet with a missing CanInd.
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetSentToUpper").within(0.01)))
         // The two isolated release windows each contain one completion.
