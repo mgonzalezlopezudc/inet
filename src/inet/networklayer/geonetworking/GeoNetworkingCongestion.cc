@@ -91,12 +91,13 @@ void GeoNetworking::updateGlobalBusyRatio()
 
 uint32_t GeoNetworking::encodeCongestionReport() const
 {
-    // ETSI TS 103 836-4-2 V2.1.1, Table 3. The antenna gain is unity.
+    // ETSI TS 103 836-4-2 V2.1.1, Table 3: power occupies the five
+    // most significant bits of its octet. The antenna gain is unity.
     const auto power = math::mW2dBmW(transmitter->getPower().get<mW>());
     const auto eirp = static_cast<uint32_t>(std::lround(std::clamp(power, 0.0, 31.0)));
     const auto local = std::isfinite(localBusyRatio) ? static_cast<uint32_t>(std::floor(255 * localBusyRatio)) : 0;
     const auto oneHop = static_cast<uint32_t>(std::lround(255 * oneHopBusyRatio));
-    return (local << 24) | (oneHop << 16) | (eirp << 8);
+    return (local << 24) | (oneHop << 16) | (eirp << 11);
 }
 
 void GeoNetworking::storeCongestionReport(const Packet& packet, const GeoNetworkingLongPositionVector& source, uint32_t data)
@@ -106,7 +107,7 @@ void GeoNetworking::storeCongestionReport(const Packet& packet, const GeoNetwork
     report = CongestionReport {
         position->sample().timestamp, source.timestamp,
         power ? math::mW2dBmW(power->getPower().get<mW>()) : std::numeric_limits<double>::quiet_NaN(),
-        static_cast<uint8_t>((data >> 8) & 31), static_cast<uint8_t>(data >> 24), static_cast<uint8_t>(data >> 16),
+        static_cast<uint8_t>((data >> 11) & 31), static_cast<uint8_t>(data >> 24), static_cast<uint8_t>(data >> 16),
         simTime() + reportLifetime
     };
 }

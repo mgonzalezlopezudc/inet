@@ -17,8 +17,10 @@ link address `02:00:00:00:00:01`. The INET link address is
 Vanetza sends destination-port information `0x1234` on the CAM and
 `0x4567` on the DENM. The production INET facilities services use the
 default of zero, which the peer checks. The SHB congestion word
-`99 00 01 00` carries a quantized local ratio of 153/255, one-hop
-ratio zero, and 1 dBm EIRP. A separate generated vehicle CAM
+`99 00 08 00` carries a quantized local ratio of 153/255, one-hop
+ratio zero, and 1 dBm EIRP. The peer supplies this raw word; the bit
+assignment follows ETSI TS 103 836-4-2 V2.1.1 Table 3 and the
+most-significant-bit-first format convention of TS 103 836-4-1 V2.2.1 §5. A separate generated vehicle CAM
 vector exercises the low-frequency and very-low-frequency containers.
 
 Both routers use unsigned GeoNetworking version 1 for the shared

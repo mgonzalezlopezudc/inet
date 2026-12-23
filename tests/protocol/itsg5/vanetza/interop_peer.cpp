@@ -31,7 +31,7 @@ namespace {
 const MacAddress peerAddress {0x02, 0, 0, 0, 0, 1};
 const MacAddress inetAddress {0x02, 0, 0, 0, 0, 2};
 const Clock::time_point epoch {std::chrono::milliseconds(710000001234)};
-constexpr uint32_t sharedDccField = 0x99000100;
+constexpr uint32_t sharedDccField = 0x99000800;
 
 void require(bool condition, const char *description)
 {
@@ -186,7 +186,7 @@ void receiveFrames(geonet::Router& router, const fs::path& directory)
     for (const auto& name : {"inet-btp-a.bin", "inet-cam.bin", "inet-denm.bin"}) {
         auto bytes = read(directory / name);
         if (std::string(name) != "inet-denm.bin") {
-            require(bytes.size() > 40 && bytes[36] == 153 && bytes[37] == 0 && bytes[38] == 1 && bytes[39] == 0,
+            require(bytes.size() > 40 && bytes[36] == 153 && bytes[37] == 0 && bytes[38] == 8 && bytes[39] == 0,
                     "INET SHB CBR or EIRP bytes differ");
         }
         router.indicate(std::make_unique<geonet::UpPacket>(CohesivePacket(bytes, OsiLayer::Network)),
