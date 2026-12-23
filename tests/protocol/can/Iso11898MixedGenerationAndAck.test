@@ -54,6 +54,10 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(3, on("bus").signal("canAckContributor").within(0.016)))
         .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(2)
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5084500, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(2)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(10200000, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canAckContributor").filterValue(3)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(10200000, SIMTIME_NS); }).within(0.016)))
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
                 return c.event.time >= SimTime(10, SIMTIME_MS) && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x130;

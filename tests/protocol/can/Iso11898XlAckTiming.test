@@ -4,8 +4,8 @@ ISO 11898-1:2024 Clauses 6.6.12.6 and 6.6.15.3. The XL receiver
 places its ACK after sampling DAS and AH2. A late pulse misses the
 single ACK slot, and overlap that makes the ACK delimiter dominant
 is a transmitter error. An XL receiver with an incompatible data
-clock withholds its ACK; its error signalling is disabled so the mismatch
-does not abort the frame before the ACK slot.
+clock withholds its ACK. Both nodes disable error signalling so the
+mismatch does not abort the frame before the ACK slot.
 
 %includes:
 #include "ProtocolTest.h"
@@ -44,6 +44,7 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.009)))
         .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.009)))
         .meanwhile(never(completion("late.sender.can[0].mac").within(0.009)))
+        .meanwhile(never(on("reject.sender.can[0].mac").signal("canTecChanged").within(0.009)))
         .meanwhile(never(completion("reject.sender.can[0].mac").within(0.009)))
         .meanwhile(never(completion("delimiter.sender.can[0].mac").within(0.009)))
         .meanwhile(never(reception("late.receiver[0].can[0].mac").within(0.009)))
@@ -53,7 +54,7 @@ Define_ProtocolTestProgram()
         .once(reception("onTime.receiver[0].can[0].mac").filterEvent(at(SimTime(1065600, SIMTIME_NS))).within(0.002))
         .once(completion("onTime.sender.can[0].mac").filterEvent(at(SimTime(1081600, SIMTIME_NS))).within(0.001))
         .once(error("late.sender.can[0].mac").filterEvent(at(SimTime(3065600, SIMTIME_NS))).within(0.003))
-        .once(error("reject.sender.can[0].mac").filterEvent(at(SimTime(5065600, SIMTIME_NS))).within(0.003))
+        .once(on("reject.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).filterEvent(at(SimTime(5065600, SIMTIME_NS))).within(0.003))
         .once(error("delimiter.sender.can[0].mac").filterEvent(at(SimTime(7067600, SIMTIME_NS))).within(0.003));
 }
 
@@ -111,7 +112,7 @@ simtime-resolution = ps
 *.late.bus.nodePositions = "0, 151"
 *.delimiter.bus.nodePositions = "0, 10, 170"
 *.reject.receiver[0].can[0].phy.xlDataBitrate = 2Mbps
-*.reject.receiver[0].can[0].mac.errorSignalling = false
+*.reject.**.mac.errorSignalling = false
 *.onTime.**.mac.errorSignalling = false
 
 # Same distance as late: sampling at 81.25% instead of 75% catches the ACK.
