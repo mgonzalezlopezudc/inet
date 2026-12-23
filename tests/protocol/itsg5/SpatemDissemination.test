@@ -42,15 +42,20 @@ Define_ProtocolTest(spatem_dissemination)
         });
     };
     ProtocolTest test("spatem_dissemination");
-    test.act(action().at(0.01).run<SpatemService>("sender.spatem", [](SpatemService&) {
+    test.meanwhile(exactlyTimes(run < 2 ? 1 : 2, on("sender.spatem").signal("spatemSubmitted").within(0.45)))
+        .meanwhile(exactlyTimes(run < 2 ? 1 : 2, on("sender.wlan.mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) { return isSingleHopToPort(c.event.packet, 2004); }).within(0.45)))
+        .act(action().at(0.01).run<SpatemService>("sender.spatem", [](SpatemService&) {
         checkBtpBInspection(its::Spatem::port, bytesFromHex(beforeHourSpatem),
             "has(SpatemPacket) && SpatemPacket.minEndTime[0] == 0", "minEndTime:0");
         for (const auto vector : {beforeHourSpatem, afterHourSpatem, untimedSpatem}) {
             const auto bytes = bytesFromHex(vector);
-            ASSERT(its::Spatem::decode(bytes).encode() == bytes);
+            if (its::Spatem::decode(bytes).encode() != bytes)
+                throw cRuntimeError("SPATEM did not round-trip the reference vector");
         }
         const auto untimed = its::Spatem::decode(bytesFromHex(untimedSpatem));
-        ASSERT(!untimed.getMinEndTime(untimed.movements.front()));
+        if (untimed.getMinEndTime(untimed.movements.front()))
+            throw cRuntimeError("SPATEM assigned a time to an untimed movement");
         auto boundary = its::Spatem::decode(bytesFromHex(beforeHourSpatem));
         const auto publication = boundary.getPublicationTime();
         auto& movement = boundary.movements.front();

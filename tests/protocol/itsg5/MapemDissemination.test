@@ -43,6 +43,9 @@ Define_ProtocolTest(mapem_dissemination)
         });
     };
     return ProtocolTest("mapem_dissemination")
+        .meanwhile(exactlyTimes(3, on("sender.mapem").signal("mapemSubmitted").within(0.59)))
+        .meanwhile(exactlyTimes(3, on("sender.wlan.mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) { return isSingleHopToPort(c.event.packet, 2003); }).within(0.59)))
         .act(action().at(0.01).run<MapemService>("sender.mapem", [](MapemService&) {
             checkBtpBInspection(its::Mapem::port, bytesFromHex(initialMapem),
                 "has(MapemPacket) && MapemPacket.geometryRevision == 9", "geometryRevision:9 lanes:4");
