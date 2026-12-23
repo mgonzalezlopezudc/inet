@@ -60,6 +60,7 @@ simple CanPhy extends SimpleModule like ICanPhy
         bool enableTransmitterDelayCompensation = default(false); // enable Secondary Sample Point (SSP) Transmitter Delay Compensation in FD/XL data phases
         int fdSspOffset = default(-1); // CAN FD secondary sample offset in minimum data TQ (-1 uses the normal data sample offset)
         int xlSspOffset = default(-1); // CAN XL secondary sample offset in minimum data TQ (-1 uses the normal data sample offset)
+        @signal[canTxSampleOffset](type=simtime_t); // Analytical TX sample offset from each data-bit start
         @signal[canDynamicStuffBits](type=long); // emitted with the dynamic stuff-bit count of each outgoing frame bid
         @signal[canFixedStuffBits](type=long); // emitted with the fixed stuff-bit count of each outgoing frame bid
         @signal[canInjectedErrorType](type=long); // emitted with the CanErrorType code on TX fault injection

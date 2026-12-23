@@ -41,6 +41,13 @@ simple CanBus extends SimpleModule like ICanBus
         double propagationSpeed @unit(mps) = default(2e8mps); // signal propagation speed along the wired CAN bus
         string nodePositions = default(""); // optional comma-separated linear bus offsets in meters, one per port[] index
         bool reportArbitrationLossAtBitTime = default(false); // delay CAN_SIG_ARB_LOST notifications until the exact losing bit time
+        @signal[canReceiverSample](type=long); // Analytical samples emitted in calculation order, 2 * port index + level
+        @signal[canReceiverSampleTime](type=simtime_t); // Analytical offset from SOF, immediately after canReceiverSample
+        @signal[canReceiverAckDelimiter](type=long); // Analytical receiver delimiter sample: 2 * port index + dominant level
+        @signal[canAckPulseScheduled](type=long); // Receiver port whose analytical ACK pulse was scheduled
+        @signal[canReceiverResync](type=long); // Nonzero correction in time quanta, after the corresponding canReceiverSample
+        @signal[canProtocolException](type=long); // 2 * port index + 1 on entry, + 0 after reintegration
+        @signal[canAckSample](type=long); // ACK sample: 2 * observing port index + 1 for dominant, + 0 for recessive
         @signal[packetReceived](type=cPacket); // emitted with each delivered CanSignal upon successful frame reception
         @signal[canBusArbitrationTime](type=simtime_t); // emitted with the elapsed duration of each arbitration phase
         @signal[canBusDataTime](type=simtime_t); // emitted with the elapsed duration of each active frame data phase

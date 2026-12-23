@@ -10,11 +10,13 @@ does not abort the frame before the ACK slot.
 %includes:
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "inet/linklayer/can/common/CanTag_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::physicallayer;
+using namespace inet::can;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -29,6 +31,7 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("reject.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.009)))
         .meanwhile(never(completion("late.sender.can[0].mac").within(0.009)))
         .meanwhile(never(completion("reject.sender.can[0].mac").within(0.009)))
         .meanwhile(never(completion("delimiter.sender.can[0].mac").within(0.009)))

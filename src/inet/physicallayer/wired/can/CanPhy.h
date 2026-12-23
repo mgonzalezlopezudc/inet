@@ -158,7 +158,7 @@ class INET_API CanPhy : public SimpleModule
      * @param xl True for CAN XL frames; false for CAN FD frames.
      * @return Time offset from SOF to error detection, or `-1` if no loop-delay mismatch occurs.
      */
-    simtime_t getTxBitErrorOffset(const can::CanFrameBitstream& wire, bool xl) const;
+    simtime_t getTxBitErrorOffset(const can::CanFrameBitstream& wire, bool xl);
 
     /**
      * Sends a `CAN_SIG_OVERLOAD_FRAME` signal to CanBus.

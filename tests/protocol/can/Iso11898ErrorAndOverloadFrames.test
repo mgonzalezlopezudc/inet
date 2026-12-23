@@ -35,7 +35,18 @@ Define_Module(LoneNodeAckObserver);
 Define_ProtocolTestProgram()
 {
     static simtime_t passiveStart = SIMTIME_ZERO;
+    static int attempts = 0;
+    static int increments = 0;
+    static bool invalidSequence = false;
     return ProtocolTest("iso11898_lone_node_ack_exception")
+        .meanwhile(atLeastTimes(19, on("ecuA.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext&) { ++attempts; return true; }).within(0.05)))
+        .meanwhile(exactlyTimes(16, on("ecuA.can[0].mac").signal("canTecChanged")
+            .filterEvent([](const MatchContext& c) {
+                ++increments;
+                invalidSequence |= attempts != increments || c.event.value != increments * 8;
+                return !invalidSequence;
+            }).within(0.05)))
         .meanwhile(atLeastTimes(3, on("ecuA.can[0].phy").signal("observedPassiveAckError")
             .filterEvent([](const MatchContext& c) {
                 return passiveStart != SIMTIME_ZERO && c.event.time > passiveStart;
@@ -52,6 +63,8 @@ Define_ProtocolTestProgram()
         .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_ERROR_PASSIVE)
+                          return false;
+                      if (invalidSequence || increments != 16 || attempts != 16)
                           return false;
                       passiveStart = c.event.time;
                       return true;

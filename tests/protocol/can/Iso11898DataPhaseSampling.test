@@ -24,10 +24,14 @@ Define_ProtocolTestProgram()
     auto completion = [](const char *mac, int length) {
         return on(mac).signal("canPayloadBytesSent").filterValue(length);
     };
-    auto after = [](simtime_t time) {
-        return [time](const MatchContext& c) { return c.event.time > time; };
+    auto between = [](simtime_t start, simtime_t end) {
+        return [start, end](const MatchContext& c) { return c.event.time > start && c.event.time < end; };
     };
     return ProtocolTest("iso11898_data_phase_sampling")
+        .meanwhile(exactlyTimes(1, on("fdClose.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xlClose.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
+        .meanwhile(never(on("fdFar.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
+        .meanwhile(never(on("xlFar.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
         .meanwhile(exactlyTimes(1, on("fdFar.sender.can[0].phy").signal("observedTxError").filterValue(-CAN_SIG_ERROR_FRAME).within(0.009)))
         .meanwhile(exactlyTimes(1, on("xlFar.sender.can[0].phy").signal("observedTxError").filterValue(-CAN_SIG_ERROR_FRAME).within(0.009)))
         .meanwhile(never(on("fdClose.sender.can[0].mac").signal("canTecChanged").within(0.009)))
@@ -41,14 +45,14 @@ Define_ProtocolTestProgram()
         .once(completion("fdClose.sender.can[0].mac", 8).within(0.001))
         .unordered({
             on("fdFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
-                .filterEvent(after(SimTime(3034, SIMTIME_US))).within(0.004),
+                .filterEvent(between(SimTime(3034, SIMTIME_US), SimTime(3080, SIMTIME_US))).within(0.004),
             on("fdFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)})
         .once(reception("xlClose.receiver.can[0].mac")
                   .describe("XL receiver crosses ADS and DAS and accepts the frame").within(0.003))
         .once(completion("xlClose.sender.can[0].mac", 8).within(0.001))
         .unordered({
             on("xlFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
-                .filterEvent(after(SimTime(7036, SIMTIME_US))).within(0.004),
+                .filterEvent(between(SimTime(7036, SIMTIME_US), SimTime(7065, SIMTIME_US))).within(0.004),
             on("xlFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)});
 }
 
@@ -96,6 +100,7 @@ sim-time-limit = 10ms
 simtime-resolution = ps
 
 *.*.bus.enableNominalSampling = true
+*.*.bus.enableAckTiming = true
 *.*.receiver.can[0].phy.enableBitTimingCheck = true
 *.fdClose.receiver.can[0].phy.fdDataBitrate = 1.99Mbps
 *.fdClose.receiver.can[0].phy.fdDataSamplePoint = 0.6875

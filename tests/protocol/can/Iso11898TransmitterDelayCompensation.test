@@ -9,6 +9,7 @@ signalling disabled bypass the data-phase compensation path. The
 latter still accepts a timed receiver ACK despite a local bit fault.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
 
@@ -19,6 +20,20 @@ using namespace inet::can;
 using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
+// Change the same transmitter's loop delay between its two independent frames.
+class VaryingDelayPhy : public CanObservedPhy {
+    int bids = 0;
+    void handleMessage(cMessage *msg) override {
+        if (msg->arrivedOn("upperLayerIn")) {
+            auto signal = dynamic_cast<CanSignal *>(msg);
+            if (signal && signal->getSignalType() == CAN_SIG_ARB_BID)
+                transceiverLoopDelay = ++bids == 1 ? SimTime(625, SIMTIME_NS) : SimTime(1000, SIMTIME_NS);
+        }
+        CanObservedPhy::handleMessage(msg);
+    }
+};
+Define_Module(VaryingDelayPhy);
+
 Define_ProtocolTestProgram()
 {
     auto reception = [](const char *mac) { return on(mac).signal("packetReceivedFromLower"); };
@@ -28,6 +43,14 @@ Define_ProtocolTestProgram()
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
     return ProtocolTest("iso11898_transmitter_delay_compensation")
+        .meanwhile(exactlyTimes(1, on("fdCompensated.sender.can[0].phy").signal("canTxSampleOffset")
+            .filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 1e-6) < 1e-12; }).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("fdCompensated.sender.can[0].phy").signal("canTxSampleOffset")
+            .filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 1.375e-6) < 1e-12; }).within(0.014)))
+        .meanwhile(exactlyTimes(2, completion("fdCompensated.sender.can[0].mac").within(0.014)))
+        .meanwhile(exactlyTimes(2, reception("fdCompensated.receiver.can[0].mac").within(0.014)))
+        .meanwhile(never(on("fdNoBrs.sender.can[0].phy").signal("canTxSampleOffset").within(0.014)))
+        .meanwhile(never(on("xlNoErrorSignalling.sender.can[0].phy").signal("canTxSampleOffset").within(0.014)))
         .meanwhile(exactlyTimes(1, on("fdUncompensated.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
         .meanwhile(exactlyTimes(1, on("xlUncompensated.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
         .meanwhile(exactlyTimes(1, on("xlBadOffset.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
@@ -67,6 +90,8 @@ simple CanObservedPhy extends CanPhy
     parameters:
         @class(::CanObservedPhy);
 }
+
+simple VaryingDelayPhy extends CanPhy { @class(VaryingDelayPhy); }
 
 module CanTransmitterDelayTestLink
 {
@@ -111,6 +136,9 @@ simtime-resolution = ps
 *.xlNoErrorSignalling.**.mac.errorSignalling = false
 *.xlNoErrorSignalling.bus.enableAckTiming = true
 *.fdCompensated.sender.can[0].phy.fdSspOffset = 12
+*.fdCompensated.sender.can[0].phy.typename = "VaryingDelayPhy"
+*.fdCompensated.sender.app[0].sendCount = 2
+*.fdCompensated.sender.app[0].sendInterval = 1ms
 
 *.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1

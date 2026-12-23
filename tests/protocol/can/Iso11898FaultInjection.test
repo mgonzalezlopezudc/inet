@@ -44,8 +44,16 @@ Define_ProtocolTestProgram()
     static simtime_t tTxA = SIMTIME_ZERO;
     static simtime_t tTxB = SIMTIME_ZERO;
     static simtime_t firstEofDelivery = SIMTIME_ZERO;
+    static int eofAttempts = 0;
 
     return ProtocolTest("iso11898_fault_injection")
+        .meanwhile(exactlyTimes(2, on("ecuEof.can[0].mac").signal("packetSentToLower")
+            .filterEvent([](const MatchContext& c) {
+                if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() != 0x556)
+                    return false;
+                ++eofAttempts;
+                return true;
+            }).within(0.45)))
         .meanwhile(atLeastTimes(1, on("rxSink.can[0].phy").signal("observedPcrcError")
             .filterEvent([](const MatchContext& c) {
                 return c.event.time >= SimTime(410, SIMTIME_MS) && c.event.time < SimTime(411, SIMTIME_MS);
@@ -123,6 +131,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() != 0x556)
                           return false;
+                      if (eofAttempts != 1) return false;
                       firstEofDelivery = c.event.time;
                       return true;
                   })
@@ -135,7 +144,7 @@ Define_ProtocolTestProgram()
                   .within(0.001))
         .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
                   .filterEvent([](const MatchContext& c) {
-                      return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x556;
+                      return eofAttempts == 2 && c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x556;
                   })
                   .describe("the receiver delivers the successful retry")
                   .within(0.001));

@@ -310,8 +310,12 @@ bool CanBus::isIntegratingPort(int port) const
 
 void CanBus::startPortIntegration(int port)
 {
+    const bool enteringException = !portInProtocolException[port];
     portInProtocolException[port] = true;
     portRecessiveSince[port] = simTime();
+    static const simsignal_t integrationSignal = registerSignal("canProtocolException");
+    if (enteringException && hasListeners(integrationSignal))
+        emit(integrationSignal, 2L * port + 1);
 }
 
 void CanBus::notifyIntegratingPorts()
@@ -330,6 +334,9 @@ void CanBus::notifyIntegratingPorts()
         }
         else {
             portInProtocolException[i] = false;
+            static const simsignal_t integrationSignal = registerSignal("canProtocolException");
+            if (hasListeners(integrationSignal))
+                emit(integrationSignal, 2L * i);
             sendControlToPort(i, CAN_SIG_BUS_IDLE);
         }
     }
@@ -938,10 +945,24 @@ void CanBus::resolveArbitration()
                 if (1LL + rxCfg.propSeg + rxCfg.phaseSeg1 + rxCfg.phaseSeg2 != rxCfg.timeQuanta ||
                     rxCfg.propSeg < 0 || rxCfg.phaseSeg1 < rxCfg.sjw)
                     throw cRuntimeError("Invalid segment lengths for CAN nominal sampling");
+                static const simsignal_t sampleSignal = registerSignal("canReceiverSample");
+                static const simsignal_t correctionSignal = registerSignal("canReceiverResync");
+                static const simsignal_t sampleTimeSignal = registerSignal("canReceiverSampleTime");
+                std::function<void(int, int, int, simtime_t)> observer;
+                if (hasListeners(sampleSignal) || hasListeners(correctionSignal) || hasListeners(sampleTimeSignal)) {
+                    observer = [this, i](int, int level, int correction, simtime_t sampleTime) {
+                        if (hasListeners(sampleSignal))
+                            emit(sampleSignal, 2L * i + level);
+                        if (hasListeners(sampleTimeSignal))
+                            emit(sampleTimeSignal, sampleTime);
+                        if (correction != 0 && hasListeners(correctionSignal))
+                            emit(correctionSignal, static_cast<long>(correction));
+                    };
+                }
                 const auto received = CanBitTiming::sampleFrame(*hdr, samplingBitstream, txNom, txData,
                     activeFrame->getNominalSamplePoint(), activeFrame->getFdDataSamplePoint(),
                     {rxCfg.nominalBitrate, fmt == CAN_XL ? rxCfg.xlDataBitrate : rxCfg.fdDataBitrate,
-                        rxCfg.timeQuanta, rxCfg.phaseSeg2, rxCfg.sjw, rxCfg.fdDataSamplePoint});
+                        rxCfg.timeQuanta, rxCfg.phaseSeg2, rxCfg.sjw, rxCfg.fdDataSamplePoint}, observer);
                 if (received.validation.recessiveResXl &&
                     (portProtocolExceptionHandling[i] || portRestrictedOperation[i] || !portErrorSignalling[i])) {
                     startPortIntegration(i);
@@ -958,6 +979,9 @@ void CanBus::resolveArbitration()
                     const auto start = simTime() - arbitrationWindow + received.ackStartOffset + oneWay;
                     const auto quantum = SimTime(1.0 / (rxCfg.nominalBitrate.get() * rxCfg.timeQuanta));
                     ackPulses[i] = {start, start + quantum * rxCfg.timeQuanta};
+                    static const simsignal_t ackPulseSignal = registerSignal("canAckPulseScheduled");
+                    if (hasListeners(ackPulseSignal))
+                        emit(ackPulseSignal, static_cast<long>(i));
                 }
             }
             else if (rxCfg.checkEnabled && rxCfg.nominalBitrate != txNom) {
@@ -1178,6 +1202,10 @@ void CanBus::handleAckSample()
             continue;
 
         const bool dominant = isAckDominantAt(simTime(), port);
+        // Encode the observing port and sampled level without changing the decision.
+        static const simsignal_t ackSampleSignal = registerSignal("canAckSample");
+        if (hasListeners(ackSampleSignal))
+            emit(ackSampleSignal, 2L * port + (dominant ? 1L : 0L));
         if (fmt == CAN_FBFF || fmt == CAN_FEFF) {
             // FD accepts a second recessive CRC delimiter bit and two
             // dominant ACK bits before the recessive ACK delimiter.
@@ -1432,6 +1460,10 @@ void CanBus::scheduleReceiverTrailer(bool acknowledged, simtime_t eofEnd, simtim
         }
         else
             dominant = readAck();
+        // Trailer sampling is computed ahead of the scheduled receiver action.
+        static const simsignal_t delimiterSignal = registerSignal("canReceiverAckDelimiter");
+        if (hasListeners(delimiterSignal))
+            emit(delimiterSignal, 2L * port + (dominant ? 1L : 0L));
         if (dominant) {
             fail();
             continue;

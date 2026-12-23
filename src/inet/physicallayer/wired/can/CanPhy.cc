@@ -141,7 +141,7 @@ void CanPhy::initialize()
     }
 }
 
-simtime_t CanPhy::getTxBitErrorOffset(const CanFrameBitstream& wire, bool xl) const
+simtime_t CanPhy::getTxBitErrorOffset(const CanFrameBitstream& wire, bool xl)
 {
     const bps dataRate = xl ? xlDataBitrate : fdDataBitrate;
     const double nominalSamplePoint = 1.0 - static_cast<double>(phaseSeg2) / timeQuanta;
@@ -168,6 +168,11 @@ simtime_t CanPhy::getTxBitErrorOffset(const CanFrameBitstream& wire, bool xl) co
         const auto configuredOffset = offsetQuanta < 0 ? normalOffset : quantum * offsetQuanta;
         sampleOffset = quantum * measuredQuanta + configuredOffset;
     }
+
+    // This offset is relative to each data-bit start; sampling is analytical.
+    static const simsignal_t sampleOffsetSignal = registerSignal("canTxSampleOffset");
+    if (hasListeners(sampleOffsetSignal))
+        emit(sampleOffsetSignal, sampleOffset);
 
     // The CRC delimiter sample still belongs to the FD data phase.
     const auto dataEnd = bitStarts.back() + (xl ? SIMTIME_ZERO : normalOffset);

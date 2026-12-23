@@ -11,6 +11,7 @@ These notifications do not independently measure the bus bit waveform.
 
 %includes:
 #include "ProtocolTest.h"
+#include "inet/linklayer/can/mac/CanMac.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/physicallayer/wired/can/CanPhy.h"
 #include "inet/physicallayer/wired/can/CanSignal_m.h"
@@ -21,6 +22,16 @@ using namespace inet;
 using namespace inet::can;
 using namespace inet::protocoltest;
 using namespace inet::physicallayer;
+
+// Start with a nonzero REC so recovery must actually clear it.
+class RecoveryTestMac : public CanMac {
+    void initialize(int stage) override {
+        CanMac::initialize(stage);
+        if (stage == INITSTAGE_LOCAL)
+            rec = 127;
+    }
+};
+Define_Module(RecoveryTestMac);
 
 static int observedRecessive = 0;
 class SaturatedRecoveryObserver : public CanPhy {
@@ -42,11 +53,13 @@ Define_ProtocolTestProgram()
     static long lastTec = 0;
     static simtime_t tecReset = -1;
     static simtime_t recReset = -1;
+    static long latestRec = 127;
     static simtime_t lastTecTime = SIMTIME_ZERO;
     return ProtocolTest("iso11898_saturated_bus_off_recovery")
         .meanwhile(exactlyTimes(33, on("ecuA.can[0].mac").signal("canTecChanged").within(0.05)))
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canRecChanged")
             .filterEvent([](const MatchContext& c) {
+                latestRec = c.event.value;
                 if (c.event.value != 0)
                     return false;
                 recReset = c.event.time;
@@ -75,7 +88,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_BUS_OFF)
                           return false;
-                      if (lastTec != 256 || lastTecTime != c.event.time) return false;
+                      if (latestRec == 0 || lastTec != 256 || lastTecTime != c.event.time) return false;
                       observedRecessive = 0;
                       busOff = true;
                       return true;
@@ -91,7 +104,7 @@ Define_ProtocolTestProgram()
                       if (c.event.value != CAN_ERROR_ACTIVE)
                           return false;
                       busOff = false;
-                      return tecReset == c.event.time && recReset == c.event.time && observedRecessive >= 128;
+                      return tecReset == c.event.time && recReset == c.event.time && latestRec == 0 && observedRecessive >= 128;
                   })
                   .describe("ecuA recovers after at least 128 modeled recessive sequences")
                   .within(0.03));
@@ -105,6 +118,9 @@ EV << "iso11898_saturated_bus_off_recovery compiled\n";
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
 import inet.physicallayer.wired.can.CanPhy;
+import inet.linklayer.can.mac.CanMac;
+
+simple RecoveryTestMac extends CanMac { @class(RecoveryTestMac); }
 
 simple SaturatedRecoveryObserver extends CanPhy { @class(SaturatedRecoveryObserver); }
 
@@ -130,6 +146,7 @@ seed-set = 0
 
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
+*.ecuA.can[0].mac.typename = "RecoveryTestMac"
 *.ecuA.can[0].phy.typename = "SaturatedRecoveryObserver"
 *.ecu*.can[0].phy.stuffingMode = "none"
 

@@ -12,6 +12,7 @@ stays silent until an explicit restart and 128 idle sequences.
 %includes:
 #include "../../CanTestChecks.h"
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/linklayer/can/common/CanTag_m.h"
 #include "inet/queueing/contract/IPacketQueue.h"
@@ -45,6 +46,12 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("xlOnly.sender.can[0].mac").signal("canPayloadBytesSent")
                                        .describe("only the uncorrupted XL frame completes")
                                        .within(0.009)))
+        .meanwhile(exactlyTimes(1, on("fdException.bus").signal("canProtocolException").filterValue(3)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(8, SIMTIME_MS) && c.event.time <= SimTime(8032, SIMTIME_US); }).within(0.015)))
+        .meanwhile(exactlyTimes(1, on("fdException.bus").signal("canProtocolException").filterValue(2)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(8022, SIMTIME_US) && c.event.time < SimTime(11, SIMTIME_MS); }).within(0.015)))
+        .meanwhile(exactlyTimes(1, on("fdFormError.receiver.can[0].phy").signal("observedDetectorErrorType")
+            .filterValue(CAN_ERR_FORM).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(9032, SIMTIME_US); }).within(0.015)))
         .meanwhile(never(on("fdException.receiver.can[0].mac").signal("canRecChanged").within(0.015)))
         .meanwhile(exactlyTimes(1, on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
                                        .filterEvent([](const MatchContext& c) {
@@ -149,6 +156,8 @@ EV << "iso11898_controller_modes compiled\n";
 import inet.common.scenario.ScenarioManager;
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+simple CanObservedPhy extends CanPhy { @class(::CanObservedPhy); }
 
 module CanControllerModeLink
 {
@@ -228,6 +237,7 @@ seed-set = 0
 *.fdException.receiver.numApps = 1
 *.fdException.receiver.app[0].sendCount = 0
 
+*.fdFormError.receiver.can[0].phy.typename = "CanObservedPhy"
 *.fdFormError.receiver.can[0].mac.controllerCapability = "canFd"
 *.fdFormError.receiver.can[0].mac.protocolExceptionHandling = false
 *.fdFormError.sender.can[0].mac.retransmissionLimit = 0

@@ -9,6 +9,7 @@ receiver ACKs and both co-winners experience an ACK error (TEC = 8).
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
+#include "inet/common/packet/chunk/BytesChunk.h"
 
 %global:
 
@@ -19,14 +20,23 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    auto identicalStart = [](const MatchContext& c) {
+        auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+        if (c.event.time != SimTime(1, SIMTIME_MS) || h->getCanId() != 0x100 ||
+            h->getFrameFormat() != CAN_CBFF || h->getPayloadLength() != 4)
+            return false;
+        auto bytes = c.event.packet->peekDataAt<BytesChunk>(h->getChunkLength(), B(4));
+        return bytes->getByte(0) == 0x55 && bytes->getByte(1) == 0x55 &&
+               bytes->getByte(2) == 0x55 && bytes->getByte(3) == 0x55;
+    };
     return ProtocolTest("iso11898_arbitration_tie_no_ack")
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.01)))
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.01)))
         .meanwhile(never(on("ecuA.can[0].mac").signal("packetReceivedFromLower").within(0.01)))
         .meanwhile(never(on("ecuB.can[0].mac").signal("packetReceivedFromLower").within(0.01)))
         .unordered({
-            on("ecuA.can[0].mac").signal("packetSentToLower").within(0.01),
-            on("ecuB.can[0].mac").signal("packetSentToLower").within(0.01)})
+            on("ecuA.can[0].mac").signal("packetSentToLower").filterEvent(identicalStart).within(0.01),
+            on("ecuB.can[0].mac").signal("packetSentToLower").filterEvent(identicalStart).within(0.01)})
         .unordered({
             on("ecuA.can[0].mac").signal("canTecChanged").filterValue(8).within(0.01),
             on("ecuB.can[0].mac").signal("canTecChanged").filterValue(8).within(0.01)})

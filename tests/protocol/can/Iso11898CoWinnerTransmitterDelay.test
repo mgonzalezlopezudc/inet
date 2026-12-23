@@ -8,6 +8,7 @@ withdraws while the other completes. A compensated XL pair with an excessive
 secondary-sample offset provides a failure control.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "inet/linklayer/can/mac/CanMac.h"
 #include "inet/physicallayer/wired/can/CanPhy.h"
@@ -60,6 +61,22 @@ Define_ProtocolTestProgram()
         return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
     };
     return ProtocolTest("iso11898_co_winner_transmitter_delay")
+        .meanwhile(exactlyTimes(1, on("good.txA.can[0].mac").signal("packetSentToLower").filterEvent(at(1000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("good.txB.can[0].mac").signal("packetSentToLower").filterEvent(at(1000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.txA.can[0].mac").signal("packetSentToLower").filterEvent(at(3000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.txB.can[0].mac").signal("packetSentToLower").filterEvent(at(3000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("passive.txA.can[0].mac").signal("packetSentToLower").filterEvent(at(5000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("passive.txB.can[0].mac").signal("packetSentToLower").filterEvent(at(5000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("badOffset.txA.can[0].mac").signal("packetSentToLower").filterEvent(at(7000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("badOffset.txB.can[0].mac").signal("packetSentToLower").filterEvent(at(7000000)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("good.txA.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 500e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("good.txB.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 1000e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.txA.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 500e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.txB.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 375e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("passive.txA.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 150e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("passive.txB.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 75e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("badOffset.txA.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 150e-9) < 1e-12; }).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("badOffset.txB.can[0].phy").signal("canTxSampleOffset").filterEvent([](const MatchContext& c) { return std::fabs(c.event.value - 312.5e-9) < 1e-12; }).within(0.009)))
         .meanwhile(never(completion("badOffset.txA.can[0].mac").within(0.009)))
         .meanwhile(never(completion("badOffset.txB.can[0].mac").within(0.009)))
         .meanwhile(exactlyTimes(1, on("badOffset.txB.can[0].phy").signal("detectedBitError").filterValue(1).within(0.009)))

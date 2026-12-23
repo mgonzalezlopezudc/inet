@@ -8,6 +8,7 @@ widths. Two time quanta suffice for this frame, while one time quantum
 allows a sample slip and the malformed reception cannot be acknowledged.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
 
@@ -31,6 +32,26 @@ Define_ProtocolTestProgram()
     };
 
     return ProtocolTest("iso11898_nominal_sampling")
+        // These observations are produced by the analytical receiver in calculation order.
+        .meanwhile(exactlyTimes(1, on("slipped.bus").signal("canReceiverSample")
+            .filterEvent([](const MatchContext& c) {
+                static int index = 0;
+                static int run = 0;
+                static long previous = -1;
+                const long level = c.event.value;
+                run = level == previous ? run + 1 : 1;
+                previous = level;
+                return index++ == 104 && level == 2 && run == 6;
+            }).within(0.007)))
+        .meanwhile(exactlyTimes(1, on("slipped.bus").signal("canReceiverSampleTime")
+            .filterEvent([](const MatchContext& c) {
+                static int index = 0;
+                return index++ == 104 && std::fabs(c.event.value - 212018077e-12) < 1e-12;
+            }).within(0.007)))
+        .meanwhile(atLeastTimes(1, on("slipped.bus").signal("canReceiverResync").filterValue(-1).within(0.007)))
+        .meanwhile(never(on("slipped.bus").signal("canReceiverResync")
+            .filterEvent([](const MatchContext& c) { return std::fabs(c.event.value) > 1; }).within(0.007)))
+        .meanwhile(atLeastTimes(1, on("corrected.bus").signal("canReceiverResync").filterValue(-2).within(0.007)))
         .meanwhile(exactlyTimes(1, on("slipped.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_STUFF)
             .filterEvent([](const MatchContext& c) { return c.event.time == errorTime; }).within(0.007)))
         .meanwhile(never(on("matched.sender.can[0].mac").signal("canTecChanged").within(0.007)))

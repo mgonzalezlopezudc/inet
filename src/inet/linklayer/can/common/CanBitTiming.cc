@@ -608,14 +608,16 @@ class FrameSampler
     simtime_t gridStart = SIMTIME_ZERO;
     simtime_t lastSample = SIMTIME_ZERO;
     uint8_t lastLevel = 0; // SOF already hard-synchronized the receiver
+    const std::function<void(int, int, int, simtime_t)>& observer;
 
   public:
     simtime_t bitStart = SIMTIME_ZERO;
     std::vector<uint8_t> samples;
     std::vector<simtime_t> bitEnds;
 
-    FrameSampler(const std::vector<uint8_t>& levels, const std::vector<simtime_t>& bitStarts) :
-        levels(levels), bitStarts(bitStarts)
+    FrameSampler(const std::vector<uint8_t>& levels, const std::vector<simtime_t>& bitStarts,
+        const std::function<void(int, int, int, simtime_t)>& observer) :
+        levels(levels), bitStarts(bitStarts), observer(observer)
     {
         for (size_t i = 1; i < levels.size(); ++i)
             if (levels[i - 1] == 1 && levels[i] == 0)
@@ -625,6 +627,7 @@ class FrameSampler
     uint8_t read(const SamplingClock& clock, EdgeSynchronization synchronization = EdgeSynchronization::RESYNC)
     {
         auto sample = bitStart + clock.quantum * (clock.timeQuanta - clock.phaseSeg2);
+        int appliedCorrection = 0;
         while (nextEdge < fallingEdges.size() && fallingEdges[nextEdge] <= lastSample)
             ++nextEdge;
 
@@ -638,6 +641,7 @@ class FrameSampler
                 const auto error = (edge - bitStart).raw() / tq;
                 const auto correction = synchronization == EdgeSynchronization::HARD ?
                     error : std::clamp<int64_t>(error, -clock.sjw, clock.sjw);
+                appliedCorrection = correction;
                 bitStart += clock.quantum * correction;
                 sample += clock.quantum * correction;
             }
@@ -646,6 +650,8 @@ class FrameSampler
         const auto after = std::upper_bound(bitStarts.begin(), bitStarts.end(), sample);
         lastLevel = after == bitStarts.end() ? 1 : levels[after - bitStarts.begin() - 1];
         lastSample = sample;
+        if (observer)
+            observer(samples.size(), lastLevel, appliedCorrection, sample);
         samples.push_back(lastLevel);
         bitStart += clock.quantum * clock.timeQuanta;
         bitEnds.push_back(bitStart);
@@ -671,7 +677,8 @@ class FrameSampler
 
 CanSampledReception CanBitTiming::sampleFrame(const CanFrameHeader& header, const CanFrameBitstream& bitstream,
     bps transmitNominalBitrate, bps transmitDataBitrate, double transmitNominalSamplePoint,
-    double transmitFdDataSamplePoint, const CanReceiverTiming& receiver)
+    double transmitFdDataSamplePoint, const CanReceiverTiming& receiver,
+    const std::function<void(int, int, int, simtime_t)>& observer)
 {
     ASSERT(!bitstream.bits.empty() && bitstream.bits.front() == 0);
     const bool xl = header.getFrameFormat() == CAN_XL;
@@ -698,7 +705,7 @@ CanSampledReception CanBitTiming::sampleFrame(const CanFrameHeader& header, cons
         bitStarts.push_back(computeBitOffsetTime(bitstream, i, transmitNominalBitrate, transmitDataBitrate,
             fdSwitch, transmitNominalSamplePoint, transmitFdDataSamplePoint));
 
-    FrameSampler sampler(levels, bitStarts);
+    FrameSampler sampler(levels, bitStarts, observer);
     const SamplingClock *clock = &nominal;
     for (int i = 0; i < dataStart; ++i) {
         auto level = sampler.read(*clock, i == bitstream.reservedBitIndex ? EdgeSynchronization::HARD : EdgeSynchronization::RESYNC);

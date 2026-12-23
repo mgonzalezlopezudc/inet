@@ -16,12 +16,14 @@ and ecuD (canFdTolerant):
 %includes:
 #include <cmath>
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/linklayer/can/common/CanFrameHeader_m.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::can;
+using namespace inet::physicallayer;
 using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
@@ -29,6 +31,18 @@ Define_ProtocolTestProgram()
     static simtime_t tTxXl = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_mixed_generation_and_ack")
+        // B is listen-only and D is in exception, leaving C as the sole ACK source.
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canPayloadBytesSent")
+            .filterEvent([](const MatchContext& c) { return c.event.time > SimTime(5, SIMTIME_MS) && c.event.time < SimTime(6, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_ACK).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(5)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS) && c.event.time < SimTime(2, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(1, on("bus").signal("canProtocolException").filterValue(4)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1093400, SIMTIME_NS); }).within(0.016)))
+        .meanwhile(exactlyTimes(2, on("bus").signal("canProtocolException").filterValue(7)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS); }).within(0.016)))
+        .meanwhile(exactlyTimes(2, on("bus").signal("canProtocolException").filterValue(6)
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(1, SIMTIME_MS); }).within(0.016)))
         .meanwhile(never(on("ecuD.can[0].mac").signal("packetReceivedFromLower")
             .filterEvent([](const MatchContext& c) {
                 return c.event.packet->peekAtFront<CanFrameHeader>()->getCanId() == 0x120;
@@ -89,6 +103,8 @@ EV << "iso11898_mixed_generation_and_ack compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+simple CanObservedPhy extends CanPhy { @class(::CanObservedPhy); }
 
 network CanMixedGenAckNet
 {
@@ -112,6 +128,7 @@ network = CanMixedGenAckNet
 sim-time-limit = 0.05s
 seed-set = 0
 
+*.ecuA.can[0].phy.typename = "CanObservedPhy"
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
 *.ecu*.can[0].phy.fdDataBitrate = 2Mbps

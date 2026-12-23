@@ -8,6 +8,7 @@
 #define __INET_CANBITTIMING_H
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "inet/common/INETDefs.h"
@@ -269,11 +270,13 @@ class INET_API CanBitTiming
      * @param transmitNominalSamplePoint Transmitter nominal sample point fraction.
      * @param transmitFdDataSamplePoint Transmitter CAN FD data sample point fraction.
      * @param receiver Receiver bit-timing parameters.
+     * @param observer Optional analytical sample observer: sample index, level, correction in quanta, and sample offset from SOF.
      * @return Sampled reception outcome including validation and ACK/error offsets.
      */
     static CanSampledReception sampleFrame(const CanFrameHeader& header, const CanFrameBitstream& bitstream,
         bps transmitNominalBitrate, bps transmitDataBitrate, double transmitNominalSamplePoint,
-        double transmitFdDataSamplePoint, const CanReceiverTiming& receiver);
+        double transmitFdDataSamplePoint, const CanReceiverTiming& receiver,
+        const std::function<void(int, int, int, simtime_t)>& observer = {});
 
     /**
      * Computes the 15-bit Classical CAN CRC over an unstuffed bit sequence

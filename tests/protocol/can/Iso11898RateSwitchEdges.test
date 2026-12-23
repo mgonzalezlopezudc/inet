@@ -1,0 +1,64 @@
+%description:
+CAN FD receiver sample offsets around the two bit-rate transitions.
+
+%includes:
+#include <cmath>
+#include "ProtocolTest.h"
+
+%global:
+using namespace inet;
+using namespace inet::protocoltest;
+Define_ProtocolTestProgram()
+{
+    return ProtocolTest("iso11898_rate_switch_edges")
+        // With this payload and exact stuffing, BRS is sample 16 and the CRC
+        // delimiter is sample 113. At 500 kbit/s the BRS sample is
+        // 16 * 2 us + 1.5 us = 33.5 us. The delimiter sample follows
+        // 97 * 0.5 us later at the 2 Mbit/s data rate.
+        .meanwhile(exactlyTimes(4, on("bus").signal("canReceiverSampleTime")
+            .filterEvent([](const MatchContext& c) {
+                static int index = 0;
+                const int current = index++;
+                if (current == 15) return std::fabs(c.event.value - 31.5e-6) < 1e-12;
+                if (current == 16) return std::fabs(c.event.value - 33.5e-6) < 1e-12;
+                if (current == 112) return std::fabs(c.event.value - 81.5e-6) < 1e-12;
+                if (current == 113) return std::fabs(c.event.value - 82e-6) < 1e-12;
+                return false;
+            }).within(0.003)))
+        .once(on("receiver.can[0].mac").signal("packetReceivedFromLower").within(0.003));
+}
+%activity:
+EV << "rate switch probe\n";
+%file: test.ned
+import inet.node.can.CanNode;
+import inet.physicallayer.wired.can.CanBus;
+network CanRateSwitchEdgesNet
+{
+    submodules:
+        bus: CanBus;
+        sender: CanNode;
+        receiver: CanNode;
+    connections:
+        sender.cang[0] <--> bus.port++;
+        receiver.cang[0] <--> bus.port++;
+}
+%inifile: omnetpp.ini
+[General]
+network = CanRateSwitchEdgesNet
+sim-time-limit = 4ms
+simtime-resolution = ps
+*.bus.enableNominalSampling = true
+*.receiver.can[0].phy.enableBitTimingCheck = true
+*.sender.numApps = 1
+*.sender.app[0].frameFormat = "fbff"
+*.sender.app[0].brs = true
+*.sender.app[0].canId = 0x555
+*.sender.app[0].payloadLength = 8B
+*.sender.app[0].fillByte = 0x55
+*.sender.app[0].sendCount = 1
+*.sender.app[0].startTime = 1ms
+*.sender.app[0].receiveEnabled = false
+*.receiver.numApps = 1
+*.receiver.app[0].sendCount = 0
+%contains: stdout
+PROTOCOLTEST iso11898_rate_switch_edges: PASS
