@@ -2,6 +2,8 @@
 Observe live SUMO host creation, CAM delivery, DENM destination membership and station deletion.
 
 %file: SumoItsG5Probe.cc
+#include <algorithm>
+
 #include "inet/applications/its/CamService.h"
 #include "inet/applications/its/DenmService.h"
 #include "inet/common/ModuleAccess.h"
@@ -29,6 +31,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     simtime_t sampleTime = -1;
     std::map<std::string, double> sampleX;
     std::map<int, int64_t> positionTimes;
+    std::map<int, std::pair<simtime_t, double>> providerReads;
+    std::map<int, eventnumber_t> providerReadEvents;
     int camAfterRemoval = 0;
     int denmReceipts = 0;
     int insideIndications = 0;
@@ -45,6 +49,7 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         parent->subscribe("stepCompleted", this);
         parent->subscribe("camGenerated", this);
         parent->subscribe("camPositionSampled", this);
+        parent->subscribe("positionSampledX", this);
         parent->subscribe("packetSentToLower", this);
         parent->subscribe("packetSentToUpper", this);
         parent->subscribe("packetReceivedFromLower", this);
@@ -79,9 +84,23 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             leavingId = nodes->getHostModuleId("leaving");
     }
 
+    void receiveSignal(cComponent *source, simsignal_t, double x, cObject *) override {
+        auto station = check_and_cast<cModule *>(source)->getParentModule();
+        providerReads[station->getId()] = {simTime(), x};
+        providerReadEvents[station->getId()] = getSimulation()->getEventNumber();
+    }
+
     void receiveSignal(cComponent *source, simsignal_t, intval_t timestamp, cObject *) override {
         if (timestamp != 710000001234LL + simTime().inUnit(SIMTIME_MS))
             throw cRuntimeError("Unexpected time of position determination");
+        const auto station = check_and_cast<cModule *>(source)->getParentModule();
+        const auto& id = station->par("vehicleId").stdstringValue();
+        const auto read = providerReads.find(station->getId());
+        if (read == providerReads.end() || read->second.first != simTime() ||
+                providerReadEvents.at(station->getId()) != getSimulation()->getEventNumber() ||
+                std::abs(read->second.second - sampleX.at(id)) > 1e-6)
+            throw cRuntimeError("CAM position check must read the current mobility position");
+        providerReads.erase(read);
         positionTimes[source->getId()] = timestamp;
     }
 
@@ -96,6 +115,9 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
                 const auto stationId = gn->getParentModule()->getId();
                 if (stationId != nodes->getHostModuleId("inside") || indication->getDestination().distanceA != 35)
                     throw cRuntimeError("Unexpected GeoBroadcast transport indication");
+                const auto& position = manager->getSnapshot().vehicles.at("inside").position;
+                if (std::hypot(position.x, position.y) > 35)
+                    throw cRuntimeError("Inside vehicle is outside the GeoBroadcast circle");
                 ++insideIndications;
             }
             return;
@@ -109,8 +131,19 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             auto offset = mac->getChunkLength() + B(8);
             auto common = packet->peekDataAt<GeoNetworkingCommonHeader>(offset + B(4));
             const bool sent = signal == registerSignal("packetSentToLower");
+            if (sent && common->getHeaderType() != GEO_NETWORKING_TOPOLOGICAL_BROADCAST) {
+                // Detect a CAM sent under a different header, independently of its GN layout.
+                const auto bytes = packet->peekDataAt<BytesChunk>(b(0), packet->getDataLength() - B(4))->getBytes();
+                for (const auto& origin : origins) {
+                    const auto& payload = origin.first;
+                    if (std::search(bytes.begin(), bytes.end(), payload.begin(), payload.end()) != bytes.end())
+                        throw cRuntimeError("CAM transmitted under a non-SHB header");
+                }
+            }
             if (sent && common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST) {
                 // Basic, common and SHB headers occupy 40 bytes. BTP adds four.
+                if (common->getPayloadLength() < 4 || packet->getDataLength() != offset + B(44) + B(common->getPayloadLength()))
+                    throw cRuntimeError("Unexpected SHB payload length");
                 const auto bytes = packet->peekDataAt<BytesChunk>(offset + B(44), B(common->getPayloadLength()) - B(4))->getBytes();
                 if (common->getHeaderSubtype() != 0 || packet->peekDataAt<GeoNetworkingBasicHeader>(offset)->getRemainingHopLimit() != 1 ||
                         !origins.count(bytes) || origins.at(bytes) != station->getId() || !transmissions.insert(bytes).second)
@@ -175,7 +208,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     void finish() override {
         if (generators != std::set<std::string>{"inside", "outside"})
             throw cRuntimeError("Expected CAM samples from both vehicles");
-        ASSERT(origins.size() == transmissions.size());
+        if (origins.size() != transmissions.size())
+            throw cRuntimeError("Expected one transmission for each generated CAM");
         if (roadsideFrames.size() != 2 || outsideFrames != roadsideFrames || insideIndications != 2)
             throw cRuntimeError("Expected two roadside frames outside and two indications inside");
         ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);

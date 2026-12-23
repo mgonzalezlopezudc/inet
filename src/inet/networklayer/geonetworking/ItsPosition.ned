@@ -22,6 +22,7 @@ simple ItsPosition extends SimpleModule
         string mobilityModule = default("^.mobility"); // Module path to the node's ~IMobility module supplying scene position and velocity.
         string coordinateSystemModule = default("^.^.coordinateSystem"); // Module path to the ~IGeographicCoordinateSystem converting between scene and WGS-84 coordinates.
         int epochMilliseconds = default(0); // Nonnegative TAI milliseconds elapsed since the ITS epoch (2004-01-01T00:00:00Z) at simulation time `t = 0`.
+        @signal[positionSampledX](type=double); // Scene x coordinate (m) read from mobility during sample().
         @class(ItsPosition);
         @display("i=misc/globe");
 }

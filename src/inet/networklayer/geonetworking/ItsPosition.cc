@@ -51,6 +51,8 @@ ItsPositionSample ItsPosition::sample() const
 {
     Enter_Method_Silent();
     const auto scene = mobility->getCurrentPosition();
+    // Emit at the provider read, independently of any facilities service.
+    const_cast<ItsPosition *>(this)->emit(registerSignal("positionSampledX"), scene.x);
     const auto velocity = mobility->getCurrentVelocity();
     const auto geo = coordinateSystem->computeGeographicCoordinate(scene);
     double heading = 0;
