@@ -33,9 +33,24 @@ class ExchangeProbe : public cSimpleModule, public cListener
     using cListener::finish;
     std::vector<uint8_t> first;
     int submissions = 0;
+    int vehicleDeliveries = 0;
+    int receiverDeliveries = 0;
+    int relayDeliveries = 0;
+    int relayForwards = 0;
 
-    void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    void receiveSignal(cComponent *source, simsignal_t signal, cObject *object, cObject *) override
     {
+        if (signal == registerSignal("denmReceived")) {
+            if (source == getModuleByPath("^.vehicle.denm")) ++vehicleDeliveries;
+            else if (source == getModuleByPath("^.receiver.denm")) ++receiverDeliveries;
+            else if (source == getModuleByPath("^.relay.denm")) ++relayDeliveries;
+            else throw cRuntimeError("Unexpected DENM receiver");
+            return;
+        }
+        if (signal == registerSignal("geoBroadcastForwarded")) {
+            ++relayForwards;
+            return;
+        }
         auto bytes = check_and_cast<inet::Packet *>(object)->peekDataAsBytes()->getBytes();
         if (submissions == 0)
             first = bytes;
@@ -47,8 +62,14 @@ class ExchangeProbe : public cSimpleModule, public cListener
     void initialize() override
     {
         getModuleByPath("^.roadside.denm")->subscribe("denmSubmitted", this);
+        for (const char *path : {"^.vehicle.denm", "^.receiver.denm", "^.relay.denm"})
+            getModuleByPath(path)->subscribe("denmReceived", this);
+        getModuleByPath("^.relay.router")->subscribe("geoBroadcastForwarded", this);
         scheduleAt(SimTime(700, SIMTIME_MS), new cMessage("before"));
         scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("accepted"));
+        // Observe through the repeat, including a short-lived revived arrow.
+        for (int time = 1001; time < 1100; time += 5)
+            scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("repeated"));
         scheduleAt(SimTime(1100, SIMTIME_MS), new cMessage("repeated"));
     }
 
@@ -57,6 +78,9 @@ class ExchangeProbe : public cSimpleModule, public cListener
         bool accepted = message->isName("accepted");
         if (message->isName("repeated") && submissions != 2)
             throw cRuntimeError("Missing DENM repeat before checking expired arrows");
+        if (simTime() >= SimTime(800, SIMTIME_MS) &&
+            (vehicleDeliveries != 1 || receiverDeliveries != 1 || relayDeliveries != 0 || relayForwards < 1))
+            throw cRuntimeError("Expected a relay forward and one acceptance at each in-area station");
         delete message;
         auto network = getParentModule();
         auto layer = network->getCanvas()->getFigure("denm");

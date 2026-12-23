@@ -458,7 +458,7 @@ def check_pedestrian_lights(run, output):
         f'--*.lightVisualizer.roadNetwork=xmldoc("{network}")',
     ))
 
-    # An unrequested controller's overlay data must not prevent B1 from displaying.
+    # Invalid data for an unrequested controller must not prevent B1 selection.
     overlay = output / "crossings-overlay.net.xml"
     geometry = ET.parse(network)
     unrequested = geometry.find("./connection[@tl='A0']")
@@ -474,7 +474,9 @@ def check_pedestrian_lights(run, output):
     crossing.set("linkIndex", "999")
     geometry.write(overlay)
     run(directory, "crossings-bad-index", overrides=visible, error="traffic light 'B1' linkIndex 999 is out of range")
-    print("The selected pedestrian crossing was displayed and its signal index was validated")
+    # This trace checks selection and index validation, not canvas contents.
+    # SumoTrafficLightOsgVisualization.test inspects a separate synthetic 3D scene.
+    print("The selected controller kept its traffic trace and rejected an invalid pedestrian link index")
 
 
 def check_3d_crossing(run):

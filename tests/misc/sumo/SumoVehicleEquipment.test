@@ -76,8 +76,11 @@ class EquipmentProbe : public cSimpleModule {
         auto expected = cStringTokenizer(par("equipped")).asVector();
         const auto& samples = manager->getSnapshot().vehicles;
         ASSERT(nodes->getHostModuleId("unsampled") == -1);
-        if (simTime() == 0.2 || simTime() == 0.3)
+        if (simTime() == 0.2 || simTime() == 0.3) {
             ASSERT(samples.size() == ids.size());
+            for (const auto& id : ids)
+                ASSERT(samples.count(id) == 1);
+        }
         for (const auto& id : ids) {
             int hostId = nodes->getHostModuleId(id);
             bool selected = samples.count(id) && std::find(expected.begin(), expected.end(), id) != expected.end();
