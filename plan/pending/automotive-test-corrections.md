@@ -1,5 +1,119 @@
 # Automotive test corrections
 
+## Corrections following the fourth review
+
+The changes cover 61 test files and the binary fixtures used by the 62nd test, VanetzaInteroperability. The table below maps the 87 original findings to the revised checks. Its numbers follow the rows of the fourth review's open findings, starting at 1. A **Limit** marks a question the revised fixture still cannot settle. These are engineering responses to the review. An independent reassessment would be needed for new verdicts.
+
+Two changes affect transmitted bytes.
+
+- GeoNetworking single-hop broadcast now encodes and decodes the five-bit EIRP value in the high bits of its octet. At 1 dBm the octet changes from `01` to `08`. The two Vanetza fixtures and the peer's explicit congestion word use the same layout (TS 103 836-4-2 V2.1.1, Table 3 and TS 103 836-4-1 V2.2.1, clause 5).
+- NGV generation and validation now use `0xB` for the legacy SIGNAL RATE field. The sequence 1101 in transmission order starts at bit 0 (IEEE 802.11-2024, clause 32.3.8.5, Figure 17-5 and Table 17-6). This check covers the NGV path.
+
+The CAN bus exposes scheduled ACK intervals, receiver samples and overload reactions. GeoNetworking reports the area decision for each packet. DENM diagnostics identify the event and termination state. A scheduled pulse shows what the model planned. A sample is needed to show what a receiver observed.
+
+For geographic orientation, [ETSI TS 103 899 V2.1.1](https://www.etsi.org/deliver/etsi_ts/103800_103899/103899/02.01.01_60/ts_103899v020101p.pdf) uses conflicting symbols in clause 3.2 and the detailed shape definitions. The tests follow clauses 4.3–4.4 and Figures 3–4. For SPAT, [DSRC.asn V2.3.1](https://forge.etsi.org/rep/ITS/asn1/is_ts103301/-/raw/v2.3.1/DSRC.asn) defines TimeMark 36000 for more than an hour and 36001 for undefined. The exactly-one-hour case records an INET choice.
+
+### Targeted verification
+
+All 61 selected compiled tests and four Python checks passed in debug and release builds. The Python checks ran 101 simulations per mode. Vanetza `12eb84d6fac0` verified BTP-A, CAM and DENM in both directions. Isolated debug controls failed as expected with the old EIRP fixtures, reversed RATE bits, a CAN ACK deadline shifted by one bit and a multicast requirement on directed discovery.
+
+The source seal check passed. Naming, architecture and interface checks reported the same violations as before. This selection did not repeat the full 223-file review or fingerprint tests.
+
+<details>
+<summary>Changes and remaining limits for all 87 findings</summary>
+
+| Finding | Test | Revised check or limitation |
+|---:|---|---|
+| 1 | [check_routing.py](../../examples/automotive/gateway/check_routing.py) | Repeat the queue cases with distinct payloads and constant serialization duration. Require serials 0, 1, 3 in order, or only 0 during the outage. Keep the original exact-stuffing controls. |
+| 2 | [check.py](../../examples/automotive/platform/check.py) | Use the configured duration for bus utilization. Check the last speed tick, allowing early silence only for a stopped vehicle in the stop cases. |
+| 3 | [check_repetition.py](../../examples/automotive/platform/check_repetition.py) | Match each DENM tree ID with the action, reference time, detection time and termination state on submission, acceptance and rejection. |
+| 4 | [test_connected.py](../../showcases/wireless/itsg5/replay/test_connected.py) | Deliver the later payload first after serial reuse. Require each monitor timestamp to follow its payload. |
+| 5 | [SumoItsG5.test](../../tests/misc/sumo/SumoItsG5.test) | **Limit.** The model timestamps a read of a held SUMO pose. The read and source tick are distinct. A fresh position determination remains unproven under TS 103 900 V2.3.1 §6.1.4.2. |
+| 6 | [SumoItsG5.test](../../tests/misc/sumo/SumoItsG5.test) | Match both BTP payloads to their actual GeoNetworking membership decisions at both receivers and to the inside transport indications. |
+| 7 | [SumoItsG5.test](../../tests/misc/sumo/SumoItsG5.test) | Require BTP-B in the common Next Header of both the CAM and roadside DENM frames. |
+| 8 | [SumoItsG5Intersection.test](../../tests/misc/sumo/SumoItsG5Intersection.test) | Require measured speed below 4 m/s in addition to agreement with the advisory cap. |
+| 9 | [AutomotiveBusCanvasVisualizer_1.test](../../tests/module/AutomotiveBusCanvasVisualizer_1.test) | Compare the same live LIN slot times, frame bytes and completion time to an independent expectation with the display enabled and disabled. |
+| 10 | [FlexRayApplicationMessageIdentity_1.test](../../tests/module/FlexRayApplicationMessageIdentity_1.test) | Require no configured traffic or buffer mutations on the FlexRay observer through completion. |
+| 11 | [FlexRayBufferRecording_1.test](../../tests/module/FlexRayBufferRecording_1.test) | Require finite, nonnegative timestamps in chronological order and reject trailing input. |
+| 12 | [Iso11898ArbitrationTie.test](../../tests/protocol/can/Iso11898ArbitrationTie.test) | Count all transmissions of identifier 0x100 from both co-winners to catch retries. |
+| 13 | [Iso11898CanAppFeatures.test](../../tests/protocol/can/Iso11898CanAppFeatures.test) | Check all eight payload bytes including the six-byte zero prefix. |
+| 14 | [Iso11898CanAppFeatures.test](../../tests/protocol/can/Iso11898CanAppFeatures.test) | Check the miss against the 5.1 ms deadline and compare the reported delay with elapsed time. |
+| 15 | [Iso11898CanXlPriorityAndVcid.test](../../tests/protocol/can/Iso11898CanXlPriorityAndVcid.test) | Count receiver frames independently of the ordered frame match. |
+| 16 | [Iso11898ControllerModes.test](../../tests/protocol/can/Iso11898ControllerModes.test) | Require at least 22 µs between FD exception entry and exit. |
+| 17 | [Iso11898FaultInjection.test](../../tests/protocol/can/Iso11898FaultInjection.test) | **Limit.** Require the final EOF injection flag at the 430 ms bid and a clean later retry. The bid identifies the requested fault. See 29 for receiver sampling in a separate fixture. |
+| 18 | [Iso11898FdAckTiming.test](../../tests/protocol/can/Iso11898FdAckTiming.test) | **Limit.** Match receiver-local ACK interval endpoints for first, second, overlap and missed cases. The interval is calculated in advance and cannot verify each receiver's preceding rate switch. |
+| 19 | [Iso11898FdAckTiming.test](../../tests/protocol/can/Iso11898FdAckTiming.test) | Require delivery at both overlapping receivers one nominal bit before sender completion. |
+| 20 | [Iso11898FdAckTiming.test](../../tests/protocol/can/Iso11898FdAckTiming.test) | **Limit.** Require active flag indications at the FD detectors alongside the timed TEC result. The initial counter and a separate on-wire error flag are not measured. |
+| 21 | [Iso11898FdAckTiming.test](../../tests/protocol/can/Iso11898FdAckTiming.test) | Require all three receivers to report the bit error at the third dominant ACK decision. |
+| 22 | [Iso11898MixedGenerationAndAck.test](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | **Limit.** Bind the local ACK error to the XL slot endpoint. The untimed link does not independently sample the wire. |
+| 23 | [Iso11898MixedGenerationAndAck.test](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | **Limit.** Configure C's exception handling explicitly. D's incompatibility is reported at frame start, so this cannot establish control-bit detection. |
+| 24 | [Iso11898MixedGenerationAndAck.test](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | **Limit.** Check the modeled reintegration timestamps. A near-threshold interruption of the recessive sequence remains untested. |
+| 25 | [Iso11898MixedGenerationAndAck.test](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | Inspect the pending identifier 0x400 at the listen-only controller before crediting transmission suppression. |
+| 26 | [Iso11898MixedGenerationAndAck.test](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | **Limit.** Limit absolute timestamps to the configured model with dynamic stuffing disabled. They cannot establish the duration of a stuffed frame. |
+| 27 | [Iso11898NominalSampling.test](../../tests/protocol/can/Iso11898NominalSampling.test) | Exclude the slipped receiver as an ACK contributor at the bus decision. |
+| 28 | [Iso11898QueueingAndLoopback.test](../../tests/protocol/can/Iso11898QueueingAndLoopback.test) | Check that internal loopback produces no arbitration bid from port 3. Local MAC submission still occurs. |
+| 29 | [Iso11898ReceiverTrailerSampling.test](../../tests/protocol/can/Iso11898ReceiverTrailerSampling.test) | Distinguish penultimate and final dominant EOF samples on receiver port 1 and require the overload reaction only for the latter. |
+| 30 | [Iso11898ReceiverTrailerSampling.test](../../tests/protocol/can/Iso11898ReceiverTrailerSampling.test) | Check the receiver's dominant XL ACK sample alongside the transmitter's recessive sample and receiver delivery. |
+| 31 | [Iso11898XlAckTiming.test](../../tests/protocol/can/Iso11898XlAckTiming.test) | **Limit.** Check calculated late and on-time pulse endpoints, explicit sender rate and no scheduled pulse on rejection. These observations do not expose all DAS and AH2 boundaries. |
+| 32 | [Iso11898XlAckTiming.test](../../tests/protocol/can/Iso11898XlAckTiming.test) | **Limit.** Sender completion remains distinct from internal validation. A fault after ACK and before EOF is needed to distinguish them. |
+| 33 | [Iso11898XlAckTiming.test](../../tests/protocol/can/Iso11898XlAckTiming.test) | **Limit.** Observe the XL detector's active flag indication and exclude TEC changes on successful and signalling-disabled links. The initial counter and physical flag remain unobserved. |
+| 34 | [Iso11898XlAckTiming.test](../../tests/protocol/can/Iso11898XlAckTiming.test) | **Limit.** Require the rejecting port to enter protocol exception at the frame decision and schedule no pulse. A receiver-local bit-by-bit validation trace is unavailable. |
+| 35 | [FlexRayActiveStarFrameDuringWakeupIdle.test](../../tests/protocol/flexray/FlexRayActiveStarFrameDuringWakeupIdle.test) | Reject wakeup through 124 µs and require branch 0 at 124.075 µs. |
+| 36 | [FlexRayActiveStarRuntimeIsolation.test](../../tests/protocol/flexray/FlexRayActiveStarRuntimeIsolation.test) | Require slot 3 transmission in each of cycles 0–3, including the two isolated cycles. |
+| 37 | [FlexRayDigitalBitCorruption.test](../../tests/protocol/flexray/FlexRayDigitalBitCorruption.test) | Count all AB deliveries independently of the payload and rejection checks. |
+| 38 | [FlexRayDigitalBitCorruption.test](../../tests/protocol/flexray/FlexRayDigitalBitCorruption.test) | Count all deferred corruption notifications and clean deliveries independently of the first matching event. |
+| 39 | [FlexRayDynamicFrameValidation.test](../../tests/protocol/flexray/FlexRayDynamicFrameValidation.test) | Require exactly one host delivery across the malformed and valid frames. |
+| 40 | [FlexRayNormalCorrectionResult.test](../../tests/protocol/flexray/FlexRayNormalCorrectionResult.test) | Count each of six timed state transitions independently of its first timestamp. |
+| 41 | [FlexRayStaticDualChannel.test](../../tests/protocol/flexray/FlexRayStaticDualChannel.test) | Require the total delivery count at node 0 as well as payload identity. |
+| 42 | [FlexRaySyncBounds.test](../../tests/protocol/flexray/FlexRaySyncBounds.test) | Count all offset results within the window that requires a valid result. |
+| 43 | [FlexRaySyncCrossChannelContentError.test](../../tests/protocol/flexray/FlexRaySyncCrossChannelContentError.test) | Count the early measurements and check cycle 0, ID 2, channel A and deviation +4. |
+| 44 | [FlexRaySyncCrossChannelContentError.test](../../tests/protocol/flexray/FlexRaySyncCrossChannelContentError.test) | Count all rate corrections separately from the required value of −2. |
+| 45 | [FlexRaySyncRatePairing.test](../../tests/protocol/flexray/FlexRaySyncRatePairing.test) | Require one rate status in the missing-term window. |
+| 46 | [FlexRayTtdColdstartAbort.test](../../tests/protocol/flexray/FlexRayTtdColdstartAbort.test) | Extend the exclusion to the end of the received low at 404.225 µs. |
+| 47 | [FlexRayTtdColdstartAbortLongListen.test](../../tests/protocol/flexray/FlexRayTtdColdstartAbortLongListen.test) | Extend the long-listen exclusion to 20.204225 ms. |
+| 48 | [FlexRayTtdColdstartLongListen.test](../../tests/protocol/flexray/FlexRayTtdColdstartLongListen.test) | **Limit.** Check node 2 eligibility and ID 2 measurements on both channels in cycles 4 and 5. This establishes eligibility but cannot prove internal consumption. |
+| 49 | [FlexRayTtdLateIntegrationBoundary.test](../../tests/protocol/flexray/FlexRayTtdLateIntegrationBoundary.test) | Compare +281 and +282 ticks with a rejection and return to integration listen in the second case. |
+| 50 | [FlexRayTtdLateIntegrationBoundaryB.test](../../tests/protocol/flexray/FlexRayTtdLateIntegrationBoundaryB.test) | Repeat the boundary control with the first identity on B only. Check eligibility on both sides. |
+| 51 | [FlexRayTtdLifecycle.test](../../tests/protocol/flexray/FlexRayTtdLifecycle.test) | Watch the wire start while stopped and check its timestamp before resetting the observations. |
+| 52 | [FlexRayTtdLifecycle.test](../../tests/protocol/flexray/FlexRayTtdLifecycle.test) | **Limit.** Require four consecutive received cycles of one startup identity before activation. This rules out a single received pair but cannot establish reliance on each input. |
+| 53 | [FlexRayTtdStartupChannelSelection.test](../../tests/protocol/flexray/FlexRayTtdStartupChannelSelection.test) | Require a second B grid event before state 14 and reject advancement before header completion. |
+| 54 | [FlexRayWakeupHeader.test](../../tests/protocol/flexray/FlexRayWakeupHeader.test) | Require the decoded header result at or after 26.525 µs. |
+| 55 | [FlexRayWakeupHeaderLongListen.test](../../tests/protocol/flexray/FlexRayWakeupHeaderLongListen.test) | Apply the same decoding lower bound to the long-listen case. |
+| 56 | [FlexRayWakeupHeaderLongListen.test](../../tests/protocol/flexray/FlexRayWakeupHeaderLongListen.test) | Check the detection state, a collision result after 57 ms and the B host indication. |
+| 57 | [FlexRayWakeupListenInterrupted.test](../../tests/protocol/flexray/FlexRayWakeupListenInterrupted.test) | Require the first transmitted low at 198.225 µs. |
+| 58 | [FlexRayWakeupListenInterrupted.test](../../tests/protocol/flexray/FlexRayWakeupListenInterrupted.test) | Check the transmission result follows the final low and 18 µs idle. |
+| 59 | [FlexRayWakeupListenInterruptedLongListen.test](../../tests/protocol/flexray/FlexRayWakeupListenInterruptedLongListen.test) | Apply the same final idle check to the long-listen transmission. |
+| 60 | [FlexRayWakeupPattern.test](../../tests/protocol/flexray/FlexRayWakeupPattern.test) | Check each low width and absolute spacing in both patterns, including the final idle before the result. |
+| 61 | [FlexRayWakeupPattern.test](../../tests/protocol/flexray/FlexRayWakeupPattern.test) | Require the receive result at or after 554.25 µs following the detector idle interval. |
+| 62 | [FlexRayWakeupRejection.test](../../tests/protocol/flexray/FlexRayWakeupRejection.test) | Require the receive result at or after 514.125 µs following the second low and detector idle interval. |
+| 63 | [Iso15765FlowControlAndTimers.test](../../tests/protocol/isotp/Iso15765FlowControlAndTimers.test) | Observe WAIT at the sender and place CTS between the original and restarted 10 ms deadlines. |
+| 64 | [Iso15765FlowControlAndTimers.test](../../tests/protocol/isotp/Iso15765FlowControlAndTimers.test) | **Limit.** Overflow produces an ISO-TP diagnostic. The modeled service does not provide a failure confirmation to check. |
+| 65 | [Iso15765InternalLoopback.test](../../tests/protocol/isotp/Iso15765InternalLoopback.test) | Match loopback submissions with same-time confirmations by packet tree. Exclude bus deliveries and arbitration occupancy. |
+| 66 | [Iso15765Timeouts.test](../../tests/protocol/isotp/Iso15765Timeouts.test) | **Limit.** Exclude CAN confirmation during the failed transfer in both cases. The configured final EOF bit remains unobserved in this fixture. |
+| 67 | [Iso15765Timeouts.test](../../tests/protocol/isotp/Iso15765Timeouts.test) | **Limit.** The timeout test observes diagnostics and recovery. No service-level failure primitive is modeled. |
+| 68 | [CamDissemination.test](../../tests/protocol/itsg5/CamDissemination.test) | Observe transmission after the 200 ms motion trigger and quiet through the next nominal 300 ms opportunity. |
+| 69 | [CamDissemination.test](../../tests/protocol/itsg5/CamDissemination.test) | Extend the no-transmission watch until release at 310 ms. |
+| 70 | [DenmDissemination.test](../../tests/protocol/itsg5/DenmDissemination.test) | Add an expired but representable replay and verify BTP ingress without facilities delivery. |
+| 71 | [GeoNetworkingGbc.test](../../tests/protocol/itsg5/GeoNetworkingGbc.test) | Check raw 500 ms lifetime byte 0x28 at origin and on forwarding, independently of lifetime decoding. |
+| 72 | [GeoNetworkingGbc.test](../../tests/protocol/itsg5/GeoNetworkingGbc.test) | Check accurate sender position and block earlier copies from the source, relay and last station before testing the intended sender. |
+| 73 | [GeoNetworkingOrientedGbc.test](../../tests/protocol/itsg5/GeoNetworkingOrientedGbc.test) | Verify the orientation against TS 103 899 §§4.3–4.4 and Figures 3–4. Preserve the separate limitation on interpreting the distance B indication. |
+| 74 | [GeoNetworkingOrientedGbc.test](../../tests/protocol/itsg5/GeoNetworkingOrientedGbc.test) | Require the outside router to have the accurate in-area relay position before the forwarding check. |
+| 75 | [GeoNetworkingShb.test](../../tests/protocol/itsg5/GeoNetworkingShb.test) | Require subtype zero for single-hop broadcast. |
+| 76 | [ItsG5EndToEnd.test](../../tests/protocol/itsg5/ItsG5EndToEnd.test) | Check actual NGV and legacy PHY headers on CAM and DENM transmission starts as well as the requested mode. |
+| 77 | [SpatemDissemination.test](../../tests/protocol/itsg5/SpatemDissemination.test) | Check the literal tick 35998 and absolute end 7199800 ms against the reference vector. Distinguish the two DSRC sentinel values from INET's policy for exactly one hour. |
+| 78 | [VanetzaInteroperability.test](../../tests/protocol/itsg5/VanetzaInteroperability.test) | Encode and decode the five-bit EIRP field in the upper bits. Update both peer SHB fixtures and the peer's explicit raw congestion word. |
+| 79 | [LinSchedules.test](../../tests/protocol/lin/LinSchedules.test) | **Limit.** Compare the 90.25 ms wake trailing edge with silence through 99 ms when wake is disabled. The model exposes no leading edge. |
+| 80 | [SomeIpDiscovery.test](../../tests/protocol/someip/SomeIpDiscovery.test) | **Limit.** Verify that the provider receives a Find at its own unicast address. The model exercises directed discovery only. |
+| 81 | [ItsG5DccAirtime.test](../../tests/protocol/wifi/itsg5/ItsG5DccAirtime.test) | Hold 0.62001 across eligibility and check a subsequent report change on a separate transmission. |
+| 82 | [ItsG5LocalBusyRatio.test](../../tests/protocol/wifi/itsg5/ItsG5LocalBusyRatio.test) | Make the off-channel transmission longer than the 256 µs foreign-address transmission and verify its duration. |
+| 83 | [ItsG5Profile2Congestion.test](../../tests/protocol/wifi/itsg5/ItsG5Profile2Congestion.test) | Check each of the first seven 3832 µs transmissions before the four 936 µs copies. |
+| 84 | [NgvPpdu.test](../../tests/protocol/wifi/itsg5/NgvPpdu.test) | Correct the NGV legacy RATE nibble to 0xB and check the packed bits, typed field and parity. |
+| 85 | [OcbEdca.test](../../tests/protocol/wifi/itsg5/OcbEdca.test) | **Limit.** Check every retry draw, the contention window and the minimum elapsed slot time. Individual countdown freezes and resumptions are not traced. |
+| 86 | [OcbReceiveFiltering.test](../../tests/protocol/wifi/itsg5/OcbReceiveFiltering.test) | **Limit.** Restrict address filtering conclusions to the two runs with same-subtype positive controls. The DCF-only case cannot distinguish address rejection from general QoS rejection. |
+| 87 | [GeoNetworkingArea_1.test](../../tests/unit/GeoNetworkingArea_1.test) | Use the long ellipse semi-axis a from TS 103 899 §4.4 and Figure 4. Document the conflicting symbols in §3.2 and check both border and orientation examples. |
+
+</details>
+
 ## Fourth review at `0a6832b2fe`
 
 The independent review found 87 open groups of related assertions in 62 of 223 files. The selection includes the 222 files from the third review and the new [active-star collision fixture](../../tests/protocol/flexray/FlexRayActiveStarCollisionLevel.test). Reviewers examined test inputs, helpers, observations and available specifications without using the implementation or earlier verdicts. The groups changed between reviews. Their counts cannot measure how many of the previous findings were fixed.
