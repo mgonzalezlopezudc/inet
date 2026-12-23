@@ -150,6 +150,7 @@ void DenmService::submit(const OriginatedAction& action)
     request->setLifetime(action.expiration - simTime());
     EV_INFO << "Submitted DENM treeId=" << packet->getTreeId() << " action=" << action.denm.actionId.stationId
             << "/" << action.denm.actionId.sequenceNumber << " referenceTime=" << action.denm.referenceTime
+            << " ms detectionTime=" << action.denm.detectionTime
             << " ms, " << (action.denm.cancellation ? "cancellation" : "active") << ", expires at " << action.expiration << " s\n";
     emit(denmSubmittedSignal, packet);
     socket.send(packet);
@@ -213,11 +214,13 @@ void DenmService::socketDataArrived(BtpSocket *, Packet *packet, const BtpInd& b
     {
         EV_DETAIL << "Ignoring DENM treeId=" << packet->getTreeId() << " action=" << denm.actionId.stationId
                 << "/" << denm.actionId.sequenceNumber << " referenceTime=" << denm.referenceTime
-                << " ms due to origin, timestamp, or action state\n";
+                << " ms detectionTime=" << denm.detectionTime
+                << " ms, " << (denm.cancellation ? "cancellation" : "active") << ", due to origin, timestamp, or action state\n";
         return;
     }
     EV_INFO << "Accepted DENM treeId=" << packet->getTreeId() << " action=" << denm.actionId.stationId
             << "/" << denm.actionId.sequenceNumber << " referenceTime=" << denm.referenceTime
+            << " ms detectionTime=" << denm.detectionTime
             << " ms, " << (denm.cancellation ? "cancellation" : "active") << ", expires at " << expiration << " s\n";
     received.insert_or_assign(denm.actionId, ReceivedAction{std::move(denm), expiration});
     emit(denmReceivedSignal, packet);

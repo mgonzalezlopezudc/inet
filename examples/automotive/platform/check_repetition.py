@@ -112,12 +112,14 @@ class EmergencyRepetition(unittest.TestCase):
     def test_exclusive_end_and_duplicate_filter(self):
         log = self.check_submissions([810, 840, 870], repetitionInterval="30ms", repetitionDuration="90ms",
                                      observe_duplicates=True)
-        submitted = re.findall(r"front\.denm\|Submitted DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
-        accepted = re.findall(r"rear\.denm\|Accepted DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
-        ignored = re.findall(r"rear\.denm\|Ignoring DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
+        identity = r" DENM treeId=(\d+) action=10/0 referenceTime=(\d+) ms detectionTime=(\d+) ms, (\w+),"
+        submitted = re.findall(r"front\.denm\|Submitted" + identity, log)
+        accepted = re.findall(r"rear\.denm\|Accepted" + identity, log)
+        ignored = re.findall(r"rear\.denm\|Ignoring" + identity, log)
         self.assertEqual(len(submitted), 3)
-        self.assertEqual(len({reference for _, reference in submitted}), 1)
-        self.assertEqual(len({tree for tree, _ in submitted}), 3)
+        self.assertEqual(len({entry[1:] for entry in submitted}), 1)
+        self.assertEqual(submitted[0][-1], "active")
+        self.assertEqual(len({entry[0] for entry in submitted}), 3)
         self.assertEqual(accepted, submitted[:1])
         self.assertEqual(ignored, submitted[1:])
         self.assertEqual(log.count("|BrakeCommand "), 1)
