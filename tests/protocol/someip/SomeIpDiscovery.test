@@ -17,6 +17,7 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 {
     using cListener::finish;
     unsigned changes = 0;
+    std::vector<uint8_t> initialOffer;
     simtime_t latestOffer = -1;
 
     virtual void initialize() override
@@ -28,9 +29,17 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 
     virtual void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
     {
-        const auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
-        if (bytes.size() == 56 && bytes[0] == 0xff && bytes[1] == 0xff && bytes[24] == 1)
+        auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
+        if (bytes.size() == 56 && bytes[0] == 0xff && bytes[1] == 0xff && bytes[24] == 1) {
+            // The first offer is independently checked by the packet matcher.
+            // Session and reboot flag may change while the provider remains up.
+            bytes[10] = bytes[11] = bytes[16] = 0;
+            if (initialOffer.empty())
+                initialOffer = bytes;
+            if (initialOffer != bytes)
+                throw cRuntimeError("Offer after restart changed the service or endpoint");
             latestOffer = simTime();
+        }
     }
 
     virtual void receiveSignal(cComponent *, simsignal_t, bool available, cObject *) override
@@ -73,6 +82,10 @@ Define_ProtocolTest(someip_discovery)
         }).within(0.02));
     if (run == 2) {
         return test.meanwhile(never(EventPattern(received).within(0.15)))
+            .meanwhile(never(on("server.app[0]").signal("packetSent").within(0.15)))
+            .once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
+                return c.event.packet->peekDataAsBytes()->getBytes() == find;
+            }).within(0.01))
             .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
                 auto retry = find;
                 retry[11] = 2;
