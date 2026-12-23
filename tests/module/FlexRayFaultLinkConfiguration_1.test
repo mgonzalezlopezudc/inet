@@ -158,7 +158,7 @@ class FaultLinkDriver : public cSimpleModule
         auto link = check_and_cast<ObservedFaultLink *>(getParentModule()->getSubmodule("link"));
         if (strcmp(msg->getName(), "afterLow") == 0) {
             // Probe the original fault before any later command can replace it.
-            expectRangeError(link, 0);
+            expectRangeError(link, 0, 9999);
             handleMessageForRangeCheck(link);
             for (int i = 0; i < 6; ++i) {
                 scheduleAt(SimTime(150 + i * 7, SIMTIME_US), new cMessage("beginPulse"));
@@ -230,11 +230,11 @@ class FaultLinkDriver : public cSimpleModule
         // Use the opposite ingress so a stale fault on port 0 cannot satisfy this probe.
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='1' bitIndex='50'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='1' bitIndex='8888'/>"));
-        expectRangeError(link, 1);
+        expectRangeError(link, 1, 8888);
         finished = true;
     }
 
-    void expectRangeError(ObservedFaultLink *link, int ingressPort)
+    void expectRangeError(ObservedFaultLink *link, int ingressPort, int bitIndex)
     {
         auto sig = new FlexRayWireSignal("shortFrame");
         FlexRayPhy::encodeFrame(*sig, std::vector<uint8_t>(10, 0), 11, false);
@@ -247,7 +247,7 @@ class FaultLinkDriver : public cSimpleModule
             err = e.what();
         }
         delete sig;
-        if (err.empty() || err.find("out of range") == std::string::npos)
+        if (err.find("Bit index " + std::to_string(bitIndex) + " out of range") == std::string::npos)
             throw cRuntimeError("Expected out-of-range bitIndex error, got '%s'", err.c_str());
     }
 
