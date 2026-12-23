@@ -121,7 +121,7 @@ Define_ProtocolTest(someip_discovery)
         }).capture("offerTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
         .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == request;
-        }).within(0.001));
+        }).capture("requestTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.001));
     // Check delivery at the offered service port independently of the client's send signal.
     test.once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
         return c.event.packet->getTag<L4PortInd>()->getDestPort() == servicePort &&
@@ -147,7 +147,7 @@ Define_ProtocolTest(someip_discovery)
     }
     else if (run == 1) {
         test.once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {
-                return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(50, SIMTIME_MS);
+                return c.event.time == SimTime(c.get("requestTime").doubleValue()) + SimTime(50, SIMTIME_MS);
             }).within(0.06));
     }
     else {

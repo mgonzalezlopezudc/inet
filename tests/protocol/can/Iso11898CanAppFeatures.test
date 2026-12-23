@@ -28,22 +28,26 @@ Define_ProtocolTestProgram()
 {
     static simtime_t tRtrRx = SIMTIME_ZERO;
 
+    auto xlFrame = [](uint8_t sequence) {
+        return on("rxSink.can[0].mac").signal("packetReceivedFromLower")
+            .assertEvent([sequence](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                if (h->getFrameFormat() != CAN_XL || !h->getSec() || h->getCanId() != 0x200 || h->getPayloadLength() != 8)
+                    return false;
+                const auto data = c.event.packet->peekDataAt<BytesChunk>(h->getChunkLength(), B(8));
+                return data->getBytes()[6] == 0 && data->getBytes()[7] == sequence;
+            }).within(0.008);
+    };
     return ProtocolTest("iso11898_canapp_features")
         .meanwhile(never(on("onTime.app[0]").signal("canDeadlineMissed").within(0.040)))
-        .meanwhile(exactlyTimes(1, on("onTime.app[0]").signal("packetReceived")
+        .meanwhile(exactlyTimes(2, on("onTime.app[0]").signal("packetReceived")
             .filterEvent([](const MatchContext& c) {
                 auto ind = c.event.packet->findTag<CanInd>();
                 return ind != nullptr && ind->getCanId() == 0x200;
             }).within(0.008)))
         .meanwhile(never(on("ecuDisabled.can[0].mac").signal("packetSentToLower").within(0.040)))
         // 1. ecuB CAN XL sec=true + freshness counter=0 at t=5ms, plus deadline miss at rxSink
-        .once(on("rxSink.can[0].mac").signal("packetReceivedFromLower")
-                  .filterEvent([](const MatchContext& c) {
-                      auto h = c.event.packet->peekAtFront<CanFrameHeader>();
-                      return h->getFrameFormat() == CAN_XL && h->getSec();
-                  })
-                  .describe("ecuB CAN XL frame carries sec=true")
-                  .within(0.008))
+        .once(xlFrame(0))
         .once(on("rxSink.app[0]").signal("canDeadlineMissed")
                   .filterEvent([](const MatchContext& c) {
                       return c.event.time >= SimTime(5, SIMTIME_MS) && c.event.time < SimTime(6, SIMTIME_MS) &&
@@ -51,6 +55,7 @@ Define_ProtocolTestProgram()
                   })
                   .describe("rxSink detects deadline miss on frame exceeding 100 us")
                   .within(0.008))
+        .once(xlFrame(1))
         // 2. Drifted IClock on ecuA: clock-time 10ms fires at 10.1 ms of clock time
         .once(on("ecuA.can[0].mac").signal("packetSentToLower")
                   .filterEvent([](const MatchContext& c) {
@@ -175,7 +180,8 @@ seed-set = 0
 *.ecuB.app[0].payloadPattern = "worstCaseStuffing"
 *.ecuB.app[0].includeFreshnessCounter = true
 *.ecuB.app[0].startTime = 5ms
-*.ecuB.app[0].sendCount = 1
+*.ecuB.app[0].sendCount = 2
+*.ecuB.app[0].sendInterval = 2ms
 
 # ecuC / ecuD test RTR auto-reply with DLC matching and rtrReplyDelay
 *.ecuC.numApps = 1
