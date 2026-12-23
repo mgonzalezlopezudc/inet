@@ -1,5 +1,98 @@
 # Automotive test corrections
 
+## Fourth review at `0a6832b2fe`
+
+The independent review found 87 open groups of related assertions in 62 of 223 files. The selection includes the 222 files from the third review and the new [active-star collision fixture](../../tests/protocol/flexray/FlexRayActiveStarCollisionLevel.test). Reviewers examined test inputs, helpers, observations and available specifications without using the implementation or earlier verdicts. The groups changed between reviews. Their counts cannot measure how many of the previous findings were fixed.
+
+| Assessment | Groups |
+|---|---:|
+| Supported standards claim | 239 |
+| Correct model regression outside the standard | 275 |
+| Insufficient observation | 57 |
+| Incorrect model regression outside the standard | 22 |
+| Unresolved interpretation or evidence | 4 |
+| Invalid fixture for the claim | 2 |
+| Wrong expectation | 2 |
+| Total | 601 |
+
+Two expected encodings warrant investigation before changing either the tests or the model. The [NGV PPDU test](../../tests/protocol/wifi/itsg5/NgvPpdu.test) packs the legacy RATE nibble as `0xD`. The review reads R1 through R4 in increasing bit positions as `0xB`. The [Vanetza test](../../tests/protocol/itsg5/VanetzaInteroperability.test) treats `0x01` as 1 dBm. The review places the power field in the high five bits, giving `0x08` with reserved bits clear. Both findings concern the expected wire representation. Neither establishes which implementation needs to change.
+
+The two fixture limits apply to specific claims. Directed [SOME/IP discovery](../../tests/protocol/someip/SomeIpDiscovery.test) can check instance filtering and timed restarts but cannot demonstrate multicast discovery. The [mixed CAN network](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) disables stuffing, so its absolute times describe that configuration only. A passing check can also miss a behavioral error. For example, [ISO-TP loopback](../../tests/protocol/isotp/Iso15765InternalLoopback.test) could deliver locally and still transmit on the physical bus without failing the transport observations.
+
+The unresolved groups concern the CAM position timestamp, two geographic boundary checks and SPAT time conversion. Some source material was incomplete, including the DSRC schema referenced by the SPAT test. The ISO-TP review used a third-party copy for part of ISO 15765-2:2024. The table records the reviewers' judgments within the available evidence.
+
+The first pass used `45ac65b969`. A separate reviewer reassessed three revised CAN tests at `0a6832b2fe`. The missed FD acknowledgement now requires two recessive samples. The mixed network identifies all contributors, and both endpoints of the XL rate mismatch disable error signalling. The table includes only the reassessment for those three files. The other 220 files were byte-identical across the two revisions.
+
+### Execution of the fourth selection
+
+All 195 compiled fixtures and 28 Python checks passed in both debug and release. In each mode 17 Python checks launched 236 simulations, including the 50 vehicle platform scenarios. Eleven checks ran without launching a simulator. Launcher traces showed that eight initial script runs used a different mode than requested. The totals use the verified reruns. The three revised CAN fixtures also replaced their earlier debug results. The source of every counted test matched `0a6832b2fe`. Passing a run does not resolve an open assertion group.
+
+### Fingerprint selection and regression
+
+The unfiltered release run at `0a6832b2fe` and the change-selected release run both returned 1,116 passes and one expected error. The [fingerprint store](../../tests/fingerprint/store.json#L37746) expects rejection of 5 Gbit/s half-duplex Ethernet. No expectation changed.
+
+The coverage run rebuilt the fingerprint map at the exact base, `879f805043`. The base and revised builds used the same feature settings, including TcpLwip, VoipStream and Z3GateSchedulingConfigurator, in isolated checkouts. Selection ran without ignoring environment differences. A change outside a function body in [LinBus.cc](../../src/inet/linklayer/lin/LinBus.cc#L50) caused the selector to include all 1,117 groups because it could affect process initialization.
+
+The initial map's system-header table omitted 13 compilation units. The build had saved its options before adding the feature-specific compiler flags. Rebuilding the table with the effective compile command covered all 1,906 units. The run records were byte-identical and the corrected map selected the same complete suite.
+
+## Observation repairs after the third review
+
+All 39 insufficient-observation findings from the review at `879f805043` received a test change or a companion check. The table follows the order of those findings. It records the scope of each check. The four unresolved interpretations from that review are outside this pass.
+
+The selection covers 34 original files, a new [active-star collision fixture](../../tests/protocol/flexray/FlexRayActiveStarCollisionLevel.test) and the [adjacent FlexRay startup boundary](../../tests/protocol/flexray/FlexRayTtdLateIntegrationBoundary.test). Each of the 36 files passed in debug and release. A release pass covers only the checks active in that build. The new model signals expose decisions and inputs without changing protocol calculations.
+
+Several claims remain limited by what INET models. For example, a LIN master can report sleep even though the simulation has no independent sleep state for each slave. The table identifies comparable limits for physical sampling, frame validation and transport confirmations. Passing these tests does not establish full standards conformance.
+
+| Finding | Fixture | Evidence and limits |
+| --- | --- | --- |
+| 1 | [LIN sleep and wake](../../examples/automotive/lin/check.py) | Check all eight sleep bytes, the master's sleep transitions and the received wake edge. The cluster has one sleep state. Individual slave states and pulse width remain unobserved. |
+| 2 | [CAM position](../../tests/misc/sumo/SumoItsG5.test) | Match the position provider's read to the same event, vehicle, held SUMO coordinate and encoded timestamp. This dates a read of a held position. It cannot establish an independent physical fix. |
+| 3 | [CAM transmission](../../tests/misc/sumo/SumoItsG5.test) | Check single-hop payload size, exact bytes, origin, subtype, hop limit and uniqueness. Search other header types for a duplicate and compare totals in both builds. |
+| 4 | [GeoBroadcast delivery](../../tests/misc/sumo/SumoItsG5.test) | Check the inside vehicle's two-dimensional distance at each indication as well as the outside reception control. |
+| 5 | [CAN acceptance](../../tests/protocol/can/Iso11898AcceptanceFilter.test) | Require the receiving port's ACK contribution in both identifier windows, including the frame filtered out before application delivery. |
+| 6 | [Arbitration tie](../../tests/protocol/can/Iso11898ArbitrationTie.test) | Verify both original simultaneous submissions, including payload bytes and bit-rate switch flags, and bound the local error count. |
+| 7 | [Bus-off recovery](../../tests/protocol/can/Iso11898BusOffRecovery.test) | Check passive entry at TEC 128, restart at bus-off, the sole peer ACK, all 128 notification times and both counter resets. Reject groups overlapping the peer frame. |
+| 8 | [FD rate switch](../../tests/protocol/can/Iso11898CanFdBrs.test) | Observe both edges on a sampled 64-byte link with alternating data. The original duration-only link has no individual bit events. |
+| 9 | [Classical ACK](../../tests/protocol/can/Iso11898ClassicalAckTiming.test) | Retain the 149 and 151 m links. At 151 m, change the sample point from 75% to 81.25% and require a change of sampled level and outcome. |
+| 10 | [Co-winner ACK](../../tests/protocol/can/Iso11898CoWinnerAckTiming.test) | Identify each transmitter's sample, the active flag on the peer notification and XL validation at the ACK boundary. |
+| 11 | [Controller modes](../../tests/protocol/can/Iso11898ControllerModes.test) | Check restricted ACK contribution, shared wire PCRC detection, integration at the receiver and an ACK only on the clean retry. The bus validates the wire centrally. |
+| 12 | [Data-phase sampling](../../tests/protocol/can/Iso11898DataPhaseSampling.test) | Compare samples with the actual transmitted bits, require a mismatch after the rate switch and fix the error instant. A matching FD link varies only the receiving clock. |
+| 13 | [Fault injection](../../tests/protocol/can/Iso11898FaultInjection.test) | Compare the incoming XL bid against the clean encoding. Only the most significant SDT bit may change. |
+| 14 | [FD ACK overlap](../../tests/protocol/can/Iso11898FdAckTiming.test) | Distinguish first, second and overlapping pulses by the ordered dominant and recessive transmitter samples. |
+| 15 | [Mixed generations](../../tests/protocol/can/Iso11898MixedGenerationAndAck.test) | Separate exception entry and exit for XL and FD, require C's FD ACK and both Classical ACK contributors, and verify listen-only B also receives the Classical frame. |
+| 16 | [Receiver trailer](../../tests/protocol/can/Iso11898ReceiverTrailerSampling.test) | Pin exception entry and exit to 9.06785 and 9.1756 ms and require the sender's recessive sample on the local ACK link. |
+| 17 | [Saturated recovery](../../tests/protocol/can/Iso11898SaturatedBusOffRecovery.test) | Check one initial group followed by 127 ACKs from C, each with a separate 22 µs recessive tail. Both recovery fixtures use analytical timing. |
+| 18 | [Transmitter delay](../../tests/protocol/can/Iso11898TransmitterDelayCompensation.test) | Correlate the PHY's selected fault position with the local bit-error marker on the actual bid. The model does not flip a separate local wire bit. |
+| 19 | [XL ACK](../../tests/protocol/can/Iso11898XlAckTiming.test) | Check ACK sample levels, receiver validity and completion. At 151 m the comparison keeps error signalling enabled on both links and varies the transmitter sample point. |
+| 20 | [Active-star overlap](../../tests/protocol/flexray/FlexRayActiveStarContention.test) | Add a companion test for two arrivals and the receiving PHY's combined low level through the 500 ns collision qualification interval. Ordinary reception exposes only separate contributions. |
+| 21 | [Interrupted wakeup](../../tests/protocol/flexray/FlexRayActiveStarFrameDuringWakeupIdle.test) | Arm the negative watch at startup, before either injected pulse, and require the fresh detection. |
+| 22 | [Passive recovery](../../tests/protocol/flexray/FlexRayNormalPassiveRecovery.test) | Require measurements on the expected cycles and valid offset and rate corrections even when the controller must remain passive. |
+| 23 | [Long-listen startup](../../tests/protocol/flexray/FlexRayTtdColdstartLongListen.test) | Require the leader's own follower identity on both channels in cycles 4 and 5. Tie each node's correction results to the relevant cycles. |
+| 24 | [Late integration](../../tests/protocol/flexray/FlexRayTtdLateIntegration.test) | Distinguish retained startup identity at 281 ticks from rejection at 282. The latter must still contribute to the 141-tick offset. |
+| 25 | [Simultaneous startup](../../tests/protocol/flexray/FlexRayTtdSimultaneousColdstart.test) | Require the leader's eligible follower pair, correction results and the follower's cycle 11 startup transmission after cycle 10. |
+| 26 | [Wakeup header](../../tests/protocol/flexray/FlexRayWakeupHeaderLongListen.test) | Bound the earliest classification by header completion. A damaged header CRC must lead to an unknown collision. |
+| 27 | [Interrupted listen](../../tests/protocol/flexray/FlexRayWakeupListenInterruptedLongListen.test) | Check that the first low begins no earlier than the first wakeup-send transition, in addition to the second onset and spacing checks. |
+| 28 | [ISO-TP overflow](../../tests/protocol/isotp/Iso15765FlowControlAndTimers.test) | Correlate the overflow frame by tree ID and PCI byte with sender receipt before its error signal. There is no separate transport-user confirmation API. |
+| 29 | [ISO-TP segmentation](../../tests/protocol/isotp/Iso15765SingleAndMultiFrame.test) | Verify each consecutive frame's sequence, length, complete payload and padding. Require the final FD frame to use 32 bytes. |
+| 30 | [DCC report time](../../tests/protocol/itsg5/GeoNetworkingDccNet.test) | Require the stored update timestamp to equal the observed reception time in milliseconds. |
+| 31 | [DCC trigger](../../tests/protocol/itsg5/GeoNetworkingDccNet.test) | Require two high reports and the lower report exactly 100 ms after the preceding high report. |
+| 32 | [Outside observer](../../tests/protocol/itsg5/GeoNetworkingGbc.test) | Require the actual broadcast at the observer and watch onward forwarding. Run 7 supplies the inside sender's position to the observer while preserving the relay's fallback. |
+| 33 | [Forwarding rate](../../tests/protocol/itsg5/GeoNetworkingGbc.test) | Reconstruct the moving average from ingress times and lengths for the same source. Reject missing updates and forwarding of the dropped packet copy. |
+| 34 | [Buffered lifetime](../../tests/protocol/itsg5/GeoNetworkingGbc.test) | Measure residence, check raw lifetime byte 32 for 400 ms and reject a drop before the 50 ms lifetime expires. |
+| 35 | [Oriented broadcast](../../tests/protocol/itsg5/GeoNetworkingOrientedGbc.test) | Require the 45-degree angle in the transmitted header as well as the receiving indication. |
+| 36 | [Beacon reset](../../tests/protocol/itsg5/GeoNetworkingShb.test) | Count beacon sends from startup, including intervals before the ordered checks become active. |
+| 37 | [LIN checksum](../../tests/protocol/lin/LinUnconditional.test) | Inspect corrupted bytes arriving at the master before rejection. The bus validates the checksum before broadcast. The monitor has no separate raw checksum path. |
+| 38 | [SOME/IP silence](../../tests/protocol/someip/SomeIpDiscovery.test) | Monitor the server from startup through the mismatched discovery request. This fixture uses request-triggered offers. |
+| 39 | [OCB retry](../../tests/protocol/wifi/itsg5/OcbEdca.test) | Require every retry to retain the original receiver, sequence number and fragment number as well as the payload identifier and traffic class. |
+
+### What the controls distinguish
+
+At 151 m the same XL transmitter misses the ACK at 75% of the nominal bit and samples it at 81.25%. Both links use error signalling. Reverting the later sample to 75% triggers the forbidden error counter change. In the saturated recovery test, changing notification 102 to report two groups fails even when the notification arrives on schedule.
+
+For FlexRay, a deviation of 282 microticks excludes the startup identity but still contributes to the offset correction. Expecting zero instead of the midpoint of 0 and 282 fails. At 281 microticks the identity remains eligible. In the GeoBroadcast test, withholding one rate observation is detected at the next ingress. Dropping the broadcast before the outside observer also fails, even though its upper layer remains silent.
+
+These controls include changed inputs, altered observations and deliberately wrong expectations. A wrong expectation shows that the comparison ran. It does not show that the model produced the corresponding fault.
+
 ## Third review at `0cd81762d9`
 
 The review found a timing defect in ISO-TP and an invalid LIN description. The corrections also made CAN sampling, FlexRay synchronization, CAM sampling and GeoNetworking delivery visible at the points where the tests need them. Production changes in this round are listed below. No recorded expectations changed.
