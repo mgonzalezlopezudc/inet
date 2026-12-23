@@ -2,7 +2,7 @@
 An incoming CAS spans the noise deadline. The coldstarter must finish a
 fresh quiet interval before transmitting its own CAS.
 
-The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
 cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
 
 %includes:
@@ -22,11 +22,11 @@ Define_ProtocolTestProgram()
         .act(action().at(10e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(19996, SIMTIME_US));
         }))
-        .act(action().at(20017e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+        .act(action().at(20013e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
         }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0101)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30030325, SIMTIME_NS); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30024375, SIMTIME_NS); }));
 }
 
 %activity:
@@ -39,7 +39,7 @@ simtime-resolution = fs
 sim-time-limit = 31ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST coldstart_cas_at_idle_long_listen: PASS

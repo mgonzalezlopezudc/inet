@@ -1,6 +1,6 @@
 %description:
 A short pulse restarts the quiet interval. On a second attempt, a long pulse
-keeps the only channel busy through the noise timeout. The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+keeps the only channel busy through the noise timeout. The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
 cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
 
 %includes:
@@ -20,7 +20,7 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendLow(phy, SimTime(2, SIMTIME_US));
         }))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(0.0101)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20014225, SIMTIME_NS); }))
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20012275, SIMTIME_NS); }))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(340e-6).assertValue(FLEXRAY_TRANSMITTED))
         .act(action().at(0.0208).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[0].size() != 14)
@@ -48,7 +48,7 @@ simtime-resolution = fs
 sim-time-limit = 47ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pdListenTimeout='400320' pRateCorrectionOut='121'/><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pdListenTimeout='400242' pRateCorrectionOut='121'/><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST wakeup_listen_interrupted_long_listen: PASS

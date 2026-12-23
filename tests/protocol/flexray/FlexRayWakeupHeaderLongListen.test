@@ -2,7 +2,7 @@
 A valid header on A ends B listening before a truncated payload ends.
 Invalid header CRC and following BSS controls produce no header result.
 During B wakeup send, compare a collision header on B with activity on A.
-The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
 cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
 
 %includes:
@@ -64,7 +64,7 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 0, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
         .act(action().at(36215e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_RECEIVED_HEADER}, {1, FLEXRAY_TRANSMITTED}, {1, FLEXRAY_COLLISION_HEADER}, {1, FLEXRAY_TRANSMITTED}})
-                throw cRuntimeError("A repeated header one cycle later must leave the completed wakeup results intact");
+                throw cRuntimeError("Later headers must leave the completed wakeup results intact");
         }));
 }
 
@@ -79,7 +79,7 @@ sim-time-limit = 37ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pdListenTimeout='400320' pRateCorrectionOut='121'/><node name='node[1]' channels='AB' /></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pdListenTimeout='400242' pRateCorrectionOut='121'/><node name='node[1]' channels='AB' /></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_wakeup_header_long_listen: PASS

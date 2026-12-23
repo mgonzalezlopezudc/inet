@@ -35,3 +35,9 @@ In the simultaneous fixture, both ECUs send CAS before the other symbol arrives.
 | [Peer CAS at the noise deadline](FlexRayTtdColdstartCasAtIdle.test) | A valid CAS begins at 201 µs, while the coldstarter is listening, and spans its 203 µs noise deadline. The original ECU sent its own CAS and aborted at 206.325 µs. Decoding the peer CAS at the end of its low phase restarts the noise timer before idle recognition. The ECU sends CAS at 306.325 µs after a fresh quiet interval. [PS10 Figure 3-13](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=84) |
 
 The debug protocol suite used seed 0 and `-w '^tests/protocol/flexray$' -f 'FlexRayTtd.*\.test$'`.
+
+## Listen time controls
+
+Tests ending in `LongListen` use a 5 ms cycle with 200000 microticks of 25 ns. Assuming a 300 ppm design maximum, [PS10 Constraint 29](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=307) gives a rate limit of `ceil(200000 × 2 × 0.0003 × 1.0003) = 121` microticks. [Constraint 37](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=314) then requires exactly `2 × (200000 + 121) = 400242` microticks, or 10.00605 ms. The design maximum is an assumption. The test sets the rate limit and listen timeout directly.
+
+The shorter fixtures exercise state transitions on accelerated timers. Both busy-channel fixtures isolate the two channels with separate single-channel leaders. This synthetic arrangement cannot establish dual-channel cluster startup conformance. The late-integration boundary fixtures exercise reception on A and B separately.

@@ -2,7 +2,7 @@
 A dual-channel coldstarter waits for its noise timeout while A is busy. It
 emits a collision avoidance symbol on idle B at the timeout.
 
-The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
 cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
 
 %includes:
@@ -23,7 +23,7 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendLow(phy, SimTime(25000, SIMTIME_US));
         }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0201).assertValue(1)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20019, SIMTIME_US); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20015100, SIMTIME_NS); }));
 }
 
 %activity:
@@ -37,7 +37,7 @@ sim-time-limit = 21ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='AB'/></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='AB'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_one_idle_channel_long_listen: PASS

@@ -2,6 +2,9 @@
 Verify PS10 Figure 8-13/8-17/8-18 per-cycle local sync measurement initialization across
 passive midpoint, active control, missing remote, and active-even/passive-odd transitions.
 
+The pOffsetCorrectionOut=3 branches are synthetic decision-logic tests;
+PS10 3.0.1 Table B-32 (PDF p. 310) requires support starting at 15 ticks.
+
 %includes:
 #include "FlexRayTestSupport.h"
 

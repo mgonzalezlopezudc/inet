@@ -1,9 +1,12 @@
 %description:
 One A-only and one B-only coldstarter listen to their respective buses. Noise
 outlasts both listen timers. Each ECU must wait for its own bus to go idle.
-The 400320-microtick timeout is 10.008 ms at 25 ns per microtick; it exceeds
+The 400242-microtick timeout is 10.00605 ms at 25 ns per microtick; it equals
 twice the sum of the 200000-microtick cycle and 121-microtick rate limit
 (PS10 3.0.1, Appendix B.4.24, Constraint 37, PDF p. 314).
+
+The A-only and B-only leaders in one AB cluster form a synthetic channel-
+isolation fixture; they do not establish a consistent FlexRay cluster profile.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -57,7 +60,7 @@ seed-set = 0
 *.dualChannel = true
 *.node[0].hasChannelB = false
 *.node[1].hasChannelA = false
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='B' pKeySlotID='2' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='B' pKeySlotID='2' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_busy_channel_long_listen: PASS

@@ -4,6 +4,9 @@ outlasts both listen timers. Each ECU must wait for its own bus to go idle.
 The 100 us listen timeout accelerates this model regression; use the companion
 FlexRayTtdColdstartBusyChannelLongListen test for a profile-length timeout.
 
+The A-only and B-only leaders in one AB cluster form a synthetic channel-
+isolation fixture; they do not establish a consistent FlexRay cluster profile.
+
 %includes:
 #include "FlexRayTestSupport.h"
 

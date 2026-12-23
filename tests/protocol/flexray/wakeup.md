@@ -28,3 +28,5 @@ sequenceDiagram
 | [Quiet and noise deadlines](FlexRayWakeupListenInterrupted.test) | A 2 µs pulse interrupts a 100 µs quiet interval. The controller starts a new interval at idle recognition and sends at 198.225 µs. The original controller sent at 103 µs. On a second attempt, a long pulse holds the only channel busy through the noise timeout. The controller sends when it recognizes idle at 851.225 µs. [PS10 Figure 7-3](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=171) |
 
 The debug protocol cases use seed 0. Select them with `-w '^tests/protocol/flexray$' -f 'FlexRayWakeup.*\.test$'`.
+
+The [header](FlexRayWakeupHeaderLongListen.test) and [interruption](FlexRayWakeupListenInterruptedLongListen.test) controls repeat these scenarios using the [400242-microtick listen interval](ttd-startup.md#listen-time-controls). The accelerated cases retain their original event order and serve as model regressions.

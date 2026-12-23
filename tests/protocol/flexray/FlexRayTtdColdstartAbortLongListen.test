@@ -1,6 +1,6 @@
 %description:
 A valid header with a truncated payload aborts a leading attempt before
-the wire goes idle. A valid CAS aborts the next leading attempt. The 400320-tick listen timeout exceeds Constraint 37 for a 200000-tick
+the wire goes idle. A valid CAS aborts the next leading attempt. The 400242-tick listen timeout satisfies Constraint 37 for a 200000-tick
 cycle and 121-tick rate limit (PS10 3.0.1, Appendix B.4.24, PDF p. 314).
 
 %includes:
@@ -43,7 +43,7 @@ sim-time-limit = 21ms
 simtime-resolution = fs
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_abort_long_listen: PASS

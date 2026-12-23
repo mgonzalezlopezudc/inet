@@ -1,7 +1,7 @@
 %description:
 A silent configured peer leaves the leading coldstarter without valid
 startup frames. It takes one gap, retries with no additional CAS and then
-enters integration listen with zero remaining attempts. Both nodes use 400320-tick listening, exceeding Constraint 37 for a
+enters integration listen with zero remaining attempts. Both nodes use 400242-tick listening, satisfying Constraint 37 for a
 200000-tick cycle and 121-tick rate limit (PS10 3.0.1, PDF p. 314).
 
 %includes:
@@ -55,7 +55,7 @@ simtime-resolution = fs
 sim-time-limit = 90ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster gColdstartAttempts='2'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='400320' pRateCorrectionOut='121' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
+*.configuration.schedule = xml("<cluster gColdstartAttempts='2'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_insufficient_peers_long_listen: PASS

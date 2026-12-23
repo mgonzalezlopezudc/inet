@@ -2,7 +2,7 @@
 Two coldstart ECUs and an ordinary integrator start without a shared epoch.
 The leader sends CAS and startup frames, the follower joins, and the third
 ECU integrates before any ordinary host payload can be delivered to it.
-Both coldstarters use a 400320-tick listen timeout, exceeding Constraint 37
+Both coldstarters use a 400242-tick listen timeout, satisfying Constraint 37
 for a 200000-tick cycle and 121-tick rate limit (PS10 3.0.1, PDF p. 314).
 
 %includes:
@@ -65,7 +65,7 @@ seed-set = 0
 *.dualChannel = true
 *.node[0].clock.oscillator.driftRate = -100ppm
 *.node[1].clock.oscillator.driftRate = 100ppm
-*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='400320' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='400320' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'></node></cluster>")
+*.configuration.schedule = xml("<cluster ><node name='node[0]' channels='AB' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/><transmit slotId='1' channel='B' headerCrc='0x11b' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5d2' mode='continuous'/></node><node name='node[1]' channels='AB' pKeySlotID='2' pdListenTimeout='400242' pRateCorrectionOut='121' pDelayCompensationA='5' pDelayCompensationB='10'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/><transmit slotId='2' channel='B' headerCrc='0x304' mode='continuous'/></node><node name='node[2]' channels='AB' pDelayCompensationA='7' pDelayCompensationB='15'></node></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_long_listen: PASS

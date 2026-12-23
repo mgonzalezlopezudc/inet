@@ -24,3 +24,5 @@ sequenceDiagram
 | [Clock arithmetic](../../unit/FlexRayClockCorrection_1.test) | Independent checks cover midpoint trimming, signed rounding, same-channel pairs, configured bounds and microtick distribution. |
 
 Five debug protocol cases passed with seed 0 under `-w '^tests/protocol/flexray$' -f 'FlexRaySync.*\.test$'`. The debug unit test passed under `-f 'FlexRay(ClockCorrection|FrameCodec)_1\.test$'`.
+
+The unit test injects measurements directly. In the active-even to passive-odd transition it records the model's treatment of a measurement with the local identifier. It cannot determine whether such a frame would pass qualification on a live channel. The three-microtick offset bound in the passive recovery fixtures is a synthetic stress setting.

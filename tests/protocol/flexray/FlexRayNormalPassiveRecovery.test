@@ -4,6 +4,9 @@ Verify automatic NORMAL_PASSIVE -> NORMAL_ACTIVE recovery under PS10 Figures
 pair qualification thresholds, error resets (even/odd bounds, missing terms,
 lifecycle restart), wrap-around, startup range/flag filtering, and TX gating.
 
+The pOffsetCorrectionOut=3 branches are synthetic decision-logic tests;
+PS10 3.0.1 Table B-32 (PDF p. 310) requires support starting at 15 ticks.
+
 %includes:
 #include "FlexRayTestSupport.h"
 #include "ProtocolTester.h"
