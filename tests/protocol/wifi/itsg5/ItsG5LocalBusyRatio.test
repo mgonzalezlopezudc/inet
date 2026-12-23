@@ -36,8 +36,11 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
     void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
         auto tx = check_and_cast<const ITransmission *>(value);
         auto radio = tx->getTransmitterRadio();
-        if (radio == peer)
+        if (radio == peer) {
+            if (tx->getEndTime() - tx->getStartTime() <= SimTime(256, SIMTIME_US))
+                throw cRuntimeError("Off-channel peer PPDU must outlast the first arrival");
             sawPeer = true;
+        }
         if (radio == receiver) {
             txStart = tx->getStartTime();
             txEnd = tx->getEndTime();
@@ -109,7 +112,8 @@ Define_ProtocolTest(itsg5_local_busy_ratio)
             endpoint.sendPayload(3, group, -1, 200);
         }))
         .act(action().at(0.04).run<OcbTestEndpoint>("peer.endpoint", [=](OcbTestEndpoint& endpoint) {
-            endpoint.sendPayload(4, group, 3);
+            // Its longer off-channel PPDU cannot cancel a missing 256 us arrival.
+            endpoint.sendPayload(4, group, 3, 200);
         }))
         .act(action().at(0.06).run<OcbTestEndpoint>("strong.endpoint", [=](OcbTestEndpoint& endpoint) {
             endpoint.sendPayload(7, group);

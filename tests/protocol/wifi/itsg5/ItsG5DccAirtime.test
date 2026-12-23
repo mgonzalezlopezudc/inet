@@ -45,7 +45,8 @@ class AirtimeObserver : public cSimpleModule, public cListener
             if (run == 4 && dataCount <= 8 && tx->getDuration() != SimTime(dataCount == 8 ? 2 : 4, SIMTIME_MS))
                 throw cRuntimeError("Unexpected PPDU duration in rolling-budget fill");
             if (run == 0 && ((tx->getStartTime() >= SimTime(110, SIMTIME_MS) && tx->getStartTime() < SimTime(135, SIMTIME_MS)) ||
-                             (tx->getStartTime() >= SimTime(140, SIMTIME_MS) && tx->getStartTime() < SimTime(180, SIMTIME_MS))))
+                             (tx->getStartTime() >= SimTime(140, SIMTIME_MS) && tx->getStartTime() < SimTime(160, SIMTIME_MS)) ||
+                             (tx->getStartTime() >= SimTime(168, SIMTIME_MS) && tx->getStartTime() < SimTime(190, SIMTIME_MS))))
                 throw cRuntimeError("DATA sent during report-driven unavailability");
             if (run == 2 && (dataCount != 1 || tx->getDuration() != SimTime(4, SIMTIME_MS)))
                 throw cRuntimeError("Expected exactly the boundary 4 ms DATA PPDU");
@@ -83,7 +84,7 @@ class AirtimeObserver : public cSimpleModule, public cListener
     }
     void finish() override {
         int run = getEnvir()->getConfigEx()->getActiveRunNumber();
-        if ((run == 1 && protectedRtsCount != 2) || (run == 0 && dataCount != 3) || (run == 2 && dataCount != 1) || (run == 4 && (dataCount != 9 || rollingRtsCount != 1 || rollingAckCount != 1 || intervals.size() != 11)) || ((run == 5 || run == 6) && dataCount != 2))
+        if ((run == 1 && protectedRtsCount != 2) || (run == 0 && dataCount != 4) || (run == 2 && dataCount != 1) || (run == 4 && (dataCount != 9 || rollingRtsCount != 1 || rollingAckCount != 1 || intervals.size() != 11)) || ((run == 5 || run == 6) && dataCount != 2))
             throw cRuntimeError("Missing or duplicate observed DATA PPDU");
     }
 };
@@ -144,13 +145,20 @@ static ProtocolTest checkReportReplacement(bool enabled)
     test.act(sendPayloadAt(0.140, 3, group, 3));
     if (enabled)
         test.once(deferredAttempt().describe("the low-CBR 25 ms minimum holds the third frame").within(0.004))
-            .meanwhile(never(dataAttempt().within(0.039)));
+            .meanwhile(never(dataAttempt().within(0.019)))
+            .once(dataAttemptWithId(3).describe("the third frame resumes under sustained near-threshold CBR").within(0.028));
     else
         test.once(dataAttemptWithId(3).within(0.004));
-    test.act(reportAt(0.145, 0.80))
-        .act(reportAt(0.180, 0));
+    test.act(reportAt(0.165, 0.80))
+        .act(sendPayloadAt(0.168, 4, group, 3));
     if (enabled)
-        test.once(dataAttemptWithId(3).describe("the raised CBR delayed the wakeup until the next lower report").within(0.004))
+        test.once(deferredAttempt().describe("the raised CBR defers the fourth frame").within(0.004))
+            .meanwhile(never(dataAttempt().within(0.021)));
+    else
+        test.once(dataAttemptWithId(4).within(0.004));
+    test.act(reportAt(0.190, 0));
+    if (enabled)
+        test.once(dataAttemptWithId(4).describe("the fourth frame resumes after the lower report").within(0.004))
             .once(on("receiver.endpoint").signal("packetReceivedFromLower")
                 .describe("the resumed frame completes reception").within(0.004));
     return test;

@@ -1,6 +1,9 @@
 %description:
 Exercise the receive filter before OCB data delivery and immediate ACK generation.
 The medium tap alters three group sends in flight, then lets the positive control through.
+Runs 0 and 1 pair the address negatives with a positive of the same subtype.
+Run 2 only establishes QoS discard at a DCF-only station; its address-negative
+results cannot independently establish address filtering.
 The To DS case records this model's discard behavior; it does not assert a
 standard-mandated response to that malformed OCB layout.
 

@@ -68,9 +68,18 @@ Define_ProtocolTest(ocb_edca)
     int cw = cwMin;
     for (int attempt = 1; attempt <= 8; ++attempt) {
         cw = std::min(cwMax, 2 * cw + 1);
-        test.once(data().assertEvent([=](const MatchContext& c) {
+        auto drawSlots = "retrySlots" + std::to_string(attempt);
+        auto drawTime = "retryDrawTime" + std::to_string(attempt);
+        test.once(on(contentionPath.c_str()).signal("backoffPeriodGenerated")
+            .capture(drawSlots.c_str(), [](const PacketEvent& e) { return e.value; })
+            .capture(drawTime.c_str(), [](const PacketEvent& e) { return e.time.dbl(); })
+            .describe("retry backoff draw").within(0.002))
+            .once(data().assertEvent([=](const MatchContext& c) {
+            auto slots = c.get(drawSlots.c_str()).doubleValue();
             auto h = c.event.packet->peekAtFront<Ieee80211DataHeader>();
-            return verifyAttempt(c, cw, true, 1) && h->getSequenceNumber().get() == c.get("sequence").intValue() &&
+            return slots >= 0 && slots <= cw &&
+                c.event.time >= SimTime(c.get(drawTime.c_str()).doubleValue()) + slot * slots &&
+                verifyAttempt(c, cw, true, 1) && h->getSequenceNumber().get() == c.get("sequence").intValue() &&
                 h->getFragmentNumber() == c.get("fragment").intValue();
         })
             .describe("a retry in a fresh grant with the expected contention window").within(0.018))

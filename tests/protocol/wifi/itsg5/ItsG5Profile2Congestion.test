@@ -32,6 +32,8 @@ class Profile2AirtimeObserver : public cSimpleModule, public cListener
         auto tx = check_and_cast<const Ieee80211Transmission *>(value);
         if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1) {
             const auto index = intervals.size();
+            if (index < 7 && tx->getDuration() != SimTime(3832, SIMTIME_US))
+                throw cRuntimeError("Each initial PPDU must occupy 3832 us");
             if (index >= 7 && index < 11 && tx->getDuration() != SimTime(936, SIMTIME_US))
                 throw cRuntimeError("Each burst PPDU must occupy 936 us");
             // The rolling sum is piecewise linear. Its extrema occur at
