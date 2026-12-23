@@ -11,6 +11,15 @@ standard-mandated response to that malformed OCB layout.
 
 namespace inet::protocoltest {
 
+// Check exactly the integrity conditions used by Rx before address filtering.
+static bool hasValidFcs(const Packet *packet)
+{
+    const auto trailer = packet->peekAtBack<Ieee80211MacTrailer>(B(4));
+    const auto bytes = packet->peekDataAt<BytesChunk>(B(0), packet->getDataLength() - B(4))->getBytes();
+    return !packet->hasBitError() && packet->peekData()->isCorrect() &&
+        trailer->getFcsMode() == FCS_COMPUTED && trailer->getFcs() == ethernetFcs(bytes);
+}
+
 Define_ProtocolTest(ocb_receive_filtering)
 {
     int run = cSimulation::getActiveSimulation()->getEnvir()->getConfigEx()->getActiveRunNumber();
@@ -29,35 +38,46 @@ Define_ProtocolTest(ocb_receive_filtering)
                     case 4: case 5: data.setRetry(true); break;
                 }
             });
+            // Recompute the MPDU FCS after changing the header, excluding PHY padding.
+            const auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+            const auto paddingLength = packet->getDataLength() - phy->getChunkLength() - phy->getLengthField();
+            const auto padding = paddingLength > b(0) ? packet->popAtBack(paddingLength) : nullptr;
+            auto trailer = packet->removeAtBack<Ieee80211MacTrailer>(B(4));
+            const auto bytes = packet->peekDataAt<BytesChunk>(phy->getChunkLength(), phy->getLengthField() - B(4))->getBytes();
+            trailer->setFcs(ethernetFcs(bytes));
+            trailer->setFcsMode(FCS_COMPUTED);
+            packet->insertAtBack(trailer);
+            if (padding)
+                packet->insertAtBack(padding);
         }).describe("edit RA, BSSID and To DS, then edit Retry on the positive control"))
         .meanwhile(exactlyTimes(1, on("receiver.endpoint").signal("packetReceivedFromLower").within(0.09)))
         .meanwhile(never(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame).within(0.075)))
         .act(sendPayloadAt(0.001, 1, group, priority))
         .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
             .assertEvent([](const MatchContext& c) {
-                return c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == peerAddress;
+                return hasValidFcs(c.event.packet) && c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == peerAddress;
             }).describe("the stimulus addressed to the third station").within(0.01))
         .act(sendPayloadAt(0.025, 2, group, priority))
         .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
             .assertEvent([](const MatchContext& c) {
-                return c.event.packet->peekAtFront<Ieee80211DataHeader>()->getAddress3() == peerAddress;
+                return hasValidFcs(c.event.packet) && c.event.packet->peekAtFront<Ieee80211DataHeader>()->getAddress3() == peerAddress;
             }).describe("the stimulus with a non-wildcard BSSID").within(0.01))
         .act(sendPayloadAt(0.05, 3, group, priority))
         .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
             .assertEvent([](const MatchContext& c) {
                 auto data = c.event.packet->peekAtFront<Ieee80211DataHeader>();
-                return data->getReceiverAddress() == receiverAddress && data->getToDS();
+                return hasValidFcs(c.event.packet) && data->getReceiverAddress() == receiverAddress && data->getToDS();
             }).describe("the individually addressed To DS stimulus").within(0.01));
     if (run == 2) {
         test.act(sendPayloadAt(0.065, 5, group, priority))
             .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
                 .assertEvent([](const MatchContext& c) {
-                    return c.event.packet->peekAtFront<Ieee80211MacHeader>()->getType() == ST_DATA_WITH_QOS;
+                    return hasValidFcs(c.event.packet) && c.event.packet->peekAtFront<Ieee80211MacHeader>()->getType() == ST_DATA_WITH_QOS;
                 }).describe("valid QoS data reaching the DCF-only OCB station").within(0.01));
     }
     return test.act(sendPayloadAt(0.08, 4, receiverAddress, positivePriority))
         .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
-            .assertEvent([](const MatchContext& c) { return c.event.packet->peekAtFront<Ieee80211DataHeader>()->getRetry(); })
+            .assertEvent([](const MatchContext& c) { return hasValidFcs(c.event.packet) && c.event.packet->peekAtFront<Ieee80211DataHeader>()->getRetry(); })
             .capture("rxEnd", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
         .once(on("receiver.endpoint").signal("packetReceivedFromLower").assertEvent([=](const MatchContext& c) {
             return hasPayload(c.event, 4, receiverAddress, positivePriority);

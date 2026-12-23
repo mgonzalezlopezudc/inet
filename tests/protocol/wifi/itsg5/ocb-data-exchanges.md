@@ -22,3 +22,5 @@ sequenceDiagram
 [OcbReceiveFiltering.test](OcbReceiveFiltering.test) alters successive arrivals at the intended listener. The first has a third station's RA, the second has a non-wildcard BSSID, and the third is individually addressed with To DS set. Each reaches the receive filter. None reaches the service or causes an ACK. A mixed run also passes a QoS group frame to the DCF-only receiver and checks that it is discarded. All runs conclude with valid unicast delivery and an ACK. The check covers the data service and ordinary ACK exchange. Management services and arbitrary multicast group registration are outside the fixture.
 
 Both files passed in debug mode with the ad hoc control in the same fixture. [WifiAssociation.test](../common/WifiAssociation.test) passed as the infrastructure control.
+
+The receive-filter fixture recomputes the frame check sequence after editing each header. It checks the resulting value and error status at reception so a corrupt frame cannot explain the absence of an ACK.

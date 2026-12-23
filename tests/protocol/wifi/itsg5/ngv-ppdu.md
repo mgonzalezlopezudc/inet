@@ -25,3 +25,5 @@ sequenceDiagram
 ```
 
 [NgvPpdu.test](NgvPpdu.test) checks actual on-air width, frequency, duration and typed and serialized SIGNAL fields, along with delivery, legacy deferral and a legacy decode control. The parent lacks the NGV mode set. The model represents the extra symbol and training in airtime and applies packet-level rate-1/2 convolutional error curves as a proxy for LDPC. These checks cover no PHY sensitivity estimates and no channel-estimation gains from midambles.
+
+With zero propagation delay, the receiver must stay busy until the sender finishes the PPDU. The observer checks every transition back to idle, so a later valid transition cannot hide an early one.

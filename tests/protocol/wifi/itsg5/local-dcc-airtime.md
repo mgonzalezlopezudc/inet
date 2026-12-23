@@ -37,3 +37,5 @@ sequenceDiagram
 | 6 | Use a 4 ms first PPDU and sustain a ratio of 0.90. | The next transmission observes the one-second cap. |
 
 The reports injected by the timing fixture set the initial conditions for controlled admission checks. [ItsG5LocalBusyRatio.test](ItsG5LocalBusyRatio.test) separately observes the computed ratio from actual arrivals. Global reports and repetition-burst admission have separate acceptance cases later in the plan.
+
+The rolling window reaches 30.064 ms at the end of the ACK. The test checks the measured overrun separately from the limit on initiated transmissions. No exemption for this ACK has been established.

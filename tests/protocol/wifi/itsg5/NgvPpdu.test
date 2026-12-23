@@ -149,8 +149,11 @@ class NgvPpduAudit : public cSimpleModule, public cListener
         if (source == peerRadio && signalID == IRadio::receptionStateChangedSignal) {
             if (state == IRadio::RECEPTION_STATE_RECEIVING || state == IRadio::RECEPTION_STATE_BUSY)
                 peerBusy = true;
-            else if (peerBusy && state == IRadio::RECEPTION_STATE_IDLE)
+            else if (peerBusy && state == IRadio::RECEPTION_STATE_IDLE) {
+                if (senderEnd >= SIMTIME_ZERO && simTime() < senderEnd)
+                    throw cRuntimeError("Legacy peer became idle during the original PPDU");
                 peerIdle = simTime();
+            }
         }
     }
 
