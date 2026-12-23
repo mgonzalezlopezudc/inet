@@ -1,7 +1,11 @@
 %description:
 A collision in an event-triggered slot must start resolution at the following slot.
 Check resumption, sporadic priority and silence, classic checksum, delayed responses,
-a switch during an active transfer and sleep/wake timing.
+a switch during an active transfer and sleep/wake timing. The wake model
+represents only the pulse trailing edge, not its leading edge or waveform.
+Compare a wake-enabled run with a run without a wake source.
+
+%extraargs: -r 0..1
 
 %file: LinSchedules.cc
 #include "ProtocolTest.h"
@@ -10,6 +14,7 @@ namespace inet::protocoltest {
 
 Define_ProtocolTest(lin_schedules)
 {
+    const bool wakeEnabled = getEnvir()->getConfigEx()->getActiveRunNumber() == 0;
     ProtocolTest test("lin_schedules");
     auto header = [&](int microseconds, int pid) {
         test.once(on("master").signal("linHeader").assertValue(pid).assertEvent([=](const MatchContext& c) {
@@ -52,7 +57,17 @@ Define_ProtocolTest(lin_schedules)
     frame(72, {0x55, 0x3c, 0, 255, 255, 255, 255, 255, 255, 255, 0});
     test.meanwhile(never(on("master").signal("linHeader").within(0.0136)));
     test.act(action().at(0.085).setParameter("master", "activeSchedule", "\"normal\""));
-    header(92250, 0x20);
+    if (wakeEnabled) {
+        test.once(on("master").signal("linWake").assertValue(1).assertEvent([](const MatchContext& c) {
+            return c.event.time == SimTime(90250, SIMTIME_US);
+        }).within(0.006));
+        header(92250, 0x20);
+    }
+    else {
+        test.meanwhile(never(on("master").signal("linWake").within(0.014)));
+        test.meanwhile(never(on("master").signal("linHeader").within(0.014)));
+        test.act(action().at(0.099).run<cModule>("master", [](cModule&) {}));
+    }
     return test;
 }
 
@@ -81,7 +96,6 @@ network LinScheduleNetwork
             eventId = 0x20;
             initiallyUpdated = true;
             data = [0, 0x20];
-            wakeTime = 90ms;
         }
         lamp: LinNode {
             frameId = 7;
@@ -127,6 +141,7 @@ seed-set = 0
 *.master.responseDelay = 100us
 *.master.masterUpdates = [{id: 2, time: 1ms, data: [0x22]}, {id: 1, time: 3ms, data: [0x11]}]
 *.master.wakeDelay = 2ms
+*.rightDoor.wakeTime = ${90ms,-1s}
 *.leftDoor.dataUpdates = [{time: 51ms, data: [0, 0x33]}]
 
 %contains: stdout
