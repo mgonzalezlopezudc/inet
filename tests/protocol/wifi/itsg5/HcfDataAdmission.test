@@ -7,29 +7,46 @@ Check temporary unavailability, deferred access, recontention and rejection.
 %file: HcfDataAdmission.cc
 #include "OcbTestSupport.h"
 #include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionAdmission.h"
+#include "inet/common/Simsignals_m.h"
 #include "inet/linklayer/ieee80211/mac/channelaccess/Edcaf.h"
 
 namespace inet::protocoltest {
 
-class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmission
+class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmission, public cListener
 {
   private:
     bool available = false;
     simtime_t eligibleAt = SIMTIME_ZERO;
     mutable bool sawRejectedExchange = false;
     mutable bool sawAdmissibleExchange = false;
+    mutable simtime_t rejectedAt = -1;
+    int correlatedRejections = 0;
 
   protected:
     void initialize() override
     {
         available = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+        if (available)
+            getModuleByPath("^.sender.wlan.mac.hcf")->subscribe(packetDroppedSignal, this);
     }
 
     void finish() override
     {
         if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1 &&
-            (!sawRejectedExchange || !sawAdmissibleExchange))
+            (!sawRejectedExchange || !sawAdmissibleExchange || correlatedRejections != 1))
             throw cRuntimeError("Expected proposals on both sides of the 700 us airtime threshold");
+    }
+
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *details) override
+    {
+        const auto packet = check_and_cast<Packet *>(value);
+        const auto info = check_and_cast<PacketDropDetails *>(details);
+        const auto header = packet->peekAtFront<Ieee80211DataHeader>();
+        const auto payload = packet->peekDataAt<BytesChunk>(header->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH, B(1000));
+        if (rejectedAt != simTime() || info->getReason() != PACKET_TOO_BIG ||
+            header->getReceiverAddress() != receiverAddress || payload->getBytes() != std::vector<uint8_t>(1000, 1))
+            throw cRuntimeError("Drop is not the rejected long exchange");
+        ++correlatedRejections;
     }
 
     void handleMessage(cMessage *message) override
@@ -44,6 +61,8 @@ class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmi
     {
         bool admitted = exchange.dataAirtime <= SimTime(700, SIMTIME_US);
         sawRejectedExchange |= !admitted;
+        if (!admitted)
+            rejectedAt = simTime();
         sawAdmissibleExchange |= admitted;
         return admitted;
     }

@@ -19,6 +19,8 @@ class AirtimeObserver : public cSimpleModule, public cListener
     std::vector<std::pair<simtime_t, simtime_t>> intervals;
     int dataCount = 0;
     int protectedRtsCount = 0;
+    int rollingRtsCount = 0;
+    int rollingAckCount = 0;
   protected:
     using cListener::finish;
     void initialize() override {
@@ -34,8 +36,14 @@ class AirtimeObserver : public cSimpleModule, public cListener
             if (intervals.empty() || tx->getStartTime() < intervals.back().second + SimTime(25, SIMTIME_MS))
                 throw cRuntimeError("Second RTS starts before 25 ms from the actual DATA PPDU end");
         }
+        if (run == 4 && header->getType() == ST_RTS)
+            ++rollingRtsCount;
+        if (run == 4 && header->getType() == ST_ACK)
+            ++rollingAckCount;
         if (data) {
             ++dataCount;
+            if (run == 4 && dataCount <= 8 && tx->getDuration() != SimTime(dataCount == 8 ? 2 : 4, SIMTIME_MS))
+                throw cRuntimeError("Unexpected PPDU duration in rolling-budget fill");
             if (run == 0 && ((tx->getStartTime() >= SimTime(110, SIMTIME_MS) && tx->getStartTime() < SimTime(135, SIMTIME_MS)) ||
                              (tx->getStartTime() >= SimTime(140, SIMTIME_MS) && tx->getStartTime() < SimTime(180, SIMTIME_MS))))
                 throw cRuntimeError("DATA sent during report-driven unavailability");
@@ -75,7 +83,7 @@ class AirtimeObserver : public cSimpleModule, public cListener
     }
     void finish() override {
         int run = getEnvir()->getConfigEx()->getActiveRunNumber();
-        if ((run == 1 && protectedRtsCount != 2) || (run == 0 && dataCount != 3) || (run == 2 && dataCount != 1) || ((run == 5 || run == 6) && dataCount != 2))
+        if ((run == 1 && protectedRtsCount != 2) || (run == 0 && dataCount != 3) || (run == 2 && dataCount != 1) || (run == 4 && (dataCount != 9 || rollingRtsCount != 1 || rollingAckCount != 1 || intervals.size() != 11)) || ((run == 5 || run == 6) && dataCount != 2))
             throw cRuntimeError("Missing or duplicate observed DATA PPDU");
     }
 };

@@ -100,6 +100,11 @@ auto packet = createMacFrame();
 addReceptionTags(packet, &Ieee80211ErpOfdmCompliantModes::erpOfdmMode54Mbps, &channel6);
 auto header = convert(helper, packet, b(0), b(0), DIRECTION_INBOUND);
 require(header->getPresent() == ((1 << RADIOTAP_TSFT) | (1 << RADIOTAP_FLAGS) | (1 << RADIOTAP_RATE) | (1 << RADIOTAP_CHANNEL) | (1 << RADIOTAP_DBM_ANTSIGNAL) | (1 << RADIOTAP_DBM_ANTNOISE)), "erp: wrong fields");
+// Exact bytes independently specify the header, little-endian fields and TSFT.
+Packet serialized("erp serialized", header);
+require(serialized.peekAllAsBytes()->getBytes() == std::vector<uint8_t>({
+    0, 0, 24, 0, 0x6f, 0, 0, 0, 0xd2, 0x04, 0, 0, 0, 0, 0, 0,
+    0x10, 0x6c, 0x85, 0x09, 0xc0, 0, 0xc3, 0xa1}), "erp: wrong serialized bytes");
 require(header->getTsft() == 1234, "erp: wrong TSFT");
 require(header->getFlags() == RADIOTAP_FLAG_FCS_AT_END, "erp: wrong flags");
 require(header->getRate() == 108, "erp: wrong rate");
@@ -181,7 +186,9 @@ EV << "imported: no FCS\n";
 
 // another protocol
 packet = createMacFrame();
-require(helper.tryConvertToLinkType(packet, b(0), b(0), LINKTYPE_ETHERNET, &Protocol::ethernetMac, DIRECTION_INBOUND) == nullptr, "other: must not convert");
+require(helper.tryConvertToLinkType(packet, b(0), b(0), LINKTYPE_ETHERNET, &Protocol::ieee80211Mac, DIRECTION_INBOUND) == nullptr, "other target: must not convert");
+packet->getTagForUpdate<PacketProtocolTag>()->setProtocol(&Protocol::ethernetMac);
+require(helper.tryConvertToLinkType(packet, b(0), b(0), LINKTYPE_IEEE802_11_RADIOTAP, &Protocol::ethernetMac, DIRECTION_INBOUND) == nullptr, "other input: must not convert");
 delete packet;
 EV << "other: not converted\n";
 
