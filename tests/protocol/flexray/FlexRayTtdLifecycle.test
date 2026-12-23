@@ -15,6 +15,7 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    auto reintegrated = std::make_shared<bool>(false);
     auto id = std::make_shared<long>(-1);
     return ProtocolTest("flexray_ttd_lifecycle")
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
@@ -31,9 +32,9 @@ Define_ProtocolTestProgram()
         .act(action().at(0.045).stopNode("node[2]"))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.001)))
         .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower")
-            .filterEvent([](const MatchContext& c) {
+            .filterEvent([reintegrated](const MatchContext& c) {
                 auto *controller = check_and_cast<FlexRayController *>(c.event.node->getSubmodule("flexray")->getSubmodule("controller"));
-                return FlexRayTestSupport::state(*controller) != 1;
+                return !*reintegrated || FlexRayTestSupport::state(*controller) != 1;
             }).within(0.037)))
         .act(action().at(0.0453).run<FlexRayPhy>("node[1].flexray.phyA", [id](FlexRayPhy& phy) {
             *id = FlexRayTestSupport::sendFrame(phy, 6, 9, 0);
@@ -52,7 +53,8 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46001, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN))
         .once(on("node[2].flexray.controller").signal("startupGrid").within(0.015))
-        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03))
+        .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03)
+            .assertEvent([reintegrated](const MatchContext&) { *reintegrated = true; return true; }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2}); }))
         .act(action().at(0.081).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {

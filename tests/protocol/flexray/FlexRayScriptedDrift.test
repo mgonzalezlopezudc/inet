@@ -170,6 +170,9 @@ Define_ProtocolTestProgram()
                 // Compare cycle 0..4 on node[0] against independent piecewise integral (tolerance <= 25ns = 1 nominal microtick)
                 if (cycle0->events.size() < 5)
                     throw cRuntimeError("Expected at least 5 cycleStarted events on node[0], got %zu", cycle0->events.size());
+                // The integral is zero at every time before the epoch.
+                if (std::abs(cycle0->events[0].first.dbl() - 10e-6) > 25e-9)
+                    throw cRuntimeError("Cycle zero started outside the epoch tolerance");
                 for (int c = 0; c < 5; c++) {
                     if (cycle0->events[c].second != c)
                         throw cRuntimeError("Unexpected cycle index %ld at pos %d", cycle0->events[c].second, c);
