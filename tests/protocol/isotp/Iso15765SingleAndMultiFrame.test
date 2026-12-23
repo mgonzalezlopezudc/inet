@@ -34,7 +34,7 @@ Define_ProtocolTestProgram()
     if (!fd) {
         test.once(EventPattern(sent).assertEvent([](const MatchContext& c) {
                 auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                return h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
+                return c.event.packet->peekDataAsBytes()->getBytes().at(0) == 5 && h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
             }).within(0.005))
             .once(EventPattern(upper).assertEvent(payload(5)).within(0.005))
             .once(EventPattern(received).assertEvent(payload(5)).within(0.005));
@@ -55,7 +55,9 @@ Define_ProtocolTestProgram()
         }).within(0.001))
         .once(on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-            return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
+            const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            return bytes.at(0) == 0x30 && bytes.at(1) == 0 && bytes.at(2) == 0 &&
+                    h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS;
         }).within(0.01));
     // FF carries 6 or 58 bytes. Each subsequent frame has one PCI byte.
     const int capacity = fd ? 63 : 7;

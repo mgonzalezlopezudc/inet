@@ -6,6 +6,7 @@ ISO 15765-2:2024 Flow Control (BS=2, STmin=5ms, FC(WAIT)) and buffer overflow (F
 
 %includes:
 #include "ProtocolTest.h"
+#include "inet/linklayer/can/common/CanFrameHeader_m.h"
 #include "inet/transportlayer/isotp/common/IsoTpHeader_m.h"
 #include "inet/transportlayer/contract/isotp/IsoTpTag_m.h"
 
@@ -35,17 +36,28 @@ Define_ProtocolTestProgram()
     if (overflow)
         return test.once(EventPattern(control).assertEvent([](const MatchContext& c) {
                 auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-                return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_OVFLW;
+                return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x32 && h->getFlowStatus() == ISOTP_FS_OVFLW;
             }).within(0.01));
+
+    // Anchor each observed sender completion and arbitration win independently
+    // of transport queue insertion. The absolute times describe this model run.
+    const auto winner = on("ecuA.can[0].mac").signal("packetSentToLower");
+    const auto finished = on("ecuA.can[0].mac").signal("canPayloadBytesSent");
+    test.meanwhile(exactlyTimes(5, EventPattern(winner).within(0.48)))
+        .meanwhile(exactlyTimes(5, EventPattern(finished).within(0.48)));
+    for (auto time : {3682, 8676, 9142, 14132})
+        test.meanwhile(exactlyTimes(1, EventPattern(finished).filterEvent([=](const MatchContext& c) {
+            return c.event.time == SimTime(time, SIMTIME_US);
+        }).within(0.48)));
 
     test.once(EventPattern(control).assertEvent([](const MatchContext& c) {
         auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-        return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_WAIT;
+        return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x31 && h->getFlowStatus() == ISOTP_FS_WAIT;
     }).within(0.005));
     for (int block = 0; block < 2; ++block) {
         test.once(EventPattern(control).assertEvent([](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
-            return h->getPciType() == ISOTP_FC && h->getFlowStatus() == ISOTP_FS_CTS &&
+            return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x30 && h->getFlowStatus() == ISOTP_FS_CTS &&
                 h->getBlockSize() == 2 && h->getStMin() == 5;
         }).within(0.005));
         for (int index = 0; index < 2; ++index) {
@@ -54,7 +66,14 @@ Define_ProtocolTestProgram()
                 auto h = c.event.packet->peekAtFront<IsoTpHeader>();
                 return h->getPciType() == ISOTP_CF && h->getSequenceNumber() == sequence &&
                     (index == 0 || c.event.time - SimTime(c.get("first").doubleValue()) >= SimTime(5, SIMTIME_MS));
-            }).capture("first", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01));
+            }).capture("first", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
+                .once(EventPattern(winner).assertEvent([=](const MatchContext& c) {
+                    const int startUs[] = {3460, 8452, 8918, 13910};
+                    auto frame = c.event.packet->peekAtFront<can::CanFrameHeader>();
+                    auto bytes = c.event.packet->peekDataAt<BytesChunk>(frame->getChunkLength(), B(1));
+                    return frame->getCanId() == 0x7e0 && bytes->getBytes().at(0) == 0x20 + sequence &&
+                            c.event.time == SimTime(startUs[sequence - 1], SIMTIME_US);
+                }).within(0.001));
         }
     }
     return test.once(EventPattern(delivered).assertEvent([](const MatchContext& c) {

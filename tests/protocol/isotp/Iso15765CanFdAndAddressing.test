@@ -43,7 +43,23 @@ Define_ProtocolTestProgram()
                       return ind != nullptr && ind->getExtendedAddressing()
                              && ind->getTargetAddress() == 0x55 && c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(20, 0xaa);
                   })
-                  .within(0.05));
+                  .within(0.01))
+        .once(on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
+            std::vector<uint8_t> expected = {0x33, 0, 20};
+            expected.insert(expected.end(), 20, 0xaa);
+            expected.push_back(0xcc);
+            return c.event.packet->peekDataAsBytes()->getBytes() == expected;
+        }).within(0.025))
+        .once(on("ecuB.can[0].mac").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+            return h->getCanId() == 0x7e8 && h->getFrameFormat() == CAN_FBFF &&
+                    h->getBrs() && h->getDlc() == 12 && h->getPayloadLength() == 24;
+        }).within(0.001))
+        .once(on("ecuA.isotp").signal("packetSentToUpper").assertEvent([](const MatchContext& c) {
+            auto ind = c.event.packet->getTag<IsoTpInd>();
+            return ind->getExtendedAddressing() && ind->getTargetAddress() == 0x33 &&
+                    c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(20, 0xaa);
+        }).within(0.01));
 }
 
 %activity:
@@ -81,7 +97,8 @@ seed-set = 0
 *.ecu*.isotp.brs = true
 *.ecu*.isotp.txDl = 64B
 *.ecu*.isotp.extendedAddressing = true
-*.ecu*.isotp.targetAddress = 0x55
+*.ecuA.isotp.targetAddress = 0x33
+*.ecuB.isotp.targetAddress = 0x55
 *.ecuA.isotp.txCanId = 0x7E0
 *.ecuA.isotp.rxCanId = 0x7E8
 *.ecuB.isotp.txCanId = 0x7E8
@@ -96,11 +113,17 @@ seed-set = 0
 *.ecuA.app[0].payloadLength = 20B
 *.ecuA.app[0].startTime = 1ms
 *.ecuA.app[0].sendCount = 1
-*.ecuA.app[0].receiveEnabled = false
+*.ecuA.app[0].receiveEnabled = true
 
 *.ecuB.numApps = 1
 *.ecuB.app[0].useIsoTp = true
-*.ecuB.app[0].sendCount = 0
+*.ecuB.app[0].sendCount = 1
+*.ecuB.app[0].startTime = 20ms
+*.ecuB.app[0].payloadLength = 20B
+*.ecuB.app[0].canId = 0x7E8
+*.ecuB.app[0].isotpRxCanId = 0x7E0
+*.ecuB.app[0].isotpExtendedAddressing = true
+*.ecuB.app[0].isotpTargetAddress = 0x33
 *.ecuB.app[0].receiveEnabled = true
 
 %contains: stdout
