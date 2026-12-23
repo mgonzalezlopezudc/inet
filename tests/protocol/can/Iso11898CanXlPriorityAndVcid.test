@@ -59,7 +59,8 @@ Define_ProtocolTestProgram()
         .once(on("ecuD.can[0].mac").signal("packetSentToUpper")
                   .filterEvent([](const MatchContext& c) {
                       auto ind = c.event.packet->findTag<CanInd>();
-                      return ind != nullptr && ind->getFrameFormat() == CAN_XL && ind->getVcid() == 0x2A;
+                      return ind != nullptr && ind->getFrameFormat() == CAN_XL && ind->getVcid() == 0x2A &&
+                             ind->getAf() == 0x11223344 && c.event.time < SimTime(5, SIMTIME_MS);
                   })
                   .within(0.01));
 }

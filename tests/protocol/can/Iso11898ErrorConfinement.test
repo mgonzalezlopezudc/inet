@@ -20,10 +20,20 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     static simtime_t passiveStart = SIMTIME_ZERO;
+    static simtime_t tec128Time = SIMTIME_ZERO;
+    static simtime_t tec127Time = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_error_confinement")
-        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterValue(128).within(0.05)))
-        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterValue(127).within(0.05)))
+        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterEvent([](const MatchContext& c) {
+            if (c.event.value != 128) return false;
+            tec128Time = c.event.time;
+            return true;
+        }).within(0.05)))
+        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterEvent([](const MatchContext& c) {
+            if (c.event.value != 127 || passiveStart == SIMTIME_ZERO || c.event.time <= passiveStart) return false;
+            tec127Time = c.event.time;
+            return true;
+        }).within(0.05)))
         .meanwhile(atLeastTimes(1, on("ecuB.can[0].mac").signal("canRecChanged").filterValue(16).within(0.05)))
         .meanwhile(never(on("ecuA.can[0].mac").signal("packetSentToLower")
             .filterEvent([](const MatchContext& c) {
@@ -33,6 +43,8 @@ Define_ProtocolTestProgram()
         .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_ERROR_PASSIVE)
+                          return false;
+                      if (tec128Time != c.event.time)
                           return false;
                       passiveStart = c.event.time;
                       return true;
@@ -58,7 +70,9 @@ Define_ProtocolTestProgram()
                   .describe("ecuB receives ecuA FD frame with ESI=true while ecuA is Error Passive")
                   .within(0.05))
         .once(on("ecuA.can[0].mac").signal("canErrorStateChanged")
-                  .filterValue(CAN_ERROR_ACTIVE)
+                  .filterEvent([](const MatchContext& c) {
+                      return c.event.value == CAN_ERROR_ACTIVE && tec127Time == c.event.time && tec127Time > passiveStart;
+                  })
                   .describe("ecuA returns to ERROR_ACTIVE after successful TX decrements TEC to 127")
                   .within(0.05));
 }

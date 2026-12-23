@@ -40,6 +40,8 @@ Define_ProtocolTestProgram()
     static bool busOff = false;
     return ProtocolTest("iso11898_saturated_bus_off_recovery")
         .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterValue(256).within(0.05)))
+        .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canErrorStateChanged")
+            .filterEvent([](const MatchContext& c) { return busOff && c.event.value == CAN_ERROR_ACTIVE; }).within(0.05)))
         .meanwhile(atLeastTimes(100, on("ecuB.can[0].mac").signal("packetSentToLower")
             .filterEvent([](const MatchContext&) { return busOff; }).within(0.05)))
         .meanwhile(never(on("ecuA.can[0].mac").signal("packetSentToLower")
@@ -48,6 +50,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_BUS_OFF)
                           return false;
+                      observedRecessive = 0;
                       busOff = true;
                       return true;
                   })

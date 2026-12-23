@@ -30,6 +30,7 @@ Define_ProtocolTestProgram()
     // At 500 kbit/s, 128 sequences of 11 recessive bits take 2816 us.
     static const simtime_t manualRecoveryTime = SimTime(25, SIMTIME_MS) + SimTime(2816, SIMTIME_US);
 
+    static bool manualBusOff = false;
     return ProtocolTest("iso11898_controller_modes")
         .meanwhile(never(on("restricted.receiver.can[0].mac").signal("packetSentToLower").within(0.004)))
         .meanwhile(never(on("restricted.receiver.can[0].mac").signal("canRecChanged").within(0.004)))
@@ -46,17 +47,23 @@ Define_ProtocolTestProgram()
                                        .within(0.009)))
         .meanwhile(never(on("fdException.receiver.can[0].mac").signal("canRecChanged").within(0.015)))
         .meanwhile(exactlyTimes(1, on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
-                                       .filterValue(CAN_BUS_OFF)
+                                       .filterEvent([](const MatchContext& c) {
+                                           if (c.event.value != CAN_BUS_OFF)
+                                               return false;
+                                           manualBusOff = true;
+                                           return true;
+                                       })
                                        .describe("the injected errors drive the sender bus-off")
                                        .within(0.010)))
         .meanwhile(never(on("manualRestart.sender.can[0].mac").signal("canErrorStateChanged")
-                            .filterValue(CAN_ERROR_ACTIVE)
+                            .filterEvent([](const MatchContext& c) {
+                                return c.event.value == CAN_ERROR_ACTIVE && c.event.time < manualRecoveryTime;
+                            })
                             .describe("bus-off recovery cannot precede explicit restart and 128 idle sequences")
-                            .within(0.027815)))
+                            .within(0.028)))
         .meanwhile(never(on("manualRestart.sender.can[0].mac").signal("packetSentToLower")
                             .filterEvent([](const MatchContext& c) {
-                                return c.event.time >= SimTime(10, SIMTIME_MS) &&
-                                       c.event.time < manualRecoveryTime;
+                                return manualBusOff && c.event.time < manualRecoveryTime;
                             })
                             .describe("a queued frame cannot transmit while bus-off")
                             .within(0.028)))

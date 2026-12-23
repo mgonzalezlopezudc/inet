@@ -29,6 +29,10 @@ Define_ProtocolTestProgram()
     static simtime_t tCol2 = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_arbitration_tie")
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5042, SIMTIME_US); }).within(0.012)))
+        .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(10034, SIMTIME_US); }).within(0.012)))
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME)
             .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5042, SIMTIME_US); }).within(0.012)))
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME)
