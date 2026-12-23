@@ -132,6 +132,22 @@ def plot(data, output):
     plt.close(fig)
 
 
+def check_cancellation(folder, reuse):
+    # The two actions share sequence zero. Assign each an 800 ms lifetime
+    # from reception so swapping the erased origin shifts the final release.
+    if not reuse:
+        subprocess.run(["inet", "--debug", "-u", "Cmdenv", "-c", "Cancel", "-r", "0",
+                        "--*.rear.response.releaseDelay=800ms", "--result-dir=" + str(folder)], check=True)
+    data = read_vectors(folder, ["Cancel"], ["activeHazards", "hazardReceptionDelay"])
+    times, counts = data["Cancel", "rear.response", "activeHazards"]
+    arrivals, delays = data["Cancel", "rear.response", "hazardReceptionDelay"]
+    assert counts == [1, 2, 1, 0] and arrivals == times[:2]
+    assert len(delays) == 2 and all(abs(t - delay - brake) < 1e-9
+                                    for t, delay, brake in zip(arrivals, delays, (0.81, 1.21)))
+    assert 1.31 < times[2] < 1.32
+    assert abs(times[3] - arrivals[1] - 0.8) < 1e-9, "Cancellation removed the wrong reaction"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=Path("results"))
@@ -144,5 +160,6 @@ if __name__ == "__main__":
                             "--result-dir=" + str(args.results)], check=True)
     data = read_vectors(args.results)
     check(data)
+    check_cancellation(args.results / "cancel-timed", args.reuse)
     if args.plot:
         plot(data, args.plot)
