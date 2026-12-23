@@ -62,9 +62,9 @@ sim-time-limit = 0.05s
 *.receiver.app[0].sendCount = 0
 
 %contains: stdout
-J1939 CAN identifier 417996928
+J1939 CAN identifier 418324608
 %contains: stdout
-J1939 CAN identifier 418382976
+J1939 CAN identifier 419366016
 %contains: stdout
 outGate = (omnetpp::cGate)out[0] --> app[0].socketIn, packet = (Packet)can-0x18ef2080-0 (8 B) BytesChunk, bytes = {170, 170, 170, 170, 170, 170, 170, 170}.
 %contains: stdout
