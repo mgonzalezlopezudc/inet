@@ -37,9 +37,13 @@ Define_ProtocolTestProgram()
         return test.once(EventPattern(control).assertEvent([](const MatchContext& c) {
                 auto h = c.event.packet->peekAtFront<IsoTpHeader>();
                 return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x32 && h->getFlowStatus() == ISOTP_FS_OVFLW;
-            }).within(0.01))
+            }).capture("overflowTree", [](const PacketEvent& e) { return e.treeId; }).within(0.01))
             .once(on("ecuB.isotp").signal("isotpError").assertValue(ISOTP_N_BUFFER_OVFLW).within(0.001))
-            .once(on("ecuA.isotp").signal("isotpError").assertValue(ISOTP_N_BUFFER_OVFLW).within(0.01));
+            .once(on("ecuA.isotp").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+                const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+                return c.event.treeId == c.get("overflowTree").intValue() && !bytes.empty() && bytes[0] == 0x32;
+            }).within(0.01))
+            .once(on("ecuA.isotp").signal("isotpError").assertValue(ISOTP_N_BUFFER_OVFLW).within(0.001));
 
     // Pair each CAN completion with the next transport submission. ISO 15765-2:2024,
     // 9.6.5.4 measures STmin from CF completion to the next CF request, including

@@ -31,6 +31,7 @@ Define_ProtocolTestProgram()
         };
     };
     ProtocolTest test("iso15765_single_and_multi_frame");
+    test.meanwhile(exactlyTimes(fd ? 80 : 18, EventPattern(sent).within(0.99)));
     if (!fd) {
         test.once(EventPattern(sent).assertEvent([](const MatchContext& c) {
                 auto h = c.event.packet->peekAtFront<IsoTpHeader>();
@@ -63,10 +64,15 @@ Define_ProtocolTestProgram()
     const int capacity = fd ? 63 : 7;
     const int count = (size - (fd ? 58 : 6) + capacity - 1) / capacity;
     for (int i = 1; i <= count; ++i)
-        test.once(EventPattern(sent).assertEvent([i](const MatchContext& c) {
+        test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
+            auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            int dataSize = std::min(capacity, size - (fd ? 58 : 6) - (i - 1) * capacity);
+            int frameSize = fd ? (i == count ? 32 : 64) : 8;
             return h->getPciType() == ISOTP_CF && h->getSequenceNumber() == (i % 16) &&
-                c.event.packet->peekDataAsBytes()->getBytes().at(0) == (0x20 | (i % 16));
+                bytes.size() == frameSize && bytes[0] == (0x20 | (i % 16)) &&
+                std::all_of(bytes.begin() + 1, bytes.begin() + 1 + dataSize, [](uint8_t b) { return b == 0xaa; }) &&
+                std::all_of(bytes.begin() + 1 + dataSize, bytes.end(), [](uint8_t b) { return b == 0xcc; });
         }).within(0.01));
     return test.once(EventPattern(upper).assertEvent(payload(size)).within(0.5))
         .once(EventPattern(received).assertEvent(payload(size)).within(0.01));
