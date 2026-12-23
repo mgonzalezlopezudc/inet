@@ -134,6 +134,10 @@ void GeoNetworking::recordReceivedData(const MacAddress& sender, B length)
         entry.meanPacketDataRate = 0.9 * entry.meanPacketDataRate + 0.1 * instantaneous;
     }
     entry.lastReception = simTime();
+    if (hasListeners(receivedPacketDataRateSignal)) {
+        cNamedObject source(sender.str().c_str());
+        emit(receivedPacketDataRateSignal, entry.meanPacketDataRate, &source);
+    }
 }
 
 bool GeoNetworking::exceedsPacketDataRate(const MacAddress& sender) const

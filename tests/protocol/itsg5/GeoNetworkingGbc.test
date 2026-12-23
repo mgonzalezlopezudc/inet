@@ -9,6 +9,7 @@ Check oldest-packet eviction when the forwarding buffer fills.
 %file: GeoNetworkingGbc.cc
 #include "GeoNetworkingTestSupport.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/linklayer/common/MacAddressTag_m.h"
 #include "inet/networklayer/geonetworking/GeoNetworking.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 
@@ -64,6 +65,79 @@ class ObserverArrivalProbe : public cSimpleModule, public cListener
     ~ObserverArrivalProbe() { cancelAndDelete(timer); }
 };
 Define_Module(ObserverArrivalProbe);
+
+// Reconstruct the rate from independently observed first-station MAC ingress.
+class ReceivedRateProbe : public cSimpleModule, public cListener
+{
+  private:
+    using cListener::finish;
+    bool active = false;
+    bool pending = false;
+    simtime_t previous = -1;
+    simtime_t ingressTime;
+    double expected = 0;
+    double bytes = 0;
+    int checks = 0;
+    bool exceeded = false;
+    bool recovered = false;
+    bool droppedAboveLimit = false;
+    bool forwardedBelowLimit = false;
+
+    void initialize() override {
+        active = getEnvir()->getConfigEx()->getActiveRunNumber() == 14;
+        if (active) {
+            auto relay = getParentModule()->getSubmodule("relay");
+            relay->getSubmodule("wlan")->getSubmodule("mac")->subscribe("packetSentToUpper", this);
+            auto router = relay->getSubmodule("router");
+            router->subscribe("receivedPacketDataRate", this);
+            router->subscribe("packetDropped", this);
+            router->subscribe("geoBroadcastForwarded", this);
+        }
+    }
+    void receiveSignal(cComponent *, simsignal_t signal, cObject *object, cObject *) override {
+        auto packet = dynamic_cast<Packet *>(object);
+        if (!packet)
+            return;
+        if (signal == packetDroppedSignal) {
+            if (simTime() >= SimTime(0.08) && simTime() < SimTime(0.09))
+                droppedAboveLimit = expected > 1000;
+            return;
+        }
+        if (signal == GeoNetworking::geoBroadcastForwardedSignal) {
+            if (simTime() >= SimTime(4.88))
+                forwardedBelowLimit = expected < 1000;
+            return;
+        }
+        auto mac = packet->findTag<MacAddressInd>();
+        if (!mac || mac->getSrcAddress() != MacAddress("02-00-00-00-00-01"))
+            return;
+        if (pending)
+            throw cRuntimeError("First-station ingress had no rate update");
+        ingressTime = simTime();
+        bytes = packet->getDataLength().get<B>() - 8; // Remove LLC/SNAP.
+        pending = true;
+    }
+    void receiveSignal(cComponent *, simsignal_t, double value, cObject *details) override {
+        if (!details || strcmp(details->getName(), "02-00-00-00-00-01"))
+            return;
+        if (!pending || simTime() != ingressTime)
+            throw cRuntimeError("Rate update has no corresponding first-station ingress");
+        if (previous >= SIMTIME_ZERO)
+            expected = 0.9 * expected + 0.1 * bytes / (ingressTime - previous).dbl();
+        if (!std::isfinite(value) || std::abs(value - expected) > 1e-8 * std::max(1.0, expected))
+            throw cRuntimeError("Received data rate differs from the ingress-derived EMA");
+        previous = ingressTime;
+        pending = false;
+        ++checks;
+        exceeded |= value > 1000;
+        recovered |= simTime() > SimTime(4.5) && value < 1000;
+    }
+    void finish() override {
+        if (active && simTime() > SimTime(4.88) && (pending || checks < 18 || !exceeded || !recovered || !droppedAboveLimit || !forwardedBelowLimit))
+            throw cRuntimeError("Did not observe the expected rate rise and recovery");
+    }
+};
+Define_Module(ReceivedRateProbe);
 
 static Action enableBeaconAt(double time, const char *path)
 {
@@ -162,7 +236,10 @@ Define_ProtocolTest(geonetworking_gbc)
             test.act(action().at(time).run<GeoNetworkingTestEndpoint>("first.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
                 endpoint.submit(8, 1);
             }));
-        test.act(sendGbc(0.080, 2))
+        test.meanwhile(never(EventPattern(relay).filterEvent([](const MatchContext& c) {
+            return c.captures.find("congestedTree") != c.captures.end() && c.event.treeId == c.get("congestedTree").intValue();
+        }).within(5.0)))
+            .act(sendGbc(0.080, 2))
             .once(EventPattern(first).capture("congestedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.005))
             .once(on("relay.router").signal("packetDropped").assertEvent([](const MatchContext& c) {
                 return c.event.treeId == c.get("congestedTree").intValue();
@@ -224,6 +301,17 @@ Define_ProtocolTest(geonetworking_gbc)
                     area.shape == (run == 12 ? GEO_NETWORKING_ELLIPSE : GEO_NETWORKING_CIRCLE);
             }).describe("forward the newest buffered GBC").within(0.02))
             .meanwhile(never(deliveredBroadcast("inside.endpoint").within(0.02)));
+    }
+    if (run == 7) {
+        // Teach only the observer that the later sender is inside; keep the relay
+        // without that neighbor so its no-neighbor broadcast fallback is retained.
+        test.intercept(tap("radioMedium").from("inside").to("relay").nth(1).drop())
+            .meanwhile(exactlyTimes(1, on("observer.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                const auto mac = c.event.packet->findTag<MacAddressInd>();
+                return mac && mac->getSrcAddress() == MacAddress("02-00-00-00-00-03") &&
+                    !strcmp(c.event.packet->getName(), "GeoNetworkingBeacon");
+            }).within(0.07)))
+            .act(enableBeaconAt(0.010, "inside.router"));
     }
     if (run <= 4 || run >= 8) {
         test.act(enableBeaconAt(0.010, "inside.router"))
@@ -312,6 +400,17 @@ Define_ProtocolTest(geonetworking_gbc)
         test.once(EventPattern(first).assertEvent(nextHop(relayAddress, run == 1 ? 1 : 10,
                 run == 6 ? SimTime(50, SIMTIME_MS) : SimTime(500, SIMTIME_MS)))
                 .capture("gbcTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.005));
+    if (run == 0 || run == 5 || run == 7)
+        test.meanwhile(exactlyTimes(1, on("observer.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+            const auto mac = c.event.packet->findTag<MacAddressInd>();
+            return mac && mac->getSrcAddress() == MacAddress("02-00-00-00-00-03") &&
+                mac->getDestAddress() == MacAddress::BROADCAST_ADDRESS &&
+                c.captures.find("gbcTree") != c.captures.end() && c.event.treeId == c.get("gbcTree").intValue();
+        }).capture("observerInsideIngress", [](const PacketEvent& e) { return static_cast<intval_t>(e.time.raw()); }).within(0.20)))
+            .meanwhile(never(outgoingGbc("observer.wlan.mac").filterEvent([](const MatchContext& c) {
+                return c.captures.find("observerInsideIngress") != c.captures.end() &&
+                    c.event.treeId == c.get("gbcTree").intValue();
+            }).within(0.20)));
     if (run >= 1 && run <= 4) {
         if (run != 2)
             test.meanwhile(exactlyTimes(1, on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
@@ -323,7 +422,7 @@ Define_ProtocolTest(geonetworking_gbc)
     if (run == 5 || run == 6) {
         test.meanwhile(exactlyTimes(1, on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
             return c.event.treeId == c.get("gbcTree").intValue();
-        }).within(0.015)));
+        }).capture("relayIngressTime", [](const PacketEvent& e) { return static_cast<intval_t>(e.time.raw()); }).within(0.015)));
         if (run == 6) {
             test.meanwhile(exactlyTimes(1, on("inside.wlan.mac").signal("packetSentToLower")
                 .filterEvent([](const MatchContext& c) {
@@ -337,7 +436,7 @@ Define_ProtocolTest(geonetworking_gbc)
                     return c.captures.find("discoveryTree") != c.captures.end() && c.event.treeId == c.get("discoveryTree").intValue();
                 }).within(0.08)));
             test.meanwhile(exactlyTimes(1, on("relay.router").signal("packetDropped").filterEvent([](const MatchContext& c) {
-                return c.event.treeId == c.get("gbcTree").intValue();
+                return c.event.treeId == c.get("gbcTree").intValue() && c.event.time.raw() - c.get("relayIngressTime").intValue() >= SimTime(0.05).raw();
             }).within(0.08)));
         }
         test.meanwhile(never(EventPattern(relay).within(0.060)))
@@ -348,7 +447,15 @@ Define_ProtocolTest(geonetworking_gbc)
             return test.meanwhile(never(EventPattern(relay).within(0.08)));
     }
     test.once(EventPattern(relay).assertEvent(nextHop(run == 7 ? broadcast : insideAddress, 9,
-            SimTime(run == 5 ? 400 : 500, SIMTIME_MS))).within(0.007));
+            SimTime(run == 5 ? 400 : 500, SIMTIME_MS))).assertEvent([=](const MatchContext& c) {
+                if (run != 5)
+                    return true;
+                const auto mac = c.event.packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+                const auto basic = c.event.packet->peekAt<GeoNetworkingBasicHeader>(mac->getChunkLength() + B(8));
+                const auto residence = c.event.time.raw() - c.get("relayIngressTime").intValue();
+                return residence >= SimTime(0.059).raw() && residence < SimTime(0.065).raw() &&
+                    basic->getLifetime() == 32; // Eight 50 ms units on the wire.
+            }).within(0.007));
     test.meanwhile(exactlyTimes(1, deliveredBroadcast("inside.endpoint").within(0.10)))
         .meanwhile(exactlyTimes(1, deliveredBroadcast("last.endpoint").within(0.10)))
         .once(EventPattern(inside).assertEvent(nextHop(broadcast, 8,
@@ -367,6 +474,7 @@ import inet.protocoltest.ProtocolTester;
 import inet.protocoltest.itsg5.GeoNetworkingTestStation;
 
 simple ObserverArrivalProbe { @class(ObserverArrivalProbe); }
+simple ReceivedRateProbe { @class(ReceivedRateProbe); }
 
 network GeoNetworkingGbcNetwork
 {
@@ -378,6 +486,7 @@ network GeoNetworkingGbcNetwork
         radioMedium: Ieee80211ScalarTapRadioMedium;
         tester: ProtocolTester;
         observerProbe: ObserverArrivalProbe;
+        rateProbe: ReceivedRateProbe;
         first: GeoNetworkingTestStation;
         relay: GeoNetworkingTestStation;
         inside: GeoNetworkingTestStation;
