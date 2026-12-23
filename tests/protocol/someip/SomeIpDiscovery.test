@@ -17,11 +17,13 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 {
     using cListener::finish;
     unsigned changes = 0;
+    int run = -1;
     std::vector<uint8_t> initialOffer;
     simtime_t latestOffer = -1;
 
     virtual void initialize() override
     {
+        run = getEnvir()->getConfigEx()->getActiveRunNumber();
         auto client = getModuleByPath("^.client.app[0]");
         client->subscribe("serviceAvailable", this);
         client->subscribe("packetReceived", this);
@@ -44,6 +46,16 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 
     virtual void receiveSignal(cComponent *, simsignal_t, bool available, cObject *) override
     {
+        if (run != 3) {
+            if (run == 2)
+                throw cRuntimeError("Unexpected availability change for a different instance");
+            if (changes == 0 && (!available || latestOffer != simTime()))
+                throw cRuntimeError("Expected availability on receipt of the initial offer");
+            if (changes == 1 && (available || simTime() != latestOffer + SimTime(1)))
+                throw cRuntimeError("Expected withdrawal at the advertised TTL");
+            ++changes;
+            return;
+        }
         if (changes == 2 && (latestOffer < SimTime(110, SIMTIME_MS) || latestOffer != simTime()))
             throw cRuntimeError("Availability must follow a new offer after client restart");
         if (changes < 3 && (available != (changes != 1) || (changes == 1 && simTime() != SimTime(30, SIMTIME_MS))))
@@ -53,7 +65,7 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 
     virtual void finish() override
     {
-        if (changes < 3)
+        if (run != 2 && changes < (run == 3 ? 3 : 2))
             throw cRuntimeError("Missing SOME/IP availability transitions");
     }
 };
@@ -80,12 +92,13 @@ Define_ProtocolTest(someip_discovery)
     test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == find;
         }).within(0.02));
+    // Compare the same Find at the same provider arrival time in runs 0 and 2.
+    test.once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
+        return c.event.time == SimTime(10019510, SIMTIME_NS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
+    }).within(0.01));
     if (run == 2) {
         return test.meanwhile(never(EventPattern(received).within(0.15)))
             .meanwhile(never(on("server.app[0]").signal("packetSent").within(0.15)))
-            .once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
-                return c.event.packet->peekDataAsBytes()->getBytes() == find;
-            }).within(0.01))
             .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
                 auto retry = find;
                 retry[11] = 2;
@@ -173,7 +186,7 @@ network SomeIpTestNetwork
         scenarioManager: ScenarioManager if restartClient {
             script = xml("<script><at t='30ms'><shutdown module='client.app[0]'/></at><at t='100ms'><startup module='client.app[0]'/></at></script>");
         }
-        monitor: AvailabilityMonitor if restartClient;
+        monitor: AvailabilityMonitor;
         tester: ProtocolTester;
         configurator: Ipv4NetworkConfigurator;
         client: StandardHost;

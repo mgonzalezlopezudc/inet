@@ -15,3 +15,5 @@ opp_run_protocol_tests --load ./inet.opp -p inet -m debug -w '^tests/protocol/so
 ```
 
 This checks one concrete service and one client. It cannot establish full discovery behavior or interoperability with a third-party implementation.
+
+Runs 0 and 2 require the same Find bytes at the provider at 10.019510 ms, with a matching and mismatched instance respectively. This controls for arrival time in this unicast model. It does not expose a provider phase state machine. In runs 0, 1 and 4 the availability signal must rise on receipt of the initial offer and fall exactly one second later. A periodic Find alone cannot satisfy that check.
