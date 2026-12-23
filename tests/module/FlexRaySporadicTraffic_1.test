@@ -172,6 +172,11 @@ class SporadicDriver : public cSimpleModule, public LifecycleController
             if (aPre3[i].counter != i)
                 throw cRuntimeError("Expected sporadic counter %zu, got %u", i, aPre3[i].counter);
         }
+        // A matching prefix cannot establish that the stream continued. The
+        // next independently drawn release must fall outside the observation.
+        double nextFraction = reference() / 4294967296.0;
+        if (aPre3.back().time + SimTime(0.002 + 0.003 * nextFraction) < SimTime(25, SIMTIME_MS))
+            throw cRuntimeError("Missing an expected sporadic release before stop");
         if (!sawSpread)
             throw cRuntimeError("Expected random spread across sporadic intervals");
         // Verify repeatability between nodeA and nodeB sharing the same RNG seed/sequence before stop.
@@ -196,9 +201,9 @@ class SporadicDriver : public cSimpleModule, public LifecycleController
         if (aPost3.empty() || aPost3[0].time != SimTime(27, SIMTIME_MS) || aPost3[0].counter != 0)
             throw cRuntimeError("Expected sporadic stream reset and first post-restart release at 27ms");
 
-        // Verify zero-maxDelay stream nodeC fires at exact 2 ms steps and consumes ZERO draws from rng 0.
-        if (cZero3.size() < 10)
-            throw cRuntimeError("Expected >=10 zero-jitter writes on nodeC");
+        // Verify zero-maxDelay stream nodeC fires at exact 2 ms steps and consumes ZERO draws from its dedicated RNG.
+        if (cZero3.size() != 20 || cZero3.front().time != SimTime(1, SIMTIME_MS) || cZero3.back().time != SimTime(39, SIMTIME_MS))
+            throw cRuntimeError("Expected twenty zero-jitter writes from 1ms through 39ms on nodeC");
         for (size_t i = 1; i < cZero3.size(); i++)
             if (cZero3[i].time - cZero3[i - 1].time != SimTime(2, SIMTIME_MS))
                 throw cRuntimeError("Expected exact 2ms step when maximumAdditionalDelay=0");
@@ -317,12 +322,12 @@ ned-path = .;../../../../src
 simtime-resolution = fs
 sim-time-limit = 40ms
 seed-set = 0
-num-rngs = 3
+num-rngs = 4
 *.node*.host.coldstarter = true
 *.node*.host.runAt = 1ms
 *.nodeA.host.rng-0 = 1
 *.nodeB.host.rng-0 = 2
-*.nodeC.host.rng-0 = 0
+*.nodeC.host.rng-0 = 3
 seed-1-mt = 1234
 seed-2-mt = 1234
 *.nodeA.host.traffic = xml("<traffic><stream id='1' slotId='3' channels='A' payloadBytes='4' mode='sporadic' minimumInterarrival='2ms' maximumAdditionalDelay='3ms'/><stream id='2' slotId='4' channels='A' payloadBytes='4' mode='periodic' period='5ms'/></traffic>")

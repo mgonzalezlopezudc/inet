@@ -194,6 +194,10 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
                 if (ev.streamId == 2 && ev.sequence == 45 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_45++;
                 if (ev.streamId == 5 && ev.sequence == 50 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc5_50++;
                 if (ev.streamId == 4 && ev.sequence == 5 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc4_5++;
+                if (ev.streamId == 1 && ev.sequence == 1000 && ev.kind != FlexRayApplicationEvent::Kind::RECEIVED &&
+                    !((ev.channel == 1 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) ||
+                      (ev.channel == 0 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)))
+                    throw cRuntimeError("Unexpected decision for B-first sequence 1000");
                 if (ev.streamId == 1 && ev.sequence == 1000 && ev.channel == 1 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc1_1000_B++;
                 if (ev.streamId == 1 && ev.sequence == 1000 && ev.channel == 0 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED) eq1_1000_A++;
                 if (ev.streamId == 3 && ev.sequence == 7 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc3_7++;

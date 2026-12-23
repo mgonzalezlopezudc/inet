@@ -138,6 +138,8 @@ class EventsDriver : public cSimpleModule
         if (tsv.rfind("time\tsource\tevent\tstreamId\tsequence\tchannel\tusefulBytes\trejectionReason\n", 0) != 0)
             throw cRuntimeError("Unexpected TSV header");
         std::map<std::string, int> genSeqs;
+        std::map<std::string, simtime_t> generationTimes;
+        std::map<std::pair<std::string, std::string>, simtime_t> receivedTimes, acceptedTimes;
         std::map<std::pair<std::string, std::string>, int> rcvSeqs, accSeqs;
         int rejShort = 0, rejId = 0;
         std::istringstream iss(tsv);
@@ -159,12 +161,18 @@ class EventsDriver : public cSimpleModule
             const auto& ch = cols[5];
             const auto& ub = cols[6];
             const auto& rr = cols[7];
-            if (ev == "generated" && sid == "1" && ch.empty() && ub == "8" && rr.empty())
+            simtime_t when = SimTime::parse(cols[0].c_str());
+            const std::string expectedSource = ev == "generated" ? "ApplicationEventsNetwork.node[0].host" : "ApplicationEventsNetwork.observer.host";
+            if (cols[1] != expectedSource || when < SIMTIME_ZERO || when >= SimTime(50, SIMTIME_MS))
+                throw cRuntimeError("Unexpected source or time in application TSV row: %s", line.c_str());
+            if (ev == "generated" && sid == "1" && ch.empty() && ub == "8" && rr.empty()) {
                 genSeqs[seq]++;
+                generationTimes[seq] = when;
+            }
             else if (ev == "received" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
-                rcvSeqs[{seq, ch}]++;
+                { rcvSeqs[{seq, ch}]++; receivedTimes[{seq, ch}] = when; }
             else if (ev == "accepted" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
-                accSeqs[{seq, ch}]++;
+                { accSeqs[{seq, ch}]++; acceptedTimes[{seq, ch}] = when; }
             else if (ev == "rejected" && sid.empty() && seq.empty() && ch == "A" && ub.empty() && rr == "tooShort")
                 rejShort++;
             else if (ev == "rejected" && sid == "99" && seq == "12" && ch == "B" && ub.empty() && rr == "unexpectedStreamId")
@@ -175,10 +183,21 @@ class EventsDriver : public cSimpleModule
         if (genSeqs.empty() || accSeqs.empty() || rcvSeqs != accSeqs)
             throw cRuntimeError("Expected non-empty generated/accepted events matching received pairs (gen=%zu rcv=%zu acc=%zu)",
                     genSeqs.size(), rcvSeqs.size(), accSeqs.size());
+        // The configured 5 ms periodic source runs from 1 ms until 50 ms,
+        // including generations before the observer integrates.
+        if (genSeqs.size() != 10)
+            throw cRuntimeError("Expected all ten periodic generations");
+        for (int i = 0; i < 10; ++i) {
+            auto seq = std::to_string(i);
+            if (genSeqs[seq] != 1 || generationTimes[seq] != SimTime(1 + 5 * i, SIMTIME_MS))
+                throw cRuntimeError("Missing or mistimed generation %d", i);
+        }
+        if (receivedTimes != acceptedTimes)
+            throw cRuntimeError("Received and accepted event times differ");
         for (const auto& [key, count] : accSeqs) {
             const auto& seq = key.first;
             auto other = std::make_pair(seq, std::string(key.second == "A" ? "B" : "A"));
-            if (count != 1 || genSeqs[seq] != 1 || !accSeqs.count(other))
+            if (count != 1 || genSeqs[seq] != 1 || receivedTimes[key] < generationTimes[seq] || !accSeqs.count(other))
                 throw cRuntimeError("Expected one generation and one delivery per channel for sequence %s", seq.c_str());
         }
         if (rejShort != 1 || rejId != 1)

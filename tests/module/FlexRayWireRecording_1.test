@@ -110,8 +110,9 @@ class WireRecordingDriver : public cSimpleModule, public LifecycleController
             throw cRuntimeError("Missing controlled wire symbol");
         auto idStart = text.find("receptionStarted\t", start) + strlen("receptionStarted\t");
         auto id = text.substr(idStart, text.find('\t', idStart) - idStart);
-        if (id.empty() || text.find("0.043002" + source + "receptionUpdated\t" + id + "\t", idStart) == std::string::npos)
-            throw cRuntimeError("Missing shortening update for symbol %s", id.c_str());
+        if (id.empty() || text.find("0.043" + source + "receptionStarted\t" + id + "\t0.000004\t0\n") == std::string::npos ||
+            text.find("0.043002" + source + "receptionUpdated\t" + id + "\t0\t0\n") == std::string::npos)
+            throw cRuntimeError("Missing symbol duration or shortening update for %s", id.c_str());
 
         EV_INFO << "Verified FlexRay wire event recording\n";
     }

@@ -170,11 +170,17 @@ class IdentityDriver : public cSimpleModule, public LifecycleController, public 
         // Verify wire deliveries: AB redundant slot 3 (id=1, usefulBytes=2 despite 16B static padding) and
         // monotonic persistent sequences across stop/start (no reset to 0 after restart!).
         std::vector<uint32_t> seqsA, seqsB;
-        bool beforeStop = false, afterStart = false, acceptedReference = false;
+        bool beforeStop = false, afterStart = false;
+        int acceptedReference = 0;
         int rejShort = 0, rejStatic = 0, rejDynamic = 0, rejStream = 0;
         for (const auto& d : rxApp->decisions) {
-            if (d.accepted && d.streamId == 1 && d.sequence == 42)
-                acceptedReference = d.channel == 0 && d.usefulBytes == 2;
+            if (d.accepted && (d.streamId != 1 || !d.sequence))
+                throw cRuntimeError("Unexpected acceptance of an unconfigured or unidentified stream");
+            if (d.accepted && d.streamId == 1 && d.sequence == 42) {
+                if (d.channel != 0 || d.usefulBytes != 2)
+                    throw cRuntimeError("Unexpected reference delivery channel or length");
+                ++acceptedReference;
+            }
             if (d.accepted && d.streamId == 1 && d.sequence != 42) {
                 beforeStop |= d.time < SimTime(52, SIMTIME_MS);
                 afterStart |= d.time >= SimTime(53, SIMTIME_MS);
@@ -182,12 +188,14 @@ class IdentityDriver : public cSimpleModule, public LifecycleController, public 
                     throw cRuntimeError("Expected usefulBytes=2 for 10B static identified stream in 16B slot, got %d", d.usefulBytes);
                 if (d.channel == 0) seqsA.push_back(*d.sequence);
                 else if (d.channel == 1) seqsB.push_back(*d.sequence);
+                else throw cRuntimeError("Unexpected acceptance channel");
             }
             else if (!d.accepted) {
                 if (d.reason == "tooShort" && !d.streamId && !d.sequence) rejShort++;
                 else if (d.reason == "lengthMismatch" && d.streamId == 1 && d.sequence == 99) rejStatic++;
                 else if (d.reason == "lengthMismatch" && d.streamId == 2 && d.sequence == 5) rejDynamic++;
                 else if (d.reason == "unexpectedStreamId" && d.streamId == 999 && d.sequence == 77) rejStream++;
+                else throw cRuntimeError("Unexpected rejection reason or identity");
             }
         }
         for (const char *phy : {"^.node[0].flexray.phyA", "^.node[0].flexray.phyB"})
@@ -199,7 +207,7 @@ class IdentityDriver : public cSimpleModule, public LifecycleController, public 
         };
         if (!matches(sent[0], seqsA) || !matches(sent[1], seqsB))
             throw cRuntimeError("Accepted sequences differ from serialized slot 3 payloads");
-        if (!beforeStop || !afterStart || !acceptedReference)
+        if (!beforeStop || !afterStart || acceptedReference != 1)
             throw cRuntimeError("Missing live delivery on either side of restart or reference sequence 42");
         if (seqsA.size() < 2 || seqsA != seqsB)
             throw cRuntimeError("Expected matching AB sequences over production wire (A=%zu, B=%zu)", seqsA.size(), seqsB.size());
