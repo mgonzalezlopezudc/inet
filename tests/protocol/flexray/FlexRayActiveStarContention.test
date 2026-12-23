@@ -4,6 +4,7 @@ The longer contribution controls idle recognition, including after a
 shortening. A start just after the setup interval leaves the first frame intact.
 
 %includes:
+#include <set>
 #include "FlexRayTestSupport.h"
 
 %global:
@@ -50,6 +51,24 @@ Define_ProtocolTestProgram()
         .once(on("node[2].flexray.phyA").signal("channelIdle").within(0.00004)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20079850, SIMTIME_NS); }))
         .act(action().at(21000e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            // The PHY reports separate contributions. Compare the multiset because
+            // simultaneous starts need not be delivered in transmission order.
+            using Interval = std::pair<simtime_t, simtime_t>;
+            auto interval = [](int startNs, int durationNs) {
+                return Interval{SimTime(startNs, SIMTIME_NS), SimTime(durationNs, SIMTIME_NS)};
+            };
+            const std::multiset<Interval> expected = {
+                interval(49250, 25400), interval(49450, 29500),
+                interval(5049250, 25400), interval(5049750, 32000),
+                interval(10049250, 25400), // second start is 1 ns beyond the setup limit
+                interval(15049250, 25400), interval(15049250, 29500),
+                interval(20049250, 25400), interval(20049250, 29500)
+            };
+            std::multiset<Interval> observed;
+            for (size_t i = 0; i < host.receivedStarts[0].size(); ++i)
+                observed.emplace(host.receivedStarts[0][i], host.receivedDurations[0].at(i));
+            if (observed != expected)
+                throw cRuntimeError("Wrong set of overlapping contributions at the downstream PHY");
             if (host.updates[0] != std::vector<simtime_t>{SimTime(5080250, SIMTIME_NS)})
                 throw cRuntimeError("The star did not delay the shortening by the same 250 ns path");
         }));
