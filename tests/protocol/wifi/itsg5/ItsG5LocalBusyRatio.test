@@ -41,6 +41,8 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
         if (radio == weak) {
             if (!(dbm > -87 && dbm < -85))
                 throw cRuntimeError("Weak arrival must be just below -85 dBm, got %g dBm", dbm);
+            if (tx->getEndTime() - tx->getStartTime() <= SimTime(256, SIMTIME_US))
+                throw cRuntimeError("Weak control must outlast the strong control");
             sawWeak = true;
         }
         else if (radio == strong) {
@@ -93,7 +95,8 @@ Define_ProtocolTest(itsg5_local_busy_ratio)
             }).describe("the first arrival reaches the receive filter").within(0.001))
         .act(sendPayloadAt(0.02, 2, group))
         .act(action().at(0.03).run<OcbTestEndpoint>("weak.endpoint", [=](OcbTestEndpoint& endpoint) {
-            endpoint.sendPayload(3, group);
+            // A longer subthreshold arrival cannot substitute for the strong control.
+            endpoint.sendPayload(3, group, -1, 200);
         }))
         .act(action().at(0.04).run<OcbTestEndpoint>("peer.endpoint", [=](OcbTestEndpoint& endpoint) {
             endpoint.sendPayload(4, group, 3);
