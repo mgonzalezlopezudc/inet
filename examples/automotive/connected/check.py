@@ -27,6 +27,14 @@ def read_vectors(folder, cases=CASES, metrics=METRICS):
                 if key in vectors:
                     raise ValueError(f"Duplicate series {key}")
                 vectors[key] = tuple([float(x) for x in row[col].split()] for col in ("vectime", "vecvalue"))
+    if "Behind" in cases:
+        # Reception is recorded as a scalar even when the response rejects the geometry.
+        scalar = folder / "Behind-#0.sca"
+        matches = [line.split() for line in scalar.read_text().splitlines()
+                   if line.startswith("scalar ConnectedVehicle.middle.denm denmReceived:count ")]
+        if len(matches) != 1:
+            raise ValueError("Missing or duplicate Behind DENM reception count")
+        vectors["Behind", "middle.denm", "denmReceived"] = float(matches[0][3])
     return vectors
 
 
@@ -50,6 +58,7 @@ def check(data):
     for case in ("StopActuator", "CrashActuator"):
         samples = speed(case)
         assert samples[1.0] < 15 and samples[1.2] > samples[1.1] and samples[2.0] == 15
+    assert data["Behind", "middle.denm", "denmReceived"] == 1
     assert not data["Behind", "middle.response", "activeHazards"][1]
     for case in ("Overlap", "Timed", "Cancel"):
         times, counts = data[case, "rear.response", "activeHazards"]
@@ -62,9 +71,12 @@ def check(data):
     assert speed("Cancel") == speed("Overlap")
     assert min(speed("Overlap").values()) < min(direct.values())
     assert min(speed("Platoon").values()) < 15
-    assert -1 in data["Stale", "rear.cruise", "cruiseTarget"][1]
-    assert -1 not in data["Platoon", "rear.cruise", "cruiseTarget"][1]
-    assert data["Arbitration", "rear.cruise", "cruiseTarget"][1]
+    stale = data["Stale", "rear.cruise", "cruiseTarget"][1]
+    platoon = data["Platoon", "rear.cruise", "cruiseTarget"][1]
+    arbitration = data["Arbitration", "rear.cruise", "cruiseTarget"][1]
+    assert any(a >= 0 and b == -1 for a, b in zip(stale, stale[1:]))
+    assert platoon and all(value >= 0 for value in platoon)
+    assert any(value >= 0 for value in arbitration)
     received = data["Detailed", "onboard.source.app[0]", "brakeCommand"][0][0]
     ingress = data["Detailed", "onboard.gateway.host", "gatewayIngressDelay"][0][0]
     applied = data["Detailed", "onboard.peer[1].host", "brakeApplied"][0][0]

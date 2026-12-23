@@ -136,10 +136,14 @@ def measure(folder, case, run, data):
         assert abs(response - submitted - speeds[0][0]) < 1e-9, case
     positions = {"front": {}, "middle": {}, "rear": {}}
     for t, vehicle, x in re.findall(r"^([0-9.]+)\|[^|]+\|SUMO sample (\w+) ([-0-9.]+) ", text, re.M):
-        positions[vehicle][float(t)] = float(x)
+        time = float(t)
+        assert time not in positions[vehicle], case
+        positions[vehicle][time] = float(x)
     rear = positions["rear"]
     # Mobility notifications may omit unchanged positions while the car stands still.
-    assert all(t in rear for t, _ in speeds) and len(rear) == round(max(rear) / speeds[0][0]), case
+    step = speeds[0][0]
+    expected_ticks = {round(i * step, 9) for i in range(1, round(max(rear) / step) + 1)}
+    assert {round(t, 9) for t in rear} == expected_ticks and all(t in rear for t, _ in speeds), case
     assert positions["middle"].keys() == rear.keys() == positions["front"].keys(), case
     gap = min(positions["middle"][t] - rear[t] for t in rear if t >= incident)
     front_gap = min(positions["front"][t] - positions["middle"][t] for t in rear if t >= incident)

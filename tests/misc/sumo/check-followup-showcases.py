@@ -23,7 +23,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_trace(path):
+def read_trace(path, radio_positions=False):
     records = []
     with path.open() as stream:
         time = None
@@ -37,6 +37,10 @@ def read_trace(path):
             packet = PACKET_RECORD.match(line)
             if packet:
                 records.append((time, *packet.groups()))
+                if radio_positions and packet[1] in ("Transmission started", "Reception started"):
+                    position = re.search(r"startPosition = \(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\)", line)
+                    require(position is not None, "Missing radio position")
+                    records.append((time, "radio position", packet[1], *position.groups()))
     return records
 
 
@@ -57,7 +61,7 @@ def run_showcase(root, output, directory, name, config="General", backend=None, 
         require(result.returncode and error in logfile.read_text(), f"Missing error {error!r} in {logfile}")
         return None
     require(result.returncode == 0, f"Simulation failed. See {logfile}")
-    return read_trace(eventlog)
+    return read_trace(eventlog, radio_positions=name.startswith("sampled-radio-"))
 
 
 def check_markers(run):
@@ -100,6 +104,22 @@ def check_sampled_radio_positions(run):
     control = run(directory, "sampled-radio-control", overrides=bounds + radio)
     cached = run(directory, "sampled-radio-quadtree", overrides=bounds + radio + cache)
     require(control == cached, "QuadTree changed the packet or traffic trace across the SUMO step")
+    boundary = Decimal("0.2")
+    for vehicle, x in (("lead", "21.5"), ("follow", "10.2")):
+        pose = (boundary, "traffic", "pose", vehicle, x, "10", "0", "0")
+        send = (boundary, "Transmission started", "sumo-broadcast-0")
+        require(pose in cached and cached.index(pose) < cached.index(send),
+                f"{vehicle} pose was not updated before the broadcast")
+    require((boundary, "radio position", "Transmission started", "21.5", "10", "0") in cached and
+            any(record[1:] == ("radio position", "Reception started", "10.2", "10", "0") for record in cached),
+            "Radio did not use both updated vehicle positions")
+    stale = run(directory, "sampled-radio-stale", overrides=bounds + radio + (
+        '--*.follow.mobility.typename="StationaryMobility"',
+        "--*.follow.mobility.initFromDisplayString=false", "--*.follow.mobility.initialZ=0m",
+    ))
+    require((boundary, "radio position", "Transmission started", "21.5", "10", "0") in stale and
+            not any(record[1:] == ("Received packet", "sumo-broadcast-0") for record in stale),
+            "A receiver left at the previous 10 m position should miss the broadcast")
     require(sum(record[1:] == ("Received packet", "sumo-broadcast-0") for record in cached) == 1,
             "The in-range broadcast should be delivered once after the position update")
     run(directory, "sampled-radio-outside-bounds", overrides=bounds + cache + (

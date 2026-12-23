@@ -73,6 +73,7 @@ class CampaignTest(unittest.TestCase):
         self.inputs["config"] = 2
         with self.assertRaisesRegex(ValueError, "inputs changed"), self.execute():
             self.fail()
+        self.inputs["config"] = 1
         self.trials["a"] = 3
         with self.assertRaisesRegex(ValueError, "definitions changed"), self.execute():
             self.fail()

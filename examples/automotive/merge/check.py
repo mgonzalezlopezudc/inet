@@ -7,6 +7,7 @@ from collections import defaultdict
 from math import floor, isclose
 from pathlib import Path
 import subprocess
+import re
 
 HERE = Path(__file__).resolve().parent
 
@@ -20,6 +21,8 @@ def measure(config, output, backend):
     name = output / config
     command = [
         "inet", "--debug", "-u", "Cmdenv", "-c", config, "-r", "0",
+        "--cmdenv-express-mode=false", "--cmdenv-event-banners=false",
+        "--cmdenv-log-prefix=%t|%M|", "--**.cam.cmdenv-log-level=info",
         "--*.ramp.cam.camGenerated.result-recording-modes=count,vector(packetBytes)",
         f'--*.sumoManager.backend="{backend}"', f"--result-dir={output}",
         f"--output-scalar-file={name}.sca", f"--output-vector-file={name}.vec",
@@ -29,6 +32,12 @@ def measure(config, output, backend):
     require(not process.returncode, f"Run {config} failed, see {name}.log")
 
     result = defaultdict(list)
+    for line in name.with_suffix(".log").read_text().splitlines():
+        match = re.match(r"([0-9.]+)\|CooperativeMerge\.(ramp|main)\.cam\|"
+                         r"(Generated|Received) CAM treeId=(\d+) stationId=(\d+) generationDeltaTime=(\d+)", line)
+        if match:
+            time, vehicle, event, tree, station, mark = match.groups()
+            result[vehicle, event + "CamField"].append((float(time), int(tree), int(station), int(mark)))
     vectors = {}
     for line in name.with_suffix(".vec").read_text().splitlines():
         fields = line.split()
@@ -79,6 +88,12 @@ def check_wrap(result):
     # The only peer is the ramp vehicle. In free space each CAM reaches
     # the mainline before the next generation check (100 ms later).
     generated = [t for t, _ in result["ramp", "camGenerated"]]
+    sent = result["ramp", "GeneratedCamField"]
+    received_fields = result["main", "ReceivedCamField"]
+    by_tree = {tree: (time, station, mark) for time, tree, station, mark in sent}
+    require(len(by_tree) == len(sent) and sent, "Missing or duplicate generated CAM identities")
+    observations = {time: (tree, station, mark) for time, tree, station, mark in received_fields}
+    require(len(observations) == len(received_fields), "Duplicate received CAM time")
     marks = []
     for received, age in result["main", "mergeCamAge"]:
         index = bisect_right(generated, received) - 1
@@ -86,7 +101,15 @@ def check_wrap(result):
         generation_ms = floor(generated[index] * 1000)
         require(isclose(received - age, generation_ms / 1000, abs_tol=1e-9, rel_tol=0),
                 f"CAM age disagrees with sender at {received} s")
-        marks.append((64000 + generation_ms) % 65536)
+        require(received in observations, f"Missing decoded CAM field at {received} s")
+        tree, station, mark = observations[received]
+        require(tree in by_tree and station == 11, "Missing ramp CAM identity")
+        sent_time, sent_station, sent_mark = by_tree[tree]
+        require(isclose(sent_time, generated[index], abs_tol=1e-12, rel_tol=0) and sent_station == station,
+                "CAM field does not match the generation event")
+        require(mark == sent_mark == (64000 + generation_ms) % 65536,
+                f"Incorrect transmitted or decoded CAM generationDeltaTime at {received} s")
+        marks.append(mark)
     require(any(a > b for a, b in zip(marks, marks[1:])), "CAM timestamp wrap not exercised")
 
 

@@ -29,6 +29,8 @@ def check(results):
         commands = [line for line in lines if "|BrakeCommand " in line]
         assert len(commands) == (2 if case == "SenderRestart" else 1), case
         if case == "SenderRestart":
+            assert "action=10/0 " in commands[0] and 0.81 < float(commands[0].split("|")[0]) < 0.95
+            assert 1.2 < float(commands[-1].split("|")[0]) < 1.3
             assert any(".rear.denm|Accepted DENM " in line and "action=10/0 " in line and
                        "cancellation" in line and 0.95 < float(line.split("|")[0]) < 1.1 for line in lines)
         assert "action=11/0 " in commands[-1] and f"expiresMs={expiry} " in commands[-1], case

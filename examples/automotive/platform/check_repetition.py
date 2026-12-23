@@ -3,6 +3,7 @@
 
 from pathlib import Path
 import subprocess
+import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -11,11 +12,13 @@ from check import HERE
 
 
 class EmergencyRepetition(unittest.TestCase):
-    def simulate(self, invalid=None, fast_steps=False, **parameters):
+    def simulate(self, invalid=None, fast_steps=False, observe_duplicates=False, **parameters):
         with tempfile.TemporaryDirectory() as tmp:
             args = ["inet", "--release", "-u", "Cmdenv", "-c", "Distributed", "-r", "0",
                     "--sim-time-limit=2s", f"--result-dir={Path(tmp)}"]
             args.extend(f"--*.front.brake.{key}={value}" for key, value in parameters.items())
+            if observe_duplicates:
+                args.append("--*.rear.denm.cmdenv-log-level=detail")
             if fast_steps:
                 # Get a live position before the first 100 ms channel measurement.
                 source = HERE.parent / "connected" / "cars.sumocfg"
@@ -54,7 +57,14 @@ class EmergencyRepetition(unittest.TestCase):
         self.simulate(invalid="submission limit", maxSubmissions=-1)
 
     def test_exclusive_end_and_duplicate_filter(self):
-        log = self.check_submissions([810, 840, 870], repetitionInterval="30ms", repetitionDuration="90ms")
+        log = self.check_submissions([810, 840, 870], repetitionInterval="30ms", repetitionDuration="90ms",
+                                     observe_duplicates=True)
+        submitted = re.findall(r"front\.denm\|Submitted DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
+        accepted = re.findall(r"rear\.denm\|Accepted DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
+        ignored = re.findall(r"rear\.denm\|Ignoring DENM treeId=(\d+) action=10/0 referenceTime=(\d+)", log)
+        self.assertEqual(len(submitted), 3)
+        self.assertEqual(accepted, submitted[:1])
+        self.assertEqual(ignored, submitted[1:])
         self.assertEqual(log.count("|BrakeCommand "), 1)
         self.assertEqual(log.count("reason=expiry"), 1)
 

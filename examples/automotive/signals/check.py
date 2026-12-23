@@ -26,6 +26,9 @@ def received_frames(path):
         if struct.unpack_from(order + 'II', data, pos + 8) != (16, 16):
             raise ValueError('expected a complete SocketCAN record')
         identifier, size = struct.unpack_from('>IB', data, pos + 16)
+        # LINKTYPE_CAN_SOCKETCAN requires zero FD flags and reserved byte for CAN CC.
+        if data[pos + 21:pos + 23] != b'\0\0':
+            raise ValueError('invalid Classical CAN flags or reserved byte')
         if size > 8:
             raise ValueError('invalid Classical CAN payload length')
         yield identifier, data[pos + 24:pos + 24 + size]

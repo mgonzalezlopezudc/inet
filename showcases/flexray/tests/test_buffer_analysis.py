@@ -144,7 +144,7 @@ class BufferAnalysisTests(unittest.TestCase):
 
             # completed=False
             m_bad, e_bad = _write_buffer_fixture(root, manifest_overrides={"completed": False}, rows=[])
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "completed=true"):
                 analyze_buffer_run(m_bad, e_bad, "0", "0.001")
 
             # empty sources.buffer
@@ -153,14 +153,15 @@ class BufferAnalysisTests(unittest.TestCase):
                 manifest_overrides={"sources": {"application": [], "buffer": [], "wire": [], "rejection": []}},
                 rows=[],
             )
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "sources.buffer"):
                 analyze_buffer_run(m_nobuf, e_nobuf, "0", "0.001")
 
             # T0 > T1 / out of trace bounds
             m_ok, e_ok = _write_buffer_fixture(root, rows=[])
-            with self.assertRaises(ValueError):
+            analyze_buffer_run(m_ok, e_ok, "0", "0.001")  # valid empty trace
+            with self.assertRaisesRegex(ValueError, "Invalid analysis window"):
                 analyze_buffer_run(m_ok, e_ok, "0.002", "0.001")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "does not cover"):
                 analyze_buffer_run(m_ok, e_ok, "0", "0.02")
 
             # Nondecreasing timestamp violation

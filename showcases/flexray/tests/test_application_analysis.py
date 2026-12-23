@@ -139,13 +139,14 @@ class ApplicationAnalysisTests(unittest.TestCase):
                 "T1": "0.045",
                 "streams": [{"streamId": 1, "source": "Net.node[0].host", "destinations": ["Net.node[2].host"]}],
             }
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "completed=true"):
                 analyze_application_run(manifest_path, events_path, cfg)
 
             manifest_path, events_path = _write_fixture(root)
+            analyze_application_run(manifest_path, events_path, cfg)  # valid empty trace
             cfg_missing = dict(cfg)
             cfg_missing["streams"] = [{"streamId": 1, "source": "Net.node[0].host", "destinations": ["Net.unsubscribed.host"]}]
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "Destination.*not present"):
                 analyze_application_run(manifest_path, events_path, cfg_missing)
 
     def test_aoi_reference_and_boundaries(self):

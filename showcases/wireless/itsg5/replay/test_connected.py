@@ -84,9 +84,10 @@ class ReplayTest(unittest.TestCase):
         later = WARNING.replace("771", "772").replace("10/0", "11/0").replace("0.81", "0.82")
         later = later.replace("generationMs=810", "generationMs=820").replace("32a", "334")
         old = "0.83|VehiclePlatform.monitor|Ethernet monitor serial=1 payload=010000032a03e82d\n"
-        early, late = self.read(example("Domain", WARNING + later + old))["warnings"]
-        self.assertTrue(early["events"][-1]["monitor"])
-        self.assertFalse(late["events"][-1]["monitor"])
+        new = "0.84|VehiclePlatform.monitor|Ethernet monitor serial=1 payload=010000033403e82d\n"
+        early, late = self.read(example("Domain", WARNING + later + old + new))["warnings"]
+        self.assertEqual([e["t"] for e in early["events"] if e["monitor"]], [830])
+        self.assertEqual([e["t"] for e in late["events"] if e["monitor"]], [840])
 
     def test_unrelated_owner(self):
         events = WARNING + FORWARD.replace("owner=VehiclePlatform.sink", "owner=VehiclePlatform.driver")

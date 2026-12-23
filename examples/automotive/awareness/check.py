@@ -3,6 +3,7 @@
 """Exercise the ITS-G5 traffic awareness example with a freshly built INET library."""
 
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,14 +17,19 @@ def run(config, result_dir, debug):
     command = ["inet"] + (["--debug"] if debug else [])
     command.extend(["-u", "Cmdenv", "-f", "omnetpp.ini", "-c", config, "-r", "0",
                     f"--result-dir={result_dir}", f"--output-scalar-file={output}",
-                    "--vector-recording=false"])
-    subprocess.run(command, cwd=HERE, check=True)
+                    "--vector-recording=false", "--cmdenv-express-mode=false",
+                    "--cmdenv-event-banners=false", "--cmdenv-log-prefix=%t|%M|",
+                    "--*.roadside.cam.cmdenv-log-level=info",
+                    "--**.reportAge.result-recording-modes=min,max"])
+    run = subprocess.run(command, cwd=HERE, check=True, text=True, stdout=subprocess.PIPE)
     values = {}
     for line in output.read_text().splitlines():
         if line.startswith("scalar TrafficAwareness."):
             fields = line.split()
             if len(fields) == 4:
                 values[fields[1].removeprefix("TrafficAwareness."), fields[2]] = float(fields[3])
+    values["roadside.cam", "senders"] = {int(station) for station in re.findall(
+        r"\|TrafficAwareness\.roadside\.cam\|Received CAM .*?stationId=(\d+)", run.stdout)}
     return values
 
 
@@ -50,8 +56,11 @@ def check(config, values, objects, peak, alerts):
             raise AssertionError(f"{config} {key} expected {target}, got {values.get(key)}")
     if values["roadside.cam", "camReceived:count"] < 4:
         raise AssertionError(f"{config} lacks sufficient CAMs for a meaningful stop test")
+    expected_senders = {103, 104} if config in ("Queue", "Separate") else {103}
+    if values["roadside.cam", "senders"] != expected_senders:
+        raise AssertionError(f"{config} unexpected CAM senders: {values['roadside.cam', 'senders']}")
     for service in ("receiver.vam", "receiver.cpm"):
-        if not 0 < values[service, "reportAge:max"] < 1:
+        if not 0 < values[service, "reportAge:min"] <= values[service, "reportAge:max"] < 1:
             raise AssertionError(f"{config} {service} report age outside packet lifetime")
     print(f"{config} passed with {objects} CPM observations and {alerts} warnings", flush=True)
 
