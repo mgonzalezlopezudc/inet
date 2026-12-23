@@ -25,9 +25,11 @@ class CanCoWinnerAckTestPhy : public CanPhy
     {
         if (msg->arrivedOn("phys$i")) {
             const auto sig = check_and_cast<CanSignal *>(msg);
-            if (sig->getSignalType() == CAN_SIG_ACK_ERROR || sig->getSignalType() == CAN_SIG_ERROR_FRAME)
+            if (sig->getSignalType() == CAN_SIG_ACK_ERROR || sig->getSignalType() == CAN_SIG_ERROR_FRAME) {
+                emit(registerSignal("observedActiveFlag"), sig->getActiveErrorFlag() ? 1L : 0L);
                 emit(registerSignal("observedTxError"),
                     sig->isErrorDetector() ? long(sig->getSignalType()) : -long(sig->getSignalType()));
+            }
         }
         CanPhy::handleMessage(msg);
     }
@@ -43,7 +45,13 @@ Define_ProtocolTestProgram()
     auto at = [](int64_t ns) {
         return [ns](const MatchContext& c) { return c.event.time == SimTime(ns, SIMTIME_NS); };
     };
+    // canAckSample encodes 2 * port plus 1 for dominant (0 for recessive).
     return ProtocolTest("iso11898_co_winner_ack_timing")
+        .meanwhile(exactlyTimes(1, on("active.bus").signal("canAckSample").filterValue(1).filterEvent(at(5231500)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.bus").signal("canAckSample").filterValue(2).filterEvent(at(5231375)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xl.bus").signal("canAckSample").filterValue(1).filterEvent(at(7065100)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("xl.bus").signal("canAckSample").filterValue(2).filterEvent(at(7065100)).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("active.txA.can[0].phy").signal("observedActiveFlag").filterValue(1).filterEvent(at(5232000)).within(0.009)))
         .meanwhile(exactlyTimes(1, on("aggregate.txA.can[0].mac").signal("packetSentToLower")
             .filterEvent(at(1000000)).within(0.009)))
         .meanwhile(exactlyTimes(1, on("aggregate.txB.can[0].mac").signal("packetSentToLower")
@@ -86,7 +94,7 @@ Define_ProtocolTestProgram()
             txError("active.txB.can[0].phy", CAN_SIG_ACK_ERROR).filterEvent(at(5232000)).within(0.003)})
         .unordered({
             txError("xl.txB.can[0].phy", CAN_SIG_ACK_ERROR).filterEvent(at(7065600)).within(0.003),
-            reception("xl.receiver.can[0].mac").within(0.003),
+            reception("xl.receiver.can[0].mac").filterEvent(at(7065600)).within(0.003),
             completion("xl.txA.can[0].mac").filterEvent(at(7081600)).within(0.003)});
 }
 

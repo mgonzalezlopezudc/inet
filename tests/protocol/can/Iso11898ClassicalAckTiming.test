@@ -2,8 +2,8 @@
 
 ISO 11898-1:2024 Clauses 6.6.10.6, 6.6.21.2 and 7.3.2. The two
 nodes on each link send and receive the same Classical CAN frame at
-500 kbit/s. A dominant ACK pulse reaches the transmitter 10 ns before
-or 10 ns after its 75% sample point. A third link uses the existing
+500 kbit/s. The 149 m and 151 m links bracket a 75% sample point. A further
+151 m link samples later to isolate the sample-point effect. A fourth link uses the existing
 aggregate ACK path at the longer distance.
 
 %includes:
@@ -24,7 +24,16 @@ Define_ProtocolTestProgram()
     auto complete = [](const char *mac) {
         return on(mac).signal("canPayloadBytesSent").filterValue(8);
     };
+    // At 151 m the round trip is 1.51 us. The 81.25% and 75%
+    // sample points occur at 1.625 us and 1.5 us within the bit.
+    // Port zero encodes a dominant sample as 1 and a recessive sample as 0.
     return ProtocolTest("iso11898_classical_ack_timing")
+        .meanwhile(exactlyTimes(1, on("onTime.bus").signal("canAckSample").filterValue(1).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(3231500, SIMTIME_NS); }).within(0.007)))
+        .meanwhile(exactlyTimes(1, on("laterSample.bus").signal("canAckSample").filterValue(1).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5231625, SIMTIME_NS); }).within(0.007)))
+        .meanwhile(exactlyTimes(1, reception("laterSample.receiver.can[0].mac").within(0.007)))
+        .meanwhile(exactlyTimes(1, complete("laterSample.sender.can[0].mac").within(0.007)))
+        .meanwhile(never(on("laterSample.sender.can[0].mac").signal("canTecChanged").within(0.007)))
+        .meanwhile(exactlyTimes(1, on("late.bus").signal("canAckSample").filterValue(0).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5231500, SIMTIME_NS); }).within(0.007)))
         .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.007)))
         .meanwhile(never(on("aggregate.sender.can[0].mac").signal("canTecChanged").within(0.007)))
         .meanwhile(never(on("onTime.sender.can[0].mac").signal("canTecChanged").within(0.007)))
@@ -77,6 +86,7 @@ network CanClassicalAckTimingNet
         aggregate: CanClassicalAckTestLink;
         onTime: CanClassicalAckTestLink;
         late: CanClassicalAckTestLink;
+        laterSample: CanClassicalAckTestLink;
 }
 
 %inifile: omnetpp.ini
@@ -88,13 +98,21 @@ sim-time-limit = 8ms
 simtime-resolution = ps
 
 *.aggregate.bus.enableAckTiming = false
+*.laterSample.bus.enableAckTiming = true
 *.onTime.bus.enableAckTiming = true
 *.late.bus.enableAckTiming = true
 *.aggregate.bus.busLength = 151m
 *.onTime.bus.busLength = 149m
+*.laterSample.bus.busLength = 151m
 *.late.bus.busLength = 151m
 *.*.bus.propagationSpeed = 2e8mps
 
+*.*.sender.can[0].phy.timeQuanta = 16
+*.*.sender.can[0].phy.propSeg = 5
+*.laterSample.sender.can[0].phy.phaseSeg1 = 7
+*.*.sender.can[0].phy.phaseSeg1 = 6
+*.laterSample.sender.can[0].phy.phaseSeg2 = 3
+*.*.sender.can[0].phy.phaseSeg2 = 4
 *.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
@@ -107,6 +125,7 @@ simtime-resolution = ps
 *.aggregate.sender.app[0].startTime = 1ms
 *.onTime.sender.app[0].startTime = 3ms
 *.late.sender.app[0].startTime = 5ms
+*.laterSample.sender.app[0].startTime = 5ms
 *.*.receiver.numApps = 1
 *.*.receiver.app[0].sendCount = 0
 

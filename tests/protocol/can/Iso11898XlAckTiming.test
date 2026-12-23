@@ -27,7 +27,18 @@ Define_ProtocolTestProgram()
     auto at = [](simtime_t time) {
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
+    // Port zero's sample is encoded as 1 for dominant and 0 for recessive.
     return ProtocolTest("iso11898_xl_ack_timing")
+        .meanwhile(exactlyTimes(1, on("onTime.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(1065100, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("late.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(3065100, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("reject.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(5065100, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("delimiter.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(7065100, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("delimiter.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(7067100, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, on("laterSample.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(5065225, SIMTIME_NS))).within(0.009)))
+        // With error signalling enabled, validation precedes EOF by one nominal bit.
+        .meanwhile(exactlyTimes(1, reception("laterSample.receiver[0].can[0].mac").filterEvent(at(SimTime(5079600, SIMTIME_NS))).within(0.009)))
+        .meanwhile(exactlyTimes(1, completion("laterSample.sender.can[0].mac").filterEvent(at(SimTime(5081600, SIMTIME_NS))).within(0.009)))
+        .meanwhile(never(error("laterSample.sender.can[0].mac").within(0.009)))
         .meanwhile(exactlyTimes(1, on("late.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("reject.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.009)))
         .meanwhile(exactlyTimes(1, on("delimiter.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.009)))
@@ -39,8 +50,8 @@ Define_ProtocolTestProgram()
         .meanwhile(never(reception("reject.receiver[0].can[0].mac").within(0.009)))
         .meanwhile(never(reception("delimiter.receiver[0].can[0].mac").within(0.009)))
         .meanwhile(never(reception("delimiter.receiver[1].can[0].mac").within(0.009)))
-        .once(reception("onTime.receiver[0].can[0].mac").within(0.002))
-        .once(completion("onTime.sender.can[0].mac").within(0.001))
+        .once(reception("onTime.receiver[0].can[0].mac").filterEvent(at(SimTime(1065600, SIMTIME_NS))).within(0.002))
+        .once(completion("onTime.sender.can[0].mac").filterEvent(at(SimTime(1081600, SIMTIME_NS))).within(0.001))
         .once(error("late.sender.can[0].mac").filterEvent(at(SimTime(3065600, SIMTIME_NS))).within(0.003))
         .once(error("reject.sender.can[0].mac").filterEvent(at(SimTime(5065600, SIMTIME_NS))).within(0.003))
         .once(error("delimiter.sender.can[0].mac").filterEvent(at(SimTime(7067600, SIMTIME_NS))).within(0.003));
@@ -81,6 +92,7 @@ network CanXlAckTimingNet
     submodules:
         onTime: CanXlAckTestLink;
         late: CanXlAckTestLink;
+        laterSample: CanXlAckTestLink;
         reject: CanXlAckTestLink;
         delimiter: CanXlAckTestLink { parameters: receivers = 2; }
 }
@@ -95,12 +107,16 @@ simtime-resolution = ps
 
 *.*.bus.enableAckTiming = true
 *.onTime.bus.nodePositions = "0, 149"
+*.laterSample.bus.nodePositions = "0, 151"
 *.late.bus.nodePositions = "0, 151"
 *.delimiter.bus.nodePositions = "0, 10, 170"
 *.reject.receiver[0].can[0].phy.xlDataBitrate = 2Mbps
 *.reject.receiver[0].can[0].mac.errorSignalling = false
 *.onTime.**.mac.errorSignalling = false
 
+# Same distance as late: sampling at 81.25% instead of 75% catches the ACK.
+*.laterSample.sender.can[0].phy.phaseSeg1 = 7
+*.laterSample.sender.can[0].phy.phaseSeg2 = 3
 *.*.sender.can[0].phy.typename = "CanObservedPhy"
 *.*.sender.numApps = 1
 *.*.sender.can[0].mac.oneShotMode = true
@@ -112,6 +128,7 @@ simtime-resolution = ps
 *.*.sender.app[0].receiveEnabled = false
 *.onTime.sender.app[0].startTime = 1ms
 *.late.sender.app[0].startTime = 3ms
+*.laterSample.sender.app[0].startTime = 5ms
 *.reject.sender.app[0].startTime = 5ms
 *.delimiter.sender.app[0].startTime = 7ms
 *.*.receiver[*].numApps = 1

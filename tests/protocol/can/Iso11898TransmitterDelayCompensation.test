@@ -6,12 +6,13 @@ loop delay can defeat the normal sample point while the secondary
 sample point still reads the intended bit. An XL offset beyond the
 intended bit triggers an error. FD with BRS clear and XL with error
 signalling disabled bypass the data-phase compensation path. The
-latter still accepts a timed receiver ACK despite a local bit fault.
+latter still accepts a timed receiver ACK despite a scheduled local fault.
 
 %includes:
 #include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "inet/physicallayer/wired/can/CanBus.h"
 
 %global:
 
@@ -19,6 +20,21 @@ using namespace inet;
 using namespace inet::can;
 using namespace inet::physicallayer;
 using namespace inet::protocoltest;
+
+// A local error is carried as metadata on the bid. It must reach the bus
+// even though disabled error signalling leaves the shared wire unchanged.
+class LocalFaultObserver : public CanBus
+{
+    void handleMessage(cMessage *msg) override
+    {
+        auto *bid = dynamic_cast<CanSignal *>(msg);
+        if (bid && bid->getSignalType() == CAN_SIG_ARB_BID && bid->getLocalFaultOnly() &&
+            bid->getBitErrorInjected() && bid->getErrorType() == CAN_ERR_BIT)
+            emit(registerSignal("localFaultPosition"), static_cast<long>(bid->getErrorBitPosition()));
+        CanBus::handleMessage(msg);
+    }
+};
+Define_Module(LocalFaultObserver);
 
 // Change the same transmitter's loop delay between its two independent frames.
 class VaryingDelayPhy : public CanObservedPhy {
@@ -42,7 +58,16 @@ Define_ProtocolTestProgram()
     auto at = [](simtime_t time) {
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
+    static long selectedBit = -1;
     return ProtocolTest("iso11898_transmitter_delay_compensation")
+        // BER selects a local data-phase position; the model records a fault marker.
+        .meanwhile(exactlyTimes(1, on("xlNoErrorSignalling.sender.can[0].phy").signal("canInjectedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlNoErrorSignalling.sender.can[0].phy").signal("canInjectedErrorBitPos").filterEvent([](const MatchContext& c) {
+            selectedBit = c.event.value;
+            return selectedBit >= 0;
+        }).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlNoErrorSignalling.bus").signal("localFaultPosition")
+            .filterEvent([](const MatchContext& c) { return c.event.value == selectedBit && selectedBit >= 0; }).within(0.014)))
         .meanwhile(exactlyTimes(1, on("fdCompensated.sender.can[0].phy").signal("canTxSampleOffset")
             .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(3, SIMTIME_MS) && c.event.time < SimTime(4, SIMTIME_MS) &&
                     std::fabs(c.event.value - 1e-6) < 1e-12; }).within(0.014)))
@@ -85,6 +110,7 @@ EV << "iso11898_transmitter_delay_compensation compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.ICanBus;
 import inet.physicallayer.wired.can.CanPhy;
 
 simple CanObservedPhy extends CanPhy
@@ -93,12 +119,14 @@ simple CanObservedPhy extends CanPhy
         @class(::CanObservedPhy);
 }
 
+simple LocalFaultObserver extends CanBus { @class(LocalFaultObserver); }
+
 simple VaryingDelayPhy extends CanPhy { @class(VaryingDelayPhy); }
 
 module CanTransmitterDelayTestLink
 {
     submodules:
-        bus: CanBus;
+        bus: <default("CanBus")> like ICanBus;
         sender: CanNode;
         receiver: CanNode;
     connections:
@@ -134,8 +162,10 @@ simtime-resolution = ps
 *.xlBadOffset.sender.can[0].phy.xlSspOffset = 20
 *.xlNoErrorSignalling.sender.can[0].phy.xlSspOffset = 20
 *.xlNoErrorSignalling.sender.can[0].phy.faultScope = "local"
-*.xlNoErrorSignalling.sender.can[0].phy.errorFrameSchedule = "1"
+*.xlNoErrorSignalling.sender.can[0].phy.faultModel = "ber"
+*.xlNoErrorSignalling.sender.can[0].phy.dataBitErrorRate = 1
 *.xlNoErrorSignalling.**.mac.errorSignalling = false
+*.xlNoErrorSignalling.bus.typename = "LocalFaultObserver"
 *.xlNoErrorSignalling.bus.enableAckTiming = true
 *.fdCompensated.sender.can[0].phy.fdSspOffset = 12
 *.fdCompensated.sender.can[0].phy.typename = "VaryingDelayPhy"

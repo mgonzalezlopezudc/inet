@@ -1,20 +1,40 @@
 %description:
 
 ISO 11898-1:2024 Clauses 6.6.11.3, 6.6.11.5, 6.6.12.3, 6.6.12.5,
-6.6.12.6 and 7.3.2. Two paired FD links and two paired XL links
+6.6.12.6 and 7.3.2. Three FD links and two XL links
 exercise switched-bit-rate reception. A receiver with a slightly
 different local data clock accepts each frame, while excessive data
 clock mismatch causes the receiver to flag the frame and withhold ACK.
 
 %includes:
+#include <cmath>
 #include "ProtocolTest.h"
 #include "../../CanObservedPhy.h"
+#include "inet/physicallayer/wired/can/CanBus.h"
 
 %global:
 
 using namespace inet;
 using namespace inet::physicallayer;
 using namespace inet::protocoltest;
+
+static std::vector<uint8_t> fdWireBits;
+static std::vector<uint8_t> xlWireBits;
+
+// Capture the encoded PHY bid before the bus performs receiver sampling.
+class SamplingWireObserver : public CanBus {
+    void handleMessage(cMessage *msg) override {
+        auto signal = dynamic_cast<CanSignal *>(msg);
+        if (signal && signal->getSignalType() == CAN_SIG_ARB_BID && signal->getWireBitsArraySize()) {
+            auto& bits = std::string(getParentModule()->getName()) == "fdFar" ? fdWireBits : xlWireBits;
+            bits.clear();
+            for (size_t i = 0; i < signal->getWireBitsArraySize(); ++i)
+                bits.push_back(signal->getWireBits(i));
+        }
+        CanBus::handleMessage(msg);
+    }
+};
+Define_Module(SamplingWireObserver);
 
 Define_ProtocolTestProgram()
 {
@@ -24,10 +44,48 @@ Define_ProtocolTestProgram()
     auto completion = [](const char *mac, int length) {
         return on(mac).signal("canPayloadBytesSent").filterValue(length);
     };
-    auto between = [](simtime_t start, simtime_t end) {
-        return [start, end](const MatchContext& c) { return c.event.time > start && c.event.time < end; };
-    };
     return ProtocolTest("iso11898_data_phase_sampling")
+        // Match fdFar in every frame field and vary only the receiver data clock.
+        .meanwhile(exactlyTimes(1, reception("fdMatched.receiver.can[0].mac").within(0.009)))
+        .meanwhile(exactlyTimes(1, completion("fdMatched.sender.can[0].mac", 8).within(0.009)))
+        // Bound the comparison to samples taken before each reported error.
+        .meanwhile(atLeastTimes(1, on("fdFar.bus").signal("canReceiverSample")
+            .filterEvent([index = 0](const MatchContext& c) mutable {
+                int i = index++;
+                if (i >= (int)fdWireBits.size() || i > 26)
+                    return false;
+                bool mismatch = (int(c.event.value) & 1) != fdWireBits[i];
+                if (mismatch && i < 17)
+                    throw cRuntimeError("Mismatched FD bit before the data phase");
+                return mismatch;
+            }).within(0.009)))
+        .meanwhile(atLeastTimes(1, on("xlFar.bus").signal("canReceiverSample")
+            .filterEvent([index = 0](const MatchContext& c) mutable {
+                int i = index++;
+                if (i >= (int)xlWireBits.size() || i > 18)
+                    return false;
+                bool mismatch = (int(c.event.value) & 1) != xlWireBits[i];
+                if (mismatch && i < 18)
+                    throw cRuntimeError("Mismatched XL bit before the data phase");
+                return mismatch;
+            }).within(0.009)))
+        // Sample callbacks are emitted in bit order during receiver analysis.
+        .meanwhile(exactlyTimes(3, on("fdFar.bus").signal("canReceiverSampleTime")
+            .filterEvent([index = 0](const MatchContext& c) mutable {
+                int i = index++;
+                if (i == 16) return std::fabs(c.event.value - 33.5e-6) < 1e-12;
+                if (i == 17) return std::fabs(c.event.value - 33.78125e-6) < 1e-12;
+                if (i == 112) return std::fabs(c.event.value - 57.5625e-6) < 1e-12;
+                return false;
+            }).within(0.009)))
+        .meanwhile(exactlyTimes(3, on("xlFar.bus").signal("canReceiverSampleTime")
+            .filterEvent([index = 0](const MatchContext& c) mutable {
+                int i = index++;
+                if (i == 16) return std::fabs(c.event.value - 33.5e-6) < 1e-12;
+                if (i == 17) return std::fabs(c.event.value - 35.5e-6) < 1e-12;
+                if (i == 18) return std::fabs(c.event.value - 36.375e-6) < 1e-12;
+                return false;
+            }).within(0.009)))
         .meanwhile(exactlyTimes(1, on("fdClose.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
         .meanwhile(exactlyTimes(1, on("xlClose.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
         .meanwhile(never(on("fdFar.bus").signal("canAckPulseScheduled").filterValue(1).within(0.009)))
@@ -45,14 +103,14 @@ Define_ProtocolTestProgram()
         .once(completion("fdClose.sender.can[0].mac", 8).within(0.001))
         .unordered({
             on("fdFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
-                .filterEvent(between(SimTime(3034, SIMTIME_US), SimTime(3080, SIMTIME_US))).within(0.004),
+                .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(3036125, SIMTIME_NS); }).within(0.004),
             on("fdFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)})
         .once(reception("xlClose.receiver.can[0].mac")
                   .describe("XL receiver crosses ADS and DAS and accepts the frame").within(0.003))
         .once(completion("xlClose.sender.can[0].mac", 8).within(0.001))
         .unordered({
             on("xlFar.receiver.can[0].mac").signal("canRecChanged").filterValue(1)
-                .filterEvent(between(SimTime(7036, SIMTIME_US), SimTime(7065, SIMTIME_US))).within(0.004),
+                .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(7036500, SIMTIME_NS); }).within(0.004),
             on("xlFar.sender.can[0].mac").signal("canTecChanged").filterValue(8).within(0.004)});
 }
 
@@ -64,6 +122,7 @@ EV << "iso11898_data_phase_sampling compiled\n";
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
 import inet.physicallayer.wired.can.CanPhy;
+import inet.physicallayer.wired.can.ICanBus;
 
 simple CanObservedPhy extends CanPhy
 {
@@ -71,10 +130,12 @@ simple CanObservedPhy extends CanPhy
         @class(::CanObservedPhy);
 }
 
+simple SamplingWireObserver extends CanBus { @class(SamplingWireObserver); }
+
 module CanDataPhaseSamplingLink
 {
     submodules:
-        bus: CanBus;
+        bus: <default("CanBus")> like ICanBus;
         sender: CanNode;
         receiver: CanNode;
     connections:
@@ -87,6 +148,7 @@ network CanDataPhaseSamplingNet
     submodules:
         fdClose: CanDataPhaseSamplingLink;
         fdFar: CanDataPhaseSamplingLink;
+        fdMatched: CanDataPhaseSamplingLink;
         xlClose: CanDataPhaseSamplingLink;
         xlFar: CanDataPhaseSamplingLink;
 }
@@ -99,6 +161,8 @@ seed-set = 0
 sim-time-limit = 10ms
 simtime-resolution = ps
 
+*.fdFar.bus.typename = "SamplingWireObserver"
+*.xlFar.bus.typename = "SamplingWireObserver"
 *.*.bus.enableNominalSampling = true
 *.*.bus.enableAckTiming = true
 *.*.receiver.can[0].phy.enableBitTimingCheck = true
@@ -120,6 +184,11 @@ simtime-resolution = ps
 *.fdClose.sender.app[0].canId = 0x1234567
 *.fdClose.sender.app[0].brs = true
 *.fdClose.sender.app[0].startTime = 1ms
+*.fdMatched.sender.app[0].frameFormat = "fbff"
+*.fdMatched.sender.app[0].canId = 0x555
+*.fdMatched.sender.app[0].brs = true
+*.fdMatched.sender.app[0].startTime = 3ms
+*.fdMatched.receiver.can[0].phy.fdDataBitrate = 2Mbps
 *.fdFar.sender.app[0].frameFormat = "fbff"
 *.fdFar.sender.app[0].canId = 0x555
 *.fdFar.sender.app[0].brs = true

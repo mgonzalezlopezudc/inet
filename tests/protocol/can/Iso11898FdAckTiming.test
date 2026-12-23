@@ -25,7 +25,16 @@ Define_ProtocolTestProgram()
     auto at = [](simtime_t time) {
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
+    // Port zero's sample is encoded as 1 for dominant and 0 for recessive.
     return ProtocolTest("iso11898_fd_ack_timing")
+        .meanwhile(exactlyTimes(1, on("first.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(1084000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("first.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(1086000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("second.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(3084000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("second.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(3086000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("second.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(3088000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(5084000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("canAckSample").filterValue(1).filterEvent(at(SimTime(5086000, SIMTIME_NS))).within(0.011)))
+        .meanwhile(exactlyTimes(1, on("overlap.bus").signal("canAckSample").filterValue(0).filterEvent(at(SimTime(5088000, SIMTIME_NS))).within(0.011)))
         .meanwhile(exactlyTimes(1, on("miss.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ACK_ERROR).within(0.011)))
         .meanwhile(exactlyTimes(1, on("tooLong.sender.can[0].phy").signal("observedTxError").filterValue(CAN_SIG_ERROR_FRAME).within(0.011)))
         .meanwhile(exactlyTimes(3, on("tooLong.bus").signal("canAckSample").filterValue(1).within(0.011)))
