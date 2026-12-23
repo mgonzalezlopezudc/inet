@@ -1,8 +1,9 @@
 %description:
 In the roadside GeoBroadcast showcase the relay forwards a warning, but only
 the vehicle and receiver accept it. Check the canvas before submission, after
-both deliveries and after a repeat of the same action. The repeat must not
-revive old arrows. Also run with the exchange display disabled.
+both deliveries and after a repeat of the same action. Sample for revived
+arrows every millisecond from 1001 to 1100 ms. This cannot exclude changes
+between samples. Also run with the exchange display disabled.
 
 %extraargs: -c CheckExchanges -r 0..1
 
@@ -68,9 +69,8 @@ class ExchangeProbe : public cSimpleModule, public cListener
         scheduleAt(SimTime(700, SIMTIME_MS), new cMessage("before"));
         scheduleAt(SimTime(800, SIMTIME_MS), new cMessage("accepted"));
         // Observe through the repeat, including a short-lived revived arrow.
-        for (int time = 1001; time < 1100; time += 5)
+        for (int time = 1001; time <= 1100; ++time)
             scheduleAt(SimTime(time, SIMTIME_MS), new cMessage("repeated"));
-        scheduleAt(SimTime(1100, SIMTIME_MS), new cMessage("repeated"));
     }
 
     void handleMessage(cMessage *message) override

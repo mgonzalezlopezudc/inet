@@ -137,18 +137,18 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
             obsListener.events.clear();
             obsApp->deliverInd(3, 0, encodeIdentifiedApplicationPayload(1, 66, 10));
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 41, 10));
-            int sawEqual = 0, retained = 0, acceptedInjected = 0;
+            int sawEqual = 0, retained = 0;
             for (const auto& ev : obsListener.events) {
                 if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
                     ++sawEqual;
                 if (ev.streamId == 2 && ev.sequence == 41 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
                     ++retained;
-                if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED)
-                    ++acceptedInjected;
+                if (ev.kind != FlexRayApplicationEvent::Kind::RECEIVED && ev.kind != FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
+                    throw cRuntimeError("Unexpected decision for replay after receiver restart");
             }
             if (retained != 1)
                 throw cRuntimeError("Stream 2 lost its sequence across restart");
-            if (sawEqual != 1 || acceptedInjected != 0)
+            if (sawEqual != 1)
                 throw cRuntimeError("Expected seq=66 after receiver stop/start to be equalSequenceSuppressed");
         }
         else if (strcmp(msg->getName(), "syntheticChecks") == 0) {
