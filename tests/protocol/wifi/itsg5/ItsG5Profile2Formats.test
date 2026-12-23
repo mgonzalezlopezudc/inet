@@ -23,7 +23,9 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
     int ctsTransmissions = 0;
     int profile2Deliveries = 0;
     int profile1Deliveries = 0;
-    int originalDeliveries = 0;
+    cModule *receiverMac = nullptr;
+    std::vector<SequenceNumberCyclic> receivedSequences;
+    simtime_t lastMacArrival = -1;
     simtime_t firstProfile2Delivery = -1;
     std::vector<simtime_t> dataStarts;
     std::vector<simtime_t> receiverStarts;
@@ -46,6 +48,10 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         for (auto radio : {senderRadio, receiverRadio, peerRadio})
             radio->subscribe(transmissionStartedSignal, this);
         receiverRadio->subscribe(receptionStartedSignal, this);
+        if (run == 7) {
+            receiverMac = getModuleByPath("^.receiver.wlan.mac");
+            receiverMac->subscribe(packetReceivedFromLowerSignal, this);
+        }
         profile2Endpoint = getModuleByPath("^.receiver.endpoint");
         profile2Endpoint->subscribe(packetReceivedFromLowerSignal, this);
         getModuleByPath("^.peer.endpoint")->subscribe(packetReceivedFromLowerSignal, this);
@@ -61,6 +67,11 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         }
         if (signalID != transmissionStartedSignal) {
             auto packet = check_and_cast<const Packet *>(value);
+            if (source == receiverMac) {
+                receivedSequences.push_back(packet->peekAtFront<Ieee80211DataHeader>()->getSequenceNumber());
+                lastMacArrival = simTime();
+                return;
+            }
             auto payload = packet->peekDataAt<BytesChunk>(IPv4_MIN_HEADER_LENGTH)->getBytes();
             if (packet->getTag<PacketProtocolTag>()->getProtocol() != &Protocol::ipv4 ||
                 payload != std::vector<uint8_t>(100, 1))
@@ -68,7 +79,10 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
             if (source == profile2Endpoint) {
                 ++profile2Deliveries;
                 if (firstProfile2Delivery < SIMTIME_ZERO) firstProfile2Delivery = simTime();
-                ++originalDeliveries;
+                // Only copies 1 and 2 have distinct sequence numbers. Correlate
+                // each immediate delivery with its own arrival at the MAC.
+                if (run == 7 && (receivedSequences.size() != static_cast<size_t>(profile2Deliveries) || lastMacArrival != simTime()))
+                    throw cRuntimeError("Delivery did not correspond to the expected received copy");
             }
             else
                 ++profile1Deliveries;
@@ -132,7 +146,9 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         const int expectedProfile1 = run == 0 || run == 8 || run == 10 ? 0 : expectedTransmissions;
         const int expectedProfile2 = run == 7 ? 2 : run == 9 || run >= 11 ? 0 : 1;
         const int expectedProtectionFrames = run >= 11 ? 1 : 0;
-        if (run == 7 && originalDeliveries != 2)
+        if (run == 7 && (receivedSequences.size() != 4 || receivedSequences[0] == SequenceNumberCyclic(42) ||
+                receivedSequences[1] != SequenceNumberCyclic(42) || receivedSequences[2] != receivedSequences[0] ||
+                receivedSequences[3] != receivedSequences[0]))
             throw cRuntimeError("Expected both identical payloads with distinct sequence numbers");
         if (run >= 1 && run <= 6) {
             auto expectedStarts = dataStarts;
