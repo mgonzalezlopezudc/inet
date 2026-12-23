@@ -53,8 +53,33 @@ def check_trace(path):
         assert frame["canId"] == "256" and result["channel"] == "A" and result["slot"] == "3"
 
 
+def check_expired_trace(path, sent, forwarded):
+    lines = path.read_text().splitlines()
+    commands = [dict(field.split("=", 1) for field in line.split("BrakeActuation ", 1)[1].split())
+                for line in lines if "BrakeActuation " in line]
+    assert len(commands) == 1, "Expected one late actuator arrival"
+    command, = commands
+    assert command["serial"] == "1" and command["disposition"] == "expired"
+    assert command["path"] == "FlexRay" and command["channel"] == "A" and command["slot"] == "3"
+    assert command["generationMs"] == "810" and command["expiresMs"] == "1810"
+    assert sent[0] < forwarded[0] < float(command["time"]), "Expired frame path is not ordered"
+    assert float(command["time"]) >= 1.81
+
+
 def check(folder):
     data = read_vectors(folder, CASES, METRICS)
+    # scavetool may omit empty vectors after rebuilding its index. Confirm the
+    # declarations and absence of samples directly when this happens.
+    raw_expired = (folder / "MultiExpired-#0.vec").read_text().splitlines()
+    for metric in ("brakeSerial", "brakeApplied", "brakeReleased"):
+        key = ("MultiExpired", ACTUATOR, metric)
+        if key not in data:
+            suffix = f" ConnectedVehicle.{ACTUATOR} {metric}:vector ETV"
+            declarations = [line for line in raw_expired if line.startswith("vector ") and line.endswith(suffix)]
+            assert len(declarations) == 1, f"Missing or duplicate {metric} declaration"
+            vector_id = declarations[0].split()[1]
+            assert not any(line.startswith(vector_id + " ") for line in raw_expired), metric
+            data[key] = ([], [])
     for case, (counts, serials, deadlines) in CASES.items():
         assert data[case, SENDER, "brakeActionCount"][1] == counts, case
         sent, commands = data[case, SENDER, "brakeCommandSerial"]
@@ -72,6 +97,7 @@ def check(folder):
         speed = dict(zip(*data[case, "rear.response", "vehicleSpeed"], strict=True))
         if case == "MultiExpired":
             assert residence == [1.05] and forwarded[0] > 1.81 and min(speed.values()) == 15
+            check_expired_trace(folder / "MultiExpired.log", sent, forwarded)
         elif case == "MultiLostCancel":
             assert data[case, GATEWAY, "gatewayOutageDropped"][1] == [1]
         elif case in ("MultiStop", "MultiCrash"):
@@ -94,7 +120,7 @@ if __name__ == "__main__":
         for case in CASES:
             command = ["inet", "--debug", "-u", "Cmdenv", "-f", "multievent.ini", "-c", case,
                        "-r", "0", "--result-dir=" + str(args.results)]
-            if case == "MultiEvent":
+            if case in ("MultiEvent", "MultiExpired"):
                 command += ["--cmdenv-express-mode=false", "--cmdenv-event-banners=false"]
             with (args.results / f"{case}.log").open("w") as log:
                 subprocess.run(command, stdout=log, check=True)

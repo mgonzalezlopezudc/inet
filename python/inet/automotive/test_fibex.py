@@ -24,6 +24,7 @@ class FibexTest(unittest.TestCase):
         self.assertEqual(len(actual.findall("node")), 3)
         for node, reference in zip(actual.findall("node"), expected.findall("node")):
             self.assertEqual(node.attrib, reference.attrib)
+            self.assertEqual([frame.tag for frame in node], [frame.tag for frame in reference])
             self.assertEqual([frame.attrib for frame in node], [
                 {"cycleRepetition": "1", "cycleOffset": "0", "payloadWords": "8", **frame.attrib}
                 for frame in reference

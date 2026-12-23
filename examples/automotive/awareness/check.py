@@ -3,6 +3,7 @@
 """Exercise the ITS-G5 traffic awareness example with a freshly built INET library."""
 
 import argparse
+from collections import defaultdict
 import re
 from pathlib import Path
 import subprocess
@@ -28,8 +29,11 @@ def run(config, result_dir, debug):
             fields = line.split()
             if len(fields) == 4:
                 values[fields[1].removeprefix("TrafficAwareness."), fields[2]] = float(fields[3])
-    values["roadside.cam", "senders"] = {int(station) for station in re.findall(
-        r"\|TrafficAwareness\.roadside\.cam\|Received CAM .*?stationId=(\d+)", run.stdout)}
+    arrivals = defaultdict(list)
+    for time, station in re.findall(
+            r"(?m)^([0-9.]+)\|TrafficAwareness\.roadside\.cam\|Received CAM .*?stationId=(\d+)", run.stdout):
+        arrivals[int(station)].append(float(time))
+    values["roadside.cam", "arrivals"] = dict(arrivals)
     return values
 
 
@@ -54,11 +58,23 @@ def check(config, values, objects, peak, alerts):
     for key, target in expected.items():
         if values.get(key) != target:
             raise AssertionError(f"{config} {key} expected {target}, got {values.get(key)}")
-    if values["roadside.cam", "camReceived:count"] < 4:
-        raise AssertionError(f"{config} lacks sufficient CAMs for a meaningful stop test")
+    arrivals = values["roadside.cam", "arrivals"]
     expected_senders = {103, 104} if config in ("Queue", "Separate") else {103}
-    if values["roadside.cam", "senders"] != expected_senders:
-        raise AssertionError(f"{config} unexpected CAM senders: {values['roadside.cam', 'senders']}")
+    if set(arrivals) != expected_senders:
+        raise AssertionError(f"{config} unexpected CAM senders: {set(arrivals)}")
+    if sum(map(len, arrivals.values())) != values["roadside.cam", "camReceived:count"]:
+        raise AssertionError(f"{config} CAM log does not account for every reception")
+    for station, times in arrivals.items():
+        if len(times) < 4 or times[-1] - times[0] < 3:
+            raise AssertionError(f"{config} station {station} lacks sustained observations")
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        if any(gap <= 0 for gap in gaps):
+            raise AssertionError(f"{config} station {station} has unordered CAMs")
+        if config == "NoContinuity":
+            if any(gap <= 0.4 for gap in gaps):
+                raise AssertionError("NoContinuity does not cross the 400 ms observation timeout")
+        elif any(gap > 2 for gap in gaps):
+            raise AssertionError(f"{config} station {station} has a gap over the 2 s observation timeout")
     for service in ("receiver.vam", "receiver.cpm"):
         if not 0 < values[service, "reportAge:min"] <= values[service, "reportAge:max"] < 1:
             raise AssertionError(f"{config} {service} report age outside packet lifetime")
