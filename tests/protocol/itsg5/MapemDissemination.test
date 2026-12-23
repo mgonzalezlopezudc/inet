@@ -42,6 +42,16 @@ Define_ProtocolTest(mapem_dissemination)
                 throw cRuntimeError("MAPEM reference topology could not be published");
         });
     };
+    auto expanded = [](size_t nodes) {
+        auto map = its::Mapem::decode(bytesFromHex(initialMapem));
+        auto longLane = map.lanes.back();
+        longLane.nodes.resize(nodes, {100, 100});
+        for (int id = 5; id < 20; ++id) {
+            longLane.id = id;
+            map.lanes.push_back(longLane);
+        }
+        return map;
+    };
     return ProtocolTest("mapem_dissemination")
         .meanwhile(exactlyTimes(3, on("sender.mapem").signal("mapemSubmitted").within(0.59)))
         .meanwhile(exactlyTimes(3, on("sender.wlan.mac").signal("packetSentToLower")
@@ -75,14 +85,8 @@ Define_ProtocolTest(mapem_dissemination)
         .meanwhile(exactlyTimes(1, on("sender.mapem").signal("mapemSubmitted").assertEvent([](const MatchContext& c) {
             return c.event.time == SimTime(0.16);
         }).within(0.11)))
-        .act(action().at(0.10).run<MapemService>("sender.mapem", [](MapemService& service) {
-            auto map = its::Mapem::decode(bytesFromHex(initialMapem));
-            auto longLane = map.lanes.back();
-            longLane.nodes.resize(63, {100, 100});
-            for (int id = 5; id < 20; ++id) {
-                longLane.id = id;
-                map.lanes.push_back(longLane);
-            }
+        .act(action().at(0.10).run<MapemService>("sender.mapem", [=](MapemService& service) {
+            const auto map = expanded(63);
             if (map.encode().size() <= 1394 || service.publish(map))
                 throw cRuntimeError("MAPEM accepted an oversized topology");
         }))
@@ -92,7 +96,16 @@ Define_ProtocolTest(mapem_dissemination)
         .act(action().at(0.24).run<MapemService>("sender.mapem", [](MapemService& service) { service.terminate(); }))
         .meanwhile(never(on("sender.mapem").signal("mapemSubmitted").within(0.35)))
         .once(on("receiver.denm").signal("denmReceived").within(0.12))
-        .once(on("receiver.cam").signal("camReceived").within(0.32));
+        .once(on("receiver.cam").signal("camReceived").within(0.32))
+        // Preserve the same additional lane IDs, with a shorter node list in each.
+        .act(action().at(0.61).run<MapemService>("sender.mapem", [=](MapemService& service) {
+            const auto map = expanded(3);
+            if (map.encode().size() > 1394 || !service.publish(map))
+                throw cRuntimeError("MAPEM rejected the in-budget topology with the same lane count");
+        }))
+        .once(EventPattern(received).assertEvent([=](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == expanded(3).encode();
+        }).within(0.02));
 }
 
 } // namespace inet::protocoltest

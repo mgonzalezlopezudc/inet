@@ -21,7 +21,7 @@ inline bool isSingleHopToPort(const Packet *packet, uint16_t port)
     const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
     const auto offset = mac->getChunkLength() + B(8); // LLC/SNAP
     const auto common = packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4));
-    if (common->getHeaderType() != GEO_NETWORKING_TOPOLOGICAL_BROADCAST || common->getHeaderSubtype() != 0 ||
+    if (common->getNextHeader() != GEO_NETWORKING_BTP_B || common->getHeaderType() != GEO_NETWORKING_TOPOLOGICAL_BROADCAST || common->getHeaderSubtype() != 0 ||
             packet->peekAt<GeoNetworkingBasicHeader>(offset)->getRemainingHopLimit() != 1)
         return false;
     const auto bytes = packet->peekDataAt<BytesChunk>(offset + B(40), B(2))->getBytes();
