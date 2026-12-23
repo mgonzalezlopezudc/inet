@@ -31,6 +31,7 @@ Define_ProtocolTest(ocb_edca)
         auto payload = c.event.packet->peekDataAt<BytesChunk>(header->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH, B(1));
         return edcaf->isOwning() && edcaf->getCw() == cw && txop->getLimit() == 0 &&
                txop->getStart() == c.event.time && header->getTid() == priority &&
+               header->getReceiverAddress() == (id == 1 ? receiverAddress : MacAddress::BROADCAST_ADDRESS) &&
                header->getRetry() == retry && payload->getBytes().at(0) == id;
     };
 
@@ -59,13 +60,19 @@ Define_ProtocolTest(ocb_edca)
             return slots == (priority == 7 ? 3 : 15) &&
                    c.event.time == SimTime(c.get("idle").doubleValue()) + aifs + slot * slots &&
                    verifyAttempt(c, cwMin, false, 1);
-        }).describe("first grant at CWmin after the OCB AIFS and the observed backoff").within(0.002))
+        }).capture("sequence", [](const PacketEvent& e) { return e.packet->peekAtFront<Ieee80211DataHeader>()->getSequenceNumber().get(); })
+          .capture("fragment", [](const PacketEvent& e) { return e.packet->peekAtFront<Ieee80211DataHeader>()->getFragmentNumber(); })
+          .describe("first grant at CWmin after the OCB AIFS and the observed backoff").within(0.002))
         .once(ack().describe("receiver sends ACK for the first attempt").within(0.002));
 
     int cw = cwMin;
     for (int attempt = 1; attempt <= 8; ++attempt) {
         cw = std::min(cwMax, 2 * cw + 1);
-        test.once(data().assertEvent([=](const MatchContext& c) { return verifyAttempt(c, cw, true, 1); })
+        test.once(data().assertEvent([=](const MatchContext& c) {
+            auto h = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+            return verifyAttempt(c, cw, true, 1) && h->getSequenceNumber().get() == c.get("sequence").intValue() &&
+                h->getFragmentNumber() == c.get("fragment").intValue();
+        })
             .describe("a retry in a fresh grant with the expected contention window").within(0.018))
             .once(ack().describe("receiver sends ACK for this retry").within(0.002));
     }

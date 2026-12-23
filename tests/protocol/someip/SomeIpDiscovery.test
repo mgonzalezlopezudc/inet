@@ -85,6 +85,11 @@ Define_ProtocolTest(someip_discovery)
         1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0
     };
     ProtocolTest test("someip_discovery");
+    // This provider sends offers only in response to Find; it has no cyclic offers.
+    // Arm at startup to include traffic before the provider receipt callback.
+    if (run == 2)
+        test.meanwhile(never(on("server.app[0]").signal("packetSent").within(0.15)))
+            .meanwhile(never(EventPattern(received).within(0.15)));
     if (run == 1)
         test.meanwhile(never(EventPattern(complete).within(0.11)));
     if (run == 3)
@@ -97,9 +102,7 @@ Define_ProtocolTest(someip_discovery)
         return c.event.time == SimTime(10019510, SIMTIME_NS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
     }).within(0.01));
     if (run == 2) {
-        return test.meanwhile(never(EventPattern(received).within(0.15)))
-            .meanwhile(never(on("server.app[0]").signal("packetSent").within(0.15)))
-            .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+        return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
                 auto retry = find;
                 retry[11] = 2;
                 return c.event.time == SimTime(110, SIMTIME_MS) && c.event.packet->peekDataAsBytes()->getBytes() == retry;
