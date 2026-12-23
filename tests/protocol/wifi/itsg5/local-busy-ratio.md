@@ -9,14 +9,16 @@ The scalar medium provides arrival, frequency, width and received power even whe
 ```mermaid
 flowchart LR
     A["10 ms · arrival to another MAC"] --> B["20 ms · overlapping original and copy"]
-    B --> C["99.951 ms · third arrival during local transmission"]
-    C --> D["100 ms · report 0.00661"]
+    B --> W["30 ms · longer weak signal excluded"]
+    W --> S["60 ms · strong control adds 256 µs"]
+    S --> C["99.951 ms · third arrival during local transmission"]
+    C --> D["100 ms · report 0.00917"]
     D --> E["200 ms · report 0.00207"]
     E --> F["220 ms · sleep and report unavailable"]
     F --> G["250 ms · resume observations"]
     G --> H["350 ms · report 0"]
 ```
 
-[ItsG5LocalBusyRatio.test](ItsG5LocalBusyRatio.test) uses seed 0, fixed positions and 1 µs propagation. At 6 Mb/s, the first above-threshold arrival contributes 256 µs without service delivery. The second transmission and its copy overlap by 156 µs and contribute 356 µs. The third arrival contributes 49 µs before the first boundary and 207 µs afterward. A weak on-channel transmission and a strong off-channel transmission contribute zero. A second listener on the other channel reports zero for its first window. The test checks the immediate unavailable result and the exact recovery time.
+[ItsG5LocalBusyRatio.test](ItsG5LocalBusyRatio.test) uses seed 0, fixed positions and 1 µs propagation. At 6 Mb/s, the first above-threshold arrival contributes 256 µs without service delivery. The second transmission and its copy overlap by 156 µs and contribute 356 µs. The third arrival contributes 49 µs before the first boundary and 207 µs afterward. The above-threshold control adds 256 µs, bringing the first window to 917 µs. A longer weak on-channel transmission and a strong off-channel transmission contribute zero. A second listener on the other channel reports zero for its first window. The test checks the immediate unavailable result and the exact recovery time.
 
 The test passed in debug mode. The parent lacks a local busy-ratio report. The fixture covers the union, empty-window, outage and cross-boundary cases through production radio arrivals.

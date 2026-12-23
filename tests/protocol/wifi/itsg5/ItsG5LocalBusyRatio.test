@@ -18,6 +18,7 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
     IRadio *weak = nullptr;
     IRadio *strong = nullptr;
     IRadio *sender = nullptr;
+    simtime_t txStart, txEnd;
     bool sawWeak = false, sawStrong = false;
     std::vector<simtime_t> senderArrivals;
   protected:
@@ -33,6 +34,10 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
     void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
         auto tx = check_and_cast<const ITransmission *>(value);
         auto radio = tx->getTransmitterRadio();
+        if (radio == receiver) {
+            txStart = tx->getStartTime();
+            txEnd = tx->getEndTime();
+        }
         if (radio != sender && radio != weak && radio != strong)
             return;
         auto reception = medium->getReception(receiver, tx);
@@ -58,6 +63,7 @@ class LocalBusyPowerObserver : public cSimpleModule, public cListener
     }
     void finish() override {
         if (!sawWeak || !sawStrong || senderArrivals.size() != 4 ||
+            !(txStart < senderArrivals[3] && senderArrivals[3] < txEnd) ||
             senderArrivals[2] - senderArrivals[1] != SimTime(100, SIMTIME_US))
             throw cRuntimeError("Missing threshold stimuli or the overlapping duplicate arrival");
     }
@@ -120,6 +126,8 @@ Define_ProtocolTest(itsg5_local_busy_ratio)
         .act(action().at(0.22).run<Ieee80211Radio>("receiver.wlan.radio", [](Ieee80211Radio& radio) {
             radio.setRadioMode(IRadio::RADIO_MODE_SLEEP);
         }))
+        .meanwhile(never(on(receiver).signal("localChannelBusyRatio")
+            .filterEvent([](const MatchContext& c) { return std::isfinite(c.event.value) && c.event.time < SimTime(350, SIMTIME_MS); }).within(0.13)))
         .act(action().at(0.25).run<Ieee80211Radio>("receiver.wlan.radio", [](Ieee80211Radio& radio) {
             radio.setRadioMode(IRadio::RADIO_MODE_RECEIVER);
         }))
