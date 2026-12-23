@@ -60,10 +60,12 @@ Define_ProtocolTest(spatem_dissemination)
         const auto publication = boundary.getPublicationTime();
         auto& movement = boundary.movements.front();
         movement.minEndTime = boundary.getEndTimeMark(publication + 3599900);
-        if (boundary.getMinEndTime(movement) != publication + 3599900)
+        // The reference publishes at 00:59:59.9. The next 01:59:59.8 is tick 35998.
+        if (publication != 3599900 || movement.minEndTime != 35998 || boundary.getMinEndTime(movement) != 7199800)
             throw cRuntimeError("SPATEM shortened a representable movement end time");
-        // DSRC TimeMark reserves 36000 for more than one hour and 36001 for
-        // unknown. The exact one-hour boundary below is an INET policy check.
+        // ETSI TS 103 301 V2.3.1 DSRC.asn TimeMark reserves 36001 for
+        // unknown and 36000 for more than one hour. INET also uses 36000
+        // at exactly one hour to avoid aliasing the publication tick.
         movement.minEndTime = 36001;
         if (boundary.getMinEndTime(movement))
             throw cRuntimeError("SPATEM reported an unknown movement end time as finite");

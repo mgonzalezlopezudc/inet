@@ -56,7 +56,8 @@ static EventPattern outgoing(int type, const char *path = "first.wlan.mac")
     return on(path).signal("packetSentToLower").filterEvent([=](const MatchContext& c) {
         auto offset = getGeoNetworkingOffset(c.event.packet);
         auto common = c.event.packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4));
-        return common->getHeaderType() == type;
+        return common->getHeaderType() == type &&
+            (type != GEO_NETWORKING_TOPOLOGICAL_BROADCAST || common->getHeaderSubtype() == 0);
     });
 }
 

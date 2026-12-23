@@ -297,6 +297,11 @@ Define_ProtocolTest(denm_dissemination)
                 .meanwhile(never(EventPattern(received).within(0.02)))
                 .once(EventPattern(replayAtMac).within(0.02));
         }
+        test.act(action().at(0.120).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
+            transport.replay(false, -2000, -2000); // Expired, but within the simulation time horizon.
+        })).meanwhile(exactlyTimes(1, btpArrival("olderActiveDENM").within(0.02)))
+            .meanwhile(never(EventPattern(received).within(0.02)))
+            .once(EventPattern(replayAtMac).within(0.02));
         return test.act(action().at(0.150).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
             transport.replay(false, 150, 150);
         })).once(EventPattern(received).assertEvent(checkMessage(150, 0, false)).within(0.02));

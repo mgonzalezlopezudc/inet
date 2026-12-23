@@ -1,7 +1,9 @@
 %description:
 Check oriented GeoBroadcast forwarding and facilities delivery for both shapes.
-ETSI TS 103 899 V2.1.1 clauses 4.3–4.4 define distinct distances a and b.
-TS 103 836-4-1 V2.2.1 Tables 14 and 38 also distinguish them, although
+ETSI TS 103 899 V2.1.1 clauses 4.3–4.4 and Figures 3–4 define the
+azimuth of the long axis. Use the long semi-axis a from 4.4 for the
+ellipse despite the reversed symbols in 3.2.
+TS 103 836-4-1 V2.2.1 Tables 14 and 38 distinguish a and b, although
 Table 36 maps both indications to a. The b check records preservation across
 INET's interfaces while that apparent editorial conflict remains unresolved.
 
@@ -12,6 +14,7 @@ INET's interfaces while that apparent editorial conflict remains unresolved.
 #include "inet/common/Simsignals_m.h"
 #include "inet/linklayer/ieee8022/Ieee8022SnapHeader_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
 
 namespace inet::protocoltest {
@@ -132,6 +135,12 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
     }
     if (run == 2)
         test.meanwhile(never(sent("first.wlan.mac", MacAddress("02-00-00-00-00-02")).within(0.12)));
+    if (run != 2)
+        test.act(action().at(0.045).run<GeoNetworking>("outside.router", [](GeoNetworking& router) {
+            const auto location = router.findLocation(MacAddress("02-00-00-00-00-02"));
+            if (!location || !location->accurate || location->latitude != 420000000 || location->longitude != -80000000)
+                throw cRuntimeError("Outside station lacks the accurate in-area relay position");
+        }));
     test.act(submit);
     if (run == 2)
         return test.once(on("first.router").signal("packetDropped").filterEvent([](const MatchContext& c) {

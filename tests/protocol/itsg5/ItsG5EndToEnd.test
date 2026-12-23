@@ -1,12 +1,14 @@
 %description:
 Run the production ITS station stack over profile 1, profile 2 NGV and
-mixed-profile access. Verify facilities delivery and MAC priority on each hop.
+mixed-profile access. Verify facilities delivery, MAC priority, encapsulation,
+and the actual emitted PPDU format on each hop.
 
 %extraargs: -r 0..2
 
 %file: ItsG5EndToEnd.cc
 #include "ProtocolTest.h"
 #include "inet/applications/its/DenmService.h"
+#include "inet/common/Simsignals.h"
 #include "inet/common/packet/chunk/BytesChunk.h"
 #include "inet/linklayer/ieee802/Ieee802EpdHeader_m.h"
 #include "inet/linklayer/ieee8022/Ieee8022SnapHeader_m.h"
@@ -15,9 +17,44 @@ mixed-profile access. Verify facilities delivery and MAC priority on each hop.
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/physicallayer/wireless/ieee80211/mode/Ieee80211NgvMode.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 #include "inet/transportlayer/contract/btp/BtpPortTag_m.h"
 
 namespace inet::protocoltest {
+
+class ItsG5PpduProbe : public cSimpleModule, public cListener
+{
+    int denms = 0;
+    int cams = 0;
+    bool ngv = false;
+  protected:
+    using cListener::finish;
+    void initialize() override {
+        ngv = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+        for (const char *station : {"roadside", "relay", "vehicle"})
+            getParentModule()->getSubmodule(station)->getSubmodule("wlan")->getSubmodule("radio")->subscribe(transmissionStartedSignal, this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
+        const auto tx = check_and_cast<const physicallayer::Ieee80211Transmission *>(value);
+        const auto packet = tx->getPacket();
+        const bool denm = !strcmp(packet->getName(), "DENM");
+        const bool cam = !strcmp(packet->getName(), "CAM");
+        if (!denm && !cam)
+            return;
+        const auto header = physicallayer::Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+        if (ngv ? !dynamicPtrCast<const physicallayer::Ieee80211NgvPhyHeader>(header) :
+                  !dynamicPtrCast<const physicallayer::Ieee80211OfdmPhyHeader>(header))
+            throw cRuntimeError("Unexpected emitted ITS-G5 PPDU format");
+        denms += denm;
+        cams += cam;
+    }
+    void finish() override {
+        if (denms < 3 || cams < 1)
+            throw cRuntimeError("Missing observed DENM or CAM PPDU");
+    }
+};
+Define_Module(ItsG5PpduProbe);
 
 static Action enableBeacon(double time, const char *path)
 {
@@ -109,6 +146,8 @@ import inet.node.its.ItsStation;
 import inet.protocoltest.Ieee80211ScalarTapRadioMedium;
 import inet.protocoltest.ProtocolTester;
 
+simple ItsG5PpduProbe {}
+
 network ItsG5EndToEndNetwork
 {
     submodules:
@@ -118,6 +157,7 @@ network ItsG5EndToEndNetwork
         }
         radioMedium: Ieee80211ScalarTapRadioMedium;
         tester: ProtocolTester;
+        ppduProbe: ItsG5PpduProbe;
         roadside: ItsStation { stationId = 100; roadsideUnit = true; }
         relay: ItsStation { stationId = 200; }
         vehicle: ItsStation { stationId = 300; }

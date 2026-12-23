@@ -2,7 +2,7 @@
 Check CAM generation and decoded delivery over BTP-B and SHB using the
 ETSI Release 2 constraints and the independent roadside CAM vector.
 
-%extraargs: -r 0..7
+%extraargs: -r 0..8
 
 %file: CamDissemination.cc
 #include <omnetpp/cmemcommbuffer.h>
@@ -152,13 +152,20 @@ Define_ProtocolTest(cam_dissemination)
                     return c.event.time - SimTime(c.get("lastVlf").doubleValue()) >= SimTime(10);
                 }).within(0.10));
     }
+    if (run == 8)
+        return test.act(moveAfter(0.13, 5))
+            .once(EventPattern(generated).assertEvent([](const MatchContext& c) {
+                return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.2);
+            }).within(0.10))
+            .once(EventPattern(transmitted).within(0.01))
+            .meanwhile(never(EventPattern(generated).within(0.11)));
     if (run == 2) {
         test.act(setBusyRatio(0.10, 0.99)).act(moveAfter(0.03, 5))
             .once(EventPattern(generated).assertEvent(camFields(false, false, true))
                 .assertEvent([](const MatchContext& c) {
                     return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.2);
                 }).within(0.09))
-            .meanwhile(never(EventPattern(transmitted).within(0.10)))
+            .meanwhile(never(EventPattern(transmitted).within(0.11)))
             .act(moveAfter(0.02, 6))
             .once(EventPattern(generated).assertEvent([](const MatchContext& c) {
                     return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.3);
@@ -216,7 +223,7 @@ network CamDisseminationNetwork
 %inifile: test.ini
 [General]
 network = CamDisseminationNetwork
-sim-time-limit = ${4s,4s,4s,4s,15s,4s,4s,4s ! rsu}
+sim-time-limit = ${4s,4s,4s,4s,15s,4s,4s,4s,4s ! rsu}
 seed-set = 0
 *.tester.testName = "cam_dissemination"
 **.mobility.initFromDisplayString = false
@@ -226,10 +233,10 @@ seed-set = 0
 *.receiver.mobility.initialX = 60m
 **.position.epochMilliseconds = 64500
 *.receiver.cam.generationEnabled = false
-*.sender.cam.roadsideUnit = ${rsu=false,false,false,true,false,false,false,false}
-*.sender.cam.dccMinimumInterval = ${100ms,300ms,100ms,100ms,100ms,100ms,100ms,100ms ! rsu}
-*.sender.cam.checkInterval = ${100ms,100ms,100ms,100ms,100ms,70ms,70ms,100ms ! rsu}
-*.sender.wlan.dccEnabled = ${false,false,true,false,false,false,false,false ! rsu}
+*.sender.cam.roadsideUnit = ${rsu=false,false,false,true,false,false,false,false,false}
+*.sender.cam.dccMinimumInterval = ${100ms,300ms,100ms,100ms,100ms,100ms,100ms,100ms,100ms ! rsu}
+*.sender.cam.checkInterval = ${100ms,100ms,100ms,100ms,100ms,70ms,70ms,100ms,100ms ! rsu}
+*.sender.wlan.dccEnabled = ${false,false,true,false,false,false,false,false,false ! rsu}
 *.sender.wlan.dcc.globalBusyRatioModule = "^.^.cam"
 *.receiver.wlan.dccEnabled = false
 **.wlan.radio.transmitter.power = 1.26mW

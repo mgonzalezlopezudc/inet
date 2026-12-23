@@ -193,7 +193,8 @@ static auto nextHop(const MacAddress& address, int hopLimit, simtime_t remaining
         auto basic = packet->peekAt<GeoNetworkingBasicHeader>(offset);
         auto common = packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4));
         return mac->getReceiverAddress() == address && mac->getTid() == 5 && (common->getTrafficClass() & 63) == 1 &&
-            basic->getRemainingHopLimit() == hopLimit && GeoNetworking::decodeLifetime(basic->getLifetime()) == remainingLifetime;
+            basic->getRemainingHopLimit() == hopLimit && GeoNetworking::decodeLifetime(basic->getLifetime()) == remainingLifetime &&
+            (remainingLifetime != SimTime(500, SIMTIME_MS) || basic->getLifetime() == 0x28);
     };
 }
 
@@ -306,12 +307,26 @@ Define_ProtocolTest(geonetworking_gbc)
         // Teach only the observer that the later sender is inside; keep the relay
         // without that neighbor so its no-neighbor broadcast fallback is retained.
         test.intercept(tap("radioMedium").from("inside").to("relay").nth(1).drop())
+            .intercept(tap("radioMedium").from("relay").to("observer").drop())
+            .intercept(tap("radioMedium").from("first").to("observer").drop())
+            .intercept(tap("radioMedium").from("last").to("observer").drop())
+            .meanwhile(never(on("observer.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                const auto mac = c.event.packet->findTag<MacAddressInd>();
+                return mac && mac->getSrcAddress() != MacAddress("02-00-00-00-00-03") &&
+                    !strcmp(c.event.packet->getName(), "testPayload");
+            }).within(0.19)))
             .meanwhile(exactlyTimes(1, on("observer.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
                 const auto mac = c.event.packet->findTag<MacAddressInd>();
                 return mac && mac->getSrcAddress() == MacAddress("02-00-00-00-00-03") &&
                     !strcmp(c.event.packet->getName(), "GeoNetworkingBeacon");
             }).within(0.07)))
-            .act(enableBeaconAt(0.010, "inside.router"));
+            .act(enableBeaconAt(0.010, "inside.router"))
+            .act(action().at(0.060).run<GeoNetworking>("observer.router", [](GeoNetworking& router) {
+                const auto location = router.findLocation(MacAddress("02-00-00-00-00-03"));
+                if (!location || !location->accurate || location->latitude != 420000000 ||
+                    std::abs(location->longitude - (-79985494)) > 100)
+                    throw cRuntimeError("Observer lacks an accurate inside sender position");
+            }));
     }
     if (run <= 4 || run >= 8) {
         test.act(enableBeaconAt(0.010, "inside.router"))

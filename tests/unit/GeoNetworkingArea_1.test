@@ -1,8 +1,9 @@
 %description:
 Check the long axis, border and shape distinction of oriented GeoBroadcast areas.
-ETSI TS 103 899 V2.1.1 clause 4.4 and Figure 4 define the long ellipse
-semi-axis as a and its azimuth from north; clause 3.2 reverses the ellipse
-symbols. These checks use the detailed definition and explicitly set angle 0.
+ETSI TS 103 899 V2.1.1 clauses 4.3–4.4 and Figures 3–4 place the
+long axis along azimuth theta. Clause 3.2 reverses the ellipse symbols.
+Use the detailed definition in 4.4 and the functions in 5.3–5.4.
+INET includes points on the border (F = 0).
 
 %includes:
 #include "inet/networklayer/geonetworking/GeoNetworkingArea.h"

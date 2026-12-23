@@ -169,7 +169,7 @@ class IntersectionProbe : public cSimpleModule, public cListener
                 double speed = snapshot.vehicles.at("west").speed;
                 auto& west = vehicles["west"];
                 if (speedAdvice) {
-                    if (!west.adviceOutstanding || !(west.cap > 0 && west.cap < 4 && std::abs(speed - west.cap) < 0.1))
+                    if (!west.adviceOutstanding || !(west.cap > 0 && west.cap < 4 && speed < 4 && std::abs(speed - west.cap) < 0.1))
                         throw cRuntimeError("Expected west speed under active advice, got %g m/s with cap %g", speed, west.cap);
                     slowed = true;
                 }
