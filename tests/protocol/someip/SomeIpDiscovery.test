@@ -17,14 +17,26 @@ class AvailabilityMonitor : public cSimpleModule, public cListener
 {
     using cListener::finish;
     unsigned changes = 0;
+    simtime_t latestOffer = -1;
 
     virtual void initialize() override
     {
-        getModuleByPath("^.client.app[0]")->subscribe("serviceAvailable", this);
+        auto client = getModuleByPath("^.client.app[0]");
+        client->subscribe("serviceAvailable", this);
+        client->subscribe("packetReceived", this);
+    }
+
+    virtual void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *) override
+    {
+        const auto bytes = check_and_cast<Packet *>(object)->peekDataAsBytes()->getBytes();
+        if (bytes.size() == 56 && bytes[0] == 0xff && bytes[1] == 0xff && bytes[24] == 1)
+            latestOffer = simTime();
     }
 
     virtual void receiveSignal(cComponent *, simsignal_t, bool available, cObject *) override
     {
+        if (changes == 2 && (latestOffer < SimTime(110, SIMTIME_MS) || latestOffer != simTime()))
+            throw cRuntimeError("Availability must follow a new offer after client restart");
         if (changes < 3 && (available != (changes != 1) || (changes == 1 && simTime() != SimTime(30, SIMTIME_MS))))
             throw cRuntimeError("Expected service withdrawal at shutdown and rediscovery after startup");
         ++changes;
@@ -42,6 +54,7 @@ Define_Module(AvailabilityMonitor);
 Define_ProtocolTest(someip_discovery)
 {
     const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
+    const int servicePort = run == 1 ? 30511 : 30501;
     const auto sent = on("client.app[0]").signal("packetSent");
     const auto received = on("client.app[0]").signal("packetReceived");
     const auto complete = on("client.app[0]").signal("rpcRoundTripTime");
@@ -51,6 +64,10 @@ Define_ProtocolTest(someip_discovery)
         1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0
     };
     ProtocolTest test("someip_discovery");
+    if (run == 1)
+        test.meanwhile(never(EventPattern(complete).within(0.11)));
+    if (run == 3)
+        test.meanwhile(never(on("client.app[0]").signal("rpcTimeout").within(0.11)));
     test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == find;
         }).within(0.02));
@@ -73,15 +90,19 @@ Define_ProtocolTest(someip_discovery)
             offer[43] = 12;
             auto address = c.event.packet->getTag<L3AddressInd>()->getSrcAddress().toIpv4().getInt();
             offer.insert(offer.end(), {0, 9, 4, 0, uint8_t(address >> 24), uint8_t(address >> 16),
-                    uint8_t(address >> 8), uint8_t(address), 0, 17, 0x77, 0x25});
+                    uint8_t(address >> 8), uint8_t(address), 0, 17, uint8_t(servicePort >> 8), uint8_t(servicePort)});
             return c.event.packet->peekDataAsBytes()->getBytes() == offer;
         }).capture("offerTime", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
         .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == request;
         }).within(0.001));
+    // Check delivery at the offered service port independently of the client's send signal.
+    test.once(on("server.app[0]").signal("packetReceived").assertEvent([=](const MatchContext& c) {
+        return c.event.packet->getTag<L4PortInd>()->getDestPort() == servicePort &&
+                c.event.packet->peekDataAsBytes()->getBytes() == request;
+    }).within(0.001));
     if (run == 3) {
-        return test.meanwhile(never(on("client.app[0]").signal("rpcTimeout").within(0.09)))
-            .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
+        return test.once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
                 return c.event.time == SimTime(110, SIMTIME_MS) && c.event.packet->peekDataAsBytes()->getBytes() == find;
             }).within(0.11))
             .once(EventPattern(sent).assertEvent([=](const MatchContext& c) {
@@ -97,8 +118,7 @@ Define_ProtocolTest(someip_discovery)
         }).within(1.01));
     }
     else if (run == 1) {
-        test.meanwhile(never(EventPattern(complete).within(0.1)))
-            .once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {
+        test.once(on("client.app[0]").signal("rpcTimeout").assertValue(1).assertEvent([](const MatchContext& c) {
                 return c.event.time == SimTime(c.get("offerTime").doubleValue()) + SimTime(50, SIMTIME_MS);
             }).within(0.06));
     }
@@ -161,7 +181,7 @@ seed-set = 0
 *.client.app[0].discoveryAddress = "server"
 *.client.app[0].argument = 0x12345678
 *.server.app[0].provider = true
-*.server.app[0].localPort = 30501
+*.server.app[0].localPort = ${30501,30511,30501,30501,30501 ! silent}
 *.server.app[0].suppressResponse = ${silent=false,true,false,true,true}
 *.server.app[0].instanceId = ${1,1,2,1,1 ! silent}
 *.client.app[0].rpcTimeout = ${50ms,50ms,50ms,50ms,2s ! silent}

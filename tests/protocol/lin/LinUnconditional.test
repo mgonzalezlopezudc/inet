@@ -14,6 +14,8 @@ Define_ProtocolTest(lin_unconditional)
     const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
     const auto received = on("monitor").signal("linFrameReceived");
     ProtocolTest test("lin_unconditional");
+    if (run != 0)
+        test.meanwhile(never(EventPattern(received).within(0.010)));
     test.once(on("master").signal("linHeader").assertValue(0x92).within(0.001));
     if (run == 0) {
         test.once(EventPattern(received).assertEvent([](const MatchContext& c) {
@@ -22,8 +24,9 @@ Define_ProtocolTest(lin_unconditional)
         }).within(0.004));
     }
     else {
-        test.meanwhile(never(EventPattern(received).within(0.009)));
-        test.once(on("master").signal(run == 1 ? "linMissingResponse" : "linInvalidResponse")
+        if (run != 0)
+        test.meanwhile(never(EventPattern(received).within(0.010)));
+    test.once(on("master").signal(run == 1 ? "linMissingResponse" : "linInvalidResponse")
                 .assertValue(0x12).within(0.011));
     }
     return test.once(on("master").signal("linHeader").assertValue(0xA3).assertEvent([](const MatchContext& c) {
