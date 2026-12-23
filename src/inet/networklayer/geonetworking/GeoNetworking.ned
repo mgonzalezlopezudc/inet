@@ -43,6 +43,7 @@ simple GeoNetworking extends SimpleModule
         @display("i=block/network2");
         @signal[packetSentToUpper](type=inet::Packet); // Accepted payload, including geographic delivery metadata, before transport processing.
         @signal[packetDropped](type=inet::Packet); // Emitted when an outgoing or incoming packet fails validation, rate, area, buffer, or lifetime checks.
+        @signal[geoBroadcastAreaMatched](type=bool); // Destination membership after duplicate filtering, with the transport packet as details.
         @signal[receivedPacketDataRate](type=double; unit=Bps); // Updated smoothed byte rate; signal details name the recorded source or forwarding sender MAC address.
         @signal[geoBroadcastForwarded](type=inet::Packet); // Emitted when a received GeoBroadcast is dispatched for forwarding, including after buffering.
         @signal[globalChannelBusyRatio](type=double); // Emitted every 100 ms when congestion reporting is enabled with the estimated two-hop global CBR in [0, 1] (or NaN).

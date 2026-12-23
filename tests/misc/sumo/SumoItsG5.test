@@ -1,5 +1,8 @@
 %description:
 Observe live SUMO host creation, CAM delivery, DENM destination membership and station deletion.
+The scenario timestamps a read of the held SUMO pose. The last SUMO update
+and the read are different instants. This checks the configured timestamp
+policy without inferring the time of a new physical position fix.
 
 %file: SumoItsG5Probe.cc
 #include <algorithm>
@@ -35,12 +38,12 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     std::map<int, eventnumber_t> providerReadEvents;
     int camAfterRemoval = 0;
     int denmReceipts = 0;
-    int insideIndications = 0;
     using Bytes = std::vector<uint8_t>;
     std::map<Bytes, int> origins;
     std::set<Bytes> transmissions;
     std::set<std::string> generators;
     std::set<Bytes> roadsideFrames, outsideFrames;
+    std::set<Bytes> roadsidePayloads, outsideDecisions, insideDecisions, insideIndications;
 
     void initialize() override {
         manager = getModuleFromPar<SumoScenarioManager>(par("managerModule"), this);
@@ -52,6 +55,7 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         parent->subscribe("positionSampledX", this);
         parent->subscribe("packetSentToLower", this);
         parent->subscribe("packetSentToUpper", this);
+        parent->subscribe("geoBroadcastAreaMatched", this);
         parent->subscribe("packetReceivedFromLower", this);
         parent->subscribe("camReceived", this);
         parent->subscribe("denmReceived", this);
@@ -104,6 +108,15 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         positionTimes[source->getId()] = timestamp;
     }
 
+    void receiveSignal(cComponent *source, simsignal_t, bool inside, cObject *details) override {
+        auto stationId = check_and_cast<GeoNetworking *>(source)->getParentModule()->getId();
+        auto payload = check_and_cast<Packet *>(details)->peekDataAsBytes()->getBytes();
+        const char *vehicle = inside ? "inside" : "outside";
+        auto& decisions = inside ? insideDecisions : outsideDecisions;
+        if (stationId != nodes->getHostModuleId(vehicle) || !roadsidePayloads.count(payload) || !decisions.insert(payload).second)
+            throw cRuntimeError("Unexpected or repeated GeoBroadcast area decision for %s", vehicle);
+    }
+
     void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override {
         if (signal == registerSignal("packetSentToUpper")) {
             auto gn = dynamic_cast<GeoNetworking *>(source);
@@ -118,7 +131,9 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
                 const auto& position = manager->getSnapshot().vehicles.at("inside").position;
                 if (std::hypot(position.x, position.y) > 35)
                     throw cRuntimeError("Inside vehicle is outside the GeoBroadcast circle");
-                ++insideIndications;
+                auto payload = packet->peekDataAsBytes()->getBytes();
+                if (!insideDecisions.count(payload) || !insideIndications.insert(payload).second)
+                    throw cRuntimeError("Unexpected or repeated GeoBroadcast payload at transport");
             }
             return;
         }
@@ -142,7 +157,7 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             }
             if (sent && common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST) {
                 // Basic, common and SHB headers occupy 40 bytes. BTP adds four.
-                if (common->getPayloadLength() < 4 || packet->getDataLength() != offset + B(44) + B(common->getPayloadLength()))
+                if (common->getNextHeader() != GEO_NETWORKING_BTP_B || common->getPayloadLength() < 4 || packet->getDataLength() != offset + B(44) + B(common->getPayloadLength()))
                     throw cRuntimeError("Unexpected SHB payload length");
                 const auto bytes = packet->peekDataAt<BytesChunk>(offset + B(44), B(common->getPayloadLength()) - B(4))->getBytes();
                 if (common->getHeaderSubtype() != 0 || packet->peekDataAt<GeoNetworkingBasicHeader>(offset)->getRemainingHopLimit() != 1 ||
@@ -157,11 +172,16 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
                     if (common->getHeaderSubtype() != 0 || area->getLatitude() != 0 ||
                         area->getLongitude() != 0 || area->getDistanceA() != 35 || area->getDistanceB() != 0)
                         throw cRuntimeError("Unexpected DENM destination circle");
+                    if (common->getNextHeader() != GEO_NETWORKING_BTP_B || common->getPayloadLength() < 4)
+                        throw cRuntimeError("Expected DENM over BTP-B");
+                    // Basic, common and GeoBroadcast headers occupy 56 bytes.
+                    roadsidePayloads.insert(packet->peekDataAt<BytesChunk>(offset + B(56), B(common->getPayloadLength()))->getBytes());
                     roadsideFrames.insert(bytes);
                 }
                 else if (!sent && station->getId() == nodes->getHostModuleId("outside") && roadsideFrames.count(bytes)) {
                     const auto& position = manager->getSnapshot().vehicles.at("outside").position;
-                    ASSERT(position.x > 35);
+                    if (std::hypot(position.x, position.y) <= 35)
+                        throw cRuntimeError("Outside vehicle is inside the GeoBroadcast circle");
                     outsideFrames.insert(bytes);
                 }
             }
@@ -210,8 +230,10 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             throw cRuntimeError("Expected CAM samples from both vehicles");
         if (origins.size() != transmissions.size())
             throw cRuntimeError("Expected one transmission for each generated CAM");
-        if (roadsideFrames.size() != 2 || outsideFrames != roadsideFrames || insideIndications != 2)
-            throw cRuntimeError("Expected two roadside frames outside and two indications inside");
+        if (roadsideFrames.size() != 2 || outsideFrames != roadsideFrames ||
+                roadsidePayloads.size() != 2 || outsideDecisions != roadsidePayloads ||
+                insideDecisions != roadsidePayloads || insideIndications != roadsidePayloads)
+            throw cRuntimeError("Expected both roadside payloads at each area decision and only at the inside transport");
         ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);
         ASSERT(camAfterRemoval > 0 && denmReceipts == 2);
         EV << "SUMO ITS-G5 exchanges passed" << endl;

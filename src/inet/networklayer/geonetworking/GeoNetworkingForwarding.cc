@@ -192,6 +192,7 @@ void GeoNetworking::receiveGeoBroadcast(Packet *packet, const Ptr<const GeoNetwo
     packet->setBackOffset(packet->getFrontOffset() + B(common->getPayloadLength()));
     const auto local = getLocalPosition();
     const bool inside = isInsideArea(local.latitude, local.longitude, area);
+    emit(geoBroadcastAreaMatchedSignal, inside, packet);
     if (inside)
         deliver(packet->dup(), *common, decodeLifetime(basic->getLifetime()), source, &area, basic->getRemainingHopLimit());
     const auto senderPosition = findLocation(sender);
