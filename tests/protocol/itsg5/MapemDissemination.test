@@ -1,5 +1,7 @@
 %description:
 Publish, repeat, update and terminate ETSI MAPEM over BTP-B port 2003 and SHB.
+Oversize rejection is specific to the single-SDU model. TS 103 301 V2.3.1
+§6.4.1 describes fragmentation with layerID, which this case does not exercise.
 
 %file: MapemDissemination.cc
 #include "InfrastructureInspectionTestSupport.h"
@@ -66,6 +68,7 @@ Define_ProtocolTest(mapem_dissemination)
         .once(on("disabled.btp").signal("packetDropped").assertEvent([](const MatchContext& c) {
             return c.event.treeId == c.get("initialTree").intValue();
         }).within(0.02))
+        .meanwhile(exactlyTimes(1, on("sender.mapem").signal("mapemSubmitted").within(0.11)))
         .meanwhile(exactlyTimes(1, on("sender.mapem").signal("mapemSubmitted").assertEvent([](const MatchContext& c) {
             return c.event.time == SimTime(0.16);
         }).within(0.11)))

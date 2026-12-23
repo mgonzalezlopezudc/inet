@@ -51,10 +51,13 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
 {
     const int run = getEnvir()->getConfigEx()->getActiveRunNumber();
     const auto shape = run == 1 || run == 3 ? GEO_NETWORKING_ELLIPSE : GEO_NETWORKING_RECTANGLE;
-    const auto delivered = [=](const char *module) {
+    const auto broadcastDelivery = [](const char *module) {
         return on(module).signal("packetReceivedFromLower").filterEvent([](const MatchContext& c) {
             return c.event.packet->getTag<GeoNetworkingInd>()->getGeoBroadcast();
-        }).assertEvent([=](const MatchContext& c) {
+        });
+    };
+    const auto delivered = [=](const char *module) {
+        return broadcastDelivery(module).assertEvent([=](const MatchContext& c) {
             const auto& area = c.event.packet->getTag<GeoNetworkingInd>()->getDestination();
             return area.shape == shape && area.angle == 45 && area.distanceA == 40 && area.distanceB == 20;
         });
@@ -138,13 +141,15 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
         test.meanwhile(atLeastTimes(1, on(station).signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
             return !strcmp(c.event.packet->getName(), "testPayload");
         }).within(0.12)));
-    test.meanwhile(exactlyTimes(1, delivered("axis.endpoint").within(0.12)))
+    test.meanwhile(exactlyTimes(1, broadcastDelivery("axis.endpoint").within(0.12)))
+        .meanwhile(exactlyTimes(1, delivered("axis.endpoint").within(0.12)))
         .meanwhile(never(delivered("outside.endpoint").within(0.12)))
         .meanwhile(never(sent("outside.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)))
         .once(sent("first.wlan.mac", MacAddress("02-00-00-00-00-02")).within(0.02))
         .once(sent("relay.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.02));
     if (shape == GEO_NETWORKING_RECTANGLE)
-        return test.meanwhile(exactlyTimes(1, delivered("corner.endpoint").within(0.1)));
+        return test.meanwhile(exactlyTimes(1, broadcastDelivery("corner.endpoint").within(0.1)))
+            .meanwhile(exactlyTimes(1, delivered("corner.endpoint").within(0.1)));
     return test.meanwhile(never(delivered("corner.endpoint").within(0.1)));
 }
 
