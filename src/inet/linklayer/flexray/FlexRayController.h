@@ -20,6 +20,17 @@ namespace inet::flexray {
 
 class FlexRayTestSupport;
 
+/** Identity of a sync measurement emitted as details of the syncMeasured signal. */
+class INET_API FlexRaySyncMeasurement : public cObject
+{
+  public:
+    int frameId;
+    int channel;
+    int cycle;
+
+    FlexRaySyncMeasurement(int frameId, int channel, int cycle) : frameId(frameId), channel(channel), cycle(cycle) {}
+};
+
 /**
  * FlexRay protocol communication controller module.
  *
@@ -301,7 +312,7 @@ class INET_API FlexRayController : public OperationalBase
     /// Signal emitted with the new POC state on state transitions.
     simsignal_t stateSignal, syncMeasuredSignal, syncOverflowSignal;
     /** @var syncMeasuredSignal
-     * Signal emitted with measured sync frame deviation in microticks.
+     * Signal emitted with measured sync frame deviation in microticks and FlexRaySyncMeasurement details.
      */
     /** @var syncOverflowSignal
      * Signal emitted with the frame ID when sync measurement capacity is exceeded.

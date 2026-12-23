@@ -46,9 +46,11 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::command("node[0].host", SimTime(600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         .act(action().at(715e-6).run<FlexRayPhy>("node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(7).within(0.00003))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER))
         .act(action().at(750e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[1].size() != 15)
+            if (host.lowStarts[1].size() != 15 || host.lowStarts[1].back() >= SimTime(715, SIMTIME_US) ||
+                host.lowDurations[1].back() != SimTime(6, SIMTIME_US))
                 throw cRuntimeError("Selected-channel header must interrupt the second pattern");
         }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(800, SIMTIME_US), FLEXRAY_WAKEUP, 0))

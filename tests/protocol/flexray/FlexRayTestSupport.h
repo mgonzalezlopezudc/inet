@@ -47,6 +47,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
             phys[channel] = interface->getSubmodule(channel == 0 ? "phyA" : "phyB");
             if (phys[channel] != nullptr) {
                 phys[channel]->subscribe("wireTransmissionStarted", this);
+                phys[channel]->subscribe("wireTransmissionEnded", this);
                 phys[channel]->subscribe("wireReceptionStarted", this);
                 phys[channel]->subscribe("wireReceptionUpdated", this);
             }
@@ -74,7 +75,12 @@ class FlexRayTestHost : public cSimpleModule, public cListener
 
     void receiveSignal(cComponent *source, simsignal_t signal, intval_t cycle, cObject *details) override
     {
-        cycleStarts.emplace_back(cycle, simTime());
+        if (std::string(getSignalName(signal)) == "wireTransmissionEnded") {
+            int channel = source == phys[0].getNullable() ? 0 : 1;
+            transmissionEnds[channel].emplace_back(cycle, simTime());
+        }
+        else
+            cycleStarts.emplace_back(cycle, simTime());
     }
 
     opp_component_ptr<cModule> controller;
@@ -91,9 +97,14 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         else {
             int channel = source == phys[0].getNullable() ? 0 : 1;
             auto wire = check_and_cast<FlexRayWireSignal *>(object);
-            if (name == "wireReceptionUpdated")
+            if (name == "wireReceptionUpdated") {
                 updates[channel].push_back(simTime() + wire->getRemainingDuration());
+                updateIds[channel].push_back(wire->getTransmissionId());
+            }
             else if (name == "wireReceptionStarted") {
+                if (captureReceivedBits)
+                    receivedBits[channel].push_back(wire->bits);
+                receivedIds[channel].push_back(wire->getTransmissionId());
                 receivedStarts[channel].push_back(simTime());
                 receivedDurations[channel].push_back(wire->getDuration());
             }
@@ -102,22 +113,29 @@ class FlexRayTestHost : public cSimpleModule, public cListener
                 if (frame->findTag<PacketProtocolTag>() != nullptr || frame->findTag<DispatchProtocolReq>() != nullptr)
                     throw cRuntimeError("A local tag escaped onto the FlexRay wire");
                 const auto& header = frame->peekAtFront<FlexRayHeader>(B(5));
+                transmissionIds[channel].push_back(wire->getId());
                 transmittedFrames.push_back({simTime(), channel, header->getFrameId(), header->getCycleCount(),
                     header->getStartup(), header->getSync(), header->getNonNull()});
                 starts[channel].push_back(simTime());
                 durations[channel].push_back(wire->getDuration());
             }
-            else
+            else {
                 lowStarts[channel].push_back(simTime());
+                lowDurations[channel].push_back(wire->getDuration());
+            }
         }
     }
 
   public:
     std::vector<std::string> rejections;
     std::array<std::vector<simtime_t>, 2> starts, updates;
+    std::array<std::vector<long>, 2> transmissionIds, receivedIds, updateIds;
+    bool captureReceivedBits = false;
+    std::array<std::vector<std::vector<bool>>, 2> receivedBits;
+    std::array<std::vector<std::pair<long, simtime_t>>, 2> transmissionEnds;
     std::array<std::vector<simtime_t>, 2> receivedStarts, receivedDurations;
     std::array<std::vector<simtime_t>, 2> durations;
-    std::array<std::vector<simtime_t>, 2> lowStarts, remoteWakeups;
+    std::array<std::vector<simtime_t>, 2> lowStarts, lowDurations, remoteWakeups;
     std::vector<std::pair<int, int>> wakeupResults;
     std::vector<std::pair<int, simtime_t>> cycleStarts;
     std::vector<int> sentIds, sentCycles;
@@ -133,6 +151,7 @@ class FlexRayTestHost : public cSimpleModule, public cListener
         for (auto& phy : phys) {
             if (phy != nullptr) {
                 phy->unsubscribe("wireTransmissionStarted", this);
+                phy->unsubscribe("wireTransmissionEnded", this);
                 phy->unsubscribe("wireReceptionStarted", this);
                 phy->unsubscribe("wireReceptionUpdated", this);
             }
@@ -190,6 +209,7 @@ class FlexRayTestSupport
 
     static int macrotick(const FlexRayController& controller) { return controller.getMacrotick(); }
     static int state(const FlexRayController& controller) { return controller.state; }
+    static int passiveRecoveryPairs(const FlexRayController& controller) { return controller.passiveRecoveryPairs; }
     static int missingDoubleCycles(const FlexRayController& controller) { return controller.missingDoubleCycles; }
 
     static protocoltest::Action command(const char *host, simtime_t time, FlexRayHostCommand command, int channel = 0)

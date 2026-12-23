@@ -15,7 +15,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_wakeup_rejection")
-        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("wakeupResult").within(460e-6)))
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("wakeupResult").within(504e-6)))
         .act(action().at(20e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6000, SIMTIME_NS)); }))
         .act(action().at(70e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
@@ -63,7 +63,7 @@ sim-time-limit = 5ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.node[1].initiallyAwake = false
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pdListenTimeout='20000'/><node name='node[1]' channels='A' /></cluster>")
+*.configuration.schedule = xml("<cluster gdWakeupRxWindow='480'><node name='node[0]' channels='A' pdListenTimeout='20000'/><node name='node[1]' channels='A' /></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_wakeup_rejection: PASS

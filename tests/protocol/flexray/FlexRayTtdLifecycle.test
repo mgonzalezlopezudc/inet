@@ -15,6 +15,25 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct ReceivedStartup : cListener {
+        std::vector<std::pair<int, int>> starts, completed;
+        void receiveSignal(cComponent *, simsignal_t signal, cObject *object, cObject *) override {
+            bool start = std::string(cComponent::getSignalName(signal)) == "wireReceptionStarted";
+            const Packet *packet;
+            if (start) {
+                auto *wire = check_and_cast<FlexRayWireSignal *>(object);
+                if (!wire->isFrame())
+                    return;
+                packet = check_and_cast<const Packet *>(wire->getEncapsulatedPacket());
+            }
+            else
+                packet = check_and_cast<Packet *>(object);
+            const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
+            if (header->getStartup() && header->getSync())
+                (start ? starts : completed).emplace_back(header->getFrameId(), header->getCycleCount());
+        }
+    };
+    auto received = std::make_shared<ReceivedStartup>();
     auto reintegrated = std::make_shared<bool>(false);
     auto id = std::make_shared<long>(-1);
     return ProtocolTest("flexray_ttd_lifecycle")
@@ -50,13 +69,22 @@ Define_ProtocolTestProgram()
             operation->initialize(tester.getParentModule()->getSubmodule("node", 2), parameters);
             tester.initiateOperation(operation);
         }))
+        .act(action().at(0.046001).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", received.get()); phy.subscribe("packetReceivedFromLower", received.get()); }))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46001, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(46002, SIMTIME_US), FLEXRAY_RUN))
-        .once(on("node[2].flexray.controller").signal("startupGrid").within(0.015))
+        .once(on("node[2].flexray.controller").signal("startupGrid").within(0.015)
+            .assertEvent([received](const MatchContext&) {
+                for (const auto& first : received->completed)
+                    for (const auto& second : received->starts)
+                        if (first.first == second.first && first.second % 2 == 0 && second.second == first.second + 1)
+                            return true;
+                return false;
+            }))
         .once(on("node[2].flexray.controller").signal("controllerState").filterValue(1).within(0.03)
             .assertEvent([reintegrated](const MatchContext&) { *reintegrated = true; return true; }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 16, {1, 2}); }))
+        .act(action().at(0.081).run<FlexRayPhy>("node[2].flexray.phyA", [received](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", received.get()); phy.unsubscribe("packetReceivedFromLower", received.get()); }))
         .act(action().at(0.081).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
             if (!host.updates[0].empty())
                 throw cRuntimeError("Observed a wire update while the node was down");

@@ -23,11 +23,19 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
         .act(action().at(49e-6).run<FlexRayPhy>("node[3].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, false, false, false, false, false, -1, false, 8, 0); }))
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.00009)))
+        .meanwhile(exactlyTimes(1, on("node[2].host").signal("packetReceivedFromLower").within(0.00009)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}, 8); })))
+        .meanwhile(exactlyTimes(1, on("node[2].host").signal("packetReceivedFromLower").within(0.00009)))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00005)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}, 8); }))
         .act(action().at(90e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (!host.receivedStarts[0].empty())
                 throw cRuntimeError("A star must not reflect the selected ingress to its branch");
+        }))
+        .act(action().at(90e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(49250, SIMTIME_NS)})
+                throw cRuntimeError("Expected exactly one egress at the first peer");
         }))
         .act(action().at(91e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
             if (host.receivedStarts[0] != std::vector<simtime_t>{SimTime(49250, SIMTIME_NS)})

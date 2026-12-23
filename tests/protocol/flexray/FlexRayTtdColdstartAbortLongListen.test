@@ -30,11 +30,16 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00002)
             .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(10104400, SIMTIME_NS) && c.event.time < SimTime(10107, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0101))
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("startupAborted")
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(20180000, SIMTIME_NS) && c.event.time < SimTime(20204125, SIMTIME_NS); }).within(20204126e-9)))
+        .act(action().at(20180e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(1, SIMTIME_US));
+        }))
         .act(action().at(20200e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00001)
-            .assertValue(9))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(20204125, SIMTIME_NS); }))
         .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00005));
 }
 
@@ -48,7 +53,7 @@ sim-time-limit = 21ms
 simtime-resolution = fs
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster gListenNoise='2' gdCASRxLowMax='97' gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_abort_long_listen: PASS

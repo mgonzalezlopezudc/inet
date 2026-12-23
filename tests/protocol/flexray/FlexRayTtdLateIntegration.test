@@ -15,9 +15,9 @@ Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_ttd_late_integration")
         .meanwhile(exactlyTimes(0, on("node[1].flexray.controller").signal("controllerState").filterValue(1)
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(25000, SIMTIME_US) && c.event.time < SimTime(60000, SIMTIME_US); }).within(0.060)))
+            .filterEvent([](const MatchContext& c) { return c.event.time < SimTime(60100, SIMTIME_US); }).within(0.0601)))
         .meanwhile(exactlyTimes(0, on("node[1].host").signal("packetReceivedFromLower")
-            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(25000, SIMTIME_US) && c.event.time < SimTime(60000, SIMTIME_US); }).within(0.060)))
+            .filterEvent([](const MatchContext& c) { return c.event.time < SimTime(60100, SIMTIME_US); }).within(0.0601)))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
         .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -69,7 +69,11 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 11, 0, true, true, true, false, false, false, -1, false, 4); }))
         .act(action().at(55139e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 11, 0, true, true, true, false, false, false, -1, false, 4); }))
-        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.0051))
+        .once(on("node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.0051)
+            .assertEvent([](const MatchContext& c) {
+                auto *host = check_and_cast<FlexRayTestHost *>(c.event.node->getSubmodule("host"));
+                return c.event.time == SimTime(60100, SIMTIME_US) && !host->cycleStarts.empty() && host->cycleStarts.back().first == 11;
+            }))
         .act(action().at(60174e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 12, 0, true, false, false, false, false, false, -1, false, 4); }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.00004)

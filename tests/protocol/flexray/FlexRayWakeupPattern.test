@@ -45,19 +45,24 @@ Define_ProtocolTestProgram()
         // Arrive at the start of the local low phase on both attempts.
         .act(action().at(799.75e-6).run<FlexRayPhy>("zero.node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
-        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.00012).assertValue(FLEXRAY_COLLISION_UNKNOWN))
-        .act(FlexRayTestSupport::command("seven.node[1].host", SimTime(950, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
-        .act(FlexRayTestSupport::command("seven.node[1].host", SimTime(951, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
-        .act(FlexRayTestSupport::command("seven.node[1].host", SimTime(1000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
-        .act(action().at(1099.75e-6).run<FlexRayPhy>("seven.node[0].flexray.phyB",
+        .once(on("zero.node[0].flexray.controller").signal("controllerState").filterValue(7).within(0.00002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(806500, SIMTIME_NS); }))
+        .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.00012).assertValue(FLEXRAY_COLLISION_UNKNOWN)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(906500, SIMTIME_NS); }))
+        .act(FlexRayTestSupport::command("seven.node[0].host", SimTime(950, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
+        .act(FlexRayTestSupport::command("seven.node[0].host", SimTime(951, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
+        .act(FlexRayTestSupport::command("seven.node[0].host", SimTime(1000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(1099.75e-6).run<FlexRayPhy>("seven.node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6600, SIMTIME_NS)); }))
-        .once(on("seven.node[1].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
+        .once(on("seven.node[0].flexray.controller").signal("wakeupResult").within(0.0005).assertValue(FLEXRAY_TRANSMITTED))
         .act(action().at(1440e-6).run<FlexRayTestHost>("zero.node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[1].size() != 15)
+            if (host.lowStarts[1].size() != 15 || host.lowStarts[1].back() != SimTime(800, SIMTIME_US) ||
+                host.lowDurations[1].back() != SimTime(6, SIMTIME_US))
                 throw cRuntimeError("The collision must stop the zero-blanking pattern");
         }))
-        .act(action().at(1450e-6).run<FlexRayTestHost>("seven.node[1].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[1].size() != 14)
+        .act(action().at(1450e-6).run<FlexRayTestHost>("seven.node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1].size() != 14 || host.lowStarts[1].front() != SimTime(1100, SIMTIME_US) ||
+                host.lowDurations[1].front() != SimTime(6, SIMTIME_US))
                 throw cRuntimeError("Seven bits of blanking must preserve all symbols");
         }))
         .act(FlexRayTestSupport::command("zero.node[0].host", SimTime(1600, SIMTIME_US), FLEXRAY_WAKEUP, 0))
@@ -69,7 +74,7 @@ Define_ProtocolTestProgram()
         .once(on("zero.node[0].flexray.controller").signal("wakeupResult").within(0.00002).assertValue(FLEXRAY_COLLISION_WUP)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(1744, SIMTIME_US); }))
         .act(action().at(1750e-6).run<FlexRayTestHost>("zero.node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[1].size() != 16 || host.wakeupResults.size() != 4 ||
+            if (host.lowStarts[1].size() != 16 || host.lowStarts[1].back() != SimTime(1700, SIMTIME_US) || host.wakeupResults.size() != 4 ||
                 host.wakeupResults.back() != std::make_pair(1, static_cast<int>(FLEXRAY_COLLISION_WUP)))
                 throw cRuntimeError("The peer pattern must stop the local pattern and be reported on B");
         }));

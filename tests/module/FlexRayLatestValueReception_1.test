@@ -13,6 +13,7 @@ Verify FlexRayDemoApp latestValue redundant reception policy:
 %file: LatestValueReceptionTest.cc
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <vector>
 
 #include "inet/applications/flexray/FlexRayApplicationEvent.h"
@@ -136,16 +137,18 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
             obsListener.events.clear();
             obsApp->deliverInd(3, 0, encodeIdentifiedApplicationPayload(1, 66, 10));
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 41, 10));
-            bool sawEqual = false, retained = false;
+            int sawEqual = 0, retained = 0, acceptedInjected = 0;
             for (const auto& ev : obsListener.events) {
                 if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
-                    sawEqual = true;
+                    ++sawEqual;
                 if (ev.streamId == 2 && ev.sequence == 41 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
-                    retained = true;
+                    ++retained;
+                if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED)
+                    ++acceptedInjected;
             }
-            if (!retained)
+            if (retained != 1)
                 throw cRuntimeError("Stream 2 lost its sequence across restart");
-            if (!sawEqual)
+            if (sawEqual != 1 || acceptedInjected != 0)
                 throw cRuntimeError("Expected seq=66 after receiver stop/start to be equalSequenceSuppressed");
         }
         else if (strcmp(msg->getName(), "syntheticChecks") == 0) {
@@ -259,9 +262,10 @@ class PersistentCheckDriver : public LatestValueDriver
         int liveAcceptedA = 0, liveEqualB = 0;
         std::optional<uint32_t> maxLiveSeq;
         bool sawPostRestart = false;
+        std::map<uint32_t, int> acceptedA, suppressedB;
         uint32_t lastLiveBeforeStop = 0;
         for (const auto& ev : fullListener.events) {
-            if (ev.streamId == 1 && ev.sequence && *ev.sequence < 1000) {
+            if (ev.streamId == 1 && ev.sequence && *ev.sequence < 1000 && ev.time != SimTime(335, SIMTIME_MS)) {
                 if (ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) {
                     if (maxLiveSeq && *ev.sequence <= *maxLiveSeq)
                         throw cRuntimeError("Accepted non-monotonic sequence %u after %u on stream 1!", *ev.sequence, *maxLiveSeq);
@@ -270,18 +274,27 @@ class PersistentCheckDriver : public LatestValueDriver
                         beforeWrap = ev.sequence;
                     if (ev.time >= cycles.wrap && ev.time < cycles.wrap + SimTime(5, SIMTIME_MS))
                         afterWrap = ev.sequence;
-                    if (ev.channel == 0)
+                    if (ev.channel == 0) {
                         liveAcceptedA++;
+                        ++acceptedA[*ev.sequence];
+                    }
                     if (ev.time < SimTime(332, SIMTIME_MS))
                         lastLiveBeforeStop = *ev.sequence;
-                    else
+                    else if (ev.time > SimTime(333, SIMTIME_MS))
                         sawPostRestart = true;
                 }
                 else if (ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED && ev.channel == 1) {
                     liveEqualB++;
+                    ++suppressedB[*ev.sequence];
                 }
             }
         }
+        for (const auto& [sequence, count] : acceptedA)
+            if (count != 1 || suppressedB[sequence] != 1)
+                throw cRuntimeError("Live sequence %u lacks exactly one A acceptance and B suppression", sequence);
+        for (const auto& [sequence, count] : suppressedB)
+            if (count != 1 || acceptedA[sequence] != 1)
+                throw cRuntimeError("Live sequence %u has an unmatched B suppression", sequence);
         if (!beforeWrap || !afterWrap || *afterWrap != *beforeWrap + 1)
             throw cRuntimeError("Missing consecutive accepted sequences in cycles 63 and 0");
         // Channel A arrives first (125 ns versus 250 ns). Check sustained suppression on B.

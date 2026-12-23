@@ -16,6 +16,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_wakeup_header_long_listen")
+        .meanwhile(exactlyTimes(0, on("node[0].host").signal("packetReceivedFromLower").within(50e-6)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_SELECT_WAKEUP_CHANNEL, 1))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(3, SIMTIME_US), FLEXRAY_WAKEUP, 0))
@@ -45,9 +46,11 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::command("node[0].host", SimTime(11000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
         .act(action().at(21023e-6).run<FlexRayPhy>("node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
+        .once(on("node[0].flexray.controller").signal("controllerState").filterValue(7).within(0.00003))
         .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER))
         .act(action().at(21060e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[1].size() != 15)
+            if (host.lowStarts[1].size() != 15 || host.lowStarts[1].back() >= SimTime(21023, SIMTIME_US) ||
+                host.lowDurations[1].back() != SimTime(6, SIMTIME_US))
                 throw cRuntimeError("Selected-channel header must interrupt the second pattern");
         }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(21100, SIMTIME_US), FLEXRAY_WAKEUP, 0))

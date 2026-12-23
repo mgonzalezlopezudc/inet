@@ -30,14 +30,22 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.controller").signal("dynamicOverrun").within(0.00006).assertValue(0)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4942000, SIMTIME_NS); }))
         .act(action().at(4949e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.transmissionIds[0].size() != 1 || host.transmissionEnds[0] != std::vector<std::pair<long, simtime_t>>{{host.transmissionIds[0][0], SimTime(4942, SIMTIME_US)}})
+                throw cRuntimeError("Sender must stop the same transmission at cutoff");
             if (!host.sentIds.empty())
                 throw cRuntimeError("Aborted frame 269 must not report FrameSent");
         }))
         .act(action().at(4950e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
+            auto it = std::find(host.receivedStarts[0].begin(), host.receivedStarts[0].end(), SimTime(4915250, SIMTIME_NS));
+            if (it == host.receivedStarts[0].end() || host.updateIds[0] != std::vector<long>{host.receivedIds[0].at(it - host.receivedStarts[0].begin())})
+                throw cRuntimeError("First peer update must identify the stopped transmission");
             if (host.updates[0] != std::vector<simtime_t>{SimTime(4942250, SIMTIME_NS)})
                 throw cRuntimeError("The first observer missed the propagated shortening");
         }))
         .act(action().at(4951e-6).run<FlexRayTestHost>("node[3].host", [](FlexRayTestHost& host) {
+            auto it = std::find(host.receivedStarts[0].begin(), host.receivedStarts[0].end(), SimTime(4915250, SIMTIME_NS));
+            if (it == host.receivedStarts[0].end() || host.updateIds[0] != std::vector<long>{host.receivedIds[0].at(it - host.receivedStarts[0].begin())})
+                throw cRuntimeError("Second peer update must identify the stopped transmission");
             if (host.updates[0] != std::vector<simtime_t>{SimTime(4942250, SIMTIME_NS)})
                 throw cRuntimeError("The second observer missed the propagated shortening");
         }))

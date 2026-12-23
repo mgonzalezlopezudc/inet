@@ -28,7 +28,12 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendLow(phy, SimTime(1000, SIMTIME_NS));
         }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.0101)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20015225, SIMTIME_NS); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20015225, SIMTIME_NS); }))
+        .act(action().at(20.03e-3).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[0] != std::vector<simtime_t>{SimTime(20015225, SIMTIME_NS)} ||
+                host.lowDurations[0] != std::vector<simtime_t>{SimTime(4100, SIMTIME_NS)})
+                throw cRuntimeError("Expected the CAS wire low at the controller decision");
+        }));
 }
 
 %activity:
@@ -41,7 +46,7 @@ simtime-resolution = fs
 sim-time-limit = 21ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster gListenNoise='2' gdCASRxLowMax='97'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='400242' pRateCorrectionOut='121'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST coldstart_noise_at_idle_long_listen: PASS

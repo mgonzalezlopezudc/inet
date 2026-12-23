@@ -9,6 +9,8 @@ PS10 3.0.1 Table B-32 (PDF p. 310) requires support starting at 15 ticks.
 
 %includes:
 #include "FlexRayTestSupport.h"
+#include <map>
+#include <tuple>
 #include "ProtocolTester.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
 #include <algorithm>
@@ -62,7 +64,32 @@ void pushStateCheck(std::vector<TimedAction>& actions, const std::string& prefix
 
 Define_ProtocolTestProgram()
 {
+    struct MeasurementObserver : cListener {
+        std::map<std::tuple<int, int, int>, int> measurements;
+        int cycle = -1;
+        std::map<int, std::vector<int>> offset, rate;
+        void receiveSignal(cComponent *, simsignal_t signal, intval_t value, cObject *details) override {
+            std::string name = cComponent::getSignalName(signal);
+            if (name == "cycleStarted") cycle = value;
+            else if (name == "syncMeasured") {
+                auto *sample = check_and_cast<FlexRaySyncMeasurement *>(details);
+                ++measurements[{sample->cycle, sample->frameId, sample->channel}];
+            }
+            else if (name == "offsetCorrectionStatus") offset[cycle].push_back(value);
+            else if (name == "rateCorrectionStatus") rate[cycle].push_back(value);
+        }
+    };
+    auto redundantObserver = std::make_shared<MeasurementObserver>();
+    auto mismatchObserver = std::make_shared<MeasurementObserver>();
+    auto rangeObserver = std::make_shared<MeasurementObserver>();
     ProtocolTest program("flexray_normal_passive_recovery");
+    for (auto entry : {std::make_pair("redundant.node[1].flexray.controller", redundantObserver),
+                       std::make_pair("mismatch.node[1].flexray.controller", mismatchObserver),
+                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver)}) {
+        program.act(action().at(0).run<FlexRayController>(entry.first, [observer = entry.second](FlexRayController& cc) {
+            for (const char *name : {"cycleStarted", "syncMeasured", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.subscribe(name, observer.get());
+        }));
+    }
 
     // Epoch starts at t=0
     for (const char *name : {"disabled", "ord1", "ord2", "insuff", "coldstart", "redundant", "mismatch",
@@ -150,6 +177,10 @@ Define_ProtocolTestProgram()
     // Saturate threshold two with only ID 1, then recover on the next qualifying pair.
     for (int c = 2; c <= 5; c++)
         pushSend(actions, "insuff.node[0].flexray.phyA", slotAp(c, 1).dbl(), 1, c, 0);
+    actions.push_back({0.030011, action().at(0.030011).run<FlexRayController>("insuff.node[1].flexray.controller", [](FlexRayController& cc) {
+        if (FlexRayTestSupport::passiveRecoveryPairs(cc) != 1)
+            throw cRuntimeError("Recovery pair counter must saturate at threshold minus one");
+    })});
     pushStateCheck(actions, "insuff", 0.025, 2, "One remote startup pair must not recover ordinary ECU");
     for (int c = 6; c <= 7; c++)
         pushBothIds(actions, "insuff", c);
@@ -266,6 +297,27 @@ Define_ProtocolTestProgram()
                 throw cRuntimeError("lifecycle must not transmit slot 3 while NORMAL_PASSIVE");
         }
     })});
+
+    for (auto entry : {std::make_pair("redundant.node[1].flexray.controller", redundantObserver),
+                       std::make_pair("mismatch.node[1].flexray.controller", mismatchObserver),
+                       std::make_pair("startupRangeBad.node[1].flexray.controller", rangeObserver)}) {
+        actions.push_back({0.0251, action().at(0.0251).run<FlexRayController>(entry.first, [observer = entry.second, path = std::string(entry.first)](FlexRayController& cc) {
+            for (const char *name : {"cycleStarted", "syncMeasured", "offsetCorrectionStatus", "rateCorrectionStatus"}) cc.unsubscribe(name, observer.get());
+            std::map<std::tuple<int, int, int>, int> expected;
+            for (int cycle : {2, 3}) {
+                if (path.find("redundant") != std::string::npos) {
+                    expected[{cycle, 1, 0}] = 1; expected[{cycle, 1, 1}] = 1;
+                }
+                else if (path.find("mismatch") != std::string::npos) {
+                    expected[{cycle, 1, cycle == 2 ? 0 : 1}] = 1; expected[{cycle, 2, 0}] = 1;
+                }
+                else { expected[{cycle, 1, 0}] = 1; expected[{cycle, 2, 0}] = 1; }
+            }
+            if (observer->measurements != expected || observer->offset[2] != std::vector<int>{0} ||
+                    observer->offset[3] != std::vector<int>{0} || observer->rate[3] != std::vector<int>{0})
+                throw cRuntimeError("Expected all identified sync samples and valid cycle 2/3 corrections at %s", path.c_str());
+        })});
+    }
 
     std::stable_sort(actions.begin(), actions.end(), [](const TimedAction& a, const TimedAction& b) {
         return a.t < b.t;

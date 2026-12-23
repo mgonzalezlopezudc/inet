@@ -22,7 +22,12 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendLow(phy, SimTime(500, SIMTIME_US));
         }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.00021).assertValue(1)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(203, SIMTIME_US); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(203, SIMTIME_US); }))
+        .act(action().at(215e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.lowStarts[1] != std::vector<simtime_t>{SimTime(203000, SIMTIME_NS)} ||
+                host.lowDurations[1] != std::vector<simtime_t>{SimTime(4100, SIMTIME_NS)})
+                throw cRuntimeError("Expected the CAS wire low at the controller decision");
+        }));
 }
 
 %activity:

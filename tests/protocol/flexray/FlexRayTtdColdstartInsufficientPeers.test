@@ -24,14 +24,15 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("coldstartAttempts").filterValue(0).within(0.006))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(12).within(0.027))
         .act(action().at(55500e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[0].size() != 1 || !host.sentIds.empty() || host.starts[0].size() != 10)
+            if (host.lowStarts[0].size() != 1 || host.lowDurations[0] != std::vector<simtime_t>{SimTime(4100, SIMTIME_NS)} ||
+                host.transmittedFrames.empty() || host.lowStarts[0].front() >= host.transmittedFrames.front().time || !host.sentIds.empty() || host.starts[0].size() != 10)
                 throw cRuntimeError("Only one CAS and ten null startup frames were expected");
             const std::vector<int> expectedCycles{0, 1, 2, 3, 4, 6, 7, 8, 9, 10};
             if (host.transmittedFrames.size() != expectedCycles.size())
                 throw cRuntimeError("Unexpected startup frame count");
             for (size_t i = 0; i < expectedCycles.size(); i++) {
                 const auto& frame = host.transmittedFrames[i];
-                if (frame.channel != 0 || frame.frameId != 1 || frame.cycle != expectedCycles[i] || !frame.startup || frame.nonNull)
+                if (frame.channel != 0 || frame.frameId != 1 || frame.cycle != expectedCycles[i] || !frame.startup || !frame.sync || frame.nonNull)
                     throw cRuntimeError("Unexpected startup frame in position %zu", i);
             }
         }))

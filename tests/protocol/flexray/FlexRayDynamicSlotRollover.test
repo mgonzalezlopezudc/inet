@@ -1,6 +1,6 @@
 %description:
 The dynamic slot identifier reaches 2047, changes to zero and remains
-there until the next static segment. The minislot grid continues.
+there until the next static segment. The remaining minislot grid is not observed.
 
 %includes:
 #include "FlexRayTestSupport.h"
@@ -18,7 +18,7 @@ Define_ProtocolTestProgram()
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14781, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("dynamicSlotA").within(0.00001)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14788, SIMTIME_US) && c.event.value == 0; }))
-        .meanwhile(never(on("node[0].flexray.controller").signal("dynamicSlotA").within(0.00005)))
+        .meanwhile(never(on("node[0].flexray.controller").signal("dynamicSlotA").within(0.000075)))
         .once(on("node[0].flexray.controller").signal("staticSlotStarted").within(0.0001)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(14863, SIMTIME_US) && c.event.value == 1; }));
 }

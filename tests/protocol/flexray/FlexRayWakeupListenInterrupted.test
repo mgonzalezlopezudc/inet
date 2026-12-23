@@ -25,6 +25,10 @@ Define_ProtocolTestProgram()
         .act(action().at(550e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[0].size() != 14)
                 throw cRuntimeError("First attempt must transmit a complete wakeup pattern");
+            for (size_t i = 0; i < 14; ++i)
+                if (host.lowDurations[0][i] != SimTime(6, SIMTIME_US) ||
+                    (i && host.lowStarts[0][i] - host.lowStarts[0][i - 1] != SimTime(24, SIMTIME_US)))
+                    throw cRuntimeError("Unexpected wakeup symbol width or spacing");
         }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(600, SIMTIME_US), FLEXRAY_WAKEUP))
         .act(action().at(620e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
@@ -33,7 +37,7 @@ Define_ProtocolTestProgram()
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(6).within(250e-6)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(851225, SIMTIME_NS); }))
         .act(action().at(860e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
-            if (host.lowStarts[0].size() != 15)
+            if (host.lowStarts[0].size() != 15 || host.lowStarts[0].back() < SimTime(851225, SIMTIME_NS))
                 throw cRuntimeError("Second attempt must start its wakeup pattern after idle");
         }));
 }

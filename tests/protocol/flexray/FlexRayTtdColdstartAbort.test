@@ -23,13 +23,18 @@ Define_ProtocolTestProgram()
             FlexRayTestSupport::sendFrame(phy, 2, 0, 0, true, true, true, false, false, false, 90);
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00002)
-            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(195, SIMTIME_US) && c.event.time < SimTime(199, SIMTIME_US); }))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(196525, SIMTIME_NS) && c.event.time < SimTime(199, SIMTIME_US); }))
         .once(on("node[0].flexray.controller").signal("casSent").within(0.00012))
+        .meanwhile(exactlyTimes(0, on("node[0].flexray.controller").signal("startupAborted")
+            .filterEvent([](const MatchContext& c) { return c.event.time >= SimTime(380000, SIMTIME_NS) && c.event.time < SimTime(404125, SIMTIME_NS); }).within(404126e-9)))
+        .act(action().at(380e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
+            FlexRayTestSupport::sendLow(phy, SimTime(1, SIMTIME_US));
+        }))
         .act(action().at(400e-6).run<FlexRayPhy>("node[1].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(4100, SIMTIME_NS));
         }))
         .once(on("node[0].flexray.controller").signal("startupAborted").within(0.00001)
-            .assertValue(9))
+            .assertValue(9).assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(404125, SIMTIME_NS); }))
         .never(on("node[0].host").signal("packetReceivedFromLower").within(0.00005));
 }
 
@@ -43,7 +48,7 @@ sim-time-limit = 1ms
 simtime-resolution = fs
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster gListenNoise='2' gdCASRxLowMax='97' gColdstartAttempts='4'><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000'><transmit slotId='1' channel='A' headerCrc='0x11b' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_ttd_coldstart_abort: PASS

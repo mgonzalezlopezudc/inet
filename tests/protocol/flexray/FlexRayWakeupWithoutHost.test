@@ -13,13 +13,17 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_wakeup_without_host")
+        .meanwhile(exactlyTimes(0, on("node[1].flexray.phyA").signal("remoteWakeup").within(44e-6)))
+        .meanwhile(exactlyTimes(0, on("node[1].flexray.controller").signal("controllerState")
+            .filterEvent([](const MatchContext& c) { return c.event.value != 4; }).within(100e-6)))
         .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
         .act(action().at(34e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
-        .once(on("node[1].flexray.phyA").signal("remoteWakeup").within(0.00002))
+        .once(on("node[1].flexray.phyA").signal("remoteWakeup").within(0.00002)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(44125, SIMTIME_NS); }))
         .act(action().at(100e-6).run<FlexRayController>("node[1].flexray.controller", [](FlexRayController& controller) {
             if (FlexRayTestSupport::state(controller) != 4)
                 throw cRuntimeError("The hostless controller left CONFIG");

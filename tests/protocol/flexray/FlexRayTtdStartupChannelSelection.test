@@ -13,7 +13,14 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    // The startupGrid signal reports channel indices: A = 0, B = 1.
+    constexpr int channelB = 1;
     return ProtocolTest("flexray_ttd_startup_channel_selection")
+        .meanwhile(exactlyTimes(0, on("node[1].flexray.controller").signal("controllerState")
+            .filterEvent([](const MatchContext& c) {
+                return c.event.time < SimTime(10104, SIMTIME_US) &&
+                    (c.event.value == 1 || c.event.value == 14 || c.event.value == 15 || c.event.value == 16);
+            }).within(0.010104)))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(2, SIMTIME_US), FLEXRAY_RUN, 0))
         .act(action().at(104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -24,14 +31,14 @@ Define_ProtocolTestProgram()
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 1, true, true, true, false, false, false, 16, false, 8); }))
         .act(action().at(5104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 1, 0, true, true, true, false, false, false, -1, false, 8); }))
-        .once(on("node[1].flexray.controller").signal("startupGrid").filterValue(1).within(0.00001))
+        .once(on("node[1].flexray.controller").signal("startupGrid").filterValue(channelB).within(0.00001))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(12).within(0.00005))
         .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyA",
-            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 0, true, true, true, false, false, false, -1, false, 8); }))
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 2, 0, true, true, true, false, false, false, -1, false, 8); }))
         .act(action().at(10104e-6).run<FlexRayPhy>("node[0].flexray.phyB",
-            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 2, 1, true, true, true, false, false, false, -1, false, 8); }))
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 2, 1, true, true, true, false, false, false, -1, false, 8); }))
         .act(action().at(15103e-6).run<FlexRayPhy>("node[0].flexray.phyB",
-            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 3, 1, true, true, true, false, false, false, -1, false, 8); }))
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 3, 3, 1, true, true, true, false, false, false, -1, false, 8); }))
         .once(on("node[1].flexray.controller").signal("controllerState").filterValue(14).within(0.00004));
 }
 

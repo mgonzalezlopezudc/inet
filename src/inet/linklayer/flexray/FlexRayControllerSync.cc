@@ -69,7 +69,8 @@ void FlexRayController::measureStaticSlot()
         if (correction.measure(header->getFrameId(), channel, cycleCount, deviation)) {
             EV_DEBUG << "Sync frame " << header->getFrameId() << " in cycle " << cycleCount
                      << " on channel " << "AB"[channel] << " arrived with deviation " << deviation << " microticks" << endl;
-            emit(syncMeasuredSignal, static_cast<long>(deviation));
+            FlexRaySyncMeasurement measurement(header->getFrameId(), channel, cycleCount);
+            emit(syncMeasuredSignal, static_cast<long>(deviation), &measurement);
             if (header->getStartup() && std::abs(deviation) <= node->acceptedStartupRange)
                 startupIdentities[header->getFrameId()][cycleCount % 2] |= 1U << channel;
         }
