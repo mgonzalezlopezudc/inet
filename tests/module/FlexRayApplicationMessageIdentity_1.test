@@ -27,6 +27,7 @@ struct Decision {
     std::optional<uint32_t> sequence;
     int channel = -1;
     int usefulBytes = -1;
+    simtime_t time = simTime();
 };
 
 class ObservedDemoApp : public FlexRayDemoApp
@@ -145,9 +146,14 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
         // Verify wire deliveries: AB redundant slot 3 (id=1, usefulBytes=2 despite 16B static padding) and
         // monotonic persistent sequences across stop/start (no reset to 0 after restart!).
         std::vector<uint32_t> seqsA, seqsB;
+        bool beforeStop = false, afterStart = false, acceptedReference = false;
         int rejShort = 0, rejLen = 0, rejStream = 0;
         for (const auto& d : rxApp->decisions) {
+            if (d.accepted && d.streamId == 1 && d.sequence == 42)
+                acceptedReference = d.channel == 0 && d.usefulBytes == 2;
             if (d.accepted && d.streamId == 1 && d.sequence != 42) {
+                beforeStop |= d.time < SimTime(52, SIMTIME_MS);
+                afterStart |= d.time >= SimTime(53, SIMTIME_MS);
                 if (d.usefulBytes != 2)
                     throw cRuntimeError("Expected usefulBytes=2 for 10B static identified stream in 16B slot, got %d", d.usefulBytes);
                 if (d.channel == 0) seqsA.push_back(*d.sequence);
@@ -159,6 +165,8 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
                 else if (d.reason == "unexpectedStreamId" && d.streamId == 999 && d.sequence == 77) rejStream++;
             }
         }
+        if (!beforeStop || !afterStart || !acceptedReference)
+            throw cRuntimeError("Missing live delivery on either side of restart or reference sequence 42");
         if (seqsA.size() < 2 || seqsA != seqsB)
             throw cRuntimeError("Expected matching AB sequences over production wire (A=%zu, B=%zu)", seqsA.size(), seqsB.size());
         for (size_t i = 1; i < seqsA.size(); i++)
@@ -226,7 +234,7 @@ network ApplicationIdentityNetwork
 network = ApplicationIdentityNetwork
 ned-path = .;../../../../src
 simtime-resolution = fs
-sim-time-limit = 95ms
+sim-time-limit = 180ms
 seed-set = 0
 *.node[1].host.typename = "FlexRayDemoApp"
 *.node[0].host.typename = "ObservedDemoApp"

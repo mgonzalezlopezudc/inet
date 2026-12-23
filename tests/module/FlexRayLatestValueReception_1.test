@@ -88,7 +88,7 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
         scheduleAt(SimTime(396, SIMTIME_MS), new cMessage("badConfigChecks"));
     }
 
-    static bool expectInitFailure(cModule *parent, const char *name, const char *xmlStr)
+    static bool initializationFails(cModule *parent, const char *name, const char *diagnostic, const char *xmlStr)
     {
         cModuleType *mt = cModuleType::get("inet.applications.flexray.FlexRayDemoApp");
         cModule *mod = mt->create(name, parent);
@@ -105,7 +105,9 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
             mod->buildInside();
             mod->callInitialize();
         }
-        catch (const cRuntimeError&) {
+        catch (const cRuntimeError& error) {
+            if (!diagnostic || std::string(error.what()).find(diagnostic) == std::string::npos)
+                throw;
             failed = true;
         }
         mod->deleteModule();
@@ -194,25 +196,23 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
                 throw cRuntimeError("Default independent policy must accept both equal sequences");
         }
         else if (strcmp(msg->getName(), "badConfigChecks") == 0) {
-            if (!expectInitFailure(getParentModule(), "badPolicyApp",
+            if (initializationFails(getParentModule(), "validPolicyApp", nullptr,
+                    "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/></reception>"))
+                throw cRuntimeError("Unexpected rejection of valid policy");
+            if (initializationFails(getParentModule(), "agreePolicyApp", nullptr,
+                    "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/>"
+                    "<stream id='1' slotId='4' channels='B' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/></reception>"))
+                throw cRuntimeError("Unexpected rejection of agreeing policies");
+            if (!initializationFails(getParentModule(), "badPolicyApp", "receptionPolicy",
                     "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='bogus'/></reception>"))
                 throw cRuntimeError("Expected unknown receptionPolicy to throw cRuntimeError");
-            if (!expectInitFailure(getParentModule(), "disagreePolicyApp",
+            if (!initializationFails(getParentModule(), "disagreePolicyApp", "Inconsistent FlexRay reception specification for stream id 1",
                     "<reception><stream id='1' slotId='3' channels='A' payloadFormat='identified' payloadBytes='10' receptionPolicy='independent'/>"
                     "<stream id='1' slotId='4' channels='B' payloadFormat='identified' payloadBytes='10' receptionPolicy='latestValue'/></reception>"))
                 throw cRuntimeError("Expected disagreeing receptionPolicy on same stream id to throw cRuntimeError");
         }
     }
 
-    void finish() override
-    {
-        auto *obs = getParentModule()->getSubmodule("observer")->getSubmodule("host");
-        obs->unsubscribe(appSig, &obsListener);
-        // Check live reception history persisted on LatestValueApp? Wait: obsListener was cleared at 360ms!
-        // Instead check a second persistent listener subscribed from t=0? Let's verify in finish() by checking full run?
-        // Actually obsListener was cleared at 360ms, so let's add a second listener that is NEVER cleared!
-        EV_INFO << "Verified FlexRay latestValue synthetic checks\n";
-    }
 };
 
 class PersistentCheckDriver : public LatestValueDriver
@@ -220,15 +220,32 @@ class PersistentCheckDriver : public LatestValueDriver
   protected:
     EvListener fullListener;
 
+    struct CycleListener : cListener {
+        int last = -1;
+        simtime_t wrap = SIMTIME_ZERO;
+
+        void receiveSignal(cComponent *, simsignal_t, intval_t cycle, cObject *) override
+        {
+            if (last == 63 && cycle == 0)
+                wrap = simTime();
+            last = cycle;
+        }
+    } cycles;
+
     void initialize() override
     {
         LatestValueDriver::initialize();
+        getModuleByPath("^.node[0].flexray.controller")->subscribe("cycleStarted", &cycles);
         getParentModule()->getSubmodule("observer")->getSubmodule("host")->subscribe(appSig, &fullListener);
     }
 
     void finish() override
     {
         getParentModule()->getSubmodule("observer")->getSubmodule("host")->unsubscribe(appSig, &fullListener);
+        getModuleByPath("^.node[0].flexray.controller")->unsubscribe("cycleStarted", &cycles);
+        if (cycles.wrap == SIMTIME_ZERO)
+            throw cRuntimeError("Missing 63 to 0 transition at the transmitting controller");
+        std::optional<uint32_t> beforeWrap, afterWrap;
         int liveAcceptedA = 0, liveEqualB = 0;
         std::optional<uint32_t> maxLiveSeq;
         bool sawPostRestart = false;
@@ -239,6 +256,10 @@ class PersistentCheckDriver : public LatestValueDriver
                     if (maxLiveSeq && *ev.sequence <= *maxLiveSeq)
                         throw cRuntimeError("Accepted non-monotonic sequence %u after %u on stream 1!", *ev.sequence, *maxLiveSeq);
                     maxLiveSeq = *ev.sequence;
+                    if (ev.time < cycles.wrap && ev.time >= cycles.wrap - SimTime(5, SIMTIME_MS))
+                        beforeWrap = ev.sequence;
+                    if (ev.time >= cycles.wrap && ev.time < cycles.wrap + SimTime(5, SIMTIME_MS))
+                        afterWrap = ev.sequence;
                     if (ev.channel == 0)
                         liveAcceptedA++;
                     if (ev.time < SimTime(332, SIMTIME_MS))
@@ -251,8 +272,9 @@ class PersistentCheckDriver : public LatestValueDriver
                 }
             }
         }
-        // Sender started at ~15-25ms, runs past 332ms (cycle 64 wraps cycle 63->0!), stopped/restarted at 332..333ms, runs until 359ms.
-        // At least 64 distinct sequences span cycle 63 -> 0 cleanly, A beats B (125ns < 250ns), so B hits equalSequenceSuppressed every cycle.
+        if (!beforeWrap || !afterWrap || *afterWrap != *beforeWrap + 1)
+            throw cRuntimeError("Missing consecutive accepted sequences in cycles 63 and 0");
+        // Channel A arrives first (125 ns versus 250 ns). Check sustained suppression on B.
         if (!maxLiveSeq || *maxLiveSeq < 65 || liveAcceptedA < 60 || liveEqualB < 60 || !sawPostRestart || lastLiveBeforeStop < 60)
             throw cRuntimeError("Unexpected live cycle-wrap/AB-redundancy counts: maxSeq=%u accA=%d eqB=%d lastPreStop=%u postRestart=%d",
                     maxLiveSeq.value_or(0), liveAcceptedA, liveEqualB, lastLiveBeforeStop, sawPostRestart ? 1 : 0);

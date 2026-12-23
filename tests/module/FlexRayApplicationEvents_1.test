@@ -139,7 +139,8 @@ class EventsDriver : public cSimpleModule
 
         if (tsv.rfind("time\tsource\tevent\tstreamId\tsequence\tchannel\tusefulBytes\trejectionReason\n", 0) != 0)
             throw cRuntimeError("Unexpected TSV header");
-        std::map<std::string, int> genSeqs, rcvSeqs, accSeqs;
+        std::map<std::string, int> genSeqs;
+        std::map<std::pair<std::string, std::string>, int> rcvSeqs, accSeqs;
         int rejShort = 0, rejId = 0;
         std::istringstream iss(tsv);
         std::string line;
@@ -163,9 +164,9 @@ class EventsDriver : public cSimpleModule
             if (ev == "generated" && sid == "1" && ch.empty() && ub == "8" && rr.empty())
                 genSeqs[seq]++;
             else if (ev == "received" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
-                rcvSeqs[seq]++;
+                rcvSeqs[{seq, ch}]++;
             else if (ev == "accepted" && sid == "1" && (ch == "A" || ch == "B") && ub == "8" && rr.empty())
-                accSeqs[seq]++;
+                accSeqs[{seq, ch}]++;
             else if (ev == "rejected" && sid.empty() && seq.empty() && ch == "A" && ub.empty() && rr == "tooShort")
                 rejShort++;
             else if (ev == "rejected" && sid == "99" && seq == "12" && ch == "B" && ub.empty() && rr == "unexpectedStreamId")
@@ -176,10 +177,11 @@ class EventsDriver : public cSimpleModule
         if (genSeqs.empty() || accSeqs.empty() || rcvSeqs != accSeqs)
             throw cRuntimeError("Expected non-empty generated/accepted events matching received pairs (gen=%zu rcv=%zu acc=%zu)",
                     genSeqs.size(), rcvSeqs.size(), accSeqs.size());
-        for (const auto& [seq, cnt] : accSeqs) {
-            if (cnt != 2 || genSeqs.count(seq) == 0)
-                throw cRuntimeError("Expected 1 generated -> 2 received -> 2 accepted for delivered seq %s (cnt=%d)",
-                        seq.c_str(), cnt);
+        for (const auto& [key, count] : accSeqs) {
+            const auto& seq = key.first;
+            auto other = std::make_pair(seq, std::string(key.second == "A" ? "B" : "A"));
+            if (count != 1 || genSeqs[seq] != 1 || !accSeqs.count(other))
+                throw cRuntimeError("Expected one generation and one delivery per channel for sequence %s", seq.c_str());
         }
         if (rejShort != 1 || rejId != 1)
             throw cRuntimeError("Expected 1 tooShort and 1 unexpectedStreamId rejection in TSV");

@@ -156,12 +156,24 @@ class FaultLinkDriver : public cSimpleModule
     {
         std::unique_ptr<cMessage> owner(msg);
         auto link = check_and_cast<ObservedFaultLink *>(getParentModule()->getSubmodule("link"));
+        if (strcmp(msg->getName(), "afterLow") == 0) {
+            // Probe the original fault before any later command can replace it.
+            expectRangeError(link);
+            handleMessageForRangeCheck(link);
+            return;
+        }
         if (strcmp(msg->getName(), "omitPulse") == 0) {
             sendNextOmitted(link);
             return;
         }
         if (strcmp(msg->getName(), "checkOutOfRange") == 0) {
-            handleMessageForRangeCheck(link);
+            if (link->txCount() != 0)
+                throw cRuntimeError("Omitted transmissions accumulated at the link");
+            IScriptable *scriptable = link;
+            scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
+            scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='9999'/>"));
+            check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"))->sendLowSymbol();
+            scheduleAfter(SimTime(4, SIMTIME_US), new cMessage("afterLow"));
             return;
         }
         IScriptable *scriptable = link;
@@ -186,10 +198,6 @@ class FaultLinkDriver : public cSimpleModule
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
-        // Verify non-frame low symbol does not consume armed fault, then disable again and check out-of-range after re-enable.
-        scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='9999'/>"));
-        auto src = check_and_cast<LinkEndpoint *>(getParentModule()->getSubmodule("ep0"));
-        src->sendLowSymbol();
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='false'/>"));
 
         // Verify repeated omitted arrivals do not grow txList.
@@ -201,10 +209,15 @@ class FaultLinkDriver : public cSimpleModule
     void handleMessageForRangeCheck(ObservedFaultLink *link)
     {
         IScriptable *scriptable = link;
-        scriptable->processCommand(*getEnvir()->getParsedXMLString("<set-link-state module='link' enabled='true'/>"));
-        // Verify non-frame low symbol left prior arming intact, and new command replaces old armed bitIndex.
+        // A later command must replace the in-range index.
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='50'/>"));
         scriptable->processCommand(*getEnvir()->getParsedXMLString("<corrupt-next-frame module='link' ingressPort='0' bitIndex='9999'/>"));
+        expectRangeError(link);
+        finished = true;
+    }
+
+    void expectRangeError(ObservedFaultLink *link)
+    {
         auto sig = new FlexRayWireSignal("shortFrame");
         FlexRayPhy::encodeFrame(*sig, std::vector<uint8_t>(10, 0), 11, false);
         sig->setArrival(link->getId(), link->gate("port$i", 0)->getId(), simTime());
@@ -218,7 +231,6 @@ class FaultLinkDriver : public cSimpleModule
         delete sig;
         if (err.empty() || err.find("out of range") == std::string::npos)
             throw cRuntimeError("Expected out-of-range bitIndex error, got '%s'", err.c_str());
-        finished = true;
     }
 
     int omittedSent = 0;

@@ -164,7 +164,10 @@ class TrafficValidationDriver : public cSimpleModule, public LifecycleController
         if (s1A.size() != 5 || s1B.size() != 5 || s2.size() != 4)
             throw cRuntimeError("Unexpected stream write counts: s1A=%zu, s1B=%zu, s2=%zu",
                     s1A.size(), s1B.size(), s2.size());
+        const int expectedReleaseMs[] = {2, 7, 14, 19, 24};
         for (size_t i = 0; i < s1A.size(); i++) {
+            if (s1A[i].time != SimTime(expectedReleaseMs[i], SIMTIME_MS))
+                throw cRuntimeError("Unexpected redundant release time at index %zu", i);
             if (s1A[i].time != s1B[i].time || s1A[i].bytes != s1B[i].bytes ||
                 s1A[i].bytes != std::vector<uint8_t>{0, static_cast<uint8_t>(i < 2 ? i : i - 2), 0, 0})
                 throw cRuntimeError("Mismatch on AB counter write %zu", i);

@@ -35,10 +35,28 @@ class VerifyBufferRecording : public cSimpleModule
         std::string text = ss.str();
         if (text.rfind("time\tsource\tevent\tslotId\tchannel\tcycleRepetition\tcycleOffset\tversion\tpreviousValidVersion\tframeSent\treason\n", 0) != 0)
             throw cRuntimeError("Unexpected buffer-events.tsv header");
-        if (text.find("\tbufferUpdated\t3\tA\t1\t0\t1\t\t\t\n") == std::string::npos ||
-            text.find("\tsnapshotSelected\t3\tA\t1\t0\t7\t\t\t\n") == std::string::npos ||
-            text.find("\tsnapshotResolved\t3\tA\t1\t0\t7\t\t1\t\n") == std::string::npos)
-            throw cRuntimeError("Missing expected bufferUpdated/snapshotSelected/snapshotResolved TSV rows");
+        // Startup overwrites six versions. Each subsequent slot must resolve and
+        // consume exactly the value selected for that slot before the next write.
+        std::istringstream rows(text);
+        std::string row;
+        std::getline(rows, row);
+        auto expect = [&](const std::string& event, const std::string& fields) {
+            std::string expected = "\tBufferRecordingNetwork.node[0].flexray.controller\t" + event + "\t3\tA\t1\t0\t" + fields;
+            if (!std::getline(rows, row) || row.find('\t') == std::string::npos || row.substr(row.find('\t')) != expected)
+                throw cRuntimeError("Expected buffer event '%s', got '%s'", expected.c_str(), row.c_str());
+        };
+        for (int i = 1; i <= 9; ++i) {
+            std::string version = std::to_string(i);
+            std::string previous = i > 1 && i <= 7 ? std::to_string(i - 1) : "";
+            expect("bufferUpdated", version + "\t" + previous + "\t\t");
+            if (i >= 7) {
+                expect("snapshotSelected", version + "\t\t\t");
+                expect("snapshotResolved", version + "\t\t1\t");
+                expect("bufferCleared", "\t" + version + "\t\tsingleShotConsumed");
+            }
+        }
+        if (std::getline(rows, row))
+            throw cRuntimeError("Unexpected trailing buffer event: %s", row.c_str());
 
         std::ifstream man("results/bufrec_test/rec-manifest.json");
         if (!man.is_open())
@@ -110,7 +128,7 @@ seed-set = 0
 *.recorder.outputDir = "results/bufrec_test"
 *.recorder.outputPrefix = "rec"
 *.recorder.bufferSources = "node[0].flexray.controller"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='continuous'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pKeySlotID='1' pdListenTimeout='4000' pDelayCompensationA='5'><transmit slotId='1' channel='A' headerCrc='0x11B' mode='continuous'/><transmit slotId='3' channel='A' headerCrc='0x5D2' mode='singleShot'/></node><node name='node[1]' channels='A' pKeySlotID='2' pdListenTimeout='20000' pDelayCompensationA='5'><transmit slotId='2' channel='A' headerCrc='0x304' mode='continuous'/></node></cluster>")
 
 %contains: stdout
 Verified FlexRay buffer event recording

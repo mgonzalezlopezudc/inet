@@ -5,6 +5,7 @@ zero-delay deterministic cadence with no RNG draw, coexistence with periodic str
 lifecycle stop/restart cancellation and counter reset, and invalid attribute rejection.
 
 %file: SporadicTrafficTest.cc
+#include <random>
 #include "inet/applications/flexray/FlexRayDemoApp.h"
 #include "inet/common/IProtocolRegistrationListener.h"
 #include "inet/common/MessageDispatcher.h"
@@ -156,9 +157,14 @@ class SporadicDriver : public cSimpleModule, public LifecycleController
 
         if (aPre3.size() < 5 || aPre3[0].time != SimTime(1, SIMTIME_MS) || aPre3[0].counter != 0)
             throw cRuntimeError("Expected initial sporadic write at 1ms");
+        // Reconstruct this seeded uniform stream independently of the application's RNG.
+        std::mt19937 reference(1234);
         bool sawSpread = false;
         for (size_t i = 1; i < aPre3.size(); i++) {
             simtime_t dt = aPre3[i].time - aPre3[i - 1].time;
+            double fraction = reference() / 4294967296.0; // 32-bit draw in [0,1)
+            if (dt != SimTime(0.002 + 0.003 * fraction))
+                throw cRuntimeError("Uniform interarrival mismatch at index %zu: %s", i, dt.str().c_str());
             if (dt < SimTime(2, SIMTIME_MS) || dt > SimTime(5, SIMTIME_MS))
                 throw cRuntimeError("Sporadic interval %s outside [2ms, 5ms]", dt.str().c_str());
             if (dt != aPre3[1].time - aPre3[0].time)
@@ -178,6 +184,10 @@ class SporadicDriver : public cSimpleModule, public LifecycleController
         // Verify periodic slot 4 coexistence (1ms, 6ms, 11ms, 16ms, 21ms).
         if (aPre4.size() != 5)
             throw cRuntimeError("Expected 5 pre-stop periodic slot 4 writes, got %zu", aPre4.size());
+
+        for (size_t i = 0; i < aPre4.size(); ++i)
+            if (aPre4[i].time != SimTime(1 + 5 * i, SIMTIME_MS))
+                throw cRuntimeError("Periodic release moved at index %zu", i);
 
         // Verify stop cancelled timers (no writes in [25ms, 27ms]) and restart reset counter & released at 27ms + phase.
         for (const auto& w : dispA->writes)

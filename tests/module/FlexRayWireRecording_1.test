@@ -9,12 +9,14 @@ and records NodeStatus interruptions into manifest.json["wireOperationalInterrup
 #include <sstream>
 
 #include "inet/common/INETDefs.h"
+#include "inet/physicallayer/wired/flexray/FlexRayWireSignal.h"
 #include "inet/common/ModuleAccess.h"
 #include "inet/common/lifecycle/LifecycleController.h"
 #include "inet/common/lifecycle/ModuleOperations.h"
 
 using namespace omnetpp;
 using namespace inet;
+using namespace inet::flexray;
 
 namespace wirerecordingtest {
 
@@ -29,19 +31,62 @@ Define_Module(PreClean);
 class WireRecordingDriver : public cSimpleModule, public LifecycleController
 {
   protected:
+    long pulseId = -1;
+
     void initialize() override
     {
+        scheduleAt(SimTime(1, SIMTIME_MS), new cMessage("checkMissingStatus"));
+        scheduleAt(SimTime(43, SIMTIME_MS), new cMessage("pulse"));
+        scheduleAt(SimTime(43002, SIMTIME_US), new cMessage("shorten"));
         scheduleAt(SimTime(30, SIMTIME_MS), new cMessage("stopNode2"));
     }
 
     void handleMessage(cMessage *msg) override
     {
-        delete msg;
+        std::unique_ptr<cMessage> owner(msg);
+        if (!msg->isSelfMessage())
+            return;
+        if (msg->isName("checkMissingStatus")) {
+            checkMissingStatus();
+            return;
+        }
+        if (msg->isName("pulse")) {
+            auto pulse = new FlexRayWireSignal("pulse");
+            pulseId = pulse->getId();
+            send(pulse, SendOptions().transmissionId(pulseId).duration(SimTime(4, SIMTIME_US)), "port$o");
+            return;
+        }
+        if (msg->isName("shorten")) {
+            send(new FlexRayWireSignal("shorten"), SendOptions().updateTx(pulseId, SIMTIME_ZERO), "port$o");
+            return;
+        }
         cModule *node2 = getParentModule()->getSubmodule("node", 2);
         LifecycleOperation::StringMap params;
         auto *op = new ModuleStopOperation();
         op->initialize(node2, params);
         initiateOperation(op);
+    }
+
+    void checkMissingStatus()
+    {
+        auto recorder = cModuleType::get("inet.applications.flexray.measurement.FlexRayEventRecorder")
+                ->create("invalidRecorder", getParentModule());
+        recorder->par("enabled") = true;
+        recorder->par("outputDir") = "results/wirerec_test";
+        recorder->par("outputPrefix") = "invalid";
+        recorder->par("wireSources") = "node[0].flexray.phyA";
+        recorder->finalizeParameters();
+        recorder->buildInside();
+        std::string reason;
+        try {
+            recorder->callInitialize();
+        }
+        catch (const cRuntimeError& error) {
+            reason = error.what();
+        }
+        recorder->deleteModule();
+        if (reason.find("hasStatus") == std::string::npos)
+            throw cRuntimeError("Expected missing status diagnostic, got '%s'", reason.c_str());
     }
 
     void finish() override
@@ -58,6 +103,16 @@ class WireRecordingDriver : public cSimpleModule, public LifecycleController
             text.find("WireRecordingNetwork.node[2].flexray.phyA\treceptionStarted\t") == std::string::npos)
             throw cRuntimeError("Missing expected wire receptionStarted rows");
 
+        // A 4 us symbol starting at 43 ms is cut short on the same transmission at 43.002 ms.
+        const std::string source = "\tWireRecordingNetwork.node[1].flexray.phyA\t";
+        auto start = text.find("0.043" + source + "receptionStarted\t");
+        if (start == std::string::npos)
+            throw cRuntimeError("Missing controlled wire symbol");
+        auto idStart = text.find("receptionStarted\t", start) + strlen("receptionStarted\t");
+        auto id = text.substr(idStart, text.find('\t', idStart) - idStart);
+        if (id.empty() || text.find("0.043002" + source + "receptionUpdated\t" + id + "\t", idStart) == std::string::npos)
+            throw cRuntimeError("Missing shortening update for symbol %s", id.c_str());
+
         std::ifstream man("results/wirerec_test/rec-manifest.json");
         if (!man.is_open())
             throw cRuntimeError("Expected rec-manifest.json to exist");
@@ -67,7 +122,7 @@ class WireRecordingDriver : public cSimpleModule, public LifecycleController
         if (manText.find("\"completed\": true") == std::string::npos ||
             manText.find("\"wire\": [\"WireRecordingNetwork.node[1].flexray.phyA\", \"WireRecordingNetwork.node[2].flexray.phyA\"]") == std::string::npos ||
             manText.find("\"wireOperationalInterruptions\": {") == std::string::npos ||
-            manText.find("\"WireRecordingNetwork.node[2].flexray.phyA\": [") == std::string::npos ||
+            manText.find("\"WireRecordingNetwork.node[2].flexray.phyA\": [{\"time\": \"0.03\", \"state\": \"goingDown\"}, {\"time\": \"0.03\", \"state\": \"down\"}, {\"time\": \"0.045\", \"state\": \"finalNotOperating\"}]") == std::string::npos ||
             manText.find("\"WireRecordingNetwork.node[1].flexray.phyA\": [") != std::string::npos)
             throw cRuntimeError("Unexpected wire manifest or wireOperationalInterruptions content:\n%s", manText.c_str());
 
@@ -95,6 +150,8 @@ simple PreClean
 simple WireRecordingDriver
 {
     @class(::wirerecordingtest::WireRecordingDriver);
+    gates:
+        inout port;
 }
 
 network WireRecordingNetwork
@@ -105,12 +162,13 @@ network WireRecordingNetwork
         node[3]: FlexRayNode {
             configurationModule = "^.configuration";
             hasChannelB = false;
-            hasStatus = true;
+            hasStatus = index != 0;
         }
         tapA[3]: WireJunction;
         recorder: FlexRayEventRecorder;
         driver: WireRecordingDriver;
     connections allowunconnected:
+        driver.port <--> FlexRayWire { delay = 0s; } <--> tapA[1].port++;
         for i = 0..2 {
             node[i].channelA <--> FlexRayWire <--> tapA[i].port++;
         }
