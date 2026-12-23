@@ -19,3 +19,5 @@ sequenceDiagram
 ```
 
 The probe checks a CAM exchange between surviving stations after the third station disappears. The native `SumoDynamicHost.test` exercises in-flight radio lifetime independently. The parent supports live SUMO stations with UDP but lacks this ITS-G5 composition.
+
+The probe saves each vehicle's coordinate and sample time when SUMO signals step completion. Each CAM must carry that coordinate and a generation timestamp distinct from the sample timestamp. These checks also execute in release mode. ETSI TS 103 900 V2.3.1 §6.1.4.2 ties the vehicle timestamp to position determination. This fixture observes the last SUMO update and the time of the current read. It does not establish which instant a real positioning system would report as the determination time.

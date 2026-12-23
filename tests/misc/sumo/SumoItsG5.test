@@ -26,6 +26,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     cMessage *action = nullptr;
     its::DenmActionId actionId;
     int leavingId = -1;
+    simtime_t sampleTime = -1;
+    std::map<std::string, double> sampleX;
     int camAfterRemoval = 0;
     int denmReceipts = 0;
     using Bytes = std::vector<uint8_t>;
@@ -64,7 +66,11 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             denm->cancel(actionId);
     }
 
-    void receiveSignal(cComponent *, simsignal_t, const SimTime&, cObject *) override {
+    void receiveSignal(cComponent *, simsignal_t, const SimTime& time, cObject *) override {
+        sampleTime = time;
+        sampleX.clear();
+        for (const auto& entry : manager->getSnapshot().vehicles)
+            sampleX.emplace(entry.first, entry.second.position.x);
         if (nodes->getHostModuleId("leaving") != -1)
             leavingId = nodes->getHostModuleId("leaving");
     }
@@ -104,18 +110,19 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         if (signal == registerSignal("camGenerated")) {
             ASSERT(station->hasPar("vehicleId"));
             const auto& id = station->par("vehicleId").stdstringValue();
-            const auto& pose = manager->getSnapshot().vehicles.at(id);
             ASSERT(nodes->getHostModuleId(id) == station->getId());
             generators.insert(id);
             origins.emplace(packet->peekDataAsBytes()->getBytes(), station->getId());
             // These CAMs are generated between 100 ms SUMO updates.
-            ASSERT(manager->getSnapshot().time < simTime() && simTime() - manager->getSnapshot().time < SimTime(100, SIMTIME_MS));
+            if (sampleTime != manager->getSnapshot().time || sampleTime >= simTime() || simTime() - sampleTime >= SimTime(100, SIMTIME_MS))
+                throw cRuntimeError("Expected CAM between consecutive SUMO samples");
             const auto cam = its::Cam::decode(packet->peekDataAsBytes()->getBytes());
-            const auto longitude = std::lround(pose.position.x / 111319.490793 * 1e7);
-            ASSERT(std::abs(cam.position.longitude - longitude) <= 1);
-            ASSERT(std::abs(cam.position.latitude) <= 1);
-            ASSERT(cam.heading == 900);
-            ASSERT(cam.generationDeltaTime == static_cast<uint16_t>(710000001234LL + simTime().inUnit(SIMTIME_MS)));
+            const auto longitude = std::lround(sampleX.at(id) / 111319.490793 * 1e7);
+            // The profile timestamps a current read of the held position at generation.
+            const auto stamp = [](simtime_t t) { return static_cast<uint16_t>(710000001234LL + t.inUnit(SIMTIME_MS)); };
+            if (std::abs(cam.position.longitude - longitude) > 1 || std::abs(cam.position.latitude) > 1 || cam.heading != 900 ||
+                    cam.generationDeltaTime != stamp(simTime()) || cam.generationDeltaTime == stamp(sampleTime))
+                throw cRuntimeError("CAM must carry the last completed pose and generation-time stamp");
         }
         else if (signal == registerSignal("camReceived")) {
             ASSERT(transmissions.count(packet->peekDataAsBytes()->getBytes()) == 1);
@@ -136,7 +143,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     }
 
     void finish() override {
-        ASSERT(generators == (std::set<std::string>{"inside", "outside"}));
+        if (generators != std::set<std::string>{"inside", "outside"})
+            throw cRuntimeError("Expected CAM samples from both vehicles");
         ASSERT(origins.size() == transmissions.size());
         ASSERT(roadsideFrames.size() == 2 && outsideFrames == roadsideFrames);
         ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);
