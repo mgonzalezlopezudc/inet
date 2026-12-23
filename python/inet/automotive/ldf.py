@@ -111,7 +111,7 @@ def parse(text):
         r.take(',')
         owners = r.names()
         if (name in signals or not 1 <= length <= 16 or initial >= (1 << length)
-                or len(set(owners)) != len(owners) or not set(owners) <= set(nodes)):
+                or len(owners) < 2 or len(set(owners)) != len(owners) or not set(owners) <= set(nodes)):
             raise ValueError(f'invalid scalar signal or node assignment for {name}')
         signals[name] = (length, initial, owners[0])
         signal_nodes[name] = set(owners)

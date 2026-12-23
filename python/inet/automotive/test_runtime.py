@@ -57,9 +57,9 @@ class RuntimeSignalTest(unittest.TestCase):
         self.assertEqual([slot.get('duration') for slot in tree.findall('schedule/slot')], ['8ms', '12ms', '10ms'])
         self.assertEqual(cluster.publisher_parameters('State')['data'], '[128, 0, 240, 0]')
         self.assertIn('data: [210, 4]', cluster.publisher_parameters('Motion', [(7, {'Speed': 123.4})])['dataUpdates'])
-        # A published signal may have no subscriber (LIN 2.2A §9.2.3.1).
-        self.assertEqual(ldf.parse(VALID_BODY.replace('Speed: 16, 0, Door, Central;',
-                                                    'Speed: 16, 0, Door;')).publishers['Motion'], 'Door')
+        # LIN 2.2A §9.2.3.1 and Table 9.2 require at least one subscriber.
+        with self.assertRaises(ValueError):
+            ldf.parse(VALID_BODY.replace("Speed: 16, 0, Door, Central;", "Speed: 16, 0, Door;"))
 
     def test_recessive_padding_only_on_lin(self):
         # Move the 12-bit field into the high nibble of byte 1. This leaves
