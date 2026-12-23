@@ -143,12 +143,24 @@ for index, (record, header, payload) in enumerate(zip(records, headers, payloads
 
 tshark = shutil.which("tshark")
 if tshark:
-    with open("can_capture.pcap", "rb") as pcap_f:
-        out = subprocess.check_output([tshark, "-r", "-"], stdin=pcap_f, text=True)
-    lines = [ln for ln in out.strip().splitlines() if ln.strip()]
-    if len(lines) != 6:
-        raise ValueError(f"tshark decoded {len(lines)} frames instead of 6:\n{out}")
-    print("TSHARK_OK", len(lines))
+    fields = ["can.id", "can.len", "canxl.priority", "canxl.len", "canxl.vcid", "_ws.malformed"]
+    supported = subprocess.check_output([tshark, "-G", "fields"], text=True)
+    names = {line.split("\t")[2] for line in supported.splitlines() if line.startswith("F\t")}
+    if "canxl.priority" in names:
+        args = [tshark, "-r", "can_capture.pcap", "-T", "fields"]
+        for field in fields:
+            args.extend(["-e", field])
+        rows = [line.split("\t") for line in subprocess.check_output(args, text=True).splitlines()]
+        expected = [[str(identifier), str(length), "", "", "", ""] for identifier, length in
+                    [(0x123, 4), (0x1abcde01, 8), (0x200, 4), (0x201, 8), (0x300, 64)]]
+        expected.append(["", "", "336", "256", "42", ""])
+        if rows != expected:
+            raise ValueError(f"Unexpected TShark CAN fields or malformed record: {rows}")
+        print("TSHARK_OK", len(rows))
+    else:
+        print("TSHARK_SKIPPED no CAN XL dissector")
+else:
+    print("TSHARK_SKIPPED executable unavailable")
 print("PCAP_BYTES_OK", len(records))
 
 %postrun-command: python3 ./check_pcap.py

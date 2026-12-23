@@ -1,19 +1,43 @@
 %description:
 Read a configured DID over the actual ISO-TP and CAN path.
+The DID and single data byte are local fixture values.
 
 %file: test.ned
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+simple ReceivedFrames {}
+
 network UdsTestNet
 {
     submodules:
         bus: CanBus;
         client: CanNode;
         server: CanNode;
+        probe: ReceivedFrames;
     connections:
         client.cang[0] <--> bus.port++;
         server.cang[0] <--> bus.port++;
 }
+
+%file: ReceivedFrames.cc
+#include "../../CanFrameProbe.h"
+
+namespace uds_read_data {
+
+using namespace inet::can;
+
+class ReceivedFrames : public CanFrameProbe
+{
+  public:
+    ReceivedFrames() {
+        frames = {
+            {".server.can[0].mac", 0x7e0, CAN_CBFF, {3, 0x22, 0x12, 0x34, 0xcc, 0xcc, 0xcc, 0xcc}},
+            {".client.can[0].mac", 0x7e8, CAN_CBFF, {4, 0x62, 0x12, 0x34, 42, 0xcc, 0xcc, 0xcc}}
+        };
+    }
+};
+Define_Module(ReceivedFrames);
+} // namespace uds_read_data
 
 %inifile: omnetpp.ini
 [General]
@@ -37,7 +61,11 @@ sim-time-limit = 0.05s
 *.server.app[0].txCanId = 0x7e8
 *.server.app[0].rxCanId = 0x7e0
 *.server.app[0].server = true
+*.client.app[0].dataIdentifier = 0x1234
+**.isotp.paddingEnabled = true
+**.isotp.paddingByte = 0xcc
 *.client.app[0].requestTime = 2ms
+*.server.app[0].dataIdentifier = 0x1234
 *.server.app[0].valueByte = 42
 
 %contains: stdout

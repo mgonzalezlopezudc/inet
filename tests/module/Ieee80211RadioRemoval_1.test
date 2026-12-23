@@ -28,6 +28,8 @@ class RemovalObserver : public cSimpleModule, public cListener
         }
     }
     void finish() override {
+        if (getParentModule()->getSubmodule("lead") != nullptr)
+            throw cRuntimeError("Transmitting host was not deleted");
         if (!observed)
             throw cRuntimeError("Did not observe the in-flight transmission");
     }
