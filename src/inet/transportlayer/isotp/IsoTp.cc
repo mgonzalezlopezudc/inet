@@ -28,10 +28,13 @@ using namespace inet::can;
 
 Define_Module(IsoTp);
 
+simsignal_t IsoTp::canTransmissionConfirmedSignal = registerSignal("canTransmissionConfirmed");
 simsignal_t IsoTp::isotpErrorSignal = registerSignal("isotpError");
 
 IsoTp::~IsoTp()
 {
+    if (signalHost != nullptr)
+        signalHost->unsubscribe(canTransmissionConfirmedSignal, this);
     clearTxQueue();
     cancelAndDelete(stMinTimer);
     cancelAndDelete(nBsTimer);
@@ -73,6 +76,10 @@ void IsoTp::initialize(int stage)
         rxMaxBufferSize = static_cast<uint32_t>(par("rxMaxBufferSize").intValue());
         rxFcWaitCount = par("rxFcWaitCount");
         rxFcWaitInterval = par("rxFcWaitInterval");
+        nAsTimeout = par("nAsTimeout");
+        nArTimeout = par("nArTimeout");
+        if (nAsTimeout <= SIMTIME_ZERO || nArTimeout <= SIMTIME_ZERO)
+            throw cRuntimeError("ISO-TP confirmation timeouts must be positive");
         nBsTimeout = par("nBsTimeout");
         nCrTimeout = par("nCrTimeout");
         interfaceName = par("interfaceName").stdstringValue();
@@ -83,6 +90,8 @@ void IsoTp::initialize(int stage)
         rxWaitTimer = new cMessage("isotpRxWait");
     }
     else if (stage == INITSTAGE_TRANSPORT_LAYER) {
+        signalHost = getContainingNode(this);
+        signalHost->subscribe(canTransmissionConfirmedSignal, this);
         auto ift = getModuleFromPar<IInterfaceTable>(par("interfaceTableModule"), this);
         if (auto ie = ift->findInterfaceByName(interfaceName.c_str()))
             interfaceId = ie->getInterfaceId();
@@ -129,7 +138,7 @@ int IsoTp::roundToValidCanLength(int rawLen) const
     return std::max(1, std::min(rawLen, 2048));
 }
 
-void IsoTp::sendCanPdu(uint32_t canId, const Ptr<IsoTpHeader>& hdr, const std::vector<uint8_t>& data)
+long IsoTp::sendCanPdu(uint32_t canId, const Ptr<IsoTpHeader>& hdr, const std::vector<uint8_t>& data)
 {
     auto pkt = new Packet("isotp-pdu");
     pkt->insertAtFront(hdr);
@@ -154,8 +163,10 @@ void IsoTp::sendCanPdu(uint32_t canId, const Ptr<IsoTpHeader>& hdr, const std::v
     if (interfaceId != -1)
         pkt->addTagIfAbsent<InterfaceReq>()->setInterfaceId(interfaceId);
 
+    long treeId = pkt->getTreeId();
     emit(packetSentToLowerSignal, pkt);
     send(pkt, "lowerLayerOut");
+    return treeId;
 }
 
 void IsoTp::handleUpperPacket(Packet *packet)
@@ -225,9 +236,44 @@ void IsoTp::startNextTx(Packet *packet)
     txWaitCount = 0;
     txState = TxState::WAIT_FC;
 
-    sendCanPdu(activeTxCanId, hdr, firstData);
+    txConfirmationIsCf = false;
+    txConfirmationTreeId = sendCanPdu(activeTxCanId, hdr, firstData);
     cancelEvent(nBsTimer);
-    scheduleAfter(nBsTimeout, nBsTimer);
+    scheduleAfter(nAsTimeout, nBsTimer);
+}
+
+void IsoTp::scheduleNextCf()
+{
+    simtime_t due = haveCfCompletion ? lastCfCompletion + txStMinDelay : simTime();
+    cancelEvent(stMinTimer);
+    scheduleAt(std::max(simTime(), due), stMinTimer);
+}
+
+void IsoTp::receiveSignal(cComponent *, simsignal_t signal, intval_t treeId, cObject *)
+{
+    if (signal != canTransmissionConfirmedSignal)
+        return;
+    if (treeId != txConfirmationTreeId && treeId != rxConfirmationTreeId)
+        return;
+    Enter_Method_Silent();
+    if (treeId == txConfirmationTreeId) {
+        txConfirmationTreeId = -1;
+        if (txConfirmationIsCf) {
+            haveCfCompletion = true;
+            lastCfCompletion = simTime();
+        }
+        cancelEvent(nBsTimer);
+        if (txState == TxState::WAIT_FC)
+            scheduleAfter(nBsTimeout, nBsTimer);
+        else if (txState == TxState::SEND_CF && !stMinTimer->isScheduled())
+            scheduleNextCf();
+    }
+    if (treeId == rxConfirmationTreeId) {
+        rxConfirmationTreeId = -1;
+        cancelEvent(nCrTimer);
+        if (rxState == RxState::WAIT_CF)
+            scheduleAfter(nCrTimeout, nCrTimer);
+    }
 }
 
 void IsoTp::sendNextCf()
@@ -251,7 +297,8 @@ void IsoTp::sendNextCf()
     txSn = static_cast<uint8_t>((txSn + 1) & 0x0FU);
     ++txCfSentInBlock;
 
-    sendCanPdu(activeTxCanId, hdr, chunk);
+    txConfirmationIsCf = true;
+    txConfirmationTreeId = sendCanPdu(activeTxCanId, hdr, chunk);
 
     if (txOffset >= txBuf.size()) {
         resetTx();
@@ -262,15 +309,18 @@ void IsoTp::sendNextCf()
         txState = TxState::WAIT_FC;
         txWaitCount = 0;
         cancelEvent(nBsTimer);
-        scheduleAfter(nBsTimeout, nBsTimer);
+        scheduleAfter(nAsTimeout, nBsTimer);
+    }
+    else if (txStMinDelay == SIMTIME_ZERO) {
+        scheduleAfter(SIMTIME_ZERO, stMinTimer);
     }
     else {
-        cancelEvent(stMinTimer);
-        scheduleAfter(txStMinDelay, stMinTimer);
+        cancelEvent(nBsTimer);
+        scheduleAfter(nAsTimeout, nBsTimer); // Guard against a missing confirmation.
     }
 }
 
-void IsoTp::sendFlowControl(uint32_t canId, IsoTpFlowStatus fs)
+long IsoTp::sendFlowControl(uint32_t canId, IsoTpFlowStatus fs)
 {
     int extBytes = extendedAddressing ? 1 : 0;
     auto hdr = makeShared<IsoTpHeader>();
@@ -281,7 +331,7 @@ void IsoTp::sendFlowControl(uint32_t canId, IsoTpFlowStatus fs)
     hdr->setBlockSize(blockSize);
     hdr->setStMin(stMin);
     hdr->setChunkLength(B(3 + extBytes));
-    sendCanPdu(canId, hdr, {});
+    return sendCanPdu(canId, hdr, {});
 }
 
 void IsoTp::handleLowerPacket(Packet *packet)
@@ -408,9 +458,9 @@ void IsoTp::handleIncomingFf(const Ptr<const IsoTpHeader>& hdr, const std::vecto
         scheduleAfter(rxFcWaitInterval, rxWaitTimer);
     }
     else {
-        sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
+        rxConfirmationTreeId = sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
         cancelEvent(nCrTimer);
-        scheduleAfter(nCrTimeout, nCrTimer);
+        scheduleAfter(nArTimeout, nCrTimer);
     }
 }
 
@@ -419,6 +469,7 @@ void IsoTp::handleIncomingCf(const Ptr<const IsoTpHeader>& hdr, const std::vecto
     if (rxState != RxState::WAIT_CF || rxWaitTimer->isScheduled() || canId != rxActiveCanId)
         return;
     cancelEvent(nCrTimer);
+    rxConfirmationTreeId = -1;
 
     if (hdr->getSequenceNumber() != rxExpectedSn) {
         reportError(ISOTP_N_WRONG_SN, canId);
@@ -441,16 +492,20 @@ void IsoTp::handleIncomingCf(const Ptr<const IsoTpHeader>& hdr, const std::vecto
 
     if (blockSize > 0 && rxCfInBlock >= blockSize) {
         rxCfInBlock = 0;
-        sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
+        rxConfirmationTreeId = sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
     }
-    scheduleAfter(nCrTimeout, nCrTimer);
+    scheduleAfter(rxConfirmationTreeId == -1 ? nCrTimeout : nArTimeout, nCrTimer);
 }
 
 void IsoTp::handleIncomingFc(const Ptr<const IsoTpHeader>& hdr, uint32_t canId)
 {
     if (txState != TxState::WAIT_FC || canId != activeRxCanId)
         return;
-    cancelEvent(nBsTimer);
+    // A receiver can respond before the local MAC confirms transmission.
+    // Remember its grant or WAIT without moving the local N_As deadline.
+    bool confirmed = txConfirmationTreeId == -1;
+    if (confirmed)
+        cancelEvent(nBsTimer);
 
     switch (hdr->getFlowStatus()) {
         case ISOTP_FS_CTS:
@@ -459,7 +514,8 @@ void IsoTp::handleIncomingFc(const Ptr<const IsoTpHeader>& hdr, uint32_t canId)
             txCfSentInBlock = 0;
             txWaitCount = 0;
             txState = TxState::SEND_CF;
-            sendNextCf();
+            if (confirmed)
+                scheduleNextCf();
             break;
 
         case ISOTP_FS_WAIT:
@@ -468,7 +524,7 @@ void IsoTp::handleIncomingFc(const Ptr<const IsoTpHeader>& hdr, uint32_t canId)
                 reportError(ISOTP_N_WFT_OVRN, canId);
                 resetTx();
             }
-            else {
+            else if (confirmed) {
                 scheduleAfter(nBsTimeout, nBsTimer);
             }
             break;
@@ -517,6 +573,8 @@ void IsoTp::resetTx(bool drainQueue)
     cancelEvent(stMinTimer);
     cancelEvent(nBsTimer);
     txState = TxState::IDLE;
+    txConfirmationTreeId = -1;
+    haveCfCompletion = false;
     txBuf.clear();
     txOffset = 0;
     txCfSentInBlock = 0;
@@ -534,6 +592,7 @@ void IsoTp::resetRx()
     cancelEvent(nCrTimer);
     cancelEvent(rxWaitTimer);
     rxState = RxState::IDLE;
+    rxConfirmationTreeId = -1;
     rxBuf.clear();
     rxExpectedLen = 0;
     rxExpectedSn = 1;
@@ -547,11 +606,11 @@ void IsoTp::handleSelfMessage(cMessage *message)
         sendNextCf();
     }
     else if (message == nBsTimer) {
-        reportError(ISOTP_N_TIMEOUT_BS, activeTxCanId);
+        reportError(txConfirmationTreeId != -1 ? ISOTP_N_TIMEOUT_A : ISOTP_N_TIMEOUT_BS, activeTxCanId);
         resetTx();
     }
     else if (message == nCrTimer) {
-        reportError(ISOTP_N_TIMEOUT_CR, rxActiveCanId);
+        reportError(rxConfirmationTreeId != -1 ? ISOTP_N_TIMEOUT_A : ISOTP_N_TIMEOUT_CR, rxActiveCanId);
         resetRx();
     }
     else if (message == rxWaitTimer) {
@@ -561,9 +620,9 @@ void IsoTp::handleSelfMessage(cMessage *message)
             scheduleAfter(rxFcWaitInterval, rxWaitTimer);
         }
         else {
-            sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
+            rxConfirmationTreeId = sendFlowControl(rxReplyCanId, ISOTP_FS_CTS);
             cancelEvent(nCrTimer);
-            scheduleAfter(nCrTimeout, nCrTimer);
+            scheduleAfter(nArTimeout, nCrTimer);
         }
     }
     else {

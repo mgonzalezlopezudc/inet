@@ -47,6 +47,8 @@ simple IsoTp extends SimpleModule like IIsoTp
         int rxMaxBufferSize @unit(B) = default(65535B); // maximum incoming reassembly buffer size; triggers FC(OVFLW) if FF_DL exceeds this limit
         int rxFcWaitCount = default(0); // number of FC(WAIT) frames emitted before FC(CTS) on incoming FF
         double rxFcWaitInterval @unit(s) = default(2ms); // interval between consecutive receiver-generated FC(WAIT) frames
+        double nAsTimeout @unit(s) = default(1s); // local transmit confirmation guard for segmented data
+        double nArTimeout @unit(s) = default(1s); // local transmit confirmation guard for CTS
         double nBsTimeout @unit(s) = default(1s); // timeout waiting for peer Flow Control after FF or CF block end (N_Bs)
         double nCrTimeout @unit(s) = default(1s); // timeout waiting for the next Consecutive Frame during reassembly (N_Cr)
         @signal[packetReceivedFromUpper](type=inet::Packet); // emitted with each SDU or pass-through packet received from upper layers

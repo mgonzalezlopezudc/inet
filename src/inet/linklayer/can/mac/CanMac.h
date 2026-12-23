@@ -116,6 +116,7 @@ class INET_API CanMac : public MacProtocolBase, public IMacProtocol, public queu
     static simsignal_t canArbitrationWonSignal;                        ///< Emitted (1) when an arbitration bid wins the bus.
     static simsignal_t canTxDelaySignal;                               ///< Emitted with queueing-to-ACK latency upon successful transmission.
     static simsignal_t canRetransmissionsSignal;                       ///< Emitted (1) on each retry attempt after an initial failure.
+    static simsignal_t canTransmissionConfirmedSignal;                 ///< Tree ID after acknowledgement or internal loopback.
     static simsignal_t canPayloadBytesSentSignal;                      ///< Emitted with payload byte length upon successful transmission.
     static simsignal_t canErrorStateChangedSignal;                     ///< Emitted with new CanErrorState value on state transitions.
     static simsignal_t canTecChangedSignal;                            ///< Emitted with updated TEC value.

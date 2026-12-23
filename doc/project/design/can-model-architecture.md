@@ -219,7 +219,9 @@ Re-deriving state on transition prevents stale wire metadata. For example, suppo
 
 ## 5. Signals announce completed facts to independent listeners
 
-The CAN model strictly separates protocol control messages from OMNeT++ `simsignal_t` notifications ([AR-COM-NOTIFY](../rule/architecture.md#ar-com-notify), [D-OBSERVE](decisions.md#d-observe)). Every `CanSignal` packet crossing `mac ↔ phy ↔ bus` is an explicit protocol message on wired gates. Every OMNeT++ `simsignal_t` emitted by a CAN module is observational only: no CAN component subscribes to any `simsignal_t` to execute protocol transitions, so attaching or removing statistics recorders and `PcapRecorder` cannot alter simulation behavior.
+The CAN model strictly separates protocol control messages from OMNeT++ `simsignal_t` notifications ([AR-COM-NOTIFY](../rule/architecture.md#ar-com-notify), [D-OBSERVE](decisions.md#d-observe)). Every `CanSignal` packet crossing `mac ↔ phy ↔ bus` is an explicit protocol message on wired gates. No CAN module depends on an observer for arbitration, timing or error confinement.
+
+After a successful transmission or internal loopback, the MAC publishes the completed packet’s tree ID. ISO-TP listens at the containing node and matches only its pending frame. It can then start a peer timeout or measure separation from completion of a Consecutive Frame. The MAC requires no reply and does not depend on listener order. A grant received before local confirmation leaves the original transmission deadline intact.
 
 ```mermaid
 flowchart LR
@@ -234,6 +236,7 @@ flowchart LR
         PCAP["PcapRecorder + CanSocketCanPcapRecorderHelper"]
     end
 
+    M2 -.->|"canTransmissionConfirmed (ISO-TP only)"| M1
     M1 -.->|"packetSent, packetReceived"| STAT
     M2 -.->|"canArbitrationLost, canErrorStateChanged, canTecChanged, canRecChanged, packetDropped, packetSentToUpper"| STAT
     M2 -.->|"packetSentToLower, packetReceivedFromLower"| PCAP
@@ -244,6 +247,7 @@ flowchart LR
 | Signal | Publisher | Emission condition | Consumers |
 | --- | --- | --- | --- |
 | `packetSent`, `packetReceived` | `CanApp` | Application sends or receives a packet | `@statistic` |
+| `canTransmissionConfirmed` | `CanMac` | Successful transmission or internal loopback | `IsoTp` |
 | `packetSentToLower` | `CanMac` | `CAN_SIG_ARB_WON` confirms transmission start while `CanFrameHeader` is still attached | `@statistic`, `PcapRecorder` |
 | `packetReceivedFromLower` | `CanMac` | `CAN_SIG_DATA_FRAME` arrives, before `CanAcceptanceFilter` and decapsulation | `@statistic`, `PcapRecorder` |
 | `packetSentToUpper` | `CanMac` (via `LayeredProtocolBase::sendUp`) | Accepted frame is decapsulated and sent up | `@statistic` |

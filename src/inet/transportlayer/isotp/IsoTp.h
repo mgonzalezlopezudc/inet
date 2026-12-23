@@ -29,7 +29,7 @@ namespace isotp {
  * parameters (`BS`, `STmin`, `N_Bs`, `N_Cr`, `N_WFTmax`), reassembles incoming
  * PDUs, and passes through non-ISO-TP CAN frames transparently.
  */
-class INET_API IsoTp : public LayeredProtocolBase
+class INET_API IsoTp : public LayeredProtocolBase, public cListener
 {
   protected:
     /**
@@ -66,6 +66,8 @@ class INET_API IsoTp : public LayeredProtocolBase
     uint32_t rxMaxBufferSize = 65535;                ///< Maximum reassembly buffer size in bytes.
     int rxFcWaitCount = 0;                           ///< Number of FC Wait frames emitted before CTS on incoming FF.
     simtime_t rxFcWaitInterval = SimTime(2, SIMTIME_MS); ///< Delay between consecutive receiver-generated FC Wait frames.
+    simtime_t nAsTimeout = SimTime(1, SIMTIME_S);    ///< Local data frame confirmation timeout.
+    simtime_t nArTimeout = SimTime(1, SIMTIME_S);    ///< Local CTS confirmation timeout.
     simtime_t nBsTimeout = SimTime(1, SIMTIME_S);    ///< Timeout waiting for Flow Control (`N_Bs`).
     simtime_t nCrTimeout = SimTime(1, SIMTIME_S);    ///< Timeout waiting for next Consecutive Frame (`N_Cr`).
     std::string interfaceName;                       ///< Target CAN interface name (empty for default).
@@ -86,6 +88,10 @@ class INET_API IsoTp : public LayeredProtocolBase
     uint8_t txRemoteBs = 0;                          ///< Remote peer's advertised Block Size (0 = unlimited).
     int txCfSentInBlock = 0;                         ///< Consecutive Frames sent in the current block.
     simtime_t txStMinDelay = SIMTIME_ZERO;           ///< Decoded STmin delay requested by the remote peer.
+    long txConfirmationTreeId = -1;                 ///< Frame awaiting CAN transmission confirmation.
+    bool txConfirmationIsCf = false;                 ///< Pending confirmation belongs to a CF.
+    bool haveCfCompletion = false;                   ///< A preceding CF has completed in this transfer.
+    simtime_t lastCfCompletion = SIMTIME_ZERO;       ///< Completion time of the preceding CF.
     int txWaitCount = 0;                             ///< Number of FC Wait frames received during current wait.
     /// @}
 
@@ -98,6 +104,7 @@ class INET_API IsoTp : public LayeredProtocolBase
     int rxCfInBlock = 0;                             ///< Consecutive Frames received in the current block.
     int rxPendingWaits = 0;                          ///< Remaining scheduled FC Wait frames before sending CTS.
     uint32_t rxActiveCanId = 0;                      ///< Source CAN ID of the active incoming multi-frame SDU.
+    long rxConfirmationTreeId = -1;                 ///< CTS awaiting CAN transmission confirmation.
     uint32_t rxReplyCanId = 0;                       ///< CAN ID used to send Flow Control frames for active RX.
     /// @}
 
@@ -105,10 +112,12 @@ class INET_API IsoTp : public LayeredProtocolBase
     /// Timers are created in initialize(), cancelled in stop/crash, and deleted in ~IsoTp().
     /// @{
     cMessage *stMinTimer = nullptr;                  ///< Schedules the next Consecutive Frame after `txStMinDelay`.
-    cMessage *nBsTimer = nullptr;                    ///< Enforces Flow Control reception timeout (`N_Bs`).
-    cMessage *nCrTimer = nullptr;                    ///< Enforces Consecutive Frame reception timeout (`N_Cr`).
+    cMessage *nBsTimer = nullptr;                    ///< Guards local transmission, then peer Flow Control.
+    cMessage *nCrTimer = nullptr;                    ///< Guards local CTS, then the next peer Consecutive Frame.
     cMessage *rxWaitTimer = nullptr;                 ///< Schedules receiver-side FC Wait / CTS emissions.
 
+    cModule *signalHost = nullptr;                  ///< Node receiving CAN completion signals.
+    static simsignal_t canTransmissionConfirmedSignal;
     static simsignal_t isotpErrorSignal;             ///< Signal emitted with IsoTpResult code on protocol error.
     /// @}
 
@@ -226,12 +235,14 @@ class INET_API IsoTp : public LayeredProtocolBase
      * @param hdr Constructed IsoTpHeader chunk.
      * @param data Payload bytes following the ISO-TP header.
      */
-    void sendCanPdu(uint32_t canId, const Ptr<IsoTpHeader>& hdr, const std::vector<uint8_t>& data);
+    long sendCanPdu(uint32_t canId, const Ptr<IsoTpHeader>& hdr, const std::vector<uint8_t>& data);
 
     /**
      * Sends the next Consecutive Frame (CF) for the active segmented transmission.
      */
     void sendNextCf();
+    void scheduleNextCf();
+    virtual void receiveSignal(cComponent *source, simsignal_t signal, intval_t value, cObject *details) override;
 
     /**
      * Sends an ISO-TP Flow Control (FC) frame with the configured `blockSize`
@@ -240,7 +251,7 @@ class INET_API IsoTp : public LayeredProtocolBase
      * @param canId Destination CAN identifier for the FC frame.
      * @param fs Flow status (`ISOTP_FS_CTS`, `ISOTP_FS_WAIT`, or `ISOTP_FS_OVFLW`).
      */
-    void sendFlowControl(uint32_t canId, IsoTpFlowStatus fs);
+    long sendFlowControl(uint32_t canId, IsoTpFlowStatus fs);
 
     /**
      * Processes a received Single Frame (SF) and delivers its SDU upward.

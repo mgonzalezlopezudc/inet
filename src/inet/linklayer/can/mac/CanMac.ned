@@ -63,6 +63,7 @@ simple CanMac extends MacProtocolBase like ICanMac
         @signal[canArbitrationWon](type=long); // emitted (value 1) when an arbitration bid wins access to the bus
         @signal[canTxDelay](type=simtime_t); // emitted with queueing-to-ACK delay upon successful transmission
         @signal[canRetransmissions](type=long); // emitted (value 1) on each retransmission attempt
+        @signal[canTransmissionConfirmed](type=long); // Packet tree ID after ACK or successful internal loopback.
         @signal[canPayloadBytesSent](type=long); // emitted with payload byte length on each acknowledged transmission
         @signal[canErrorStateChanged](type=long); // emitted with the new CanErrorState value on fault-confinement transitions
         @signal[canTecChanged](type=long); // emitted with the updated Transmit Error Counter (TEC)

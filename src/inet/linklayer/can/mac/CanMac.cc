@@ -24,6 +24,7 @@ simsignal_t CanMac::canArbitrationAttemptSignal = registerSignal("canArbitration
 simsignal_t CanMac::canArbitrationWonSignal = registerSignal("canArbitrationWon");
 simsignal_t CanMac::canTxDelaySignal = registerSignal("canTxDelay");
 simsignal_t CanMac::canRetransmissionsSignal = registerSignal("canRetransmissions");
+simsignal_t CanMac::canTransmissionConfirmedSignal = registerSignal("canTransmissionConfirmed");
 simsignal_t CanMac::canPayloadBytesSentSignal = registerSignal("canPayloadBytesSent");
 simsignal_t CanMac::canErrorStateChangedSignal = registerSignal("canErrorStateChanged");
 simsignal_t CanMac::canTecChangedSignal = registerSignal("canTecChanged");
@@ -269,6 +270,7 @@ void CanMac::tryStartArbitration()
             Packet *loopCopy = currentTxFrame->dup();
             deleteCurrentTxFrame();
             currentTxRequestedEsi = false;
+            emit(canTransmissionConfirmedSignal, loopCopy->getTreeId());
             handleReceivedFrame(loopCopy, bitrate, true);
         }
         txState = MacTxState::IDLE;
@@ -437,12 +439,15 @@ void CanMac::handleLowerMessage(cMessage *message)
             }
             emit(canTxDelaySignal, simTime() - currentFrameStartTime);
             emit(canPayloadBytesSentSignal, sentPayloadBytes);
+            long confirmedTreeId = currentTxFrame ? currentTxFrame->getTreeId() : -1;
             currentFrameAttempts = 0;
             transmissionErrors = 0;
             deleteCurrentTxFrame();
             currentTxRequestedEsi = false;
             txState = MacTxState::IDLE;
             onTxSuccess();
+            if (confirmedTreeId != -1)
+                emit(canTransmissionConfirmedSignal, confirmedTreeId);
             if (loopCopy != nullptr)
                 handleReceivedFrame(loopCopy, loopRate, true);
             break;
