@@ -52,6 +52,7 @@ Define_ProtocolTest(mapem_dissemination)
         }
         return map;
     };
+    auto boundaryBytes = std::make_shared<std::vector<uint8_t>>();
     return ProtocolTest("mapem_dissemination")
         .meanwhile(exactlyTimes(3, on("sender.mapem").signal("mapemSubmitted").within(0.59)))
         .meanwhile(exactlyTimes(3, on("sender.wlan.mac").signal("packetSentToLower")
@@ -105,7 +106,30 @@ Define_ProtocolTest(mapem_dissemination)
         }))
         .once(EventPattern(received).assertEvent([=](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == expanded(3).encode();
-        }).within(0.02));
+        }).within(0.02))
+        .act(action().at(0.65).run<MapemService>("sender.mapem", [=](MapemService& service) {
+            // Vary two node-list lengths while retaining the same lane identities.
+            its::Mapem below, above;
+            size_t belowSize = 0, aboveSize = 100000;
+            for (size_t nodes = 2; nodes <= 63 && (belowSize != 1393 || aboveSize != 1397); ++nodes) {
+                for (size_t last = 2; last <= 63 && (belowSize != 1393 || aboveSize != 1397); ++last) {
+                    auto map = expanded(nodes);
+                    map.lanes.back().nodes.resize(last, {100, 100});
+                    const auto size = map.encode().size();
+                    if (size <= 1394 && size > belowSize) { below = map; belowSize = size; }
+                    if (size > 1394 && size < aboveSize) { above = map; aboveSize = size; }
+                }
+            }
+            if (belowSize != 1393 || aboveSize != 1397)
+                throw cRuntimeError("Could not construct MAPEM topologies near the SDU boundary (%zu and %zu)", belowSize, aboveSize);
+            EV_INFO << "MAPEM boundary samples: " << belowSize << " and " << aboveSize << " bytes\n";
+            *boundaryBytes = below.encode();
+            if (!service.publish(below) || service.publish(above))
+                throw cRuntimeError("MAPEM SDU boundary acceptance is incorrect");
+        }))
+        .once(EventPattern(received).assertEvent([=](const MatchContext& c) {
+            return c.event.packet->peekDataAsBytes()->getBytes() == *boundaryBytes;
+        }).within(0.04));
 }
 
 } // namespace inet::protocoltest

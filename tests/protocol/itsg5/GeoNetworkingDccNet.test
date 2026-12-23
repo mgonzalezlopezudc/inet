@@ -2,11 +2,12 @@
 Exercise DCC_NET over SHBs in a three-station chain, including report
 quantization, receive metadata, the previous local snapshot and expiry.
 
-%extraargs: -r 0..1
+%extraargs: -r 0..2
 
 %file: GeoNetworkingDccNet.cc
 #include "GeoNetworkingTestSupport.h"
 #include "inet/common/INETMath.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
 #include "inet/networklayer/geonetworking/GeoNetworking.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 
@@ -37,7 +38,27 @@ static ProtocolTest checkAdmission()
     const auto outgoing = on("first.wlan.mac").signal("packetSentToLower").filterEvent([](const MatchContext& c) {
         return !strcmp(c.event.packet->getName(), "testPayload");
     });
+    const bool lowLoad = getEnvir()->getConfigEx()->getActiveRunNumber() == 2;
+    if (lowLoad)
+        return ProtocolTest("geonetworking_dcc_net")
+            .act(reportAt(0, "first.endpoint", 0.1))
+            .act(reportAt(0.005, "first.wlan.localBusyRatio", 0.1))
+            .act(sendAt(0.020, "first.endpoint"))
+            .once(EventPattern(outgoing).within(0.005))
+            .act(sendAt(0.048, "first.endpoint"))
+            .once(EventPattern(outgoing).within(0.005))
+            .once(EventPattern(global).filterEvent([](const MatchContext& c) {
+                return std::isfinite(c.event.value);
+            }).assertValue(0.1).within(0.16))
+            .meanwhile(never(on("first.wlan.mac.hcf").signal("dataTransmissionDeferred").within(0.13)))
+            .act(sendAt(0.21, "first.endpoint"))
+            .once(EventPattern(outgoing).assertEvent([](const MatchContext& c) {
+                return c.event.time < SimTime(0.225);
+            }).within(0.015));
     return ProtocolTest("geonetworking_dcc_net")
+        .meanwhile(never(EventPattern(global).filterEvent([](const MatchContext& c) {
+            return c.event.time < SimTime(0.3) && c.event.value < 0.9;
+        }).within(0.3)))
         .meanwhile(never(EventPattern(global).filterEvent([](const MatchContext& c) {
             return std::isfinite(c.event.value);
         }).within(0.099)))
@@ -66,7 +87,7 @@ static ProtocolTest checkAdmission()
 
 Define_ProtocolTest(geonetworking_dcc_net)
 {
-    if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1)
+    if (getEnvir()->getConfigEx()->getActiveRunNumber() != 0)
         return checkAdmission();
     const MacAddress last("02-00-00-00-00-03");
     const auto global = on("first.router").signal("globalChannelBusyRatio");
@@ -95,7 +116,22 @@ Define_ProtocolTest(geonetworking_dcc_net)
                 report->localBusyRatio == 229 && report->oneHopBusyRatio == 0 && report->eirpDbm == 1 &&
                 near(report->rssiDbm, math::mW2dBmW(power->getPower().get<mW>()));
         }).within(0.010))
+        .act(action().at(0.23).run<GeoNetworking>("first.router", [=](GeoNetworking& router) {
+            if (router.findCongestionReport(last))
+                throw cRuntimeError("First station received the last station directly");
+        }))
         .act(sendAt(0.24, "middle.endpoint"))
+        .once(on("middle.wlan.mac").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
+            const auto packet = c.event.packet;
+            const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+            const auto shb = packet->peekAt<GeoNetworkingShbHeader>(mac->getChunkLength() + B(20));
+            return ((shb->getMediaDependentData() >> 16) & 0xff) == 229;
+        }).capture("middleTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.01))
+        .once(on("first.endpoint").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+            const auto router = check_and_cast<GeoNetworking *>(c.event.node->getSubmodule("router"));
+            const auto report = router->findCongestionReport(MacAddress("02-00-00-00-00-02"));
+            return c.event.treeId == c.get("middleTree").intValue() && report && report->oneHopBusyRatio == 229;
+        }).within(0.01))
         .once(EventPattern(global).assertValue(229.0 / 255).within(0.12))
         .act(reportAt(0.37, "first.endpoint", 0.2))
         .act(action().at(1.12).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
@@ -107,6 +143,17 @@ Define_ProtocolTest(geonetworking_dcc_net)
                 throw cRuntimeError("Congestion report and base location did not expire independently");
         }))
         .act(sendAt(1.25, "middle.endpoint"))
+        .once(on("middle.wlan.mac").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
+            const auto packet = c.event.packet;
+            const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+            const auto data = packet->peekAt<GeoNetworkingShbHeader>(mac->getChunkLength() + B(20))->getMediaDependentData();
+            return (data >> 24) == 178 && ((data >> 16) & 0xff) == 0;
+        }).capture("middleTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.01))
+        .once(on("first.endpoint").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+            const auto router = check_and_cast<GeoNetworking *>(c.event.node->getSubmodule("router"));
+            const auto report = router->findCongestionReport(MacAddress("02-00-00-00-00-02"));
+            return c.event.treeId == c.get("middleTree").intValue() && report && report->localBusyRatio == 178 && report->oneHopBusyRatio == 0;
+        }).within(0.01))
         .once(EventPattern(global).assertValue(178.0 / 255).within(0.12));
 }
 
@@ -151,7 +198,7 @@ seed-set = 0
 *.first.wlan.address = "02-00-00-00-00-01"
 *.middle.wlan.address = "02-00-00-00-00-02"
 *.last.wlan.address = "02-00-00-00-00-03"
-*.first.wlan.dccEnabled = ${false,true}
+*.first.wlan.dccEnabled = ${false,true,true}
 *.first.wlan.dcc.globalBusyRatioModule = "^.^.router"
 **.wlan.dccEnabled = false
 **.wlan.radio.transmitter.power = 1.26mW

@@ -33,6 +33,8 @@ Define_ProtocolTest(cam_congestion_feedback)
     const auto noRatio = std::numeric_limits<double>::quiet_NaN();
     const auto local = run == 4 ? "sender.wlan.radioEnvironmentMeasurement" : "sender.wlan.localBusyRatio";
     ProtocolTest test("cam_congestion_feedback");
+    if (adaptive)
+        test.meanwhile(exactlyTimes(3, EventPattern(generated).within(3.2)));
     test.act(reportAfter(0, local, "localChannelBusyRatio", 0.4))
         .once(EventPattern(generated).capture("previous", captureTime).capture("cam", captureIdentity).within(1.11))
         .once(EventPattern(transmitted).assertEvent(sameCam).within(0.01))
@@ -42,19 +44,20 @@ Define_ProtocolTest(cam_congestion_feedback)
             mobility.setX(6);
         }));
     if (adaptive) {
-        test.meanwhile(never(EventPattern(generated).within(0.29)))
-            .act(reportAfter(0.31, "sender.router", "globalChannelBusyRatio", noRatio));
+        test.meanwhile(never(EventPattern(generated).within(0.49)));
     }
     test.once(EventPattern(generated).assertEvent([=](const MatchContext& c) {
-            return atInterval(c, run == 3 ? SimTime(0.5) : SimTime(adaptive ? 0.4 : 0.1));
-        }).capture("previous", captureTime).capture("cam", captureIdentity).within(run == 3 ? 0.5 : 0.09));
+            return atInterval(c, run == 3 ? SimTime(0.5) : SimTime(adaptive ? 0.6 : 0.1));
+        }).capture("previous", captureTime).capture("cam", captureIdentity).within(run == 3 ? 0.5 : adaptive ? 0.6 : 0.09));
     if (!adaptive)
         return test;
-    return test.once(EventPattern(transmitted).assertEvent(sameCam).within(0.01))
+    return test.act(reportAfter(0, "sender.router", "globalChannelBusyRatio", noRatio))
+        .once(EventPattern(transmitted).assertEvent(sameCam).within(0.01))
         .once(EventPattern(received).assertEvent(sameCam).within(0.01))
         .act(reportAfter(0.02, local, "localChannelBusyRatio", noRatio))
         .act(action().after(0.01).run<cModule>("sender.wlan.dcc", [](cModule& module) {
-            ASSERT(!check_and_cast<ieee80211::ItsG5Dcc *>(&module)->isAvailable());
+            if (check_and_cast<ieee80211::ItsG5Dcc *>(&module)->isAvailable())
+                throw cRuntimeError("DCC remained available after an unavailable local sample");
         }))
         .act(reportAfter(0.02, "sender.router", "globalChannelBusyRatio", 1.0))
         .once(EventPattern(generated).assertEvent([=](const MatchContext& c) {

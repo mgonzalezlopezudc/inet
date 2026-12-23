@@ -9,10 +9,12 @@ Check the bound socket count exposed to the inspector through close and rebind.
 %file: BtpDemultiplexing.cc
 #include "GeoNetworkingTestSupport.h"
 #include "inet/common/ProtocolTag_m.h"
+#include "inet/common/Simsignals_m.h"
 #include "inet/common/packet/PacketFilter.h"
 #include "inet/common/packet/printer/PacketPrinter.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
 #include "inet/transportlayer/contract/btp/BtpProtocol.h"
+#include "inet/transportlayer/btp/BtpHeader_m.h"
 #include "inet/transportlayer/contract/btp/BtpSocket.h"
 
 namespace inet::protocoltest {
@@ -85,6 +87,34 @@ class BtpSocketTestPeer : public cSimpleModule
 
 Define_Module(BtpSocketTestPeer);
 
+// The protocol harness captures packet identity but not signal details.
+class BtpDropProbe : public cSimpleModule, public cListener
+{
+  private:
+    using cListener::finish;
+    int drops = 0;
+    void initialize() override {
+        auto parent = getParentModule();
+        auto btp = parent->getSubmodule("btp");
+        if (!btp)
+            btp = parent->getSubmodule("receiver")->getSubmodule("btp");
+        btp->subscribe("packetDropped", this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *, cObject *details) override {
+        const auto reason = check_and_cast<PacketDropDetails *>(details)->getReason();
+        const bool socketRun = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+        const auto expected = !socketRun && drops == 1 ? INCORRECTLY_RECEIVED : NO_PROTOCOL_FOUND;
+        if (reason != expected)
+            throw cRuntimeError("Unexpected BTP drop reason");
+        ++drops;
+    }
+    void finish() override {
+        if (drops != 2)
+            throw cRuntimeError("Expected two BTP drops");
+    }
+};
+Define_Module(BtpDropProbe);
+
 static Action sendAt(double time, bool interactive, uint16_t destination)
 {
     return action().at(time).run<GeoNetworkingTestEndpoint>("sender.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
@@ -156,6 +186,9 @@ Define_ProtocolTest(btp_demultiplexing)
             .meanwhile(never(on("second").signal("packetReceivedFromLower").within(0.06)))
             .act(submit(0.03, false, 2800))
             .once(on("peer").signal("packetReceivedFromUpper")
+                .assertEvent([](const MatchContext& c) {
+                    return c.event.packet->peekAtFront<BtpBHeader>()->getDestinationPort() == 2800;
+                })
                 .capture("rejectedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
             .once(EventPattern(btpDrop).assertEvent([](const MatchContext& c) {
                 return c.event.treeId == c.get("rejectedTree").intValue();
@@ -189,6 +222,12 @@ Define_ProtocolTest(btp_demultiplexing)
         .meanwhile(never(on("receiver.otherEndpoint").signal("packetReceivedFromLower").within(0.06)))
         .act(sendAt(0.03, false, 2800))
         .once(on("sender.wlan.mac").signal("packetSentToLower")
+            .assertEvent([](const MatchContext& c) {
+                const auto packet = c.event.packet;
+                const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+                const auto offset = mac->getChunkLength() + B(48);
+                return packet->peekDataAt<BytesChunk>(offset, B(4))->getBytes() == std::vector<uint8_t>{0x0a, 0xf0, 0x12, 0x34};
+            })
             .capture("rejectedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
         .once(EventPattern(rejected).assertEvent([](const MatchContext& c) {
             return c.event.treeId == c.get("rejectedTree").intValue();
@@ -197,6 +236,13 @@ Define_ProtocolTest(btp_demultiplexing)
             endpoint.submit(7, 2);
         }))
         .once(on("raw.wlan.mac").signal("packetSentToLower")
+            .assertEvent([](const MatchContext& c) {
+                const auto packet = c.event.packet;
+                const auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+                const auto offset = mac->getChunkLength() + B(8);
+                return packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4))->getNextHeader() == GEO_NETWORKING_BTP_B &&
+                    packet->peekDataAt<BytesChunk>(offset + B(40), B(3))->getBytes() == std::vector<uint8_t>{7, 2, 3};
+            })
             .capture("malformedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
         .once(EventPattern(rejected).assertEvent([](const MatchContext& c) {
             return c.event.treeId == c.get("malformedTree").intValue();
@@ -235,10 +281,13 @@ simple BtpSocketTestPeer
         output out;
 }
 
+simple BtpDropProbe { @class(BtpDropProbe); }
+
 network BtpSocketNetwork
 {
     submodules:
         tester: ProtocolTester;
+        probe: BtpDropProbe;
         first: BtpSocketEndpoint { localPort = 2001; }
         second: BtpSocketEndpoint { localPort = 2002; }
         peer: BtpSocketTestPeer;
@@ -261,6 +310,7 @@ network BtpDemultiplexingNetwork
         }
         radioMedium: Ieee80211ScalarTapRadioMedium;
         tester: ProtocolTester;
+        probe: BtpDropProbe;
         sender: GeoNetworkingTestStation { btpEnabled = true; }
         receiver: GeoNetworkingTestStation { btpEnabled = true; }
         raw: GeoNetworkingTestStation;

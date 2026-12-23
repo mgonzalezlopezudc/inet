@@ -14,6 +14,14 @@ namespace inet::protocoltest {
 class ItsFacilitiesTestMobility : public StationaryMobility
 {
   public:
+    simtime_t lastPositionRead = SIMTIME_ZERO;
+
+    const Coord& getCurrentPosition() override
+    {
+        lastPositionRead = simTime();
+        return StationaryMobility::getCurrentPosition();
+    }
+
     void setX(double x)
     {
         lastPosition.x = x;

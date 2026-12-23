@@ -46,8 +46,12 @@ static EventPattern frame(const char *macPath, const char *name, bool ngv, int t
                 return false;
         }
         const auto common = packet->peekDataAt<GeoNetworkingCommonHeader>(offset + B(ngv ? 6 : 12));
+        const auto basic = packet->peekDataAt<GeoNetworkingBasicHeader>(offset + B(ngv ? 2 : 8));
+        const bool cam = !strcmp(name, "CAM");
         return bool(dynamic_cast<const physicallayer::Ieee80211NgvMode *>(mode)) == ngv &&
-            mac->getTid() == tid && common->getTrafficClass() == tc;
+            mac->getTid() == tid && common->getTrafficClass() == tc &&
+            (!cam || (common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST &&
+                common->getHeaderSubtype() == 0 && basic->getRemainingHopLimit() == 1));
     });
 }
 
@@ -61,18 +65,20 @@ static EventPattern queued(const char *queue, const char *name)
 Define_ProtocolTest(itsg5_end_to_end)
 {
     const bool ngv = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    const auto identity = [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); };
+    const auto sameDenm = [](const MatchContext& c) { return c.event.treeId == c.get("denmTree").intValue(); };
     return ProtocolTest("itsg5_end_to_end")
         .act(enableBeacon(0.105, "roadside.router"))
         .act(enableBeacon(0.140, "relay.router"))
         .act(enableBeacon(0.175, "vehicle.router"))
         .act(enableBeacon(0.210, "receiver.router"))
-        .once(queued("roadside.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.35))
-        .once(frame("roadside.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
-        .once(queued("relay.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.04))
-        .once(frame("relay.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
-        .once(queued("vehicle.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").within(0.04))
-        .once(frame("vehicle.wlan.mac", "DENM", ngv, 0, 7).within(0.04))
-        .once(on("receiver.denm").signal("denmReceived").assertEvent([](const MatchContext& c) {
+        .once(queued("roadside.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").capture("denmTree", identity).within(0.35))
+        .once(frame("roadside.wlan.mac", "DENM", ngv, 0, 7).assertEvent(sameDenm).within(0.04))
+        .once(queued("relay.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").assertEvent(sameDenm).within(0.04))
+        .once(frame("relay.wlan.mac", "DENM", ngv, 0, 7).assertEvent(sameDenm).within(0.04))
+        .once(queued("vehicle.wlan.mac.hcf.edca.edcaf[3].pendingQueue", "DENM").assertEvent(sameDenm).within(0.04))
+        .once(frame("vehicle.wlan.mac", "DENM", ngv, 0, 7).assertEvent(sameDenm).within(0.04))
+        .once(on("receiver.denm").signal("denmReceived").assertEvent(sameDenm).assertEvent([](const MatchContext& c) {
             const auto gn = c.event.packet->getTag<GeoNetworkingInd>();
             const auto denm = its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes());
             return gn->getGeoBroadcast() && gn->getTrafficClass() == 0 &&

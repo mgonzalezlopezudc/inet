@@ -2,7 +2,7 @@
 Check CAM generation and decoded delivery over BTP-B and SHB using the
 ETSI Release 2 constraints and the independent roadside CAM vector.
 
-%extraargs: -r 0..6
+%extraargs: -r 0..7
 
 %file: CamDissemination.cc
 #include <omnetpp/cmemcommbuffer.h>
@@ -10,6 +10,7 @@ ETSI Release 2 constraints and the independent roadside CAM vector.
 #include "ItsFacilitiesTestSupport.h"
 #include "inet/applications/its/CamPacket_m.h"
 #include "inet/applications/its/CamTransmissionTag_m.h"
+#include "inet/common/geometry/common/GeographicCoordinateSystem.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingBasicHeader_m.h"
 #include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
@@ -84,7 +85,23 @@ Define_ProtocolTest(cam_dissemination)
             vehicle.speed != 16382 || vehicle.encode() != vehicleBytes)
             throw cRuntimeError("INET CAM disagrees with the ETSI vehicle boundary vector");
     }));
+    if (run == 7)
+        test.act(action().at(1.0).run<ItsFacilitiesTestMobility>("sender.mobility", [](ItsFacilitiesTestMobility& mobility) {
+            mobility.setX(8);
+        }));
     test.once(EventPattern(generated).assertEvent(camFields(run == 3, run != 3, false))
+        .assertEvent([=](const MatchContext& c) {
+            if (run != 7)
+                return true;
+            const auto mobility = check_and_cast<ItsFacilitiesTestMobility *>(c.event.node->getSubmodule("mobility"));
+            const auto coordinateSystem = check_and_cast<IGeographicCoordinateSystem *>(c.event.node->getParentModule()->getSubmodule("coordinateSystem"));
+            const auto geographic = coordinateSystem->computeGeographicCoordinate(Coord(8, 0, 0));
+            const auto expected = its::ReferencePosition::fromGeographic(geographic);
+            const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
+            return cam.position.latitude == expected.latitude && cam.position.longitude == expected.longitude &&
+                cam.generationDeltaTime == static_cast<uint16_t>(64500 + mobility->lastPositionRead.inUnit(SIMTIME_MS)) &&
+                mobility->lastPositionRead == c.event.time;
+        })
         .capture("initial", [](const PacketEvent& e) { return e.time.dbl(); }).within(1.11))
         .once(on("sender.wlan.mac").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
             const auto mac = c.event.packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
@@ -101,6 +118,8 @@ Define_ProtocolTest(cam_dissemination)
             return btp->getDestinationPort() == 2001 && !btp->getInteractive() && !gn->getGeoBroadcast() &&
                 gn->getTrafficClass() == 2 && cam.generationDeltaTime == static_cast<uint16_t>(64500 + time);
         }).within(0.02));
+    if (run == 7)
+        return test;
     if (run >= 5) {
         test.once(EventPattern(generated).assertEvent([](const MatchContext& c) {
                     return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(1);
@@ -197,7 +216,7 @@ network CamDisseminationNetwork
 %inifile: test.ini
 [General]
 network = CamDisseminationNetwork
-sim-time-limit = ${4s,4s,4s,4s,15s,4s,4s ! rsu}
+sim-time-limit = ${4s,4s,4s,4s,15s,4s,4s,4s ! rsu}
 seed-set = 0
 *.tester.testName = "cam_dissemination"
 **.mobility.initFromDisplayString = false
@@ -207,10 +226,10 @@ seed-set = 0
 *.receiver.mobility.initialX = 60m
 **.position.epochMilliseconds = 64500
 *.receiver.cam.generationEnabled = false
-*.sender.cam.roadsideUnit = ${rsu=false,false,false,true,false,false,false}
-*.sender.cam.dccMinimumInterval = ${100ms,300ms,100ms,100ms,100ms,100ms,100ms ! rsu}
-*.sender.cam.checkInterval = ${100ms,100ms,100ms,100ms,100ms,70ms,70ms ! rsu}
-*.sender.wlan.dccEnabled = ${false,false,true,false,false,false,false ! rsu}
+*.sender.cam.roadsideUnit = ${rsu=false,false,false,true,false,false,false,false}
+*.sender.cam.dccMinimumInterval = ${100ms,300ms,100ms,100ms,100ms,100ms,100ms,100ms ! rsu}
+*.sender.cam.checkInterval = ${100ms,100ms,100ms,100ms,100ms,70ms,70ms,100ms ! rsu}
+*.sender.wlan.dccEnabled = ${false,false,true,false,false,false,false,false ! rsu}
 *.sender.wlan.dcc.globalBusyRatioModule = "^.^.cam"
 *.receiver.wlan.dccEnabled = false
 **.wlan.radio.transmitter.power = 1.26mW
