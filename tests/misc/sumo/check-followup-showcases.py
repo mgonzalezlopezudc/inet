@@ -134,12 +134,16 @@ def check_warning(run):
         received = deliveries[0][0]
         boundary = Decimal("0.2")
         require(Decimal("0.135") < received < boundary, "The warning was delivered outside its intended step")
+        requests = [record for record in response if record[1:4] == ("traffic", "requested", "speed")]
+        require(requests == [(received, "traffic", "requested", "speed", "lead", "14.7",
+                              "owner=SumoHazardWarning.lead.app[0]")],
+                "Expected one speed request from the lead vehicle at warning reception")
         commands = [record for record in response if record[1:4] == ("traffic", "set", "speed")]
         require(commands == [(boundary, "traffic", "set", "speed", "lead", "14.7")],
                 "The speed command was not submitted at 200 ms")
         require(response.index(commands[0]) > response.index((boundary, "traffic", "step", "0.2")),
                 "The speed command preceded the boundary snapshot")
-        committed = [record for record in response if record[0] <= boundary and record not in commands]
+        committed = [record for record in response if record[0] <= boundary and record not in commands and record not in requests]
         control = [record for record in no_response if record[0] <= boundary]
         require(committed == control, "The response affected traffic before the command boundary")
         next_tick = Decimal("0.3")

@@ -5,6 +5,8 @@ Observe live SUMO host creation, CAM delivery, DENM destination membership and s
 #include "inet/applications/its/CamService.h"
 #include "inet/applications/its/DenmService.h"
 #include "inet/common/ModuleAccess.h"
+#include "inet/linklayer/ieee80211/mac/Ieee80211Frame_m.h"
+#include "inet/networklayer/geonetworking/GeoNetworking.h"
 #include "inet/common/packet/Packet.h"
 #include "inet/mobility/sumo/SumoScenarioManager.h"
 #include "inet/networklayer/geonetworking/GeoNetworkingReq_m.h"
@@ -18,6 +20,7 @@ using namespace inet;
 class SumoItsG5Probe : public cSimpleModule, public cListener
 {
   private:
+    using cListener::finish;
     SumoScenarioManager *manager = nullptr;
     SumoNodeManager *nodes = nullptr;
     cMessage *action = nullptr;
@@ -25,6 +28,11 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     int leavingId = -1;
     int camAfterRemoval = 0;
     int denmReceipts = 0;
+    using Bytes = std::vector<uint8_t>;
+    std::map<Bytes, int> origins;
+    std::set<Bytes> transmissions;
+    std::set<std::string> generators;
+    std::set<Bytes> roadsideFrames, outsideFrames;
 
     void initialize() override {
         manager = getModuleFromPar<SumoScenarioManager>(par("managerModule"), this);
@@ -32,6 +40,8 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
         auto parent = getParentModule();
         parent->subscribe("stepCompleted", this);
         parent->subscribe("camGenerated", this);
+        parent->subscribe("packetSentToLower", this);
+        parent->subscribe("packetReceivedFromLower", this);
         parent->subscribe("camReceived", this);
         parent->subscribe("denmReceived", this);
         action = new cMessage("denmAction");
@@ -60,6 +70,35 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     }
 
     void receiveSignal(cComponent *source, simsignal_t signal, cObject *value, cObject *) override {
+        if (signal == registerSignal("packetSentToLower") || signal == registerSignal("packetReceivedFromLower")) {
+            if (!source->isName("mac"))
+                return;
+            auto packet = check_and_cast<Packet *>(value);
+            auto station = check_and_cast<cModule *>(source)->getParentModule()->getParentModule();
+            auto mac = packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+            auto offset = mac->getChunkLength() + B(8);
+            auto common = packet->peekDataAt<GeoNetworkingCommonHeader>(offset + B(4));
+            const bool sent = signal == registerSignal("packetSentToLower");
+            if (sent && common->getHeaderType() == GEO_NETWORKING_TOPOLOGICAL_BROADCAST) {
+                // Basic, common and SHB headers occupy 40 bytes. BTP adds four.
+                const auto bytes = packet->peekDataAt<BytesChunk>(offset + B(44), B(common->getPayloadLength()) - B(4))->getBytes();
+                if (common->getHeaderSubtype() != 0 || packet->peekDataAt<GeoNetworkingBasicHeader>(offset)->getRemainingHopLimit() != 1 ||
+                        !origins.count(bytes) || origins.at(bytes) != station->getId() || !transmissions.insert(bytes).second)
+                    throw cRuntimeError("Expected one single-hop transmission from the CAM generator");
+            }
+            if (common->getHeaderType() == GEO_NETWORKING_GEOBROADCAST) {
+                // Compare MAC bytes excluding the four-byte trailer (declared FCS mode).
+                const auto bytes = packet->peekDataAt<BytesChunk>(b(0), packet->getDataLength() - B(4))->getBytes();
+                if (sent && station->isName("roadside"))
+                    roadsideFrames.insert(bytes);
+                else if (!sent && station->getId() == nodes->getHostModuleId("outside") && roadsideFrames.count(bytes)) {
+                    const auto& position = manager->getSnapshot().vehicles.at("outside").position;
+                    ASSERT(position.x > 35);
+                    outsideFrames.insert(bytes);
+                }
+            }
+            return;
+        }
         const auto packet = check_and_cast<Packet *>(value);
         const auto station = check_and_cast<cModule *>(source)->getParentModule();
         if (signal == registerSignal("camGenerated")) {
@@ -67,6 +106,10 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             const auto& id = station->par("vehicleId").stdstringValue();
             const auto& pose = manager->getSnapshot().vehicles.at(id);
             ASSERT(nodes->getHostModuleId(id) == station->getId());
+            generators.insert(id);
+            origins.emplace(packet->peekDataAsBytes()->getBytes(), station->getId());
+            // These CAMs are generated between 100 ms SUMO updates.
+            ASSERT(manager->getSnapshot().time < simTime() && simTime() - manager->getSnapshot().time < SimTime(100, SIMTIME_MS));
             const auto cam = its::Cam::decode(packet->peekDataAsBytes()->getBytes());
             const auto longitude = std::lround(pose.position.x / 111319.490793 * 1e7);
             ASSERT(std::abs(cam.position.longitude - longitude) <= 1);
@@ -75,6 +118,7 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
             ASSERT(cam.generationDeltaTime == static_cast<uint16_t>(710000001234LL + simTime().inUnit(SIMTIME_MS)));
         }
         else if (signal == registerSignal("camReceived")) {
+            ASSERT(transmissions.count(packet->peekDataAsBytes()->getBytes()) == 1);
             ASSERT(packet->getTag<BtpInd>()->getDestinationPort() == 2001);
             ASSERT(!packet->getTag<GeoNetworkingInd>()->getGeoBroadcast());
             if (station->isName("roadside") && leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr)
@@ -92,6 +136,9 @@ class SumoItsG5Probe : public cSimpleModule, public cListener
     }
 
     void finish() override {
+        ASSERT(generators == (std::set<std::string>{"inside", "outside"}));
+        ASSERT(origins.size() == transmissions.size());
+        ASSERT(roadsideFrames.size() == 2 && outsideFrames == roadsideFrames);
         ASSERT(leavingId != -1 && getSimulation()->getModule(leavingId) == nullptr);
         ASSERT(camAfterRemoval > 0 && denmReceipts == 2);
         EV << "SUMO ITS-G5 exchanges passed" << endl;

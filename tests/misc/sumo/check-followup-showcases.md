@@ -64,7 +64,8 @@ obstructed path has zero deliveries.
 
 `follow` broadcasts a warning at 135 ms. The two response runs, one per
 backend, must have identical selected records. In `NoResponse`, the same
-warning is still delivered at the same time. Only the response runs submit
+warning is still delivered at the same time. Only the response runs log a
+speed request from the lead vehicle at reception. They submit
 a 14.7 m/s command after the 200 ms snapshot. At 300 ms the script checks
 14.7 m/s with the response and 15 m/s in the control.
 [Warning configurations](../../../showcases/mobility/sumo/hazardwarning/omnetpp.ini)

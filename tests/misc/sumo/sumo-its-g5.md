@@ -2,6 +2,8 @@
 
 `SumoItsG5.test` uses the real TraCI process and the showcase road with three vehicles. The observer sees CAM generation from a newly created station, matches the position and heading to the committed SUMO snapshot, and checks delivery of BTP-B 2001 over SHB. It triggers and cancels one BTP-B 2002 DENM and checks that only the vehicle inside the GeoBroadcast circle receives either message.
 
+The inside and outside vehicles must each generate CAMs. Each distinct payload must leave its own MAC once with a single-hop header. The generation timestamp follows publication in this model. For example, the first inside CAM uses the 1.0 s position snapshot at about 1.060 s. This check distinguishes the two instants and leaves conformance of the position determination timestamp open. Both roadside DENM frames must also reach the outside MAC while the vehicle is beyond 35 m. The test compares the MAC bytes through the payload and excludes the uncomputed frame check sequence.
+
 ```mermaid
 sequenceDiagram
     participant S as SUMO
