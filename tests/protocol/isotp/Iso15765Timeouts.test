@@ -2,7 +2,9 @@
 Exercise the current ISO-TP model's sender flow-control and receiver
 consecutive-frame timeout paths, including recovery with a later Single Frame.
 The first-frame timeout is measured from CAN completion; the receiver timer
-is measured from receipt of the preceding Consecutive Frame.
+is measured from confirmed CTS or receipt of the preceding Consecutive Frame.
+Only run 1 accelerates N_Cr to 10 ms to force expiry between frames. This
+deliberate model stress case makes no claim about standard timeout values.
 
 %extraargs: -r 0..3
 
@@ -27,10 +29,10 @@ Define_ProtocolTestProgram()
     auto errorA = on("ecuA.isotp").signal("isotpError");
     auto errorB = on("ecuB.isotp").signal("isotpError");
     ProtocolTest test("iso15765_timeouts");
-    test.meanwhile(exactlyTimes(receiverTimeout ? 6 : 2, EventPattern(sent).within(0.23)))
-        .meanwhile(exactlyTimes(receiverTimeout ? 0 : 1, EventPattern(errorA).within(0.23)))
-        .meanwhile(exactlyTimes(receiverTimeout || earlyFlowControl ? 1 : 0, EventPattern(errorB).within(0.23)))
-        .meanwhile(exactlyTimes(receiverTimeout || earlyFlowControl ? 1 : 0, EventPattern(delivered).within(0.23)))
+    test.meanwhile(exactlyTimes(receiverTimeout ? 6 : 2, EventPattern(sent).within(1.23)))
+        .meanwhile(exactlyTimes(receiverTimeout ? 0 : 1, EventPattern(errorA).within(1.23)))
+        .meanwhile(exactlyTimes(receiverTimeout || earlyFlowControl ? 1 : 0, EventPattern(errorB).within(1.23)))
+        .meanwhile(exactlyTimes(receiverTimeout || earlyFlowControl ? 1 : 0, EventPattern(delivered).within(1.23)))
         .once(EventPattern(sent).assertEvent([](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
             return h->getPciType() == ISOTP_FF && h->getDataLength() == 30;
@@ -38,7 +40,7 @@ Define_ProtocolTestProgram()
     if (earlyFlowControl) {
         // The receiver accepts the FF before the sender detects a dominant final
         // EOF bit. Its CTS must not substitute for the sender's confirmation.
-        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(0.1)))
+        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.1)))
             .unordered({
                 on("ecuA.can[0].mac").signal("canFrameDropped").within(0.005),
                 on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
@@ -48,24 +50,28 @@ Define_ProtocolTestProgram()
             .once(on("ecuA.isotp").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
                 return (c.event.packet->peekDataAsBytes()->getBytes().at(0) & 0xff) == 0x30;
             }).describe("CTS reaches the sender before its missing confirmation expires").within(0.005))
+            .once(on("ecuB.can[0].mac").signal("canTransmissionConfirmed")
+                .capture("ctsComplete", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.005))
             .once(EventPattern(errorA).assertValue(ISOTP_N_TIMEOUT_A).assertEvent([](const MatchContext& c) {
-                return c.event.time == SimTime(c.get("ffSubmit").doubleValue()) + SimTime(10, SIMTIME_MS);
-            }).within(0.011))
-            .once(EventPattern(errorB).assertValue(ISOTP_N_TIMEOUT_CR).within(0.005));
+                return c.event.time == SimTime(c.get("ffSubmit").doubleValue()) + SimTime(1, SIMTIME_S);
+            }).within(1.001))
+            .once(EventPattern(errorB).assertValue(ISOTP_N_TIMEOUT_CR).assertEvent([](const MatchContext& c) {
+                return c.event.time == SimTime(c.get("ctsComplete").doubleValue()) + SimTime(1, SIMTIME_S);
+            }).within(0.005));
     }
     else if (noConfirmation) {
-        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(0.23)))
+        test.meanwhile(never(on("ecuA.can[0].mac").signal("canPayloadBytesSent").within(1.23)))
             .once(on("ecuA.can[0].mac").signal("canFrameDropped").within(0.005))
             .once(EventPattern(errorA).assertValue(ISOTP_N_TIMEOUT_A).assertEvent([](const MatchContext& c) {
-                return c.event.time == SimTime(c.get("ffSubmit").doubleValue()) + SimTime(10, SIMTIME_MS);
-            }).describe("missing CAN confirmation expires N_As").within(0.011));
+                return c.event.time == SimTime(c.get("ffSubmit").doubleValue()) + SimTime(1, SIMTIME_S);
+            }).describe("missing CAN confirmation expires N_As").within(1.001));
     }
     else if (!receiverTimeout) {
         test.once(on("ecuA.can[0].mac").signal("canPayloadBytesSent")
             .capture("ffComplete", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.005))
         .once(EventPattern(errorA).assertValue(ISOTP_N_TIMEOUT_BS).assertEvent([](const MatchContext& c) {
-            return c.event.time == SimTime(c.get("ffComplete").doubleValue()) + SimTime(10, SIMTIME_MS);
-        }).describe("N_Bs expires 10 ms after FF completion").within(0.011));
+            return c.event.time == SimTime(c.get("ffComplete").doubleValue()) + SimTime(1, SIMTIME_S);
+        }).describe("N_Bs expires 1 s after FF completion").within(1.001));
     }
     else {
         test.once(on("ecuB.isotp").signal("packetSentToLower").assertEvent([](const MatchContext& c) {
@@ -91,12 +97,12 @@ Define_ProtocolTestProgram()
     test.once(EventPattern(sent).assertEvent([](const MatchContext& c) {
         auto h = c.event.packet->peekAtFront<IsoTpHeader>();
         return h->getPciType() == ISOTP_SF && h->getDataLength() == 5;
-    }).describe("a later Single Frame starts after the failed transfer").within(0.2));
+    }).describe("a later Single Frame starts after the failed transfer").within(1.2));
     if (receiverTimeout || earlyFlowControl)
         test.once(EventPattern(delivered).assertEvent([](const MatchContext& c) {
             return c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(5, 0xaa);
         }).describe("receiver accepts a new message after timeout").within(0.005));
-    return test.act(action().at(0.24).run<cModule>("ecuA", [](cModule&) {}));
+    return test.act(action().at(1.24).run<cModule>("ecuA", [](cModule&) {}));
 }
 
 %activity:
@@ -119,7 +125,7 @@ network IsoTpTimeoutNet
 %inifile: omnetpp.ini
 [General]
 network = IsoTpTimeoutNet
-sim-time-limit = 0.25s
+sim-time-limit = 1.25s
 seed-set = 0
 *.bus.nominalBitrate = 500kbps
 *.ecu*.can[0].bitrate = 500kbps
@@ -133,10 +139,10 @@ seed-set = 0
 *.ecuA.can[0].phy.errorFrameSchedule = ${"","","","1" ! rxid}
 *.ecuB.can[0].mac.listenOnlyMode = ${false,false,true,false ! rxid}
 *.ecuA.can[0].mac.oneShotMode = ${false,false,true,true ! rxid}
-*.ecuA.isotp.nAsTimeout = 10ms
-*.ecuB.isotp.nArTimeout = 10ms
-*.ecuA.isotp.nBsTimeout = 10ms
-*.ecuB.isotp.nCrTimeout = 10ms
+*.ecuA.isotp.nAsTimeout = 1s
+*.ecuB.isotp.nArTimeout = 1s
+*.ecuA.isotp.nBsTimeout = 1s
+*.ecuB.isotp.nCrTimeout = ${1s,10ms,1s,1s ! rxid}
 *.ecuB.isotp.stMin = ${30,30,30,0 ! rxid}
 *.ecuA.numApps = 2
 *.ecuA.app[*].useIsoTp = true
@@ -147,7 +153,7 @@ seed-set = 0
 *.ecuA.app[0].payloadLength = 30B
 *.ecuA.app[0].startTime = 1ms
 *.ecuA.app[1].payloadLength = 5B
-*.ecuA.app[1].startTime = 180ms
+*.ecuA.app[1].startTime = 1180ms
 *.ecuB.numApps = 2
 *.ecuB.app[0].useIsoTp = true
 *.ecuB.app[0].sendCount = 0
