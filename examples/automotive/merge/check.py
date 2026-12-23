@@ -41,6 +41,8 @@ def measure(config, output, backend):
         fields = line.split()
         if fields[:1] == ["scalar"] and fields[2] == "mergeCrossing:last":
             result[fields[1].split(".")[1], "crossing"] = float(fields[3])
+        if fields[:1] == ["scalar"] and fields[1:3] == ["CooperativeMerge.main.cam", "camReceived:count"]:
+            result["main", "camReceived"] = int(fields[3])
     for vehicle in ("main", "ramp"):
         require(0 < result[vehicle, "crossing"] <= 21, f"Missing {vehicle} crossing in {config}")
         require(result[vehicle, "mergeApproachSpeed"], f"Missing {vehicle} speed trace in {config}")
@@ -104,9 +106,15 @@ def main():
     require(short["ramp", "crossing"] > short["main", "crossing"] > base["main", "crossing"],
             "The short target gap no longer reproduces the unsuccessful yield")
     require(not base["main", "mergeTarget"] and base["main", "mergeCamAge"], "Control must hear and ignore CAMs")
-    require(coop["main", "mergeTarget"][-1][1] == -1, "Missing withdrawal after merge")
+    targets = coop["main", "mergeTarget"]
+    crossing = coop["ramp", "crossing"]
+    require(any(t < crossing and speed > 0 for t, speed in targets) and
+            targets[-1][0] >= crossing and targets[-1][1] == -1,
+            "Expected a positive target before the ramp crossing and withdrawal afterward")
     for config in ("Stale", "WrongPeer"):
         rejected = results[config]
+        require(rejected["ramp", "camGenerated"] and rejected["main", "camReceived"],
+                f"{config} did not exercise peer CAM delivery")
         require(not rejected["main", "mergeTarget"] and not rejected["main", "mergeCamAge"],
                 f"{config} accepted a peer report")
         for car in ("main", "ramp"):
