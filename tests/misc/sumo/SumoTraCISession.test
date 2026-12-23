@@ -19,7 +19,8 @@ class TestSession : public inet::SumoTraCISession {
 
 %activity:
 auto root = std::getenv("INET_ROOT");
-ASSERT(root != nullptr);
+if (!root)
+    throw cRuntimeError("INET_ROOT is required");
 auto path = std::string(root) + "/showcases/mobility/sumo/basic/cars.sumocfg";
 inet::SumoSession::Options options{"sumo", path};
 TestSession session;
@@ -33,14 +34,16 @@ auto verifyStep = [&] {
 };
 auto verifyReaped = [](pid_t child) {
     auto result = waitpid(child, nullptr, WNOHANG);
-    ASSERT(result == -1 && errno == ECHILD);
+    if (result != -1 || errno != ECHILD)
+        throw cRuntimeError("SUMO child was not reaped");
 };
 auto expectError = [](auto action, const char *diagnostic) {
     try {
         action();
     }
     catch (const std::exception& error) {
-        ASSERT(std::string(error.what()).find(diagnostic) != std::string::npos);
+        if (std::string(error.what()).find(diagnostic) == std::string::npos)
+            throw cRuntimeError("Expected '%s', got '%s'", diagnostic, error.what());
         return;
     }
     throw cRuntimeError("Expected SUMO error containing '%s'", diagnostic);
@@ -64,34 +67,46 @@ expectError([&] { session.open(invalid); }, "exited before listening");
 ASSERT(session.getChild() == -1);
 
 int listener = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-ASSERT(listener >= 0);
+if (listener < 0)
+    throw cRuntimeError("Cannot open listener");
 sockaddr_in address{};
 address.sin_family = AF_INET;
 address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-ASSERT(bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0);
-ASSERT(listen(listener, 1) == 0);
+if (bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0)
+    throw cRuntimeError("bind failed in the occupied-port fixture");
+if (listen(listener, 1) != 0)
+    throw cRuntimeError("listen failed in the occupied-port fixture");
 socklen_t length = sizeof(address);
-ASSERT(getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) == 0);
+if (getsockname(listener, reinterpret_cast<sockaddr *>(&address), &length) != 0)
+    throw cRuntimeError("getsockname failed in the occupied-port fixture");
 invalid = options;
 invalid.port = ntohs(address.sin_port);
 expectError([&] { session.open(invalid); }, "Cannot reserve SUMO TraCI port");
 int client = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-ASSERT(client >= 0);
-ASSERT(connect(client, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0);
+if (client < 0)
+    throw cRuntimeError("Cannot open client");
+if (connect(client, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0)
+    throw cRuntimeError("connect failed in the occupied-port fixture");
 int accepted = accept(listener, nullptr, nullptr);
-ASSERT(accepted >= 0);
-ASSERT(recv(accepted, &length, 1, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+if (accepted < 0)
+    throw cRuntimeError("Cannot accept connection");
+if (recv(accepted, &length, 1, MSG_DONTWAIT) >= 0 || errno != EAGAIN)
+    throw cRuntimeError("Expected an idle connection to the original listener");
 ::close(accepted);
 ::close(client);
 ::close(listener);
 
 verifyStep();
 auto child = session.getChild();
+if (child <= 0)
+    throw cRuntimeError("No owned SUMO process to terminate");
 auto killResult = kill(child, SIGKILL);
-ASSERT(killResult == 0);
+if (killResult != 0)
+    throw cRuntimeError("Failed to terminate SUMO child");
 siginfo_t childStatus{};
 auto waitResult = waitid(P_PID, child, &childStatus, WEXITED | WNOWAIT);
-ASSERT(waitResult == 0);
+if (waitResult != 0)
+    throw cRuntimeError("Failed to wait for SUMO child");
 bool advanceFailed = false;
 try {
     session.advance();

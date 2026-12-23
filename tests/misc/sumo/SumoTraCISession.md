@@ -36,3 +36,5 @@ sequenceDiagram
 The recovery case observes a terminated child on the next step. The occupied
 port case holds the listener before opening the adapter.
 [Run commands](README.md#running-the-checks)
+
+The occupied-port setup and the probe of the original listener execute in both build modes. An unexpected error message, missing child process or failed wait fails the test even when debug assertions are disabled.
