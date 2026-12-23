@@ -67,7 +67,8 @@ Define_ProtocolTestProgram()
             }).describe("missing CAN confirmation expires N_As").within(1.001));
     }
     else if (!receiverTimeout) {
-        test.once(on("ecuA.can[0].mac").signal("canPayloadBytesSent")
+        test.meanwhile(never(on("ecuA.isotp").signal("packetReceivedFromLower").within(1.1)))
+        .once(on("ecuA.can[0].mac").signal("canTransmissionConfirmed")
             .capture("ffComplete", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.005))
         .once(EventPattern(errorA).assertValue(ISOTP_N_TIMEOUT_BS).assertEvent([](const MatchContext& c) {
             return c.event.time == SimTime(c.get("ffComplete").doubleValue()) + SimTime(1, SIMTIME_S);

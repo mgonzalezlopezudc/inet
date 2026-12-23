@@ -45,7 +45,7 @@ Define_ProtocolTestProgram()
     // 9.6.5.4 measures STmin from CF completion to the next CF request, including
     // a pair separated by a renewed flow-control grant.
     const auto winner = on("ecuA.can[0].mac").signal("packetSentToLower");
-    const auto finished = on("ecuA.can[0].mac").signal("canPayloadBytesSent");
+    const auto finished = on("ecuA.can[0].mac").signal("canTransmissionConfirmed");
     test.meanwhile(exactlyTimes(5, EventPattern(winner).within(0.48)))
         .meanwhile(exactlyTimes(5, EventPattern(finished).within(0.48)));
 
@@ -58,7 +58,11 @@ Define_ProtocolTestProgram()
         return h->getPciType() == ISOTP_FC && c.event.packet->peekDataAsBytes()->getBytes().at(0) == 0x30 &&
             h->getFlowStatus() == ISOTP_FS_CTS && h->getBlockSize() == 2 && h->getStMin() == 5;
     });
-    test.once(EventPattern(cts).within(0.005));
+    auto grant = on("ecuA.isotp").signal("packetReceivedFromLower").assertEvent([](const MatchContext& c) {
+        const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+        return bytes.size() >= 3 && bytes[0] == 0x30 && bytes[1] == 2 && bytes[2] == 5;
+    });
+    test.once(EventPattern(cts).within(0.005)).once(EventPattern(grant).within(0.001));
     for (int sequence = 1; sequence <= 4; ++sequence) {
         test.once(EventPattern(sent).assertEvent([sequence](const MatchContext& c) {
             auto h = c.event.packet->peekAtFront<IsoTpHeader>();
@@ -75,7 +79,7 @@ Define_ProtocolTestProgram()
         }).within(0.001);
         if (sequence == 2)
             // Receiver delivery and the sender's completion can occur in either order.
-            test.unordered({completion, EventPattern(cts).within(0.001)});
+            test.unordered({completion, EventPattern(cts).within(0.001)}).once(EventPattern(grant).within(0.001));
         else if (sequence == 4)
             test.unordered({completion, EventPattern(delivered).assertEvent([](const MatchContext& c) {
                 return c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>(30, 0xaa);
