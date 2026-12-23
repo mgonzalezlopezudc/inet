@@ -11,3 +11,9 @@ End-of-slot validation accepts a frame whose decoding completes exactly at the b
 The PHY models digital activity and propagation. Electrical pin behavior and transceiver conformance measurements require a different fidelity. [NXP TJA1081 transceiver](https://www.nxp.com/docs/en/data-sheet/TJA1081.pdf) · [NXP TJA1085 coupler](https://www.nxp.com/docs/en/data-sheet/TJA1085.pdf)
 
 The extension studies use script times tied to observed cycle starts, slot assembly points and idle intervals. The workload analyzer compares releases with the observed slot assembly time and uses a half-open time window for goodput and wire occupancy. The dependability analyzer checks the controller transitions and received copies against each fault interval. [Workload experiment definitions](../../../../../showcases/flexray/workloads/experiment.json) · [Dependability experiment definitions](../../../../../showcases/flexray/dependability/experiment.json) · [Scripted drift](../../../../../showcases/flexray/synchronization/doc/index.rst)
+
+## Timing evidence from the automotive tests
+
+For a 200000-microtick cycle and rate correction limit 121, twice their sum gives 400242 microticks. The [long-listen fixtures](../../../../../tests/protocol/flexray/ttd-startup.md) use this value for the listen timeout. The accelerated 4000-tick fixtures retain their value for regression testing only.
+
+[Passive recovery](../../../../../tests/protocol/flexray/normal-passive-recovery.md) uses a threshold of two to separate retained credit from a reset. After an excessive odd-cycle offset, a single fresh pair leaves the controller passive. The next pair permits recovery. The [dynamic cutoff case](../../../../../tests/protocol/flexray/FlexRayDynamicCutoff.test) records the model's decision at equality. The simultaneous-event priority remains unresolved in the reviewed PS10 3.0.1 Figures 3-21 and 5-22.
