@@ -46,11 +46,19 @@ Define_ProtocolTestProgram()
             host.write(268, 0, 1, 0, {1, 2}, false);   // slot 268 configured with 127 words -> wrong length
         }))
 
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(80e-6)
+            .assertPacket("flexray.frameId == 2 && !flexray.nonNull")))
         // Static slot 2: null frame in cycle 0 (unwritten at 45us -> no snapshotSelected/Resolved).
         // Supersession + invalidation on slot 3: update v1 at 10us, update v2 (supersedes v1) at 20us, invalidate v3 at 30us -> slot 3 has no snapshot.
         .act(FlexRayTestSupport::write("node[0].host", SimTime(10, SIMTIME_US), 3, 0, {1, 2}))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(20, SIMTIME_US), 3, 0, {3, 4}))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(30, SIMTIME_US), 3, 0, {}, 1, 0, true))
+
+        .act(action().at(100e-6).run<FlexRayController>("node[0].flexray.controller", [log](FlexRayController&) {
+            for (const auto& event : *log)
+                if (event.rfind("2:2:", 0) == 0 || event.rfind("3:2:", 0) == 0)
+                    throw cRuntimeError("Unwritten null frame must not select or resolve a snapshot");
+        }))
 
         // Dynamic cutoff overrun on slot 269 after slot 268 consumes dynamic time:
         // write valid 254B to 268 (1ms) and 269 (1.001ms) -> 268 sends & consumes, 269 is selected, aborted at cutoff -> snapshotResolved(frameSent=0)!
@@ -77,7 +85,9 @@ Define_ProtocolTestProgram()
                 throw cRuntimeError("Missing expected writeRejected bufferEvent records");
             if (!has("0:3:1:-:-:") || !has("0:3:2:1:-:") || !has("1:3:3:2:-:"))
                 throw cRuntimeError("Missing expected slot 3 update/supersede/invalidate records");
-            if (!has("2:269:1:-:-:") || !has("3:269:1:-:0:"))
+            auto posSel269 = std::find(log->begin(), log->end(), "2:269:1:-:-:");
+            auto posRes269 = std::find(log->begin(), log->end(), "3:269:1:-:0:");
+            if (posSel269 == log->end() || posRes269 == log->end() || posSel269 >= posRes269)
                 throw cRuntimeError("Expected dynamic cutoff snapshotSelected -> snapshotResolved(frameSent=0) on slot 269");
             auto posRes268 = std::find(log->begin(), log->end(), "3:268:1:-:1:");
             auto posClr268 = std::find(log->begin(), log->end(), "4:268:-:1:-:singleShotConsumed");
@@ -89,9 +99,6 @@ Define_ProtocolTestProgram()
                 throw cRuntimeError("Expected snapshotResolved BEFORE bufferCleared(singleShotConsumed) on slot 2");
             if (!has("4:3:-:4:-:lifecycle") || !has("4:269:-:1:-:lifecycle"))
                 throw cRuntimeError("Expected lifecycle bufferCleared on slot 3 and unconsumed slot 269");
-            // Ensure slot 2 cycle 0 null frame emitted NO snapshotSelected/Resolved for version 0!
-            if (has("2:2:0:-:-:") || has("3:2:0:-:1:"))
-                throw cRuntimeError("Null frame must not emit snapshotSelected/snapshotResolved");
         }));
 }
 

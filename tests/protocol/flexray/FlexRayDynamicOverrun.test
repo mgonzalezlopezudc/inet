@@ -12,16 +12,35 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct Listener : cListener {
+        std::vector<std::string> rejections;
+        void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override {
+            auto *event = check_and_cast<FlexRayBufferEvent *>(obj);
+            if (static_cast<int>(event->kind) == 5 && event->key && event->key->slotId == 269)
+                rejections.push_back(event->reason);
+        }
+    };
+    auto listener = std::make_shared<Listener>();
     return ProtocolTest("flexray_dynamic_overrun")
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) { cc.subscribe("bufferEvent", listener.get()); }))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 268, 0, std::vector<uint8_t>(254, 0)))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 269, 0, std::vector<uint8_t>(254, 0)))
-        .act(FlexRayTestSupport::write("node[0].host", SimTime(3, SIMTIME_US), 269, 0, {0, 0}))
+        .act(FlexRayTestSupport::write("node[0].host", SimTime(3, SIMTIME_US), 269, 0, {0xaa, 0x55}))
+        .act(action().at(4e-6).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
+            cc.unsubscribe("bufferEvent", listener.get());
+            if (listener->rejections != std::vector<std::string>{"wrong transmit payload length"})
+                throw cRuntimeError("Expected rejection of the short overwrite");
+        }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.005)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 268, 0, 0, {}, 127); }))
         .once(on("node[0].flexray.controller").signal("dynamicOverrun").filterValue(0).within(0.00009)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4942, SIMTIME_US); }))
+        .act(action().at(4949e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
+            if (host.sentIds != std::vector<int>{268})
+                throw cRuntimeError("Aborted frame 269 must not report FrameSent");
+        }))
         .act(action().at(4950e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.updates[0] != std::vector<simtime_t>{SimTime(4942125, SIMTIME_NS)})
                 throw cRuntimeError("Shortening did not reach the receiver at the propagated cutoff");

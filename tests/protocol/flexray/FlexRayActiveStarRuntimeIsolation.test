@@ -27,6 +27,8 @@ Define_ProtocolTestProgram()
         .meanwhile(exactlyTimes(1, on("star").signal("branchStateChanged").filterValue(3).within(0.0121)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(12, SIMTIME_MS); })))
 
+        .meanwhile(exactlyTimes(1, on("node[0].host").signal("packetReceivedFromLower").within(0.001)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 0, {3, 4}); })))
         // Cycle 0: branch 1 enabled -> node[1] & node[2] receive slot 2 (80 us); node[0] & node[2] receive node[1]'s slot 3 (115 us).
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.001)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {1, 2}); }))
@@ -56,7 +58,9 @@ Define_ProtocolTestProgram()
         }))
         .act(action().at(0.0161).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& h) {
             // node[2] receives node[0] slot 2 in all 4 cycles plus node[1] slot 3 in cycles 0 and 3 (6 total).
-            if (h.receivedStarts[0].size() != 6)
+            if (h.receivedStarts[0] != std::vector<simtime_t>{SimTime(49250, SIMTIME_NS), SimTime(84250, SIMTIME_NS),
+                    SimTime(5049250, SIMTIME_NS), SimTime(10049250, SIMTIME_NS),
+                    SimTime(15049250, SIMTIME_NS), SimTime(15084250, SIMTIME_NS)})
                 throw cRuntimeError("Expected node[2] to receive 4 slot-2 + 2 slot-3 frames (got %zu)", h.receivedStarts[0].size());
         }))
         .act(action().at(0.0162).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& h) {

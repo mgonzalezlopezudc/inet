@@ -33,7 +33,11 @@ Define_ProtocolTestProgram()
         .act(action().at(8100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.starts[0] != std::vector<simtime_t>{SimTime(2998, SIMTIME_US), SimTime(8025, SIMTIME_US)})
                 throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
-        }));
+        }))
+        .once(on("node[0].flexray.controller").signal("symbolWindowStarted").within(0.002)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(9956, SIMTIME_US); }))
+        .once(on("node[0].flexray.controller").signal("networkIdleStarted").within(0.00005)
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(9996, SIMTIME_US); }));
 }
 
 %activity:

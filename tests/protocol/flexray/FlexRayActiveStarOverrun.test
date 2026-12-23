@@ -20,11 +20,19 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::epoch("node[3].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 268, 0, std::vector<uint8_t>(254, 0)))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(2, SIMTIME_US), 269, 0, std::vector<uint8_t>(254, 0)))
+        .meanwhile(exactlyTimes(1, on("node[3].host").signal("packetReceivedFromLower").within(0.005)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 268, 0, 0, {}, 127); })))
+        .meanwhile(exactlyTimes(1, on("node[3].host").signal("packetReceivedFromLower").within(0.010)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 269, 0, 1, {}, 127); })))
         .meanwhile(exactlyTimes(2, on("node[3].host").signal("packetReceivedFromLower").within(0.010)))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.005)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 268, 0, 0, {}, 127); }))
         .once(on("node[1].flexray.controller").signal("dynamicOverrun").within(0.00006).assertValue(0)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4942000, SIMTIME_NS); }))
+        .act(action().at(4949e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (!host.sentIds.empty())
+                throw cRuntimeError("Aborted frame 269 must not report FrameSent");
+        }))
         .act(action().at(4950e-6).run<FlexRayTestHost>("node[2].host", [](FlexRayTestHost& host) {
             if (host.updates[0] != std::vector<simtime_t>{SimTime(4942250, SIMTIME_NS)})
                 throw cRuntimeError("The first observer missed the propagated shortening");

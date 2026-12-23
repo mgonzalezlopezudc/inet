@@ -15,7 +15,21 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct WireBits : cListener {
+        std::vector<std::vector<bool>> frames;
+        void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override {
+            auto *wire = check_and_cast<FlexRayWireSignal *>(obj);
+            if (wire->isFrame())
+                frames.push_back(wire->bits);
+        }
+    };
+    auto control = std::make_shared<WireBits>();
+    auto bss = std::make_shared<WireBits>();
+    auto crc = std::make_shared<WireBits>();
     return ProtocolTest("flexray_digital_bit_corruption")
+        .act(action().at(0).run<FlexRayPhy>("controlPair.node[1].flexray.phyA", [control](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", control.get()); }))
+        .act(action().at(0).run<FlexRayPhy>("bssPair.node[1].flexray.phyA", [bss](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", bss.get()); }))
+        .act(action().at(0).run<FlexRayPhy>("crcPair.node[1].flexray.phyA", [crc](FlexRayPhy& phy) { phy.subscribe("wireReceptionStarted", crc.get()); }))
         // Start epochs on all 5 test pairs at t=0.
         .act(FlexRayTestSupport::epoch("bssPair.node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("bssPair.node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
@@ -48,6 +62,29 @@ Define_ProtocolTestProgram()
         .meanwhile(never(on("omitArmPair.node[1].host").signal("packetReceivedFromLower").within(0.006)))
         .meanwhile(exactlyTimes(1, on("omitArmPair.faultLinkA").signal("frameCorrupted").filterValue(64).within(0.006)
             .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(5, SIMTIME_MS); })))
+
+        .act(action().at(1e-3).run<FlexRayTestHost>("omitArmPair.node[1].host", [](FlexRayTestHost& host) {
+            if (!host.receivedStarts[0].empty())
+                throw cRuntimeError("Disabled link forwarded a cycle-0 start");
+        }))
+        .act(action().at(1e-3).run<FlexRayPhy>("controlPair.node[1].flexray.phyA", [control, bss, crc](FlexRayPhy& phy) {
+            phy.unsubscribe("wireReceptionStarted", control.get());
+            if (control->frames.size() != 1 || bss->frames.size() != 1 || crc->frames.size() != 1)
+                throw cRuntimeError("Expected one wire frame on each comparison path");
+            auto differsOnlyAt = [](const std::vector<bool>& a, const std::vector<bool>& b, size_t index) {
+                if (a.size() != b.size() || index >= a.size())
+                    return false;
+                for (size_t i = 0; i < a.size(); ++i)
+                    if ((a[i] != b[i]) != (i == index))
+                        return false;
+                return true;
+            };
+            if (!differsOnlyAt(control->frames[0], bss->frames[0], 12) ||
+                !differsOnlyAt(control->frames[0], crc->frames[0], 64))
+                throw cRuntimeError("Corrupted wire bits do not match the requested single-bit flips");
+        }))
+        .act(action().at(1e-3).run<FlexRayPhy>("bssPair.node[1].flexray.phyA", [bss](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", bss.get()); }))
+        .act(action().at(1e-3).run<FlexRayPhy>("crcPair.node[1].flexray.phyA", [crc](FlexRayPhy& phy) { phy.unsubscribe("wireReceptionStarted", crc.get()); }))
 
         // Check PHY/controller rejection reasons after cycle 0 and cycle 1!
         .act(action().at(1e-3).run<FlexRayTestHost>("bssPair.node[1].host", [](FlexRayTestHost& h) {

@@ -14,6 +14,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_active_star_wakeup_in_flight")
+        .meanwhile(never(on("node[2].flexray.phyA").signal("packetReceivedFromLower").within(0.00304)))
+        .meanwhile(never(on("node[2].host").signal("packetReceivedFromLower").within(0.00306)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[2].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 86, 0, {3, 4}))

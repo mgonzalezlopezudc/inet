@@ -13,14 +13,28 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_dynamic_frame_validation")
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0182)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 0, {}, 1); })))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 87, 0, {5, 6}))
         .act(action().at(2989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 0, 0, true, false, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(3100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.rejections != std::vector<std::string>(0, "dynamic slot content"))
+                throw cRuntimeError("Unexpected rejection count after cycle 0");
+        }))
         .act(action().at(7989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 1, 0, false, false, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(8100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.rejections != std::vector<std::string>(1, "dynamic slot content"))
+                throw cRuntimeError("Unexpected rejection count after cycle 1");
+        }))
         .act(action().at(12989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 2, 0, true, true, false, false, false, false, -1, true, 1, 18); }))
+        .act(action().at(13100e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+            if (host.rejections != std::vector<std::string>(2, "dynamic slot content"))
+                throw cRuntimeError("Unexpected rejection count after cycle 2");
+        }))
         .act(action().at(17989e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 86, 3, 0, true, false, true, false, false, false, -1, true, 1, 18); }))
         .act(action().at(18200e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {

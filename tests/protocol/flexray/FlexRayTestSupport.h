@@ -23,6 +23,16 @@ namespace inet::flexray {
 
 class FlexRayTestHost : public cSimpleModule, public cListener
 {
+  public:
+    struct TransmittedFrame {
+        simtime_t time;
+        int channel;
+        int frameId;
+        int cycle;
+        bool startup;
+        bool nonNull;
+    };
+
   protected:
     void initialize() override
     {
@@ -80,12 +90,17 @@ class FlexRayTestHost : public cSimpleModule, public cListener
             auto wire = check_and_cast<FlexRayWireSignal *>(object);
             if (name == "wireReceptionUpdated")
                 updates[channel].push_back(simTime() + wire->getRemainingDuration());
-            else if (name == "wireReceptionStarted")
+            else if (name == "wireReceptionStarted") {
                 receivedStarts[channel].push_back(simTime());
+                receivedDurations[channel].push_back(wire->getDuration());
+            }
             else if (wire->isFrame()) {
                 auto frame = check_and_cast<const Packet *>(wire->getEncapsulatedPacket());
                 if (frame->findTag<PacketProtocolTag>() != nullptr || frame->findTag<DispatchProtocolReq>() != nullptr)
                     throw cRuntimeError("A local tag escaped onto the FlexRay wire");
+                const auto& header = frame->peekAtFront<FlexRayHeader>(B(5));
+                transmittedFrames.push_back({simTime(), channel, header->getFrameId(), header->getCycleCount(),
+                    header->getStartup(), header->getNonNull()});
                 starts[channel].push_back(simTime());
                 durations[channel].push_back(wire->getDuration());
             }
@@ -97,12 +112,13 @@ class FlexRayTestHost : public cSimpleModule, public cListener
   public:
     std::vector<std::string> rejections;
     std::array<std::vector<simtime_t>, 2> starts, updates;
-    std::array<std::vector<simtime_t>, 2> receivedStarts;
+    std::array<std::vector<simtime_t>, 2> receivedStarts, receivedDurations;
     std::array<std::vector<simtime_t>, 2> durations;
     std::array<std::vector<simtime_t>, 2> lowStarts, remoteWakeups;
     std::vector<std::pair<int, int>> wakeupResults;
     std::vector<std::pair<int, simtime_t>> cycleStarts;
     std::vector<int> sentIds;
+    std::vector<TransmittedFrame> transmittedFrames;
 
     ~FlexRayTestHost()
     {

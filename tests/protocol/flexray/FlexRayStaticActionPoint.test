@@ -13,12 +13,29 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct Listener : cListener {
+        std::vector<simtime_t> selected;
+        void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override {
+            auto *event = check_and_cast<FlexRayBufferEvent *>(obj);
+            if (static_cast<int>(event->kind) == 2 && event->key && event->key->slotId == 2)
+                selected.push_back(simTime());
+        }
+    };
+    auto listener = std::make_shared<Listener>();
     return ProtocolTest("flexray_static_action_point")
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
+            cc.subscribe("bufferEvent", listener.get());
+        }))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 63, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 63, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 2, 0, {0x11, 0x22}, 2, 1))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 2, 0, {0x33, 0x44}, 2, 0))
-        .act(action().at(0.000046).run<FlexRayController>("node[0].flexray.controller",
+        .act(action().at(45.000000001e-6).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
+            cc.unsubscribe("bufferEvent", listener.get());
+            if (listener->selected != std::vector<simtime_t>{SimTime(45, SIMTIME_US)})
+                throw cRuntimeError("Expected slot 2 selection at its 45 us slot start");
+        }))
+        .act(action().at(45.000000001e-6).run<FlexRayController>("node[0].flexray.controller",
             [](FlexRayController& cc) { FlexRayTestSupport::markAssembledFrame(cc, 0); }))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(47, SIMTIME_US), 2, 0, {0x55, 0x66}, 2, 1))
         .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.00004)

@@ -14,6 +14,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_dynamic_noise_recovery")
+        .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(1, SIMTIME_US), 88, 0, {7, 8}))
         .act(action().at(2993e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -27,7 +28,10 @@ Define_ProtocolTestProgram()
         .act(action().at(7990e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(10, SIMTIME_US)); }))
         .once(on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.00004)
-            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(8012, SIMTIME_US); }));
+            .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(8012, SIMTIME_US); }))
+        // A clean third cycle proves that the original write remains eligible.
+        .once(on("node[0].host").signal("packetReceivedFromLower").within(0.0051)
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 88, 0, 2, {7, 8}, 1); }));
 }
 
 %activity:

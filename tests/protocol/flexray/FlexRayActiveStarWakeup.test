@@ -15,6 +15,7 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_active_star_wakeup")
+        .meanwhile(never(on("star").signal("starWakeupDetected").within(90e-6)))
         .act(action().at(20e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US)); }))
         .act(action().at(90e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
@@ -35,7 +36,13 @@ Define_ProtocolTestProgram()
         .never(on("star").signal("starWakeupDetected").within(0.00008))
         .act(action().at(537e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.remoteWakeups[0] != std::vector<simtime_t>{SimTime(354250, SIMTIME_NS)} ||
-                host.receivedStarts[0].size() < 4 || host.receivedStarts[0].front() != SimTime(320250, SIMTIME_NS))
+                host.receivedStarts[0].size() < 4 || host.receivedDurations[0].size() < 4 ||
+                host.receivedStarts[0][0] != SimTime(320250, SIMTIME_NS) ||
+                host.receivedStarts[0][1] != SimTime(344250, SIMTIME_NS) ||
+                host.receivedStarts[0][2] != SimTime(368250, SIMTIME_NS) ||
+                host.receivedStarts[0][3] != SimTime(392250, SIMTIME_NS) ||
+                !std::all_of(host.receivedDurations[0].begin(), host.receivedDurations[0].begin() + 4,
+                    [](simtime_t duration) { return duration == SimTime(6, SIMTIME_US); }))
                 throw cRuntimeError("The downstream driver did not receive complete wakeup patterns");
         }));
 }

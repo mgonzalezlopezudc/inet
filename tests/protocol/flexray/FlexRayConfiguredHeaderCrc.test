@@ -20,10 +20,9 @@ Define_ProtocolTestProgram()
         .once(on("node[1].flexray.phyA").signal("packetReceivedFromLower").within(0.00008)
             .assertPacket("flexray.frameId == 2 && flexray.headerCrc == 291")
             .assertEvent([](const MatchContext& c) {
-                const auto& trailer = c.event.packet->peekAtBack<FlexRayTrailer>(B(3));
-                auto bytes = c.event.packet->peekAllAsBytes()->getBytes();
-                bytes.resize(bytes.size() - 3);
-                return trailer->getFrameCrc() == computeFlexRayFrameCrc(bytes, FlexRayChannel::A);
+                // PS v3.0.1 section 4.5: CRC-24, channel A seed FEDCBA,
+                // over 20 02 10 48 c0 01 02 and fourteen zero pad bytes.
+                return c.event.packet->peekAtBack<FlexRayTrailer>(B(3))->getFrameCrc() == 0xd9231d;
             }))
         .once(on("node[1].host").signal("packetReceivedFromLower").within(0.0051)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 1, {1, 2}); }))

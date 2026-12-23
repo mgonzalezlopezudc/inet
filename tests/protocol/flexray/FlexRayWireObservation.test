@@ -74,6 +74,7 @@ Define_ProtocolTestProgram()
     struct Listener : public cListener {
         std::vector<Interval> intervals;
         std::map<long, size_t> indexByTx;
+        std::vector<std::pair<size_t, simtime_t>> updates;
         simsignal_t startedSig;
         simsignal_t updatedSig;
         Listener(simsignal_t s, simsignal_t u)
@@ -88,6 +89,7 @@ Define_ProtocolTestProgram()
                 auto it = indexByTx.find(wire->getTransmissionId());
                 if (it == indexByTx.end())
                     throw cRuntimeError("Unknown transmissionId in wireReceptionUpdated");
+                updates.emplace_back(it->second, simTime());
                 intervals[it->second].end = simTime() + wire->getRemainingDuration();
             }
         }
@@ -111,6 +113,8 @@ Define_ProtocolTestProgram()
             [listener, startedSig, updatedSig](FlexRayPhy& phy) {
                 phy.unsubscribe(startedSig, listener.get());
                 phy.unsubscribe(updatedSig, listener.get());
+                if (listener->updates != std::vector<std::pair<size_t, simtime_t>>{{1, SimTime(159125, SIMTIME_NS)}})
+                    throw cRuntimeError("Expected the shortening update for the second interval at 159.125us");
                 simtime_t T0 = SIMTIME_ZERO;
                 simtime_t T1 = SimTime(200, SIMTIME_US);
                 std::vector<std::pair<simtime_t, simtime_t>> clipped;

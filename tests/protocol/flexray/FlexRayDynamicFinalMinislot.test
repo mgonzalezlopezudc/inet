@@ -12,12 +12,29 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct Listener : cListener {
+        std::vector<int> kinds;
+        void receiveSignal(cComponent *, simsignal_t, cObject *obj, cObject *) override {
+            auto *event = check_and_cast<FlexRayBufferEvent *>(obj);
+            if (event->key && event->key->slotId == 303)
+                kinds.push_back(static_cast<int>(event->kind));
+        }
+    };
+    auto listener = std::make_shared<Listener>();
     return ProtocolTest("flexray_dynamic_final_minislot")
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
+            cc.subscribe("bufferEvent", listener.get());
+        }))
         .act(FlexRayTestSupport::epoch("node[0].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 303, 0, {1, 2}))
         .meanwhile(never(on("node[0].flexray.controller").signal("dynamicOverrun").within(0.005)))
         .once(on("node[0].flexray.controller").signal("dynamicSlotA").filterValue(303).within(0.005)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(4938, SIMTIME_US); }))
+        .act(action().at(0.005).run<FlexRayController>("node[0].flexray.controller", [listener](FlexRayController& cc) {
+            cc.unsubscribe("bufferEvent", listener.get());
+            if (listener->kinds != std::vector<int>{0})
+                throw cRuntimeError("Slot 303 must be accepted and remain pending without selection or clearing");
+        }))
         .act(action().at(0.005).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (!host.starts[0].empty() || !host.sentIds.empty())
                 throw cRuntimeError("A frame started in the final available minislot");
@@ -38,7 +55,7 @@ sim-time-limit = 6ms
 simtime-resolution = fs
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
-*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pLatestTx='219'><transmit slotId='303' channel='A' headerCrc='0x000' payloadWords='1' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
+*.configuration.schedule = xml("<cluster><node name='node[0]' channels='A' pLatestTx='219'><transmit slotId='303' channel='A' headerCrc='0x659' payloadWords='1' mode='continuous'/></node><node name='node[1]' channels='A'/></cluster>")
 
 %contains: stdout
 PROTOCOLTEST flexray_dynamic_final_minislot: PASS

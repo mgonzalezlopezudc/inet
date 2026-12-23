@@ -15,6 +15,12 @@ Define_ProtocolTestProgram()
     return ProtocolTest("flexray_frame_validation")
         .act(FlexRayTestSupport::epoch("node[1].flexray.controller", 0, SimTime(10, SIMTIME_US)))
         .meanwhile(exactlyTimes(3, on("node[1].host").signal("packetReceivedFromLower").within(0.0004)))
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0004)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 2, 0, 0, {}); })))
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0004)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 10, 0, 0, {}); })))
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0004)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 11, 0, 0, {}); })))
         .act(action().at(49e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 2, 0, 0); }))
         .act(action().at(84e-6).run<FlexRayPhy>("node[0].flexray.phyA",
@@ -34,7 +40,7 @@ Define_ProtocolTestProgram()
         // 369.475 us + 125 ns propagation + 25.4 us encoding = 395 us at slot end.
         .act(action().at(369.475e-6).run<FlexRayPhy>("node[0].flexray.phyA",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 11, 0, 0); }))
-        .act(action().at(0.00037).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
+        .act(action().at(0.0004).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             const std::vector<std::string> expected = {"frame CRC", "static slot content", "coding",
                 "spanning frame", "static slot content", "static slot content"};
             if (host.rejections != expected) {

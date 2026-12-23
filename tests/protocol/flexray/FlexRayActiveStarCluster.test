@@ -4,6 +4,7 @@ star. Observe static A and dynamic B delivery only after integration.
 
 %includes:
 #include "FlexRayTestSupport.h"
+#include <set>
 
 %global:
 using namespace inet;
@@ -12,7 +13,43 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    struct StartupObserver : cListener {
+        std::set<int> startupIds;
+        bool leaderNormal = false;
+        bool followerNormal = false;
+        bool integratorNormal = false;
+        void receiveSignal(cComponent *source, simsignal_t, intval_t state, cObject *) override {
+            if (state != 1)
+                return;
+            std::string path = source->getFullPath();
+            if (path.find("node[0]") != std::string::npos)
+                leaderNormal = true;
+            else if (path.find("node[1]") != std::string::npos)
+                followerNormal = true;
+            else {
+                if (!leaderNormal || !followerNormal || startupIds != std::set<int>{1, 2})
+                    throw cRuntimeError("Integrator entered normal state before both startup IDs and coldstarters");
+                integratorNormal = true;
+            }
+        }
+        void receiveSignal(cComponent *source, simsignal_t, cObject *obj, cObject *) override {
+            auto *packet = check_and_cast<Packet *>(obj);
+            if (std::string(source->getFullPath()).find("phyA") != std::string::npos) {
+                const auto& header = packet->peekAtFront<FlexRayHeader>(B(5));
+                if (header->getStartup() && header->getSync())
+                    startupIds.insert(header->getFrameId());
+            }
+            else if (!integratorNormal)
+                throw cRuntimeError("Integrator delivered host traffic before normal state");
+        }
+    };
+    auto observer = std::make_shared<StartupObserver>();
     return ProtocolTest("flexray_active_star_cluster")
+        .act(action().at(0).run<FlexRayController>("node[0].flexray.controller", [observer](FlexRayController& cc) { cc.subscribe("controllerState", observer.get()); }))
+        .act(action().at(0).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.subscribe("controllerState", observer.get()); }))
+        .act(action().at(0).run<FlexRayController>("node[2].flexray.controller", [observer](FlexRayController& cc) { cc.subscribe("controllerState", observer.get()); }))
+        .act(action().at(0).run<FlexRayPhy>("node[2].flexray.phyA", [observer](FlexRayPhy& phy) { phy.subscribe("packetReceivedFromLower", observer.get()); }))
+        .act(action().at(0).run<FlexRayTestHost>("node[2].host", [observer](FlexRayTestHost& host) { host.subscribe("packetReceivedFromLower", observer.get()); }))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
         .act(FlexRayTestSupport::command("node[2].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE, 0))
@@ -27,7 +64,12 @@ Define_ProtocolTestProgram()
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.00012)
             .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 3, 0, 8, {1, 2}, 8); }))
         .once(on("node[2].host").signal("packetReceivedFromLower").within(0.0031)
-            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 1, 8, {3, 4}, 1); }));
+            .assertEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 1, 8, {3, 4}, 1); }))
+        .act(action().at(44e-3).run<FlexRayController>("node[0].flexray.controller", [observer](FlexRayController& cc) { cc.unsubscribe("controllerState", observer.get()); }))
+        .act(action().at(44e-3).run<FlexRayController>("node[1].flexray.controller", [observer](FlexRayController& cc) { cc.unsubscribe("controllerState", observer.get()); }))
+        .act(action().at(44e-3).run<FlexRayController>("node[2].flexray.controller", [observer](FlexRayController& cc) { cc.unsubscribe("controllerState", observer.get()); }))
+        .act(action().at(44e-3).run<FlexRayPhy>("node[2].flexray.phyA", [observer](FlexRayPhy& phy) { phy.unsubscribe("packetReceivedFromLower", observer.get()); }))
+        .act(action().at(44e-3).run<FlexRayTestHost>("node[2].host", [observer](FlexRayTestHost& host) { host.unsubscribe("packetReceivedFromLower", observer.get()); }));
 }
 
 %activity:

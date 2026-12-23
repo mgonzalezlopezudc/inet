@@ -18,18 +18,18 @@ sequenceDiagram
 
 | Fixture | Observation |
 | --- | --- |
-| [Dynamic minislots](FlexRayDynamicMinislots.test) | Empty and occupied slot 86 produce slot 87 starts at 2998 and 3025 µs relative to the fixture's first cycle. Symbol and idle boundaries retain their configured positions. |
-| [Latest transmit](FlexRayDynamicLatestTx.test) | Slot 87 transmits at minislot 5 and waits through a cycle in which it falls at minislot 6. |
+| [Dynamic minislots](FlexRayDynamicMinislots.test) | Empty and occupied slot 86 produce slot 87 starts at 2998 and 3025 µs relative to the fixture's first cycle. Symbol and idle boundaries retain their configured positions in both cycles. |
+| [Latest transmit](FlexRayDynamicLatestTx.test) | Slot 87 transmits at minislot 5 and waits through a cycle in which the five-word slot-86 frame moves it to minislot 6. |
 | [Independent channels](FlexRayDynamicDualChannel.test) | An occupied slot 86 on A leaves B's slot 87 at 2998 µs while A's slot 87 moves to 3025 µs. |
-| [Frame validation](FlexRayDynamicFrameValidation.test) | Null, sync and startup indicators each cause a content error. Equal-length valid coding preserves the following action point. |
+| [Frame validation](FlexRayDynamicFrameValidation.test) | A valid slot-86 control is delivered; null, sync and startup indicators each cause a separately timed content error. Equal-length coding preserves the following action point. |
 | [Noise recovery](FlexRayDynamicNoiseRecovery.test) | A two-microsecond pulse crossing the CHIRP boundary increments the slot ID twice and blocks the next transmit slot. Longer activity without DTS uses CHIRP to confirm the preceding idle start. |
 | [Frame after noise](FlexRayDynamicFrameAfterNoise.test) | A pulse starts at 2993 µs and a slot 87 frame starts at 2998 µs. The receiver advances to slot 87 at 3003 µs during reception and delivers the payload at 3030 µs. The undisturbed transmission delivers at the same point in the next cycle. [PS10 Figure 5-21](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=143) |
 | [Activity spanning the static boundary](FlexRayDynamicAlreadyBusy.test) | A pulse crosses into the dynamic segment after reaching the frame threshold in the static segment. The original counter advanced while A was still busy. The listener now uses idle recognition and the two-minislot idle phase and opens slot 87 at 3039 µs. [PS10 Figures 5-20 and 5-21](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=142) |
-| [Overrun](FlexRayDynamicOverrun.test) | Frame 268 occupies 32 minislots. Frame 269 stops at 4942 µs and its shortening reaches the far PHY at 4942.125 µs. The next cycle retries frame 269. The invalid host write leaves its pending 254-byte payload intact. |
-| [DTS cutoff](FlexRayDynamicCutoff.test) | A 6-bit TSS, 1-bit FSS, 10 bits for each encoded byte, 2-bit FES and one DTS bit give 25, 27 and 29 µs for 8, 9 and 10 words. The deadline is 27 µs. The first two frames deliver. The last is shortened before FES. |
+| [Overrun](FlexRayDynamicOverrun.test) | Frame 268 occupies 32 minislots. Frame 269 stops at 4942 µs and its shortening reaches the far PHY at 4942.125 µs. The next cycle retries frame 269. A rejected short, nonzero host write leaves its pending all-zero 254-byte payload intact. |
+| [DTS cutoff](FlexRayDynamicCutoff.test) | A 6-bit TSS, 1-bit FSS, 10 bits for each encoded byte, 2-bit FES and one DTS bit give 25, 27 and 29 µs for 8, 9 and 10 words. The deadline is 27 µs. The first two frames deliver; at equality, FES has already begun. The last is shortened before FES, with the update checked at the receiver. |
 | [Segment offset](FlexRayDynamicSegmentOffset.test) | A 5-macrotick static action-point offset and a 4-macrotick minislot offset place the first dynamic action at macrotick 2980. The symbol window and network idle start at macroticks 4947 and 4987. |
 | [Slot rollover](FlexRayDynamicSlotRollover.test) | Slot 2047 occupies minislot 2031. The identifier becomes zero at minislot 2032 and the following static segment begins at slot 1. |
-| [Final minislot](FlexRayDynamicFinalMinislot.test) | A pending frame at minislot 218 stays off the wire when `pLatestTx = 219`. It produces no shortening or transmit-success signal. |
+| [Final minislot](FlexRayDynamicFinalMinislot.test) | An accepted buffer at minislot 218 stays pending and off the wire when `pLatestTx = 219`. It produces no selection, shortening or transmit-success signal. Since no frame is emitted, the common outgoing-tag guard is not exercised by this case. |
 
 The cutoff compares the oscillator timestamp at the end of the first DTS bit with the MAC action point. Equality meets the deadline. The PHY retains the drive through the selected stop action point so that the receiver can use the recognized DTS to determine the occupied slot's end. [PS10 Figures 3-21 and 5-22](../../../../inet-standards/flexray-protocol-3.0.1.pdf#page=144)
 

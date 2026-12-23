@@ -18,6 +18,10 @@ Define_ProtocolTestProgram()
         .act(FlexRayTestSupport::write("node[0].host", SimTime(1, SIMTIME_US), 86, 0, {1, 2}, 2, 0))
         .act(FlexRayTestSupport::write("node[0].host", SimTime(2, SIMTIME_US), 86, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 2, 1))
         .act(FlexRayTestSupport::write("node[1].host", SimTime(3, SIMTIME_US), 87, 0, {3, 4}))
+        .meanwhile(exactlyTimes(1, on("node[1].host").signal("packetReceivedFromLower").within(0.0132)
+            .filterEvent([](const MatchContext& c) { return FlexRayTestSupport::isPayload(c, 86, 0, 1, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 5); })))
+        .meanwhile(exactlyTimes(1, on("node[1].flexray.controller").signal("dynamicSlotA").filterValue(87).within(0.0132)
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(8030, SIMTIME_US); })))
         .act(action().at(13200e-6).run<FlexRayTestHost>("node[1].host", [](FlexRayTestHost& host) {
             if (host.starts[0] != std::vector<simtime_t>{SimTime(3025, SIMTIME_US), SimTime(13025, SIMTIME_US)})
                 throw cRuntimeError("Unexpected FlexRay wire starts on channel B");
