@@ -57,6 +57,8 @@ class NgvPpduAudit : public cSimpleModule, public cListener
     cModule *receiverEndpoint = nullptr;
     simtime_t senderEnd = -1;
     int peerAttempts = 0;
+    bool peerBusy = false;
+    simtime_t peerIdle = -1;
     int receiverDeliveries = 0;
     int peerDeliveries = 0;
 
@@ -71,6 +73,7 @@ class NgvPpduAudit : public cSimpleModule, public cListener
         receiverEndpoint = getModuleByPath("^.receiver.endpoint");
         senderRadio->subscribe(transmissionStartedSignal, this);
         peerRadio->subscribe(transmissionStartedSignal, this);
+        peerRadio->subscribe(IRadio::receptionStateChangedSignal, this);
         receiverEndpoint->subscribe(packetReceivedFromLowerSignal, this);
         getModuleByPath("^.peer.endpoint")->subscribe(packetReceivedFromLowerSignal, this);
     }
@@ -91,6 +94,24 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                     const int legacyLength = (input->durationUs - 40) / 8 * 3 - 3;
                     const int periodCode = input->period == 4 ? 0 : input->period == 8 ? 1 : 2;
                     const auto bytes = packet->peekDataAt<BytesChunk>(b(0), B(14))->getBytes();
+                    // IEEE 802.11-2024 Tables 32-10 and 17-4: pack the
+                    // uncoded bit fields independently, including L-SIG parity
+                    // and reserved and tail bits.
+                    uint32_t legacy = 13 | (legacyLength << 5);
+                    unsigned parity = 0;
+                    for (int i = 0; i < 17; ++i)
+                        parity ^= (legacy >> i) & 1;
+                    legacy |= parity << 17;
+                    uint32_t ngvBits = (input->mcs << 3) | (periodCode << 8) |
+                        (int(input->extraSymbol) << 11) | (1 << 13);
+                    auto packed = [&bytes](int offset) {
+                        return uint32_t(bytes[offset]) | (uint32_t(bytes[offset + 1]) << 8) |
+                            (uint32_t(bytes[offset + 2]) << 16);
+                    };
+                    // The CRC bit-order oracle is unresolved; independently check
+                    // the data and tail bits without interpreting CRC bits 14-17.
+                    if (packed(0) != legacy || (packed(6) & 0xfc3fff) != ngvBits)
+                        throw cRuntimeError("Serialized SIGNAL fields differ from independently packed bit vectors");
                     const bool repeats = std::equal(bytes.begin(), bytes.begin() + 3, bytes.begin() + 3) &&
                             std::equal(bytes.begin() + 6, bytes.begin() + 9, bytes.begin() + 9);
                     Packet serialized("ngvSignals", makeShared<BytesChunk>(bytes));
@@ -104,7 +125,7 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                 senderEnd = tx->getEndTime();
             }
             else {
-                if (senderEnd < SIMTIME_ZERO || tx->getStartTime() < senderEnd + SimTime(32, SIMTIME_US))
+                if (senderEnd < SIMTIME_ZERO || (!peerBusy || peerIdle < senderEnd || tx->getStartTime() < peerIdle + SimTime(58, SIMTIME_US)))
                     throw cRuntimeError("Legacy peer transmitted before the original PPDU cleared the channel");
                 ++peerAttempts;
             }
@@ -120,6 +141,16 @@ class NgvPpduAudit : public cSimpleModule, public cListener
                 else
                     ++peerDeliveries;
             }
+        }
+    }
+
+    void receiveSignal(cComponent *source, simsignal_t signalID, intval_t state, cObject *) override
+    {
+        if (source == peerRadio && signalID == IRadio::receptionStateChangedSignal) {
+            if (state == IRadio::RECEPTION_STATE_RECEIVING || state == IRadio::RECEPTION_STATE_BUSY)
+                peerBusy = true;
+            else if (peerBusy && state == IRadio::RECEPTION_STATE_IDLE)
+                peerIdle = simTime();
         }
     }
 

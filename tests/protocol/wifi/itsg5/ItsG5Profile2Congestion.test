@@ -9,8 +9,47 @@ burst against the rolling airtime budget and time the next initiated attempt.
 #include "OcbTestSupport.h"
 #include "inet/linklayer/ieee80211/itsg5/ItsG5LocalBusyRatio.h"
 #include "inet/linklayer/ieee80211/itsg5/ItsG5TransmissionReq_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 
 namespace inet::protocoltest {
+
+class Profile2AirtimeObserver : public cSimpleModule, public cListener
+{
+    std::vector<std::pair<simtime_t, simtime_t>> intervals;
+  protected:
+    using cListener::finish;
+    void initialize() override {
+        getModuleByPath("^.sender.wlan.radio")->subscribe(transmissionStartedSignal, this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
+        auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+        if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1) {
+            // The rolling sum is piecewise linear. Its extrema occur at
+            // transmission edges and those edges shifted by one second.
+            std::vector<simtime_t> points = {tx->getStartTime(), tx->getEndTime()};
+            for (auto interval : intervals) {
+                for (auto edge : {interval.first + SimTime(1, SIMTIME_S), interval.second + SimTime(1, SIMTIME_S)})
+                    if (edge > tx->getStartTime() && edge < tx->getEndTime())
+                        points.push_back(edge);
+            }
+            for (auto point : points) {
+                auto earliest = point - SimTime(1, SIMTIME_S);
+                auto occupied = point - tx->getStartTime();
+                for (auto interval : intervals)
+                    if (interval.second > earliest)
+                        occupied += interval.second - std::max(interval.first, earliest);
+                if (occupied > SimTime(30, SIMTIME_MS))
+                    throw cRuntimeError("Profile 2 initiated PPDUs exceed the rolling 30 ms allowance at %s", point.str().c_str());
+            }
+        }
+        intervals.emplace_back(tx->getStartTime(), tx->getEndTime());
+    }
+    void finish() override {
+        if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1 && intervals.size() != 12)
+            throw cRuntimeError("Expected seven initial PPDUs, four repetitions and one follow-up");
+    }
+};
+Define_Module(Profile2AirtimeObserver);
 
 static Action sendLegacyAt(double at, uint8_t id, int bytes, int repetitions = 0)
 {
@@ -27,11 +66,11 @@ static ProtocolTest checkMeasurement()
 {
     const auto measurement = "sender.wlan.radioEnvironmentMeasurement";
     // Local legacy TX: 3832 us. The other profile 2 node's NGV PPDU
-    // contributes 2040 us plus 500 us of a shifted, overlapping arrival.
+    // contributes 2040 us plus 900 us of a shifted, overlapping arrival.
     // The profile 1 PPDU starts at 98.5 ms, so 1500 us falls in the first
-    // window and 2332 us in the next. Whole percentages are 7 and 2.
+    // window and 2332 us in the next. Whole percentages are 8 and 2.
     return ProtocolTest("itsg5_profile2_congestion")
-        .intercept(tap("radioMedium").from("receiver").to("sender").nth(1).duplicate(0.0005))
+        .intercept(tap("radioMedium").from("receiver").to("sender").nth(1).duplicate(0.0009))
         .act(sendLegacyAt(0.010, 1, 1360))
         .act(action().at(0.020).run<OcbTestEndpoint>("receiver.endpoint", [](OcbTestEndpoint& endpoint) {
             endpoint.sendPayload(2, MacAddress::BROADCAST_ADDRESS, 3, 1360);
@@ -40,8 +79,8 @@ static ProtocolTest checkMeasurement()
             endpoint.sendPayload(3, MacAddress::BROADCAST_ADDRESS, 3, 1360);
         }))
         .unordered({
-            on(measurement).signal("channelBusyPercentage").assertValue(7).within(0.002),
-            on(measurement).signal("localChannelBusyRatio").assertValue(0.07).within(0.002)
+            on(measurement).signal("channelBusyPercentage").assertValue(8).within(0.002),
+            on(measurement).signal("localChannelBusyRatio").assertValue(0.08).within(0.002)
         })
         .unordered({
             on(measurement).signal("channelBusyPercentage").assertValue(2).within(0.101),
@@ -54,13 +93,16 @@ static ProtocolTest checkBurstAdmission()
     const auto data = on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame);
     const auto deferred = on("sender.wlan.mac.hcf").signal("dataTransmissionDeferred");
     ProtocolTest test("itsg5_profile2_congestion");
+    test.meanwhile(never(on("sender.wlan.mac").signal("packetSentToLower").filterEvent([](const MatchContext& c) {
+        return c.event.packet && c.event.packet->peekAtFront<Ieee80211MacHeader>()->getType() == ST_RTS;
+    }).within(1.2)));
     // Seven independent 3832 us PPDUs occupy 26824 us. A single 936 us
     // PPDU fits, but four copies require 3744 us and would exceed 30000 us.
     for (int i = 0; i < 7; ++i)
         test.act(sendLegacyAt(0.120 + i * 0.038, i + 1, 1360)).once(EventPattern(data).within(0.002));
     test.act(sendLegacyAt(0.390, 8, 275, 3))
         .once(EventPattern(deferred).within(0.003))
-        .meanwhile(never(EventPattern(data).within(0.70)))
+        .meanwhile(never(EventPattern(data).within(0.72)))
         .once(EventPattern(data).capture("burstStart", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.75));
     for (int i = 1; i <= 3; ++i)
         test.once(EventPattern(data).assertEvent([i](const MatchContext& c) {
@@ -85,8 +127,19 @@ Define_ProtocolTest(itsg5_profile2_congestion)
 
 } // namespace inet::protocoltest
 
+%file: ItsG5Profile2Congestion.ned
+@namespace(inet::protocoltest);
+import inet.protocoltest.wifi.OcbTestNetwork;
+simple Profile2AirtimeObserver {}
+network ItsG5Profile2CongestionNetwork extends OcbTestNetwork
+{
+    submodules:
+        audit: Profile2AirtimeObserver;
+}
+
 %inifile: test.ini
 [General]
+network = ItsG5Profile2CongestionNetwork
 sim-time-limit = 1.22s
 *.tester.testName = "itsg5_profile2_congestion"
 *.sender.wlan.typename = "ItsG5Interface"

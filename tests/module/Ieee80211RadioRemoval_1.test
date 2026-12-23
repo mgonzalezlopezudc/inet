@@ -2,15 +2,50 @@
 Delete the transmitting Wi-Fi host while its ERP broadcast is in flight.
 The surviving receiver must complete reception and deliver the packet.
 
+%file: RemovalObserver.cc
+#include "inet/common/Simsignals.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Radio.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
+
+using namespace inet;
+using namespace inet::physicallayer;
+
+class RemovalObserver : public cSimpleModule, public cListener
+{
+    bool observed = false;
+  protected:
+    using cListener::finish;
+    void initialize() override {
+        getModuleByPath("^.lead.wlan[0].radio")->subscribe(transmissionStartedSignal, this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
+        auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+        if (std::string(tx->getPacket()->getName()) == "in-flight-0") {
+            const auto deletion = SimTime(150040, SIMTIME_US);
+            if (!(tx->getStartTime() < deletion && deletion < tx->getEndTime()))
+                throw cRuntimeError("Sender deletion must occur during the packet transmission");
+            observed = true;
+        }
+    }
+    void finish() override {
+        if (!observed)
+            throw cRuntimeError("Did not observe the in-flight transmission");
+    }
+};
+Define_Module(RemovalObserver);
+
 %file: RemovalNetwork.ned
 import inet.common.scenario.ScenarioManager;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.inet.AdhocHost;
 import inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium;
 
+simple RemovalObserver { @class(::RemovalObserver); }
+
 network RemovalNetwork
 {
     submodules:
+        observer: RemovalObserver;
         scenarioManager: ScenarioManager;
         configurator: Ipv4NetworkConfigurator;
         radioMedium: Ieee80211ScalarRadioMedium;
@@ -60,4 +95,4 @@ cmdenv-express-mode = false
 *.scenarioManager.script = xml("<scenario><at t='150.04ms'><delete-module module='lead'/></at></scenario>")
 
 %contains-regex: stdout
-Transmission started: [^\n]*\bin-flight-0\b.*t=0\.15004[^\n]*scenarioManager.*processing <delete-module> command.*Received packet: [^\n]*\bin-flight-0\b
+Transmission started: [^\n]*\bin-flight-0\b.*t=0\.15004[^\n]*scenarioManager.*processing <delete-module> command.*RemovalNetwork\.follow\.app\[0\][^\n]*\nReceived packet: [^\n]*\bin-flight-0\b

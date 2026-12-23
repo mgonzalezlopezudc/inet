@@ -104,11 +104,18 @@ Define_ProtocolTest(itsg5_profile1)
 
 import inet.protocoltest.wifi.OcbTestNetwork;
 import inet.linklayer.ieee80211.llc.IIeee80211Llc;
+import inet.linklayer.ieee80211.Ieee80211Interface;
 import inet.linklayer.ieee8022.Ieee8022Llc;
 
 simple CustomOcbLlc extends Ieee8022Llc like IIeee80211Llc
 {
     @class(CustomOcbLlc);
+}
+
+module CustomReceiverInterface extends Ieee80211Interface
+{
+    parameters:
+        llc.typename = "CustomOcbLlc";
 }
 
 simple ItsG5Profile1Audit
@@ -121,18 +128,46 @@ network ItsG5Profile1Network extends OcbTestNetwork
         audit: ItsG5Profile1Audit;
 }
 
+%file: profile1_base.ini
+# SPDX-License-Identifier: LGPL-3.0-or-later
+[General]
+network = inet.protocoltest.wifi.OcbTestNetwork
+sim-time-limit = 100ms
+seed-set = 0
+
+*.radioMedium.propagation.typename = "ConstantTimePropagation"
+*.radioMedium.propagation.propagationTime = 0s
+**.mobility.initFromDisplayString = false
+**.mobility.initialY = 0m
+**.mobility.initialZ = 0m
+*.sender.mobility.initialX = 0m
+*.receiver.mobility.initialX = 10m
+*.peer.mobility.initialX = 20m
+
+*.sender.wlan.address = "02-00-00-00-00-01"
+*.receiver.wlan.address = "02-00-00-00-00-02"
+*.peer.wlan.address = "02-00-00-00-00-03"
+*.peer.wlan.radio.channelNumber = 0
+**.wlan.opMode = "p"
+**.wlan.bitrate = 6Mbps
+**.wlan.dccEnabled = false
+**.wlan.mgmt.typename = "Ieee80211MgmtOcb"
+**.wlan.agent.typename = ""
+**.wlan.radio.bandName = "5.9 GHz"
+**.wlan.radio.channelNumber = 4
+**.wlan.radio.typename = "Ieee80211ScalarRadio"
+**.wlan.radio.receiver.bandwidth = 10MHz
+
 %inifile: test.ini
 [General]
 network = ItsG5Profile1Network
 *.tester.testName = "itsg5_profile1"
 *.sender.wlan.bitrate = ${rate=3Mbps,6Mbps,12Mbps,6Mbps,6Mbps}
 *.sender.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface","ItsG5Interface" ! rate}
-*.receiver.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface","Ieee80211Interface" ! rate}
-*.sender.wlan.llc.typename = ${"Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd","Ieee80211LlcLpd" ! rate}
-*.receiver.wlan.llc.typename = ${"Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcLpd","Ieee80211LlcEpd","CustomOcbLlc" ! rate}
+*.receiver.wlan.typename = ${"ItsG5Interface","ItsG5Interface","ItsG5Interface","Ieee80211Interface","CustomReceiverInterface" ! rate}
 *.sender.wlan.mac.qosStation = true
 *.receiver.wlan.mac.qosStation = true
-include ../../ini/_ocb.ini
+include profile1_base.ini
 
 %contains: stdout
 PROTOCOLTEST itsg5_profile1: PASS

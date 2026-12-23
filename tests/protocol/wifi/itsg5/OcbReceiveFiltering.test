@@ -1,6 +1,8 @@
 %description:
 Exercise the receive filter before OCB data delivery and immediate ACK generation.
 The medium tap alters three group sends in flight, then lets the positive control through.
+The To DS case records this model's discard behavior; it does not assert a
+standard-mandated response to that malformed OCB layout.
 
 %extraargs: -r 0..2
 
@@ -24,9 +26,10 @@ Define_ProtocolTest(ocb_receive_filtering)
                     case 1: data.setReceiverAddress(peerAddress); break;
                     case 2: data.setAddress3(peerAddress); break;
                     case 3: data.setReceiverAddress(receiverAddress); data.setToDS(true); break;
+                    case 4: case 5: data.setRetry(true); break;
                 }
             });
-        }).describe("change the RA, BSSID and To DS bit in successive frames"))
+        }).describe("edit RA, BSSID and To DS, then edit Retry on the positive control"))
         .meanwhile(exactlyTimes(1, on("receiver.endpoint").signal("packetReceivedFromLower").within(0.09)))
         .meanwhile(never(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame).within(0.075)))
         .act(sendPayloadAt(0.001, 1, group, priority))
@@ -53,10 +56,17 @@ Define_ProtocolTest(ocb_receive_filtering)
                 }).describe("valid QoS data reaching the DCF-only OCB station").within(0.01));
     }
     return test.act(sendPayloadAt(0.08, 4, receiverAddress, positivePriority))
+        .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
+            .assertEvent([](const MatchContext& c) { return c.event.packet->peekAtFront<Ieee80211DataHeader>()->getRetry(); })
+            .capture("rxEnd", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
         .once(on("receiver.endpoint").signal("packetReceivedFromLower").assertEvent([=](const MatchContext& c) {
             return hasPayload(c.event, 4, receiverAddress, positivePriority);
         }).describe("only the valid OCB payload").within(0.01))
-        .once(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame).within(0.001));
+        .once(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame)
+            .assertEvent([](const MatchContext& c) {
+                return c.event.packet->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == senderAddress &&
+                    c.event.time == SimTime(c.get("rxEnd").doubleValue()) + SimTime(32, SIMTIME_US);
+            }).within(0.001));
 }
 
 } // namespace inet::protocoltest

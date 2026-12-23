@@ -21,6 +21,11 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
     int ctsTransmissions = 0;
     int profile2Deliveries = 0;
     int profile1Deliveries = 0;
+    int editedDeliveries = 0;
+    int originalDeliveries = 0;
+    cModule *senderRadio = nullptr;
+    cModule *receiverRadio = nullptr;
+    cModule *peerRadio = nullptr;
     simtime_t previousEnd = -1;
     std::vector<uint8_t> originalMpdu;
     cModule *profile2Endpoint = nullptr;
@@ -31,8 +36,11 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
     void initialize() override
     {
         run = getEnvir()->getConfigEx()->getActiveRunNumber();
-        for (auto path : {"^.sender.wlan.radio", "^.receiver.wlan.radio", "^.peer.wlan.radio"})
-            getModuleByPath(path)->subscribe(transmissionStartedSignal, this);
+        senderRadio = getModuleByPath("^.sender.wlan.radio");
+        receiverRadio = getModuleByPath("^.receiver.wlan.radio");
+        peerRadio = getModuleByPath("^.peer.wlan.radio");
+        for (auto radio : {senderRadio, receiverRadio, peerRadio})
+            radio->subscribe(transmissionStartedSignal, this);
         profile2Endpoint = getModuleByPath("^.receiver.endpoint");
         profile2Endpoint->subscribe(packetReceivedFromLowerSignal, this);
         getModuleByPath("^.peer.endpoint")->subscribe(packetReceivedFromLowerSignal, this);
@@ -42,11 +50,15 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
     {
         if (signalID != transmissionStartedSignal) {
             auto packet = check_and_cast<const Packet *>(value);
+            auto payload = packet->peekDataAt<BytesChunk>(IPv4_MIN_HEADER_LENGTH)->getBytes();
+            bool edited = run == 7 && source == profile2Endpoint && payload == std::vector<uint8_t>(100, 2);
             if (packet->getTag<PacketProtocolTag>()->getProtocol() != &Protocol::ipv4 ||
-                packet->peekDataAt<BytesChunk>(IPv4_MIN_HEADER_LENGTH)->getBytes() != std::vector<uint8_t>(100, 1))
+                (!edited && payload != std::vector<uint8_t>(100, 1)))
                 throw cRuntimeError("Received the wrong ITS-G5 payload");
-            if (source == profile2Endpoint)
+            if (source == profile2Endpoint) {
                 ++profile2Deliveries;
+                if (edited) ++editedDeliveries; else ++originalDeliveries;
+            }
             else
                 ++profile1Deliveries;
             return;
@@ -57,7 +69,9 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         auto header = packet->peekAt<Ieee80211MacHeader>(phy->getChunkLength());
         if (header->getType() == ST_RTS || header->getType() == ST_CTS) {
             const bool rts = header->getType() == ST_RTS;
-            if (run < 11 || !dynamicPtrCast<const Ieee80211OfdmPhyHeader>(phy) ||
+            if (source != (rts ? senderRadio : peerRadio) ||
+                header->getReceiverAddress() != (rts ? peerAddress : senderAddress) ||
+                run < 11 || !dynamicPtrCast<const Ieee80211OfdmPhyHeader>(phy) ||
                 tx->getDuration() != SimTime(rts ? 72 : 64, SIMTIME_US) ||
                 (!rts && tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US)))
                 throw cRuntimeError("Expected legacy RTS and CTS at 6 Mb/s");
@@ -71,7 +85,10 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         if (header->getType() == ST_ACK) {
             // Legacy rate 6 Mb/s, a 14-byte ACK occupies 64 us.
             const int duration = run == 10 ? 2 : 4;
-            if (run < 8 || tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US) ||
+            auto expectedRadio = run == 9 || run >= 11 ? peerRadio : receiverRadio;
+            auto expectedAddress = run == 10 ? peerAddress : senderAddress;
+            if (source != expectedRadio || header->getReceiverAddress() != expectedAddress ||
+                run < 8 || tx->getStartTime() != previousEnd + SimTime(32, SIMTIME_US) ||
                 tx->getDuration() != SimTime(64, SIMTIME_US) || header->getDurationField() != SimTime(duration, SIMTIME_US))
                 throw cRuntimeError("Unexpected ACK airtime or Duration/ID");
             ++acknowledgements;
@@ -103,6 +120,8 @@ class ItsG5Profile2FormatsAudit : public cSimpleModule, public cListener
         const int expectedProfile1 = run == 0 || run == 8 || run == 10 ? 0 : expectedTransmissions;
         const int expectedProfile2 = run == 7 ? 2 : run == 9 || run >= 11 ? 0 : 1;
         const int expectedProtectionFrames = run >= 11 ? 1 : 0;
+        if (run == 7 && (originalDeliveries != 1 || editedDeliveries != 1))
+            throw cRuntimeError("Expected one original and the distinct sequence-42 payload");
         if (rtsTransmissions != expectedProtectionFrames || ctsTransmissions != expectedProtectionFrames)
             throw cRuntimeError("Unexpected ITS-G5 protection exchange counts (RTS %d, CTS %d)", rtsTransmissions, ctsTransmissions);
         if (dataTransmissions != expectedTransmissions || acknowledgements != (run >= 8 ? 1 : 0) ||
@@ -125,6 +144,12 @@ Define_ProtocolTest(itsg5_profile2_formats)
         test.intercept(tap("radioMedium").from("sender").to("receiver").nth(2).mutate([](Packet *packet) {
             mutateDataHeader(packet, [](Ieee80211DataHeader& data) { data.setSequenceNumber(SequenceNumberCyclic(42)); });
             const auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+            const auto mac = packet->peekDataAt<Ieee80211DataHeader>(phy->getChunkLength());
+            const auto payloadOffset = phy->getChunkLength() + mac->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH;
+            const auto prefix = packet->popAtFront<Chunk>(payloadOffset);
+            packet->popAtFront(B(100));
+            packet->insertAtFront(makeShared<BytesChunk>(std::vector<uint8_t>(100, 2)));
+            packet->insertAtFront(prefix);
             const auto paddingLength = packet->getDataLength() - phy->getChunkLength() - phy->getLengthField();
             const auto padding = paddingLength > b(0) ? packet->popAtBack(paddingLength) : nullptr;
             auto trailer = packet->removeAtBack<Ieee80211MacTrailer>(B(4));

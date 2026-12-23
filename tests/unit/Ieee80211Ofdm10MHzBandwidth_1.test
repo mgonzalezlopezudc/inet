@@ -11,10 +11,14 @@ using namespace inet::physicallayer;
 %activity:
 const auto modes = Ieee80211ModeSet::getModeSet("p");
 ASSERT(modes->getNumModes() == 8);
+if (modes->getNumModes() != 8)
+    throw cRuntimeError("Expected eight OFDM modes");
 for (int i = 0; i < modes->getNumModes(); ++i) {
     auto mode = omnetpp::check_and_cast<const Ieee80211OfdmMode *>(modes->getMode(i));
     ASSERT(mode->getSignalMode()->getBandwidth() == Hz(10e6));
     ASSERT(mode->getDataMode()->getBandwidth() == Hz(10e6));
+    if (mode->getSignalMode()->getBandwidth() != Hz(10e6) || mode->getDataMode()->getBandwidth() != Hz(10e6))
+        throw cRuntimeError("Mode %d does not use 10 MHz for SIGNAL and DATA", i);
 }
 EV << "All half-clocked OFDM modes use 10 MHz.\n";
 

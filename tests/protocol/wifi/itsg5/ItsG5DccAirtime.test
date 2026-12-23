@@ -9,8 +9,64 @@ four-millisecond data PPDU bound and a rolling-budget overrun due to an ACK.
 #include "OcbTestSupport.h"
 #include "inet/linklayer/ieee80211/itsg5/ItsG5LocalBusyRatio.h"
 #include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Tag_m.h"
+#include "inet/physicallayer/wireless/ieee80211/packetlevel/Ieee80211Transmission.h"
 
 namespace inet::protocoltest {
+
+class AirtimeObserver : public cSimpleModule, public cListener
+{
+    std::vector<std::pair<simtime_t, simtime_t>> intervals;
+    int dataCount = 0;
+  protected:
+    using cListener::finish;
+    void initialize() override {
+        getModuleByPath("^.sender.wlan.radio")->subscribe(transmissionStartedSignal, this);
+    }
+    void receiveSignal(cComponent *, simsignal_t, cObject *value, cObject *) override {
+        auto tx = check_and_cast<const Ieee80211Transmission *>(value);
+        auto phy = Ieee80211Radio::peekIeee80211PhyHeaderAtFront(tx->getPacket());
+        auto header = tx->getPacket()->peekAt<Ieee80211MacHeader>(phy->getChunkLength());
+        int run = getEnvir()->getConfigEx()->getActiveRunNumber();
+        bool data = dynamicPtrCast<const Ieee80211DataHeader>(header) != nullptr;
+        if (data) {
+            ++dataCount;
+            if (run == 2 && (dataCount != 1 || tx->getDuration() != SimTime(4, SIMTIME_MS)))
+                throw cRuntimeError("Expected exactly the boundary 4 ms DATA PPDU");
+            if ((run == 5 || run == 6) && dataCount == 2) {
+                auto end = intervals.front().second;
+                auto offTime = run == 5 ? SimTime(0.058386285714) : SimTime(1, SIMTIME_S);
+                if (tx->getStartTime() < end + offTime)
+                    throw cRuntimeError("DATA starts before the off-time measured from actual PPDU end");
+            }
+        }
+        if (run == 4 && header->getType() != ST_ACK) {
+            // Rolling occupancy is piecewise linear between local TX edges
+            // and those edges shifted by the one-second window.
+            std::vector<simtime_t> points = {tx->getStartTime(), tx->getEndTime()};
+            for (auto interval : intervals) {
+                for (auto edge : {interval.first + SimTime(1, SIMTIME_S), interval.second + SimTime(1, SIMTIME_S)})
+                    if (edge > tx->getStartTime() && edge < tx->getEndTime())
+                        points.push_back(edge);
+            }
+            for (auto point : points) {
+                simtime_t earliest = point - SimTime(1, SIMTIME_S);
+                simtime_t occupied = point - tx->getStartTime();
+                for (auto interval : intervals)
+                    if (interval.second > earliest)
+                        occupied += interval.second - std::max(interval.first, earliest);
+                if (occupied > SimTime(30, SIMTIME_MS))
+                    throw cRuntimeError("Initiated PPDU exceeds the rolling 30 ms local airtime allowance at %s", point.str().c_str());
+            }
+        }
+        intervals.emplace_back(tx->getStartTime(), tx->getEndTime());
+    }
+    void finish() override {
+        int run = getEnvir()->getConfigEx()->getActiveRunNumber();
+        if ((run == 2 && dataCount != 1) || ((run == 5 || run == 6) && dataCount != 2))
+            throw cRuntimeError("Missing or duplicate observed DATA PPDU");
+    }
+};
+Define_Module(AirtimeObserver);
 
 static Action reportAt(double time, double ratio)
 {
@@ -22,6 +78,15 @@ static Action reportAt(double time, double ratio)
 static EventPattern dataAttempt()
 {
     return on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame);
+}
+
+static EventPattern dataAttemptWithId(uint8_t id)
+{
+    return dataAttempt().assertEvent([id](const MatchContext& c) {
+        auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+        auto payload = c.event.packet->peekDataAt<BytesChunk>(header->getChunkLength() + B(8) + IPv4_MIN_HEADER_LENGTH, B(1));
+        return payload->getBytes().at(0) == id;
+    });
 }
 
 static EventPattern deferredAttempt()
@@ -42,29 +107,29 @@ static ProtocolTest checkReportReplacement(bool enabled)
     ProtocolTest test("itsg5_dcc_airtime");
     test.act(sendPayloadAt(0.001, 1, group, 3));
     if (enabled)
-        test.never(dataAttempt().within(0.098));
-    test.once(dataAttempt().describe("the first frame after the initial admission decision").within(0.012))
+        test.never(dataAttempt().within(0.099));
+    test.once(dataAttemptWithId(1).describe("the first frame after the initial admission decision").within(0.012))
         .act(reportAt(0.105, 0.70))
         .act(sendPayloadAt(0.110, 2, group, 3));
     if (enabled)
         test.once(deferredAttempt().describe("high CBR defers the second frame").within(0.005))
             .meanwhile(never(dataAttempt().within(0.024)));
     else
-        test.once(dataAttempt().within(0.005));
+        test.once(dataAttemptWithId(2).within(0.005));
     test.act(reportAt(0.125, NaN))
         .act(reportAt(0.135, 0.62001));
     if (enabled)
-        test.once(dataAttempt().describe("the second frame resumes after a valid low CBR").within(0.004));
+        test.once(dataAttemptWithId(2).describe("the second frame resumes after a valid low CBR").within(0.004));
     test.act(sendPayloadAt(0.140, 3, group, 3));
     if (enabled)
         test.once(deferredAttempt().describe("the low-CBR 25 ms minimum holds the third frame").within(0.004))
             .meanwhile(never(dataAttempt().within(0.039)));
     else
-        test.once(dataAttempt().within(0.004));
+        test.once(dataAttemptWithId(3).within(0.004));
     test.act(reportAt(0.145, 0.80))
         .act(reportAt(0.180, 0));
     if (enabled)
-        test.once(dataAttempt().describe("the raised CBR delayed the wakeup until the next lower report").within(0.004));
+        test.once(dataAttemptWithId(3).describe("the raised CBR delayed the wakeup until the next lower report").within(0.004));
     return test;
 }
 
@@ -76,21 +141,38 @@ static ProtocolTest checkProtectedRetry()
             .nth(1).drop().describe("lose exactly the first ACK"))
         .act(sendPayloadAt(0.101, 1, receiverAddress, 3))
         .once(EventPattern(rts).assertEvent([](const MatchContext& c) {
-            return c.event.packet->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getNetBitrate() == Mbps(3);
+            auto header = c.event.packet->peekAtFront<Ieee80211RtsFrame>();
+            return header->getReceiverAddress() == receiverAddress && header->getTransmitterAddress() == senderAddress &&
+                c.event.packet->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getNetBitrate() == Mbps(3);
         }).describe("opening RTS at the prepared protection rate").within(0.004))
+        .once(controlFrame("receiver.wlan.mac", "packetSentToLower", ST_CTS).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == senderAddress;
+        }).within(0.004))
         .once(dataAttempt().assertEvent([](const MatchContext& c) {
-            return c.event.packet->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getNetBitrate() == Mbps(6);
-        }).capture("firstData", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.004))
+            auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+            return header->getReceiverAddress() == receiverAddress && header->getTransmitterAddress() == senderAddress &&
+                c.event.packet->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getNetBitrate() == Mbps(6);
+        }).capture("sequence", [](const PacketEvent& e) { return cValue(e.packet->peekAtFront<Ieee80211DataHeader>()->getSequenceNumber().get()); })
+          .capture("firstData", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.004))
         .once(controlFrame("receiver.wlan.mac", "packetSentToLower", ST_ACK).within(0.004))
         .once(deferredAttempt().describe("the ACK-driven retry needs fresh admission").within(0.004))
         .once(EventPattern(rts).assertEvent([](const MatchContext& c) {
-            return c.event.time >= SimTime(c.get("firstData").doubleValue()) + SimTime(25256, SIMTIME_US) &&
+            auto header = c.event.packet->peekAtFront<Ieee80211RtsFrame>();
+            return header->getReceiverAddress() == receiverAddress && header->getTransmitterAddress() == senderAddress &&
+                   c.event.time >= SimTime(c.get("firstData").doubleValue()) + SimTime(25256, SIMTIME_US) &&
                    c.event.packet->getTag<Ieee80211ModeReq>()->getMode()->getDataMode()->getNetBitrate() == Mbps(3);
         }).describe("a new protected exchange after the minimum off-time").within(0.03))
+        .once(controlFrame("receiver.wlan.mac", "packetSentToLower", ST_CTS).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekAtFront<Ieee80211MacHeader>()->getReceiverAddress() == senderAddress;
+        }).within(0.004))
         .once(dataAttempt().assertEvent([](const MatchContext& c) {
-            return c.event.packet->peekAtFront<Ieee80211DataHeader>()->getRetry();
+            auto h = c.event.packet->peekAtFront<Ieee80211DataHeader>();
+            return h->getRetry() && h->getSequenceNumber().get() == c.get("sequence").intValue() &&
+                h->getReceiverAddress() == receiverAddress && h->getTransmitterAddress() == senderAddress;
         }).describe("a retry of the original data").within(0.004))
-        .once(controlFrame("sender.wlan.mac", "packetReceivedFromLower", ST_ACK).within(0.004));
+        .once(controlFrame("sender.wlan.mac", "packetReceivedFromLower", ST_ACK).assertEvent([](const MatchContext& c) {
+            return c.event.packet->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == senderAddress;
+        }).within(0.004));
 }
 
 static ProtocolTest checkDataLength()
@@ -98,6 +180,7 @@ static ProtocolTest checkDataLength()
     const auto group = MacAddress::BROADCAST_ADDRESS;
     // At 3 Mb/s, a 1482 B PSDU fits in exactly 4 ms. A 1483 B PSDU needs another symbol.
     return ProtocolTest("itsg5_dcc_airtime")
+        .meanwhile(never(controlFrame("sender.wlan.mac", "packetSentToLower", ST_RTS).within(0.120)))
         .act(sendPayloadAt(0.101, 1, group, 3, 1425))
         .once(on("sender.wlan.mac.hcf").signal("packetDropped").filterEvent(isDataFrame).assertEvent([](const MatchContext& c) {
             return c.event.packet->getDataLength() == B(1483);
@@ -113,6 +196,7 @@ static ProtocolTest checkRollingBudget()
     const auto group = MacAddress::BROADCAST_ADDRESS;
     auto rts = controlFrame("sender.wlan.mac", "packetSentToLower", ST_RTS);
     ProtocolTest test("itsg5_dcc_airtime");
+    test.meanwhile(exactlyTimes(1, EventPattern(rts).within(1.2)));
     // At 3 Mb/s, seven 1482 B PSDUs and one 732 B PSDU occupy 30 ms.
     for (int i = 0; i < 8; ++i) {
         int length = i == 7 ? 674 : 1424;
@@ -147,6 +231,7 @@ static ProtocolTest checkHighRatioOffTime()
 {
     const auto group = MacAddress::BROADCAST_ADDRESS;
     return ProtocolTest("itsg5_dcc_airtime")
+        .meanwhile(never(controlFrame("sender.wlan.mac", "packetSentToLower", ST_RTS).within(0.2)))
         .act(sendPayloadAt(0.101, 1, group, 3, 1))
         .once(dataAttempt().capture("initialStart", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.004))
         .act(reportAt(0.105, 0.70))
@@ -163,12 +248,13 @@ static ProtocolTest checkOffTimeCap()
 {
     const auto group = MacAddress::BROADCAST_ADDRESS;
     ProtocolTest test("itsg5_dcc_airtime");
+    test.meanwhile(never(controlFrame("sender.wlan.mac", "packetSentToLower", ST_RTS).within(1.12)));
     test.act(sendPayloadAt(0.101, 1, group, 3, 1424))
         .once(dataAttempt().capture("initialStart", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.004))
         .act(reportAt(0.105, 0.9))
         .act(sendPayloadAt(0.110, 2, group, 3))
         .once(deferredAttempt().within(0.004))
-        .meanwhile(never(dataAttempt().describe("no transmission before the off-time cap").within(0.98)));
+        .meanwhile(never(dataAttempt().describe("no transmission before the off-time cap").within(0.995)));
     for (int window = 2; window <= 11; ++window)
         test.act(reportAt(window / 10.0, 0.9));
     return test.once(dataAttempt().assertEvent([](const MatchContext& c) {
@@ -195,8 +281,19 @@ Define_ProtocolTest(itsg5_dcc_airtime)
 
 } // namespace inet::protocoltest
 
+%file: ItsG5DccAirtime.ned
+@namespace(inet::protocoltest);
+import inet.protocoltest.wifi.OcbTestNetwork;
+simple AirtimeObserver {}
+network ItsG5DccAirtimeNetwork extends OcbTestNetwork
+{
+    submodules:
+        audit: AirtimeObserver;
+}
+
 %inifile: test.ini
 [General]
+network = ItsG5DccAirtimeNetwork
 sim-time-limit = 1300ms
 *.tester.testName = "itsg5_dcc_airtime"
 *.sender.wlan.typename = "ItsG5Interface"

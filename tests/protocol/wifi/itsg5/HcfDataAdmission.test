@@ -7,6 +7,7 @@ Check temporary unavailability, deferred access, recontention and rejection.
 %file: HcfDataAdmission.cc
 #include "OcbTestSupport.h"
 #include "inet/linklayer/ieee80211/mac/contract/IDataTransmissionAdmission.h"
+#include "inet/linklayer/ieee80211/mac/channelaccess/Edcaf.h"
 
 namespace inet::protocoltest {
 
@@ -15,11 +16,20 @@ class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmi
   private:
     bool available = false;
     simtime_t eligibleAt = SIMTIME_ZERO;
+    mutable bool sawRejectedExchange = false;
+    mutable bool sawAdmissibleExchange = false;
 
   protected:
     void initialize() override
     {
         available = getEnvir()->getConfigEx()->getActiveRunNumber() == 1;
+    }
+
+    void finish() override
+    {
+        if (getEnvir()->getConfigEx()->getActiveRunNumber() == 1 &&
+            (!sawRejectedExchange || !sawAdmissibleExchange))
+            throw cRuntimeError("Expected proposals on both sides of the 700 us airtime threshold");
     }
 
     void handleMessage(cMessage *message) override
@@ -32,7 +42,10 @@ class ScriptedDataAdmission : public cSimpleModule, public IDataTransmissionAdmi
 
     bool canEverAdmit(const DataTransmissionExchange& exchange) const override
     {
-        return exchange.dataAirtime <= SimTime(700, SIMTIME_US);
+        bool admitted = exchange.dataAirtime <= SimTime(700, SIMTIME_US);
+        sawRejectedExchange |= !admitted;
+        sawAdmissibleExchange |= admitted;
+        return admitted;
     }
 
     simtime_t getEarliestStart(const DataTransmissionExchange&, simtime_t now) const override
@@ -69,11 +82,17 @@ Define_ProtocolTest(hcf_data_admission)
             .meanwhile(never(EventPattern(data).within(0.038)))
             .act(setEligibilityAt(0.010, true, 0.050))
             .once(on("sender.wlan.mac.hcf").signal("dataTransmissionDeferred").within(0.005))
+            .act(action().at(0.015).run<Edcaf>("sender.wlan.mac.hcf.edca.edcaf[1]", [](Edcaf& edcaf) {
+                if (edcaf.isOwning())
+                    throw cRuntimeError("Deferred access retained its grant");
+            }))
             .act(setEligibilityAt(0.020, false, 0.050))
             .act(setEligibilityAt(0.030, true, 0.040))
             .once(EventPattern(data).assertEvent([](const MatchContext& c) {
                 const auto header = c.event.packet->peekAtFront<Ieee80211DataHeader>();
-                return c.event.time >= SimTime(0.040) && !header->getRetry();
+                auto edcaf = check_and_cast<Edcaf *>(c.event.module->getSimulation()->getSystemModule()->getModuleByPath("sender.wlan.mac.hcf.edca.edcaf[1]"));
+                return c.event.time >= SimTime(0.040) && !header->getRetry() && edcaf->isOwning() &&
+                    edcaf->getTxopProcedure()->getStart() == c.event.time;
             }).describe("first DATA after a fresh contention grant").within(0.015))
             .once(EventPattern(received).assertEvent([](const MatchContext& c) {
                 return hasPayload(c.event, 1, receiverAddress, 3);

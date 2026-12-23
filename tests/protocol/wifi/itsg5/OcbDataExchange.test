@@ -18,7 +18,7 @@ static bool hasDirectHeader(const PacketEvent& event, const MacAddress& destinat
     const std::vector<uint8_t> expectedTa = {2, 0, 0, 0, 0, 1};
     const auto expectedBssid = std::vector<uint8_t>(6, ocb ? 255 : 0);
     return data->getType() == (priority < 0 ? ST_DATA : ST_DATA_WITH_QOS) &&
-           (priority < 0 || data->getTid() == priority) && (bytes.at(1) & 3) == 0 &&
+           (priority < 0 || (data->getTid() == priority && (destination.isBroadcast() || data->getAckPolicy() == NORMAL_ACK))) && (bytes.at(1) & 3) == 0 &&
            std::equal(expectedRa.begin(), expectedRa.end(), bytes.begin() + 4) &&
            std::equal(expectedTa.begin(), expectedTa.end(), bytes.begin() + 10) &&
            std::equal(expectedBssid.begin(), expectedBssid.end(), bytes.begin() + 16);
@@ -44,12 +44,15 @@ Define_ProtocolTest(ocb_data_exchange)
         .once(on("sender.wlan.mac").signal("packetSentToLower").filterEvent(isDataFrame)
             .assertEvent([=](const MatchContext& c) { return hasDirectHeader(c.event, receiverAddress, ocb, priority); })
             .describe("the serialized individual header").within(0.01))
+        .once(on("receiver.wlan.mac").signal("packetReceivedFromLower").filterEvent(isDataFrame)
+            .capture("rxEnd", [](const PacketEvent& e) { return e.time.dbl(); }).within(0.01))
         .once(on("receiver.endpoint").signal("packetReceivedFromLower")
             .assertEvent([=](const MatchContext& c) { return hasPayload(c.event, 2, receiverAddress, priority); })
             .describe("the individual payload and its MAC metadata").within(0.01))
         .once(on("receiver.wlan.mac").signal("packetSentToLower").filterEvent(isAckFrame)
             .assertEvent([](const MatchContext& c) {
-                return c.event.packet->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == senderAddress;
+                return c.event.packet->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == senderAddress &&
+                    c.event.time == SimTime(c.get("rxEnd").doubleValue()) + SimTime(32, SIMTIME_US);
             }).describe("an ACK to the transmitter of the individual frame").within(0.001));
 }
 

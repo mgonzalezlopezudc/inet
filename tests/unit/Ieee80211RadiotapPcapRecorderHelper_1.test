@@ -48,7 +48,7 @@ static void require(bool condition, const char *message)
 }
 
 // An ACK frame with a computed FCS: 14 bytes.
-static Packet *createMacFrame()
+static Packet *createMacFrame(bool includeFcs = true)
 {
     auto packet = new Packet("ack");
     auto ack = makeShared<Ieee80211AckFrame>();
@@ -56,7 +56,8 @@ static Packet *createMacFrame()
     packet->insertAtBack(ack);
     auto trailer = makeShared<Ieee80211MacTrailer>();
     trailer->setFcsMode(FCS_COMPUTED);
-    packet->insertAtBack(trailer);
+    if (includeFcs)
+        packet->insertAtBack(trailer);
     packet->addTag<PacketProtocolTag>()->setProtocol(&Protocol::ieee80211Mac);
     return packet;
 }
@@ -70,13 +71,13 @@ static void addReceptionTags(Packet *packet, const IIeee80211Mode *mode, const I
     packet->addTag<SignalTimeInd>()->setStartTime(SimTime(0.001234567));
 }
 
-static Ptr<const Ieee80211RadiotapHeader> convert(const Ieee80211RadiotapPcapRecorderHelper& helper, Packet *packet, b frontOffset, b backOffset, Direction direction)
+static Ptr<const Ieee80211RadiotapHeader> convert(const Ieee80211RadiotapPcapRecorderHelper& helper, Packet *packet, b frontOffset, b backOffset, Direction direction, B expectedLength = B(14))
 {
     std::unique_ptr<Packet> record(helper.tryConvertToLinkType(packet, frontOffset, backOffset, LINKTYPE_IEEE802_11_RADIOTAP, &Protocol::ieee80211Mac, direction));
     require(record != nullptr, "the helper must convert an 802.11 frame");
     require(record->getTag<PacketProtocolTag>()->getProtocol() == &Protocol::ieee80211Radiotap, "the record must have the Radiotap protocol");
     auto header = record->popAtFront<Ieee80211RadiotapHeader>();
-    require(record->getDataLength() == B(14), "the record must hold the MAC frame and nothing else");
+    require(record->getDataLength() == expectedLength, "the record must hold the MAC frame and nothing else");
     require(record->peekAtFront<Ieee80211AckFrame>()->getReceiverAddress() == MacAddress("02:00:00:00:00:01"), "the MAC frame must follow the header");
     Packet bytes("bytes", header);
     require(bytes.peekAllAsBytes()->getChunkLength() == header->getChunkLength(), "the header must serialize");
@@ -165,10 +166,16 @@ require(header->getRate() == 22 && header->getTxPower() == 13, "sent: wrong rate
 require(header->getChannelFrequency() == 2412 && header->getChannelFlags() == (RADIOTAP_CHANNEL_CCK | RADIOTAP_CHANNEL_2GHZ), "sent: wrong channel");
 EV << "sent: converted\n";
 
-// an imported frame without FCS
+// A negative indication also takes precedence when a trailer is present.
 packet = createMacFrame();
 packet->addTag<FcsInd>()->setHasFcs(false);
 header = convert(helper, packet, b(0), b(0), DIRECTION_INBOUND);
+require(header->getFlags() == 0 && header->getPresent() == (1 << RADIOTAP_FLAGS), "negative indication: wrong flags");
+
+// An imported frame without a trailer, not merely a negative indication.
+packet = createMacFrame(false);
+packet->addTag<FcsInd>()->setHasFcs(false);
+header = convert(helper, packet, b(0), b(0), DIRECTION_INBOUND, B(10));
 require(header->getFlags() == 0 && header->getPresent() == (1 << RADIOTAP_FLAGS), "imported: wrong flags");
 EV << "imported: no FCS\n";
 
