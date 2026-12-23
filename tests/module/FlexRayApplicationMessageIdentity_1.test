@@ -114,7 +114,7 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
                 {3, 0, encodeIdentifiedApplicationPayload(1, 99, 8)},             // lengthMismatch (expected >= 10)
                 {87, 0, encodeIdentifiedApplicationPayload(2, 5, 10)},            // lengthMismatch dynamic (expected == 8)
                 {3, 0, encodeIdentifiedApplicationPayload(999, 77, 10)},          // unexpectedStreamId
-                {3, 0, encodeIdentifiedApplicationPayload(1, 0x0000002A, 10)}     // synthetic 0x2A seq check
+                {3, 0, {0, 0, 0, 1, 0, 0, 0, 42, 0, 0}}     // synthetic 0x2A seq check
             }) {
                 auto p = new Packet("injected", makeShared<BytesChunk>(bytes));
                 auto ind = p->addTag<FlexRayInd>();
@@ -147,7 +147,7 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
         // monotonic persistent sequences across stop/start (no reset to 0 after restart!).
         std::vector<uint32_t> seqsA, seqsB;
         bool beforeStop = false, afterStart = false, acceptedReference = false;
-        int rejShort = 0, rejLen = 0, rejStream = 0;
+        int rejShort = 0, rejStatic = 0, rejDynamic = 0, rejStream = 0;
         for (const auto& d : rxApp->decisions) {
             if (d.accepted && d.streamId == 1 && d.sequence == 42)
                 acceptedReference = d.channel == 0 && d.usefulBytes == 2;
@@ -161,7 +161,8 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
             }
             else if (!d.accepted) {
                 if (d.reason == "tooShort" && !d.streamId && !d.sequence) rejShort++;
-                else if (d.reason == "lengthMismatch" && d.streamId && d.sequence) rejLen++;
+                else if (d.reason == "lengthMismatch" && d.streamId == 1 && d.sequence == 99) rejStatic++;
+                else if (d.reason == "lengthMismatch" && d.streamId == 2 && d.sequence == 5) rejDynamic++;
                 else if (d.reason == "unexpectedStreamId" && d.streamId == 999 && d.sequence == 77) rejStream++;
             }
         }
@@ -172,9 +173,9 @@ class IdentityDriver : public cSimpleModule, public LifecycleController
         for (size_t i = 1; i < seqsA.size(); i++)
             if (seqsA[i] <= seqsA[i - 1])
                 throw cRuntimeError("Identified sender sequence must persist monotonically across stop/start");
-        if (rejShort != 1 || rejLen != 2 || rejStream != 1)
+        if (rejShort != 1 || rejStatic != 1 || rejDynamic != 1 || rejStream != 1)
             throw cRuntimeError("Unexpected rejection counts: tooShort=%d lengthMismatch=%d unexpectedStreamId=%d",
-                    rejShort, rejLen, rejStream);
+                    rejShort, rejStatic + rejDynamic, rejStream);
         EV_INFO << "Verified FlexRay application message identity and rejection reasons\n";
     }
 };

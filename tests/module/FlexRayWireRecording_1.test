@@ -113,19 +113,6 @@ class WireRecordingDriver : public cSimpleModule, public LifecycleController
         if (id.empty() || text.find("0.043002" + source + "receptionUpdated\t" + id + "\t", idStart) == std::string::npos)
             throw cRuntimeError("Missing shortening update for symbol %s", id.c_str());
 
-        std::ifstream man("results/wirerec_test/rec-manifest.json");
-        if (!man.is_open())
-            throw cRuntimeError("Expected rec-manifest.json to exist");
-        std::ostringstream ms;
-        ms << man.rdbuf();
-        std::string manText = ms.str();
-        if (manText.find("\"completed\": true") == std::string::npos ||
-            manText.find("\"wire\": [\"WireRecordingNetwork.node[1].flexray.phyA\", \"WireRecordingNetwork.node[2].flexray.phyA\"]") == std::string::npos ||
-            manText.find("\"wireOperationalInterruptions\": {") == std::string::npos ||
-            manText.find("\"WireRecordingNetwork.node[2].flexray.phyA\": [{\"time\": \"0.03\", \"state\": \"goingDown\"}, {\"time\": \"0.03\", \"state\": \"down\"}, {\"time\": \"0.045\", \"state\": \"finalNotOperating\"}]") == std::string::npos ||
-            manText.find("\"WireRecordingNetwork.node[1].flexray.phyA\": [") != std::string::npos)
-            throw cRuntimeError("Unexpected wire manifest or wireOperationalInterruptions content:\n%s", manText.c_str());
-
         EV_INFO << "Verified FlexRay wire event recording\n";
     }
 };
@@ -196,3 +183,20 @@ seed-set = 0
 
 %contains: stdout
 Verified FlexRay wire event recording
+%file: check_manifest.py
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("results/wirerec_test/rec-manifest.json").read_text())
+if manifest["completed"] is not True or manifest["sources"]["wire"] != ['WireRecordingNetwork.node[1].flexray.phyA', 'WireRecordingNetwork.node[2].flexray.phyA']:
+    raise ValueError("Incomplete recording or wrong wire sources")
+expected = [{"time": "0.03", "state": "goingDown"}, {"time": "0.03", "state": "down"},
+            {"time": "0.045", "state": "finalNotOperating"}]
+if manifest["wireOperationalInterruptions"] != {"WireRecordingNetwork.node[2].flexray.phyA": expected}:
+    raise ValueError("Unexpected wire interruptions")
+print("Verified recorder manifest")
+
+%postrun-command: python3 ./check_manifest.py
+
+%contains: postrun-command(1).out
+Verified recorder manifest

@@ -133,9 +133,7 @@ class EventsDriver : public cSimpleModule
             throw cRuntimeError("Disabled recorder must not create output files");
 
         auto tsvPath = std::filesystem::path("results/appevents_test/enabled-application-events.tsv");
-        auto manPath = std::filesystem::path("results/appevents_test/enabled-manifest.json");
         std::string tsv = readTextFile(tsvPath);
-        std::string manifest = readTextFile(manPath);
 
         if (tsv.rfind("time\tsource\tevent\tstreamId\tsequence\tchannel\tusefulBytes\trejectionReason\n", 0) != 0)
             throw cRuntimeError("Unexpected TSV header");
@@ -191,9 +189,14 @@ class EventsDriver : public cSimpleModule
         if (obs->acceptedList != dis->acceptedList)
             throw cRuntimeError("Recorder enablement must not alter observed host admission behavior");
 
-        if (manifest.find("\"completed\": true") == std::string::npos ||
-            manifest.find("\"frameRejections\":") == std::string::npos)
-            throw cRuntimeError("Manifest JSON missing completed/frameRejections fields");
+        std::map<std::pair<std::string, std::string>, int> observed;
+        for (const auto& [id, sequence, channel] : obs->acceptedList) {
+            if (id != 1 || (channel != 0 && channel != 1))
+                throw cRuntimeError("Unexpected stream or channel in acceptance callback");
+            observed[{std::to_string(sequence), channel == 0 ? "A" : "B"}]++;
+        }
+        if (observed != accSeqs)
+            throw cRuntimeError("Recorded acceptances differ from the live receiver callbacks");
 
         if (!overwriteChecked)
             throw cRuntimeError("Expected overwriteCheck to have run before finish");
@@ -301,3 +304,19 @@ seed-set = 0
 
 %contains: stdout
 Verified FlexRay application events and recorder output
+
+%file: check_manifest.py
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("results/appevents_test/enabled-manifest.json").read_text())
+if manifest["completed"] is not True or manifest["sources"]["application"] != ['ApplicationEventsNetwork.node[0].host', 'ApplicationEventsNetwork.observer.host']:
+    raise ValueError("Incomplete recording or wrong application sources")
+if manifest["frameRejections"] != {"ApplicationEventsNetwork.observer.flexray.controller": {}}:
+    raise ValueError("Unexpected frame rejection summary")
+print("Verified recorder manifest")
+
+%postrun-command: python3 ./check_manifest.py
+
+%contains: postrun-command(1).out
+Verified recorder manifest

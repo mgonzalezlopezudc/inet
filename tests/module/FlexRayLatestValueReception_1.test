@@ -121,6 +121,8 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
         auto *obsApp = check_and_cast<LatestValueApp *>(observerNode->getSubmodule("host"));
         LifecycleOperation::StringMap params;
         if (strcmp(msg->getName(), "stopReceiver") == 0) {
+            // Stream 2 has no live sender that could restore its state after restart.
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 41, 10));
             auto *op = new ModuleStopOperation();
             op->initialize(observerNode, params);
             initiateOperation(op);
@@ -133,11 +135,16 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
         else if (strcmp(msg->getName(), "restartPersistCheck") == 0) {
             obsListener.events.clear();
             obsApp->deliverInd(3, 0, encodeIdentifiedApplicationPayload(1, 66, 10));
-            bool sawEqual = false;
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 41, 10));
+            bool sawEqual = false, retained = false;
             for (const auto& ev : obsListener.events) {
                 if (ev.streamId == 1 && ev.sequence == 66 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
                     sawEqual = true;
+                if (ev.streamId == 2 && ev.sequence == 41 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED)
+                    retained = true;
             }
+            if (!retained)
+                throw cRuntimeError("Stream 2 lost its sequence across restart");
             if (!sawEqual)
                 throw cRuntimeError("Expected seq=66 after receiver stop/start to be equalSequenceSuppressed");
         }
@@ -155,6 +162,7 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 44, 10));
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 43, 10));
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 99, 8)); // malformed too small for payloadBytes=10
+            obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 43, 10));
             obsApp->deliverInd(5, 1, encodeIdentifiedApplicationPayload(2, 45, 10));
 
             // 1b) Independent streams sharing frame ID (slot 6 ch A = stream 4, slot 6 ch B = stream 5):
@@ -173,6 +181,8 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
             int acc2_42 = 0, eq2_42 = 0, acc2_44 = 0, obs2_43 = 0, rej2_99 = 0, acc2_45 = 0;
             int acc5_50 = 0, acc4_5 = 0, acc1_1000_B = 0, eq1_1000_A = 0, acc3_7 = 0;
             for (const auto& ev : obsListener.events) {
+                if (ev.streamId == 2 && (ev.sequence == 43 || ev.sequence == 99) && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED)
+                    throw cRuntimeError("Obsolete or malformed input accepted");
                 if (ev.streamId == 2 && ev.sequence == 42 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_42++;
                 if (ev.streamId == 2 && ev.sequence == 42 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED) eq2_42++;
                 if (ev.streamId == 2 && ev.sequence == 44 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc2_44++;
@@ -185,7 +195,7 @@ class LatestValueDriver : public cSimpleModule, public LifecycleController
                 if (ev.streamId == 1 && ev.sequence == 1000 && ev.channel == 0 && ev.kind == FlexRayApplicationEvent::Kind::EQUAL_SEQUENCE_SUPPRESSED) eq1_1000_A++;
                 if (ev.streamId == 3 && ev.sequence == 7 && ev.kind == FlexRayApplicationEvent::Kind::ACCEPTED) acc3_7++;
             }
-            if (acc2_42 != 1 || eq2_42 != 1 || acc2_44 != 1 || obs2_43 != 1 || rej2_99 != 1 || acc2_45 != 1)
+            if (acc2_42 != 1 || eq2_42 != 1 || acc2_44 != 1 || obs2_43 != 2 || rej2_99 != 1 || acc2_45 != 1)
                 throw cRuntimeError("Unexpected stream 2 latestValue synthetic decisions (%d,%d,%d,%d,%d,%d)",
                         acc2_42, eq2_42, acc2_44, obs2_43, rej2_99, acc2_45);
             if (acc5_50 != 1 || acc4_5 != 1)
