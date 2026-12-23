@@ -1,5 +1,8 @@
 %description:
 Check the long axis, border and shape distinction of oriented GeoBroadcast areas.
+ETSI TS 103 899 V2.1.1 clause 4.4 and Figure 4 define the long ellipse
+semi-axis as a and its azimuth from north; clause 3.2 reverses the ellipse
+symbols. These checks use the detailed definition and explicitly set angle 0.
 
 %includes:
 #include "inet/networklayer/geonetworking/GeoNetworkingArea.h"
@@ -7,21 +10,29 @@ Check the long axis, border and shape distinction of oriented GeoBroadcast areas
 
 using namespace inet;
 
+static void checkArea(bool condition)
+{
+    ASSERT(condition);
+    if (!condition)
+        throw cRuntimeError("Unexpected geographic area classification");
+}
+
 %activity:
 GeoNetworkingArea area;
 area.distanceA = 40;
 area.distanceB = 20;
+area.angle = 0;
 area.shape = GEO_NETWORKING_RECTANGLE;
-ASSERT(isInsideGeoNetworkingArea(area, 20, 40));
-ASSERT(!isInsideGeoNetworkingArea(area, 20.01, 40));
+checkArea(isInsideGeoNetworkingArea(area, 20, 40));
+checkArea(!isInsideGeoNetworkingArea(area, 20.01, 40));
 area.shape = GEO_NETWORKING_ELLIPSE;
-ASSERT(isInsideGeoNetworkingArea(area, 0, 40));
-ASSERT(!isInsideGeoNetworkingArea(area, 18, 35));
+checkArea(isInsideGeoNetworkingArea(area, 0, 40));
+checkArea(!isInsideGeoNetworkingArea(area, 18, 35));
 area.angle = 90;
-ASSERT(isInsideGeoNetworkingArea(area, 39, 0));
-ASSERT(!isInsideGeoNetworkingArea(area, 0, 39));
-ASSERT(isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(0), m(0))));
-ASSERT(!isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(180), m(0))));
+checkArea(isInsideGeoNetworkingArea(area, 39, 0));
+checkArea(!isInsideGeoNetworkingArea(area, 0, 39));
+checkArea(isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(0), m(0))));
+checkArea(!isInsideOrientedGeoNetworkingArea(area, GeoCoord(deg(0), deg(180), m(0))));
 std::cout << "Oriented area checks passed\n";
 
 %contains: stdout

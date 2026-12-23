@@ -1,5 +1,9 @@
 %description:
 Check oriented GeoBroadcast forwarding and facilities delivery for both shapes.
+ETSI TS 103 899 V2.1.1 clauses 4.3–4.4 define distinct distances a and b.
+TS 103 836-4-1 V2.2.1 Tables 14 and 38 also distinguish them, although
+Table 36 maps both indications to a. The b check records preservation across
+INET's interfaces while that apparent editorial conflict remains unresolved.
 
 %extraargs: -r 0..9
 
@@ -29,13 +33,15 @@ class OrientedGbcDropProbe : public cSimpleModule, public cListener
     void receiveSignal(cComponent *, simsignal_t, cObject *object, cObject *details) override {
         if (!strcmp(object->getName(), "invalidOrientedGbc")) {
             const auto reason = check_and_cast<PacketDropDetails *>(details)->getReason();
-            ASSERT(reason == (run == 5 ? INCORRECTLY_RECEIVED : FORWARDING_DISABLED));
+            if (reason != (run == 5 ? INCORRECTLY_RECEIVED : FORWARDING_DISABLED))
+                throw cRuntimeError("Unexpected invalid oriented GBC drop reason");
             ++drops;
         }
     }
 
     void finish() override {
-        ASSERT(drops == (run >= 5 ? 1 : 0));
+        if (drops != (run >= 5 ? 1 : 0))
+            throw cRuntimeError("Unexpected invalid oriented GBC drop count");
     }
 };
 
@@ -84,7 +90,6 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
             request.setHopLimit(3);
         });
     });
-    test.act(submit);
     if (run >= 5) {
         return test.intercept(tap("radioMedium").from("first").to("relay")
                 .filterPacket("ieee80211mac.type == 40").mutate([=](Packet *packet) {
@@ -115,14 +120,24 @@ Define_ProtocolTest(geonetworking_oriented_gbc)
                     packet->insertAtFront(prefix);
                     packet->setName("invalidOrientedGbc");
                 }))
-            .once(on("relay.router").signal("packetDropped").within(0.01))
             .meanwhile(never(delivered("relay.endpoint").within(0.12)))
             .meanwhile(never(delivered("axis.endpoint").within(0.12)))
-            .meanwhile(never(sent("relay.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)));
+            .meanwhile(never(sent("relay.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)))
+            .act(submit)
+            .once(on("relay.router").signal("packetDropped").within(0.01));
     }
     if (run == 2)
-        return test.once(on("first.router").signal("packetDropped").within(0.01))
+        test.meanwhile(never(sent("first.wlan.mac", MacAddress("02-00-00-00-00-02")).within(0.12)));
+    test.act(submit);
+    if (run == 2)
+        return test.once(on("first.router").signal("packetDropped").filterEvent([](const MatchContext& c) {
+                return !strcmp(c.event.packet->getName(), "testPayload");
+            }).within(0.01))
             .meanwhile(never(delivered("axis.endpoint").within(0.1)));
+    for (const char *station : {"corner.wlan.mac", "outside.wlan.mac"})
+        test.meanwhile(atLeastTimes(1, on(station).signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), "testPayload");
+        }).within(0.12)));
     test.meanwhile(exactlyTimes(1, delivered("axis.endpoint").within(0.12)))
         .meanwhile(never(delivered("outside.endpoint").within(0.12)))
         .meanwhile(never(sent("outside.wlan.mac", MacAddress::BROADCAST_ADDRESS).within(0.12)))

@@ -10,3 +10,5 @@ python3 tests/protocol/itsg5/infrastructure/generate_reference_vectors.py \
 ```
 
 The initial and revised MAPEM describe four vehicle lanes in one intersection. The revised map changes the first connection's signal group from 1 to 3. SPATEM reports two different movement phases around the UTC hour boundary and includes one observation with no timing bound. The generator round-trips the decoded values and refuses a truncated version of each packet. The protocol fixtures use these bytes to check the INET implementation independently of its encoder.
+
+The release's `DSRC.asn` defines `TimeMark` in tenths of a second: 36000 denotes an indefinite time more than one hour away, and 36001 denotes unknown. The exact one-hour boundary in `SpatemDissemination.test` records INET's selected policy; it is not established by that greater-than-one-hour wording. Leap-second values have their own interpretation in the schema. [DSRC.asn](https://forge.etsi.org/rep/ITS/asn1/is_ts103301/-/raw/release2_v2.3.1/DSRC.asn)

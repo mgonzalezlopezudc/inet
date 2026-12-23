@@ -5,7 +5,7 @@ Check that a cancellation received before the active event is discarded.
 Check timestamp freshness and validity after updates and cancellation.
 Check that DENMs with expiry outside the simulation time range are discarded.
 
-%extraargs: -r 0..10
+%extraargs: -r 0..11
 
 %file: DenmDissemination.cc
 #include <omnetpp/cmemcommbuffer.h>
@@ -33,7 +33,7 @@ static DenmService::Event event(int version = 0)
     result.area.longitude = -79981868;
     result.area.distanceA = 37;
     result.repetitionInterval = SimTime(0.06);
-    result.repetitionDuration = SimTime(2);
+    result.repetitionDuration = SimTime(1);
     result.validityDuration = 1;
     return result;
 }
@@ -68,6 +68,18 @@ class ItsFacilitiesTestTransport : public cSimpleModule
 
 Define_Module(ItsFacilitiesTestTransport);
 
+// Observe the packet at the BTP-to-DEN service boundary, before service filtering.
+class ItsFacilitiesDeliveryProbe : public cSimpleModule
+{
+  protected:
+    void handleMessage(cMessage *message) override {
+        emit(cComponent::registerSignal("packetSentToUpper"), message);
+        send(message, "upperOut");
+    }
+};
+
+Define_Module(ItsFacilitiesDeliveryProbe);
+
 static Action enableBeacon(double time, const char *path)
 {
     return action().at(time).run<GeoNetworking>(path, [](GeoNetworking& router) {
@@ -93,6 +105,11 @@ Define_ProtocolTest(denm_dissemination)
     const auto run = getEnvir()->getConfigEx()->getActiveRunNumber();
     const auto submitted = on("first.denm").signal("denmSubmitted");
     const auto received = on("last.denm").signal("denmReceived");
+    const auto btpArrival = [](const char *name) {
+        return on("last.denmProbe").signal("packetSentToUpper").filterEvent([=](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), name);
+        });
+    };
     ProtocolTest test("denm_dissemination");
     test.act(action().at(0).run<cModule>("first.denm", [](cModule&) {
         const auto bytes = bytesFromHex("020101020304c100810182000894a9e9881a452a7a6209b4e5085e06c94efa0064032384190646000f078e5e020009fe65800418ce00");
@@ -139,11 +156,20 @@ Define_ProtocolTest(denm_dissemination)
             cancellation.detectionTime != epoch || cancellation.referenceTime != epoch + 200 ||
             !cancellation.approachingPath.empty() || cancellation.encode() != cancellationBytes)
             throw cRuntimeError("INET DENM disagrees with the ETSI cancellation vector");
-    })).meanwhile(never(on("relay.denm").signal("denmReceived").within(1.13)))
+    })).meanwhile(never(on("relay.denm").signal("denmReceived").within(1.95)))
         .act(enableBeacon(0.002, "first.router"))
         .act(enableBeacon(0.007, "relay.router"))
         .act(enableBeacon(0.012, "inside.router"))
         .act(enableBeacon(0.017, "last.router"));
+    if (run == 0 || run == 1 || run == 2 || run == 5 || run == 7 || run == 8 || run == 10 || run == 11) {
+        test.meanwhile(exactlyTimes(1, EventPattern(submitted).filterEvent([](const MatchContext& c) {
+            return !its::Denm::decode(c.event.packet->peekDataAsBytes()->getBytes()).cancellation;
+        }).capture("initialTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.09)));
+        test.meanwhile(atLeastTimes(1, on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+            return c.captures.find("initialTree") != c.captures.end() &&
+                c.event.treeId == c.get("initialTree").intValue();
+        }).within(0.20)));
+    }
     if (run == 10) {
         const auto oriented = [](int version) {
             auto e = event(version);
@@ -174,6 +200,7 @@ Define_ProtocolTest(denm_dissemination)
         return test.act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
             transport.replay(true, 190, 190);
         })).meanwhile(never(EventPattern(received).within(0.02)))
+            .meanwhile(exactlyTimes(1, btpArrival("unseenCancellationDENM").within(0.02)))
             .once(on("last.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
                 return !strcmp(c.event.packet->getName(), "unseenCancellationDENM");
             }).within(0.02))
@@ -193,6 +220,7 @@ Define_ProtocolTest(denm_dissemination)
                 .act(action().at(0.230).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
                     transport.replay(true);
                 }))
+                .meanwhile(exactlyTimes(1, btpArrival("unseenCancellationDENM").within(0.02)))
                 .meanwhile(never(EventPattern(received).within(0.02)));
         return test.act(action().at(0.150).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
             transport.replay(false, 150, 150);
@@ -201,6 +229,7 @@ Define_ProtocolTest(denm_dissemination)
             .act(action().at(0.190).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
                 transport.replay(false, 60, 190);
             }))
+            .meanwhile(exactlyTimes(1, btpArrival("olderActiveDENM").within(0.02)))
             .meanwhile(never(EventPattern(received).within(0.02)))
             .act(action().at(0.220).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
                 transport.replay(true, 150, 150);
@@ -240,7 +269,9 @@ Define_ProtocolTest(denm_dissemination)
             try {
                 service.update(id, event(1));
             }
-            catch (const cRuntimeError&) {
+            catch (const cRuntimeError& error) {
+                if (strcmp(error.what(), "A DENM update requires an advancing reference time"))
+                    throw;
                 updateRejected = true;
             }
             if (!updateRejected)
@@ -258,6 +289,7 @@ Define_ProtocolTest(denm_dissemination)
                 .run<ItsFacilitiesTestTransport>("first.transport", [=](ItsFacilitiesTestTransport& transport) {
                     transport.replay(false, offset, offset);
                 }))
+                .meanwhile(exactlyTimes(1, btpArrival("olderActiveDENM").within(0.02)))
                 .meanwhile(never(EventPattern(received).within(0.02)))
                 .once(EventPattern(replayAtMac).within(0.02));
         }
@@ -265,8 +297,13 @@ Define_ProtocolTest(denm_dissemination)
             transport.replay(false, 150, 150);
         })).once(EventPattern(received).assertEvent(checkMessage(150, 0, false)).within(0.02));
     }
-    test.act(action().at(0.060).run<DenmService>("first.denm", [](DenmService& service) {
-            service.trigger(event());
+    test.act(action().at(0.060).run<DenmService>("first.denm", [=](DenmService& service) {
+            auto requested = event();
+            // Run 11 records INET's policy for an overlong request separately
+            // from the ordinary lifecycle, whose request stays within validity.
+            if (run == 11)
+                requested.repetitionDuration = SimTime(2);
+            service.trigger(requested);
         }))
         .once(EventPattern(received).assertEvent(checkMessage(60, 0, false))
             .assertEvent([](const MatchContext& c) {
@@ -279,11 +316,17 @@ Define_ProtocolTest(denm_dissemination)
                 return pdu && pdu->getDenm().approachingPath.size() == 1 &&
                     pdu->getDenm().approachingPath.front().longitude == 17;
             }).within(0.06));
-    if (run == 2)
+    if (run == 2 || run == 11) {
+        for (int repeat = 2; repeat <= 16; ++repeat)
+            test.once(EventPattern(submitted).assertEvent(checkMessage(60, 0, false))
+                .assertEvent([=](const MatchContext& c) {
+                    return c.event.time == SimTime(0.06) + repeat * SimTime(0.06);
+                }).within(0.061));
         return test.once(on("last.denm").signal("denmExpired").assertEvent([](const MatchContext& c) {
                     return c.event.time == SimTime(1.06);
                 }).within(0.945))
             .meanwhile(never(EventPattern(submitted).within(0.07)));
+    }
     test.act(action().at(0.150).run<DenmService>("first.denm", [](DenmService& service) {
         service.update(actionId, event(1));
     })).once(EventPattern(received).assertEvent(checkMessage(150, 1, false)).within(0.02))
@@ -293,12 +336,16 @@ Define_ProtocolTest(denm_dissemination)
         .once(EventPattern(received).assertEvent(checkMessage(190, 1, true)).within(0.02))
         .meanwhile(never(EventPattern(received).within(0.16)));
     if (run == 1)
-        test.once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true)).within(0.045))
-            .once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true)).within(0.045));
+        test.once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true))
+                .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(0.23); }).within(0.045))
+            .once(EventPattern(submitted).assertEvent(checkMessage(190, 1, true))
+                .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(0.27); }).within(0.045));
     return test.meanwhile(never(EventPattern(submitted).within(0.12)))
         .act(action().at(0.300).run<ItsFacilitiesTestTransport>("first.transport", [](ItsFacilitiesTestTransport& transport) {
             transport.replay();
-        }));
+        }))
+        .meanwhile(exactlyTimes(1, btpArrival("olderActiveDENM").within(0.02)))
+        .meanwhile(never(EventPattern(received).within(0.02)));
 }
 
 } // namespace inet::protocoltest
@@ -328,10 +375,11 @@ network DenmDisseminationNetwork
 
 %inifile: test.ini
 [General]
+simtime-resolution = ps
 network = DenmDisseminationNetwork
 sim-time-limit = 2s
 seed-set = 0
-repeat = 11
+repeat = 12
 *.tester.testName = "denm_dissemination"
 **.mobility.initFromDisplayString = false
 **.mobility.initialY = 0m

@@ -3,7 +3,9 @@ ETSI TS 103 836-4-1 V2.2.1, 9.5–9.8, 10.3.6, 10.3.10 and Annex C.
 Test one-hop delivery, traffic classes, malformed/expired frames, beacon
 rescheduling and neighbor expiry, and freshness through a timestamp wrap.
 Check neighbor discovery across packet types, the relay's own beacon schedule
-and SHB expiry while access is deferred.
+and SHB expiry while access is deferred. Rejection of the selected version-7
+and zero-lifetime inputs is an INET regression expectation; these cases do
+not establish that every version or zero-lifetime packet must be rejected.
 
 %extraargs: -r 0..6
 
@@ -73,11 +75,13 @@ Define_ProtocolTest(geonetworking_shb)
                     auto mac = packet->peekAtFront<Ieee80211DataHeader>();
                     auto offset = getGeoNetworkingOffset(packet);
                     auto bytes = packet->peekDataAt<BytesChunk>(mac->getChunkLength(), B(12))->getBytes();
+                    const auto lifetime = bytes[10];
+                    bytes[10] = 0; // Lifetime may use any base/multiplier pair representing one second.
                     auto shb = packet->peekAt<GeoNetworkingShbHeader>(offset + B(12));
                     const auto& position = shb->getSourcePosition();
-                    const std::vector<uint8_t> expected = {0xaa, 0xaa, 3, 0, 0, 0, 0x89, 0x47, 0x11, 0, 0x50, 1};
+                    const std::vector<uint8_t> expected = {0xaa, 0xaa, 3, 0, 0, 0, 0x89, 0x47, 0x11, 0, 0, 1};
                     const std::vector<int> priorities = {7, 5, 3, 1};
-                    return bytes == expected && mac->getTid() == priorities[trafficClass] &&
+                    return bytes == expected && GeoNetworking::decodeLifetime(lifetime) == SimTime(1) && mac->getTid() == priorities[trafficClass] &&
                         position.latitude == 420000000 && position.longitude == -80000000 &&
                         packet->peekAt<GeoNetworkingCommonHeader>(offset + B(4))->getTrafficClass() == trafficClass;
                 }).within(0.005))
@@ -101,17 +105,35 @@ Define_ProtocolTest(geonetworking_shb)
                 basic->setLifetime(0);
             packet->insertAtFront(basic);
             packet->insertAtFront(prefix);
-        })).meanwhile(never(EventPattern(delivered).within(0.25)))
+            packet->setName("mutatedShb");
+        })).meanwhile(exactlyTimes(2, on("middle.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+              return !strcmp(c.event.packet->getName(), "mutatedShb");
+          }).within(0.10)))
+          .meanwhile(never(EventPattern(delivered).within(0.25)))
+          .meanwhile(never(outgoing(GEO_NETWORKING_TOPOLOGICAL_BROADCAST, "middle.wlan.mac").within(0.25)))
+          .meanwhile(exactlyTimes(2, outgoing(GEO_NETWORKING_TOPOLOGICAL_BROADCAST).within(0.10)))
           .act(submitAt(0.02, 1, 0)).act(submitAt(0.04, 2, 0));
     }
     else if (run == 2) {
         const MacAddress first("02-00-00-00-00-01");
         test.intercept(tap("radioMedium").from("first").to("middle").nth(1).duplicate(0.065))
+            .intercept(tap("radioMedium").from("first").to("middle").copiesOnly().mutate([](Packet *packet) {
+                const auto phy = physicallayer::Ieee80211Radio::peekIeee80211PhyHeaderAtFront(packet);
+                const auto prefix = packet->popAtFront<Chunk>(phy->getChunkLength());
+                auto mac = packet->removeAtFront<Ieee80211DataHeader>();
+                mac->setSequenceNumber(mac->getSequenceNumber() + 100);
+                packet->insertAtFront(mac);
+                packet->insertAtFront(prefix);
+                packet->setName("delayedBeacon");
+            }))
             .once(outgoing(GEO_NETWORKING_BEACON).within(0.003))
             .act(submitAt(0.050, 1, 0))
             .once(EventPattern(delivered).assertEvent([](const MatchContext& c) {
                 return c.event.packet->getTag<GeoNetworkingInd>()->getSourcePosition().timestamp == 10;
             }).within(0.005))
+            .once(on("middle.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                return !strcmp(c.event.packet->getName(), "delayedBeacon");
+            }).within(0.025))
             .act(action().at(0.075).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
                 auto location = router.findLocation(first);
                 if (!location || location->timestamp != 10)
@@ -157,9 +179,10 @@ Define_ProtocolTest(geonetworking_shb)
     }
     else {
         test.act(submitAt(0.001, 1, 0, SimTime(50, SIMTIME_MS)))
-            .meanwhile(never(EventPattern(delivered).within(0.12)))
+            .meanwhile(never(EventPattern(delivered).within(0.128)))
             .once(on("first.wlan.mac.hcf").signal("packetDropped").assertEvent([](const MatchContext& c) {
-                return c.event.time == SimTime(51, SIMTIME_MS);
+                return c.event.time == SimTime(51, SIMTIME_MS) &&
+                    !strcmp(c.event.packet->getName(), "testPayload");
             }).describe("queued SHB expires at its GeoNetworking deadline").within(0.055))
             .act(submitAt(0.130, 2, 0))
             .once(EventPattern(delivered).assertEvent([](const MatchContext& c) {

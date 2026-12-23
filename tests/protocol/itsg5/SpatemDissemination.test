@@ -57,6 +57,11 @@ Define_ProtocolTest(spatem_dissemination)
         movement.minEndTime = boundary.getEndTimeMark(publication + 3599900);
         if (boundary.getMinEndTime(movement) != publication + 3599900)
             throw cRuntimeError("SPATEM shortened a representable movement end time");
+        // DSRC TimeMark reserves 36000 for more than one hour and 36001 for
+        // unknown. The exact one-hour boundary below is an INET policy check.
+        movement.minEndTime = 36001;
+        if (boundary.getMinEndTime(movement))
+            throw cRuntimeError("SPATEM reported an unknown movement end time as finite");
         movement.minEndTime = boundary.getEndTimeMark(publication + 3600000);
         if (movement.minEndTime != 36000 || boundary.getMinEndTime(movement))
             throw cRuntimeError("SPATEM reported a finite movement end time exactly one hour away");
@@ -77,14 +82,19 @@ Define_ProtocolTest(spatem_dissemination)
             }
             throw cRuntimeError("Invalid SPATEM was accepted");
         }
-    })).act(publish(0.05, beforeHourSpatem));
+    })).meanwhile(exactlyTimes(1, on("sender.spatem").signal("spatemSubmitted")
+        .capture("initialTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.06)))
+        .act(publish(0.05, beforeHourSpatem));
     if (run < 2)
-        return test.once(on("receiver.btp").signal("packetDropped").within(0.02))
-            .meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)));
-    return test.once(EventPattern(received).assertEvent(checkSpatem(beforeHourSpatem, 3599900, 3600000)).within(0.02))
+        return test.meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)))
+            .once(on("receiver.btp").signal("packetDropped").assertEvent([](const MatchContext& c) {
+                return c.event.treeId == c.get("initialTree").intValue();
+            }).within(0.02));
+    return test.meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.099)))
+        .once(EventPattern(received).assertEvent(checkSpatem(beforeHourSpatem, 3599900, 3600000)).within(0.02))
         .act(publish(0.15, afterHourSpatem))
-        .once(EventPattern(received).assertEvent(checkSpatem(afterHourSpatem, 3600000, 3600900)).within(0.02))
-        .meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)));
+        .meanwhile(never(on("sender.spatem").signal("spatemSubmitted").within(0.22)))
+        .once(EventPattern(received).assertEvent(checkSpatem(afterHourSpatem, 3600000, 3600900)).within(0.02));
 }
 
 } // namespace inet::protocoltest

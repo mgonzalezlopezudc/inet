@@ -92,6 +92,10 @@ Define_ProtocolTest(geonetworking_dcc_net)
         .act(sendAt(0.24, "middle.endpoint"))
         .once(EventPattern(global).assertValue(229.0 / 255).within(0.12))
         .act(reportAt(0.37, "first.endpoint", 0.2))
+        .act(action().at(1.12).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
+            if (!router.findCongestionReport(last))
+                throw cRuntimeError("Congestion report expired before one second");
+        }))
         .act(action().at(1.14).run<GeoNetworking>("middle.router", [=](GeoNetworking& router) {
             if (router.findCongestionReport(last) || !router.findLocation(last))
                 throw cRuntimeError("Congestion report and base location did not expire independently");

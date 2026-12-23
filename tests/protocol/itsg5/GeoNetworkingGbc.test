@@ -89,7 +89,11 @@ Define_ProtocolTest(geonetworking_gbc)
         .act(enableBeaconAt(0.002, "first.router"))
         .act(enableBeaconAt(0.006, "relay.router"));
     if (run >= 10) {
-        test.meanwhile(never(EventPattern(relay).within(0.130)))
+        test.meanwhile(exactlyTimes(run == 11 ? 2 : 1,
+            on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                return !strcmp(c.event.packet->getName(), "testPayload");
+            }).within(0.13)));
+        test.meanwhile(never(EventPattern(relay).within(run == 13 ? 0.574 : 0.130)))
             .act(submitBufferedGbcAt(0.080, 1, run >= 12));
         if (run == 13)
             return test.once(on("relay.router").signal("packetDropped").assertEvent([](const MatchContext& c) {
@@ -132,32 +136,47 @@ Define_ProtocolTest(geonetworking_gbc)
             }).within(0.2)));
     }
     if (run >= 8) {
-        auto submit = [](GeoNetworkingTestEndpoint& endpoint) {
-            endpoint.submit(1, 1, [](GeoNetworkingReq& request) {
-                GeoNetworkingArea area;
-                area.latitude = 420000000;
-                area.longitude = -79981868;
-                area.distanceA = 37;
-                request.setGeoBroadcast(true);
-                request.setDestination(area);
-                request.setHopLimit(2);
-                request.setLifetime(SimTime(500, SIMTIME_MS));
-            });
+        auto submit = [](uint8_t identifier) {
+            return [=](GeoNetworkingTestEndpoint& endpoint) {
+                endpoint.submit(identifier, 1, [](GeoNetworkingReq& request) {
+                    GeoNetworkingArea area;
+                    area.latitude = 420000000;
+                    area.longitude = -79981868;
+                    area.distanceA = 37;
+                    request.setGeoBroadcast(true);
+                    request.setDestination(area);
+                    request.setHopLimit(2);
+                    request.setLifetime(SimTime(500, SIMTIME_MS));
+                });
+            };
         };
-        return test.act(action().at(0.080).run<GeoNetworkingTestEndpoint>("first.endpoint", submit))
+        const auto identifierIs = [](uint8_t identifier) {
+            return [=](const MatchContext& c) {
+                const auto mac = c.event.packet->peekAtFront<ieee80211::Ieee80211DataHeader>();
+                const auto bytes = c.event.packet->peekDataAt<BytesChunk>(mac->getChunkLength() + B(8 + 56), B(1));
+                return bytes->getBytes().at(0) == identifier;
+            };
+        };
+        return test.act(action().at(0.080).run<GeoNetworkingTestEndpoint>("first.endpoint", submit(1)))
             .once(EventPattern(relay).assertEvent(nextHop(insideAddress, 1, SimTime(500, SIMTIME_MS)))
-                .describe("relay forwards the first GBC").within(0.007))
-            .act(action().at(0.105).run<GeoNetworkingTestEndpoint>("first.endpoint", submit))
+                .assertEvent(identifierIs(1)).describe("relay forwards the first GBC").within(0.007))
+            .act(action().at(0.105).run<GeoNetworkingTestEndpoint>("first.endpoint", submit(2)))
             .once(EventPattern(relay).assertEvent(nextHop(insideAddress, 1, SimTime(500, SIMTIME_MS)))
-                .describe("relay forwards the second distinct GBC").within(0.007));
+                .assertEvent(identifierIs(2)).describe("relay forwards the second distinct GBC").within(0.007));
     }
     if (run == 4) {
+        for (uint8_t identifier : {8, 9})
+            test.meanwhile(exactlyTimes(1, on("relay.endpoint").signal("packetReceivedFromLower").filterEvent([=](const MatchContext& c) {
+                return c.event.packet->peekDataAsBytes()->getBytes().at(0) == identifier;
+            }).within(0.08)));
         test.act(action().at(0.074).run<GeoNetworkingTestEndpoint>("first.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
             endpoint.submit(8, 1);
         })).act(action().at(0.077).run<GeoNetworkingTestEndpoint>("first.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
             endpoint.submit(9, 1);
         }));
     }
+    if (run == 2)
+        test.meanwhile(never(EventPattern(first).within(0.15)));
     test.act(action().at(0.080).run<GeoNetworkingTestEndpoint>("first.endpoint", [=](GeoNetworkingTestEndpoint& endpoint) {
         endpoint.submit(1, 1, [=](GeoNetworkingReq& request) {
             GeoNetworkingArea area;
@@ -172,16 +191,23 @@ Define_ProtocolTest(geonetworking_gbc)
         });
     }));
     if (run == 2)
-        test.meanwhile(never(EventPattern(first).within(0.15)));
+        test.once(on("first.router").signal("packetDropped").filterEvent([](const MatchContext& c) {
+            return !strcmp(c.event.packet->getName(), "testPayload");
+        }).within(0.005));
     else
         test.once(EventPattern(first).assertEvent(nextHop(relayAddress, run == 1 ? 1 : 10,
-                run == 6 ? SimTime(50, SIMTIME_MS) : SimTime(500, SIMTIME_MS))).within(0.005));
+                run == 6 ? SimTime(50, SIMTIME_MS) : SimTime(500, SIMTIME_MS)))
+                .capture("gbcTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.005));
     if (run >= 1 && run <= 4) {
+        if (run != 2)
+            test.meanwhile(exactlyTimes(1, on("relay.wlan.mac").signal("packetSentToUpper").filterEvent([](const MatchContext& c) {
+                return c.event.treeId == c.get("gbcTree").intValue();
+            }).within(0.015)));
         return test.meanwhile(never(EventPattern(relay).within(0.15)))
                 .meanwhile(never(deliveredBroadcast("inside.endpoint").within(0.15)));
     }
     if (run == 5 || run == 6) {
-        test.meanwhile(never(EventPattern(relay).within(0.050)))
+        test.meanwhile(never(EventPattern(relay).within(0.060)))
             .act(action().at(0.140).run<GeoNetworkingTestEndpoint>("inside.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
                 endpoint.submit(10, 0);
             }));

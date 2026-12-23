@@ -59,9 +59,16 @@ Define_ProtocolTest(mapem_dissemination)
                 throw cRuntimeError("Invalid MAPEM was accepted");
             }
         }))
+        .meanwhile(exactlyTimes(1, on("sender.mapem").signal("mapemSubmitted")
+            .capture("initialTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.07)))
         .act(publish(0.06, initialMapem))
         .once(EventPattern(received).assertEvent(checkMapem(initialMapem, 9, 1)).within(0.02))
-        .once(on("disabled.btp").signal("packetDropped").within(0.02))
+        .once(on("disabled.btp").signal("packetDropped").assertEvent([](const MatchContext& c) {
+            return c.event.treeId == c.get("initialTree").intValue();
+        }).within(0.02))
+        .meanwhile(exactlyTimes(1, on("sender.mapem").signal("mapemSubmitted").assertEvent([](const MatchContext& c) {
+            return c.event.time == SimTime(0.16);
+        }).within(0.11)))
         .act(action().at(0.10).run<MapemService>("sender.mapem", [](MapemService& service) {
             auto map = its::Mapem::decode(bytesFromHex(initialMapem));
             auto longLane = map.lanes.back();

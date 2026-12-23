@@ -115,11 +115,15 @@ Define_ProtocolTest(cam_dissemination)
                         cam.generationDeltaTime < 100;
                 }).within(0.52));
     if (run == 4) {
-        test.once(EventPattern(generated).assertEvent(camFields(false, true, true)).within(1.02));
+        test.once(EventPattern(generated).assertEvent(camFields(false, true, true))
+            .capture("lastVlf", [](const PacketEvent& e) { return e.time.dbl(); }).within(1.02));
         for (int i = 0; i < 10; ++i)
             test.once(EventPattern(generated).assertEvent(camFields(false, true, false)).within(1.01));
         return test.act(moveAfter(0.12, 5))
-            .once(EventPattern(generated).assertEvent(camFields(false, false, true)).within(0.10));
+            .once(EventPattern(generated).assertEvent(camFields(false, false, true))
+                .assertEvent([](const MatchContext& c) {
+                    return c.event.time - SimTime(c.get("lastVlf").doubleValue()) >= SimTime(10);
+                }).within(0.10));
     }
     if (run == 2) {
         test.act(setBusyRatio(0.10, 0.99)).act(moveAfter(0.03, 5))
@@ -127,8 +131,8 @@ Define_ProtocolTest(cam_dissemination)
                 .assertEvent([](const MatchContext& c) {
                     return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.2);
                 }).within(0.09))
+            .meanwhile(never(EventPattern(transmitted).within(0.10)))
             .act(moveAfter(0.02, 6))
-            .meanwhile(never(EventPattern(transmitted).within(0.08)))
             .once(EventPattern(generated).assertEvent([](const MatchContext& c) {
                     return c.event.time - SimTime(c.get("initial").doubleValue()) == SimTime(0.3);
                 }).within(0.09))

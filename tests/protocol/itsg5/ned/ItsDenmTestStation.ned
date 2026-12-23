@@ -12,6 +12,15 @@ simple ItsFacilitiesTestTransport
         output out;
 }
 
+simple ItsFacilitiesDeliveryProbe
+{
+    @class(ItsFacilitiesDeliveryProbe);
+    @signal[packetSentToUpper](type=inet::Packet);
+    gates:
+        input lowerIn;
+        output upperOut;
+}
+
 module ItsDenmTestStation extends ItsFacilitiesTestStation
 {
     parameters:
@@ -22,9 +31,11 @@ module ItsDenmTestStation extends ItsFacilitiesTestStation
             positionModule = "^.position";
         }
         transport: ItsFacilitiesTestTransport;
+        denmProbe: ItsFacilitiesDeliveryProbe;
     connections allowunconnected:
         denm.lowerLayerOut --> btp.upperLayerIn++;
-        denm.lowerLayerIn <-- btp.upperLayerOut++;
+        denm.lowerLayerIn <-- denmProbe.upperOut;
+        denmProbe.lowerIn <-- btp.upperLayerOut++;
         transport.out --> btp.upperLayerIn++;
         transport.in <-- btp.upperLayerOut++;
 }

@@ -63,7 +63,13 @@ class VanetzaBoundary : public cSimpleModule
   public:
     void indicate(const char *name)
     {
-        auto packet = new Packet(name, makeShared<BytesChunk>(readFixture(name)));
+        auto bytes = readFixture(name);
+        // Make the first report distinct so that the later peer CAM must refresh it.
+        if (!strcmp(name, "peer-btp-a.bin")) {
+            bytes.at(23) -= 1; // One millisecond older than the CAM position vector.
+            bytes.at(36) = 152;
+        }
+        auto packet = new Packet(name, makeShared<BytesChunk>(bytes));
         auto mac = packet->addTag<MacAddressInd>();
         mac->setSrcAddress(peerAddress);
         mac->setDestAddress(MacAddress::BROADCAST_ADDRESS);
@@ -118,6 +124,11 @@ Define_ProtocolTest(vanetza_interoperability)
             return btp->getInteractive() && btp->getSourcePort() == 4321 && btp->getDestinationPort() == 4001 &&
                 c.event.packet->peekDataAsBytes()->getBytes() == std::vector<uint8_t>{1, 2, 3};
         }).within(0.01))
+        .act(action().at(0.025).run<GeoNetworking>("router", [](GeoNetworking& router) {
+            const auto report = router.findCongestionReport(peerAddress);
+            if (!report || report->localBusyRatio != 152)
+                throw cRuntimeError("Initial modified peer report was not installed");
+        }))
         .act(receiveAt(0.03, "peer-cam.bin"))
         .once(on("cam").signal("camReceived").assertEvent([](const MatchContext& c) {
             const auto cam = its::Cam::decode(c.event.packet->peekDataAsBytes()->getBytes());
@@ -140,13 +151,26 @@ Define_ProtocolTest(vanetza_interoperability)
         }).within(0.01))
         .act(action().at(0.2).run<VanetzaBtpPeer>("transport", [](VanetzaBtpPeer& peer) { peer.submit(); }))
         .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
-            return !strcmp(c.event.packet->getName(), "interactive");
+            const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            return !strcmp(c.event.packet->getName(), "interactive") && bytes.size() == 47 &&
+                std::vector<uint8_t>(bytes.begin() + 40, bytes.end()) ==
+                    std::vector<uint8_t>{0x0f, 0xa1, 0x10, 0xe1, 1, 2, 3};
         }).within(0.01))
         .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
-            return !strcmp(c.event.packet->getName(), "DENM");
+            const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            if (strcmp(c.event.packet->getName(), "DENM") || bytes.size() <= 60 ||
+                bytes[56] != 0x07 || bytes[57] != 0xd2)
+                return false;
+            const auto denm = its::Denm::decode(std::vector<uint8_t>(bytes.begin() + 60, bytes.end()));
+            return denm.actionId.stationId == 84281096;
         }).within(0.22))
         .once(EventPattern(onWire).assertEvent([](const MatchContext& c) {
-            return !strcmp(c.event.packet->getName(), "CAM");
+            const auto bytes = c.event.packet->peekDataAsBytes()->getBytes();
+            if (strcmp(c.event.packet->getName(), "CAM") || bytes.size() <= 44 ||
+                bytes[40] != 0x07 || bytes[41] != 0xd1)
+                return false;
+            const auto cam = its::Cam::decode(std::vector<uint8_t>(bytes.begin() + 44, bytes.end()));
+            return cam.stationId == 84281096;
         }).within(0.25));
 }
 

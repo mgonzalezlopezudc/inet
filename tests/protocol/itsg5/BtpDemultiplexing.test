@@ -53,9 +53,9 @@ class BtpSocketEndpoint : public cSimpleModule, public BtpSocket::ICallback
             throw cRuntimeError("BTP inspector should show %d bound sockets", expected);
     }
 
-    void submit(bool interactive, uint16_t destination)
+    void submit(bool interactive, uint16_t destination, const char *name = "btpPayload")
     {
-        auto packet = new Packet("btpPayload", makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
+        auto packet = new Packet(name, makeShared<BytesChunk>(std::vector<uint8_t>{1, 2, 3}));
         packet->addTag<GeoNetworkingReq>()->setTrafficClass(2);
         packet->addTag<BtpInd>()->setSourcePort(1234);
         socket.sendTo(packet, destination, interactive, interactive ? 4001 : 0, interactive ? 0 : 0x1234);
@@ -145,23 +145,30 @@ Define_ProtocolTest(btp_demultiplexing)
             });
         };
         return ProtocolTest("btp_demultiplexing")
+            .meanwhile(never(on("second").signal("packetReceivedFromLower").within(0.019)))
             .act(submit(0.01, true, 2001))
             .once(socketWireHeader(true).within(0.003))
             .once(deliver("first", true).within(0.003))
+            .meanwhile(never(on("first").signal("packetReceivedFromLower").within(0.049)))
             .act(submit(0.02, false, 2002))
             .once(socketWireHeader(false).within(0.003))
             .once(deliver("second", false).within(0.003))
-            .meanwhile(never(on("first").signal("packetReceivedFromLower").within(0.025)))
             .meanwhile(never(on("second").signal("packetReceivedFromLower").within(0.06)))
             .act(submit(0.03, false, 2800))
-            .once(EventPattern(btpDrop).within(0.005))
+            .once(on("peer").signal("packetReceivedFromUpper")
+                .capture("rejectedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
+            .once(EventPattern(btpDrop).assertEvent([](const MatchContext& c) {
+                return c.event.treeId == c.get("rejectedTree").intValue();
+            }).within(0.005))
             .act(action().at(0.04).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
                 endpoint.checkBoundSocketCount(2);
-                endpoint.submit(true, 2001);
+                endpoint.submit(true, 2001, "closedSocketPayload");
                 endpoint.close();
                 endpoint.checkBoundSocketCount(1);
             }))
-            .once(EventPattern(btpDrop).within(0.005))
+            .once(EventPattern(btpDrop).assertEvent([](const MatchContext& c) {
+                return !strcmp(c.event.packet->getName(), "closedSocketPayload");
+            }).within(0.005))
             .act(action().at(0.05).run<BtpSocketEndpoint>("first", [](BtpSocketEndpoint& endpoint) {
                 endpoint.bind();
                 endpoint.checkBoundSocketCount(2);
@@ -171,20 +178,29 @@ Define_ProtocolTest(btp_demultiplexing)
             .once(deliver("first", true).within(0.003));
     }
     return ProtocolTest("btp_demultiplexing")
+        .meanwhile(never(on("receiver.otherEndpoint").signal("packetReceivedFromLower").within(0.019)))
         .act(sendAt(0.01, true, 2001))
         .once(wireHeader(true).within(0.003))
         .once(deliver("receiver.endpoint", true).within(0.003))
+        .meanwhile(never(on("receiver.endpoint").signal("packetReceivedFromLower").within(0.07)))
         .act(sendAt(0.02, false, 2002))
         .once(wireHeader(false).within(0.003))
         .once(deliver("receiver.otherEndpoint", false).within(0.003))
-        .meanwhile(never(on("receiver.endpoint").signal("packetReceivedFromLower").within(0.06)))
         .meanwhile(never(on("receiver.otherEndpoint").signal("packetReceivedFromLower").within(0.06)))
         .act(sendAt(0.03, false, 2800))
-        .once(EventPattern(rejected).within(0.005))
+        .once(on("sender.wlan.mac").signal("packetSentToLower")
+            .capture("rejectedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
+        .once(EventPattern(rejected).assertEvent([](const MatchContext& c) {
+            return c.event.treeId == c.get("rejectedTree").intValue();
+        }).within(0.005))
         .act(action().at(0.05).run<GeoNetworkingTestEndpoint>("raw.endpoint", [](GeoNetworkingTestEndpoint& endpoint) {
             endpoint.submit(7, 2);
         }))
-        .once(EventPattern(rejected).within(0.005));
+        .once(on("raw.wlan.mac").signal("packetSentToLower")
+            .capture("malformedTree", [](const PacketEvent& e) { return static_cast<intval_t>(e.treeId); }).within(0.003))
+        .once(EventPattern(rejected).assertEvent([](const MatchContext& c) {
+            return c.event.treeId == c.get("malformedTree").intValue();
+        }).within(0.005));
 }
 
 } // namespace inet::protocoltest
