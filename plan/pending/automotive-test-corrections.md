@@ -42,6 +42,16 @@ Other controls deliberately altered a LIN frame count, an RPC deadline, a UDS re
 
 The J1939 identifier and UDS service checks used indexed third-party reproductions of [SAE J1939-21, April 2001](https://d1.amobbs.com/bbs_upload782111/files_36/ourdev_616613HCTNAH.pdf#page=16) and [ISO 14229-1:2020, Tables 186–190](https://nfpa.isopdf.click/iso/ISO%2014229-1-2020%20PDF.pdf#page=167). The ISO-TP checks used an [indexed reproduction of ISO 15765-2:2024](https://standards.isodoc.my/iso/ISO%2015765-2-2024%20PDF.pdf#page=35). These sources were not authenticated publisher copies. The single-hour SPATEM boundary and the conflicting DCC-MCO field offset remain model choices. No live Vanetza peer was available.
 
+### Execution at the third review
+
+All 222 selected files passed in debug and release. Each mode covered 194 compiled fixtures and 28 Python checks. Seventeen Python checks launched 236 simulations per mode. Eleven ran without a simulator. The checks include all 50 platform scenarios in each mode. A release pass covers only the checks active in that build.
+
+The runs used isolated copies. For each file and mode, the selected result used test source identical to `0cd81762d9`. Revised fixtures replaced earlier results. Some early Python simulations preceded the last ISO-TP change and did not use ISO-TP. The cancellation check reused the original 13 configurations plus a new timed run in each mode. A debug parser recheck used nine saved runs. Command traces identified the simulator mode, and separate library-load probes confirmed the debug and release libraries.
+
+The 22 fingerprint groups previously blocked by unavailable features passed after enabling `TcpLwip`, `VoipStream` and `Z3GateSchedulingConfigurator` in an isolated release build. The wider selection ran against the production tree at `2a9a03c65c`. Of 1,117 groups, 1,116 passed. The simulator rejected 5 Gbit/s half-duplex Ethernet as [recorded in the fingerprint store](../../tests/fingerprint/store.json#L37746). The runner used an 18-day-old change map and ignored environment differences in Python packages, opp_repl, OMNeT++ and enabled features. This limits confidence in the selection's completeness. The main checkout's feature settings and all recorded expectations stayed unchanged.
+
+Source seals, baseline checks and the mechanical pull-request checks passed. Repository-wide naming, architecture and interface checks still report the same violations as before the changes. The six changed NED and MSG files passed the naming scan.
+
 ## Earlier scope
 
 The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. The correction pass covered 203 checks with a demonstrated gap and six unresolved claims. Those rounds were limited to executable tests, fixtures, test helpers and explanations. The third round also covered the implementation findings listed above.
