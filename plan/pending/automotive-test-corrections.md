@@ -1,10 +1,53 @@
 # Automotive test corrections
 
-The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. Strengthen the 203 checks with a demonstrated gap and investigate six unresolved claims. The scope is executable tests, their fixtures, test helpers and explanations. Keep production and recorded simulation baselines unchanged.
+The black-box review of `b95bba7d469708dfd4cdeb7254d711f891fab8b8` examined 208 files. The correction pass covered 203 checks with a demonstrated gap and six unresolved claims. The scope is executable tests, their fixtures, test helpers and explanations. Keep production and recorded simulation baselines unchanged.
 
-## Acceptance and evidence
+## Verification at `ed26188949`
 
-Use one commit per section below. The source and group number identify the original check. Each row gives the acceptance condition and the counterexample or missing evidence the change must address. Preserve existing positive controls. When a rule permits alternatives, test the required result independently and label a narrower implementation choice as a regression. If a necessary trigger cannot be reached, record the remaining gap explicitly.
+All 133 original files with findings changed. Eight new FlexRay tests exercise the listen timeout and two probe late integration. The independent re-audit covers these 143 files. The 209 original findings and the new review groups differ in granularity. A passing run establishes that a fixture executes and meets its assertions. It cannot show that the assertions distinguish every nonconforming behavior.
+
+The independent review found 62 open groups across 48 files. Of 412 groups, 123 support their standards claims, 54 lack a decisive observation and 8 remain unresolved. The other 227 check model behavior and were judged correct for their stated scope. No group was rated wrong or invalid. Reviewers worked in separate batches with access to test sources, fixtures and references. They did not inspect production code.
+
+Prioritize CAN and FlexRay observations. A sender's success cannot identify each acknowledging receiver. A recovery threshold of one cannot distinguish a counter that saturates from one that resets on an insufficient set of synchronization frames. Use a threshold above one and inject odd and even errors separately. Resolve ISO-TP timing against the primary edition before changing sender behavior.
+
+| Debug selection | Original files passed | Revised files passed |
+|---|---:|---:|
+| Protocol | 122 | 132 |
+| Module | 20 | 20 |
+| Unit | 12 | 12 |
+| SUMO | 26 | 26 |
+| Total | 180 | 190 |
+
+The runs used isolated copies, OMNeT++ 6.5.0, the same built INET debug library and the seeds in each fixture. The original Wi-Fi selection needed a rerun with its shared support files. Later batches replaced earlier results for files that changed. The run inventory records the revision and passing log for each file. No production code, generated expectation or fingerprint changed.
+
+All 28 Python test modules and example checkers completed. Of the four changed checkers, the gateway accepted a truncated list before correction and rejected it afterward. The merge checker now uses the sender's CAM generation times. Both versions of the intersection checker completed. Both the original and the first revision of the follow-up checker misclassified a request at 135.082 ms as an applied command. The revised check distinguishes the request, command at 200 ms and first speed change at 300 ms on both SUMO backends.
+
+The [SHB test](../../tests/protocol/itsg5/GeoNetworkingShb.test) checks the lifetime byte independently. Substituting `0x05` at the observation point passed and `0x04` failed. Restoring the wire observation passed. This probe exercises the test predicate only.
+
+Three release-mode unit files passed. Deliberately changing the expected CAN payload length and stuffing count in disposable copies failed even with debug assertions off. Both restored files passed. Other negative controls included an extra MAPEM submission, a shortened FlexRay collision avoidance symbol, a disabled CAN FD bit rate switch, a wrong SOME/IP endpoint, a duplicate SUMO observation and a constant CAM age across timestamp wrap. The final guards also rejected a second SHB at 210 ms and a repeated fault index of 9999 in place of 8888. These are selected counterexamples. They do not measure mutation coverage.
+
+## Remaining decisions and evidence limits
+
+| Original question | Disposition |
+|---|---|
+| Local FlexRay identifier | The arithmetic interface retains the local identifier across an active-even to passive-odd change. Injecting an odd measurement of 100 produces offset 2 and rate −4. Including that value as a qualified observation would give 51 and 45. The direct injection bypasses frame qualification, so the result does not establish a live protocol violation. See [the unit fixture](../../tests/unit/FlexRayClockCorrection_1.test) and [PS10 Figures 8-13 and 8-14](../../../inet-standards/flexray-protocol-3.0.1.pdf#page=211). |
+| Ellipse axes | The [geometry fixture](../../tests/unit/GeoNetworkingArea_1.test) uses the detailed construction in [TS 103 899 V2.1.1 §4.4](https://www.etsi.org/deliver/etsi_ts/103800_103899/103899/02.01.01_60/ts_103899v020101p.pdf). Section 3.2 reverses the ellipse symbols. |
+| GeoBroadcast distance B | The [oriented test](../../tests/protocol/itsg5/GeoNetworkingOrientedGbc.test) checks preservation of 40 m and 20 m. TS 103 836-4-1 V2.2.1 Table 36 conflicts with Tables 14 and 38. The fixture records the chosen interpretation. |
+| SHB media field | The [peer-vector test](../../tests/protocol/itsg5/VanetzaInteroperability.test) checks bytes 36–39. TS 103 836-4-1 V2.2.1 Table 13 and TS 103 836-4-2 V2.1.1 §6.3.3 number the field differently. Compatibility with the tested bytes cannot settle this discrepancy. |
+| SPATEM time mark | The [ETSI ASN.1 definition](https://forge.etsi.org/rep/ITS/asn1/is_ts103301/-/raw/release2_v2.3.1/DSRC.asn) reserves 36000 for more than an hour and 36001 for unknown. Exactly one hour remains a model policy in the [test](../../tests/protocol/itsg5/SpatemDissemination.test). |
+| Malformed OCB frame | The [receive filter](../../tests/protocol/wifi/itsg5/OcbReceiveFiltering.test) checks suppression of delivery and ACK with To DS set. No receiver rule was established for that specific malformed combination. |
+
+## Separate investigation candidates
+
+- **ISO-TP.** The 30-byte run submits consecutive frames to the sender's CAN queue at 3.452, 8.452, 8.910 and 13.910 ms. The two gaps within a block are 5 ms. The gap across renewed permission is 458 µs. The available ISO-TP reference was the Linux documentation. Check the exact separation rule against ISO 15765-2:2024 before interpreting the queue times as a conformance result.
+- **CAM timestamp.** The inside vehicle uses the 1.0 s SUMO snapshot at about 1.060 s. Its timestamp follows generation. The fixture does not establish the reference position determination time independently.
+- **MAPEM.** The single-message profile rejects a large topology while accepting a compact version with the same lane count. [TS 103 301 V2.3.1 §6.4.1](https://www.etsi.org/deliver/etsi_ts/103300_103399/103301/02.03.01_60/ts_103301v020301p.pdf#page=19) describes fragmentation. The test records the profile limit.
+- **Observation boundaries.** The CAN error indications and completion times cannot establish individual ACK samples or electrical flags. The active star exposes overlapping contributions separately. A combined output level cannot be inferred. The passive recovery restart also omits a pair of cycles, so the cause of cleared recovery credit remains ambiguous. The NGV signal CRC bit order still needs an independent reference vector.
+
+
+## Original acceptance criteria and evidence
+
+Commits are grouped by suite, with follow-up commits for independent review findings. The source and group number identify the original check. Each row gives the acceptance condition and the counterexample or missing evidence the change must address. Preserve existing positive controls. When a rule permits alternatives, test the required result independently and label a narrower implementation choice as a regression. If a necessary trigger cannot be reached, record the remaining gap explicitly.
 
 Run original and revised selections in isolated directories with the same INET library, debug mode for OMNeT++ tests and the configured seeds. Exercise failed controls on disposable copies and distinguish build errors from actual verdicts. For each protocol suite, update its adjacent test explanation with the changed scenario, expected observation and coverage limits. Review the final test sources independently against the cited editions. Keep observed implementation discrepancies separate from test defects.
 
