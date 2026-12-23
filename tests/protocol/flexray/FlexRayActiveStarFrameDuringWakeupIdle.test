@@ -13,6 +13,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("star_frame_during_wakeup_idle")
+        // The star configures 4 us low and 4 us idle qualification.
+        .meanwhile(never(on("star").signal("starWakeupDetected").within(90e-6)))
         .act(action().at(10e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))
@@ -22,7 +24,6 @@ Define_ProtocolTestProgram()
         .act(action().at(42e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendFrame(phy, 2, 0, 0);
         }))
-        .never(on("star").signal("starWakeupDetected").within(40e-6))
         .act(action().at(90e-6).run<FlexRayPhy>("node[0].flexray.phyA", [](FlexRayPhy& phy) {
             FlexRayTestSupport::sendLow(phy, SimTime(6, SIMTIME_US));
         }))

@@ -47,7 +47,8 @@ Define_ProtocolTestProgram()
         .act(action().at(21023e-6).run<FlexRayPhy>("node[1].flexray.phyB",
             [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, false, false); }))
         .once(on("node[0].flexray.controller").signal("controllerState").filterValue(7).within(0.00003))
-        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.00003).assertValue(FLEXRAY_COLLISION_HEADER)
+            .assertEvent([](const MatchContext& c) { return c.event.time >= SimTime(21029650, SIMTIME_NS); }))
         .act(action().at(21060e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.lowStarts[1].size() != 15 || host.lowStarts[1].back() >= SimTime(21023, SIMTIME_US) ||
                 host.lowDurations[1].back() != SimTime(6, SIMTIME_US))
@@ -68,7 +69,11 @@ Define_ProtocolTestProgram()
         .act(action().at(36215e-6).run<FlexRayTestHost>("node[0].host", [](FlexRayTestHost& host) {
             if (host.wakeupResults != std::vector<std::pair<int, int>>{{1, FLEXRAY_RECEIVED_HEADER}, {1, FLEXRAY_TRANSMITTED}, {1, FLEXRAY_COLLISION_HEADER}, {1, FLEXRAY_TRANSMITTED}})
                 throw cRuntimeError("Later headers must leave the completed wakeup results intact");
-        }));
+        }))
+        .act(FlexRayTestSupport::command("node[0].host", SimTime(37000, SIMTIME_US), FLEXRAY_WAKEUP, 0))
+        .act(action().at(47023e-6).run<FlexRayPhy>("node[1].flexray.phyB",
+            [](FlexRayPhy& phy) { FlexRayTestSupport::sendFrame(phy, 1, 0, 1, true, true, true, false, false, false, 90, false, 8, 0, true, false); }))
+        .once(on("node[0].flexray.controller").signal("wakeupResult").within(0.011).assertValue(FLEXRAY_COLLISION_UNKNOWN));
 }
 
 %activity:
@@ -78,7 +83,7 @@ EV << "flexray_wakeup_header_long_listen compiled\n";
 [General]
 network = inet.tests.flexray.FlexRayPassiveTestNetwork
 simtime-resolution = fs
-sim-time-limit = 37ms
+sim-time-limit = 58ms
 seed-set = 0
 *.node[*].host.typename = "inet.tests.flexray.FlexRayTestHost"
 *.dualChannel = true
