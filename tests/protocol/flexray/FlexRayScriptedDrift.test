@@ -34,7 +34,23 @@ Define_ProtocolTestProgram()
     struct ZeroCounter : public cListener {
         int count = 0;
         void receiveSignal(cComponent *, simsignal_t, long, cObject *) override { count++; }
-        void receiveSignal(cComponent *, simsignal_t, cObject *, cObject *) override { count++; }
+        void receiveSignal(cComponent *source, simsignal_t signal, cObject *obj, cObject *) override {
+            ++count;
+            std::string name = cComponent::getSignalName(signal);
+            std::string path = source->getFullPath();
+            if (name == "wireReceptionStarted" && path.find("timing.node[1].flexray.phyA") != std::string::npos) {
+                auto wire = check_and_cast<FlexRayWireSignal *>(obj);
+                if (simTime() == SimTime(22000125, SIMTIME_NS) && wire->getDuration() == SimTime(6, SIMTIME_US) && !wire->isFrame())
+                    return;
+            }
+            if (name == "wireTransmissionStarted" && path.find("control.node[0].flexray.phyA") != std::string::npos) {
+                auto wire = check_and_cast<FlexRayWireSignal *>(obj);
+                auto frame = check_and_cast<Packet *>(wire->getEncapsulatedPacket());
+                if (frame->peekAtFront<FlexRayHeader>(B(5))->getFrameId() == 3)
+                    return;
+            }
+            throw cRuntimeError("Unexpected drift fixture event %s on %s", name.c_str(), path.c_str());
+        }
     };
 
     auto driftListener = std::make_shared<DriftListener>();

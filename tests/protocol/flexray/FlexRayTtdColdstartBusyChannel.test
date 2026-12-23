@@ -18,6 +18,8 @@ using namespace inet::protocoltest;
 Define_ProtocolTestProgram()
 {
     return ProtocolTest("flexray_ttd_coldstart_busy_channel")
+        .meanwhile(never(on("node[0].flexray.controller").signal("casSent").within(511349e-9)))
+        .meanwhile(never(on("node[1].flexray.controller").signal("casSent").within(611349e-9)))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[1].host", SimTime(1, SIMTIME_US), FLEXRAY_CONFIG_COMPLETE))
         .act(FlexRayTestSupport::command("node[0].host", SimTime(2, SIMTIME_US), FLEXRAY_ALLOW_COLDSTART))

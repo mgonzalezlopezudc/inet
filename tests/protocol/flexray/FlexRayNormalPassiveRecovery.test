@@ -2,7 +2,7 @@
 Verify automatic NORMAL_PASSIVE -> NORMAL_ACTIVE recovery under PS10 Figures
 2-15, 2-16, and 2-18: pAllowPassiveToActive counter saturation, remote startup
 pair qualification thresholds, error resets (even/odd bounds, missing terms,
-lifecycle restart), wrap-around, startup range/flag filtering, and TX gating.
+lifecycle restart with missed cycles), wrap-around, startup range/flag filtering, and TX gating.
 
 The pOffsetCorrectionOut=3 branches are synthetic decision-logic tests;
 PS10 3.0.1 Table B-32 (PDF p. 310) requires support starting at 15 ticks.
@@ -80,29 +80,40 @@ Define_ProtocolTestProgram()
         .meanwhile(atLeastTimes(2, on("redundant.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
         .meanwhile(atLeastTimes(2, on("mismatch.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
         .meanwhile(atLeastTimes(4, on("syncOnly.node[1].flexray.controller").signal("syncMeasured").within(0.021)))
+        // Count independently because an assertion selects only the first matching event.
+        .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)))
         .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)))
         .meanwhile(exactlyTimes(1, on("ord1.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("ord2.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)))
         .meanwhile(exactlyTimes(1, on("ord2.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)))
         .meanwhile(exactlyTimes(1, on("insuff.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("coldstart.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)))
         .meanwhile(exactlyTimes(1, on("coldstart.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("missReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.051)))
         .meanwhile(exactlyTimes(1, on("missReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.051)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(50010, SIMTIME_US); })))
         .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.041)))
         .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("offsetCorrectionStatus")
-            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(24996, SIMTIME_US); }).within(0.026).assertValue(2)))
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(24996, SIMTIME_US); }).within(0.026).filterValue(2)))
         .meanwhile(exactlyTimes(1, on("evenBoundsReset.node[1].flexray.controller").signal("rateCorrectionStatus")
-            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(29996, SIMTIME_US); }).within(0.031).assertValue(0)))
+            .filterEvent([](const MatchContext& c) { return c.event.time == SimTime(29996, SIMTIME_US); }).within(0.031).filterValue(0)))
+        .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(2).within(0.011)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(10010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.041)))
         .meanwhile(exactlyTimes(1, on("fatalMissing.node[1].flexray.controller").signal("controllerState").filterValue(3).within(0.041)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(40010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("wrap.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)))
         .meanwhile(exactlyTimes(1, on("wrap.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.031)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(30010, SIMTIME_US); })))
+        .meanwhile(exactlyTimes(1, on("startupRangeOk.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)))
         .meanwhile(exactlyTimes(1, on("startupRangeOk.node[1].flexray.controller").signal("controllerState").filterValue(1).within(0.021)
             .assertEvent([](const MatchContext& c) { return c.event.time == SimTime(20010725, SIMTIME_NS); })));
 
@@ -207,7 +218,8 @@ Define_ProtocolTestProgram()
         pushBothIds(actions, "syncOnly", c, 0, SIMTIME_ZERO, false);
     pushStateCheck(actions, "syncOnly", 0.025, 2, "Sync-only frames (startup=false) must not satisfy startup pair recovery");
 
-    // Lifecycle reset (threshold 2): omit 0/1, both IDs 2/3 (passiveRecoveryPairs=1), stop at 21ms, restart at 22ms,
+    // Combined restart and missed cycles (threshold 2). Either may clear recovery credit.
+    // omit 0/1, both IDs 2/3 (passiveRecoveryPairs=1), stop at 21ms, restart at 22ms,
     // epochAt at 22.1ms setting new cycle 0 at 25.010ms, write slot 3 at 22.2ms, omit new 0/1, both IDs new 2/3 (still passive), new 4/5 (active at 55.010ms)
     for (int c = 2; c <= 3; c++)
         pushBothIds(actions, "lifecycle", c);
@@ -228,7 +240,7 @@ Define_ProtocolTestProgram()
         pushSend(actions, "lifecycle.node[0].flexray.phyA", lcAp(nc, 1).dbl(), 1, nc, 0);
         pushSend(actions, "lifecycle.node[2].flexray.phyA", lcAp(nc, 2).dbl(), 2, nc, 0);
     }
-    pushStateCheck(actions, "lifecycle", 0.0455, 2, "Lifecycle restart must reset passiveRecoveryPairs so new 2/3 stays passive");
+    pushStateCheck(actions, "lifecycle", 0.0455, 2, "After restart and missing cycles 0/1, new 2/3 must leave the node passive");
     pushStateCheck(actions, "lifecycle", 0.055005, 2, "Lifecycle node must stay passive right before 55.010 ms cycle end");
     pushStateCheck(actions, "lifecycle", 0.055015, 1, "Lifecycle node must recover on new 4/5 at 55.010 ms");
     actions.push_back({0.056, action().at(0.056).run<FlexRayTestHost>("lifecycle.node[1].host", [](FlexRayTestHost& h) {
