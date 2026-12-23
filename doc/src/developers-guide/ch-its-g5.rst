@@ -6,8 +6,31 @@ ETSI ITS-G5 Architecture
 This chapter describes the C++ architecture of INET's ETSI ITS-G5 Release 2
 implementation, spanning the IEEE 802.11p/802.11bd access layer, DCC admission
 control, GeoNetworking, Basic Transport Protocol (BTP), and Facilities
-services. For user-level configuration and scenario setup, see
-:doc:`/users-guide/ch-its-g5`.
+services. For vehicular wireless theory (Doppler spread, 10 MHz OCB, NGV
+midambles, DCC channel-collapse prevention, and GeoBroadcast routing) and
+user-level configuration, see :doc:`/users-guide/ch-its-g5`.
+
+.. _dg:sec:itsg5:design-rationale:
+
+Design Rationale: Polymorphic Access Profiles and Clean DCC Hooks
+-----------------------------------------------------------------
+
+Rather than duplicating INET's entire IEEE 802.11 MAC/PHY codebase to support
+both Profile 1 (IEEE 802.11p) and Profile 2 (IEEE 802.11bd NGV), INET injects
+ITS-G5 behavior through three narrow, composable C++ contracts:
+
+- :cpp:`IDataTransmissionAdmission` (implemented by :cpp:`ItsG5Dcc`): Allows
+  :cpp:`Hcf` to query ``isAvailable()``, ``canEverAdmit()``, and
+  ``getEarliestStart()`` before starting EDCA channel access — cleanly
+  decoupling ETSI EN 303 797 airtime/off-time congestion control from core
+  802.11 contention logic.
+- :cpp:`IIeee80211LlcProtocolSelector` (implemented by :cpp:`ItsG5Llc`): Lets a
+  Profile 2 station dynamically switch per packet between native NGV **EPD**
+  framing and backwards-compatible **LLC/SNAP** framing (``NON_NGV_10``)
+  without altering upper layers.
+- :cpp:`IDataTransmissionRepetition` (implemented by :cpp:`ItsG5Tx`): Injects
+  0–3 SIFS-spaced group-frame repetitions in Profile 2 while :cpp:`ItsG5Mac`
+  suppresses duplicates using :msg:`ItsG5RepetitionTag`.
 
 .. _dg:sec:itsg5:overview:
 

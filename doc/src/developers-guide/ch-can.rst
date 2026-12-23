@@ -5,8 +5,34 @@ CAN and ISO-TP Architecture
 
 This chapter explains the C++ architecture of INET's Controller Area Network
 (Classical CAN, CAN FD, CAN XL) and ISO-TP (ISO 15765-2) models, their packet
-and signal pipelines, state machines, and extension points. For user-facing
-configuration and network assembly, see :doc:`/users-guide/ch-can`.
+and signal pipelines, state machines, and extension points. For theoretical
+foundations (wired-AND arbitration, bit-stuffing jitter, fault confinement, and
+ISO-TP flow control) as well as user-facing configuration, see
+:doc:`/users-guide/ch-can`.
+
+.. _dg:sec:can:design-rationale:
+
+Design Rationale: Why Frame-Granularity Discrete Events?
+--------------------------------------------------------
+
+A naive bit-level CAN simulator schedules one OMNeT++ event per bit transition
+— 500,000 events per simulated second on a single 500 kbit/s bus, and 10+
+million events per second on CAN XL! Yet notice that in CAN, bits only interact
+between nodes during **arbitration**, **ACK**, and **error/overload flags**;
+everything else is deterministic wire timing determined solely by the winning
+frame's bitstream and CRC.
+
+INET therefore models CAN at **frame-phase granularity** (``IDLE`` →
+``ARBITRATION`` → ``DATA`` → ``ERROR_OVERLOAD`` → ``IFS``):
+
+- :cpp:`CanPhy` invokes :cpp:`CanBitTiming::buildFrameBitstream()` once per
+  frame to compute the exact stuffed bit length, CRC, and dual-bitrate duration
+  (``nominalBitrate`` vs ``fdDataBitrate`` / ``xlDataBitrate``), preserving
+  exact payload-dependent jitter at a tiny fraction of bit-level CPU cost.
+- :cpp:`CanBus` resolves exact MSB-first wired-AND priority across all
+  simultaneous ``CAN_SIG_ARB_BID`` signals arriving within the arbitration
+  window, immediately notifying losers with ``ARB_LOST`` and advancing the
+  winner into the ``DATA`` phase.
 
 .. _dg:sec:can:overview:
 

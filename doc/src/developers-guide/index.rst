@@ -18,6 +18,7 @@ Release: |release|
    ch-80211
    ch-can
    ch-flexray
+   ch-automotive-extensions
    ch-its-g5
    ch-sumo
    ch-testing

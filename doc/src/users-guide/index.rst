@@ -33,12 +33,17 @@ extend INET with new protocols or other components using C++, the
    ch-mpls
    ch-ppp
    ch-ethernet
-   ch-10base-t1s
+   ch-automotive-overview
+   ch-lin
    ch-can
    ch-flexray
+   ch-10base-t1s
    ch-tsn
+   ch-someip
+   ch-automotive-platform
    ch-80211
    ch-its-g5
+   ch-sumo
    ch-802154
    ch-sensor-macs
    ch-clock

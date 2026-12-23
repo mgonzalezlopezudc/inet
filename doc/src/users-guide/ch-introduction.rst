@@ -17,13 +17,21 @@ exploring new or exotic scenarios.
 A wide class of communication networks are supported by INET, including wired,
 wireless, mobile, ad hoc, automotive, and sensor networks. Models for the
 Internet stack (TCP, UDP, IPv4, IPv6, OSPF, BGP, etc.), link layer
-protocols (Ethernet, 10BASE-T1S, TSN, CAN/CAN FD/CAN XL with ISO-TP, FlexRay,
-PPP, IEEE 802.11, ETSI ITS-G5/GeoNetworking, various sensor MAC protocols,
-etc.), refined support for the wireless physical layer, MANET routing
+protocols (Ethernet, 10BASE-T1S, TSN, LIN, CAN/CAN FD/CAN XL with ISO-TP,
+FlexRay, PPP, IEEE 802.11, ETSI ITS-G5/GeoNetworking, various sensor MAC
+protocols, etc.), automotive middleware and vehicle integration components
+(SOME/IP, cross-bus gateways, fixed-priority ECU scheduling, and DBC/LDF/FIBEX
+signal tooling), refined support for the wireless physical layer, MANET routing
 protocols, DiffServ, MPLS with LDP and RSVP-TE signaling, several
 application models, and many other protocols and components are included. Support is also
-provided for node mobility (including Eclipse SUMO traffic co-simulation),
-advanced visualization, network emulation, and more.
+provided for node mobility (including bidirectional Eclipse SUMO traffic
+co-simulation), advanced visualization, network emulation, and more.
+
+Readers specifically interested in in-vehicle and vehicular (V2X)
+communications should start with :doc:`ch-automotive-overview`, which explains
+the underlying automotive engineering principles and lays out a progressive
+learning path from single-wire body buses up to connected vehicles in live road
+traffic.
 
 INET serves as a base for several other simulation frameworks which extend it
 into specific directions, such as vehicular networks,

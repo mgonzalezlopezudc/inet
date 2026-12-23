@@ -7,8 +7,36 @@ This chapter explains the C++ architecture of INET's Eclipse SUMO
 co-simulation layer: session backends, step execution ordering, snapshot
 ownership, dynamic node management, discontinuous mobility handling in
 :cpp:`RadioMedium`, and how to write closed-loop controllers or extend
-observations. For user-level configuration and visualizers, see
-:ref:`ug:sec:mobility:sumo`.
+observations. For co-simulation theory (discrete-event vs. time-stepped
+coupling, step-boundary quantization, and coordinate mapping) and user-level
+configuration, see :doc:`/users-guide/ch-sumo`.
+
+.. _dg:sec:sumo:design-rationale:
+
+Design Rationale: Backend Parity, Safety, and Strict Causality
+--------------------------------------------------------------
+
+Co-simulating an external traffic engine inside OMNeT++ introduces three subtle
+engineering risks that INET's C++ layer prevents by construction:
+
+1. **Identical results across TraCI and embedded ``libsumo``**: Both
+   :cpp:`SumoTraCISession` and :cpp:`SumoEmbeddedSession` share the exact same
+   templated observation readers in ``SumoObservationReader.h`` and implement
+   one abstract :cpp:`SumoSession` interface. Switching from TraCI to embedded
+   ``libsumo`` therefore accelerates large parameter campaigns while producing
+   byte-identical snapshots and packet deliveries.
+2. **Safe local TraCI handshakes**: When :cpp:`SumoTraCISession` spawns a
+   headless ``sumo`` child via ``posix_spawnp``, it uses Linux
+   ``pidfd_open`` / ``pidfd_getfd`` to confirm that the listening loopback
+   socket belongs to *its own child process* before connecting, eliminating
+   port-race ambiguity in parallel CI runs.
+3. **Strict step causality and atomic snapshots**: Executing ``stepTimer`` at
+   priority ``-1`` guarantees updated poses before priority-``0`` packets;
+   validating all mobility bounds inside ``commitSnapshot()`` *before* swapping
+   the active snapshot prevents half-updated states on error; and submitting
+   queued speed/route/phase requests only when ``requestedAt < snapshot.time``
+   ensures closed-loop commands never take effect instantaneously in the same
+   step that triggered them.
 
 .. _dg:sec:sumo:classes:
 

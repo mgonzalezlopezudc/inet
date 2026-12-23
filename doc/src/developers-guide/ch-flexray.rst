@@ -6,8 +6,40 @@ FlexRay Architecture
 This chapter documents the C++ design of INET's FlexRay v3.0.1 digital model:
 module decomposition, the Protocol Operation Control (POC) state machine,
 clock synchronization, event priority ordering, message/tag contracts, and
-extension points. For user-level configuration and cluster setup, see
+extension points. For theoretical foundations (hybrid TDMA/FTDMA cycles,
+active-star fault containment, and Fault-Tolerant Midpoint clock
+synchronization) and user-level cluster setup, see
 :doc:`/users-guide/ch-flexray`.
+
+.. _dg:sec:flexray:design-rationale:
+
+Design Rationale: Clock Grids, ``txUpdate``, and Scheduling Priorities
+----------------------------------------------------------------------
+
+Implementing FlexRay faithfully in a discrete-event simulator poses three
+classic modeling hazards that directly shaped INET's architecture:
+
+1. **Drifting local clocks vs. global macroticks**: Each :ned:`FlexRayNode`
+   runs on its own :ned:`OscillatorBasedClock` (``25ns`` nominal microtick,
+   optional ppm drift). :cpp:`FlexRayClockCorrection` cannot wait until the
+   very end of a cycle to dump a large rate correction without distorting
+   mid-cycle slot lengths — so it spreads the integer rate correction smoothly
+   across every macrotick of the cycle using **Bresenham accumulation**
+   (:fun:`elapsedMicroticks()`), while applying odd-cycle offset correction
+   linearly inside the NIT.
+2. **Dynamic transmission shortening (DTS) on the wire**: FlexRay dynamic
+   frames end with a variable-length Dynamic Trailing Sequence, and collisions
+   or active-star cutoffs can truncate an in-flight signal. :cpp:`FlexRayPhy`,
+   :cpp:`FlexRayActiveStar`, and :cpp:`FlexRayFaultLink` therefore enable
+   OMNeT++'s ``cDatarateChannel::MULTI`` with ``setTxUpdateSupport(true)``,
+   propagating mid-frame truncation updates cleanly across multi-hop taps and
+   stars.
+3. **Zero-time event tie-breaking**: When a frame finishes arriving at the
+   *exact same* nanosecond as a static slot boundary timer, processing the slot
+   boundary first would falsely treat a valid frame as missing! Assigning
+   strictly ordered OMNeT++ scheduling priorities (``-20`` for wire signals up
+   to ``+10`` for MAC boundaries) guarantees physical causality at every
+   simultaneous timestamp.
 
 .. _dg:sec:flexray:overview:
 
