@@ -16,7 +16,18 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    static int winningFrames = 0;
+    static bool invalidWinner = false;
     return ProtocolTest("iso11898_can_xl_priority_and_vcid")
+        .meanwhile(exactlyTimes(3, on("ecuD.can[0].mac").signal("packetReceivedFromLower")
+            .filterEvent([](const MatchContext& c) {
+                auto h = c.event.packet->peekAtFront<CanFrameHeader>();
+                const int expectedFormats[] = {CAN_CBFF, CAN_FBFF, CAN_XL};
+                invalidWinner = invalidWinner || winningFrames >= 3 || h->getCanId() != 0x100 ||
+                                h->getFrameFormat() != expectedFormats[winningFrames];
+                ++winningFrames;
+                return !invalidWinner;
+            }).within(0.004)))
         .meanwhile(exactlyTimes(1, on("ecuB.can[0].mac").signal("canArbitrationLost").within(0.004)))
         .meanwhile(exactlyTimes(2, on("ecuC.can[0].mac").signal("canArbitrationLost").within(0.004)))
         // Every upper delivery counts, even one missing its indication tag.

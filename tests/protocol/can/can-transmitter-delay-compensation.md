@@ -11,3 +11,5 @@ The model measures the loop delay from the returning res or resXL edge in minimu
 | XL at 10 Mbit/s with 187.5 ns loop delay and 20-quanta offset | 75 ns | 312.5 ns | The transmitter samples past the intended delayed bit and aborts. |
 
 The fixture checks the error flag timing at 34.5 µs after FD SOF, 36.3 µs after uncompensated XL SOF and 36.5 µs after XL SOF with the late SSP. FD with BRS clear completes. XL with error signalling disabled completes with timed ACK even when a transmitter-local bit fault is injected. The model requires exact frame timing for this monitoring and sample-aligned BRS for switched FD frames. [Simultaneous transmitters](can-co-winner-transmitter-delay.md) use separate local loop delays and can report different outcomes for the common frame.
+
+The observer records the error type together with the detector identity. A notification of a peer's error cannot satisfy the local transmitter check. The indication alone does not establish which sampling instant produced that decision.

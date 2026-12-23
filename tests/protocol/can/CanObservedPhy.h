@@ -8,8 +8,8 @@
 #include "inet/physicallayer/wired/can/CanPhy.h"
 #include "inet/physicallayer/wired/can/CanSignal_m.h"
 
-// Observe the error indication delivered to the transmitter's PHY. A positive
-// value denotes its own detection, a negative value another node's error.
+// Observe an error indication delivered to this PHY. For signed signals, a
+// positive value denotes its own detection and a negative value another node's error.
 class CanObservedPhy : public inet::physicallayer::CanPhy
 {
   protected:
@@ -21,6 +21,7 @@ class CanObservedPhy : public inet::physicallayer::CanPhy
             if (signal->getSignalType() == CAN_SIG_ACK_ERROR || signal->getSignalType() == CAN_SIG_ERROR_FRAME) {
                 emit(registerSignal("observedTxError"), signal->isErrorDetector() ? long(signal->getSignalType()) : -long(signal->getSignalType()));
                 emit(registerSignal("observedErrorType"), long(signal->getErrorType()));
+                emit(registerSignal("observedDetectorErrorType"), signal->isErrorDetector() ? long(signal->getErrorType()) : -long(signal->getErrorType()));
             }
         }
         CanPhy::handleMessage(message);

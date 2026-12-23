@@ -38,8 +38,19 @@ Define_Module(SaturatedRecoveryObserver);
 Define_ProtocolTestProgram()
 {
     static bool busOff = false;
+    static bool invalidTec = false;
+    static long lastTec = 0;
+    static simtime_t lastTecTime = SIMTIME_ZERO;
     return ProtocolTest("iso11898_saturated_bus_off_recovery")
-        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterValue(256).within(0.05)))
+        .meanwhile(exactlyTimes(32, on("ecuA.can[0].mac").signal("canTecChanged")
+            .filterEvent([](const MatchContext& c) {
+                if (lastTec == 256) return false; // recovery resets TEC later
+                invalidTec = invalidTec || c.event.value != lastTec + 8;
+                if (invalidTec) return false;
+                lastTec = c.event.value;
+                lastTecTime = c.event.time;
+                return true;
+            }).within(0.05)))
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canErrorStateChanged")
             .filterEvent([](const MatchContext& c) { return busOff && c.event.value == CAN_ERROR_ACTIVE; }).within(0.05)))
         .meanwhile(atLeastTimes(100, on("ecuB.can[0].mac").signal("packetSentToLower")
@@ -50,6 +61,7 @@ Define_ProtocolTestProgram()
                   .filterEvent([](const MatchContext& c) {
                       if (c.event.value != CAN_BUS_OFF)
                           return false;
+                      if (lastTec != 256 || lastTecTime != c.event.time) return false;
                       observedRecessive = 0;
                       busOff = true;
                       return true;

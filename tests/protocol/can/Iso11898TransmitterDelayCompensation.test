@@ -28,9 +28,9 @@ Define_ProtocolTestProgram()
         return [time](const MatchContext& c) { return c.event.time == time; };
     };
     return ProtocolTest("iso11898_transmitter_delay_compensation")
-        .meanwhile(exactlyTimes(1, on("fdUncompensated.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
-        .meanwhile(exactlyTimes(1, on("xlUncompensated.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
-        .meanwhile(exactlyTimes(1, on("xlBadOffset.sender.can[0].phy").signal("observedErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("fdUncompensated.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlUncompensated.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
+        .meanwhile(exactlyTimes(1, on("xlBadOffset.sender.can[0].phy").signal("observedDetectorErrorType").filterValue(CAN_ERR_BIT).within(0.014)))
         .meanwhile(never(completion("fdUncompensated.sender.can[0].mac").within(0.014)))
         .meanwhile(never(completion("xlUncompensated.sender.can[0].mac").within(0.014)))
         .meanwhile(never(completion("xlBadOffset.sender.can[0].mac").within(0.014)))

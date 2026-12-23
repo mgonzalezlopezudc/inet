@@ -35,3 +35,7 @@ Build with `make -j2 MODE=debug` and run `Iso11898ErrorConfinement`, `Iso11898Bu
 Error injection is at frame/slot granularity rather than per-bit sampling error.
 
 The recovery checks count notifications for recessive sequences and compare state changes and subsequent traffic. The test PHY records the reported error class and whether its node detected the fault. These observations distinguish error causes that produce identical counter changes. They cannot establish the sampled voltage on the bus or independently count bits. Injecting an error indication with stuffing disabled exercises the response to that indication only.
+
+### What the counter and retry checks establish
+
+The recovery fixtures check the ordered counter history through bus-off. The malformed-frame fixture counts arbitration bids per identifier and checks the four XL format check pattern bits before corrupting the last one. A clean retry cannot stand in for delivery of the damaged first attempt. The observed transmit error counter sequence is a regression expectation. Resolving ISO 11898-1:2024 §8.1.4.2 exception 2 also requires evidence of the bit monitored by the sender when it raised the flag.

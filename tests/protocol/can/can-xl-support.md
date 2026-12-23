@@ -39,3 +39,5 @@ Build with `make -j2 MODE=debug` and run `Iso11898CanXlPayload` and `Iso11898Can
 ## Coverage limits
 
 Assumes an error-free bus; error confinement is covered in `C5`.
+
+The priority fixture checks the first three received identifiers in order. The resXL fixture distinguishes local error detections from notifications of another station’s error. Neither a winning identifier nor a local ACK error identifies every station that drove the bus.

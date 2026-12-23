@@ -19,11 +19,29 @@ using namespace inet::protocoltest;
 
 Define_ProtocolTestProgram()
 {
+    static bool invalidTec = false;
+    static bool invalidRec = false;
+    static long tecSequence = 0;
+    static long recSequence = 0;
     static simtime_t passiveStart = SIMTIME_ZERO;
     static simtime_t tec128Time = SIMTIME_ZERO;
     static simtime_t tec127Time = SIMTIME_ZERO;
 
     return ProtocolTest("iso11898_error_confinement")
+        .meanwhile(exactlyTimes(17, on("ecuA.can[0].mac").signal("canTecChanged")
+            .filterEvent([](const MatchContext& c) {
+                long expected = tecSequence < 16 ? (tecSequence + 1) * 8 : 127;
+                invalidTec = invalidTec || tecSequence >= 17 || c.event.value != expected;
+                ++tecSequence;
+                return !invalidTec;
+            }).within(0.05)))
+        .meanwhile(exactlyTimes(17, on("ecuB.can[0].mac").signal("canRecChanged")
+            .filterEvent([](const MatchContext& c) {
+                long expected = recSequence < 16 ? recSequence + 1 : 15;
+                invalidRec = invalidRec || recSequence >= 17 || c.event.value != expected;
+                ++recSequence;
+                return !invalidRec;
+            }).within(0.05)))
         .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterEvent([](const MatchContext& c) {
             if (c.event.value != 128) return false;
             tec128Time = c.event.time;

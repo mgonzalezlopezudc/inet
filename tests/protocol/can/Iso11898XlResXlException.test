@@ -9,6 +9,7 @@ uncorrupted retry is delivered on each bus.
 %includes:
 #include "../../CanTestChecks.h"
 #include "ProtocolTest.h"
+#include "../../CanObservedPhy.h"
 #include "inet/physicallayer/wired/can/CanBus.h"
 
 %global:
@@ -60,6 +61,12 @@ Define_ProtocolTestProgram()
     // With no flag, the missing ACK is detected at 23 nominal bit times
     // plus 134 XL data bit times (59.4 us at 10 Mbit/s).
     return ProtocolTest("iso11898_xl_resxl_exception")
+        .meanwhile(exactlyTimes(1, on("silent.sender.can[0].phy").signal("observedDetectorErrorType")
+            .filterValue(CAN_ERR_ACK).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(1059400, SIMTIME_NS); }).within(0.007)))
+        .meanwhile(exactlyTimes(1, on("formError.receiver[0].can[0].phy").signal("observedDetectorErrorType")
+            .filterValue(CAN_ERR_FORM).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(3034, SIMTIME_US); }).within(0.007)))
+        .meanwhile(exactlyTimes(1, on("mixed.receiver[1].can[0].phy").signal("observedDetectorErrorType")
+            .filterValue(CAN_ERR_FORM).filterEvent([](const MatchContext& c) { return c.event.time == SimTime(5034, SIMTIME_US); }).within(0.007)))
         .meanwhile(never(on("silent.receiver[0].can[0].mac").signal("canRecChanged").within(0.007)))
         .meanwhile(never(on("mixed.receiver[0].can[0].mac").signal("canRecChanged").within(0.007)))
         .meanwhile(exactlyTimes(1, reception("silent.receiver[0].can[0].mac").within(0.007)))
@@ -103,6 +110,9 @@ EV << "iso11898_xl_resxl_exception compiled\n";
 
 import inet.node.can.CanNode;
 import inet.physicallayer.wired.can.CanBus;
+import inet.physicallayer.wired.can.CanPhy;
+
+simple CanObservedPhy extends CanPhy { @class(::CanObservedPhy); }
 
 simple CanResXlFaultBus extends CanBus
 {
@@ -139,6 +149,7 @@ network CanResXlExceptionNet
 
 [General]
 network = CanResXlExceptionNet
+*.*.*.can[0].phy.typename = "CanObservedPhy"
 seed-set = 0
 sim-time-limit = 8ms
 

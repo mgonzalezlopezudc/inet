@@ -35,8 +35,19 @@ Define_ProtocolTestProgram()
 {
     static simtime_t busOff = SIMTIME_ZERO;
     static bool recovering = false;
+    static bool invalidTec = false;
+    static long lastTec = 0;
+    static simtime_t lastTecTime = SIMTIME_ZERO;
     return ProtocolTest("iso11898_bus_off_recovery")
-        .meanwhile(atLeastTimes(1, on("ecuA.can[0].mac").signal("canTecChanged").filterValue(256).within(0.05)))
+        .meanwhile(exactlyTimes(32, on("ecuA.can[0].mac").signal("canTecChanged")
+            .filterEvent([](const MatchContext& c) {
+                if (lastTec == 256) return false; // recovery resets TEC later
+                invalidTec = invalidTec || c.event.value != lastTec + 8;
+                if (invalidTec) return false;
+                lastTec = c.event.value;
+                lastTecTime = c.event.time;
+                return true;
+            }).within(0.05)))
         .meanwhile(exactlyTimes(1, on("ecuA.can[0].mac").signal("canErrorStateChanged")
             .filterEvent([](const MatchContext& c) { return recovering && c.event.value == CAN_ERROR_ACTIVE; }).within(0.05)))
         .meanwhile(never(on("ecuA.can[0].mac").signal("packetSentToLower")
@@ -49,6 +60,7 @@ Define_ProtocolTestProgram()
                       if (c.event.value != CAN_BUS_OFF)
                           return false;
                       busOff = c.event.time;
+                      if (lastTec != 256 || lastTecTime != c.event.time) return false;
                       observedRecessive = 0;
                       recovering = true;
                       return true;
